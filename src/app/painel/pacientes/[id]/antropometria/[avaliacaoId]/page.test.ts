@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../../../test/pacientes';
 import { closeDb, getDb } from '@/db/client';
-import { anthropometry, patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
+import { anthropometry, auditLog, patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { editarAntropometria, entradaDoFormulario, registrarAntropometria } from '@/modules/pacientes/antropometria';
 
@@ -196,6 +196,9 @@ describe('versões anteriores (/antropometria/[avaliacaoId]/versoes)', () => {
     expect(h).toMatch(/<h3[^>]*>Versão 1 · \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} · Debby Silva<\/h3>/);
     expect(h).toContain('Justificativa: Cintura medida de novo');
     expect(h).toContain('Cintura: 80,0 → 82,0');
+    // uma abertura da tela = um `ler` só (o de antropometria_versoes; o título vem da mesma leitura)
+    const leituras = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.acao, 'ler'), eq(auditLog.entidadeId, id))), db);
+    expect(leituras.map((l) => l.entidade)).toEqual(['antropometria_versoes']);
     expect(h).toMatch(/>Antes<\/p><p class="whitespace-pre-line \[overflow-wrap:anywhere\]">antes\ndo ajuste<\/p><p[^>]*>Depois<\/p><p class="whitespace-pre-line \[overflow-wrap:anywhere\]">depois\ndo ajuste<\/p>/);
   });
 });

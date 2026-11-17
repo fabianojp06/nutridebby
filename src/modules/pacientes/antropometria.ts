@@ -770,7 +770,7 @@ function camposDaVersao(d: Record<string, unknown>, sexo: Sexo | null): { campo:
   add(c.alturaEstimada, simNao(d.altura_estimada));
   add(MSG_ANTROPO.colunas.fase, typeof d.fase === 'string' && (FASES as readonly string[]).includes(d.fase) ? MSG_ANTROPO.fases[d.fase as Fase] : null);
   const ig = d.idade_gestacional_dias;
-  add(MSG_ANTROPO.idadeGestacional, typeof ig === 'number' ? `${Math.floor(ig / 7)} ${MSG_ANTROPO.semanas} e ${ig % 7} ${MSG_ANTROPO.dias}` : null);
+  add(MSG_ANTROPO.idadeGestacional, typeof ig === 'number' ? MSG_ANTROPO.tela.idadeGestacionalValor(Math.floor(ig / 7), ig % 7) : null);
   add(MSG_ANTROPO.pesoPreGestacional, num(d.peso_pre_gestacional_kg, 2));
   const circ = objeto(d.circunferencias);
   for (const id of [...IDS_DE_CIRCUNFERENCIA, ...LEGADAS]) add(rotuloDaCircunferencia(id), num(circ[id], 1));
@@ -803,9 +803,23 @@ function camposDaVersao(d: Record<string, unknown>, sexo: Sexo | null): { campo:
   return out;
 }
 
-function mudancasEntre(antes: Record<string, unknown>, depois: Record<string, unknown>, sexo: Sexo | null): VersaoNaTela['mudancas'] {
-  const a = camposDaVersao(antes, sexo);
-  const b = camposDaVersao(depois, sexo);
+/**
+ * Método e fase pelos helpers (RN-338), como no "Nada foi alterado" da edição: numa linha legada (os dois nulos), a primeira
+ * edição grava os dois, e a comparação crua mostraria "Método: — → Nenhum" e "Fase: — → Adulto" sem mudança de verdade.
+ */
+function comMetodoEFase(d: Record<string, unknown>, nascimento: string | null): Record<string, unknown> {
+  const texto = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const percGordura = typeof d.perc_gordura === 'number' ? d.perc_gordura : null;
+  return {
+    ...d,
+    metodo_composicao: metodoDaAvaliacao({ metodoComposicao: texto(d.metodo_composicao), protocolo: texto(d.protocolo) ?? 'nenhum', percGordura }),
+    fase: typeof d.data === 'string' ? faseDaAvaliacao({ fase: texto(d.fase), data: d.data }, nascimento) : texto(d.fase),
+  };
+}
+
+function mudancasEntre(antes: Record<string, unknown>, depois: Record<string, unknown>, sexo: Sexo | null, nascimento: string | null): VersaoNaTela['mudancas'] {
+  const a = camposDaVersao(comMetodoEFase(antes, nascimento), sexo);
+  const b = camposDaVersao(comMetodoEFase(depois, nascimento), sexo);
   return a.flatMap((x, i) => {
     const de = x.texto ?? SEM_VALOR;
     const para = b[i].texto ?? SEM_VALOR;
@@ -813,13 +827,16 @@ function mudancasEntre(antes: Record<string, unknown>, depois: Record<string, un
   });
 }
 
+export type VersoesDaAvaliacao = { data: string; versoes: VersaoNaTela[] };
+
 /**
- * "Versões anteriores" (US-337, RN-343): da mais recente para a mais antiga, com quem alterou (`nomesDosAtores`, fora da
+ * "Versões anteriores" (US-337, RN-343): a data da avaliação (o título da tela, sem uma segunda leitura auditada) e as
+ * versões, da mais recente para a mais antiga, com quem alterou (`nomesDosAtores`, fora da
  * transação, como o Histórico de acessos; "Usuário removido" quando a conta não existe mais), a justificativa e os campos
  * que mudaram — da versão N (o antes da edição N) para a N+1 (ou a linha atual). Só a avaliação do paciente da URL: outro
  * paciente → `null`, sem `auditRead`. Com a avaliação, um `ler` de `antropometria_versoes` (RN-367), mesmo sem versões.
  */
-export async function versoesDaAvaliacao(ctx: TenantContext, patientId: string, id: string, db: Db = getDb()): Promise<VersaoNaTela[] | null> {
+export async function versoesDaAvaliacao(ctx: TenantContext, patientId: string, id: string, db: Db = getDb()): Promise<VersoesDaAvaliacao | null> {
   assertNutri(ctx, 'as versões da avaliação');
   if (!idValido(patientId) || !idValido(id)) return null;
   const r = await withTenant(
@@ -830,25 +847,28 @@ export async function versoesDaAvaliacao(ctx: TenantContext, patientId: string, 
         .from(anthropometry)
         .where(and(eq(anthropometry.id, id), eq(anthropometry.patientId, patientId)));
       if (!avaliacao) return null;
-      const [p] = await tx.select({ sexo: patients.sexo }).from(patients).where(eq(patients.id, patientId));
+      const [p] = await tx.select({ sexo: patients.sexo, dataNascimento: patients.dataNascimento }).from(patients).where(eq(patients.id, patientId));
       const versoes = await tx
         .select()
         .from(anthropometryVersoes)
         .where(and(eq(anthropometryVersoes.anthropometryId, id), eq(anthropometryVersoes.patientId, patientId)))
         .orderBy(desc(anthropometryVersoes.versao));
       await auditRead(tx, { entidade: 'antropometria_versoes', entidadeId: id, patientId });
-      return { avaliacao, sexo: p ? sexoDo(p) : null, versoes };
+      return { avaliacao, sexo: p ? sexoDo(p) : null, nascimento: p?.dataNascimento ?? null, versoes };
     },
     db,
   );
   if (!r) return null;
   const nomes = await nomesDosAtores(db, r.versoes.map((v) => v.alteradoPor));
   // versões em ordem decrescente: o "depois" da versão i é o `dados` da seguinte (i − 1) ou, na mais recente, a linha atual
-  return r.versoes.map((v, i) => ({
-    versao: v.versao,
-    alteradoEm: v.alteradoEm,
-    quem: nomes.get(v.alteradoPor)?.nome ?? 'Usuário removido',
-    justificativa: v.justificativa,
-    mudancas: mudancasEntre(v.dados, i === 0 ? dadosDaLinha(r.avaliacao) : r.versoes[i - 1].dados, r.sexo),
-  }));
+  return {
+    data: r.avaliacao.data,
+    versoes: r.versoes.map((v, i) => ({
+      versao: v.versao,
+      alteradoEm: v.alteradoEm,
+      quem: nomes.get(v.alteradoPor)?.nome ?? 'Usuário removido',
+      justificativa: v.justificativa,
+      mudancas: mudancasEntre(v.dados, i === 0 ? dadosDaLinha(r.avaliacao) : r.versoes[i - 1].dados, r.sexo, r.nascimento),
+    })),
+  };
 }

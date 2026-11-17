@@ -398,7 +398,8 @@ export const MSG_ANTROPO = {
     medida: 'Medida',
     semCircunferencias: 'Nenhuma circunferência registrada.',
     densidade: (valor: string) => `Densidade: ${valor}`,
-    idadeGestacionalValor: (semanas: number, dias: number) => `${semanas} semanas e ${dias} dias`,
+    // singular e plural; "e 0 dias" não aparece (revisão da T4)
+    idadeGestacionalValor: (semanas: number, dias: number) => `${semanas} ${semanas === 1 ? 'semana' : 'semanas'}${dias === 0 ? '' : ` e ${dias} ${dias === 1 ? 'dia' : 'dias'}`}`,
     antes: 'Antes',
     depois: 'Depois',
   },

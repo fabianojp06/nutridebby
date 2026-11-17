@@ -221,7 +221,9 @@ describe('versoesDaAvaliacao e avaliacaoDetalhada (RN-343, RN-367)', () => {
     await editar(T, p.id, id, { circ_cintura: '84' });
     await editar(T, p.id, id, { circ_cintura: '84', pesoKg: '71,5', observacao: 'Mediu de tarde.' }, 'Peso conferido na balança');
     expect(await leituras(T, 'antropometria_versoes')).toEqual([]);
-    const lista = await versoesDaAvaliacao(T.ctx, p.id, id, app.db);
+    const r = await versoesDaAvaliacao(T.ctx, p.id, id, app.db);
+    expect(r?.data).toBe('2026-09-01');
+    const lista = r?.versoes;
     expect(lista?.map((v) => v.versao)).toEqual([2, 1]);
     expect(lista?.[1]).toMatchObject({ versao: 1, quem: 'Debby Silva', justificativa: 'Valor digitado errado', mudancas: [{ campo: 'Cintura', antes: '82,0', depois: '84,0' }] });
     expect(lista?.[1].mudancas.map((m) => MSG_ANTROPO.mudanca(m.campo, m.antes, m.depois))).toEqual(['Cintura: 82,0 → 84,0']);
@@ -243,12 +245,12 @@ describe('versoesDaAvaliacao e avaliacaoDetalhada (RN-343, RN-367)', () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
     const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, form({ circ_cintura: '82' }), deps);
-    expect(await versoesDaAvaliacao(T.ctx, p.id, id, app.db)).toEqual([]);
+    expect(await versoesDaAvaliacao(T.ctx, p.id, id, app.db)).toEqual({ data: '2026-09-01', versoes: [] });
     expect(await leituras(T, 'antropometria_versoes')).toHaveLength(1);
     const removida = { ...T.ctx, actorUserId: randomUUID() };
     const l = await atual(T, id);
     await editarAntropometria(removida, T.tenant, p.id, id, { ...form({ circ_cintura: '83' }), justificativa: 'Valor digitado errado', updatedAt: l.updatedAt.toISOString() }, deps);
-    expect((await versoesDaAvaliacao(T.ctx, p.id, id, app.db))?.[0].quem).toBe('Usuário removido');
+    expect((await versoesDaAvaliacao(T.ctx, p.id, id, app.db))?.versoes[0].quem).toBe('Usuário removido');
   });
 
   it('avaliação de outro paciente na URL: null e nenhum `ler`; sessão de paciente: erro do assert (não lista vazia)', async () => {
@@ -281,5 +283,48 @@ describe('versoesDaAvaliacao e avaliacaoDetalhada (RN-343, RN-367)', () => {
     const semCadastro = await novoPaciente(app.db, T.ctx, { origem: 'agendamento_publico', sexo: null, dataNascimento: null });
     const s = await registrarAntropometria(T.ctx, T.tenant, semCadastro.id, form({}), deps);
     expect(await avaliacaoDetalhada(T.ctx, semCadastro.id, s.id, app.db)).toMatchObject({ sexo: null, idade: null, fase: 'adulto' });
+  });
+
+  it('linha legada (sem método nem fase) editada uma vez: só a circunferência muda — nada de "Método: — → Nenhum" nem "Fase: — → Adulto" (RN-338)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const [l] = await withTenant(
+      T.ctx,
+      (tx) => tx.insert(anthropometry).values({ tenantId: T.tenantId, patientId: p.id, data: '2026-08-01', pesoKg: 70, alturaCm: 165, circunferencias: { braco: 31, cintura: 80 } }).returning(),
+      app.db,
+    );
+    await editar(T, p.id, l.id, { data: '2026-08-01', circ_braco: '31', legado_braco: 'd', circ_cintura: '80' });
+    const r = await versoesDaAvaliacao(T.ctx, p.id, l.id, app.db);
+    expect(r?.versoes[0].mudancas).toEqual([
+      { campo: 'Braço relaxado (direito)', antes: '—', depois: '31,0' },
+      { campo: 'Braço (medida antiga)', antes: '31,0', depois: '—' },
+    ]);
+    // a linha legada com jp3 (método derivado "dobras") também não mostra o método
+    const [jp] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({ tenantId: T.tenantId, patientId: p.id, data: '2026-07-01', pesoKg: 70, alturaCm: 165, protocolo: 'jp3', dobrasMm: { triceps: 20, suprailiaca: 20, coxa: 20 }, densidade: 1.04178, percGordura: 25.15 })
+          .returning(),
+      app.db,
+    );
+    await editar(T, p.id, jp.id, { data: '2026-07-01', metodo: 'dobras', protocolo: 'jp3', dobra_triceps: '20', dobra_suprailiaca: '20', dobra_coxa: '20', circ_cintura: '79' });
+    const campos = (await versoesDaAvaliacao(T.ctx, p.id, jp.id, app.db))?.versoes[0].mudancas.map((m) => m.campo);
+    expect(campos).toContain('Cintura');
+    expect(campos).not.toContain(MSG_ANTROPO.colunas.metodo);
+    expect(campos).not.toContain(MSG_ANTROPO.colunas.fase);
+  });
+
+  it('idade gestacional nas versões: singular e plural, sem "e 0 dias"', async () => {
+    expect(MSG_ANTROPO.tela.idadeGestacionalValor(1, 0)).toBe('1 semana');
+    expect(MSG_ANTROPO.tela.idadeGestacionalValor(1, 1)).toBe('1 semana e 1 dia');
+    expect(MSG_ANTROPO.tela.idadeGestacionalValor(20, 3)).toBe('20 semanas e 3 dias');
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const gest = { fase: 'gestante', pesoPreGestacionalKg: '58', metodo: 'nenhum' };
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, form({ ...gest, igSemanas: '20', igDias: '0' }), deps);
+    await editar(T, p.id, id, { ...gest, igSemanas: '21', igDias: '1' });
+    expect((await versoesDaAvaliacao(T.ctx, p.id, id, app.db))?.versoes[0].mudancas).toEqual([{ campo: 'Idade gestacional', antes: '20 semanas', depois: '21 semanas e 1 dia' }]);
   });
 });

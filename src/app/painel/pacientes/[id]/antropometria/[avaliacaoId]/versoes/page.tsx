@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { avaliacaoDetalhada, versoesDaAvaliacao } from '@/modules/pacientes/antropometria';
+import { versoesDaAvaliacao } from '@/modules/pacientes/antropometria';
 import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
 import { formatarData } from '@/modules/pacientes/datas';
 import { carregarProntuario } from '../../../prontuario';
@@ -23,20 +23,19 @@ function dataHora(d: Date, fuso: string): string {
 
 /**
  * Plano 21 (US-337, RN-343): "Versões anteriores", da mais recente para a mais antiga — "Versão {n} · {data e hora} ·
- * {quem}", a justificativa e os campos que mudaram. Lê por `versoesDaAvaliacao` (auditada, `antropometria_versoes`) e o
- * título pela `avaliacaoDetalhada` (auditada: a comparação mostra os valores atuais da avaliação). Só a equipe vê.
+ * {quem}", a justificativa e os campos que mudaram. Uma leitura só, `versoesDaAvaliacao` (auditada, `antropometria_versoes`),
+ * que também traz a data do título (revisão da T4). Só a equipe vê.
  */
 export default async function VersoesDaAvaliacaoPage({ params }: PageProps<'/painel/pacientes/[id]/antropometria/[avaliacaoId]/versoes'>) {
   const { id, avaliacaoId } = await params;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
-  const r = await avaliacaoDetalhada(ctx, paciente.id, avaliacaoId);
+  const r = await versoesDaAvaliacao(ctx, paciente.id, avaliacaoId);
   if (!r) notFound();
-  const versoes = await versoesDaAvaliacao(ctx, paciente.id, avaliacaoId);
-  if (!versoes) notFound();
+  const { versoes } = r;
   return (
     <section aria-labelledby="versoes-titulo" className="max-w-3xl space-y-4">
       <h2 id="versoes-titulo" tabIndex={-1} className="text-lg font-semibold">
-        {M.tela.tituloVersoes(formatarData(r.avaliacao.data))}
+        {M.tela.tituloVersoes(formatarData(r.data))}
       </h2>
       <p>
         <Link href={`/painel/pacientes/${paciente.id}/antropometria`} className="inline-flex min-h-11 items-center text-link underline">
