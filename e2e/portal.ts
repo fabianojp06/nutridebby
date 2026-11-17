@@ -90,12 +90,16 @@ export async function avaliar(nutri: Page, prontuario: string, data: string, pes
   await nutri.getByLabel('Data da avaliação').fill(data);
   await nutri.getByLabel('Peso (kg)').fill(peso);
   await nutri.getByLabel('Altura (cm)').fill('170');
-  await nutri.getByLabel('Protocolo de dobras').selectOption('jp3');
+  // Plano 21: o método e o protocolo ficam na seção "Composição corporal" (fechada ao abrir a página)
+  await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+  await nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true }).check();
+  await nutri.getByRole('radio', { name: 'Jackson, Pollock e Ward, 3 dobras (1980)', exact: true }).check();
   await nutri.getByLabel('Tríceps').fill('20');
   await nutri.getByLabel('Supra-ilíaca').fill('20');
-  await nutri.getByLabel('Coxa', { exact: true }).last().fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).fill('20');
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
-  await expect(nutri.getByRole('status')).toHaveText('Avaliação salva.');
+  // a página tem outras regiões role="status" (a da lista e a do método); a do formulário pode trazer avisos depois do texto
+  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible();
 }
 
 /** Liga ou desliga "Mostrar % de gordura ao paciente" em Perfil e marca (o tenant do E2E é compartilhado: sempre voltar a desligar). */

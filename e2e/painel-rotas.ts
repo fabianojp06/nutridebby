@@ -28,6 +28,8 @@ export type IdsDoPainel = {
   modeloMeta: string;
   /** Plano 27 (US-528): a meta dada ao paciente pela seção Metas do Plano alimentar ("Adicionar meta"). */
   metaPaciente: string;
+  /** Plano 21 (T5): a avaliação física criada pela UI (avaliar). */
+  avaliacao: string;
 };
 
 /**
@@ -159,4 +161,8 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/metas/novo': () => '/painel/metas/novo',
   '/painel/metas/[modeloId]': (i) => `/painel/metas/${i.modeloMeta}`,
   '/painel/pacientes/[id]/plano-alimentar/metas/[metaId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/metas/${i.metaPaciente}`, // Plano 27 (US-528)
+  // Plano 21 (T5): o detalhe, a edição e as versões anteriores da avaliação física
+  '/painel/pacientes/[id]/antropometria/[avaliacaoId]': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}`,
+  '/painel/pacientes/[id]/antropometria/[avaliacaoId]/editar': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/editar`,
+  '/painel/pacientes/[id]/antropometria/[avaliacaoId]/versoes': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/versoes`,
 };

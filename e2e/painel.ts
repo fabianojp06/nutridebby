@@ -325,6 +325,8 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     nota,
     itemSalvo,
     modeloPrescricao,
+    // Plano 21 (T5): a avaliação do avaliar() acima, pelo link "Abrir" da lista
+    avaliacao: await idDoLink(nutri, `${p}/antropometria`, new RegExp(`/antropometria/(${UUID})$`)),
   };
 }
 

@@ -112,15 +112,21 @@ test('antropometria: IMC e % de gordura aparecem ao digitar; JP 3 dobras da mulh
   await nutri.getByLabel('Data da avaliação').fill('2026-09-01');
   await nutri.getByLabel('Peso (kg)').fill('70');
   await nutri.getByLabel('Altura (cm)').fill('175');
+  // Plano 21: a prévia atualiza no blur (ou depois de uma pausa): o Tab tira a dependência do tempo
+  await nutri.getByLabel('Altura (cm)').press('Tab');
   await expect(nutri.getByText('IMC: 22,86')).toBeVisible();
-  await nutri.getByLabel('Protocolo de dobras').selectOption('jp3');
+  await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+  await nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true }).check();
+  await nutri.getByRole('radio', { name: 'Jackson, Pollock e Ward, 3 dobras (1980)', exact: true }).check();
   await nutri.getByLabel('Tríceps').fill('20');
   await nutri.getByLabel('Supra-ilíaca').fill('20');
+  await nutri.getByLabel('Supra-ilíaca').press('Tab');
   await expect(nutri.getByText('Preencha as 3 dobras para calcular o % de gordura')).toBeVisible();
-  await nutri.getByLabel('Coxa', { exact: true }).last().fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).press('Tab');
   await expect(nutri.getByText('% de gordura: 24,44')).toBeVisible();
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
-  await expect(nutri.getByRole('status')).toHaveText('Avaliação salva.');
+  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible();
   const linha = nutri.getByRole('row', { name: /01\/09\/2026/ });
   await expect(linha).toContainText('22,86');
   await expect(linha).toContainText('24,44');

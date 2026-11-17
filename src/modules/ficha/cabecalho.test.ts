@@ -10,7 +10,18 @@ import { lerCabecalho, linhaDoCabecalho } from './cabecalho';
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(() => app.pool.end());
 
-type Medidas = { data: string; pesoKg: number; alturaCm: number; percGordura?: number | null; createdAt?: Date };
+type Medidas = {
+  data: string;
+  pesoKg: number;
+  alturaCm: number;
+  percGordura?: number | null;
+  createdAt?: Date;
+  /** Plano 21: as marcas de estimado e o método (nulo = linha legada, lida pelo helper) */
+  pesoEstimado?: boolean;
+  alturaEstimada?: boolean;
+  metodoComposicao?: string | null;
+  protocolo?: string;
+};
 
 async function avaliacao(T: TenantDeTeste, patientId: string, m: Medidas): Promise<string> {
   const [a] = await withTenant(
@@ -18,7 +29,21 @@ async function avaliacao(T: TenantDeTeste, patientId: string, m: Medidas): Promi
     (tx) =>
       tx
         .insert(anthropometry)
-        .values({ tenantId: T.tenantId, patientId, data: m.data, pesoKg: m.pesoKg, alturaCm: m.alturaCm, percGordura: m.percGordura ?? null, ...(m.createdAt ? { createdAt: m.createdAt } : {}) })
+        .values({
+          tenantId: T.tenantId,
+          patientId,
+          data: m.data,
+          pesoKg: m.pesoKg,
+          alturaCm: m.alturaCm,
+          percGordura: m.percGordura ?? null,
+          pesoEstimado: m.pesoEstimado ?? false,
+          alturaEstimada: m.alturaEstimada ?? false,
+          metodoComposicao: m.metodoComposicao ?? null,
+          // o CHECK anthropometry_fase_e_metodo: método e fase gravados juntos (o legado tem os dois nulos)
+          fase: m.metodoComposicao ? 'adulto' : null,
+          protocolo: m.protocolo ?? 'nenhum',
+          ...(m.createdAt ? { createdAt: m.createdAt } : {}),
+        })
         .returning({ id: anthropometry.id }),
     app.db,
   );
@@ -42,8 +67,23 @@ describe('lerCabecalho e linhaDoCabecalho (RN-275)', () => {
     const p = await novoPaciente(app.db, T.ctx);
     await avaliacao(T, p.id, { data: '2026-10-12', pesoKg: 72.4, alturaCm: 165, percGordura: 28.1 });
     const c = await lerCabecalho(T.ctx, p.id, { db: app.db });
-    expect(c).toEqual({ data: '12/10/2026', alturaM: '1,65', pesoKg: '72,4', imc: '26,6', gordura: '28,1' });
+    // Plano 21: sem método gravado nem protocolo (linha legada sem dobras), o %G sai sem o método; nada estimado
+    expect(c).toEqual({ data: '12/10/2026', alturaM: '1,65', pesoKg: '72,4', imc: '26,6', gordura: '28,1', alturaEstimada: false, pesoEstimado: false, metodo: null });
     expect(linhaDoCabecalho(c)).toBe('Última avaliação em 12/10/2026: altura 1,65 m · peso 72,4 kg · IMC 26,6 · gordura 28,1%');
+  });
+
+  it('Plano 21 (RN-340, RN-338): "(estimado)" no peso e na altura estimados e o método junto do % de gordura', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await avaliacao(T, p.id, { data: '2026-10-12', pesoKg: 70, alturaCm: 165, percGordura: 24.44, pesoEstimado: true, alturaEstimada: true, metodoComposicao: 'dobras', protocolo: 'jp3' });
+    const c = await lerCabecalho(T.ctx, p.id, { db: app.db });
+    expect(c).toMatchObject({ pesoKg: '70,0', pesoEstimado: true, alturaEstimada: true, metodo: 'dobras' });
+    expect(linhaDoCabecalho(c)).toBe('Última avaliação em 12/10/2026: altura 1,65 m (estimado) · peso 70,0 kg (estimado) · IMC 25,7 · gordura 24,4% (dobras)');
+    // a bioimpedância e o legado com JP (método nulo) pelo helper
+    await avaliacao(T, p.id, { data: '2026-10-13', pesoKg: 70, alturaCm: 165, percGordura: 30, metodoComposicao: 'bioimpedancia' });
+    expect(linhaDoCabecalho(await lerCabecalho(T.ctx, p.id, { db: app.db }))).toBe('Última avaliação em 13/10/2026: altura 1,65 m · peso 70,0 kg · IMC 25,7 · gordura 30,0% (bioimpedância)');
+    await avaliacao(T, p.id, { data: '2026-10-14', pesoKg: 70, alturaCm: 165, percGordura: 22, protocolo: 'jp7' });
+    expect((await lerCabecalho(T.ctx, p.id, { db: app.db }))?.metodo).toBe('dobras');
   });
 
   it('a última pela data e, no empate, pela criação', async () => {
