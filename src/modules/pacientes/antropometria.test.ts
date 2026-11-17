@@ -366,7 +366,7 @@ describe('registrarAntropometria (Plano 21)', () => {
     const p = await novoPaciente(app.db, T.ctx);
     const outro = await novoPaciente(app.db, T.ctx);
     const at = await registrarAtendimento(T.ctx, T.tenant, p.id, { data: '2026-09-01', notasPrivadas: '', orientacoes: '' }, deps);
-    expect(await erros(registrarAntropometria(T.ctx, T.tenant, outro.id, nova({ consultationId: at }), deps))).toEqual({ geral: MSG_ATENDIMENTO.naoEncontrado });
+    expect(await erros(registrarAntropometria(T.ctx, T.tenant, outro.id, nova({ consultationId: at.id }), deps))).toEqual({ geral: MSG_ATENDIMENTO.naoEncontrado });
   });
 });
 

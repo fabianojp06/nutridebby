@@ -50,7 +50,7 @@ import {
   type Sexo,
 } from './formulas-composicao';
 
-export { CIRCUNFERENCIAS, MSG_ANTROPO, type CircunferenciaId } from './antropometria-constantes';
+export { MSG_ANTROPO } from './antropometria-constantes';
 // a classe mora em avaliacao-arquivos.ts (a inclusão de arquivo também a lança) e continua saindo daqui para quem já a importa
 export { AvaliacaoNaoEncontradaError } from './avaliacao-arquivos';
 

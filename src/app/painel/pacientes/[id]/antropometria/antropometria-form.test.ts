@@ -141,6 +141,20 @@ describe('formulário da avaliação em seções (spec §7)', () => {
     expect(html({ modo: 'edicao', inicial })).not.toContain('type="hidden" name="protocolo"');
   });
 
+  it('revisão (T5, adiado para a T8): EDIÇÃO sem cadastro de avaliação que não é de dobras: "Dobras cutâneas" desabilitada com o motivo (sem protocolo gravado, ficaria presa em "Protocolo indisponível.")', () => {
+    const inicial = { data: '2026-11-17', fase: 'adulto', metodo: 'bioimpedancia', pesoEstimado: 'false', alturaEstimada: 'false', pesoKg: '70', alturaCm: '175', updatedAt: '2026-09-01T12:00:00.000Z' };
+    for (const o of [{ sexo: null }, { dataNascimento: null }] as const) {
+      const h = html({ ...o, modo: 'edicao', inicial });
+      const dobras = radiosDe(h, 'metodo').find((r) => r.includes('value="dobras"'))!;
+      expect(dobras).toMatch(/\sdisabled=""/);
+      expect(dobras).toContain('sem-cadastro');
+      expect(radiosDe(h, 'metodo').find((r) => r.includes('value="bioimpedancia"'))).not.toMatch(/\sdisabled=""/);
+      expect(h).not.toContain('type="hidden" name="protocolo"');
+    }
+    // com cadastro, a edição oferece Dobras
+    expect(radiosDe(html({ modo: 'edicao', inicial }), 'metodo').find((r) => r.includes('value="dobras"'))).not.toMatch(/\sdisabled=""/);
+  });
+
   it('"Gestante": some com sexo M; desabilitada com o motivo sem sexo; com sexo F, habilitada (C-331, patients.sexo)', () => {
     expect(radiosDe(html({ sexo: 'M' }), 'fase').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(['adulto', 'idoso']);
     const semSexo = radiosDe(html({ sexo: null }), 'fase').find((r) => r.includes('value="gestante"'))!;

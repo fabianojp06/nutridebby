@@ -285,9 +285,11 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
 
   const legados = props.legados ?? [];
   const protocolos = PROTOCOLOS.filter((x) => x.validada);
-  // T5-01: sem sexo ou nascimento, uma avaliação NOVA não oferece método que calcula (dobras, Weltman); na edição, o método
-  // gravado fica e o protocolo gravado vai oculto (os radios dele ficam desabilitados)
-  const calculoSemCadastro = semCadastro && modo === 'nova';
+  // T5-01: sem sexo ou nascimento, uma avaliação NOVA não oferece método que calcula (dobras, Weltman); na edição de uma de
+  // dobras, o método gravado fica e o protocolo gravado vai oculto (os radios dele ficam desabilitados). Na edição de outro
+  // método (sem protocolo gravado), Dobras e Weltman também ficam desabilitados: trocar para Dobras não teria protocolo a
+  // enviar e ficaria preso em "Protocolo indisponível." (revisão da T5, adiado para a T8)
+  const calculoSemCadastro = semCadastro && (modo === 'nova' || !v.protocolo);
   const motivoDoCalculo = descricao(gestante && 'metodo-gestante', calculoSemCadastro && 'sem-cadastro');
   const protocoloOculto = semCadastro && modo === 'edicao' && !!v.protocolo;
   const escolhido = PROTOCOLOS.find((x) => x.id === v.protocolo);

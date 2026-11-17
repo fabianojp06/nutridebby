@@ -3,16 +3,6 @@
  * importá-las sem puxar `antropometria.ts` (pg, env, auditoria) para o navegador.
  */
 
-export const CIRCUNFERENCIAS = [
-  { id: 'braco', rotulo: 'Braço' },
-  { id: 'cintura', rotulo: 'Cintura' },
-  { id: 'abdome', rotulo: 'Abdome' },
-  { id: 'quadril', rotulo: 'Quadril' },
-  { id: 'coxa', rotulo: 'Coxa' },
-  { id: 'panturrilha', rotulo: 'Panturrilha' },
-] as const;
-export type CircunferenciaId = (typeof CIRCUNFERENCIAS)[number]['id'];
-
 /**
  * Plano 21 (spec §9.7, RN-331): as circunferências em três grupos. As medidas com lado gravam `<prefixo>_d`/`<prefixo>_e`;
  * as do tronco, o próprio prefixo (`cintura`, `abdome` e `quadril` são os ids de hoje). 13 medidas, 20 ids.
