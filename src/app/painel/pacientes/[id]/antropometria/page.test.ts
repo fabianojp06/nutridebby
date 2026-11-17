@@ -7,6 +7,7 @@ import { closeDb, getDb } from '@/db/client';
 import { patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { entradaDoFormulario, registrarAntropometria } from '@/modules/pacientes/antropometria';
+import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 
 // Plano 21 (T5, spec §4.1, §7): a lista de avaliações com o banco de verdade; o prontuário, as actions e o formulário simulados.
 const atual = vi.hoisted(() => ({ prontuario: null as unknown }));
@@ -63,6 +64,10 @@ describe('/painel/pacientes/[id]/antropometria (lista, spec §7)', () => {
   it('?ok=excluida: "Avaliação excluída." no role="status" acima da lista; valor fora da lista → vazio', async () => {
     const { T, paciente } = await cenario();
     expect(await pagina(T, paciente, { ok: 'excluida' })).toContain('<p role="status">Avaliação excluída.</p>');
+    // RN-350 (T6-01): o bloqueio no meio da exclusão, no role="alert" sempre montado
+    expect(await pagina(T, paciente)).toContain('<p role="alert" class="text-erro"></p>');
+    expect(await pagina(T, paciente, { erro: 'bloqueado' })).toContain(`<p role="alert" class="text-erro">${MSG_BLOQUEADO}</p>`);
+    expect(await pagina(T, paciente, { erro: 'x' })).toContain('<p role="alert" class="text-erro"></p>');
     expect(await pagina(T, paciente, { ok: '<script>' })).toContain('<p role="status"></p>');
   });
 

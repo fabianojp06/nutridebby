@@ -11,7 +11,7 @@ import { signFileUrl } from '@/lib/signed-url';
 import { auditRead } from '@/modules/plataforma/audit';
 import { apagarArquivo, motivoDoErro, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { MSG_ANTROPO, POSICOES_DE_FOTO, type Fase } from './antropometria-constantes';
-import { carregarPacienteParaEscrita, idValido, PacienteBloqueadoError } from './base';
+import { carregarPacienteParaEscrita, idValido, PacienteNaoEncontradoError } from './base';
 import { formatarData } from './datas';
 import { faseDaAvaliacao, metodoDaAvaliacao } from './ferramentas-avaliacao';
 
@@ -445,15 +445,17 @@ export async function urlDoAnexo(ctx: TenantContext, patientId: string, avaliaca
 
 /**
  * RN-350: o começo de todo `naMesmaTransacao` de exclusão (de um arquivo ou da avaliação) — retrava o paciente
- * (`carregarPacienteParaEscrita`: o bloqueio sobe como `PacienteBloqueadoError`, para a action mostrar a mensagem; o
- * paciente ausente vira `false`) e a avaliação do paciente (`FOR NO KEY UPDATE`; ausente → `false`).
+ * (`carregarPacienteParaEscrita`: o bloqueio sobe como `PacienteBloqueadoError`, para a action mostrar a mensagem; só o
+ * paciente ausente vira `false`) e a avaliação do paciente (`FOR NO KEY UPDATE`; ausente → `false`). Revisão da T6 (I1):
+ * de propósito, diferente do trecho literal do brief — erro de banco (deadlock, conexão, cancelamento) sobe, em vez de
+ * virar `false` e sumir no `apagarArquivo`.
  */
 export async function travarParaExcluir(tx: Tx, patientId: string, avaliacaoId: string): Promise<boolean> {
   try {
     await carregarPacienteParaEscrita(tx, patientId);
   } catch (e) {
-    if (e instanceof PacienteBloqueadoError) throw e;
-    return false;
+    if (e instanceof PacienteNaoEncontradoError) return false;
+    throw e;
   }
   const [a] = await tx
     .select({ id: anthropometry.id })

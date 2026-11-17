@@ -6,7 +6,7 @@ import { classeDoBotao, BotaoLink } from '@/components/ui/botao';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { avaliacaoDetalhada } from '@/modules/pacientes/antropometria';
 import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
-import { MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
+import { MSG_BLOQUEADO, MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
 import { formatarData, formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { classificarImc, faixaDePesoPeloImc, gestacao, rcq, superficieCorporal } from '@/modules/pacientes/ferramentas-avaliacao';
 import { avisosDePopulacao, DOBRAS, fracionamento, PROTOCOLOS, rotuloDoProtocolo, WELTMAN } from '@/modules/pacientes/formulas-composicao';
@@ -39,7 +39,7 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  */
 export default async function AvaliacaoPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/antropometria/[avaliacaoId]'>) {
   const { id, avaliacaoId } = await params;
-  const { ok, recalculado, cadastro } = await searchParams;
+  const { ok, recalculado, cadastro, erro } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
   const r = await avaliacaoDetalhada(ctx, paciente.id, avaliacaoId);
   if (!r) notFound();
@@ -50,6 +50,8 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
   const versao = typeof recalculado === 'string' && /^\d{1,4}$/.test(recalculado) ? recalculado : null;
   // T5-01: a edição de paciente sem sexo ou nascimento salva sem calcular o %G e avisa
   const status = ok === 'alterada' ? [M.alterada, versao && M.recalculado(versao), cadastro === 'incompleto' && MSG_CADASTRO_INCOMPLETO].filter(Boolean).join(' ') : null;
+  // RN-350 (revisão da T6): o bloqueio no meio da exclusão volta com `?erro=bloqueado`, no `role="alert"` sempre montado
+  const recusa = erro === 'bloqueado' ? MSG_BLOQUEADO : null;
 
   const circ = a.circunferencias;
   const valor = (k: string) => (typeof circ[k] === 'number' ? formatarDecimal(circ[k], 1) : '—');
@@ -106,7 +108,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
 
   return (
     <section aria-labelledby="avaliacao-titulo" className="max-w-3xl space-y-6">
-      <FocoNoTitulo alvo="avaliacao-titulo" chave={status} />
+      <FocoNoTitulo alvo="avaliacao-titulo" chave={status ?? recusa} />
       <div className="space-y-2">
         <h2 id="avaliacao-titulo" tabIndex={-1} className="text-lg font-semibold">
           {T.tituloDetalhe(data)}
@@ -117,6 +119,9 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
           </Link>
         </p>
         <p role="status">{status ?? ''}</p>
+        <p role="alert" className="text-erro">
+          {recusa ?? ''}
+        </p>
         <div className="flex flex-wrap items-center gap-3">
           {!bloqueado && (
             <BotaoLink href={`${base}/${a.id}/editar`} variante="secundario" prefetch={false} data-guia="editar-avaliacao">
@@ -127,7 +132,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
             {M.versoesAnteriores}
           </BotaoLink>
           {!bloqueado && (
-            <form action={excluirAntropometriaAction.bind(null, paciente.id, a.id)}>
+            <form action={excluirAntropometriaAction.bind(null, paciente.id, a.id, 'detalhe')}>
               <ConfirmarBotao mensagem={M.confirmarExcluirAvaliacao} className={classeDoBotao('secundario')}>
                 {M.excluirAvaliacao}
               </ConfirmarBotao>

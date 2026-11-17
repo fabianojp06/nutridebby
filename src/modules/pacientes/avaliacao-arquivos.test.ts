@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
 import { anthropometry, anthropometryFiles, auditLog, patients, storedFiles, tenants } from '@/db/schema';
 import { TenantContextError, withTenant } from '@/db/tenant';
@@ -23,7 +23,13 @@ import {
   incluirArquivoDaAvaliacao,
   urlDoAnexo,
 } from './avaliacao-arquivos';
-import { PacienteBloqueadoError } from './base';
+import { carregarPacienteParaEscrita, PacienteBloqueadoError } from './base';
+
+// I1 (revisão da T6): o erro de banco dentro da retrava sobe — o teste troca uma chamada por uma falha genérica
+vi.mock('./base', async (orig) => {
+  const real = await orig<typeof import('./base')>();
+  return { ...real, carregarPacienteParaEscrita: vi.fn(real.carregarPacienteParaEscrita) };
+});
 
 // Plano 21 (T6, US-338, US-339, RN-347 a RN-350): fotos e anexos da avaliação com o banco e o disco de verdade. Só imagens
 // sintéticas geradas pelo sharp (C-338): nenhuma foto de gente.
@@ -378,5 +384,19 @@ describe('excluirArquivoDaAvaliacao (RN-350)', () => {
     expect(await linhas(T, p.id)).toHaveLength(1);
     expect(await guardados(T, p.id)).toHaveLength(1);
     expect(existsSync(resolverCaminho(dataDir, l.arquivoPath))).toBe(true);
+  });
+
+  it('erro de banco na retrava do paciente (deadlock, conexão) sobe: não vira `false`, nada apagado (I1)', async () => {
+    const { T, p, nova } = await cenario();
+    const av = await nova();
+    const { id } = await anexo(T, p.id, av, PDF());
+    const [l] = await linhas(T, p.id);
+    vi.mocked(carregarPacienteParaEscrita).mockRejectedValueOnce(Object.assign(new Error('deadlock detectado'), { code: '40P01' }));
+    await expect(excluirArquivoDaAvaliacao(T.ctx, p.id, av, id, deps)).rejects.toThrow('deadlock detectado');
+    expect(await linhas(T, p.id)).toHaveLength(1);
+    expect(await guardados(T, p.id)).toHaveLength(1);
+    expect(existsSync(resolverCaminho(dataDir, l.arquivoPath))).toBe(true);
+    // a avaliação de outro paciente continua sendo `false` (sem erro)
+    expect(await excluirArquivoDaAvaliacao(T.ctx, (await novoPaciente(app.db, T.ctx)).id, av, id, deps)).toBe(false);
   });
 });

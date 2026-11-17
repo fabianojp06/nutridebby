@@ -66,8 +66,13 @@ export async function editarAntropometriaAction(patientId: string, avaliacaoId: 
   redirect(`${lista(patientId)}/${avaliacaoId}?ok=alterada${recalculado !== null ? `&recalculado=${recalculado}` : ''}${incompleto ? '&cadastro=incompleto' : ''}`);
 }
 
-/** RN-350: exclui e volta à lista com `?ok=excluida`; sem nada excluído (outro paciente, id inválido, bloqueado), sem a mensagem. */
-export async function excluirAntropometriaAction(patientId: string, id: string): Promise<void> {
+/**
+ * RN-350: exclui e volta à lista com `?ok=excluida`; sem nada excluído (outro paciente, id inválido), sem a mensagem. O
+ * bloqueio do paciente (inclusive no meio da exclusão, entre os arquivos — cada um sai na sua transação) não é engolido
+ * (revisão da T6, T6-01): volta à página de origem com `?erro=bloqueado`, que mostra `MSG_BLOQUEADO` no `role="alert"`
+ * sempre montado. `origem`: de onde veio o pedido ("detalhe" ou a lista).
+ */
+export async function excluirAntropometriaAction(patientId: string, id: string, origem?: unknown): Promise<void> {
   const { ctx } = await requireNutri(lista(patientId));
   let excluida = false;
   try {
@@ -75,6 +80,8 @@ export async function excluirAntropometriaAction(patientId: string, id: string):
   } catch (e) {
     if (e instanceof PacienteNaoEncontradoError) notFound();
     if (!(e instanceof PacienteBloqueadoError)) throw e;
+    revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
+    redirect(`${origem === 'detalhe' ? `${lista(patientId)}/${id}` : lista(patientId)}?erro=bloqueado`);
   }
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
   redirect(excluida ? `${lista(patientId)}?ok=excluida` : lista(patientId));

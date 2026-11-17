@@ -6,6 +6,7 @@ import { avaliacoesComArquivos } from '@/modules/pacientes/antropometria';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { faseDaAvaliacao, metodoDaAvaliacao } from '@/modules/pacientes/ferramentas-avaliacao';
 import type { Sexo } from '@/modules/pacientes/formulas-composicao';
+import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { carregarProntuario } from '../prontuario';
 import { excluirAntropometriaAction, registrarAntropometriaAction } from './actions';
 import { AntropometriaForm } from './antropometria-form';
@@ -23,17 +24,19 @@ const M = MSG_ANTROPO;
  */
 export default async function AntropometriaPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/antropometria'>) {
   const { id } = await params;
-  const { atendimento, ok } = await searchParams;
+  const { atendimento, ok, erro } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
   // RNF-331: as avaliações e as contagens de fotos e anexos numa transação (uma consulta para a coluna "Fotos")
   const { avaliacoes: lista, arquivos } = await avaliacoesComArquivos(ctx, paciente.id);
   const bloqueado = paciente.status === 'bloqueado';
   const excluida = ok === 'excluida' ? M.avaliacaoExcluida : null;
+  // RN-350 (revisão da T6): o bloqueio no meio da exclusão volta com `?erro=bloqueado`, no `role="alert"` sempre montado
+  const recusa = erro === 'bloqueado' ? MSG_BLOQUEADO : null;
   const base = `/painel/pacientes/${paciente.id}`;
   return (
     <div className="space-y-8">
       <FocoNaAncora />
-      <FocoNoTitulo alvo="avaliacoes" chave={excluida} />
+      <FocoNoTitulo alvo="avaliacoes" chave={excluida ?? recusa} />
       <section aria-labelledby="nova-avaliacao" className="max-w-3xl space-y-3">
         <h2 id="nova-avaliacao" tabIndex={-1} className="text-lg font-semibold">
           {M.tela.novaAvaliacao}
@@ -54,6 +57,9 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
           {M.tela.avaliacoes}
         </h2>
         <p role="status">{excluida ?? ''}</p>
+        <p role="alert" className="text-erro">
+          {recusa ?? ''}
+        </p>
         {lista.length === 0 ? (
           <p>{M.tela.semAvaliacoes}</p>
         ) : (

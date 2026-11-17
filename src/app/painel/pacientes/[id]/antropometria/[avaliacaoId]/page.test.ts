@@ -81,6 +81,11 @@ describe('detalhe da avaliação (/antropometria/[avaliacaoId])', () => {
     );
     expect(await render(DetalhePage as Pagina, T, paciente, id, { ok: 'alterada', recalculado: '<b>' })).toContain('<p role="status">Avaliação alterada. A versão anterior foi guardada.</p>');
     expect(await render(DetalhePage as Pagina, T, paciente, id, { ok: 'x' })).toContain('<p role="status"></p>');
+    // RN-350 (T6-01): o bloqueio no meio da exclusão volta ao detalhe, no role="alert" sempre montado
+    expect(await render(DetalhePage as Pagina, T, paciente, id)).toContain('<p role="alert" class="text-erro"></p>');
+    expect(await render(DetalhePage as Pagina, T, paciente, id, { erro: 'bloqueado' })).toContain(
+      '<p role="alert" class="text-erro">Paciente bloqueado por pedido de exclusão: o prontuário é só para consulta.</p>',
+    );
   });
 
   it('as medidas, o método e o protocolo, a densidade com a conversão de Siri, o %G e as circunferências em tabela', async () => {
