@@ -42,6 +42,20 @@ describe('comItem (helper do portão por fórmula)', () => {
     expect(l).toEqual(lista());
   });
 
+  it('acha pelo `codigo` quando o item não tem `id` (FATORES_INJURIA, T9)', async () => {
+    const l = [
+      { codigo: 'x', validada: false },
+      { codigo: 'y', validada: false },
+    ];
+    await comItem(l, 'y', { validada: true }, () => {
+      expect(l).toEqual([
+        { codigo: 'x', validada: false },
+        { codigo: 'y', validada: true },
+      ]);
+    });
+    expect(l[1]!.validada).toBe(false);
+  });
+
   it('item inexistente lança, sem chamar fn', async () => {
     let chamou = false;
     await expect(

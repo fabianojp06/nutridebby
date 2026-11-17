@@ -8,12 +8,10 @@ import { MSG_ANTROPO } from './antropometria-constantes';
 import { carregarPacienteParaEscrita, idValido, MSG_CADASTRO_INCOMPLETO } from './base';
 import { hojeNoFuso, idadeEm } from './datas';
 import { FATOR_MAX, FATOR_MIN, FORMULAS_TMB, gastoTotal, kcal, tmb, type FormulaTmb, type Sexo } from './formulas';
+import { MSG_GASTO } from './gasto-constantes';
 
-export const MSG_GASTO = {
-  fator: 'Fator de atividade deve estar entre 1,00 e 2,50',
-  formula: 'Escolha a fórmula',
-  menor: 'O sistema atende apenas pacientes a partir de 18 anos',
-} as const;
+/** Plano 21 (AF-D68): os textos moram em `gasto-constantes.ts` (sem import de servidor); reexportados para os importadores de hoje. */
+export { MSG_GASTO } from './gasto-constantes';
 
 export class GastoError extends Error {
   override name = 'GastoError';

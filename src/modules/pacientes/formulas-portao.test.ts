@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { comItem } from '../../../test/formulas';
 import { REFERENCIAS } from './ferramentas-avaliacao';
 import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN } from './formulas-composicao';
+import { ATIVIDADES, calcularGasto, FATORES_INJURIA, FORMULAS, REGRA_DE_BOLSO, TETO_FATOR_COM_ATIVIDADES, type DadosGasto } from './formulas-gasto';
 
 /**
  * Portão por fórmula (AF-D34, C-332, CS-331): TODO item com `validada: true` tem aqui o exemplo do artigo (ou do Apêndice A
@@ -11,6 +12,11 @@ import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN }
  * coeficientes mudam com o sexo — e `ferramentas/<id>` (T3, `REFERENCIAS`: um exemplo por ferramenta; a que muda com o sexo
  * leva os dois no `calcular`, que devolve a lista de valores na ordem de `esperado`). (T3 e T9 acrescentam `REFERENCIAS`, `FORMULAS`, `ATIVIDADES`, `FATORES_INJURIA` e
  * `REGRA_DE_BOLSO` a este arquivo.)
+ *
+ * T9 (gasto): `formulas/<id>:<sexo>` (fórmula que usa o sexo; um exemplo por sexo) ou `formulas/<id>` (Katch-McArdle e as de
+ * Tinsley, sem sexo), pelo `calcularGasto`; `atividades/<id>` (o MET do Compêndio, com o código da atividade na fonte),
+ * `atividades/teto` (o teto do fator de atividade com atividades, RN-360), `injuria/<codigo>` (a faixa `[min, max]` do
+ * motivo) e `regra_de_bolso` (as faixas, em kcal por kg, na ordem da lista).
  */
 type Exemplo =
   | { tipo: 'composicao'; fonte: string; entrada: Parameters<typeof calcularComposicao>[0]; esperado: { densidade?: number; percGordura: number } }
@@ -20,9 +26,16 @@ type Exemplo =
       entrada: Parameters<typeof fracionamento>[0];
       esperado: { massaGorda: number; massaOssea: number; massaResidual: number; massaMuscular: number };
     }
-  | { tipo: 'ferramenta'; fonte: string; calcular: () => readonly (number | null)[]; esperado: readonly number[] };
+  | { tipo: 'ferramenta'; fonte: string; calcular: () => readonly (number | null)[]; esperado: readonly number[] }
+  | { tipo: 'gasto'; fonte: string; calcular: () => readonly (number | null)[]; esperado: readonly number[] };
 
 const APENDICE_A = 'Apêndice A da spec do MVP (docs/superpowers/specs/2026-09-27-nutridebby-mvp-design.md), casos obrigatórios';
+
+/** TMB pelo caminho novo (`calcularGasto`, fator 1): o exemplo do Apêndice A é de TMB. */
+const tmbDe = (id: (typeof FORMULAS)[number]['id'], d: Pick<DadosGasto, 'sexo' | 'pesoKg' | 'alturaCm' | 'idade'>): (number | null)[] => {
+  const r = calcularGasto(id, { ...d, mlgKg: null, nivel: null, fase: 'adulto', idadeGestacionalDias: null, imc: null }, { fator: 1, atividadesKcal: 0, injuria: null });
+  return [r.ok ? r.tmb : null];
+};
 
 /** As 7 dobras somando 100 mm (a mesma montagem de `formulas.test.ts`). */
 const SETE_100 = { peitoral: 16, axilar_media: 14, triceps: 14, subescapular: 14, abdominal: 14, suprailiaca: 14, coxa: 14 };
@@ -57,6 +70,50 @@ const EXEMPLOS_DO_ARTIGO: Record<string, Exemplo> = {
     entrada: { metodo: 'dobras', protocolo: 'jp7', sexo: 'F', idade: 35, pesoKg: 60, alturaCm: 165, dobras: SETE_100 },
     esperado: { percGordura: 20.92 },
   },
+  // Harris e Benedict (1919), Carnegie Institution of Washington, publicação 279. Mulher 60 kg, 165 cm, 35 anos → 1370,47 pela
+  // fórmula do Apêndice A (o apêndice escreve 1370,5 — P-08; ver formulas.test.ts).
+  'formulas/harris_benedict:F': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A}: mulher, 60 kg, 165 cm, 35 anos → 1370,47 kcal`,
+    calcular: () => tmbDe('harris_benedict', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }),
+    esperado: [1370.47],
+  },
+  // Harris e Benedict (1919). O Apêndice A traz os coeficientes do homem, mas não um exemplo: o valor é o de `formulas.test.ts`,
+  // calculado com os coeficientes do apêndice. O exemplo do artigo entra na P-08 (AF-P1).
+  'formulas/harris_benedict:M': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes do homem): homem, 70 kg, 175 cm, 30 anos → 1701,85 kcal`,
+    calcular: () => tmbDe('harris_benedict', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 30 }),
+    esperado: [1701.85],
+  },
+  // Mifflin et al. (1990), Am J Clin Nutr 51:241–247.
+  'formulas/mifflin:M': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A}: homem, 70 kg, 175 cm, 30 anos → 1648,75 kcal`,
+    calcular: () => tmbDe('mifflin', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 30 }),
+    esperado: [1648.75],
+  },
+  'formulas/mifflin:F': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A}: mulher, 60 kg, 165 cm, 35 anos → 1295,25 kcal`,
+    calcular: () => tmbDe('mifflin', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }),
+    esperado: [1295.25],
+  },
+  // FAO/WHO/UNU (1985), WHO Technical Report Series 724.
+  'formulas/fao_oms:F': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A}: mulher, 60 kg, 35 anos → 1351,0 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }),
+    esperado: [1351],
+  },
+  // FAO/WHO/UNU (1985). O Apêndice A traz os coeficientes do homem, mas não um exemplo: 11,6 × 70 + 879 (30 a 59 anos),
+  // calculado com os coeficientes do apêndice. O exemplo do relatório entra na P-08 (AF-P1).
+  'formulas/fao_oms:M': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes do homem, 30 a 59 anos): homem, 70 kg, 30 anos → 1691 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 30 }),
+    esperado: [1691],
+  },
 };
 
 /** As chaves exigidas pelos itens hoje validados. */
@@ -69,6 +126,11 @@ function chavesExigidas(): string[] {
     ...Object.values(REFERENCIAS)
       .filter((r) => r.validada)
       .map((r) => `ferramentas/${r.id}`),
+    ...FORMULAS.filter((f) => f.validada).flatMap((f) => (f.entradas.includes('sexo') ? sexos.map((s) => `formulas/${f.id}:${s}`) : [`formulas/${f.id}`])),
+    ...ATIVIDADES.filter((a) => a.validada).map((a) => `atividades/${a.id}`),
+    ...(TETO_FATOR_COM_ATIVIDADES.validada ? ['atividades/teto'] : []),
+    ...FATORES_INJURIA.filter((i) => i.validada).map((i) => `injuria/${i.codigo}`),
+    ...(REGRA_DE_BOLSO.validada ? ['regra_de_bolso'] : []),
   ];
 }
 
@@ -85,7 +147,7 @@ function conferir(chave: string, e: Exemplo) {
     if (!r.ok) throw new Error(`${chave}: não calculou (${r.motivo})`);
     perto(r.percGordura, e.esperado.percGordura, `${chave} %G`);
     if (e.esperado.densidade !== undefined) perto(r.densidade, e.esperado.densidade, `${chave} densidade`);
-  } else if (e.tipo === 'ferramenta') {
+  } else if (e.tipo === 'ferramenta' || e.tipo === 'gasto') {
     const valores = e.calcular();
     expect(valores, chave).toHaveLength(e.esperado.length);
     e.esperado.forEach((esperado, i) => perto(valores[i] ?? null, esperado, `${chave} [${i}]`));
@@ -121,6 +183,33 @@ describe('portão por fórmula (CS-331)', () => {
         expect(semExemplo()).toEqual([`ferramentas/${id}`]);
       });
     }
+    expect(semExemplo()).toEqual([]);
+  });
+
+  it('gasto (T9): ligar uma fórmula, atividade, teto, motivo de injúria ou a regra de bolso sem exemplo faz a guarda falhar', async () => {
+    const desligadas = FORMULAS.filter((f) => !f.validada);
+    expect(desligadas.map((f) => f.id)).toEqual(['fao_oms_2001', 'schofield', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
+    for (const f of desligadas) {
+      await comItem(FORMULAS, f.id, { validada: true }, () => {
+        expect(semExemplo()).toEqual(f.entradas.includes('sexo') ? [`formulas/${f.id}:M`, `formulas/${f.id}:F`] : [`formulas/${f.id}`]);
+      });
+    }
+    for (const a of ATIVIDADES) {
+      await comItem(ATIVIDADES, a.id, { validada: true }, () => {
+        expect(semExemplo()).toEqual([`atividades/${a.id}`]);
+      });
+    }
+    await comItem([TETO_FATOR_COM_ATIVIDADES], 'teto_fator_atividades', { validada: true }, () => {
+      expect(semExemplo()).toEqual(['atividades/teto']);
+    });
+    for (const i of FATORES_INJURIA) {
+      await comItem(FATORES_INJURIA, i.codigo, { validada: true }, () => {
+        expect(semExemplo()).toEqual([`injuria/${i.codigo}`]);
+      });
+    }
+    await comItem([REGRA_DE_BOLSO], 'regra_de_bolso', { validada: true }, () => {
+      expect(semExemplo()).toEqual(['regra_de_bolso']);
+    });
     expect(semExemplo()).toEqual([]);
   });
 });
