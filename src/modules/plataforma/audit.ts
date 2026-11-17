@@ -108,6 +108,10 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   chat_liberacao: 'Mensagens (conversa com o paciente)',
   chat_pausa: 'Mensagens (conversa com o paciente)',
   chat_retomada: 'Mensagens (conversa com o paciente)',
+  // Plano 21 (§9.8): escritas pelos gatilhos de anthropometry_files e anthropometry_versoes; leituras de foto, comparação,
+  // anexo e "Versões anteriores"
+  antropometria_arquivos: 'Fotos e anexos da avaliação',
+  antropometria_versoes: 'Versões da avaliação física',
 };
 
 export type AccessHistoryItem = {

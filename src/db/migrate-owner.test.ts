@@ -534,6 +534,58 @@ describe('migrations com migrator sem superusuário (runbook da Tarefa 13)', () 
     }
   });
 
+  it('Plano 21: o app executa app_anonimizar_avaliacoes sob FORCE RLS com o dono sem superusuário; DELETE em anthropometry_versoes → 42501; a cascata leva as versões', async () => {
+    const c = await app.connect();
+    const nutri = '00000000-0000-4000-8000-0000000000f2';
+    const ctx = async (t: string, role: string, user = '') => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true), set_config('app.role', $2, true), set_config('app.user_id', $3, true)`, [t, role, user]);
+    };
+    const editada = async (t: string, p: string) => {
+      await ctx(t, 'nutri', nutri);
+      const a = (await c.query(
+        `insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm, metodo_composicao, fase, observacao) values ($1, $2, '2026-11-01', 70, 170, 'nenhum', 'adulto', 'Texto livre') returning id`,
+        [t, p],
+      )).rows[0].id as string;
+      await c.query(
+        `insert into anthropometry_versoes (tenant_id, patient_id, anthropometry_id, versao, dados, justificativa, alterado_por) values ($1, $2, $3, 1, '{"peso_kg": 70, "observacao": "Texto livre"}', 'Correção do peso', $4)`,
+        [t, p, a, nutri],
+      );
+      await c.query('update anthropometry set peso_kg = 71 where id = $1', [a]);
+      await c.query('commit');
+      return a;
+    };
+    try {
+      const t = (await c.query(`insert into tenants (slug, nome_exibicao) values ('avaliacao-dono', 'A') returning id`)).rows[0].id as string;
+      await ctx(t, 'worker');
+      const p = (await c.query(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, 'Pac', '1990-01-01', 'F', 'pac@avaliacao.dev') returning id`, [t])).rows[0].id as string;
+      await c.query('commit');
+      const apagada = await editada(t, p);
+      const a = await editada(t, p);
+      await ctx(t, 'nutri', nutri);
+      await expect(c.query('delete from anthropometry_versoes')).rejects.toMatchObject({ code: '42501' });
+      await c.query('rollback');
+      await ctx(t, 'nutri', nutri);
+      expect((await c.query('delete from anthropometry where id = $1', [apagada])).rowCount).toBe(1);
+      await c.query('commit');
+      // o dono sem superusuário também está sob a RLS forçada: a leitura de conferência vai no contexto do tenant
+      await ctx(t, 'worker');
+      expect((await c.query('select anthropometry_id from anthropometry_versoes')).rows).toEqual([{ anthropometry_id: a }]);
+      await c.query(`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2026-01-01' where id = $1`, [p]);
+      await c.query('select app_anonimizar_avaliacoes($1)', [p]);
+      await c.query('commit');
+      await ctx(t, 'worker');
+      expect((await c.query('select observacao, peso_kg from anthropometry where id = $1', [a])).rows).toEqual([{ observacao: null, peso_kg: '71.00' }]);
+      expect((await c.query('select justificativa, dados from anthropometry_versoes where anthropometry_id = $1', [a])).rows).toEqual([
+        { justificativa: 'Texto removido na anonimização.', dados: { peso_kg: 70 } },
+      ]);
+      await c.query('commit');
+    } finally {
+      await c.query('rollback').catch(() => undefined);
+      c.release();
+    }
+  });
+
   // Plano 22 (spec §9.5, Review Focus 2): as ações referenciais rodam como dono da tabela filha (sem a RLS forçada e sem a
   // permissão revogada de nutri_app_role). O banco do Vitest é migrado como superusuário; só aqui (migrator sem superusuário,
   // sem BYPASSRLS, FORCE RLS — como produção) a cascata da exclusão do exame decide entre o REVOKE DELETE e o plano B.

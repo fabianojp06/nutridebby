@@ -16,7 +16,10 @@ afterAll(() => app.pool.end());
 
 const av = (data: string, pesoKg: number, extra: Partial<AnthropometryRow> = {}): AnthropometryRow => ({
   id: data, tenantId: 't', patientId: 'p', consultationId: null, data, pesoKg, alturaCm: 165, imc: Math.round((pesoKg / 1.65 ** 2) * 100) / 100,
-  circunferencias: {}, dobrasMm: {}, protocolo: 'nenhum', densidade: null, percGordura: null, createdAt: new Date(), updatedAt: new Date(), ...extra,
+  circunferencias: {}, dobrasMm: {}, protocolo: 'nenhum', densidade: null, percGordura: null, createdAt: new Date(), updatedAt: new Date(),
+  // Plano 21: colunas novas com os valores de uma linha anterior a ele (método e fase nulos, defaults)
+  metodoComposicao: null, fase: null, idadeGestacionalDias: null, pesoPreGestacionalKg: null, diametrosCm: {}, bioimpedancia: {}, weltmanCm: {},
+  alturaJoelhoCm: null, alturaEstimada: false, pesoEstimado: false, observacao: null, versaoFormulas: 1, ...extra,
 });
 
 describe('evolução (US-017)', () => {

@@ -135,6 +135,8 @@ export const STAFF_ONLY: Record<string, string> = {
   equipe_membros: 'Plano 26 (RN-502, RN-503): a equipe do consultório (contas da recepção, permissão do Financeiro, desativação) — só a equipe; a recepção lê só a própria linha',
   prescricao_itens_salvos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
   prescricao_modelos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
+  anthropometry_files: 'Plano 21 (AF-D14): fotos e anexos da avaliação física — só a equipe; o titular recebe pela exportação',
+  anthropometry_versoes: 'Plano 21 (AF-D31): versões anteriores da avaliação, com a justificativa da equipe; o titular recebe os valores pela exportação',
 };
 
 export async function findStaffOnlyViolations(db: Pool | PoolClient): Promise<RlsViolation[]> {

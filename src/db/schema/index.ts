@@ -22,3 +22,4 @@ export * from './google-agenda';
 export * from './mensagens';
 export * from './equipe';
 export * from './prescricao-modelos';
+export * from './avaliacao-fisica';
