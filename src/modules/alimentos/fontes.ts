@@ -16,11 +16,13 @@ export type FontePublica = Exclude<Fonte, 'propria'>;
 export const TBCA_AUTORIZADA: boolean = false;
 
 /**
- * Ano da versão do FoodData Central do seed (RN-231): preenchido na Tarefa 12, com o seed. Até lá não há linha `usda`
+ * Ano da versão do FoodData Central do seed (RN-231, Tarefa 12). Com o marcador "{ano}" nenhuma linha `usda` entra
  * (guarda em `fontes.test.ts`) e a publicação recusa item da USDA (`exigirVersaoDasTabelas`, `publicacao.ts`): a
- * versão congela no plano publicado (RN-237) e "{ano}" ficaria para sempre.
+ * versão congela no plano publicado (RN-237). Versão fixa: Foundation de 30/04/2026 e SR Legacy de abril de 2018 (a
+ * última; a SR Legacy não é mais atualizada). Arquivos de origem e hash: `USDA_FONTE` (`usda.ts`) e `sha256` abaixo.
  */
-const USDA_ANO = '{ano}';
+const USDA_ANO = '2026';
+const USDA_DATAS = 'Foundation 2026-04-30; SR Legacy 2018-04';
 
 /** Versão ou citação com marcador ainda não preenchido (`{ano}`, `{data}`). */
 export const temMarcador = (texto: string): boolean => /\{[a-z]+\}/.test(texto);
@@ -43,7 +45,12 @@ export const FONTES: Record<FontePublica, DadosDaFonte> = {
     selo: 'USDA (EUA)',
     sigla: 'USDA',
     citacao: `U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, ${USDA_ANO}. fdc.nal.usda.gov`,
-    versao: `FoodData Central ${USDA_ANO}`,
+    versao: `FoodData Central ${USDA_ANO} (${USDA_DATAS})`,
+    // FoodData_Central_foundation_food_csv_2026-04-30.zip e FoodData_Central_sr_legacy_food_csv_2018-04.zip (fdc.nal.usda.gov/fdc-datasets)
+    sha256: [
+      '70457ee9d9342f43bda2010318c85f04210c689fdeb9cd2da4c513b0e8dbc655',
+      'b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0',
+    ],
   },
   tbca: {
     selo: 'TBCA',

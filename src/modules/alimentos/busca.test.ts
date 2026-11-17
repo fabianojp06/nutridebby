@@ -45,12 +45,17 @@ describe('busca de alimentos (US-020, D6)', () => {
   it('maiúsculas, acento invertido e ordem: quem começa com a 1ª palavra vem antes', async () => {
     const T = await novoTenant(app.db);
     expect((await buscarAlimentos(T.ctx, 'PÃO FRANCES', app.db))[0].nome).toBe('Pão, trigo, francês');
-    const arroz = await buscarAlimentos(T.ctx, 'arroz', app.db);
+    const arroz = await buscarAlimentos(T.ctx, 'arroz', app.db, { fontes: ['taco', 'propria'] });
     // 7 nomes começam com "Arroz" (6 da TACO + "Arroz carreteiro"); depois vêm "Creme de arroz, pó", "Bolinho de arroz"…
     expect(arroz.slice(0, 7).every((a) => a.nome.startsWith('Arroz'))).toBe(true);
     expect(arroz.slice(7).some((a) => a.nome.startsWith('Arroz'))).toBe(false);
     expect(arroz.map((a) => a.nome)).toContain('Creme de arroz, pó');
     expect(arroz.find((a) => a.id === idTaco(3))?.medidas).toContainEqual({ id: null, origem: 'IBGE', nome: 'colher de sopa cheia', plural: 'colheres de sopa cheias', gramas: 25 });
+    // Tarefa 12 (RN-230): com o seed da USDA, "começa com" vem antes da fonte: os 7 brasileiros, depois os "Arroz, …" da USDA
+    const todas = await buscarAlimentos(T.ctx, 'arroz', app.db);
+    expect(todas.slice(0, 7).map((a) => a.id)).toEqual(arroz.slice(0, 7).map((a) => a.id));
+    expect(todas.slice(7).length).toBeGreaterThan(0);
+    expect(todas.slice(7).every((a) => a.nome.startsWith('Arroz') && a.origem === 'USDA (EUA)')).toBe(true);
   });
 
   it('"Origem visível": "Meu alimento" de A aparece para A e nunca para B', async () => {

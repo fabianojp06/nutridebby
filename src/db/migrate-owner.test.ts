@@ -755,13 +755,26 @@ describe('migrations com migrator sem superusuário (runbook da Tarefa 13)', () 
   // Plano 19 (P19-01, spec §4.1): foods tem FORCE RLS desde a 0040 e o migrator de produção é NOBYPASSRLS. O preenchimento
   // de fonte/fonte_ref fica entre NO FORCE e FORCE na própria migration (molde da 0042); sem isso o UPDATE não veria linha
   // nenhuma e o CHECK novo recusaria a TACO. O global-setup migra como superusuário e não pegaria o erro.
-  it('Plano 19: o migrator sem superusuário rotula a TACO (fonte "taco"), nenhuma USDA/TBCA, e foods continua com FORCE RLS', async () => {
+  it('Plano 19: o migrator sem superusuário rotula a TACO (fonte "taco"), carrega a USDA (seed, Tarefa 12), nenhuma TBCA, e foods continua com FORCE RLS', async () => {
     const { rows } = await owner.query(
       `select fonte, count(*)::int as n, count(*) filter (where fonte_ref = taco_id::text)::int as ref_ok from foods group by fonte order by fonte`,
     );
     const { rows: taco } = await owner.query(`select count(*)::int as n from foods where taco_id is not null`);
     expect(taco[0].n).toBeGreaterThan(0);
-    expect(rows).toEqual([{ fonte: 'taco', n: taco[0].n, ref_ok: taco[0].n }]);
+    // Tarefa 12 (D29): o seed da USDA também entra pelo molde NO FORCE/FORCE com o migrator sem superusuário
+    const usda = rows.find((r) => r.fonte === 'usda');
+    expect(usda?.n).toBeGreaterThan(0);
+    expect(rows).toEqual([
+      { fonte: 'taco', n: taco[0].n, ref_ok: taco[0].n },
+      { fonte: 'usda', n: usda!.n, ref_ok: 0 },
+    ]);
+    const { rows: u } = await owner.query(
+      `select count(*) filter (where tenant_id is null and nome_original is not null and fonte_ref ~ '^[0-9]+$' and id::text like '00000000-0000-4000-9000-%')::int as ok,
+              count(*)::int as n from foods where fonte = 'usda'`,
+    );
+    expect(u).toEqual([{ ok: usda!.n, n: usda!.n }]);
+    const { rows: idx } = await owner.query(`select indexdef from pg_indexes where tablename = 'foods' and indexname = 'foods_busca_original_idx'`);
+    expect(idx[0].indexdef).toMatch(/gin \(app_unaccent\(lower\(nome_original\)\) gin_trgm_ops\) WHERE \(nome_original IS NOT NULL\)/);
     const { rows: rls } = await owner.query(`select relrowsecurity, relforcerowsecurity from pg_class where oid = 'foods'::regclass`);
     expect(rls).toEqual([{ relrowsecurity: true, relforcerowsecurity: true }]);
   });

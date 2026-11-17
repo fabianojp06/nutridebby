@@ -593,11 +593,14 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'alimentos',
-    versao: 2, // Plano 19 (Tarefa 3): tabelas públicas por fonte e micros no "Meu alimento"; a USDA entra no resumo com o seed (Tarefa 12)
+    versao: 3, // Plano 19 (Tarefa 12): a USDA carregada (seed) no resumo e no passo; a 2 foi a das tabelas públicas por fonte e dos micros no "Meu alimento" (Tarefa 3)
     padrao: /^\/painel\/alimentos(\/.*)?$/,
     titulo: 'Alimentos',
-    ajuda: { resumo: 'As tabelas públicas de composição (TACO) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.', secoes: [{ titulo: 'Perguntas comuns', itens: ['Alimento usado em algum plano ou receita não pode ser excluído.'] }] },
-    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome; os seus alimentos aparecem junto com os da TACO.' }],
+    ajuda: {
+      resumo: 'As tabelas públicas de composição (TACO e USDA, com o nome traduzido do inglês) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.',
+      secoes: [{ titulo: 'Perguntas comuns', itens: ['Alimento usado em algum plano ou receita não pode ser excluído.'] }],
+    },
+    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome, em português ou em inglês; os seus alimentos e os da TACO aparecem antes dos da USDA.' }],
   },
   {
     id: 'modelos',
@@ -788,6 +791,7 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'configuracoes',
+    // 17 = Plano 19 (seed USDA): a USDA no resumo do cartão "Alimentos" (+1 sobre a main, no rebase);
     // 16 = Plano 29 (T8b): o cartão "Google Agenda" (+1 sobre a main, no rebase);
     // 15 = Plano 19: a biblioteca do plano no resumo (cartões novos; +1 sobre a main, no rebase);
     // 14 = Plano 29: o cartão "Formulários para imprimir" (+1 sobre a main, no rebase);
@@ -797,12 +801,12 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 16,
+    versao: 17,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos (TACO, USDA e os seus), modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',

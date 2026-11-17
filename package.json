@@ -25,6 +25,8 @@
     "e2e:seed": "tsx --env-file-if-exists=.env.local scripts/e2e-seed.ts",
     "seed:taco": "tsx scripts/seeds/gerar-taco.ts",
     "seed:medidas": "tsx scripts/seeds/gerar-medidas.ts",
+    "seed:usda": "tsx scripts/seeds/gerar-usda.ts",
+    "usda:preparar": "tsx scripts/usda/preparar-seed.ts",
     "icones": "tsx scripts/gerar-icones.ts",
     "ia:laudos": "tsx scripts/ia-laudos-ficticios.ts",
     "ia:avaliar": "tsx --env-file-if-exists=.env.avaliacao scripts/ia-avaliar.ts"
