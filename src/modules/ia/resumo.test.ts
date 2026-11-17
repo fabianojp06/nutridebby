@@ -146,7 +146,7 @@ describe('pedirResumo (US-120, RN-100, RN-103, D12)', () => {
     expect(await processarResumo({ tenantId: C.T.tenantId, tarefaId: a.tarefaId }, jobDeps(provedorSandbox()))).toBe('pronta');
     const t = await tarefa(C, a.tarefaId);
     expect(t.carimboDados).not.toBe(c0);
-    expect(await excluirAntropometria(C.T.ctx, C.p.id, m.id, app.db)).toBe(true);
+    expect(await excluirAntropometria(C.T.ctx, C.p.id, m.id, { db: app.db })).toBe(true);
     const deNovo = await pedirResumo(C.T.ctx, C.tenant, C.p.id, SEM_NOTAS, deps);
     expect(deNovo.reaproveitada).toBe(false);
     expect((await tarefa(C, deNovo.tarefaId)).carimboDados).toBe(c0); // os dados voltaram aos do primeiro pedido

@@ -1,6 +1,7 @@
 import type AxeBuilder from '@axe-core/playwright';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import type { IdsDoPainel } from './painel-rotas';
 import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { avaliar, marcarParaPaciente, pacienteNoPortal, publicarPlanoSimples } from './portal';
@@ -325,8 +326,13 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     nota,
     itemSalvo,
     modeloPrescricao,
-    // Plano 21 (T5): a avaliação do avaliar() acima, pelo link "Abrir" da lista
-    avaliacao: await idDoLink(nutri, `${p}/antropometria`, new RegExp(`/antropometria/(${UUID})$`)),
+    // Plano 21 (T5): a avaliação do avaliar() acima, pelo link "Abrir" da lista; T6: com uma foto sintética (para o axe ver
+    // as imagens e o `alt` em "Ver fotos" e "Comparar fotos")
+    avaliacao: await (async () => {
+      const id = await idDoLink(nutri, `${p}/antropometria`, new RegExp(`/antropometria/(${UUID})$`));
+      await incluirFotoSintetica(nutri, `${p}/antropometria/${id}`);
+      return id;
+    })(),
   };
 }
 
@@ -487,4 +493,19 @@ export async function bibliotecasDePrescricao(nutri: Page, receita: string, sufi
   await nutri.goto('/painel/prescricao/modelos');
   const modeloPrescricao = await idPeloNome(nutri, nomeModelo, new RegExp(`/painel/prescricao/modelos/(${UUID})$`));
   return { itemSalvo, modeloPrescricao };
+}
+
+/**
+ * Plano 21 (T6, US-338): inclui uma foto sintética de 400×600 (gerada aqui pelo sharp, nunca foto de gente — C-338) pela
+ * tela do detalhe, com a caixa de concordância marcada; espera "Foto incluída." no `role="status"` da seção.
+ */
+async function incluirFotoSintetica(nutri: Page, detalhe: string): Promise<void> {
+  const buffer = await sharp({ create: { width: 400, height: 600, channels: 3, background: '#8fa3b8' } }).jpeg().toBuffer();
+  await nutri.goto(detalhe);
+  await nutri.getByRole('button', { name: 'Incluir foto' }).click();
+  await nutri.getByLabel('Posição').selectOption('frente');
+  await nutri.getByLabel('Foto (JPEG ou PNG)').setInputFiles({ name: 'sintetica.jpg', mimeType: 'image/jpeg', buffer });
+  await nutri.getByLabel('O paciente concordou com as fotos desta avaliação.').check();
+  await nutri.getByRole('button', { name: 'Enviar' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Foto incluída.' })).toBeVisible();
 }

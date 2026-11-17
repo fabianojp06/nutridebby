@@ -1,10 +1,11 @@
 import { and, count, desc, eq, max } from 'drizzle-orm';
 import type { z } from 'zod';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { anthropometry, anthropometryVersoes, consultations, patients, type AnthropometryRow, type PatientRow } from '@/db/schema';
+import { anthropometry, anthropometryFiles, anthropometryVersoes, consultations, patients, type AnthropometryRow, type PatientRow } from '@/db/schema';
 import { TenantContextError, withTenant, type TenantContext } from '@/db/tenant';
 import { arredondar, casasDecimais, decimalEntre, decimalOpcionalEntre, formatarDecimal, lerDecimal } from '@/lib/numero';
 import { auditRead, nomesDosAtores } from '@/modules/plataforma/audit';
+import { apagarArquivo } from '@/modules/plataforma/armazenamento';
 import {
   CAMPOS_BIA,
   CHAVES_DE_DIAMETRO,
@@ -23,6 +24,15 @@ import {
   type MetodoComposicao,
 } from './antropometria-constantes';
 import { MSG_ATENDIMENTO } from './atendimentos';
+import {
+  apagarLinhaDoArquivo,
+  arquivosDaAvaliacao,
+  arquivosParaExcluir,
+  arquivosPorAvaliacao,
+  AvaliacaoNaoEncontradaError,
+  travarParaExcluir,
+  type ArquivoDaAvaliacao,
+} from './avaliacao-arquivos';
 import { carregarPacienteParaEscrita, idValido, MSG_CADASTRO_INCOMPLETO } from './base';
 import { dataValida, formatarData, hojeNoFuso, idadeEm } from './datas';
 import { faseDaAvaliacao, fasePadrao, metodoDaAvaliacao } from './ferramentas-avaliacao';
@@ -41,6 +51,8 @@ import {
 } from './formulas-composicao';
 
 export { CIRCUNFERENCIAS, MSG_ANTROPO, type CircunferenciaId } from './antropometria-constantes';
+// a classe mora em avaliacao-arquivos.ts (a inclusão de arquivo também a lança) e continua saindo daqui para quem já a importa
+export { AvaliacaoNaoEncontradaError } from './avaliacao-arquivos';
 
 /**
  * Erros por campo (os `name` do formulário): `data`, `pesoKg`, `alturaCm`, `pesoEstimado`, `alturaEstimada`, `fase`,
@@ -52,14 +64,6 @@ export class AntropometriaError extends Error {
   override name = 'AntropometriaError';
   constructor(readonly erros: Record<string, string>) {
     super('Medidas inválidas');
-  }
-}
-
-/** A avaliação da URL não existe ou é de outro paciente (a action responde 404). */
-export class AvaliacaoNaoEncontradaError extends Error {
-  override name = 'AvaliacaoNaoEncontradaError';
-  constructor() {
-    super('Avaliação não encontrada');
   }
 }
 
@@ -672,41 +676,101 @@ export async function editarAntropometria(
   );
 }
 
+/** As avaliações do paciente (mais recente primeiro), com o `auditRead` de hoje — na transação de quem chama. */
+async function lerAvaliacoes(tx: Tx, patientId: string): Promise<AnthropometryRow[]> {
+  const r = await tx
+    .select()
+    .from(anthropometry)
+    .where(eq(anthropometry.patientId, patientId))
+    .orderBy(desc(anthropometry.data), desc(anthropometry.createdAt));
+  if (r.length) await auditRead(tx, { entidade: 'antropometria', entidadeId: null, patientId });
+  return r;
+}
+
 /** Avaliações do paciente, da mais recente para a mais antiga. Leitura de dado de saúde: auditada. */
 export async function listarAntropometrias(ctx: TenantContext, patientId: string, db: Db = getDb()): Promise<AnthropometryRow[]> {
   if (!idValido(patientId)) return [];
-  return withTenant(
-    ctx,
-    async (tx) => {
-      const r = await tx
-        .select()
-        .from(anthropometry)
-        .where(eq(anthropometry.patientId, patientId))
-        .orderBy(desc(anthropometry.data), desc(anthropometry.createdAt));
-      if (r.length) await auditRead(tx, { entidade: 'antropometria', entidadeId: null, patientId });
-      return r;
-    },
-    db,
-  );
+  return withTenant(ctx, (tx) => lerAvaliacoes(tx, patientId), db);
 }
 
-export async function excluirAntropometria(ctx: TenantContext, patientId: string, id: string, db: Db = getDb()): Promise<boolean> {
+/**
+ * A lista da tela de Antropometria (RNF-331): as avaliações (auditadas como em `listarAntropometrias`) e as contagens de fotos
+ * e anexos de todas elas (`arquivosPorAvaliacao`, uma consulta só), numa transação.
+ */
+export async function avaliacoesComArquivos(
+  ctx: TenantContext,
+  patientId: string,
+  db: Db = getDb(),
+): Promise<{ avaliacoes: AnthropometryRow[]; arquivos: Map<string, { fotos: number; anexos: number }> }> {
+  assertNutri(ctx, 'a lista de avaliações');
+  if (!idValido(patientId)) return { avaliacoes: [], arquivos: new Map() };
+  return withTenant(ctx, async (tx) => ({ avaliacoes: await lerAvaliacoes(tx, patientId), arquivos: await arquivosPorAvaliacao(tx, patientId) }), db);
+}
+
+/**
+ * Excluir a avaliação (RN-350): trava paciente (`carregarPacienteParaEscrita`; o bloqueio sobe como
+ * `PacienteBloqueadoError`) → avaliação (`FOR UPDATE`). Sem arquivo, o DELETE é direto (as versões saem pela cascata). Com
+ * arquivos, cada um sai no seu `apagarArquivo` (FK `NO ACTION`), com a linha no `naMesmaTransacao` depois de retravar paciente
+ * e avaliação (`travarParaExcluir`); a avaliação sai no `naMesmaTransacao` do último, depois de conferir que não sobrou
+ * ponteiro — como no `excluirConteudo`. Um arquivo incluído no meio da exclusão faz mais uma volta. `false` quando a avaliação
+ * não é do paciente da URL (ou já saiu).
+ */
+export async function excluirAntropometria(ctx: TenantContext, patientId: string, id: string, deps: { db?: Db; dataDir?: string } = {}): Promise<boolean> {
+  assertNutri(ctx, 'a exclusão da avaliação');
   if (!idValido(id)) return false;
-  return withTenant(
-    ctx,
-    async (tx) => {
-      await carregarPacienteParaEscrita(tx, patientId);
-      const apagadas = await tx
-        .delete(anthropometry)
-        .where(and(eq(anthropometry.id, id), eq(anthropometry.patientId, patientId)))
-        .returning({ id: anthropometry.id });
-      return apagadas.length > 0;
-    },
-    db,
-  );
+  const db = deps.db ?? getDb();
+  const daAvaliacao = and(eq(anthropometry.id, id), eq(anthropometry.patientId, patientId));
+  for (let volta = 0; volta < 3; volta++) {
+    const r = await withTenant(
+      ctx,
+      async (tx) => {
+        await carregarPacienteParaEscrita(tx, patientId);
+        const [a] = await tx.select({ id: anthropometry.id }).from(anthropometry).where(daAvaliacao).for('update');
+        if (!a) return { excluida: false };
+        const arquivos = await arquivosParaExcluir(tx, patientId, id);
+        if (arquivos.length) return { arquivos };
+        await tx.delete(anthropometry).where(daAvaliacao);
+        return { excluida: true };
+      },
+      db,
+    );
+    const arquivos = r.arquivos;
+    if (!arquivos) return r.excluida === true;
+    let excluida = false;
+    for (const [i, f] of arquivos.entries()) {
+      const ultimo = i === arquivos.length - 1;
+      await apagarArquivo(ctx, { caminho: f.caminho }, {
+        db,
+        dataDir: deps.dataDir,
+        naMesmaTransacao: async (tx) => {
+          if (!(await travarParaExcluir(tx, patientId, id))) return false;
+          if (!(await apagarLinhaDoArquivo(tx, patientId, id, f))) return false;
+          if (ultimo) {
+            const [sobrou] = await tx.select({ id: anthropometryFiles.id }).from(anthropometryFiles).where(eq(anthropometryFiles.anthropometryId, id)).limit(1);
+            if (!sobrou) {
+              await tx.delete(anthropometry).where(daAvaliacao);
+              excluida = true;
+            }
+          }
+          return true;
+        },
+      });
+    }
+    if (excluida) return true;
+  }
+  throw new Error('excluirAntropometria: a avaliação continuou recebendo arquivos durante a exclusão');
 }
 
-export type AvaliacaoDetalhada = { avaliacao: AnthropometryRow; metodo: MetodoComposicao; fase: Fase; sexo: Sexo | null; idade: number | null; versoes: number };
+export type AvaliacaoDetalhada = {
+  avaliacao: AnthropometryRow;
+  metodo: MetodoComposicao;
+  fase: Fase;
+  sexo: Sexo | null;
+  idade: number | null;
+  versoes: number;
+  /** "Fotos e anexos" (RN-349): sem URL nem caminho, dentro desta leitura auditada. */
+  arquivos: ArquivoDaAvaliacao[];
+};
 
 /**
  * O detalhe (e a edição) de uma avaliação, só do paciente da URL: outro paciente ou id inexistente → `null`, sem `auditRead`
@@ -729,6 +793,7 @@ export async function avaliacaoDetalhada(ctx: TenantContext, patientId: string, 
         .select({ n: count() })
         .from(anthropometryVersoes)
         .where(and(eq(anthropometryVersoes.anthropometryId, id), eq(anthropometryVersoes.patientId, patientId)));
+      const arquivos = await arquivosDaAvaliacao(tx, patientId, id);
       await auditRead(tx, { entidade: 'antropometria', entidadeId: id, patientId });
       const nascimento = p?.dataNascimento ?? null;
       return {
@@ -738,6 +803,7 @@ export async function avaliacaoDetalhada(ctx: TenantContext, patientId: string, 
         sexo: p ? sexoDo(p) : null,
         idade: nascimento ? idadeEm(nascimento, avaliacao.data) : null,
         versoes: n,
+        arquivos,
       };
     },
     db,

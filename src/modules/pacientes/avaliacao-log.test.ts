@@ -9,10 +9,10 @@ import { inject } from 'vitest';
 const h = vi.hoisted(() => ({
   sessao: null as unknown,
   falharNoBanco: false,
-  MARCADORES: ['83,77', '83.77', 'EQUIP-MARCADOR-7', 'OBS-MARCADOR-7', 'JUST-MARCADOR-7'] as const,
+  MARCADORES: ['83,77', '83.77', 'EQUIP-MARCADOR-7', 'OBS-MARCADOR-7', 'JUST-MARCADOR-7', 'ARQUIVO-MARCADOR-7'] as const,
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => h.sessao) }));
+vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => h.sessao), requireApiNutri: vi.fn(async () => ({ ok: true, ...(h.sessao as object) })) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
@@ -43,6 +43,7 @@ const { filtrarBreadcrumb, filtrarEvento } = await import('@/lib/sentry-filtro')
 const { registrarErroDaRequisicao } = await import('@/lib/sentry');
 const { editarAntropometria, entradaDoFormulario, registrarAntropometria } = await import('./antropometria');
 const { registrarAntropometriaAction } = await import('@/app/painel/pacientes/[id]/antropometria/actions');
+const { POST: enviarArquivo } = await import('@/app/api/painel/pacientes/[id]/avaliacoes/[avaliacaoId]/arquivos/route');
 
 const app = makeDb(inject('appDatabaseUrl'));
 const deps = { db: app.db, now: new Date('2026-10-01T15:00:00Z') };
@@ -162,5 +163,49 @@ describe('RNF-330: nada da avaliação em log, Sentry ou mensagem de erro', () =
     const migalhas = eventoBruto(err, p.id).breadcrumbs.map(filtrarBreadcrumb);
     expect(migalhas.map((b) => b?.category ?? null)).toEqual([null, null, 'fetch', null]); // entrada, clique e console fora
     semMarcador(migalhas, 'breadcrumbs');
+  });
+
+  it('rota de upload (T6): o nome do arquivo não vai para o log, a resposta, o banco nem o erro do banco', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    h.sessao = { ctx: T.ctx, tenant: T.tenant };
+    const { id: av } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario(CAMPOS), deps);
+    const nome = (ext: string) => `ARQUIVO-MARCADOR-7.${ext}`;
+    const enviar = (campos: Record<string, string | File>) => {
+      const f = new FormData();
+      for (const [k, v] of Object.entries(campos)) f.set(k, v);
+      return enviarArquivo(new Request(`http://localhost:3000/api/painel/pacientes/${p.id}/avaliacoes/${av}/arquivos`, { method: 'POST', body: f, headers: { origin: 'http://localhost:3000' } }), {
+        params: Promise.resolve({ id: p.id, avaliacaoId: av }),
+      });
+    };
+    const corrompido = new File([Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 3)])], nome('jpg'));
+    const pdf = new File([Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(200)])], nome('pdf'));
+    const respostas = [
+      await enviar({ tipo: 'foto', posicao: 'frente', concordou: 'on', arquivo: corrompido }),
+      await enviar({ tipo: 'foto', posicao: 'frente', arquivo: corrompido }),
+      await enviar({ tipo: 'anexo', arquivo: new File([Buffer.from('PK\x03\x04ARQUIVO-MARCADOR-7')], nome('docx')) }),
+      await enviar({ tipo: 'anexo', arquivo: pdf }),
+    ];
+    expect(respostas.map((r) => r.status)).toEqual([415, 400, 415, 200]);
+    for (const r of respostas) semMarcador(await r.text(), 'resposta da rota');
+    const { anthropometryFiles, storedFiles } = await import('@/db/schema');
+    const linhas = await withTenant(T.ctx, async (tx) => [await tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.patientId, p.id)), await tx.select().from(storedFiles).where(eq(storedFiles.patientId, p.id))], app.db);
+    expect(linhas[0]).toHaveLength(1);
+    semMarcador(linhas, 'banco');
+    h.falharNoBanco = true;
+    let err: unknown;
+    try {
+      err = await enviar({ tipo: 'anexo', arquivo: pdf }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+    } finally {
+      h.falharNoBanco = false;
+    }
+    expect(err).toBeInstanceOf(Error);
+    semMarcador(err, 'erro devolvido pela rota');
+    registrarErroDaRequisicao(err, { requestId: null, rota: '/api/painel/pacientes/[id]/avaliacoes/[avaliacaoId]/arquivos', tipoRota: 'route' });
+    semMarcador(filtrarEvento({ exception: { values: [{ type: (err as Error).name, value: (err as Error).message }] } }), 'Sentry');
+    semMarcador(logs(), 'logger');
   });
 });

@@ -40,10 +40,10 @@ async function pagina(T: TenantDeTeste, paciente: PatientRow, busca: Record<stri
 const celulas = (linha: string) => [...linha.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
 
 describe('/painel/pacientes/[id]/antropometria (lista, spec §7)', () => {
-  it('colunas Data · Fase · Peso · Altura · IMC · % de gordura · Método · Ações; o método ao lado do %G; "(estimado)" no peso', async () => {
+  it('colunas Data · Fase · Peso · Altura · IMC · % de gordura · Método · Fotos · Ações; o método ao lado do %G; "(estimado)" no peso', async () => {
     const { T, paciente } = await cenario();
     const h = await pagina(T, paciente);
-    expect([...h.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Data', 'Fase', 'Peso', 'Altura', 'IMC', '% de gordura', 'Método', 'Ações']);
+    expect([...h.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Data', 'Fase', 'Peso', 'Altura', 'IMC', '% de gordura', 'Método', 'Fotos', 'Ações']);
     const linhas = [...h.matchAll(/<tr class="border-t border-linha">([\s\S]*?)<\/tr>/g)].map((m) => m[1]);
     expect(linhas).toHaveLength(2);
     // da mais recente para a mais antiga
@@ -77,6 +77,22 @@ describe('/painel/pacientes/[id]/antropometria (lista, spec §7)', () => {
     expect(hb).toContain('aria-label="Abrir a avaliação de 01/09/2026"');
     expect(hb).not.toContain('[ConfirmarBotao');
     expect(hb).toContain('[AntropometriaForm nova leitura]');
+  });
+
+  it('coluna "Fotos" (RNF-331): as contagens de fotos e anexos por avaliação, "—" sem arquivo', async () => {
+    const { T, paciente } = await cenario();
+    const { incluirArquivoDaAvaliacao } = await import('@/modules/pacientes/avaliacao-arquivos');
+    const { listarAntropometrias } = await import('@/modules/pacientes/antropometria');
+    const { default: sharp } = await import('sharp');
+    const [nova, antiga] = await listarAntropometrias(T.ctx, paciente.id, db);
+    const jpeg = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#999999' } }).jpeg().toBuffer();
+    for (const posicao of ['frente', 'costas']) await incluirArquivoDaAvaliacao(T.ctx, paciente.id, antiga.id, { tipo: 'foto', posicao, concordou: 'on', conteudo: jpeg }, { db });
+    await incluirArquivoDaAvaliacao(T.ctx, paciente.id, antiga.id, { tipo: 'anexo', conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(50)]) }, { db });
+    expect(nova.data).toBe('2026-10-01');
+    const h = await pagina(T, paciente);
+    const linhas = [...h.matchAll(/<tr class="border-t border-linha">([\s\S]*?)<\/tr>/g)].map((m) => m[1]);
+    expect(celulas(linhas[0])[7]).toBe('—');
+    expect(celulas(linhas[1])[7]).toBe('2 fotos, 1 anexo');
   });
 
   it('sem avaliação: "Nenhuma avaliação registrada." e o status montado', async () => {

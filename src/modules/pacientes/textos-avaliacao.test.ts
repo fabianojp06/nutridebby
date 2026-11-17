@@ -301,6 +301,32 @@ const DO_SERVICO: Record<string, Esperado> = {
     antes: 'Antes',
     depois: 'Depois',
   },
+  // Plano 21 (T6): fotos e anexos — os textos sem modelo na §6.2
+  arquivos: {
+    tituloFotos: f(['{dd/mm/aaaa}'], 'Fotos da avaliação de {dd/mm/aaaa}'),
+    altFoto: f(['frente', '{dd/mm/aaaa}'], 'Foto de frente, avaliação de {dd/mm/aaaa}'),
+    legendaFoto: f(['{dd/mm/aaaa}', 'Adulto'], '{dd/mm/aaaa} · Adulto'),
+    jaTemFoto: f(['Frente'], 'Frente (já tem foto)'),
+    arquivoFoto: 'Foto (JPEG ou PNG)',
+    arquivoAnexo: 'Arquivo (PDF, JPEG ou PNG)',
+    enviar: 'Enviar',
+    enviando: 'Enviando…',
+    cancelar: 'Cancelar',
+    muitosEnvios: 'Muitos envios ao mesmo tempo. Tente de novo em instantes.',
+    falhaNoEnvio: 'Não foi possível enviar o arquivo. Tente de novo.',
+    escolhaArquivo: 'Escolha o arquivo.',
+    naoEncontrada: 'Avaliação não encontrada.',
+    voltarParaAvaliacao: 'Voltar para a avaliação',
+    voltarParaEvolucao: 'Voltar para a Evolução',
+    semFotos: 'Nenhuma foto nesta avaliação.',
+    semFotoNaPosicao: 'Sem foto nesta posição.',
+    abrirAnexo: f([2], 'Abrir o anexo 2'),
+    excluirAnexo: f([2], 'Excluir o anexo 2'),
+    abrirLaudo: 'Abrir o laudo do equipamento',
+    excluirLaudo: 'Excluir o laudo do equipamento',
+    excluirFoto: f(['frente'], 'Excluir a foto de frente'),
+    contagem: f([2, 1], '2 fotos, 1 anexo'),
+  },
 };
 
 /** Chama as funções com os argumentos de `e` e devolve a mesma forma, para comparar com `toEqual`. */

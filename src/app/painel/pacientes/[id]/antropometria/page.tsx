@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { FocoNaAncora } from '@/components/foco-na-ancora';
 import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
-import { listarAntropometrias } from '@/modules/pacientes/antropometria';
+import { avaliacoesComArquivos } from '@/modules/pacientes/antropometria';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { faseDaAvaliacao, metodoDaAvaliacao } from '@/modules/pacientes/ferramentas-avaliacao';
 import type { Sexo } from '@/modules/pacientes/formulas-composicao';
@@ -18,14 +18,15 @@ const M = MSG_ANTROPO;
 
 /**
  * Plano 21 (spec §4.1, §7): "Nova avaliação" (o formulário em seções) e "Avaliações" (Data · Fase · Peso · Altura · IMC ·
- * % de gordura · Método · Ações, num contêiner rolável focável). `?ok=excluida` aparece no `role="status"` sempre montado
+ * % de gordura · Método · Fotos · Ações, num contêiner rolável focável). `?ok=excluida` aparece no `role="status"` sempre montado
  * acima da lista, com o foco no h2 "Avaliações". Paciente bloqueado: formulário só de leitura e sem "Excluir".
  */
 export default async function AntropometriaPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/antropometria'>) {
   const { id } = await params;
   const { atendimento, ok } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
-  const lista = await listarAntropometrias(ctx, paciente.id);
+  // RNF-331: as avaliações e as contagens de fotos e anexos numa transação (uma consulta para a coluna "Fotos")
+  const { avaliacoes: lista, arquivos } = await avaliacoesComArquivos(ctx, paciente.id);
   const bloqueado = paciente.status === 'bloqueado';
   const excluida = ok === 'excluida' ? M.avaliacaoExcluida : null;
   const base = `/painel/pacientes/${paciente.id}`;
@@ -68,12 +69,14 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
                   <th scope="col" className="px-2 py-1">{M.colunas.imc}</th>
                   <th scope="col" className="px-2 py-1">{M.colunas.percGordura}</th>
                   <th scope="col" className="px-2 py-1">{M.colunas.metodo}</th>
+                  <th scope="col" className="px-2 py-1">{M.colunas.fotos}</th>
                   <th scope="col" className="px-2 py-1">{M.colunas.acoes}</th>
                 </tr>
               </thead>
               <tbody>
                 {lista.map((a) => {
                   const data = formatarData(a.data);
+                  const n = arquivos.get(a.id);
                   return (
                     <tr key={a.id} className="border-t border-linha">
                       <td className="px-2 py-1 whitespace-nowrap">{data}</td>
@@ -83,6 +86,7 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
                       <td className="px-2 py-1">{decimalOuTraco(a.imc, 2)}</td>
                       <td className="px-2 py-1">{decimalOuTraco(a.percGordura, 2)}</td>
                       <td className="px-2 py-1">{metodoNaTela(metodoDaAvaliacao(a))}</td>
+                      <td className="px-2 py-1 whitespace-nowrap">{M.arquivos.contagem(n?.fotos ?? 0, n?.anexos ?? 0)}</td>
                       <td className="px-2 py-1">
                         <div className="flex flex-wrap items-center gap-x-3">
                           <Link href={`${base}/antropometria/${a.id}`} prefetch={false} aria-label={M.abrirAvaliacao(data)} className="inline-flex min-h-11 items-center text-link underline">

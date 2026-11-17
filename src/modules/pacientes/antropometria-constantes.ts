@@ -403,6 +403,35 @@ export const MSG_ANTROPO = {
     antes: 'Antes',
     depois: 'Depois',
   },
+  // Plano 21 (T6): textos das fotos e anexos sem modelo na §6.2 — título e `alt` das fotos (§7), o seletor de posição, o
+  // envio, a recusa do semáforo (RNF-335), os nomes acessíveis de cada linha e a coluna "Fotos". Rascunho para o
+  // revisor-interface e a Debby (AF-P5)
+  arquivos: {
+    tituloFotos: (data: string) => `Fotos da avaliação de ${data}`,
+    altFoto: (posicao: string, data: string) => `Foto de ${posicao}, avaliação de ${data}`,
+    legendaFoto: (data: string, fase: string) => `${data} · ${fase}`,
+    jaTemFoto: (posicao: string) => `${posicao} (já tem foto)`,
+    arquivoFoto: 'Foto (JPEG ou PNG)',
+    arquivoAnexo: 'Arquivo (PDF, JPEG ou PNG)',
+    enviar: 'Enviar',
+    enviando: 'Enviando…',
+    cancelar: 'Cancelar',
+    muitosEnvios: 'Muitos envios ao mesmo tempo. Tente de novo em instantes.',
+    falhaNoEnvio: 'Não foi possível enviar o arquivo. Tente de novo.',
+    escolhaArquivo: 'Escolha o arquivo.',
+    naoEncontrada: 'Avaliação não encontrada.',
+    voltarParaAvaliacao: 'Voltar para a avaliação',
+    voltarParaEvolucao: 'Voltar para a Evolução',
+    semFotos: 'Nenhuma foto nesta avaliação.',
+    semFotoNaPosicao: 'Sem foto nesta posição.',
+    abrirAnexo: (n: number) => `Abrir o anexo ${n}`,
+    excluirAnexo: (n: number) => `Excluir o anexo ${n}`,
+    abrirLaudo: 'Abrir o laudo do equipamento',
+    excluirLaudo: 'Excluir o laudo do equipamento',
+    excluirFoto: (posicao: string) => `Excluir a foto de ${posicao}`,
+    contagem: (fotos: number, anexos: number) =>
+      [fotos ? `${fotos} ${fotos === 1 ? 'foto' : 'fotos'}` : '', anexos ? `${anexos} ${anexos === 1 ? 'anexo' : 'anexos'}` : ''].filter(Boolean).join(', ') || '—',
+  },
 } as const;
 
 /**

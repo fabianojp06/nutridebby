@@ -6,13 +6,14 @@ import { classeDoBotao, BotaoLink } from '@/components/ui/botao';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { avaliacaoDetalhada } from '@/modules/pacientes/antropometria';
 import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
-import { formatarData } from '@/modules/pacientes/datas';
+import { formatarData, formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { classificarImc, faixaDePesoPeloImc, gestacao, rcq, superficieCorporal } from '@/modules/pacientes/ferramentas-avaliacao';
 import { avisosDePopulacao, DOBRAS, fracionamento, PROTOCOLOS, rotuloDoProtocolo, WELTMAN } from '@/modules/pacientes/formulas-composicao';
 import { carregarProntuario } from '../../prontuario';
 import { excluirAntropometriaAction } from '../actions';
-import { alturaNaTela, decimalOuTraco, metodoNaTela, pesoNaTela } from '../apresentacao';
+import { alturaNaTela, decimalOuTraco, mbNaTela, metodoNaTela, pesoNaTela } from '../apresentacao';
 import { FocoNoTitulo } from '../foco-no-titulo';
+import { ArquivosDaAvaliacao, type LinhaDeArquivo } from './arquivos';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,7 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export default async function AvaliacaoPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/antropometria/[avaliacaoId]'>) {
   const { id, avaliacaoId } = await params;
   const { ok, recalculado } = await searchParams;
-  const { ctx, paciente } = await carregarProntuario(id);
+  const { ctx, tenant, paciente } = await carregarProntuario(id);
   const r = await avaliacaoDetalhada(ctx, paciente.id, avaliacaoId);
   if (!r) notFound();
   const { avaliacao: a, metodo, fase, sexo, idade } = r;
@@ -82,6 +83,24 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
       ? fracionamento({ pesoKg: a.pesoKg, alturaCm: a.alturaCm, percGordura: a.percGordura, sexo, punhoCm: a.diametrosCm.punho ?? null, femurCm: a.diametrosCm.femur ?? null })
       : null;
   const ferramentas = [r2 && ('texto' in r2 ? r2.texto : r2.faltando), faixa?.texto, superficie?.texto].filter((x): x is string => !!x);
+
+  // fotos e anexos (RN-349): da leitura auditada do detalhe, sem URL; "Abrir" passa pela rota que audita e redireciona
+  const FORMATO = { pdf: 'PDF', jpg: 'JPEG', png: 'PNG' } as const;
+  let n = 0;
+  const linhas: LinhaDeArquivo[] = r.arquivos.map((f) => {
+    const tamanho = `${mbNaTela(f.bytes)} MB`;
+    const quando = formatarDataNoFuso(f.criadoEm, tenant.fuso);
+    const abrir = `/api/painel/pacientes/${paciente.id}/avaliacoes/${a.id}/arquivos/${f.id}`;
+    if (f.tipo === 'foto' && f.posicao) {
+      return { id: f.id, foto: true, texto: M.linhaFoto(M.posicoes[f.posicao], tamanho, quando), abrir: null, excluir: { rotulo: M.arquivos.excluirFoto(M.posicoes[f.posicao].toLowerCase()), confirmar: M.confirmarExcluirFoto } };
+    }
+    if (f.tipo === 'laudo_equipamento') {
+      return { id: f.id, foto: false, texto: M.linhaLaudo(FORMATO[f.formato], tamanho, quando), abrir: { href: abrir, rotulo: M.arquivos.abrirLaudo }, excluir: { rotulo: M.arquivos.excluirLaudo, confirmar: M.confirmarExcluirAnexo } };
+    }
+    n++;
+    return { id: f.id, foto: false, texto: M.linhaAnexo(FORMATO[f.formato], tamanho, quando), abrir: { href: abrir, rotulo: M.arquivos.abrirAnexo(n) }, excluir: { rotulo: M.arquivos.excluirAnexo(n), confirmar: M.confirmarExcluirAnexo } };
+  });
+  const fotos = r.arquivos.filter((f) => f.tipo === 'foto');
 
   return (
     <section aria-labelledby="avaliacao-titulo" className="max-w-3xl space-y-6">
@@ -259,6 +278,18 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
           </>
         )}
       </section>
+
+      <ArquivosDaAvaliacao
+        patientId={paciente.id}
+        avaliacaoId={a.id}
+        linhas={linhas}
+        total={M.totalArquivos(mbNaTela(r.arquivos.reduce((s, f) => s + f.bytes, 0)))}
+        bloqueado={bloqueado}
+        ocupadas={fotos.map((f) => f.posicao).filter((x): x is NonNullable<typeof x> => x !== null)}
+        anexos={r.arquivos.length - fotos.length}
+        temLaudo={r.arquivos.some((f) => f.tipo === 'laudo_equipamento')}
+        verFotos={fotos.length ? `${base}/${a.id}/fotos` : null}
+      />
 
       {a.observacao && (
         <section aria-labelledby="avaliacao-observacao" className="space-y-2">

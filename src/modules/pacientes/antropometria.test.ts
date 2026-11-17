@@ -107,8 +107,8 @@ describe('registrarAntropometria (US-013)', () => {
     expect((await listarAntropometrias(T.ctx, p.id, app.db)).map((a) => a.id)).toEqual([nova.id, antiga.id]);
     const leitura = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.acao, 'ler')), app.db);
     expect(leitura.some((l) => l.entidade === 'antropometria' && l.patientId === p.id)).toBe(true);
-    expect(await excluirAntropometria(T.ctx, outro.id, antiga.id, app.db)).toBe(false);
-    expect(await excluirAntropometria(T.ctx, p.id, antiga.id, app.db)).toBe(true);
+    expect(await excluirAntropometria(T.ctx, outro.id, antiga.id, { db: app.db })).toBe(false);
+    expect(await excluirAntropometria(T.ctx, p.id, antiga.id, { db: app.db })).toBe(true);
     expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.patientId, p.id)), app.db)).toHaveLength(1);
   });
 });
@@ -367,5 +367,57 @@ describe('registrarAntropometria (Plano 21)', () => {
     const outro = await novoPaciente(app.db, T.ctx);
     const at = await registrarAtendimento(T.ctx, T.tenant, p.id, { data: '2026-09-01', notasPrivadas: '', orientacoes: '' }, deps);
     expect(await erros(registrarAntropometria(T.ctx, T.tenant, outro.id, nova({ consultationId: at }), deps))).toEqual({ geral: MSG_ATENDIMENTO.naoEncontrado });
+  });
+});
+
+describe('excluirAntropometria com fotos e anexos (Plano 21, RN-350)', () => {
+  it('2 fotos e 1 anexo: os 3 arquivos saem antes, a avaliação sai na transação do último; nenhum stored_files nem arquivo em disco sobra; as versões saem pela cascata', async () => {
+    const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const { default: sharp } = await import('sharp');
+    const { anthropometryFiles, anthropometryVersoes, storedFiles } = await import('@/db/schema');
+    const { resolverCaminho } = await import('@/modules/plataforma/armazenamento');
+    const { incluirArquivoDaAvaliacao } = await import('./avaliacao-arquivos');
+    const { editarAntropometria } = await import('./antropometria');
+    const dataDir = mkdtempSync(path.join(tmpdir(), 'nd-excluir-avaliacao-'));
+    try {
+      const T = await novoTenant(app.db);
+      const p = await novoPaciente(app.db, T.ctx);
+      const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entrada({}), deps);
+      const fica = await registrarAntropometria(T.ctx, T.tenant, p.id, entrada({ data: '2026-08-01' }), deps);
+      const [l] = await withTenant(T.ctx, (tx) => tx.select({ updatedAt: anthropometry.updatedAt }).from(anthropometry).where(eq(anthropometry.id, id)), app.db);
+      await editarAntropometria(T.ctx, T.tenant, p.id, id, { ...entrada({ pesoKg: '71' }), justificativa: 'Correção do peso', updatedAt: l.updatedAt.toISOString() }, deps);
+      const jpeg = await sharp({ create: { width: 120, height: 90, channels: 3, background: '#aabbcc' } }).jpeg().toBuffer();
+      const d = { db: app.db, dataDir };
+      await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: jpeg }, d);
+      await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'costas', concordou: 'on', conteudo: jpeg }, d);
+      await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'anexo', conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300)]) }, d);
+      await incluirArquivoDaAvaliacao(T.ctx, p.id, fica.id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: jpeg }, d);
+      const caminhos = (await withTenant(T.ctx, (tx) => tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.anthropometryId, id)), app.db)).map((f) => f.arquivoPath);
+      expect(caminhos).toHaveLength(3);
+      expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometryVersoes).where(eq(anthropometryVersoes.anthropometryId, id)), app.db)).toHaveLength(1);
+
+      // bloqueado: recusa com a mensagem de carregarPacienteParaEscrita, nada sai
+      const { patients } = await import('@/db/schema');
+      await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2046-09-30' }).where(eq(patients.id, p.id)), app.db);
+      await expect(excluirAntropometria(T.ctx, p.id, id, d)).rejects.toBeInstanceOf(PacienteBloqueadoError);
+      for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(true);
+      await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'ativo', anonimizarApos: null }).where(eq(patients.id, p.id)), app.db);
+
+      expect(await excluirAntropometria(T.ctx, p.id, id, d)).toBe(true);
+      expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, id)), app.db)).toEqual([]);
+      expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.anthropometryId, id)), app.db)).toEqual([]);
+      expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometryVersoes).where(eq(anthropometryVersoes.anthropometryId, id)), app.db)).toEqual([]);
+      const restantes = await withTenant(T.ctx, (tx) => tx.select({ c: storedFiles.caminho }).from(storedFiles).where(eq(storedFiles.patientId, p.id)), app.db);
+      expect(restantes.map((r) => r.c).filter((c) => caminhos.includes(c))).toEqual([]);
+      for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(false);
+      // a outra avaliação e a foto dela ficam
+      expect(restantes).toHaveLength(1);
+      expect(await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, fica.id)), app.db)).toHaveLength(1);
+      expect(await excluirAntropometria(T.ctx, p.id, id, d)).toBe(false);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   });
 });

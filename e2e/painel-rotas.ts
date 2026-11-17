@@ -165,4 +165,7 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/antropometria/[avaliacaoId]': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}`,
   '/painel/pacientes/[id]/antropometria/[avaliacaoId]/editar': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/editar`,
   '/painel/pacientes/[id]/antropometria/[avaliacaoId]/versoes': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/versoes`,
+  // Plano 21 (T6): as fotos da avaliação e a comparação (a avaliação do prepararTelasComId tem uma foto sintética)
+  '/painel/pacientes/[id]/antropometria/[avaliacaoId]/fotos': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/fotos`,
+  '/painel/pacientes/[id]/evolucao/fotos': (i) => `/painel/pacientes/${i.paciente}/evolucao/fotos`,
 };

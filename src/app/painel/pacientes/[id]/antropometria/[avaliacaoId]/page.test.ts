@@ -126,6 +126,40 @@ describe('detalhe da avaliação (/antropometria/[avaliacaoId])', () => {
     expect(hb).toContain('>Versões anteriores</a>');
   });
 
+  it('"Fotos e anexos" (US-338): a lista sem miniatura nem URL de imagem, "Abrir" pela rota auditada, "Total", "Ver fotos"; bloqueado sem incluir nem excluir', async () => {
+    const { incluirArquivoDaAvaliacao } = await import('@/modules/pacientes/avaliacao-arquivos');
+    const { default: sharp } = await import('sharp');
+    const { T, paciente, id } = await cenario();
+    const vazio = await render(DetalhePage as Pagina, T, paciente, id);
+    expect(vazio).toMatch(/<h3 id="avaliacao-arquivos"[^>]*>Fotos e anexos<\/h3><p role="status"><\/p>/);
+    expect(vazio).toContain('Nenhuma foto ou anexo.');
+    expect(vazio).toContain('>Incluir foto</button>');
+    expect(vazio).toContain('>Incluir anexo</button>');
+    expect(vazio).not.toContain('Ver fotos');
+    const jpeg = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#999999' } }).jpeg().toBuffer();
+    await incluirArquivoDaAvaliacao(T.ctx, paciente.id, id, { tipo: 'foto', posicao: 'costas', concordou: 'on', conteudo: jpeg }, { db });
+    await incluirArquivoDaAvaliacao(T.ctx, paciente.id, id, { tipo: 'laudo_equipamento', conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(400 * 1024)]) }, { db });
+    const h = await render(DetalhePage as Pagina, T, paciente, id);
+    const hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+    expect(h).toContain(`<span>Foto — Costas · 0,1 MB · incluída em ${hoje}</span>`);
+    expect(h).toContain(`<span>Laudo do equipamento · PDF · 0,4 MB · incluído em ${hoje}</span>`);
+    expect(h).toMatch(new RegExp(`<a href="/api/painel/pacientes/${paciente.id}/avaliacoes/${id}/arquivos/[0-9a-f-]{36}" aria-label="Abrir o laudo do equipamento"`));
+    expect(h).toContain('[ConfirmarBotao Excluir esta foto? Não é possível desfazer. | Excluir]');
+    expect(h).toContain('[ConfirmarBotao Excluir este anexo? Não é possível desfazer. | Excluir]');
+    expect(h).toContain('Total: 0,4 de 8 MB');
+    expect(h).toContain(`href="/painel/pacientes/${paciente.id}/antropometria/${id}/fotos"`);
+    expect(h).not.toContain('/api/arquivos');
+    expect(h).not.toContain('<img');
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2046-09-30' }).where(eq(patients.id, paciente.id)), db);
+    const [bloq] = await withTenant(T.ctx, (tx) => tx.select().from(patients).where(eq(patients.id, paciente.id)), db);
+    const hb = await render(DetalhePage as Pagina, T, bloq, id);
+    expect(hb).not.toContain('Incluir foto');
+    expect(hb).not.toContain('Incluir anexo');
+    expect(hb).not.toContain('[ConfirmarBotao');
+    expect(hb).toContain('>Ver fotos</a>');
+    expect(hb).toContain('aria-label="Abrir o laudo do equipamento"');
+  });
+
   it('avaliação de outro paciente ou id inexistente → 404', async () => {
     const { T, paciente } = await cenario();
     const outro = await novoPaciente(db, T.ctx);
