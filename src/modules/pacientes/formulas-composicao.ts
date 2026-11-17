@@ -116,7 +116,8 @@ export const PROTOCOLOS: readonly DefProtocolo[] = [
     id: 'petroski4',
     nome: { M: 'Petroski, 4 dobras (1995)', F: 'Petroski, 4 dobras (1995)' },
     referencia: 'Petroski (1995), tese de doutorado',
-    // a conferir na P-08 (AF-P1): homens de 18 a 66 anos e mulheres de 18 a 51 anos
+    // a conferir na P-08 (AF-P1): homens de 18 a 66 anos e mulheres de 18 a 51 anos; variante da mulher com axilar média, supra-ilíaca,
+    // coxa e panturrilha medial (e peso e altura), a do homem com subescapular, tríceps, supra-ilíaca e panturrilha medial
     populacao: {
       M: { texto: '18 a 66 anos', idadeMin: 18, idadeMax: 66, fonteNaoRevisada: 'tese de doutorado' },
       F: { texto: '18 a 51 anos', idadeMin: 18, idadeMax: 51, fonteNaoRevisada: 'tese de doutorado' },
@@ -218,13 +219,16 @@ const COEF_DURNIN: Record<Sexo, readonly (readonly [number, number, number])[]> 
   ],
 };
 
-// Petroski (1995), com X = soma das 4 dobras em mm, I em anos, P em kg e A em cm. a conferir na P-08 (AF-P1)
-// Homem (subescapular, tríceps, supra-ilíaca, panturrilha medial): D = 1,10726863 − 0,00081201·X + 0,00000212·X² − 0,00041761·I
-// Mulher (axilar média, supra-ilíaca, coxa, panturrilha medial):
-//   D = 1,02902361 − 0,00067159·X + 0,00000242·X² − 0,00026073·I − 0,00056009·P + 0,00054649·A
+// Petroski (1995), com X = soma das 4 dobras em mm, I em anos, P em kg e A em cm. A tese tem mais de uma variante por sexo;
+// dobras e coeficientes vêm sempre da MESMA variante. a conferir na P-08 (AF-P1):
+// Homem, variante subescapular, tríceps, supra-ilíaca, panturrilha medial (sem peso e altura):
+//   D = 1,10726863 − 0,00081201·X + 0,00000212·X² − 0,00041761·I
+// Mulher, variante axilar média, supra-ilíaca, coxa, panturrilha medial (com peso e altura):
+//   D = 1,03465850 − 0,00063129·X + 0,00000187·X² − 0,00031165·I − 0,00048890·P + 0,00051345·A
+//   (a 1,02902361 − 0,00067159·X + … é da variante subescapular, tríceps, supra-ilíaca, panturrilha medial: não usar com estas dobras)
 function densidadePetroski(sexo: Sexo, x: number, idade: number, pesoKg: number, alturaCm: number): number {
   if (sexo === 'M') return 1.10726863 - 0.00081201 * x + 0.00000212 * x * x - 0.00041761 * idade;
-  return 1.02902361 - 0.00067159 * x + 0.00000242 * x * x - 0.00026073 * idade - 0.00056009 * pesoKg + 0.00054649 * alturaCm;
+  return 1.0346585 - 0.00063129 * x + 0.00000187 * x * x - 0.00031165 * idade - 0.0004889 * pesoKg + 0.00051345 * alturaCm;
 }
 
 // Faulkner (1968): %G = 0,153·S + 5,783 (tríceps, subescapular, supra-ilíaca, abdominal), sem densidade.
@@ -232,8 +236,8 @@ function densidadePetroski(sexo: Sexo, x: number, idade: number, pesoKg: number,
 const faulkner = (soma: number) => 0.153 * soma + 5.783;
 
 // Weltman et al., com a média dos dois abdomes (cm), P em kg e A em cm. a conferir na P-08 (AF-P1)
-// Homem (1988): %G = 0,31457·abdome − 0,10969·P + 10,8336
-// Mulher (1987): %G = 0,11077·abdome − 0,17666·A + 0,14354·P + 51,03301
+// Homem (Weltman, Seip e Tran, 1987, Hum Biol 59(3)): %G = 0,31457·abdome − 0,10969·P + 10,8336
+// Mulher (Weltman et al., 1988, Am J Clin Nutr 48:1179–1183): %G = 0,11077·abdome − 0,17666·A + 0,14354·P + 51,03301
 function weltman(sexo: Sexo, abdome: number, pesoKg: number, alturaCm: number): number {
   if (sexo === 'M') return 0.31457 * abdome - 0.10969 * pesoKg + 10.8336;
   return 0.11077 * abdome - 0.17666 * alturaCm + 0.14354 * pesoKg + 51.03301;

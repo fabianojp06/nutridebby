@@ -186,6 +186,17 @@ describe('calcularComposicao — dobras', () => {
     });
   });
 
+  it('Petroski da mulher: dobras e coeficientes da MESMA variante (axilar média, supra-ilíaca, coxa, panturrilha medial)', async () => {
+    // conta à mão (não é exemplo do artigo; a P-08 traz o do artigo): X = 60, I = 30, P = 60, A = 160
+    // D = 1,03465850 − 0,00063129·60 + 0,00000187·3600 − 0,00031165·30 − 0,00048890·60 + 0,00051345·160 = 1,0469816
+    // %G (Siri) = 495 / 1,0469816 − 450 = 22,79. Com os coeficientes da variante SB/TR/SI/PM (1,02902361…) daria 24,39.
+    expect(dobrasDoProtocolo('petroski4', 'F')).toEqual(['axilar_media', 'suprailiaca', 'coxa', 'panturrilha_medial']);
+    await comItem(PROTOCOLOS, 'petroski4', { validada: true }, () => {
+      const f = { axilar_media: 15, suprailiaca: 15, coxa: 15, panturrilha_medial: 15 };
+      expect(dobras('petroski4', 'F', 30, f, 60, 160)).toEqual({ ok: true, densidade: 1.04698, percGordura: 22.79, versao: 1 });
+    });
+  });
+
   it('propriedades dos não validados (sem afirmar valor de artigo): densidade entre 1,0 e 1,1 e %G entre 3 e 60', async () => {
     for (const id of ['guedes3', 'durnin4', 'faulkner4', 'petroski4'] as const) {
       await comItem(PROTOCOLOS, id, { validada: true }, () => {
