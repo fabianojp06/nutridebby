@@ -28,8 +28,23 @@ test.describe('avaliação com dobras só com o teclado (CS-330)', () => {
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(120_000);
-    nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.21.1', { viewport: { width: 1280, height: 900 } });
-    await expect(nutri).toHaveURL(/\/painel$/);
+    // aquecimento: o 1º login contra o `next start` recém-subido ficou em /entrar ("destination stream closed early") nas
+    // rodadas 1 e 2 da P21-08 — abre /entrar uma vez antes e tolera uma segunda tentativa do login
+    const aquecer = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.21.2' } });
+    const pagina = await aquecer.newPage();
+    await pagina.goto('/entrar', { waitUntil: 'networkidle' });
+    await expect(pagina.getByRole('button', { name: 'Entrar' })).toBeVisible();
+    await aquecer.close();
+    for (let tentativa = 1; ; tentativa++) {
+      nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.21.1', { viewport: { width: 1280, height: 900 } });
+      try {
+        await expect(nutri).toHaveURL(/\/painel$/, { timeout: 15_000 });
+        break;
+      } catch (e) {
+        await nutri.context().close();
+        if (tentativa >= 2) throw e;
+      }
+    }
     // mulher de 35 anos na data da avaliação (JP 3 dobras com 20/20/20 mm = 24,44, como em pacientes.spec)
     prontuario = await criarPacientePeloFormulario(nutri, { nome: `Teclado ${sufixo}`, email: `teclado-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   });
