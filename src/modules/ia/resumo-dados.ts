@@ -84,23 +84,23 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
     idade: p.dataNascimento ? idadeEm(p.dataNascimento, hojeNoFuso(o.fuso, o.agora)) : null,
     sexo: p.sexo ?? null,
   };
-  if (ant.length) {
-    // Plano 21 (RN-346, AF-D5, C-339): lista fechada — as mesmas chaves de antes; circunferências só de
-    // CIRCUNFERENCIAS_DA_IA, %G só de dobras, peso/altura/IMC nulos quando estimados, IMC nulo na gestante. Nunca
-    // diâmetros, bioimpedância, Weltman, fase, gestação, observação, versões, fotos ou anexos.
-    dados.medidas = ant.map((a) => {
-      const estimado = a.pesoEstimado || a.alturaEstimada;
-      return {
-        indice: indice(`antropometria de ${formatarData(a.data)}`, 'anthropometry', a.id, a.updatedAt),
-        data: a.data,
-        peso_kg: a.pesoEstimado ? null : a.pesoKg,
-        altura_cm: a.alturaEstimada ? null : a.alturaCm,
-        imc: estimado || faseDaAvaliacao(a, p.dataNascimento) === 'gestante' ? null : a.imc,
-        gordura_pct: metodoDaAvaliacao(a) === 'dobras' ? a.percGordura : null,
-        circunferencias_cm: circunferenciasDaIa(a.circunferencias),
-      };
-    });
-  }
+  // Plano 21 (RN-346, RN-340, AF-D5, C-339): lista fechada — as mesmas chaves de antes; circunferências só de
+  // CIRCUNFERENCIAS_DA_IA, %G só de dobras, peso, altura e IMC nulos com peso ou altura estimados (RN-340), IMC nulo na
+  // gestante. Nunca diâmetros, bioimpedância, Weltman, fase, gestação, observação, versões, fotos ou anexos. A tabela
+  // "Dados usados" sai destes mesmos valores (o que a tela mostra é o que a IA recebeu).
+  const medidas: MedidaEnviada[] = ant.map((a) => {
+    const estimado = a.pesoEstimado || a.alturaEstimada;
+    return {
+      indice: indice(`antropometria de ${formatarData(a.data)}`, 'anthropometry', a.id, a.updatedAt),
+      data: a.data,
+      peso_kg: estimado ? null : a.pesoKg,
+      altura_cm: estimado ? null : a.alturaCm,
+      imc: estimado || faseDaAvaliacao(a, p.dataNascimento) === 'gestante' ? null : a.imc,
+      gordura_pct: metodoDaAvaliacao(a) === 'dobras' ? a.percGordura : null,
+      circunferencias_cm: circunferenciasDaIa(a.circunferencias),
+    };
+  });
+  if (medidas.length) dados.medidas = medidas;
   if (calc.length) {
     dados.gasto = calc.map((c) => {
       const data = diaNoFuso(c.createdAt);
@@ -172,7 +172,7 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
   const carimbo = createHash('sha256')
     .update([...marcas.sort(), `nasc:${p.dataNascimento ?? ''}`, `sexo:${p.sexo ?? ''}`, `notas:${o.notasPrivadas}`].join('\n'))
     .digest('hex');
-  return { dados, fontes, tabela: tabelaDadosUsados(ant, exs), carimbo, bytes: Buffer.byteLength(JSON.stringify(dados), 'utf8'), vazio };
+  return { dados, fontes, tabela: tabelaDadosUsados(medidas, exs), carimbo, bytes: Buffer.byteLength(JSON.stringify(dados), 'utf8'), vazio };
 }
 
 /** Só as circunferências de CIRCUNFERENCIAS_DA_IA presentes, por id exato (RN-346). */
@@ -188,8 +188,19 @@ function circunferenciasDaIa(todas: Record<string, unknown>): Record<string, num
 const sinal = (d: number) => (d > 0 ? '+' : d < 0 ? '−' : '');
 const num = (v: number) => formatarDecimal(v, casasDecimais(v));
 
-/** US-120 "Dados usados": do primeiro ao último dos registros enviados, com a diferença calculada pelo sistema. */
-function tabelaDadosUsados(ant: (typeof anthropometry.$inferSelect)[], exs: (typeof exams.$inferSelect)[]): LinhaDadosUsados[] {
+/** US-120 "Dados usados": do primeiro ao último dos registros enviados (os mesmos valores do pedido), com a diferença calculada pelo sistema. */
+/** Uma avaliação como sai no resumo (`dados.medidas[i]`). */
+type MedidaEnviada = {
+  indice: string;
+  data: string;
+  peso_kg: number | null;
+  altura_cm: number | null;
+  imc: number | null;
+  gordura_pct: number | null;
+  circunferencias_cm: Record<string, number>;
+};
+
+function tabelaDadosUsados(medidas: readonly MedidaEnviada[], exs: (typeof exams.$inferSelect)[]): LinhaDadosUsados[] {
   const linha = (rotulo: string, unidade: string, a: { v: number; d: string }, b: { v: number; d: string }): LinhaDadosUsados => {
     // a diferença com as casas do valor mais preciso (82,4 → 78,9 dá −3,5, sem o resto da conta em ponto flutuante)
     const dif = arredondar(b.v - a.v, Math.max(casasDecimais(a.v), casasDecimais(b.v)));
@@ -197,14 +208,18 @@ function tabelaDadosUsados(ant: (typeof anthropometry.$inferSelect)[], exs: (typ
     return { rotulo, texto: `${num(a.v)}${u} em ${formatarData(a.d)} → ${num(b.v)}${u} em ${formatarData(b.d)} (${sinal(dif)}${num(Math.abs(dif))}${u})` };
   };
   const out: LinhaDadosUsados[] = [];
-  if (ant.length >= 2) {
-    const [a, b] = [ant[0], ant.at(-1)!];
-    out.push(linha('Peso', 'kg', { v: a.pesoKg, d: a.data }, { v: b.pesoKg, d: b.data }));
-    if (a.imc !== null && b.imc !== null) out.push(linha('IMC', 'kg/m²', { v: a.imc, d: a.data }, { v: b.imc, d: b.data }));
-    // Plano 21 (RN-346): só os pontos de dobras (métodos diferentes não se comparam, AF-D6)
-    const g = ant.filter((x) => x.percGordura !== null && metodoDaAvaliacao(x) === 'dobras');
-    if (g.length >= 2) out.push(linha('Gordura corporal', '%', { v: g[0].percGordura!, d: g[0].data }, { v: g.at(-1)!.percGordura!, d: g.at(-1)!.data }));
-  }
+  // Plano 21 (RN-346): das medidas ENVIADAS (já sem estimados, sem o IMC da gestante e com o %G só de dobras): primeiro e
+  // último ponto com valor de cada uma, com 2 pontos ou mais
+  const deMedida = (rotulo: string, unidade: string, valor: (m: MedidaEnviada) => number | null) => {
+    const pts = medidas.flatMap((m) => {
+      const v = valor(m);
+      return v === null ? [] : [{ v, d: m.data }];
+    });
+    if (pts.length >= 2) out.push(linha(rotulo, unidade, pts[0], pts.at(-1)!));
+  };
+  deMedida('Peso', 'kg', (m) => m.peso_kg);
+  deMedida('IMC', 'kg/m²', (m) => m.imc);
+  deMedida('Gordura corporal', '%', (m) => m.gordura_pct);
   const series = new Map<string, { nome: string; unidade: string; pontos: { v: number; d: string }[] }>();
   for (const e of exs) {
     for (const v of e.valores) {

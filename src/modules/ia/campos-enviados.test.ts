@@ -319,16 +319,17 @@ describe('Plano 21 (RN-346, AF-D5, C-339, CS-332): a avaliação "cheia" no resu
     const [legada, cheia, gestante, dobras, weltman] = medidas;
     expect(legada).toMatchObject({ peso_kg: 80.4, altura_cm: 170, imc: 27.82, gordura_pct: 30.5, circunferencias_cm: { braco: 31, cintura: 90 } });
     expect(legada.circunferencias_cm).not.toHaveProperty('pescoco');
-    // a cheia: gestante, bioimpedância, peso estimado
-    expect(cheia).toMatchObject({ peso_kg: null, altura_cm: 170, imc: null, gordura_pct: null });
+    // a cheia: gestante, bioimpedância, peso estimado → peso, altura e IMC nulos (RN-340), mesmo com a altura medida
+    expect(cheia).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: null });
     expect(Object.keys(cheia.circunferencias_cm).sort()).toEqual([...CIRCUNFERENCIAS_DA_IA].sort());
     expect(gestante).toMatchObject({ peso_kg: 79.3, altura_cm: 170, imc: null, gordura_pct: null, circunferencias_cm: {} });
-    // cada um nulo quando ele mesmo foi estimado; o IMC, com qualquer um dos dois (RN-346)
-    expect(dobras).toMatchObject({ peso_kg: 76, altura_cm: null, imc: null, gordura_pct: 28.1 });
+    // peso ou altura estimados: peso, altura e IMC nulos (RN-340, minimização), mesmo com o peso medido
+    expect(dobras).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: 28.1 });
     expect(weltman).toMatchObject({ peso_kg: 75.5, altura_cm: 170, imc: 26.12, gordura_pct: null });
     const json = JSON.stringify(r.dados);
     for (const x of PROIBIDOS_DA_CHEIA) expect(json, x).not.toContain(x);
-    for (const n of [PERC_GORDURA_BIA, 33.3, 77.77, 26.91, 27.44, 168.5]) expect(json, String(n)).not.toMatch(new RegExp(`:${n}[,}]`));
+    // 170 não entra na varredura: é a altura medida das outras avaliações (a da cheia é conferida no objeto acima)
+    for (const n of [PERC_GORDURA_BIA, 33.3, 77.77, 26.91, 27.44, 168.5, 76]) expect(json, String(n)).not.toMatch(new RegExp(`:${n}[,}]`));
     expect(Object.keys(r.dados).sort()).toEqual(['idade', 'medidas', 'sexo']);
   });
 });
