@@ -354,6 +354,10 @@ export const MSG_ANTROPO = {
   colunaObservacao: 'Observação',
   semAvaliacaoDaFase: 'Nenhuma avaliação desta fase.',
   serieComUmRegistro: 'Esta série tem só um registro.',
+  // Plano 21 (T4): textos do serviço sem modelo na §6.2 — o erro de campo forjado (chave fora da lista, NUL, valor fora das
+  // opções; o mesmo texto dos outros módulos) e os nomes de campo de "Versões anteriores" que a §6.2 não traz
+  formulario: 'Formulário inválido.',
+  camposDaVersao: { protocolo: 'Protocolo', densidade: 'Densidade', pesoEstimado: 'Peso estimado', alturaEstimada: 'Altura estimada', versaoFormulas: 'Versão das fórmulas' },
 } as const;
 
 /**

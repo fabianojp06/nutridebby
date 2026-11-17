@@ -253,6 +253,12 @@ const DA_SPEC: Record<string, Esperado> = {
   serieComUmRegistro: 'Esta série tem só um registro.',
 };
 
+/** Plano 21 (T4): textos do serviço sem modelo na §6.2 (o erro de campo forjado e os nomes de campo das versões). */
+const DO_SERVICO: Record<string, Esperado> = {
+  formulario: 'Formulário inválido.',
+  camposDaVersao: { protocolo: 'Protocolo', densidade: 'Densidade', pesoEstimado: 'Peso estimado', alturaEstimada: 'Altura estimada', versaoFormulas: 'Versão das fórmulas' },
+};
+
 /** Chama as funções com os argumentos de `e` e devolve a mesma forma, para comparar com `toEqual`. */
 function materializar(valor: unknown, e: Esperado): unknown {
   if (typeof e === 'string') return valor;
@@ -271,7 +277,7 @@ function plano(e: Esperado): unknown {
 
 /** Todos os textos de MSG_ANTROPO, com as funções chamadas pelos argumentos de exemplo. */
 function todosOsTextos(): string[] {
-  const esperado = { ...DE_HOJE, ...DA_SPEC };
+  const esperado = { ...DE_HOJE, ...DA_SPEC, ...DO_SERVICO };
   const saida: string[] = [];
   const percorrer = (v: unknown) => {
     if (typeof v === 'string') saida.push(v);
@@ -331,8 +337,12 @@ function conferirProibidos(textos: readonly string[]) {
 }
 
 describe('MSG_ANTROPO (spec §6.2)', () => {
-  it('as chaves são exatamente as de hoje mais as da §6.2', () => {
-    expect(Object.keys(MSG_ANTROPO).sort()).toEqual(Object.keys({ ...DE_HOJE, ...DA_SPEC }).sort());
+  it('as chaves são exatamente as de hoje mais as da §6.2 (e as do serviço, T4)', () => {
+    expect(Object.keys(MSG_ANTROPO).sort()).toEqual(Object.keys({ ...DE_HOJE, ...DA_SPEC, ...DO_SERVICO }).sort());
+  });
+
+  it.each(Object.entries(DO_SERVICO))('texto do serviço (T4): %s', (k, e) => {
+    expect(materializar(MSG_ANTROPO[k as keyof typeof MSG_ANTROPO], e)).toEqual(plano(e));
   });
 
   it.each(Object.entries(DE_HOJE))('texto de hoje, sem ponto final: %s', (k, e) => {

@@ -57,7 +57,8 @@ describe('metodoDaAvaliacao (RN-338)', () => {
     const linhas = await listarAntropometrias(T.ctx, p.id, app.db);
     expect(linhas).toHaveLength(3);
     for (const a of linhas) {
-      expect(a).toMatchObject({ protocolo: 'nenhum', percGordura: null, metodoComposicao: null });
+      // o serviço do Plano 21 (T4) grava o método derivado do formato antigo: protocolo fora de jp3/jp7 → "nenhum"
+      expect(a).toMatchObject({ protocolo: 'nenhum', percGordura: null, metodoComposicao: 'nenhum' });
       expect(metodoDaAvaliacao(a)).toBe('nenhum');
     }
   });
