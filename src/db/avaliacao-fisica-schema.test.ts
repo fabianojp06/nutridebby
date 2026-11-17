@@ -297,6 +297,37 @@ describe('Plano 21 — gatilho anthropometry_colunas_fixas (§9.1, AF-D57)', () 
     expect((await lerAvaliacao(a.id)).peso_kg).toBe('71.00');
   });
 
+  it('revisão da T1a: a nutri não grava versão nem edita a avaliação de titular bloqueado ou anonimizado (42501 do gatilho); ativo passa', async () => {
+    const editar = (C: Cenario, id: unknown, versao: number) =>
+      naTransacao(C.ctx, [versaoSql(C, id, versao), sql`update anthropometry set peso_kg = 72 where id = ${id} returning id`]);
+    const ativo = await cenario();
+    const a = await avaliar(ativo, NOVA);
+    expect(await editar(ativo, a.id, 1)).toHaveLength(1);
+
+    const bloqueado = await cenario();
+    const b = await avaliar(bloqueado, NOVA);
+    await bloquear(bloqueado, '2046-01-01');
+    await expect(em(bloqueado.ctx, versaoSql(bloqueado, b.id, 1))).rejects.toSatisfy(doGatilho(/bloqueado ou anonimizado/));
+    // o UPDATE confere o titular sozinho: mesmo com a versão desta transação (gravada sem o gatilho dela), recusa
+    await comoOwnerDesfeito(async (q) => {
+      await q(`select set_config('app.tenant_id', $1, true), set_config('app.role', 'nutri', true), set_config('app.user_id', $2, true)`, [bloqueado.tenantId, bloqueado.nutriId]);
+      await q('set local session_replication_role = replica'); // a versão entra sem o gatilho dela; o da avaliação…
+      await q(`insert into anthropometry_versoes (tenant_id, patient_id, anthropometry_id, versao, dados, justificativa, alterado_por, alterado_em)
+               values ($1, $2, $3, 1, '{}', 'Correção do peso', $4, clock_timestamp())`, [bloqueado.tenantId, bloqueado.p, b.id, bloqueado.nutriId]);
+      await q('set local session_replication_role = origin'); // …roda de novo e recusa o titular bloqueado
+      await expect(q('update anthropometry set peso_kg = 72 where id = $1', [b.id])).rejects.toSatisfy(doGatilho(/bloqueado ou anonimizado/));
+    });
+
+    const anonimizado = await cenario();
+    const c = await avaliar(anonimizado, NOVA);
+    await em(worker(anonimizado), sql`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2026-01-01', anonimizado_em = now() where id = ${anonimizado.p}`);
+    await expect(em(anonimizado.ctx, versaoSql(anonimizado, c.id, 1))).rejects.toSatisfy(doGatilho(/bloqueado ou anonimizado/));
+    await expect(editar(anonimizado, c.id, 1)).rejects.toSatisfy(doGatilho(/bloqueado ou anonimizado/));
+    // arquivado continua editável (só bloqueado e anonimizado são recusados)
+    await em(ativo.ctx, sql`update patients set status = 'arquivado' where id = ${ativo.p}`);
+    expect(await editar(ativo, a.id, 2)).toHaveLength(1);
+  });
+
   it('detecção por diferença: uma coluna fora de COLUNAS_DA_VERSAO (criada depois) também exige a versão', async () => {
     const C = await cenario();
     const a = await avaliar(C, NOVA);
