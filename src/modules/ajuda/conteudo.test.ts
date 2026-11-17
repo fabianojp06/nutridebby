@@ -494,11 +494,15 @@ describe('conteúdo do manual (P08-10)', () => {
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);
   });
-  it('Plano 19 (Tarefa 3): guia "Alimentos" na versão 2, resumo com as tabelas públicas (sem "A tabela TACO")', () => {
+  it('Plano 19 (Tarefas 3 e 12): guia "Alimentos" na versão 3, resumo com as tabelas públicas e a USDA (sem "A tabela TACO"); a ordem da busca com a condição da RN-230', () => {
     const g = GUIAS.find((x) => x.id === 'alimentos')!;
-    expect(g.versao).toBe(2);
-    expect(g.ajuda.resumo).toBe('As tabelas públicas de composição (TACO) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.');
+    expect(g.versao).toBe(3); // 3 = Plano 19 T12 (USDA no resumo e no passo); 2 = Plano 19 T3 (tabelas públicas por fonte)
+    expect(g.ajuda.resumo).toBe('As tabelas públicas de composição (TACO e USDA, com o nome traduzido do inglês) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.');
     expect(g.ajuda.resumo).not.toContain('A tabela TACO');
+    // RN-230/US-230: "antes dos da USDA" só vale entre os que começam com o termo (busca.ts); o filtro "Fonte" fica no diálogo do editor
+    expect(g.passos.find((p) => p.alvo === 'busca-alimentos')?.texto).toBe(
+      'Procure pelo nome, em português ou em inglês; entre os que começam com o termo, os seus alimentos e os da TACO aparecem antes dos da USDA. No plano alimentar, a busca de alimentos tem o filtro "Fonte".',
+    );
   });
   it('D18 (Plano 10A): /conta/seguranca tem guia (o 2FA é exigido para assinar documentos)', () => {
     expect(guiaDaRota('/conta/seguranca')?.id).toBe('seguranca');
@@ -559,8 +563,9 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(textos).toContain('"Incluir a observação"');
     expect(textos).toContain('"Sugerir equivalentes"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(16); // 15 = Plano 19 (+1 sobre a 14 do Plano 29, no rebase) — 16 com o Google Agenda (Plano 29, PR 3)
+    expect(config.versao).toBe(17); // 17 = Plano 19 T12 (USDA no resumo; +1 sobre a 16 do Google Agenda, Plano 29 PR 3)
     expect(config.ajuda.resumo).toContain('a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência)');
+    expect(config.ajuda.resumo).toContain('alimentos (TACO, USDA e os seus)');
   });
   it('Plano 22 (T3): o guia "exames-do-consultorio" cobre as telas de /painel/exames; "configuracoes" sobe (+1) e o passo dos cartões cita "Exames"', () => {
     const g = GUIAS.find((x) => x.id === 'exames-do-consultorio')!;

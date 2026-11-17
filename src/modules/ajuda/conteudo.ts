@@ -600,7 +600,7 @@ export const GUIAS: readonly Guia[] = [
       resumo: 'As tabelas públicas de composição (TACO e USDA, com o nome traduzido do inglês) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.',
       secoes: [{ titulo: 'Perguntas comuns', itens: ['Alimento usado em algum plano ou receita não pode ser excluído.'] }],
     },
-    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome, em português ou em inglês; os seus alimentos e os da TACO aparecem antes dos da USDA.' }],
+    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome, em português ou em inglês; entre os que começam com o termo, os seus alimentos e os da TACO aparecem antes dos da USDA. No plano alimentar, a busca de alimentos tem o filtro "Fonte".' }],
   },
   {
     id: 'modelos',

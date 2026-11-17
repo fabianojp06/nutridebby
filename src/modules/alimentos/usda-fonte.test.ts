@@ -78,6 +78,17 @@ describe('seed da USDA: CSVs versionados (RN-231, D2–D6; roda sem os zips)', (
     for (const a of alimentos) expect(traducao.get(a.fdcId)).toEqual({ fdc_id: String(a.fdcId), original: a.nomeOriginal, traducao: a.nome });
   });
 
+  it('tradução sem os erros de sentido da revisão (PM-PA4): corte "roast" cru não vira "assado", gordura não vira "pão" nem "vegetal" com banha ou sebo', () => {
+    // "roast" é o corte (peça para assar): "assado/assada" junto de "cru/crua" troca os valores por 100 g do cru pelos do assado.
+    // "(costeletas ou assados)" — plural entre parênteses — fica de fora do padrão, como na revisão.
+    const assadoCru = (nome: string) => /assad[oa](?!s\))/.test(nome) && /\bcru(?:a|s|as)?\b/.test(nome);
+    expect(assadoCru('Carne bovina, coxão, patinho, assada, com gordura, crua')).toBe(true);
+    expect(assadoCru('Carne bovina, coxão, patinho, peça para assar, com gordura, crua')).toBe(false);
+    expect(alimentos.filter((a) => assadoCru(a.nome)).map((a) => `${a.fdcId}: ${a.nome}`)).toEqual([]);
+    expect(alimentos.filter((a) => a.grupo === 'Gorduras e óleos' && a.nome.startsWith('Pão')).map((a) => `${a.fdcId}: ${a.nome}`)).toEqual([]);
+    expect(alimentos.filter((a) => a.nome.startsWith('Gordura vegetal') && /\b(lard|tallow)\b/i.test(a.nomeOriginal)).map((a) => `${a.fdcId}: ${a.nome}`)).toEqual([]);
+  });
+
   it('nenhuma linha fora das faixas do CHECK (foods_valores_faixa) nem micro fora de 0 a 100000 (RN-235)', () => {
     const fora = alimentos.filter(
       (a) =>
