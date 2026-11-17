@@ -203,15 +203,14 @@ export async function excluirExame(ctx: TenantContext, patientId: string, id: st
 
 export async function listarExames(ctx: TenantContext, patientId: string, db: Db = getDb()): Promise<ExamRow[]> {
   if (!idValido(patientId)) return [];
-  return withTenant(
-    ctx,
-    async (tx) => {
-      const r = await tx.select().from(exams).where(eq(exams.patientId, patientId)).orderBy(desc(exams.data), desc(exams.createdAt));
-      if (r.length) await auditRead(tx, { entidade: 'exames', entidadeId: null, patientId });
-      return r;
-    },
-    db,
-  );
+  return withTenant(ctx, (tx) => lerExames(tx, patientId), db);
+}
+
+/** Os exames do paciente na transação de quem chama (a Evolução do painel, RNF-331). Leitura auditada. */
+export async function lerExames(tx: Tx, patientId: string): Promise<ExamRow[]> {
+  const r = await tx.select().from(exams).where(eq(exams.patientId, patientId)).orderBy(desc(exams.data), desc(exams.createdAt));
+  if (r.length) await auditRead(tx, { entidade: 'exames', entidadeId: null, patientId });
+  return r;
 }
 
 export type SerieMarcador = { nome: string; unidade: string | null; pontos: { data: string; valor: number }[] };

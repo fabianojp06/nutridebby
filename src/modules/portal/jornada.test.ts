@@ -124,6 +124,10 @@ describe('jornadaDoPaciente / miniJornadaDoPaciente (Plano 16, US-194, RN-202, R
     expect(mini.pontos).toEqual([80.4, 79.3]);
     expect(mini.complemento).toBe('79,3 kg na última consulta');
     expect(await leituras(T, p.id)).toEqual({ atendimentos: 1, antropometria: 2 }); // um da Jornada, um da mini, como hoje
+    // Plano 21 (T7): com uma gestante e um peso estimado, o gráfico só com { data, valor } — nem fase, nem marca, nem grupo
+    expect(Object.keys(j.grafico ?? {}).sort()).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);
+    for (const x of j.grafico?.pontos ?? []) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
+    for (const x of ['Gestante', '"marca"', '"fase"', '"grupo"']) expect(json, x).not.toContain(x);
   });
 });
 

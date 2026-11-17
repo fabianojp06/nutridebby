@@ -432,6 +432,13 @@ export const MSG_ANTROPO = {
     contagem: (fotos: number, anexos: number) =>
       [fotos ? `${fotos} ${fotos === 1 ? 'foto' : 'fotos'}` : '', anexos ? `${anexos} ${anexos === 1 ? 'anexo' : 'anexos'}` : ''].filter(Boolean).join(', ') || '—',
   },
+  // Plano 21 (T7): textos da Evolução sem modelo na §6.2 — a coluna "Fase" da tabela "Primeira e última" (com a primeira
+  // e a última em fases diferentes, as duas) e o botão do filtro "Fase" (formulário GET, funciona sem JavaScript).
+  // Rascunho para o revisor-interface e a Debby (AF-P5)
+  evolucao: {
+    fasesDaLinha: (primeira: string, ultima: string) => (primeira === ultima ? primeira : `${primeira} e ${ultima}`),
+    filtrar: 'Filtrar',
+  },
 } as const;
 
 /**

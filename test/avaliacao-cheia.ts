@@ -97,3 +97,34 @@ export const PROIBIDOS_DA_CHEIA = [
   'versao',
   ...CIRCUNFERENCIAS_FORA_DAS_LISTAS,
 ];
+
+/**
+ * Plano 21 (T7): a avaliação "cheia" pelo formulário, para gravar pelo serviço (`registrarAntropometria`): as 20
+ * circunferências novas (os legados o serviço recusa), diâmetros, altura do joelho, bioimpedância com %G, gestante, peso
+ * estimado e observação. Paciente do sexo F (gestante).
+ */
+export function formularioCheio(data: string, pesoKg = '77,77'): Record<string, string> {
+  const novas = Object.entries(CIRCUNFERENCIAS_CHEIAS).filter(([id]) => !['braco', 'coxa', 'panturrilha'].includes(id));
+  return {
+    data,
+    pesoKg,
+    alturaCm: '170',
+    pesoEstimado: 'true',
+    fase: 'gestante',
+    igSemanas: '20',
+    igDias: '0',
+    pesoPreGestacionalKg: '58,7',
+    ...Object.fromEntries(novas.map(([id, v]) => [`circ_${id}`, String(v).replace('.', ',')])),
+    diam_punho: '5,7',
+    diam_femur: '9,3',
+    alturaJoelhoCm: '48,7',
+    metodo: 'bioimpedancia',
+    bia_perc_gordura: String(PERC_GORDURA_BIA).replace('.', ','),
+    bia_massa_gorda_kg: '23,7',
+    bia_gordura_visceral_nivel: '7',
+    bia_idade_metabolica: '41',
+    bia_equipamento: 'MARCADOR-EQUIPAMENTO',
+    bia_jejum: 'sim',
+    observacao: 'MARCADOR-OBSERVACAO da avaliação',
+  };
+}

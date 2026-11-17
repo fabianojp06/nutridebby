@@ -127,7 +127,10 @@ describe('Plano 21 (CS-332): a avaliação "cheia" com o peso oculto', () => {
     for (const [nome, r] of Object.entries(respostas)) {
       expect(semHorarios(r), nome).not.toMatch(PESO_OU_IMC);
       for (const x of PROIBIDOS_DA_CHEIA) expect(JSON.stringify(r), `${nome}: ${x}`).not.toContain(x);
+      // Plano 21 (T7): a fase e a marca dos pontos (RN-355) são do painel; nunca saem no portal
+      for (const x of ['Gestante', '"marca"', '"fase"', '"grupo"']) expect(JSON.stringify(r), `${nome}: ${x}`).not.toContain(x);
     }
+    for (const s of respostas.medidas.series) for (const x of s.pontos) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
     expect(respostas.medidas.series.map((s) => s.id)).toContain('circ_braco_relaxado_d');
     expect(respostas.mini.pontos).toEqual([]);
   });

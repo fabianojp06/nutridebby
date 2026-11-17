@@ -327,6 +327,11 @@ const DO_SERVICO: Record<string, Esperado> = {
     excluirFoto: f(['frente'], 'Excluir a foto de frente'),
     contagem: f([2, 1], '2 fotos, 1 anexo'),
   },
+  // Plano 21 (T7): a Evolução — os textos sem modelo na §6.2
+  evolucao: {
+    fasesDaLinha: f(['Gestante', 'Adulto'], 'Gestante e Adulto'),
+    filtrar: 'Filtrar',
+  },
 };
 
 /** Chama as funções com os argumentos de `e` e devolve a mesma forma, para comparar com `toEqual`. */

@@ -128,3 +128,26 @@ describe('Jornada (US-194, RN-202, RN-203, RN-206)', () => {
     expect(JSON.stringify(m)).not.toMatch(/contraído|antebraço|punho|pescoço|ombro|peitoral|proximal/);
   });
 });
+
+describe('Plano 21 (T7): a Jornada nunca repassa fase nem marca', () => {
+  it('avaliações com fase (como a leitura do portal devolve): o gráfico e os marcos sem fase, marca ou grupo', () => {
+    const j = montarJornada(
+      {
+        atendimentos: [],
+        avaliacoes: [
+          { id: 'a1', data: '2026-03-01', consultationId: null, pesoKg: 70, imc: null, percGordura: null, circunferencias: {}, fase: 'gestante' } as never,
+          { id: 'a2', data: '2026-06-01', consultationId: null, pesoKg: 68, imc: 24, percGordura: null, circunferencias: {}, fase: 'adulto' } as never,
+        ],
+        proxima: null,
+        podeAgendar: true,
+        percGordura: false,
+        pesoOculto: false,
+      },
+      new Date('2026-10-08T12:00:00Z'),
+      'America/Sao_Paulo',
+    );
+    expect(Object.keys(j.grafico ?? {}).sort()).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);
+    for (const x of j.grafico?.pontos ?? []) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
+    expect(JSON.stringify(j)).not.toMatch(/gestante|Gestante|fase|marca|grupo/);
+  });
+});

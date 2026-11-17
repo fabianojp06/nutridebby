@@ -1,7 +1,7 @@
 import { arredondar, casasDecimais, formatarDecimal } from '@/lib/numero';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
-import { formatarDiferenca, rotuloDaCircunferenciaNoApp, type Ponto, type SerieEvolucao } from '@/modules/pacientes/evolucao-regras';
+import { formatarDiferenca, rotuloDaCircunferenciaNoApp, type PontoDoApp, type SerieDoApp } from '@/modules/pacientes/evolucao-regras';
 import { dataPorExtenso, mesPorExtenso, quandoRelativo, quandoRelativoComFuso } from './datas-portal';
 
 /**
@@ -43,7 +43,7 @@ export type Marco =
   | { tipo: 'proxima'; consultaId: string; quando: Quando; modalidade: string }
   | { tipo: 'atendimento'; data: string; titulo: string; primeira: boolean; medidas: Medida[]; orientacao: string | null }
   | { tipo: 'medidas'; data: string; titulo: string; medidas: Medida[] };
-export type Jornada = { titulo: string; grafico: SerieEvolucao | null; marcos: Marco[]; vazia: boolean; podeAgendar: boolean };
+export type Jornada = { titulo: string; grafico: SerieDoApp | null; marcos: Marco[]; vazia: boolean; podeAgendar: boolean };
 export type EntradaDaJornada = {
   atendimentos: readonly AtendimentoDaJornada[];
   avaliacoes: readonly AvaliacaoDaJornada[];
@@ -54,7 +54,7 @@ export type EntradaDaJornada = {
   pesoOculto: boolean;
 };
 export type MiniJornada = { linha1: string; linha2: Quando; complemento: string | null; pontos: number[]; podeAgendar: boolean };
-export type EntradaDaMini = { pesos: readonly Ponto[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
+export type EntradaDaMini = { pesos: readonly PontoDoApp[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
 
 /** "78,6", "86", "27,2": as casas que a medida tem. */
 const g = (n: number) => formatarDecimal(n, casasDecimais(n));
@@ -107,7 +107,7 @@ export function montarJornada(e: EntradaDaJornada, agora: Date, fuso: string): J
     ? [{ tipo: 'proxima', consultaId: e.proxima.id, quando: { semFuso: quandoRelativo(e.proxima.inicio, agora, fuso), comFuso: quandoRelativoComFuso(e.proxima.inicio, agora, fuso) }, modalidade: MSG_JORNADA.modalidade[e.proxima.modalidade] }]
     : [];
   const asc = [...e.avaliacoes].sort((a, b) => a.data.localeCompare(b.data));
-  const pontos = (valor: (a: AvaliacaoDaJornada) => number | null | undefined): Ponto[] =>
+  const pontos = (valor: (a: AvaliacaoDaJornada) => number | null | undefined): PontoDoApp[] =>
     asc.flatMap((a) => {
       const v = valor(a);
       return typeof v === 'number' ? [{ data: a.data, valor: v }] : [];
@@ -115,7 +115,7 @@ export function montarJornada(e: EntradaDaJornada, agora: Date, fuso: string): J
   const pesos = pontos((a) => a.pesoKg);
   const cinturas = pontos((a) => a.circunferencias.cintura);
   // §4.5: com o peso visível e menos de 2 pesos, a cintura assume o gráfico; com o peso oculto, nenhum (G-D16 a)
-  const grafico: SerieEvolucao | null =
+  const grafico: SerieDoApp | null =
     pesos.length >= 2
       ? { id: 'peso', rotulo: MSG_JORNADA.pesoNasConsultas, unidade: 'kg', casas: 1, pontos: pesos }
       : !e.pesoOculto && cinturas.length >= 2

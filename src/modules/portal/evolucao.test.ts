@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { and, count, eq, sql } from 'drizzle-orm';
-import { avaliacaoCheia, PERC_GORDURA_BIA, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
+import { readFileSync } from 'node:fs';
+import { avaliacaoCheia, formularioCheio, PERC_GORDURA_BIA, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
 import { makeDb } from '../../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { anthropometry, auditLog } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
+import { entradaDoFormulario, registrarAntropometria } from '@/modules/pacientes/antropometria';
 import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
 import { evolucaoParaPaciente } from './evolucao';
@@ -125,5 +127,80 @@ describe('CS-332 / RN-345: lista fechada no app com a avaliação "cheia" (Plano
     expect(e.series.map((s) => s.id)).toEqual(CIRCUNFERENCIAS_DO_APP.map((id) => `circ_${id}`));
     const json = JSON.stringify(e);
     for (const x of [...PROIBIDOS_DA_CHEIA, '"peso"', '"imc"', 'perc_gordura']) expect(json, x).not.toContain(x);
+  });
+});
+
+describe('Plano 21 (T7): a avaliação "cheia" gravada pelo serviço; fase e marca nunca saem do portal', () => {
+  const deps = { db: app.db, now: new Date('2026-11-17T15:00:00Z') };
+  /**
+   * 1. legada jp3 (adulto pelo nascimento, 80 kg, %G 30,5, braço 31, cintura 90); 2. adulto pelo serviço, 78 kg, cintura
+   * 88, braço relaxado direito 31,5; 3. a "cheia" pelo serviço (gestante, bioimpedância, peso estimado); 4. gestante pelo
+   * serviço (79,3 kg, cintura 86); 5. adulto pelo serviço com dobras (76 kg, %G 28,1, cintura 84).
+   */
+  async function pelaUi() {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const reg = (v: Record<string, string>) => registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario(v), deps);
+    await withTenant(
+      T.ctx,
+      (tx) => tx.insert(anthropometry).values({ tenantId: T.tenantId, patientId: p.id, data: '2026-06-01', pesoKg: 80, alturaCm: 170, protocolo: 'jp3', densidade: 1.03, percGordura: 30.5, dobrasMm: { triceps: 20 }, circunferencias: { braco: 31, cintura: 90 } }),
+      app.db,
+    );
+    await reg({ data: '2026-07-01', pesoKg: '78', alturaCm: '170', fase: 'adulto', metodo: 'nenhum', circ_cintura: '88', circ_braco_relaxado_d: '31,5' });
+    await reg(formularioCheio('2026-08-01'));
+    await reg({ data: '2026-09-01', pesoKg: '79,3', alturaCm: '170', fase: 'gestante', igSemanas: '24', igDias: '0', pesoPreGestacionalKg: '58', metodo: 'nenhum', circ_cintura: '86' });
+    await reg({ data: '2026-10-01', pesoKg: '76', alturaCm: '170', fase: 'adulto', metodo: 'dobras', protocolo: 'jp3', dobra_peitoral: '10', dobra_abdominal: '20', dobra_coxa: '20', dobra_triceps: '18', dobra_suprailiaca: '15', circ_cintura: '84' });
+    return { T, p, ctx: ctxPaciente(T.tenantId, p.id) };
+  }
+
+  it('"Braço relaxado (direito)" aparece, "Braço" antiga continua separada; nenhuma perc_gordura_*; nenhuma chave nova; pontos só { data, valor }', async () => {
+    const { ctx } = await pelaUi();
+    const e = await evolucaoParaPaciente(ctx, { mostrarPercGorduraPaciente: true }, app.db);
+    const ids = e.series.map((s) => s.id);
+    expect(ids.filter((id) => !['peso', 'imc', 'perc_gordura', ...CIRCUNFERENCIAS_DO_APP.map((c) => `circ_${c}`)].includes(id))).toEqual([]);
+    expect(ids.some((id) => id.startsWith('perc_gordura_'))).toBe(false);
+    expect(e.series.find((s) => s.id === 'circ_braco')).toMatchObject({ rotulo: 'Braço', pontos: [{ data: '2026-06-01', valor: 31 }] });
+    expect(e.series.find((s) => s.id === 'circ_braco_relaxado_d')).toMatchObject({ rotulo: 'Braço relaxado (direito)', pontos: [{ data: '2026-07-01', valor: 31.5 }, { data: '2026-08-01', valor: 31.1 }] });
+    // o rótulo do app não muda: "% de gordura", sem o método
+    expect(e.series.find((s) => s.id === 'perc_gordura')?.rotulo).toBe('% de gordura');
+    expect(Object.keys(e).sort()).toEqual(['avaliacoes', 'diferencas', 'series']);
+    for (const s of e.series) {
+      expect(Object.keys(s).sort(), s.id).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);
+      for (const x of s.pontos) expect(Object.keys(x).sort(), s.id).toEqual(['data', 'valor']);
+    }
+    for (const d of e.diferencas) {
+      expect(Object.keys(d).sort()).toEqual(['casas', 'primeiro', 'rotulo', 'texto', 'ultimo', 'unidade']);
+      expect(Object.keys(d.primeiro).sort()).toEqual(['data', 'valor']);
+      expect(Object.keys(d.ultimo).sort()).toEqual(['data', 'valor']);
+    }
+    const json = JSON.stringify(e);
+    for (const x of [...PROIBIDOS_DA_CHEIA, 'Gestante', '"fase"', '"marca"', '"grupo"', 'Fases diferentes', 'medida antiga', 'dobras']) expect(json, x).not.toContain(x);
+    for (const n of [PERC_GORDURA_BIA, 77.77]) expect(json, String(n)).not.toMatch(new RegExp(`"valor":${n}[,}]`));
+  });
+
+  it('diferença do portal só na mesma fase: a cintura vai de adulto (90) a adulto (84); o peso, de adulto a adulto, sem o estimado', async () => {
+    const { ctx } = await pelaUi();
+    const e = await evolucaoParaPaciente(ctx, { mostrarPercGorduraPaciente: true }, app.db);
+    const dif = (rotulo: string) => e.diferencas.find((d) => d.rotulo === rotulo);
+    expect(dif('Cintura')).toMatchObject({ primeiro: { data: '2026-06-01', valor: 90 }, ultimo: { data: '2026-10-01', valor: 84 }, texto: '−6,0 cm' });
+    expect(dif('Peso')).toMatchObject({ primeiro: { valor: 80 }, ultimo: { valor: 76 } });
+  });
+
+  it('diferença do portal com a primeira e a última em fases diferentes: a linha fica sem diferença (nada de "Fases diferentes" no app)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const reg = (v: Record<string, string>) => registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario(v), deps);
+    await reg({ data: '2026-07-01', pesoKg: '78', alturaCm: '170', fase: 'adulto', metodo: 'nenhum', circ_cintura: '88' });
+    await reg({ data: '2026-09-01', pesoKg: '79,3', alturaCm: '170', fase: 'gestante', igSemanas: '24', igDias: '0', pesoPreGestacionalKg: '58', metodo: 'nenhum', circ_cintura: '92' });
+    const e = await evolucaoParaPaciente(ctxPaciente(T.tenantId, p.id), { mostrarPercGorduraPaciente: false }, app.db);
+    expect(e.series.find((s) => s.id === 'circ_cintura')?.pontos).toEqual([{ data: '2026-07-01', valor: 88 }, { data: '2026-09-01', valor: 92 }]);
+    expect(e.diferencas).toEqual([]);
+    expect(JSON.stringify(e)).not.toMatch(/Fases diferentes|Gestante|gestante|fase/);
+  });
+
+  it('as páginas do portal chamam o GraficoLinha sem marca', () => {
+    for (const f of ['src/app/p/(portal)/evolucao/page.tsx', 'src/app/p/(portal)/jornada/page.tsx', 'src/app/p/(portal)/evolucao/tabela-medidas.tsx']) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/marca|fase/);
+    }
   });
 });

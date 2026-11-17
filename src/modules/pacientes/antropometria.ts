@@ -677,7 +677,11 @@ export async function editarAntropometria(
 }
 
 /** As avaliações do paciente (mais recente primeiro), com o `auditRead` de hoje — na transação de quem chama. */
-async function lerAvaliacoes(tx: Tx, patientId: string): Promise<AnthropometryRow[]> {
+/**
+ * Avaliações do paciente, da mais recente para a mais antiga, na transação de quem chama (a Evolução do painel lê tudo numa
+ * transação, RNF-331). Leitura de dado de saúde: auditada.
+ */
+export async function lerAvaliacoes(tx: Tx, patientId: string): Promise<AnthropometryRow[]> {
   const r = await tx
     .select()
     .from(anthropometry)
