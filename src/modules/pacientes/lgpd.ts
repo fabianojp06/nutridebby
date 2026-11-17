@@ -37,6 +37,8 @@ import { anexosDeChatRestantes, apagarConversaDoTitular, apagarConversasDosAnoni
 import { temLancamentos } from '@/modules/financeiro/titular';
 import { apagarAcessosDoTitular } from '@/modules/portal/acesso';
 import { carregarPacienteParaEscrita } from './base';
+import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
+import { PRAZO_RESPOSTA_DIAS } from './lgpd-prazos';
 import { anonimizarContaSemVinculo, contaSemOutroVinculo } from './conta-titular';
 import { apagarConvitesPendentes } from './convite-paciente';
 import { formatarData, hojeNoFuso, somarAnos, somarDias } from './datas';
@@ -47,8 +49,8 @@ import { formatarData, hojeNoFuso, somarAnos, somarDias } from './datas';
  * o mesmo número.
  */
 export const PRAZO_GUARDA_ANOS = 20;
-/** RNF-08 / §7 privacy_requests: prazo de resposta ao titular. */
-export const PRAZO_RESPOSTA_DIAS = 15;
+/** RNF-08 / §7 privacy_requests: prazo de resposta ao titular (Plano 21: em lgpd-prazos.ts, sem import, para o portal). */
+export { PRAZO_RESPOSTA_DIAS };
 
 export const MSG_LGPD = {
   confirmarNome: 'Digite o nome do paciente exatamente como está no cadastro para confirmar.',
@@ -544,6 +546,8 @@ export async function anonimizarVencidos(
     await apagarConversasDosAnonimizados(ctx, { db, dataDir: deps.dataDir });
     await apagarFotosDosBloqueados(ctx, db, deps);
     await apagarEnviosDosBloqueados(ctx, db, deps);
+    // Plano 21 (RN-352, R-346): rede de segurança dos arquivos da avaliação física de quem já foi anonimizado
+    await apagarArquivosDosAnonimizados(ctx, db, deps);
     let vencidos: { id: string }[];
     try {
       vencidos = await withTenant(
@@ -578,6 +582,8 @@ export async function anonimizarVencidos(
         await apagarTermosDeAutorizacao(ctx, id, { db, dataDir: deps.dataDir });
         // Plano 25 (RN-466): a conversa por mensagens — anexos (originais, depois convertidos) e as linhas, pela função do worker
         await apagarConversaDoTitular(ctx, id, { db, dataDir: deps.dataDir });
+        // Plano 21 (RN-352): as fotos e os anexos da avaliação física, num passo próprio (FK NO ACTION, linha no naMesmaTransacao)
+        await apagarArquivosDasAvaliacoes(ctx, id, { db, dataDir: deps.dataDir });
         for (const caminho of await withTenant(ctx, (tx) => anexosDoPaciente(tx, id), db)) {
           await apagarArquivo(
             ctx,
@@ -603,6 +609,8 @@ export async function anonimizarVencidos(
             await tx.execute(sql`select app_anonimizar_consentimentos_ia_nutri(${id})`);
             // Plano 23 (RN-438, critério do #59): as autorizações de aniversário ficam (prova), sem a conta no canal app
             await tx.execute(sql`select app_anonimizar_autorizacoes_aniversario(${id})`);
+            // Plano 21 (AF-D48): avaliações e versões ficam, sem a observação e com a justificativa trocada pelo marcador
+            await tx.execute(sql`select app_anonimizar_avaliacoes(${id})`);
             const r = await tx
               .update(patients)
               .set({
@@ -635,6 +643,8 @@ export async function anonimizarVencidos(
             // Plano 22 (§13.3, /code-review do PR 1): os exames ficam (prontuário), sem o texto livre das versões anteriores
             // (justificativa) e das notas de interpretação — pela função do worker (0128), com o titular já anonimizado
             if (r.length) await tx.execute(sql`select app_anonimizar_exames_textos(${t.id}, ${id})`);
+            // Plano 21 (RN-352): nenhuma foto ou anexo da avaliação física pode ter sobrado
+            if (r.length && (await arquivosDeAvaliacaoRestantes(tx, id))) throw new Error('arquivo de avaliação novo durante a anonimização');
             // rodada 1 (T13): inscrições de push gravadas depois do pedido de exclusão também saem (D14: só as do vínculo)
             if (r.length) await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.patientId, id));
             // Plano 17 (§5.5): os lembretes de rotina gravados depois do bloqueio também saem (as marcas em cascata) — mesma
