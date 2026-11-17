@@ -147,7 +147,7 @@ test.describe('bioimpedância, laudo, foto, edição com versão e exclusão (US
 
     // foto: sem a concordância, recusada; com ela, incluída
     await nutri.getByRole('button', { name: 'Incluir foto' }).click();
-    await nutri.getByLabel('Posição').selectOption('frente');
+    await nutri.getByLabel('Posição', { exact: true }).selectOption('frente');
     await nutri.getByLabel('Foto (JPEG ou PNG)').setInputFiles({ name: 'sintetica.png', mimeType: 'image/png', buffer: await foto() });
     await nutri.getByRole('button', { name: 'Enviar' }).click();
     await expect(nutri.getByText('Confirme que o paciente concordou com as fotos.')).toBeVisible();

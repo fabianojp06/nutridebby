@@ -503,7 +503,7 @@ async function incluirFotoSintetica(nutri: Page, detalhe: string): Promise<void>
   const buffer = await sharp({ create: { width: 400, height: 600, channels: 3, background: '#8fa3b8' } }).jpeg().toBuffer();
   await nutri.goto(detalhe);
   await nutri.getByRole('button', { name: 'Incluir foto' }).click();
-  await nutri.getByLabel('Posição').selectOption('frente');
+  await nutri.getByLabel('Posição', { exact: true }).selectOption('frente');
   await nutri.getByLabel('Foto (JPEG ou PNG)').setInputFiles({ name: 'sintetica.jpg', mimeType: 'image/jpeg', buffer });
   await nutri.getByLabel('O paciente concordou com as fotos desta avaliação.').check();
   await nutri.getByRole('button', { name: 'Enviar' }).click();
