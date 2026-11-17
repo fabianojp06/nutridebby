@@ -58,7 +58,7 @@ export function fasePadrao(nascimento: string | null, data: string): 'adulto' | 
 // ---------------------------------------------------------------------------------------------------------------------
 // Ferramentas (US-335, US-336)
 
-export type IdFerramenta = 'imc_oms' | 'imc_lipschitz' | 'rcq_oms' | 'faixa_peso' | 'mosteller' | 'chumlea_altura' | 'chumlea_peso' | 'kac_ganho';
+export type IdFerramenta = 'imc_oms' | 'imc_lipschitz' | 'rcq_oms' | 'faixa_peso' | 'mosteller' | 'chumlea_altura' | 'chumlea_peso' | 'ganho_gestacional';
 export type DefReferencia = { id: IdFerramenta; texto: string; versao: number; validada: boolean };
 
 /**
@@ -80,8 +80,14 @@ export const REFERENCIAS: Record<IdFerramenta, DefReferencia> = {
   chumlea_altura: { id: 'chumlea_altura', texto: 'Chumlea, Roche e Steinbaugh (1985), J Am Geriatr Soc 33:116–120', versao: 1, validada: false },
   // a conferir na P-08 (AF-P1): coeficientes e o lado das medidas
   chumlea_peso: { id: 'chumlea_peso', texto: 'Chumlea et al. (1988), J Am Diet Assoc 88:564–568', versao: 1, validada: false },
-  // a conferir na P-08 (AF-P1): faixas por IMC pré-gestacional; e o documento do Ministério da Saúde que as adota
-  kac_ganho: { id: 'kac_ganho', texto: 'Kac et al. (2021), Am J Clin Nutr 113:1351–1360', versao: 1, validada: false },
+  // a conferir na P-08 (AF-P1): faixas de Surita et al. (2023) / MS (2022), construídas sobre as curvas de Kac et al. (2021)
+  // (Am J Clin Nutr 113:1351–1360), que sozinhas não são recomendação de ganho; e o documento do MS que as adota
+  ganho_gestacional: {
+    id: 'ganho_gestacional',
+    texto: 'Surita et al. (2023), Rev Bras Ginecol Obstet 45:104–108 (com base em Carrilho et al. e nas curvas de Kac et al., 2021); Ministério da Saúde (2022)',
+    versao: 1,
+    validada: false,
+  },
 };
 
 const ligada = (id: IdFerramenta): boolean => REFERENCIAS[id].validada;
@@ -89,7 +95,7 @@ const ligada = (id: IdFerramenta): boolean => REFERENCIAS[id].validada;
 /** O IMC classificado é o de 1 casa, o que a tela mostra (nunca "24,96 → 25,0 Eutrofia"). */
 const imcDaTela = (imc: number): number => arredondar(imc, 1);
 const imcDe = (pesoKg: number, alturaCm: number): number => pesoKg / (alturaCm / 100) ** 2;
-/** Número curto: "8", "12", "9,7" (sem ",0"), para as faixas de Kac. */
+/** Número curto: "8", "12", "9,7" (sem ",0"), para as faixas de ganho gestacional. */
 const enxuto = (v: number): string => formatarDecimal(v, 1).replace(/,0$/, '');
 
 /** OMS (2000), adulto. a conferir na P-08 (AF-P1). */
@@ -193,9 +199,14 @@ export function superficieCorporal(pesoKg: number, alturaCm: number): { m2: numb
 export const LADO_DE_CHUMLEA: Lado = 'e';
 /** O ano de cada estimativa, para o `avisoChumlea`. */
 export const ANO_CHUMLEA = { altura: 1985, peso: 1988 } as const;
+/**
+ * A população de cada estimativa, para o `avisoChumlea` (revisão de normas, N-02): a altura (1985) foi criada com pessoas de
+ * 60 a 90 anos e o peso (1988) com pessoas de 65 a 104 anos. a conferir na P-08 (AF-P1).
+ */
+export const POPULACAO_CHUMLEA = { altura: 'pessoas de 60 a 90 anos', peso: 'pessoas de 65 a 104 anos' } as const;
 
 /**
- * Altura (cm) pela altura do joelho (Chumlea, Roche e Steinbaugh, 1985), criada com pessoas de 60 a 90 anos (o aviso fica na
+ * Altura (cm) pela altura do joelho (Chumlea, Roche e Steinbaugh, 1985), criada com pessoas de 60 a 90 anos (`POPULACAO_CHUMLEA`; o aviso fica na
  * tela, sem bloquear). Homem: 64,19 − 0,04 × idade + 2,02 × joelho; mulher: 84,88 − 0,24 × idade + 1,83 × joelho.
  * a conferir na P-08 (AF-P1).
  */
@@ -211,7 +222,8 @@ const NOME_DO_LADO: Record<Lado, string> = { d: 'direito', e: 'esquerdo' };
  * formulário, independentes do método; a altura do joelho é a da avaliação). Homem: 0,98 × panturrilha + 1,16 × joelho +
  * 1,73 × braço + 0,37 × subescapular − 81,69; mulher: 1,27 × panturrilha + 0,87 × joelho + 0,98 × braço + 0,40 ×
  * subescapular − 62,35 (cm e mm). a conferir na P-08 (AF-P1). Faltando uma, o erro diz qual e de que lado — nunca cai no
- * outro lado em silêncio. `idade` fica na entrada para o aviso de população (60 a 90 anos) e para a P-08.
+ * outro lado em silêncio; a altura do joelho é o campo da avaliação, sem lado (`informeAlturaDoJoelho`). `idade` fica na
+ * entrada para o aviso de população (65 a 104 anos, `POPULACAO_CHUMLEA`) e para a P-08.
  */
 export function estimarPesoChumlea(e: {
   joelhoCm: number | null;
@@ -224,7 +236,7 @@ export function estimarPesoChumlea(e: {
   if (!ligada('chumlea_peso')) return null;
   const lado = NOME_DO_LADO[LADO_DE_CHUMLEA];
   const faltando = (medida: string) => ({ ok: false as const, erro: MSG_ANTROPO.informeMedidaDoLado(medida, lado) });
-  if (e.joelhoCm === null) return faltando('a altura do joelho');
+  if (e.joelhoCm === null) return { ok: false, erro: MSG_ANTROPO.informeAlturaDoJoelho };
   if (e.bracoRelaxadoCm === null) return faltando('a circunferência do braço relaxado');
   if (e.panturrilhaCm === null) return faltando('a circunferência da panturrilha');
   if (e.subescapularMm === null) return faltando('a dobra subescapular');
@@ -243,10 +255,11 @@ export function trimestreDaIdadeGestacional(dias: number): 1 | 2 | 3 {
 }
 
 /**
- * Faixa de ganho total na gestação por IMC pré-gestacional (Kac et al., 2021): baixo peso 9,7 a 12,2 kg; eutrofia 8 a 12;
- * sobrepeso 7 a 9; obesidade 5 a 7,2 (cortes de IMC 18,5, 25 e 30). a conferir na P-08 (AF-P1), com o documento do MS.
+ * Faixa de ganho total na gestação por IMC pré-gestacional: baixo peso 9,7 a 12,2 kg; eutrofia 8 a 12; sobrepeso 7 a 9;
+ * obesidade 5 a 7,2 (cortes de IMC 18,5, 25 e 30). a conferir na P-08 (AF-P1): faixas de Surita et al. 2023 / MS 2022;
+ * curvas de Kac 2021 (as medianas e os intervalos de Kac 2021 não são recomendação de ganho).
  */
-const GANHO_KAC: readonly { imcAbaixoDe: number; de: number; ate: number }[] = [
+const GANHO_GESTACIONAL: readonly { imcAbaixoDe: number; de: number; ate: number }[] = [
   { imcAbaixoDe: 18.5, de: 9.7, ate: 12.2 },
   { imcAbaixoDe: 25, de: 8, ate: 12 },
   { imcAbaixoDe: 30, de: 7, ate: 9 },
@@ -255,7 +268,7 @@ const GANHO_KAC: readonly { imcAbaixoDe: number; de: number; ate: number }[] = [
 
 /**
  * US-336, AF-D13: o detalhe da gestante — IMC pré-gestacional classificado pela OMS (o IMC atual não se classifica,
- * `imcGestante`), o ganho até agora, a faixa de ganho total (Kac et al., 2021; `null` sem `kac_ganho` ligada) e o
+ * `imcGestante`), o ganho até agora, a faixa de ganho total (Surita et al., 2023; `null` sem `ganho_gestacional` ligada) e o
  * trimestre. `null` sem `imc_oms` ligada (o IMC pré não aparece sem a classificação). Nunca "recomendado", "ideal" ou "meta".
  */
 export function gestacao(e: { idadeGestacionalDias: number; pesoPreKg: number; pesoAtualKg: number; alturaCm: number }): {
@@ -269,13 +282,13 @@ export function gestacao(e: { idadeGestacionalDias: number; pesoPreKg: number; p
   if (!ligada('imc_oms') || e.alturaCm <= 0) return null;
   const imcPre = imcDe(e.pesoPreKg, e.alturaCm);
   const ganhoKg = e.pesoAtualKg - e.pesoPreKg;
-  const kac = GANHO_KAC.find((k) => imcDaTela(imcPre) < k.imcAbaixoDe)!;
+  const faixa = GANHO_GESTACIONAL.find((k) => imcDaTela(imcPre) < k.imcAbaixoDe)!;
   return {
     imcPre,
     textoImcPre: MSG_ANTROPO.imcPreGestacional(formatarDecimal(imcPre, 1), faixaOms(imcPre)),
     ganhoKg,
     textoGanho: MSG_ANTROPO.ganhoAteAgora(formatarDecimal(ganhoKg, 1)),
-    faixaTotal: ligada('kac_ganho') ? { deKg: kac.de, ateKg: kac.ate, texto: MSG_ANTROPO.faixaDeGanho(enxuto(kac.de), enxuto(kac.ate)) } : null,
+    faixaTotal: ligada('ganho_gestacional') ? { deKg: faixa.de, ateKg: faixa.ate, texto: MSG_ANTROPO.faixaDeGanho(enxuto(faixa.de), enxuto(faixa.ate)) } : null,
     trimestre: trimestreDaIdadeGestacional(e.idadeGestacionalDias),
   };
 }

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { comItem } from '../../../test/formulas';
 import { MSG_ANTROPO } from './antropometria-constantes';
 import {
+  ANO_CHUMLEA,
   classificarImc,
   estimarPesoChumlea,
   faixaDePesoPeloImc,
   gestacao,
+  POPULACAO_CHUMLEA,
   rcq,
   REFERENCIAS,
   superficieCorporal,
@@ -128,10 +130,13 @@ const DA_SPEC: Record<string, Esperado> = {
   // Estimativas
   estimarAltura: 'Estimar altura',
   estimarPeso: 'Estimar peso',
-  avisoChumlea: f(['{ano}'], 'Estimativa de Chumlea ({ano}), criada com pessoas de 60 a 90 anos, para quando não for possível medir.'),
+  // N-02: a população é a de cada estimativa (POPULACAO_CHUMLEA)
+  avisoChumlea: f(['{ano}', '{população}'], 'Estimativa de Chumlea ({ano}), criada com {população}, para quando não for possível medir.'),
   usarValorEstimado: 'Usar valor estimado',
   estimado: '(estimado)',
   informeMedidaDoLado: f(['{medida}', '{lado}'], 'Informe {medida} do lado {lado}.'),
+  // T3-M3: o campo "Altura do joelho" da avaliação não tem lado
+  informeAlturaDoJoelho: 'Informe a altura do joelho.',
   // Fase
   faseLegenda: 'Fase da vida',
   fases: { adulto: 'Adulto', idoso: 'Idoso', gestante: 'Gestante' },
@@ -150,7 +155,8 @@ const DA_SPEC: Record<string, Esperado> = {
   // Gestação (detalhe)
   imcPreGestacional: f(['{x}', '{faixa}'], 'IMC antes da gestação: {x}. Classificação segundo a OMS (2000): {faixa}'),
   ganhoAteAgora: f(['{g}'], 'Ganho até agora: {g} kg'),
-  faixaDeGanho: f(['{a}', '{b}'], 'Faixa de ganho total na gestação segundo Kac et al. (2021): de {a} a {b} kg'),
+  // N-01: as faixas são de Surita et al. (2023); as curvas de Kac et al. (2021) não são recomendação de ganho (emenda da spec)
+  faixaDeGanho: f(['{a}', '{b}'], 'Faixa de ganho total na gestação segundo Surita et al. (2023): de {a} a {b} kg'),
   imcGestante: 'O IMC atual não é classificado na gestação.',
   // Observação
   observacaoRotulo: 'Observação (opcional)',
@@ -310,6 +316,9 @@ async function saidasDasFerramentas(): Promise<string[]> {
     saida.push(superficieCorporal(70, 170)?.texto ?? '');
     const p = estimarPesoChumlea({ joelhoCm: 50, bracoRelaxadoCm: null, panturrilhaCm: 33, subescapularMm: 15, idade: 72, sexo: 'F' });
     if (p && !p.ok) saida.push(p.erro);
+    const semJoelho = estimarPesoChumlea({ joelhoCm: null, bracoRelaxadoCm: 28, panturrilhaCm: 33, subescapularMm: 15, idade: 72, sexo: 'F' });
+    if (semJoelho && !semJoelho.ok) saida.push(semJoelho.erro);
+    for (const k of ['altura', 'peso'] as const) saida.push(MSG_ANTROPO.avisoChumlea(ANO_CHUMLEA[k], POPULACAO_CHUMLEA[k]));
     for (const pre of [45, 60, 70, 85]) {
       const g = gestacao({ idadeGestacionalDias: 150, pesoPreKg: pre, pesoAtualKg: pre + 5, alturaCm: 160 });
       saida.push(g?.textoImcPre ?? '', g?.textoGanho ?? '', g?.faixaTotal?.texto ?? '');

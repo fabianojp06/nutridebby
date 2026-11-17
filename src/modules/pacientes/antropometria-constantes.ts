@@ -234,10 +234,13 @@ export const MSG_ANTROPO = {
   // ("Use só quando não for possível medir."), decisão do controlador em 17/11/2026; emenda da spec no fechamento do plano
   estimarAltura: 'Estimar altura',
   estimarPeso: 'Estimar peso',
-  avisoChumlea: (ano: number | string) => `Estimativa de Chumlea (${ano}), criada com pessoas de 60 a 90 anos, para quando não for possível medir.`,
+  // a população vem de POPULACAO_CHUMLEA (ferramentas-avaliacao.ts): a altura e o peso foram criados com amostras diferentes
+  avisoChumlea: (ano: number | string, populacao: string) => `Estimativa de Chumlea (${ano}), criada com ${populacao}, para quando não for possível medir.`,
   usarValorEstimado: 'Usar valor estimado',
   estimado: '(estimado)',
   informeMedidaDoLado: (medida: string, lado: string) => `Informe ${medida} do lado ${lado}.`,
+  // o campo "Altura do joelho" da avaliação não tem lado (RN-332)
+  informeAlturaDoJoelho: 'Informe a altura do joelho.',
   // Fase (RN-341)
   faseLegenda: 'Fase da vida',
   fases: { adulto: 'Adulto', idoso: 'Idoso', gestante: 'Gestante' } satisfies Record<Fase, string>,
@@ -253,10 +256,12 @@ export const MSG_ANTROPO = {
   idadeGestacionalFaixa: 'Idade gestacional deve estar entre 1 semana e 42 semanas e 6 dias',
   informePesoPreGestacional: 'Informe o peso antes da gestação.',
   pesoPreGestacionalFaixa: 'Peso deve estar entre 30 e 300 kg',
-  // Gestação (detalhe). O "adotada pelo Ministério da Saúde" só com o documento do MS validado na P-08
+  // Gestação (detalhe). As faixas de ganho são as de Surita et al. (2023), não as curvas de Kac et al. (2021), que não são
+  // recomendação de ganho (revisão de normas, N-01; emenda da spec no fechamento). O "adotada pelo Ministério da Saúde" só
+  // com o documento do MS validado na P-08
   imcPreGestacional: (imc: string, faixa: string) => `IMC antes da gestação: ${imc}. Classificação segundo a OMS (2000): ${faixa}`,
   ganhoAteAgora: (ganho: string) => `Ganho até agora: ${ganho} kg`,
-  faixaDeGanho: (de: string, ate: string) => `Faixa de ganho total na gestação segundo Kac et al. (2021): de ${de} a ${ate} kg`,
+  faixaDeGanho: (de: string, ate: string) => `Faixa de ganho total na gestação segundo Surita et al. (2023): de ${de} a ${ate} kg`,
   imcGestante: 'O IMC atual não é classificado na gestação.',
   // Observação (RN-344)
   observacaoRotulo: 'Observação (opcional)',

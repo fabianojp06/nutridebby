@@ -3,7 +3,9 @@ import { makeDb } from '../../../test/db';
 import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import { entradaDoFormulario, listarAntropometrias, registrarAntropometria } from './antropometria';
 import { comItem } from '../../../test/formulas';
+import { MSG_ANTROPO } from './antropometria-constantes';
 import {
+  ANO_CHUMLEA,
   classificarImc,
   estimarAlturaChumlea,
   estimarPesoChumlea,
@@ -13,6 +15,7 @@ import {
   gestacao,
   LADO_DE_CHUMLEA,
   metodoDaAvaliacao,
+  POPULACAO_CHUMLEA,
   rcq,
   REFERENCIAS,
   superficieCorporal,
@@ -107,7 +110,7 @@ async function comReferencias(fn: () => void, ids: readonly IdFerramenta[] = LIS
 
 describe('REFERENCIAS (C-332, AF-D34)', () => {
   it('as 8 ferramentas, todas validada: false, versão 1, com o texto da referência', () => {
-    expect(Object.keys(REFERENCIAS).sort()).toEqual(['chumlea_altura', 'chumlea_peso', 'faixa_peso', 'imc_lipschitz', 'imc_oms', 'kac_ganho', 'mosteller', 'rcq_oms']);
+    expect(Object.keys(REFERENCIAS).sort()).toEqual(['chumlea_altura', 'chumlea_peso', 'faixa_peso', 'ganho_gestacional', 'imc_lipschitz', 'imc_oms', 'mosteller', 'rcq_oms']);
     for (const [id, r] of Object.entries(REFERENCIAS)) {
       expect(r.id, id).toBe(id);
       expect(r.validada, id).toBe(false);
@@ -246,8 +249,17 @@ describe('Chumlea (RN-340)', () => {
       expect(estimarPesoChumlea({ ...base, bracoRelaxadoCm: null })).toEqual({ ok: false, erro: 'Informe a circunferência do braço relaxado do lado esquerdo.' });
       expect(estimarPesoChumlea({ ...base, panturrilhaCm: null })).toEqual({ ok: false, erro: 'Informe a circunferência da panturrilha do lado esquerdo.' });
       expect(estimarPesoChumlea({ ...base, subescapularMm: null })).toEqual({ ok: false, erro: 'Informe a dobra subescapular do lado esquerdo.' });
-      expect(estimarPesoChumlea({ ...base, joelhoCm: null })).toEqual({ ok: false, erro: 'Informe a altura do joelho do lado esquerdo.' });
+      expect(estimarPesoChumlea({ ...base, joelhoCm: null })).toEqual({ ok: false, erro: 'Informe a altura do joelho.' });
     }));
+
+  it('o aviso de cada estimativa traz o ano e a população dela (N-02)', () => {
+    expect(MSG_ANTROPO.avisoChumlea(ANO_CHUMLEA.altura, POPULACAO_CHUMLEA.altura)).toBe(
+      'Estimativa de Chumlea (1985), criada com pessoas de 60 a 90 anos, para quando não for possível medir.',
+    );
+    expect(MSG_ANTROPO.avisoChumlea(ANO_CHUMLEA.peso, POPULACAO_CHUMLEA.peso)).toBe(
+      'Estimativa de Chumlea (1988), criada com pessoas de 65 a 104 anos, para quando não for possível medir.',
+    );
+  });
 
   it('altura e peso dependem cada um da própria referência', async () => {
     await comReferencias(() => {
@@ -267,7 +279,7 @@ describe('gestação (US-336, RN-341)', () => {
     expect(trimestreDaIdadeGestacional(300)).toBe(3);
   });
 
-  it('pré 60 kg, 1,58 m, atual 66,2 kg: IMC pré, ganho de 6,2 kg e a faixa de Kac et al. (2021)', () =>
+  it('pré 60 kg, 1,58 m, atual 66,2 kg: IMC pré, ganho de 6,2 kg e a faixa de Surita et al. (2023)', () =>
     comReferencias(() => {
       const g = gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 });
       expect(g).not.toBeNull();
@@ -275,25 +287,25 @@ describe('gestação (US-336, RN-341)', () => {
       expect(g!.textoImcPre).toBe('IMC antes da gestação: 24,0. Classificação segundo a OMS (2000): Eutrofia');
       expect(g!.ganhoKg).toBeCloseTo(6.2, 10);
       expect(g!.textoGanho).toBe('Ganho até agora: 6,2 kg');
-      expect(g!.faixaTotal).toEqual({ deKg: 8, ateKg: 12, texto: 'Faixa de ganho total na gestação segundo Kac et al. (2021): de 8 a 12 kg' });
+      expect(g!.faixaTotal).toEqual({ deKg: 8, ateKg: 12, texto: 'Faixa de ganho total na gestação segundo Surita et al. (2023): de 8 a 12 kg' });
       expect(g!.trimestre).toBe(2);
     }));
 
-  it('a faixa de Kac pelo IMC pré (baixo peso, sobrepeso, obesidade)', () =>
+  it('a faixa de ganho pelo IMC pré (baixo peso, sobrepeso, obesidade)', () =>
     comReferencias(() => {
       const faixa = (pre: number) => gestacao({ idadeGestacionalDias: 100, pesoPreKg: pre, pesoAtualKg: pre + 3, alturaCm: 160 })?.faixaTotal?.texto;
-      expect(faixa(45)).toBe('Faixa de ganho total na gestação segundo Kac et al. (2021): de 9,7 a 12,2 kg'); // 17,6
-      expect(faixa(70)).toBe('Faixa de ganho total na gestação segundo Kac et al. (2021): de 7 a 9 kg'); // 27,3
-      expect(faixa(85)).toBe('Faixa de ganho total na gestação segundo Kac et al. (2021): de 5 a 7,2 kg'); // 33,2
+      expect(faixa(45)).toBe('Faixa de ganho total na gestação segundo Surita et al. (2023): de 9,7 a 12,2 kg'); // 17,6
+      expect(faixa(70)).toBe('Faixa de ganho total na gestação segundo Surita et al. (2023): de 7 a 9 kg'); // 27,3
+      expect(faixa(85)).toBe('Faixa de ganho total na gestação segundo Surita et al. (2023): de 5 a 7,2 kg'); // 33,2
     }));
 
-  it('sem Kac validado, a faixa total é null; sem a OMS, nada', async () => {
+  it('sem a faixa de ganho validada, a faixa total é null; sem a OMS, nada', async () => {
     await comReferencias(() => {
       expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })?.faixaTotal).toBeNull();
     }, ['imc_oms']);
     await comReferencias(() => {
       expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })).toBeNull();
-    }, ['kac_ganho']);
+    }, ['ganho_gestacional']);
   });
 });
 
