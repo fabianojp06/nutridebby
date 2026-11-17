@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { comItem } from '../../../test/formulas';
+import { REFERENCIAS } from './ferramentas-avaliacao';
 import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN } from './formulas-composicao';
 
 /**
@@ -7,7 +8,8 @@ import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN }
  * da spec do MVP, para as que nasceram validadas), com a fonte, e o exemplo passa com tolerância de 0,01 na unidade do
  * artigo. Ligar um item = PR de uma linha (`validada: true`) + a entrada dele neste mapa. Sem a entrada, o teste falha com
  * o id. Chaves: `protocolos/<id>:<sexo>`, `weltman:<sexo>`, `fracionamento:<sexo>` — um exemplo por sexo, porque os
- * coeficientes mudam com o sexo. (T3 e T9 acrescentam `REFERENCIAS`, `FORMULAS`, `ATIVIDADES`, `FATORES_INJURIA` e
+ * coeficientes mudam com o sexo — e `ferramentas/<id>` (T3, `REFERENCIAS`: um exemplo por ferramenta; a que muda com o sexo
+ * leva os dois no `calcular`, que devolve a lista de valores na ordem de `esperado`). (T3 e T9 acrescentam `REFERENCIAS`, `FORMULAS`, `ATIVIDADES`, `FATORES_INJURIA` e
  * `REGRA_DE_BOLSO` a este arquivo.)
  */
 type Exemplo =
@@ -17,7 +19,8 @@ type Exemplo =
       fonte: string;
       entrada: Parameters<typeof fracionamento>[0];
       esperado: { massaGorda: number; massaOssea: number; massaResidual: number; massaMuscular: number };
-    };
+    }
+  | { tipo: 'ferramenta'; fonte: string; calcular: () => readonly (number | null)[]; esperado: readonly number[] };
 
 const APENDICE_A = 'Apêndice A da spec do MVP (docs/superpowers/specs/2026-09-27-nutridebby-mvp-design.md), casos obrigatórios';
 
@@ -63,6 +66,9 @@ function chavesExigidas(): string[] {
     ...PROTOCOLOS.filter((p) => p.validada).flatMap((p) => sexos.map((s) => `protocolos/${p.id}:${s}`)),
     ...(WELTMAN.validada ? sexos.map((s) => `weltman:${s}`) : []),
     ...(FRACIONAMENTO.validada ? sexos.map((s) => `fracionamento:${s}`) : []),
+    ...Object.values(REFERENCIAS)
+      .filter((r) => r.validada)
+      .map((r) => `ferramentas/${r.id}`),
   ];
 }
 
@@ -79,6 +85,10 @@ function conferir(chave: string, e: Exemplo) {
     if (!r.ok) throw new Error(`${chave}: não calculou (${r.motivo})`);
     perto(r.percGordura, e.esperado.percGordura, `${chave} %G`);
     if (e.esperado.densidade !== undefined) perto(r.densidade, e.esperado.densidade, `${chave} densidade`);
+  } else if (e.tipo === 'ferramenta') {
+    const valores = e.calcular();
+    expect(valores, chave).toHaveLength(e.esperado.length);
+    e.esperado.forEach((esperado, i) => perto(valores[i] ?? null, esperado, `${chave} [${i}]`));
   } else {
     const r = fracionamento(e.entrada);
     if (!r) throw new Error(`${chave}: fracionamento desligado`);
@@ -106,6 +116,11 @@ describe('portão por fórmula (CS-331)', () => {
     await comItem([FRACIONAMENTO], 'fracionamento', { validada: true }, () => {
       expect(semExemplo()).toEqual(['fracionamento:M', 'fracionamento:F']);
     });
+    for (const id of Object.keys(REFERENCIAS)) {
+      await comItem(Object.values(REFERENCIAS), id, { validada: true }, () => {
+        expect(semExemplo()).toEqual([`ferramentas/${id}`]);
+      });
+    }
     expect(semExemplo()).toEqual([]);
   });
 });
