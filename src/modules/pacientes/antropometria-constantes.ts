@@ -428,6 +428,8 @@ export const MSG_ANTROPO = {
   evolucao: {
     fasesDaLinha: (primeira: string, ultima: string) => (primeira === ultima ? primeira : `${primeira} e ${ultima}`),
     filtrar: 'Filtrar',
+    // nenhuma série com 2 registros no filtro (ou séries que não se repetem): no lugar da tabela vazia (revisão da T7)
+    semDiferenca: 'Nenhuma medida tem dois registros para comparar.',
   },
 } as const;
 

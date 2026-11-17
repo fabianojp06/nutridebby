@@ -99,13 +99,13 @@ describe('Jornada (US-194, RN-202, RN-203, RN-206)', () => {
   });
 
   it('mini-jornada: variação com sinal e sem julgamento; o complemento só para leitor de tela (o nome acessível contém o texto visível, WCAG 2.5.3); com e sem a sigla do fuso', () => {
-    const m = miniJornada({ pesos: [{ data: '2026-03-18', valor: 82.8 }, { data: '2026-09-22', valor: 78.6 }], atendimentos: 3, primeiroAtendimento: '2026-03-18', proxima: { inicio: AMANHA_14H }, podeAgendar: true }, AGORA, SP);
+    const m = miniJornada({ pesos: [{ data: '2026-03-18', valor: 82.8, fase: 'adulto' }, { data: '2026-09-22', valor: 78.6, fase: 'adulto' }], atendimentos: 3, primeiroAtendimento: '2026-03-18', proxima: { inicio: AMANHA_14H }, podeAgendar: true }, AGORA, SP);
     expect(m.linha1).toBe('−4,2 kg desde março');
     expect(m.linha2).toEqual({ semFuso: 'Próximo marco: consulta amanhã, 14:00', comFuso: 'Próximo marco: consulta amanhã, 14:00 (horário de Brasília)' });
     expect(m.complemento).toBe('78,6 kg na última consulta');
     expect(m.pontos).toEqual([82.8, 78.6]);
-    expect(miniJornada({ pesos: [{ data: '2026-03-18', valor: 80 }, { data: '2026-09-22', valor: 81.5 }], atendimentos: 2, primeiroAtendimento: '2026-03-18', proxima: null, podeAgendar: true }, AGORA, SP).complemento).toBe('81,5 kg na última consulta');
-    expect(miniJornada({ pesos: [{ data: '2026-03-18', valor: 80 }, { data: '2026-09-22', valor: 80 }], atendimentos: 2, primeiroAtendimento: '2026-03-18', proxima: null, podeAgendar: true }, AGORA, SP).linha1).toBe('Sem mudança de peso desde março');
+    expect(miniJornada({ pesos: [{ data: '2026-03-18', valor: 80, fase: 'adulto' }, { data: '2026-09-22', valor: 81.5, fase: 'adulto' }], atendimentos: 2, primeiroAtendimento: '2026-03-18', proxima: null, podeAgendar: true }, AGORA, SP).complemento).toBe('81,5 kg na última consulta');
+    expect(miniJornada({ pesos: [{ data: '2026-03-18', valor: 80, fase: 'adulto' }, { data: '2026-09-22', valor: 80, fase: 'adulto' }], atendimentos: 2, primeiroAtendimento: '2026-03-18', proxima: null, podeAgendar: true }, AGORA, SP).linha1).toBe('Sem mudança de peso desde março');
   });
 
   it('mini-jornada com o peso oculto (pesos vazios): número de consultas, nenhum valor; sem consulta: a jornada começa na primeira', () => {
@@ -149,5 +149,21 @@ describe('Plano 21 (T7): a Jornada nunca repassa fase nem marca', () => {
     expect(Object.keys(j.grafico ?? {}).sort()).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);
     for (const x of j.grafico?.pontos ?? []) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
     expect(JSON.stringify(j)).not.toMatch(/gestante|Gestante|fase|marca|grupo/);
+  });
+});
+
+describe('Plano 21 (T7, revisão): a mini-jornada não compara pesos de fases diferentes', () => {
+  const entrada = (pesos: { data: string; valor: number; fase: 'adulto' | 'idoso' | 'gestante' }[], atendimentos = 2) => ({ pesos, atendimentos, primeiroAtendimento: atendimentos ? '2026-03-18' : null, proxima: null, podeAgendar: true });
+  it('primeiro adulto e último gestante: sem "desde {mês}"; volta às consultas (ou ao começo); pontos e complemento só números', () => {
+    const m = miniJornada(entrada([{ data: '2026-03-18', valor: 60, fase: 'adulto' }, { data: '2026-09-22', valor: 66.5, fase: 'gestante' }]), AGORA, SP);
+    expect(m.linha1).toBe('2 consultas desde março');
+    expect(m.pontos).toEqual([60, 66.5]);
+    expect(m.complemento).toBe('66,5 kg na última consulta');
+    expect(JSON.stringify(m)).not.toMatch(/gestante|Gestante|fase|\+6,5/);
+    expect(miniJornada(entrada([{ data: '2026-03-18', valor: 60, fase: 'adulto' }, { data: '2026-09-22', valor: 66.5, fase: 'gestante' }], 0), AGORA, SP).linha1).toBe(MSG_JORNADA.comeca);
+  });
+  it('adulto → idoso: também sem variação; mesma fase no meio de outra não importa (só a primeira e a última)', () => {
+    expect(miniJornada(entrada([{ data: '2026-03-18', valor: 80, fase: 'adulto' }, { data: '2026-09-22', valor: 78, fase: 'idoso' }]), AGORA, SP).linha1).toBe('2 consultas desde março');
+    expect(miniJornada(entrada([{ data: '2026-03-18', valor: 80, fase: 'adulto' }, { data: '2026-05-18', valor: 85, fase: 'gestante' }, { data: '2026-09-22', valor: 78, fase: 'adulto' }]), AGORA, SP).linha1).toBe('−2,0 kg desde março');
   });
 });

@@ -77,32 +77,36 @@ export default async function EvolucaoPage({ params, searchParams }: PageProps<'
               <p>{M.semAvaliacaoDaFase}</p>
             ) : (
               <>
-                <table className="w-full max-w-2xl text-left">
-                  <caption className="text-left font-medium">Diferença entre o primeiro e o último registro</caption>
-                  <thead className="text-sm text-suave">
-                    <tr>
-                      <th scope="col">Medida</th>
-                      <th scope="col">{M.faseFiltro}</th>
-                      <th scope="col">Primeiro</th>
-                      <th scope="col">Último</th>
-                      <th scope="col">Diferença</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {e.diferencas.map((d) => {
-                      const { casas } = d;
-                      return (
-                        <tr key={d.rotulo} className="border-t border-linha">
-                          <th scope="row" className="font-normal">{d.rotulo}</th>
-                          <td>{M.evolucao.fasesDaLinha(rotuloDaFase(d.primeiro.fase), rotuloDaFase(d.ultimo.fase))}</td>
-                          <td>{`${formatarDecimal(d.primeiro.valor, casas)} (${formatarData(d.primeiro.data)})`}</td>
-                          <td>{`${formatarDecimal(d.ultimo.valor, casas)} (${formatarData(d.ultimo.data)})`}</td>
-                          <td>{d.texto}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                {e.diferencas.length === 0 ? (
+                  <p>{M.evolucao.semDiferenca}</p>
+                ) : (
+                  <table className="w-full max-w-2xl text-left">
+                    <caption className="text-left font-medium">Diferença entre o primeiro e o último registro</caption>
+                    <thead className="text-sm text-suave">
+                      <tr>
+                        <th scope="col">Medida</th>
+                        <th scope="col">{M.faseFiltro}</th>
+                        <th scope="col">Primeiro</th>
+                        <th scope="col">Último</th>
+                        <th scope="col">Diferença</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {e.diferencas.map((d) => {
+                        const { casas } = d;
+                        return (
+                          <tr key={d.rotulo} className="border-t border-linha">
+                            <th scope="row" className="font-normal">{d.rotulo}</th>
+                            <td>{M.evolucao.fasesDaLinha(rotuloDaFase(d.primeiro.fase), rotuloDaFase(d.ultimo.fase))}</td>
+                            <td>{`${formatarDecimal(d.primeiro.valor, casas)} (${formatarData(d.primeiro.data)})`}</td>
+                            <td>{`${formatarDecimal(d.ultimo.valor, casas)} (${formatarData(d.ultimo.data)})`}</td>
+                            <td>{d.texto}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
                 <SeletorDeSeries legenda={M.seriesLegenda} grupos={seriesDisponiveis(e.series)} graficos={graficos} />
               </>
             )}

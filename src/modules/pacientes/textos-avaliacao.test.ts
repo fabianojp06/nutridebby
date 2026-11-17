@@ -331,6 +331,7 @@ const DO_SERVICO: Record<string, Esperado> = {
   evolucao: {
     fasesDaLinha: f(['Gestante', 'Adulto'], 'Gestante e Adulto'),
     filtrar: 'Filtrar',
+    semDiferenca: 'Nenhuma medida tem dois registros para comparar.',
   },
 };
 

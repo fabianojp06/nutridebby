@@ -1,6 +1,6 @@
 import { arredondar, casasDecimais, formatarDecimal } from '@/lib/numero';
 import { partesNoFuso } from '@/modules/agenda/fuso';
-import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
+import { CIRCUNFERENCIAS_DO_APP, type Fase } from '@/modules/pacientes/antropometria-constantes';
 import { formatarDiferenca, rotuloDaCircunferenciaNoApp, type PontoDoApp, type SerieDoApp } from '@/modules/pacientes/evolucao-regras';
 import { dataPorExtenso, mesPorExtenso, quandoRelativo, quandoRelativoComFuso } from './datas-portal';
 
@@ -54,7 +54,12 @@ export type EntradaDaJornada = {
   pesoOculto: boolean;
 };
 export type MiniJornada = { linha1: string; linha2: Quando; complemento: string | null; pontos: number[]; podeAgendar: boolean };
-export type EntradaDaMini = { pesos: readonly PontoDoApp[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
+/**
+ * Plano 21 (revisão da T7, RN-345): cada peso da mini-jornada traz a fase da avaliação, só para a regra (a variação só
+ * compara a mesma fase); a resposta (`MiniJornada`) nunca a leva.
+ */
+export type PesoDaMini = PontoDoApp & { fase: Fase };
+export type EntradaDaMini = { pesos: readonly PesoDaMini[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
 
 /** "78,6", "86", "27,2": as casas que a medida tem. */
 const g = (n: number) => formatarDecimal(n, casasDecimais(n));
@@ -135,13 +140,15 @@ export function miniJornada(e: EntradaDaMini, agora: Date, fuso: string): MiniJo
   const hoje = partesNoFuso(agora, fuso).data;
   let linha1: string = MSG_JORNADA.comeca;
   let complemento: string | null = null;
-  if (e.pesos.length >= 2) {
-    const [primeiro, ultimo] = [e.pesos[0], e.pesos[e.pesos.length - 1]];
+  const [primeiro, ultimo] = [e.pesos[0], e.pesos[e.pesos.length - 1]];
+  if (e.pesos.length >= 2) complemento = `${g(ultimo.valor)} kg na última consulta`;
+  // Plano 21 (RN-345): a variação só entre o primeiro e o último peso da mesma fase (adulto × gestante não se compara);
+  // em fases diferentes, o texto das consultas (ou o do começo), como sem pesos
+  if (e.pesos.length >= 2 && primeiro.fase === ultimo.fase) {
     const mes = mesPorExtenso(primeiro.data, hoje);
     const diferenca = ultimo.valor - primeiro.valor;
     const modulo = arredondar(Math.abs(diferenca), 1);
     linha1 = modulo === 0 ? MSG_JORNADA.semMudanca(mes) : MSG_JORNADA.variacao(formatarDiferenca(diferenca, 1, 'kg'), mes);
-    complemento = `${g(ultimo.valor)} kg na última consulta`;
   } else if (e.atendimentos > 0 && e.primeiroAtendimento) {
     linha1 = MSG_JORNADA.consultas(e.atendimentos, mesPorExtenso(e.primeiroAtendimento, hoje));
   }

@@ -123,6 +123,8 @@ describe('jornadaDoPaciente / miniJornadaDoPaciente (Plano 16, US-194, RN-202, R
     // a mini-jornada não mostra o peso estimado
     expect(mini.pontos).toEqual([80.4, 79.3]);
     expect(mini.complemento).toBe('79,3 kg na última consulta');
+    // revisão da T7: o primeiro peso é de adulto e o último de gestante — sem "−1,1 kg desde julho"; volta às consultas
+    expect(mini.linha1).toBe('1 consulta desde agosto');
     expect(await leituras(T, p.id)).toEqual({ atendimentos: 1, antropometria: 2 }); // um da Jornada, um da mini, como hoje
     // Plano 21 (T7): com uma gestante e um peso estimado, o gráfico só com { data, valor } — nem fase, nem marca, nem grupo
     expect(Object.keys(j.grafico ?? {}).sort()).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);

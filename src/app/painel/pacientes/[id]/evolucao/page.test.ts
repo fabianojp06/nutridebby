@@ -107,4 +107,14 @@ describe('/painel/pacientes/[id]/evolucao (Evolução 2)', () => {
     await incluirArquivoDaAvaliacao(T.ctx, paciente.id, a1, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: jpeg }, { db });
     expect(await render(T, paciente)).toMatch(new RegExp(`<a [^>]*href="/painel/pacientes/${paciente.id}/evolucao/fotos"[^>]*>${M.compararFotos}</a>`));
   });
+
+  it('sem série com 2 registros no filtro (fase "gestante" com uma gestante só): parágrafo no lugar da tabela vazia; o filtro e o seletor ficam', async () => {
+    const { T, paciente } = await cenario();
+    const h = await render(T, paciente, { fase: 'gestante' });
+    expect(h).not.toContain('<table');
+    expect(h).toContain(`<p>${M.evolucao.semDiferenca}</p>`);
+    expect(h).toMatch(/<select[^>]*id="fase"/);
+    expect(h).toMatch(new RegExp(`<legend[^>]*>${M.seriesLegenda}</legend>`));
+    expect(h).toContain(M.serieComUmRegistro);
+  });
 });
