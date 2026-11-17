@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { comItem } from '../../../test/formulas';
 import { REFERENCIAS } from './ferramentas-avaliacao';
 import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN } from './formulas-composicao';
-import { ATIVIDADES, calcularGasto, FATORES_INJURIA, FORMULAS, REGRA_DE_BOLSO, TETO_FATOR_COM_ATIVIDADES, type DadosGasto } from './formulas-gasto';
+import {
+  ATIVIDADES,
+  calcularGasto,
+  FAIXAS_DA_FORMULA,
+  FATORES_INJURIA,
+  FORMULAS,
+  NIVEIS_ATIVIDADE,
+  REGRA_DE_BOLSO,
+  TETO_FATOR_COM_ATIVIDADES,
+  type DadosGasto,
+  type DefFormula,
+} from './formulas-gasto';
 
 /**
  * Portão por fórmula (AF-D34, C-332, CS-331): TODO item com `validada: true` tem aqui o exemplo do artigo (ou do Apêndice A
@@ -13,8 +24,10 @@ import { ATIVIDADES, calcularGasto, FATORES_INJURIA, FORMULAS, REGRA_DE_BOLSO, T
  * leva os dois no `calcular`, que devolve a lista de valores na ordem de `esperado`). (T3 e T9 acrescentam `REFERENCIAS`, `FORMULAS`, `ATIVIDADES`, `FATORES_INJURIA` e
  * `REGRA_DE_BOLSO` a este arquivo.)
  *
- * T9 (gasto): `formulas/<id>:<sexo>` (fórmula que usa o sexo; um exemplo por sexo) ou `formulas/<id>` (Katch-McArdle e as de
- * Tinsley, sem sexo), pelo `calcularGasto`; `atividades/<id>` (o MET do Compêndio, com o código da atividade na fonte),
+ * T9 (gasto): a chave segue o que muda o coeficiente (revisão da T9, T9-1) — `formulas/<id>` mais `:<sexo>` (fórmula que usa
+ * o sexo), `:<faixa>` (faixa etária com coeficientes próprios, `FAIXAS_DA_FORMULA`: `18-29`, `30-59`, `60+`) e `:<nivel>`
+ * (nível de atividade do EER, uma equação ou um PA por nível), e `formulas/<id>:gestacao` (o acréscimo do trimestre do EER
+ * da gestação; o `calcular` devolve os três acréscimos), pelo `calcularGasto`; `atividades/<id>` (o MET do Compêndio, com o código da atividade na fonte),
  * `atividades/teto` (o teto do fator de atividade com atividades, RN-360), `injuria/<codigo>` (a faixa `[min, max]` do
  * motivo) e `regra_de_bolso` (as faixas, em kcal por kg, na ordem da lista).
  */
@@ -99,22 +112,57 @@ const EXEMPLOS_DO_ARTIGO: Record<string, Exemplo> = {
     calcular: () => tmbDe('mifflin', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }),
     esperado: [1295.25],
   },
-  // FAO/WHO/UNU (1985), WHO Technical Report Series 724.
-  'formulas/fao_oms:F': {
+  // FAO/WHO/UNU (1985), WHO Technical Report Series 724. Uma equação por sexo e faixa etária: o Apêndice A só traz o exemplo
+  // da mulher de 30 a 59 anos; as outras 5 são calculadas com os coeficientes do apêndice (como o JP 7). O exemplo do
+  // relatório entra na P-08 (AF-P1).
+  'formulas/fao_oms:M:18-29': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes do homem, 18 a 29 anos): homem, 70 kg, 25 anos → 15,3 × 70 + 679 = 1750 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 25 }),
+    esperado: [1750],
+  },
+  'formulas/fao_oms:M:30-59': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes do homem, 30 a 59 anos): homem, 70 kg, 30 anos → 11,6 × 70 + 879 = 1691 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 30 }),
+    esperado: [1691],
+  },
+  'formulas/fao_oms:M:60+': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes do homem, 60 anos ou mais): homem, 70 kg, 65 anos → 13,5 × 70 + 487 = 1432 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 65 }),
+    esperado: [1432],
+  },
+  'formulas/fao_oms:F:18-29': {
+    tipo: 'gasto',
+    fonte: `${APENDICE_A} (coeficientes da mulher, 18 a 29 anos): mulher, 60 kg, 29 anos → 14,7 × 60 + 496 = 1378 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 29 }),
+    esperado: [1378],
+  },
+  'formulas/fao_oms:F:30-59': {
     tipo: 'gasto',
     fonte: `${APENDICE_A}: mulher, 60 kg, 35 anos → 1351,0 kcal`,
     calcular: () => tmbDe('fao_oms', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }),
     esperado: [1351],
   },
-  // FAO/WHO/UNU (1985). O Apêndice A traz os coeficientes do homem, mas não um exemplo: 11,6 × 70 + 879 (30 a 59 anos),
-  // calculado com os coeficientes do apêndice. O exemplo do relatório entra na P-08 (AF-P1).
-  'formulas/fao_oms:M': {
+  'formulas/fao_oms:F:60+': {
     tipo: 'gasto',
-    fonte: `${APENDICE_A} (coeficientes do homem, 30 a 59 anos): homem, 70 kg, 30 anos → 1691 kcal`,
-    calcular: () => tmbDe('fao_oms', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 30 }),
-    esperado: [1691],
+    fonte: `${APENDICE_A} (coeficientes da mulher, 60 anos ou mais): mulher, 60 kg, 65 anos → 10,5 × 60 + 596 = 1226 kcal`,
+    calcular: () => tmbDe('fao_oms', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 65 }),
+    esperado: [1226],
   },
 };
+
+/** As chaves de uma fórmula: o produto do que muda o coeficiente (sexo × faixa etária × nível) e, com `ig`, a da gestação. */
+function chavesDaFormula(f: DefFormula): string[] {
+  let chaves = [`formulas/${f.id}`];
+  const multiplicar = (sufixos: readonly string[]) => (chaves = chaves.flatMap((c) => sufixos.map((s) => `${c}:${s}`)));
+  if (f.entradas.includes('sexo')) multiplicar(['M', 'F']);
+  const faixas = FAIXAS_DA_FORMULA[f.id];
+  if (faixas) multiplicar(faixas);
+  if (f.entradas.includes('nivel')) multiplicar(NIVEIS_ATIVIDADE);
+  return f.entradas.includes('ig') ? [...chaves, `formulas/${f.id}:gestacao`] : chaves;
+}
 
 /** As chaves exigidas pelos itens hoje validados. */
 function chavesExigidas(): string[] {
@@ -126,7 +174,7 @@ function chavesExigidas(): string[] {
     ...Object.values(REFERENCIAS)
       .filter((r) => r.validada)
       .map((r) => `ferramentas/${r.id}`),
-    ...FORMULAS.filter((f) => f.validada).flatMap((f) => (f.entradas.includes('sexo') ? sexos.map((s) => `formulas/${f.id}:${s}`) : [`formulas/${f.id}`])),
+    ...FORMULAS.filter((f) => f.validada).flatMap(chavesDaFormula),
     ...ATIVIDADES.filter((a) => a.validada).map((a) => `atividades/${a.id}`),
     ...(TETO_FATOR_COM_ATIVIDADES.validada ? ['atividades/teto'] : []),
     ...FATORES_INJURIA.filter((i) => i.validada).map((i) => `injuria/${i.codigo}`),
@@ -189,9 +237,23 @@ describe('portão por fórmula (CS-331)', () => {
   it('gasto (T9): ligar uma fórmula, atividade, teto, motivo de injúria ou a regra de bolso sem exemplo faz a guarda falhar', async () => {
     const desligadas = FORMULAS.filter((f) => !f.validada);
     expect(desligadas.map((f) => f.id)).toEqual(['fao_oms_2001', 'schofield', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
+    // Escrito à mão (não pelo chavesDaFormula): uma chave por equação ou coeficiente que muda.
+    const porFaixa = (id: string, faixas: readonly string[]) => ['M', 'F'].flatMap((s) => faixas.map((x) => `formulas/${id}:${s}:${x}`));
+    const porNivel = (id: string) => ['M', 'F'].flatMap((s) => ['sedentario', 'pouco_ativo', 'ativo', 'muito_ativo'].map((n) => `formulas/${id}:${s}:${n}`));
+    const esperadas: Record<string, string[]> = {
+      fao_oms_2001: porFaixa('fao_oms_2001', ['18-29', '30-59', '60+']),
+      schofield: porFaixa('schofield', ['18-29', '30-59', '60+']),
+      henry_rees: porFaixa('henry_rees', ['18-29', '30-59']),
+      katch_mcardle: ['formulas/katch_mcardle'],
+      tinsley_mlg: ['formulas/tinsley_mlg'],
+      tinsley_peso: ['formulas/tinsley_peso'],
+      eer_2005: [...porNivel('eer_2005'), 'formulas/eer_2005:gestacao'],
+      eer_2023: porNivel('eer_2023'),
+    };
+    expect(esperadas.eer_2023).toHaveLength(8);
     for (const f of desligadas) {
       await comItem(FORMULAS, f.id, { validada: true }, () => {
-        expect(semExemplo()).toEqual(f.entradas.includes('sexo') ? [`formulas/${f.id}:M`, `formulas/${f.id}:F`] : [`formulas/${f.id}`]);
+        expect(semExemplo(), f.id).toEqual(esperadas[f.id]);
       });
     }
     for (const a of ATIVIDADES) {

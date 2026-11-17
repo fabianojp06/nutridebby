@@ -11,8 +11,8 @@ import { MSG_GASTO as MSG_GASTO_DO_SERVICO } from './gasto-energetico';
  * chamadas com o próprio marcador da spec ("{n}", "{teto}"…), para comparar com o modelo literal.
  *
  * ESTIMATIVA NÃO É CONDUTA (C-333, RN-339): nenhum texto do gasto (nem os nomes, referências, rótulos de atividade e de
- * injúria e a regra de bolso ligada) tem "diagnóstico", "peso ideal", "ideal", "recomendado", "meta", "use só" ou um piso de
- * 1.200/1.500 kcal (RN-363: não há fonte para os pisos).
+ * injúria e a regra de bolso ligada) tem "diagnóstico", "peso ideal", "ideal", "recomendado", "meta", "use só", "use"
+ * (imperativo de conduta, AF-D47; revisão da T9) ou um piso de 1.200/1.500 kcal (RN-363: não há fonte para os pisos).
  */
 type Esperado = string | { args: readonly unknown[]; texto: string } | { [k: string]: Esperado };
 
@@ -40,7 +40,9 @@ const DA_SPEC: Record<string, Esperado> = {
   // Gasto: não se aplica
   precisaComposicao: 'Precisa de uma avaliação com composição corporal.',
   soNaAbaAtleta: 'Só na aba Atleta.',
-  gestacaoSoEer: 'Na gestação, use o EER/IOM (2005).',
+  // Emenda da spec (revisão da T9, T9-N2; AF-D47, Lei 8.234/1991, art. 3º, VIII): a §6.2 diz "Na gestação, use o EER/IOM
+  // (2005).", imperativo que escolhe o método pela nutricionista; vale a forma factual (verdadeira também com o EER desligado).
+  gestacaoNaoCalcula: 'Na gestação, o sistema não calcula esta fórmula.',
   precisa19Anos: 'Precisa de 19 anos ou mais.',
   semEquacaoParaIdade: 'Sem equação para esta faixa etária.',
   // EER
@@ -65,7 +67,8 @@ const DA_SPEC: Record<string, Esperado> = {
   diasPorSemana: 'Dias por semana',
   remover: 'Remover',
   parcelaAtividades: f(['{n}'], 'Parcela das atividades: {n} kcal por dia'),
-  semExercicioNoFator: f(['{teto}'], 'Ao somar atividades, use o fator de atividade sem o exercício (até {teto}).'),
+  // Emenda da spec (revisão da T9, N4): a §6.2 diz "Ao somar atividades, use o fator de atividade sem o exercício (até {teto})."
+  semExercicioNoFator: f(['{teto}'], 'Ao somar atividades, o fator de atividade vai até {teto} e não inclui o exercício.'),
   fatorAcimaDoTeto: f(['{teto}'], 'Com atividades somadas, o fator de atividade vai até {teto}.'),
   atividadeIndisponivel: 'Atividade indisponível.',
   minutosFaixa: 'Minutos por dia deve estar entre 5 e 600',
@@ -142,7 +145,7 @@ async function textosDasListas(): Promise<string[]> {
   return saida;
 }
 
-const PROIBIDOS: readonly RegExp[] = [/diagn[oó]stic/i, /peso ideal/i, /\bideal\b/i, /recomendad/i, /\bmeta\b/i, /use só/i, /\b1[.,]?[25]00\b/];
+const PROIBIDOS: readonly RegExp[] = [/diagn[oó]stic/i, /peso ideal/i, /\bideal\b/i, /recomendad/i, /\bmeta\b/i, /use só/i, /\buse\b/i, /\b1[.,]?[25]00\b/];
 
 function conferirProibidos(textos: readonly string[]) {
   for (const t of textos) for (const re of PROIBIDOS) expect(t, `${re} em "${t}"`).not.toMatch(re);
@@ -177,7 +180,7 @@ describe('MSG_GASTO (spec §6.2, AF-D68)', () => {
 });
 
 describe('estimativa não é conduta (C-333, RN-339, RN-363)', () => {
-  it('nenhum texto de MSG_GASTO tem diagnóstico, ideal, recomendado, meta, "use só" nem piso de 1.200/1.500 kcal', () => {
+  it('nenhum texto de MSG_GASTO tem diagnóstico, ideal, recomendado, meta, "use só", "use" nem piso de 1.200/1.500 kcal', () => {
     const textos = todosOsTextos();
     expect(textos.length).toBeGreaterThan(60);
     conferirProibidos(textos);
@@ -190,8 +193,8 @@ describe('estimativa não é conduta (C-333, RN-339, RN-363)', () => {
   });
 
   it('a guarda pega o que proíbe', () => {
-    for (const t of ['Peso ideal: 60 kg', 'Valor ideal', 'Recomendado pela OMS', 'Use como meta do plano', 'Use só com atletas', 'Abaixo de 1.200 kcal', 'Piso de 1500 kcal', 'Diagnóstico'])
+    for (const t of ['Peso ideal: 60 kg', 'Valor ideal', 'Recomendado pela OMS', 'Use como meta do plano', 'Use só com atletas', 'Na gestação, use o EER/IOM (2005).', 'Abaixo de 1.200 kcal', 'Piso de 1500 kcal', 'Diagnóstico'])
       expect(() => conferirProibidos([t]), t).toThrow();
-    expect(() => conferirProibidos(['Energia para chegar a 70 kg em 90 dias: 1787 kcal/dia (estimativa)'])).not.toThrow();
+    expect(() => conferirProibidos(['Energia para chegar a 70 kg em 90 dias: 1787 kcal/dia (estimativa)', 'Uso clínico.', 'Usar'])).not.toThrow();
   });
 });

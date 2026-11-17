@@ -5,7 +5,7 @@
  *
  * Os três textos de antes do Plano 21 (`fator`, `formula`, `menor`) ficam como estão, sem ponto final; os novos seguem a
  * §6.2, com ponto final onde a spec põe. ESTIMATIVA NÃO É CONDUTA (C-333, RN-339): nenhum texto tem "diagnóstico", "ideal",
- * "recomendado", "meta" ou piso de 1.200/1.500 kcal (teste em `textos-gasto.test.ts`).
+ * "recomendado", "meta", imperativo de conduta ("use") ou piso de 1.200/1.500 kcal (teste em `textos-gasto.test.ts`).
  */
 export const MSG_GASTO = {
   // de hoje (sem ponto final)
@@ -27,7 +27,9 @@ export const MSG_GASTO = {
   // Gasto: não se aplica (RN-357)
   precisaComposicao: 'Precisa de uma avaliação com composição corporal.',
   soNaAbaAtleta: 'Só na aba Atleta.',
-  gestacaoSoEer: 'Na gestação, use o EER/IOM (2005).',
+  // Forma factual (revisão da T9; AF-D47, Lei 8.234/1991, art. 3º, VIII): a §6.2 dizia "Na gestação, use o EER/IOM (2005).";
+  // a spec recebe a emenda no fechamento do plano
+  gestacaoNaoCalcula: 'Na gestação, o sistema não calcula esta fórmula.',
   precisa19Anos: 'Precisa de 19 anos ou mais.',
   semEquacaoParaIdade: 'Sem equação para esta faixa etária.',
   // EER (RN-358, RN-362)
@@ -52,7 +54,8 @@ export const MSG_GASTO = {
   diasPorSemana: 'Dias por semana',
   remover: 'Remover',
   parcelaAtividades: (n: number | string) => `Parcela das atividades: ${n} kcal por dia`,
-  semExercicioNoFator: (teto: string) => `Ao somar atividades, use o fator de atividade sem o exercício (até ${teto}).`,
+  // Forma factual (revisão da T9); a §6.2 dizia "Ao somar atividades, use o fator de atividade sem o exercício (até {teto})."
+  semExercicioNoFator: (teto: string) => `Ao somar atividades, o fator de atividade vai até ${teto} e não inclui o exercício.`,
   fatorAcimaDoTeto: (teto: string) => `Com atividades somadas, o fator de atividade vai até ${teto}.`,
   atividadeIndisponivel: 'Atividade indisponível.',
   minutosFaixa: 'Minutos por dia deve estar entre 5 e 600',

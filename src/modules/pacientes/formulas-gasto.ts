@@ -247,6 +247,8 @@ export function nomeDaFormula(id: string): string {
 }
 
 export type NivelAtividade = 'sedentario' | 'pouco_ativo' | 'ativo' | 'muito_ativo';
+/** RN-358: os níveis do EER, na ordem da tela (um PA por nível no EER/IOM 2005; uma equação por nível no EER/NASEM 2023). */
+export const NIVEIS_ATIVIDADE: readonly NivelAtividade[] = ['sedentario', 'pouco_ativo', 'ativo', 'muito_ativo'];
 
 export type DadosGasto = {
   sexo: Sexo;
@@ -270,7 +272,7 @@ const IDADE_MINIMA_EER = 19;
 /** RN-357 sem a aba (o servidor não conhece a aba, que é só apresentação, AF-D53): gestação → idade → MLG → cadastro. */
 function motivoDosDados(f: DefFormula, d: DadosGasto): string | null {
   // RN-362: na gestação, só o EER/IOM (2005); o EER/NASEM (2023) da gestação espera a P-08
-  if (d.fase === 'gestante' && f.id !== 'eer_2005') return MSG_GASTO.gestacaoSoEer;
+  if (d.fase === 'gestante' && f.id !== 'eer_2005') return MSG_GASTO.gestacaoNaoCalcula;
   if (f.daGetDireto && d.idade < IDADE_MINIMA_EER) return MSG_GASTO.precisa19Anos;
   const semEquacao = IDADE_SEM_EQUACAO[f.id];
   if (semEquacao !== undefined && d.idade >= semEquacao) return MSG_GASTO.semEquacaoParaIdade;
@@ -302,6 +304,18 @@ const KCAL_POR_MJ = 1000 / 4.184;
 
 /** Faixa etária das equações por idade: 18 a 29, 30 a 59 e 60 ou mais (índices 0, 1 e 2). */
 const faixa = (idade: number): 0 | 1 | 2 => (idade < 30 ? 0 : idade < 60 ? 1 : 2);
+
+export type FaixaEtaria = '18-29' | '30-59' | '60+';
+/**
+ * As fórmulas com coeficientes por faixa etária (índices de `faixa`), para a guarda do portão exigir um exemplo por sexo e
+ * faixa (`formulas-portao.test.ts`, revisão da T9). Henry e Rees não têm a de 60 anos ou mais (RN-357).
+ */
+export const FAIXAS_DA_FORMULA: Partial<Record<FormulaId, readonly FaixaEtaria[]>> = {
+  fao_oms: ['18-29', '30-59', '60+'],
+  fao_oms_2001: ['18-29', '30-59', '60+'],
+  schofield: ['18-29', '30-59', '60+'],
+  henry_rees: ['18-29', '30-59'],
+};
 
 /**
  * FAO/WHO/UNU (2004), FNTRS 1, tabela das equações de Schofield só com o peso, em kcal/dia: [a, b] de a × P + b.
@@ -365,6 +379,8 @@ const COEF_EER_2023: Record<Sexo, Record<NivelAtividade, readonly [number, numbe
   M: {
     sedentario: [753.07, -10.83, 6.5, 14.1],
     pouco_ativo: [581.47, -10.83, 8.3, 14.94],
+    // a conferir na P-08 — divergência: 6,52/15,91 × 4,68/20,69 (altura/peso; 15,91 é o coeficiente do peso do IOM 2005,
+    // possível erro de cópia). Sem palpite: fica até a P-08 conferir no relatório (revisão da T9)
     ativo: [1004.82, -10.83, 6.52, 15.91],
     muito_ativo: [-517.88, -10.83, 15.61, 19.11],
   },
@@ -469,7 +485,7 @@ export const ATIVIDADES: readonly { id: string; rotulo: string; met: number; val
   { id: 'caminhada_rapida', rotulo: 'Caminhada, ritmo rápido (cerca de 5,6 km/h)', met: 4.3, validada: false }, // 17200
   { id: 'corrida_8', rotulo: 'Corrida, 8 km/h', met: 8.3, validada: false }, // 12030
   { id: 'corrida_9_7', rotulo: 'Corrida, 9,7 km/h', met: 9.8, validada: false }, // 12050
-  { id: 'ciclismo_lazer', rotulo: 'Ciclismo, de 16 a 19 km/h', met: 6.8, validada: false }, // 01040
+  { id: 'ciclismo_lazer', rotulo: 'Ciclismo, de 16 a 19 km/h', met: 6.8, validada: false }, // 01030
   { id: 'bicicleta_ergometrica', rotulo: 'Bicicleta ergométrica', met: 7, validada: false }, // 02010
   { id: 'musculacao', rotulo: 'Musculação', met: 3.5, validada: false }, // 02054
   { id: 'musculacao_vigorosa', rotulo: 'Musculação, esforço vigoroso', met: 6, validada: false }, // 02050

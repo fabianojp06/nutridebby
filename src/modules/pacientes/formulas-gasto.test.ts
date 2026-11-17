@@ -8,10 +8,12 @@ import {
   avisosDaFormula,
   calcularGasto,
   energiaParaObjetivo,
+  FAIXAS_DA_FORMULA,
   FATORES_INJURIA,
   FORMULAS,
   kcal,
   motivoNaoSeAplica,
+  NIVEIS_ATIVIDADE,
   nomeDaFormula,
   parcelaAtividades,
   REGRA_DE_BOLSO,
@@ -103,6 +105,16 @@ describe('FORMULAS (US-343, AF-D22, AF-D34)', () => {
   it('abas (AF-D25, AF-D53): Tinsley só na Atleta, Katch-McArdle nas duas, o resto na Adulto', () => {
     expect(FORMULAS.filter((f) => f.aba === 'atleta').map((f) => f.id)).toEqual(['tinsley_mlg', 'tinsley_peso']);
     expect(FORMULAS.filter((f) => f.aba === 'ambas').map((f) => f.id)).toEqual(['katch_mcardle']);
+  });
+
+  it('o que muda o coeficiente (guarda do portão, T9-1): faixas etárias por fórmula e os 4 níveis do EER', () => {
+    expect(FAIXAS_DA_FORMULA).toEqual({
+      fao_oms: ['18-29', '30-59', '60+'],
+      fao_oms_2001: ['18-29', '30-59', '60+'],
+      schofield: ['18-29', '30-59', '60+'],
+      henry_rees: ['18-29', '30-59'],
+    });
+    expect(NIVEIS_ATIVIDADE).toEqual(['sedentario', 'pouco_ativo', 'ativo', 'muito_ativo']);
   });
 
   it('EER dá o GET direto; as outras pedem a TMB', () => {
@@ -210,10 +222,23 @@ describe('calcularGasto (RN-356, RN-358, RN-361, RN-362)', () => {
     });
   });
 
-  it('EER/NASEM (2023), coeficientes da referência (a conferir na P-08): homem inativo e mulher ativa', async () => {
+  it('EER/NASEM (2023), as 8 equações (sexo × nível), com os coeficientes usados (a conferir na P-08)', async () => {
     await ligadas(['eer_2023'], () => {
-      perto(get(calcularGasto('eer_2023', { ...HOMEM, nivel: 'sedentario' }, SEM_EXTRAS)), 753.07 - 10.83 * 30 + 6.5 * 175 + 14.1 * 70);
-      perto(get(calcularGasto('eer_2023', { ...MULHER, nivel: 'ativo' }, SEM_EXTRAS)), 710.25 - 7.01 * 35 + 6.54 * 165 + 12.34 * 60);
+      // [c, i, a, p] de c + i·I + a·A[cm] + p·P. M.ativo tem divergência a resolver na P-08 (6,52/15,91 × 4,68/20,69).
+      const coef = {
+        M: { sedentario: [753.07, -10.83, 6.5, 14.1], pouco_ativo: [581.47, -10.83, 8.3, 14.94], ativo: [1004.82, -10.83, 6.52, 15.91], muito_ativo: [-517.88, -10.83, 15.61, 19.11] },
+        F: { sedentario: [584.9, -7.01, 5.72, 11.71], pouco_ativo: [575.77, -7.01, 6.6, 12.14], ativo: [710.25, -7.01, 6.54, 12.34], muito_ativo: [511.83, -7.01, 9.07, 12.56] },
+      } as const;
+      for (const [sexo, base] of [
+        ['M', HOMEM],
+        ['F', MULHER],
+      ] as const) {
+        for (const nivel of ['sedentario', 'pouco_ativo', 'ativo', 'muito_ativo'] as const) {
+          const [c, i, a, p] = coef[sexo][nivel];
+          perto(get(calcularGasto('eer_2023', { ...base, nivel }, SEM_EXTRAS)), c + i * base.idade + a * base.alturaCm + p * base.pesoKg);
+        }
+      }
+      perto(get(calcularGasto('eer_2023', { ...HOMEM, nivel: 'sedentario' }, SEM_EXTRAS)), 2552.67);
     });
   });
 
@@ -290,8 +315,8 @@ describe('motivoNaoSeAplica (RN-357: aba → gestação → idade → MLG → ca
 
   it('gestante em Mifflin (e no EER 2023); o EER 2005 se aplica', () => {
     const gestante: DadosGasto = { ...MULHER, fase: 'gestante', idadeGestacionalDias: 140 };
-    expect(motivoNaoSeAplica(def('mifflin'), gestante, 'adulto')).toBe('Na gestação, use o EER/IOM (2005).');
-    expect(motivoNaoSeAplica(def('eer_2023'), gestante, 'adulto')).toBe('Na gestação, use o EER/IOM (2005).');
+    expect(motivoNaoSeAplica(def('mifflin'), gestante, 'adulto')).toBe('Na gestação, o sistema não calcula esta fórmula.');
+    expect(motivoNaoSeAplica(def('eer_2023'), gestante, 'adulto')).toBe('Na gestação, o sistema não calcula esta fórmula.');
     expect(motivoNaoSeAplica(def('eer_2005'), gestante, 'adulto')).toBeNull();
   });
 
@@ -309,7 +334,7 @@ describe('motivoNaoSeAplica (RN-357: aba → gestação → idade → MLG → ca
   it('a ordem: aba antes de gestação, gestação antes de idade, idade antes de MLG, MLG antes de cadastro', () => {
     const gestante18: DadosGasto = { ...MULHER, idade: 18, fase: 'gestante', idadeGestacionalDias: 140 };
     expect(motivoNaoSeAplica(def('tinsley_mlg'), gestante18, 'adulto')).toBe('Só na aba Atleta.');
-    expect(motivoNaoSeAplica(def('tinsley_mlg'), gestante18, 'atleta')).toBe('Na gestação, use o EER/IOM (2005).');
+    expect(motivoNaoSeAplica(def('tinsley_mlg'), gestante18, 'atleta')).toBe('Na gestação, o sistema não calcula esta fórmula.');
     expect(motivoNaoSeAplica(def('eer_2005'), gestante18, 'adulto')).toBe('Precisa de 19 anos ou mais.');
     expect(motivoNaoSeAplica(def('katch_mcardle'), { ...HOMEM, idade: Number.NaN }, 'adulto')).toBe('Precisa de uma avaliação com composição corporal.');
     expect(motivoNaoSeAplica(def('katch_mcardle'), { ...HOMEM, idade: Number.NaN, mlgKg: 60 }, 'adulto')).toBe(MSG_GASTO.cadastroIncompleto);
@@ -317,7 +342,7 @@ describe('motivoNaoSeAplica (RN-357: aba → gestação → idade → MLG → ca
   });
 
   it('calcularGasto aplica as mesmas regras (sem a aba, que é só apresentação)', async () => {
-    expect(calcularGasto('mifflin', { ...MULHER, fase: 'gestante', idadeGestacionalDias: 140 }, SEM_EXTRAS)).toEqual({ ok: false, motivo: 'Na gestação, use o EER/IOM (2005).' });
+    expect(calcularGasto('mifflin', { ...MULHER, fase: 'gestante', idadeGestacionalDias: 140 }, SEM_EXTRAS)).toEqual({ ok: false, motivo: 'Na gestação, o sistema não calcula esta fórmula.' });
     expect(calcularGasto('fao_oms', { ...MULHER, idade: 17 }, SEM_EXTRAS)).toEqual({ ok: false, motivo: MSG_GASTO.menor });
     await ligadas(['katch_mcardle', 'tinsley_peso', 'eer_2005'], () => {
       expect(calcularGasto('katch_mcardle', HOMEM, SEM_EXTRAS)).toEqual({ ok: false, motivo: 'Precisa de uma avaliação com composição corporal.' });
