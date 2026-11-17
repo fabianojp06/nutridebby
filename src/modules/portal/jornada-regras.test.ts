@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { CIRCUNFERENCIAS_CHEIAS, CIRCUNFERENCIAS_FORA_DAS_LISTAS } from '../../../test/avaliacao-cheia';
+import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
 import { medidasDaAvaliacao, miniJornada, montarJornada, MSG_JORNADA, type AvaliacaoDaJornada } from './jornada-regras';
 
 const SP = 'America/Sao_Paulo';
@@ -114,5 +116,15 @@ describe('Jornada (US-194, RN-202, RN-203, RN-206)', () => {
     const nova = miniJornada({ pesos: [], atendimentos: 0, primeiroAtendimento: null, proxima: null, podeAgendar: true }, AGORA, SP);
     expect(nova.linha1).toBe(MSG_JORNADA.comeca);
     expect(nova.complemento).toBeNull();
+  });
+
+  it('Plano 21 (RN-345, CS-332): medidasDaAvaliacao lista só as circunferências de CIRCUNFERENCIAS_DO_APP, por id exato, com o rótulo da lista', () => {
+    const cheia: AvaliacaoDaJornada = { id: 'c', data: '2026-09-22', consultationId: null, pesoKg: null, imc: null, percGordura: null, circunferencias: { ...CIRCUNFERENCIAS_CHEIAS, circ_cintura: 1, cintura_x: 2, 'braco ': 3 } };
+    const m = medidasDaAvaliacao(cheia, { percGordura: true });
+    expect(m.map((x) => x.id)).toEqual(CIRCUNFERENCIAS_DO_APP.map((id) => `circ_${id}`));
+    for (const id of CIRCUNFERENCIAS_FORA_DAS_LISTAS) expect(JSON.stringify(m), id).not.toContain(id);
+    expect(m.find((x) => x.id === 'circ_braco_relaxado_d')?.texto).toBe('braço relaxado (direito) 31,1 cm');
+    expect(m.find((x) => x.id === 'circ_braco')?.texto).toBe('braço 29,9 cm'); // o legado com o rótulo de hoje (AF-D51)
+    expect(JSON.stringify(m)).not.toMatch(/contraído|antebraço|punho|pescoço|ombro|peitoral|proximal/);
   });
 });

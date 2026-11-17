@@ -3,7 +3,9 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { anamneses, anthropometry, consultationNotes, consultations, diaryEntries, energyCalcs, exams, mealItems, mealPlans, meals, type PatientRow } from '@/db/schema';
 import { arredondar, casasDecimais, formatarDecimal } from '@/lib/numero';
+import { CIRCUNFERENCIAS_DA_IA } from '@/modules/pacientes/antropometria-constantes';
 import { formatarData, hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
+import { faseDaAvaliacao, metodoDaAvaliacao } from '@/modules/pacientes/ferramentas-avaliacao';
 import type { Categoria } from './campos-enviados';
 import { nomeSocialNaTransacao } from './nome-social';
 import { comNomeSocial, mascarar, respostasMascaradas, textoLivre } from './pseudonimizar';
@@ -83,15 +85,21 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
     sexo: p.sexo ?? null,
   };
   if (ant.length) {
-    dados.medidas = ant.map((a) => ({
-      indice: indice(`antropometria de ${formatarData(a.data)}`, 'anthropometry', a.id, a.updatedAt),
-      data: a.data,
-      peso_kg: a.pesoKg,
-      altura_cm: a.alturaCm,
-      imc: a.imc,
-      gordura_pct: a.percGordura,
-      circunferencias_cm: a.circunferencias,
-    }));
+    // Plano 21 (RN-346, AF-D5, C-339): lista fechada — as mesmas chaves de antes; circunferências só de
+    // CIRCUNFERENCIAS_DA_IA, %G só de dobras, peso/altura/IMC nulos quando estimados, IMC nulo na gestante. Nunca
+    // diâmetros, bioimpedância, Weltman, fase, gestação, observação, versões, fotos ou anexos.
+    dados.medidas = ant.map((a) => {
+      const estimado = a.pesoEstimado || a.alturaEstimada;
+      return {
+        indice: indice(`antropometria de ${formatarData(a.data)}`, 'anthropometry', a.id, a.updatedAt),
+        data: a.data,
+        peso_kg: a.pesoEstimado ? null : a.pesoKg,
+        altura_cm: a.alturaEstimada ? null : a.alturaCm,
+        imc: estimado || faseDaAvaliacao(a, p.dataNascimento) === 'gestante' ? null : a.imc,
+        gordura_pct: metodoDaAvaliacao(a) === 'dobras' ? a.percGordura : null,
+        circunferencias_cm: circunferenciasDaIa(a.circunferencias),
+      };
+    });
   }
   if (calc.length) {
     dados.gasto = calc.map((c) => {
@@ -167,6 +175,16 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
   return { dados, fontes, tabela: tabelaDadosUsados(ant, exs), carimbo, bytes: Buffer.byteLength(JSON.stringify(dados), 'utf8'), vazio };
 }
 
+/** Só as circunferências de CIRCUNFERENCIAS_DA_IA presentes, por id exato (RN-346). */
+function circunferenciasDaIa(todas: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of CIRCUNFERENCIAS_DA_IA) {
+    const v = todas[id];
+    if (typeof v === 'number' && Number.isFinite(v)) out[id] = v;
+  }
+  return out;
+}
+
 const sinal = (d: number) => (d > 0 ? '+' : d < 0 ? '−' : '');
 const num = (v: number) => formatarDecimal(v, casasDecimais(v));
 
@@ -183,7 +201,8 @@ function tabelaDadosUsados(ant: (typeof anthropometry.$inferSelect)[], exs: (typ
     const [a, b] = [ant[0], ant.at(-1)!];
     out.push(linha('Peso', 'kg', { v: a.pesoKg, d: a.data }, { v: b.pesoKg, d: b.data }));
     if (a.imc !== null && b.imc !== null) out.push(linha('IMC', 'kg/m²', { v: a.imc, d: a.data }, { v: b.imc, d: b.data }));
-    const g = ant.filter((x) => x.percGordura !== null);
+    // Plano 21 (RN-346): só os pontos de dobras (métodos diferentes não se comparam, AF-D6)
+    const g = ant.filter((x) => x.percGordura !== null && metodoDaAvaliacao(x) === 'dobras');
     if (g.length >= 2) out.push(linha('Gordura corporal', '%', { v: g[0].percGordura!, d: g[0].data }, { v: g.at(-1)!.percGordura!, d: g.at(-1)!.data }));
   }
   const series = new Map<string, { nome: string; unidade: string; pontos: { v: number; d: string }[] }>();

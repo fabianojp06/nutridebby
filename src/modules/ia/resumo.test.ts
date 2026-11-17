@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
+import { avaliacaoCheia } from '../../../test/avaliacao-cheia';
 import { autorizacaoNoBanco, IA_TESTE, iaPronta, prontuarioCompleto } from '../../../test/ia';
 import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
@@ -13,6 +14,7 @@ import { MSG_IA, MSG_RESUMO } from './constantes';
 import type { DepsJobAssistente } from './modelos-job';
 import type { ProvedorIA } from './provedor';
 import { provedorSandbox } from './provedor-sandbox';
+import { AUTORIZACAO_IA_VERSAO } from './textos-legais';
 import { MAX_TOKENS_RESUMO, TOKENS_INSTRUCOES_TETO, custoMaximoMicroUsd, tokensDeBytes } from './precos';
 import { pedirResumo, reservaDoResumo, ultimaTarefaDoTipo } from './resumo';
 import { montarPedidoDoResumo } from './resumo-dados';
@@ -154,5 +156,30 @@ describe('pedirResumo (US-120, RN-100, RN-103, D12)', () => {
     const C = await cenario();
     await pedirResumo(C.T.ctx, C.tenant, C.p.id, SEM_NOTAS, deps);
     await expect(pedirResumo(C.T.ctx, C.tenant, C.p.id, { notasPrivadas: true, gerarDeNovo: false }, deps)).rejects.toMatchObject({ mensagem: MSG_RESUMO.emAndamento });
+  });
+});
+
+describe('Plano 21 (RN-346, C-339): "Dados usados" e a autorização', () => {
+  it('a linha "Gordura corporal" compara só pontos de dobras (legado jp3/jp7 e método dobras); a autorização continua na 1.1', async () => {
+    const C = await cenario({ semProntuario: true });
+    const base = { tenantId: C.T.tenantId, patientId: C.p.id };
+    await withTenant(
+      C.T.ctx,
+      (tx) =>
+        tx.insert(anthropometry).values([
+          { ...base, data: '2026-06-01', pesoKg: 80, alturaCm: 170, protocolo: 'jp7', percGordura: 30.5 },
+          { ...base, data: '2026-07-01', pesoKg: 79, alturaCm: 170, metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', percGordura: 28.1 },
+          avaliacaoCheia({ ...base, data: '2026-08-01', pesoKg: 78, alturaCm: 170, pesoEstimado: false }),
+          { ...base, data: '2026-09-01', pesoKg: 77, alturaCm: 170, metodoComposicao: 'weltman', fase: 'adulto', percGordura: 33.3, weltmanCm: { abdome_1: 96, abdome_2: 98 } },
+        ]),
+      app.db,
+    );
+    const pedido = await withTenant(
+      C.T.ctx,
+      async (tx) => montarPedidoDoResumo(tx, (await tx.select().from(patients).where(eq(patients.id, C.p.id)))[0], { notasPrivadas: false, agora, fuso: C.tenant.fuso }),
+      app.db,
+    );
+    expect(pedido.tabela.find((l) => l.rotulo === 'Gordura corporal')?.texto).toBe('30,5 % em 01/06/2026 → 28,1 % em 01/07/2026 (−2,4 %)');
+    expect(AUTORIZACAO_IA_VERSAO).toBe('1.1');
   });
 });
