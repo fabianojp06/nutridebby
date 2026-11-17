@@ -11,7 +11,7 @@ import {
   excluirAntropometria,
   registrarAntropometria,
 } from '@/modules/pacientes/antropometria';
-import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
+import { MSG_CADASTRO_INCOMPLETO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
 export type AntropometriaState = {
   erros?: Record<string, string>;
@@ -50,9 +50,11 @@ export async function editarAntropometriaAction(patientId: string, avaliacaoId: 
   const { ctx, tenant } = await requireNutri(`${lista(patientId)}/${avaliacaoId}/editar`);
   const valores = textos(formData);
   let recalculado: number | null;
+  let incompleto = false;
   try {
     const r = await editarAntropometria(ctx, tenant, patientId, avaliacaoId, { ...entradaDoFormulario(valores), justificativa: valores.justificativa, updatedAt: valores.updatedAt });
     recalculado = r.recalculadoComVersao;
+    incompleto = r.avisos.includes(MSG_CADASTRO_INCOMPLETO);
   } catch (e) {
     if (e instanceof AntropometriaError) return { erros: e.erros, valores, envio: Date.now() };
     if (e instanceof PacienteBloqueadoError) return { erros: { geral: e.message }, valores, envio: Date.now() };
@@ -61,7 +63,7 @@ export async function editarAntropometriaAction(patientId: string, avaliacaoId: 
   }
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
   // fora do try: o redirect lança
-  redirect(`${lista(patientId)}/${avaliacaoId}?ok=alterada${recalculado !== null ? `&recalculado=${recalculado}` : ''}`);
+  redirect(`${lista(patientId)}/${avaliacaoId}?ok=alterada${recalculado !== null ? `&recalculado=${recalculado}` : ''}${incompleto ? '&cadastro=incompleto' : ''}`);
 }
 
 /** RN-350: exclui e volta à lista com `?ok=excluida`; sem nada excluído (outro paciente, id inválido, bloqueado), sem a mensagem. */

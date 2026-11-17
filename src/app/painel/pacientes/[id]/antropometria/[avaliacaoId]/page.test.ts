@@ -8,6 +8,7 @@ import { closeDb, getDb } from '@/db/client';
 import { anthropometry, auditLog, patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { editarAntropometria, entradaDoFormulario, registrarAntropometria } from '@/modules/pacientes/antropometria';
+import { MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
 
 // Plano 21 (T5, US-337, spec §7): o detalhe, a edição e as versões anteriores com o banco de verdade; o prontuário, as
 // actions e o formulário simulados (o formulário recebe as props; a estrutura dele é testada em antropometria-form.test.ts).
@@ -106,6 +107,8 @@ describe('detalhe da avaliação (/antropometria/[avaliacaoId])', () => {
     expect(h).toContain('40 · Informado pelo equipamento Balança X');
     expect(h).toContain('8 · Informado pelo equipamento Balança X');
     expect(h).not.toContain('Siri');
+    // revisão (I-1): o % de gordura da bioimpedância aparece uma vez só (a linha geral, não a do laço do equipamento)
+    expect(h.match(/<dt[^>]*>% de gordura:<\/dt>/g)).toHaveLength(1);
   });
 
   it('observação com quebra de linha preservada (whitespace-pre-line e overflow-wrap:anywhere)', async () => {
@@ -193,6 +196,35 @@ describe('edição (/antropometria/[avaliacaoId]/editar)', () => {
     await render(EditarPage as Pagina, T, p, id);
     expect(atual.form?.inicial).toMatchObject({ fase: 'adulto', metodo: 'nenhum', circ_braco: '30', legado_braco: 'nao_sei', circ_cintura: '80' });
     expect(atual.form?.legados).toEqual([{ id: 'braco', rotulo: 'Braço', sucessora: 'Braço relaxado', grupo: 'membros_superiores' }]);
+  });
+
+  it('revisão (T5-01): linha antiga com dobras + paciente sem nascimento → a edição salva (com o aviso), sem descartar as dobras', async () => {
+    const T = await novoTenant(db);
+    // sem nascimento nem sexo só o paciente que veio da página pública (CHECK patients_nascimento_e_sexo)
+    const p = await novoPaciente(db, T.ctx, { dataNascimento: null, sexo: null, origem: 'agendamento_publico' });
+    const [{ id }] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({ tenantId: T.tenantId, patientId: p.id, data: '2026-08-01', pesoKg: 70, alturaCm: 175, protocolo: 'jp3', dobrasMm: { triceps: 20, suprailiaca: 20, coxa: 20 }, densidade: 1.05, percGordura: 24.44 })
+          .returning({ id: anthropometry.id }),
+      db,
+    );
+    await render(EditarPage as Pagina, T, p, id);
+    // o que o formulário envia: os valores da linha (o protocolo gravado vai no campo oculto) com o peso corrigido
+    const enviado: Record<string, string> = { ...(atual.form?.inicial as Record<string, string>), pesoKg: '71' };
+    expect(enviado).toMatchObject({ metodo: 'dobras', protocolo: 'jp3' });
+    const { updatedAt, ...campos } = enviado;
+    const r = await editarAntropometria(T.ctx, T.tenant, p.id, id, { ...entradaDoFormulario(campos), justificativa: 'Peso digitado errado', updatedAt }, { db, now });
+    expect(r.avisos).toContain(MSG_CADASTRO_INCOMPLETO);
+    const [l] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, id)), db);
+    expect(l).toMatchObject({ pesoKg: 71, protocolo: 'jp3', metodoComposicao: 'dobras', dobrasMm: { triceps: 20, suprailiaca: 20, coxa: 20 } });
+    // o detalhe para onde a action redireciona (&cadastro=incompleto) dá o aviso no mesmo role="status"
+    const [pac] = await withTenant(T.ctx, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), db);
+    expect(await render(DetalhePage as Pagina, T, pac, id, { ok: 'alterada', cadastro: 'incompleto' })).toContain(
+      `<p role="status">Avaliação alterada. A versão anterior foi guardada. ${MSG_CADASTRO_INCOMPLETO}</p>`,
+    );
   });
 
   it('paciente bloqueado: o formulário só de leitura, com o aviso', async () => {

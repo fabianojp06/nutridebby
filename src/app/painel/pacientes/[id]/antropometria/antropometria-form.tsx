@@ -110,7 +110,7 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
 
   // erro: a seção dele já montou aberta; o foco vai ao primeiro campo com erro, na ordem da página
   useEffect(() => {
-    if (Object.keys(erros).some((k) => k !== 'geral')) raiz.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-erro="true"]')?.focus();
+    if (Object.keys(erros).some((k) => k !== 'geral')) raiz.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-erro="true"]:not(:disabled)')?.focus();
   }, [erros]);
 
   const mudar = (k: string, valor: string, extra: Valores = {}) => setV((a) => ({ ...a, [k]: valor, ...extra }));
@@ -285,6 +285,11 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
 
   const legados = props.legados ?? [];
   const protocolos = PROTOCOLOS.filter((x) => x.validada);
+  // T5-01: sem sexo ou nascimento, uma avaliação NOVA não oferece método que calcula (dobras, Weltman); na edição, o método
+  // gravado fica e o protocolo gravado vai oculto (os radios dele ficam desabilitados)
+  const calculoSemCadastro = semCadastro && modo === 'nova';
+  const motivoDoCalculo = descricao(gestante && 'metodo-gestante', calculoSemCadastro && 'sem-cadastro');
+  const protocoloOculto = semCadastro && modo === 'edicao' && !!v.protocolo;
   const escolhido = PROTOCOLOS.find((x) => x.id === v.protocolo);
   const doProtocolo = new Set<string>(sexo && escolhido ? escolhido.dobras[sexo] : []);
   const marcaEstimado = (campo: 'pesoKg' | 'alturaCm', ligada: boolean) =>
@@ -476,10 +481,10 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
               'metodo',
               [
                 { valor: 'nenhum', rotulo: M.metodos.nenhum },
-                { valor: 'dobras', rotulo: M.metodos.dobras, desabilitada: gestante, descricao: gestante ? 'metodo-gestante' : undefined },
+                { valor: 'dobras', rotulo: M.metodos.dobras, desabilitada: gestante || calculoSemCadastro, descricao: motivoDoCalculo },
                 { valor: 'bioimpedancia', rotulo: M.metodos.bioimpedancia },
                 // AF-D34: o Weltman só aparece validado
-                ...(WELTMAN.validada ? [{ valor: 'weltman', rotulo: M.metodos.weltman, desabilitada: gestante, descricao: gestante ? 'metodo-gestante' : undefined }] : []),
+                ...(WELTMAN.validada ? [{ valor: 'weltman', rotulo: M.metodos.weltman, desabilitada: gestante || calculoSemCadastro, descricao: motivoDoCalculo }] : []),
               ],
               metodo,
               (x) => trocarMetodo(x as MetodoComposicao),
@@ -499,7 +504,13 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
         {metodo === 'dobras' && (
           <>
             <fieldset className="min-w-0 space-y-1">
-              <legend className="font-medium">{T.protocolo}</legend>
+              {/* o alvo do foco do erro: os radios podem estar desabilitados (sem cadastro) */}
+              <legend id="protocolo-legenda" tabIndex={-1} data-erro={erros.protocolo ? true : undefined} className="font-medium">
+                {T.protocolo}
+              </legend>
+              {/* edição sem sexo ou nascimento: os radios desabilitados não são enviados; o protocolo gravado vai oculto, e o
+                  servidor salva as dobras com o aviso de cadastro incompleto (sem %G), sem "Protocolo indisponível." */}
+              {protocoloOculto && <input type="hidden" name="protocolo" value={v.protocolo} />}
               <div className="flex flex-col">
                 {radios(
                   'protocolo',

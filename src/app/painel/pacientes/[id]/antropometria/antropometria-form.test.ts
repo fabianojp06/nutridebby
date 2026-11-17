@@ -120,6 +120,27 @@ describe('formulário da avaliação em seções (spec §7)', () => {
     expect(radiosDe(nova, 'fase').find((r) => r.includes('value="adulto"'))).toMatch(/\schecked=""/);
   });
 
+  it('revisão (T5-01): avaliação NOVA sem cadastro: "Dobras cutâneas" desabilitada com aria-describedby="sem-cadastro"', () => {
+    for (const o of [{ sexo: null }, { dataNascimento: null }] as const) {
+      const dobras = radiosDe(html(o), 'metodo').find((r) => r.includes('value="dobras"'))!;
+      expect(dobras).toMatch(/\sdisabled=""/);
+      expect(dobras).toContain('aria-describedby="sem-cadastro"');
+      expect(radiosDe(html(o), 'metodo').find((r) => r.includes('value="bioimpedancia"'))).not.toMatch(/\sdisabled=""/);
+    }
+    expect(radiosDe(html(), 'metodo').find((r) => r.includes('value="dobras"'))).not.toMatch(/\sdisabled=""/);
+  });
+
+  it('revisão (T5-01): EDIÇÃO sem cadastro com dobras: o método fica, o protocolo gravado vai oculto e o legend do protocolo recebe o foco do erro', () => {
+    const inicial = comDobras({ pesoKg: '70', alturaCm: '175', updatedAt: '2026-09-01T12:00:00.000Z' });
+    const h = html({ modo: 'edicao', dataNascimento: null, inicial });
+    expect(radiosDe(h, 'metodo').find((r) => r.includes('value="dobras"'))).not.toMatch(/\sdisabled=""/);
+    expect(h).toContain('<input type="hidden" name="protocolo" value="jp3"/>');
+    for (const r of radiosDe(h, 'protocolo').filter((x) => !x.includes('type="hidden"'))) expect(r).toMatch(/\sdisabled=""/);
+    expect(h).toMatch(/<legend id="protocolo-legenda" tabindex="-1"[^>]*>Protocolo<\/legend>/);
+    // com cadastro, nada oculto (o radio marcado é enviado)
+    expect(html({ modo: 'edicao', inicial })).not.toContain('type="hidden" name="protocolo"');
+  });
+
   it('"Gestante": some com sexo M; desabilitada com o motivo sem sexo; com sexo F, habilitada (C-331, patients.sexo)', () => {
     expect(radiosDe(html({ sexo: 'M' }), 'fase').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(['adulto', 'idoso']);
     const semSexo = radiosDe(html({ sexo: null }), 'fase').find((r) => r.includes('value="gestante"'))!;

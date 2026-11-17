@@ -6,6 +6,7 @@ import { classeDoBotao, BotaoLink } from '@/components/ui/botao';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { avaliacaoDetalhada } from '@/modules/pacientes/antropometria';
 import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
+import { MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
 import { formatarData, formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { classificarImc, faixaDePesoPeloImc, gestacao, rcq, superficieCorporal } from '@/modules/pacientes/ferramentas-avaliacao';
 import { avisosDePopulacao, DOBRAS, fracionamento, PROTOCOLOS, rotuloDoProtocolo, WELTMAN } from '@/modules/pacientes/formulas-composicao';
@@ -38,7 +39,7 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  */
 export default async function AvaliacaoPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/antropometria/[avaliacaoId]'>) {
   const { id, avaliacaoId } = await params;
-  const { ok, recalculado } = await searchParams;
+  const { ok, recalculado, cadastro } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
   const r = await avaliacaoDetalhada(ctx, paciente.id, avaliacaoId);
   if (!r) notFound();
@@ -47,7 +48,8 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
   const base = `/painel/pacientes/${paciente.id}/antropometria`;
   const data = formatarData(a.data);
   const versao = typeof recalculado === 'string' && /^\d{1,4}$/.test(recalculado) ? recalculado : null;
-  const status = ok === 'alterada' ? [M.alterada, versao && M.recalculado(versao)].filter(Boolean).join(' ') : null;
+  // T5-01: a edição de paciente sem sexo ou nascimento salva sem calcular o %G e avisa
+  const status = ok === 'alterada' ? [M.alterada, versao && M.recalculado(versao), cadastro === 'incompleto' && MSG_CADASTRO_INCOMPLETO].filter(Boolean).join(' ') : null;
 
   const circ = a.circunferencias;
   const valor = (k: string) => (typeof circ[k] === 'number' ? formatarDecimal(circ[k], 1) : '—');
@@ -235,7 +237,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
           {metodo === 'weltman' && typeof a.weltmanCm.abdome_1 === 'number' && <Item rotulo={M.weltmanAbdome1}>{`${formatarDecimal(a.weltmanCm.abdome_1, 1)} cm`}</Item>}
           {metodo === 'weltman' && typeof a.weltmanCm.abdome_2 === 'number' && <Item rotulo={M.weltmanAbdome2}>{`${formatarDecimal(a.weltmanCm.abdome_2, 1)} cm`}</Item>}
           {metodo === 'bioimpedancia' &&
-            CAMPOS_BIA.filter((c) => c.id !== 'equipamento' && bia[c.id] !== undefined).map((c) => {
+            CAMPOS_BIA.filter((c) => c.id !== 'equipamento' && c.id !== 'perc_gordura' && bia[c.id] !== undefined).map((c) => {
               const x = bia[c.id];
               const texto = c.id === 'jejum' ? (x === true ? M.jejum.sim : M.jejum.nao) : typeof x === 'number' ? formatarDecimal(x, c.unidade === 'nivel' ? 0 : c.unidade === 'anos' ? casasDecimais(x) : 2) : '—';
               // AF-D50: idade metabólica e gordura visceral são do equipamento, sem cor nem classificação do sistema
