@@ -102,6 +102,8 @@ const DA_SPEC: Record<string, Esperado> = {
 /** Textos sem modelo na §6.2: o motivo "dados do cadastro" da RN-357 é a mensagem de hoje (`MSG_CADASTRO_INCOMPLETO`). */
 const DO_SERVICO: Record<string, Esperado> = {
   cadastroIncompleto: 'Complete a data de nascimento e o sexo do paciente no cadastro.',
+  // revisão da T10 (T10-M2): motivo de injúria fora da lista validada; entra na §6.2 pela emenda da spec
+  motivoIndisponivel: 'Motivo indisponível.',
 };
 
 function materializar(valor: unknown, e: Esperado): unknown {

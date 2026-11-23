@@ -7,6 +7,7 @@ import { CIRCUNFERENCIAS_DA_IA } from '@/modules/pacientes/antropometria-constan
 import { formatarData, hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
 import { faseDaAvaliacao, metodoDaAvaliacao } from '@/modules/pacientes/ferramentas-avaliacao';
 import { lerCongelados } from '@/modules/plano-alimentar/congelados';
+import { FORMULAS } from '@/modules/pacientes/formulas-gasto';
 import type { Categoria } from './campos-enviados';
 import { nomeSocialNaTransacao } from './nome-social';
 import { comNomeSocial, mascarar, respostasMascaradas, textoLivre } from './pseudonimizar';
@@ -105,17 +106,22 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
   if (calc.length) {
     dados.gasto = calc.map((c): GastoEnviado => {
       const data = diaNoFuso(c.createdAt);
-      // Plano 21 (RN-340): com peso ou altura estimados, a TMB e o GET deixariam a IA inferir a medida estimada — saem nulos
-      const estimado = c.pesoEstimado || c.alturaEstimada;
+      // Plano 21, minimização (RN-340, RN-346): nível, atividades, injúria, MLG e objetivo nunca vão, nem pela conta.
+      // Com peso ou altura estimados, ou numa fórmula que usa a MLG (Katch-McArdle, Tinsley: TMB = f(MLG), que com o peso
+      // de `medidas` dá o %G), a TMB e o GET deixariam a IA inferir a medida — os dois saem nulos.
+      const usaMlg = FORMULAS.find((f) => f.id === c.formula)?.entradas.includes('mlg') ?? false;
+      const semKcal = c.pesoEstimado || c.alturaEstimada || usaMlg;
+      // GET = TMB × fator × injúria + atividades: com injúria ou atividades, TMB e fator saem nulos (o GET sozinho não
+      // revela os componentes). No EER (GET direto), TMB e fator já são nulos.
+      const semComponentes = c.fatorInjuria !== null || c.atividades.length > 0;
       // energy_calcs não tem updated_at (o cálculo não é editado): o created_at marca o registro (D11)
       return {
         indice: indice(`cálculo de gasto energético de ${formatarData(data)}`, 'energy_calcs', c.id, c.createdAt),
         data,
         formula: c.formula, // o id, não o nome com o ano (AF-D70)
-        // RN-346: no EER (GET direto) a TMB e o fator são nulos; nível, atividades, injúria, MLG e objetivo nunca vão
-        fator_atividade: c.fatorAtividade,
-        tmb_kcal: estimado || c.tmb === null ? null : Math.round(c.tmb),
-        get_kcal: estimado ? null : Math.round(c.get),
+        fator_atividade: semComponentes ? null : c.fatorAtividade,
+        tmb_kcal: semKcal || semComponentes || c.tmb === null ? null : Math.round(c.tmb),
+        get_kcal: semKcal ? null : Math.round(c.get),
       };
     });
   }
@@ -183,19 +189,6 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
 }
 
 /** Só as circunferências de CIRCUNFERENCIAS_DA_IA presentes, por id exato (RN-346). */
-/**
- * Um cálculo de gasto no pedido do resumo: a lista fechada de hoje (Plano 21, RN-346: nenhuma chave nova). `tmb_kcal` e
- * `fator_atividade` nulos no EER; `tmb_kcal` e `get_kcal` nulos com peso ou altura estimados (RN-340).
- */
-export type GastoEnviado = {
-  indice: string;
-  data: string;
-  formula: string;
-  fator_atividade: number | null;
-  tmb_kcal: number | null;
-  get_kcal: number | null;
-};
-
 function circunferenciasDaIa(todas: Record<string, unknown>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const id of CIRCUNFERENCIAS_DA_IA) {
@@ -228,6 +221,21 @@ type MedidaEnviada = {
   imc: number | null;
   gordura_pct: number | null;
   circunferencias_cm: Record<string, number>;
+};
+
+/**
+ * Um cálculo de gasto no pedido do resumo: a lista fechada de hoje (Plano 21, RN-346: nenhuma chave nova). Minimização
+ * (RN-340, RN-346): `tmb_kcal` e `fator_atividade` nulos no EER; `tmb_kcal` e `get_kcal` nulos com peso ou altura
+ * estimados e nas fórmulas que usam a MLG (a TMB é função só dela); `tmb_kcal` e `fator_atividade` nulos com injúria ou
+ * atividades (com os três, a IA recuperaria o fator de injúria ou a parcela das atividades).
+ */
+export type GastoEnviado = {
+  indice: string;
+  data: string;
+  formula: string;
+  fator_atividade: number | null;
+  tmb_kcal: number | null;
+  get_kcal: number | null;
 };
 
 function tabelaDadosUsados(medidas: readonly MedidaEnviada[], exs: (typeof exams.$inferSelect)[]): LinhaDadosUsados[] {

@@ -128,9 +128,8 @@ function lerAtividades(v: unknown, erros: Record<string, string>): AtividadeGrav
 function lerInjuria(v: EntradaCalculo['injuria'], erros: Record<string, string>): { motivo: string; fator: number } | null {
   if (v === undefined || v === null || (vazio(v.motivo) && vazio(v.fator))) return null;
   const def = FATORES_INJURIA.find((f) => f.codigo === v.motivo);
-  // sem texto próprio na §6.2 para o motivo indisponível: o "indisponível" das listas validadas (RN-356)
   if (!def || !def.validada) {
-    erros.injuria = MSG_GASTO.formulaIndisponivel;
+    erros.injuria = MSG_GASTO.motivoIndisponivel;
     return null;
   }
   const faixa = decimalEntre(MSG_GASTO.injuriaFaixa(def.rotulo, fmt2(def.min), fmt2(def.max)), def.min, def.max).safeParse(v.fator);
@@ -232,11 +231,19 @@ export async function salvarCalculo(
       let mlgKg: number | null = null;
       let mlgMetodo: MetodoComposicao | null = null;
       let mlgAnthropometryId: string | null = null;
+      let mlgDePesoEstimado = false;
       if (def.entradas.includes('mlg')) {
         const id = input.mlgAnthropometryId;
         const [a] = idValido(id)
           ? await tx
-              .select({ id: anthropometry.id, pesoKg: anthropometry.pesoKg, percGordura: anthropometry.percGordura, metodoComposicao: anthropometry.metodoComposicao, protocolo: anthropometry.protocolo })
+              .select({
+                id: anthropometry.id,
+                pesoKg: anthropometry.pesoKg,
+                pesoEstimado: anthropometry.pesoEstimado,
+                percGordura: anthropometry.percGordura,
+                metodoComposicao: anthropometry.metodoComposicao,
+                protocolo: anthropometry.protocolo,
+              })
               .from(anthropometry)
               .where(and(eq(anthropometry.patientId, p.id), eq(anthropometry.id, id)))
           : [];
@@ -246,6 +253,7 @@ export async function salvarCalculo(
         mlgKg = valor;
         mlgMetodo = metodo;
         mlgAnthropometryId = a.id;
+        mlgDePesoEstimado = a.pesoEstimado;
       }
 
       const atividadesKcal = atividades.length ? parcelaAtividades(pesoKg, atividades) : 0;
@@ -280,8 +288,9 @@ export async function salvarCalculo(
           mlgMetodo,
           anthropometryId: recente?.id ?? null,
           mlgAnthropometryId,
-          // RN-340: a marca só enquanto o valor enviado é o da avaliação (editar à mão limpa a marca)
-          pesoEstimado: !!recente?.pesoEstimado && recente.pesoKg === pesoKg,
+          // RN-340: a marca só enquanto o valor enviado é o da avaliação (editar à mão limpa a marca); e também quando a MLG
+          // veio do peso estimado da avaliação da MLG (o resumo da IA anula a TMB e o GET pela marca)
+          pesoEstimado: (!!recente?.pesoEstimado && recente.pesoKg === pesoKg) || mlgDePesoEstimado,
           alturaEstimada: !!recente?.alturaEstimada && recente.alturaCm === alturaCm,
           atividades,
           fatorInjuria: injuria?.fator ?? null,

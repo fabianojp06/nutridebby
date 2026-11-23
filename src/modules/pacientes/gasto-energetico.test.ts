@@ -147,6 +147,13 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
     expect(await listarCalculos(T.ctx, p.id, app.db)).toHaveLength(3);
   });
 
+  it('nível enviado numa fórmula que não é EER: salva e não grava o nível (CHECK energy_calcs_eer_nivel)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, nivel: 'ativo' }, deps);
+    expect(await linha(T, r.id)).toMatchObject({ formula: 'mifflin', nivelAtividade: null, fatorAtividade: 1.55 });
+  });
+
   it('EER (validada pelo comItem): grava tmb e fator nulos e o nível; nível obrigatório; 19 anos ou mais (RN-358)', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
@@ -157,7 +164,8 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
       const c = await linha(T, r.id);
       expect(c).toMatchObject({ formula: 'eer_2005', tmb: null, fatorAtividade: null, nivelAtividade: 'ativo', atividades: [], fatorInjuria: null });
       const esperado = calcularGasto('eer_2005', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35, mlgKg: null, nivel: 'ativo', fase: 'adulto', idadeGestacionalDias: null, imc: null }, { fator: null, atividadesKcal: 0, injuria: null });
-      expect(esperado.ok && c.get).toBe(esperado.ok && esperado.get);
+      if (!esperado.ok) throw new Error('eer');
+      expect(c.get).toBe(esperado.get);
       expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...EER, nivel: '' }, deps))).toEqual({ nivel: MSG_GASTO.escolhaNivel });
       expect(await erros(salvarCalculo(T.ctx, T.tenant, jovem.id, EER, deps))).toEqual({ formula: MSG_GASTO.precisa19Anos });
     });
@@ -195,6 +203,12 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
       const c = await linha(T, r.id);
       // 80 × (1 − 25/100) = 60 kg (o peso da avaliação da MLG, não o do formulário); 370 + 21,6 × 60 = 1666
       expect(c).toMatchObject({ mlgKg: 60, mlgMetodo: 'dobras', mlgAnthropometryId: comG, anthropometryId: semG, tmb: 1666 });
+    });
+    // RN-340: a MLG da avaliação com peso estimado marca o cálculo, mesmo com o peso do formulário medido
+    const estimada = await avaliar(T, p.id, { ...DOBRAS, data: '2026-08-20', pesoKg: 70, pesoEstimado: true, percGordura: 20 });
+    await comItem(FORMULAS, 'katch_mcardle', { validada: true }, async () => {
+      const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: 'katch_mcardle', mlgAnthropometryId: estimada }, deps);
+      expect(await linha(T, r.id)).toMatchObject({ mlgKg: 56, mlgAnthropometryId: estimada, pesoEstimado: true });
     });
     // fórmula sem MLG: o id oculto não é gravado
     const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, mlgAnthropometryId: comG }, deps);
@@ -285,7 +299,8 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
   it('injúria (RN-361): motivo validado e o fator na faixa do motivo', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
-    expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, injuria: { motivo: 'sepse', fator: '1,5' } }, deps))).toEqual({ injuria: MSG_GASTO.formulaIndisponivel });
+    expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, injuria: { motivo: 'sepse', fator: '1,5' } }, deps))).toEqual({ injuria: MSG_GASTO.motivoIndisponivel });
+    expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, injuria: { motivo: 'x', fator: '1,5' } }, deps))).toEqual({ injuria: 'Motivo indisponível.' });
     await comItem(FATORES_INJURIA, 'sepse', { validada: true }, async () => {
       expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, injuria: { motivo: 'sepse', fator: '1,9' } }, deps))).toEqual({ injuria: MSG_GASTO.injuriaFaixa('Sepse', '1,40', '1,80') });
       const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, injuria: { motivo: 'sepse', fator: '1,5' } }, deps);

@@ -67,6 +67,8 @@ export const MSG_GASTO = {
   fatorInjuria: 'Fator',
   injuriaAjuda: (fonte: string) => `Uso clínico. Escolha o valor dentro da faixa da referência (${fonte}).`,
   injuriaFaixa: (motivo: string, a: string, b: string) => `O fator para ${motivo} vai de ${a} a ${b}.`,
+  // sem texto na §6.2 até a emenda (revisão da T10, T10-M2): motivo fora da lista validada
+  motivoIndisponivel: 'Motivo indisponível.',
   // Objetivo (RN-363): estimativa, nunca conduta
   objetivoTitulo: 'Energia para o objetivo',
   pesoDesejado: 'Peso desejado (kg)',
