@@ -4,7 +4,7 @@ import type { Pergunta, Resposta } from '@/modules/pacientes/anamnese-tipos';
 import type { Categoria } from '../campos-enviados';
 import { mascarar, respostasMascaradas, textoLivre, type AlvoDaMascara } from '../pseudonimizar';
 import type { MetasDoRascunho } from '../rascunho-dados';
-import type { PedidoDoResumo } from '../resumo-dados';
+import type { GastoEnviado, PedidoDoResumo } from '../resumo-dados';
 import type { Fonte } from '../tipos';
 
 /**
@@ -136,7 +136,7 @@ function montar(i: number, c: Config): ProntuarioFicticio {
     });
   }
   if (c.gasto) {
-    dados.gasto = Array.from({ length: c.gasto }, (_, k) => {
+    dados.gasto = Array.from({ length: c.gasto }, (_, k): GastoEnviado => {
       const data = diasAntes((c.gasto - 1 - k) * 60 + 5);
       const tmb = 1350 + i * 25 + k * 10;
       return { indice: indice(`cálculo de gasto energético de ${formatarData(data)}`), data, formula: 'mifflin', fator_atividade: 1.55, tmb_kcal: tmb, get_kcal: Math.round(tmb * 1.55) };

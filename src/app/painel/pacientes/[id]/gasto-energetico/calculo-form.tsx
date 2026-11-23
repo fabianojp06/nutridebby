@@ -79,7 +79,7 @@ export function CalculoForm({ acao, sexo, idade, pesoKg, alturaCm }: Props) {
         {e.formula && <p role="alert" className="text-sm text-erro">{e.formula}</p>}
       </fieldset>
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}
-      {state.ok && <p role="status">{`Cálculo salvo: TMB ${state.ok.tmb} kcal, GET ${state.ok.get} kcal.`}</p>}
+      {state.ok && <p role="status">{state.ok.tmb === null ? `Cálculo salvo: GET ${state.ok.get} kcal.` : `Cálculo salvo: TMB ${state.ok.tmb} kcal, GET ${state.ok.get} kcal.`}</p>}
       <button disabled={pendente} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Salvar cálculo</button>
     </form>
   );

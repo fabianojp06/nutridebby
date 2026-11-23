@@ -2,15 +2,13 @@ import { FocoNaAncora } from '@/components/foco-na-ancora';
 import { formatarDecimal } from '@/lib/numero';
 import { MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
 import { formatarDataHora, hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
-import { FORMULAS_TMB, kcal, type Sexo } from '@/modules/pacientes/formulas';
+import { kcal, nomeDaFormula, type Sexo } from '@/modules/pacientes/formulas';
 import { listarCalculos, medidasRecentes, MSG_GASTO } from '@/modules/pacientes/gasto-energetico';
 import { carregarProntuario } from '../prontuario';
 import { salvarCalculoAction } from './actions';
 import { CalculoForm } from './calculo-form';
 
 export const dynamic = 'force-dynamic';
-
-const NOME = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]));
 
 export default async function GastoEnergeticoPage({ params }: PageProps<'/painel/pacientes/[id]/gasto-energetico'>) {
   const { id } = await params;
@@ -60,11 +58,12 @@ export default async function GastoEnergeticoPage({ params }: PageProps<'/painel
               {calculos.map((c) => (
                 <tr key={c.id} className="border-t border-linha">
                   <td>{formatarDataHora(c.createdAt, tenant.fuso)}</td>
-                  <td>{NOME[c.formula]}</td>
+                  <td>{nomeDaFormula(c.formula)}</td>
                   <td>{`${formatarDecimal(c.pesoKg, 2)} kg / ${formatarDecimal(c.alturaCm, 1)} cm`}</td>
                   <td>{c.idade}</td>
-                  <td>{formatarDecimal(c.fatorAtividade, 2)}</td>
-                  <td>{kcal(c.tmb)}</td>
+                  {/* Plano 21 (RN-358): o EER dá o GET direto, sem TMB e sem fator */}
+                  <td>{c.fatorAtividade === null ? '—' : formatarDecimal(c.fatorAtividade, 2)}</td>
+                  <td>{c.tmb === null ? '—' : kcal(c.tmb)}</td>
                   <td>{kcal(c.get)}</td>
                 </tr>
               ))}

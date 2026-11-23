@@ -103,16 +103,19 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
   });
   if (medidas.length) dados.medidas = medidas;
   if (calc.length) {
-    dados.gasto = calc.map((c) => {
+    dados.gasto = calc.map((c): GastoEnviado => {
       const data = diaNoFuso(c.createdAt);
+      // Plano 21 (RN-340): com peso ou altura estimados, a TMB e o GET deixariam a IA inferir a medida estimada — saem nulos
+      const estimado = c.pesoEstimado || c.alturaEstimada;
       // energy_calcs não tem updated_at (o cálculo não é editado): o created_at marca o registro (D11)
       return {
         indice: indice(`cálculo de gasto energético de ${formatarData(data)}`, 'energy_calcs', c.id, c.createdAt),
         data,
-        formula: c.formula,
+        formula: c.formula, // o id, não o nome com o ano (AF-D70)
+        // RN-346: no EER (GET direto) a TMB e o fator são nulos; nível, atividades, injúria, MLG e objetivo nunca vão
         fator_atividade: c.fatorAtividade,
-        tmb_kcal: Math.round(c.tmb),
-        get_kcal: Math.round(c.get),
+        tmb_kcal: estimado || c.tmb === null ? null : Math.round(c.tmb),
+        get_kcal: estimado ? null : Math.round(c.get),
       };
     });
   }
@@ -180,6 +183,19 @@ export async function montarPedidoDoResumo(tx: Tx, p: PatientRow, o: { notasPriv
 }
 
 /** Só as circunferências de CIRCUNFERENCIAS_DA_IA presentes, por id exato (RN-346). */
+/**
+ * Um cálculo de gasto no pedido do resumo: a lista fechada de hoje (Plano 21, RN-346: nenhuma chave nova). `tmb_kcal` e
+ * `fator_atividade` nulos no EER; `tmb_kcal` e `get_kcal` nulos com peso ou altura estimados (RN-340).
+ */
+export type GastoEnviado = {
+  indice: string;
+  data: string;
+  formula: string;
+  fator_atividade: number | null;
+  tmb_kcal: number | null;
+  get_kcal: number | null;
+};
+
 function circunferenciasDaIa(todas: Record<string, unknown>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const id of CIRCUNFERENCIAS_DA_IA) {

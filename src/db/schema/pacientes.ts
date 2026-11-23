@@ -260,7 +260,11 @@ export const anthropometry = pgTable(
 
 export type AnthropometryRow = typeof anthropometry.$inferSelect;
 
-/** US-014. Guarda o que entrou na conta (peso, altura, idade, sexo) e o resultado sem arredondar; a tela mostra kcal inteiros. */
+/**
+ * US-014. Guarda o que entrou na conta (peso, altura, idade, sexo) e o resultado sem arredondar; a tela mostra kcal inteiros.
+ * Plano 21 (RN-366): retrato do momento — o gatilho `energy_calcs_imutavel` (migration `gasto_energetico_2`) recusa o
+ * UPDATE que mude algo (42501); o DELETE continua só com a RLS.
+ */
 export const energyCalcs = pgTable(
   'energy_calcs',
   {
@@ -272,18 +276,72 @@ export const energyCalcs = pgTable(
     alturaCm: numeric('altura_cm', { precision: 5, scale: 1, mode: 'number' }).notNull(),
     idade: integer('idade').notNull(),
     sexo: text('sexo').notNull(),
-    fatorAtividade: numeric('fator_atividade', { precision: 3, scale: 2, mode: 'number' }).notNull(),
+    // Plano 21 (RN-358): nulos no EER, que dá o GET direto (CHECKs energy_calcs_eer_sem_*)
+    fatorAtividade: numeric('fator_atividade', { precision: 3, scale: 2, mode: 'number' }),
     // 6 casas: o mesmo valor que as fórmulas devolvem; com 2 casas, 1500,4951 viraria 1500,50 e a lista
     // mostraria 1501 onde a tela de sucesso mostrou 1500 (arredondamento duplo, RN-14)
-    tmb: numeric('tmb', { precision: 12, scale: 6, mode: 'number' }).notNull(),
+    tmb: numeric('tmb', { precision: 12, scale: 6, mode: 'number' }),
     get: numeric('get', { precision: 12, scale: 6, mode: 'number' }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // ——— Plano 21 (§9.4, AF-D39): tudo nulo ou com default constante (expand, CS-335) ———
+    nivelAtividade: text('nivel_atividade'),
+    mlgKg: numeric('mlg_kg', { precision: 5, scale: 2, mode: 'number' }),
+    mlgMetodo: text('mlg_metodo'),
+    // sem FK (ligação informativa, molde de meal_plans.energy_calc_id; o cálculo é um retrato, AF-D49)
+    anthropometryId: uuid('anthropometry_id'),
+    mlgAnthropometryId: uuid('mlg_anthropometry_id'),
+    pesoEstimado: boolean('peso_estimado').notNull().default(false),
+    alturaEstimada: boolean('altura_estimada').notNull().default(false),
+    atividades: jsonb('atividades').$type<{ id: string; met: number; minutosDia: number; diasSemana: number }[]>().notNull().default([]),
+    fatorInjuria: numeric('fator_injuria', { precision: 3, scale: 2, mode: 'number' }),
+    // código de FATORES_INJURIA, validado no serviço (a lista muda com a P-08)
+    injuriaMotivo: text('injuria_motivo'),
+    fase: text('fase'),
+    idadeGestacionalDias: integer('idade_gestacional_dias'),
+    pesoDesejadoKg: numeric('peso_desejado_kg', { precision: 5, scale: 2, mode: 'number' }),
+    prazoDias: integer('prazo_dias'),
+    energiaObjetivo: numeric('energia_objetivo', { precision: 12, scale: 6, mode: 'number' }),
+    versaoFormula: smallint('versao_formula').notNull().default(1),
   },
   (t) => [
-    check('energy_calcs_formula_valida', sql`${t.formula} in ('harris_benedict', 'mifflin', 'fao_oms')`),
-    check('energy_calcs_fator_faixa', sql`${t.fatorAtividade} between 1.00 and 2.50`),
+    check(
+      'energy_calcs_formula_valida',
+      sql`${t.formula} in ('harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'schofield', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023')`,
+    ),
+    check('energy_calcs_fator_faixa', sql`${t.fatorAtividade} is null or ${t.fatorAtividade} between 1.00 and 2.50`),
     check('energy_calcs_sexo_valido', sql`${t.sexo} in ('F', 'M')`),
     check('energy_calcs_idade_adulto', sql`${t.idade} >= 18`),
+    // Plano 21 (§9.4, AF-D62): nomes dos CHECKs; cada condição vale para as linhas antigas (fórmulas de TMB, defaults)
+    check('energy_calcs_eer_sem_tmb', sql`(${t.formula} in ('eer_2005', 'eer_2023')) = (${t.tmb} is null)`),
+    check('energy_calcs_eer_sem_fator', sql`(${t.formula} in ('eer_2005', 'eer_2023')) = (${t.fatorAtividade} is null)`),
+    check(
+      'energy_calcs_eer_nivel',
+      sql`(${t.formula} in ('eer_2005', 'eer_2023')) = (${t.nivelAtividade} is not null) and (${t.nivelAtividade} is null or ${t.nivelAtividade} in ('sedentario', 'pouco_ativo', 'ativo', 'muito_ativo'))`,
+    ),
+    check('energy_calcs_eer_idade', sql`${t.formula} not in ('eer_2005', 'eer_2023') or ${t.idade} >= 19`),
+    check(
+      'energy_calcs_mlg',
+      sql`(${t.formula} in ('katch_mcardle', 'tinsley_mlg')) = (${t.mlgKg} is not null and ${t.mlgMetodo} is not null) and (${t.mlgKg} is null or ${t.mlgKg} between 10 and 200) and (${t.mlgMetodo} is null or ${t.mlgMetodo} in ('dobras', 'bioimpedancia', 'weltman'))`,
+    ),
+    check('energy_calcs_mlg_avaliacao', sql`(${t.formula} in ('katch_mcardle', 'tinsley_mlg')) = (${t.mlgAnthropometryId} is not null)`),
+    check(
+      'energy_calcs_atividades',
+      sql`jsonb_typeof(${t.atividades}) = 'array' and jsonb_array_length(${t.atividades}) <= 10 and (${t.formula} not in ('eer_2005', 'eer_2023') or ${t.atividades} = '[]'::jsonb)`,
+    ),
+    check('energy_calcs_injuria', sql`(${t.fatorInjuria} is null) = (${t.injuriaMotivo} is null) and (${t.formula} not in ('eer_2005', 'eer_2023') or ${t.fatorInjuria} is null)`),
+    check('energy_calcs_injuria_faixa', sql`${t.fatorInjuria} is null or ${t.fatorInjuria} between 1.00 and 2.50`),
+    check('energy_calcs_fase_valida', sql`${t.fase} is null or ${t.fase} in ('adulto', 'idoso', 'gestante')`),
+    check(
+      'energy_calcs_gestacao_ig',
+      sql`(${t.fase} is not distinct from 'gestante') = (${t.idadeGestacionalDias} is not null) and (${t.idadeGestacionalDias} is null or ${t.idadeGestacionalDias} between 7 and 300)`,
+    ),
+    // até a P-08 liberar o eer_2023 na gestação, que solta este CHECK numa migration expand (RN-362)
+    check('energy_calcs_gestante_eer_2005', sql`${t.fase} is distinct from 'gestante' or ${t.formula} = 'eer_2005'`),
+    check(
+      'energy_calcs_objetivo',
+      sql`(${t.pesoDesejadoKg} is null) = (${t.prazoDias} is null) and (${t.pesoDesejadoKg} is null) = (${t.energiaObjetivo} is null) and (${t.pesoDesejadoKg} is null or ${t.pesoDesejadoKg} between 30 and 300) and (${t.prazoDias} is null or ${t.prazoDias} between 7 and 730)`,
+    ),
+    check('energy_calcs_versao_formula_valida', sql`${t.versaoFormula} >= 1`),
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'energy_calcs_paciente_fk' }),
     index('energy_calcs_paciente_idx').on(t.tenantId, t.patientId, t.createdAt),
   ],

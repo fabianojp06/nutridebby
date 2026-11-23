@@ -6,7 +6,7 @@ import { requireNutri } from '@/lib/tenant-session';
 import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { GastoError, salvarCalculo } from '@/modules/pacientes/gasto-energetico';
 
-export type CalculoState = { erros?: Record<string, string>; ok?: { tmb: number; get: number } };
+export type CalculoState = { erros?: Record<string, string>; ok?: { tmb: number | null; get: number } };
 
 export async function salvarCalculoAction(patientId: string, _prev: CalculoState, formData: FormData): Promise<CalculoState> {
   const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/gasto-energetico`);

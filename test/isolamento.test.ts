@@ -425,6 +425,8 @@ const IMUTAVEIS = new Set([
   'anthropometry_files',
   // Plano 21: anthropometry_colunas_fixas (0146) recusa mudar tenant_id/patient_id (colunas fixas) com 42501 antes da RLS
   'anthropometry',
+  // Plano 21: energy_calcs_imutavel (0126) recusa qualquer mudança com 42501 antes da RLS (RN-366)
+  'energy_calcs',
   // Plano 28 (SP-D51): `opinioes` fica FORA desta lista — mover para outro tenant ou paciente cai na RLS ("row-level
   // security") pelo RETURN NEW antecipado do opinioes_regras; o 42501 do próprio gatilho (a nutri movendo patient_id, id ou
   // created_at dentro do tenant, o caso que a RLS não barra) está em src/modules/site/banco.test.ts
