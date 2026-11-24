@@ -89,8 +89,11 @@ const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 type Campos = { titulo: string; detalhes: string | null; prazo: string | null; patientId: string | null };
 
-/** O formulário da tarefa (Zod): título com os espaços normalizados, detalhes aparados, prazo no ano − 5 a ano + 5 de hoje. */
-function esquema(hoje: string) {
+/**
+ * O formulário da tarefa (Zod): título com os espaços normalizados, detalhes aparados, prazo no ano − 5 a ano + 5 de hoje.
+ * Na edição, o prazo já gravado passa mesmo fora da faixa (tarefa antiga: mudar só o título não pede trocar o prazo).
+ */
+function esquema(hoje: string, prazoGravado: string | null) {
   const ano = Number(hoje.slice(0, 4));
   const prazoInvalido = M.prazoInvalido(ano - 5, ano + 5);
   return z.object({
@@ -107,7 +110,7 @@ function esquema(hoje: string) {
     prazo: z
       .unknown()
       .transform((v) => texto(v).trim())
-      .pipe(z.string().refine((s) => !s || (dataValida(s) && s >= `${ano - 5}-01-01` && s <= `${ano + 5}-12-31`), prazoInvalido))
+      .pipe(z.string().refine((s) => !s || s === prazoGravado || (dataValida(s) && s >= `${ano - 5}-01-01` && s <= `${ano + 5}-12-31`), prazoInvalido))
       .transform((s) => s || null),
     paciente: z
       .unknown()
@@ -118,8 +121,8 @@ function esquema(hoje: string) {
 }
 
 /** Todos os erros de uma vez, um por campo (o primeiro). */
-function validar(input: Record<string, unknown>, hoje: string): Campos {
-  const r = esquema(hoje).safeParse({ titulo: input.titulo, detalhes: input.detalhes, prazo: input.prazo, paciente: input.paciente });
+function validar(input: Record<string, unknown>, hoje: string, prazoGravado: string | null = null): Campos {
+  const r = esquema(hoje, prazoGravado).safeParse({ titulo: input.titulo, detalhes: input.detalhes, prazo: input.prazo, paciente: input.paciente });
   if (!r.success) {
     const erros: Partial<Record<CampoDaTarefa, string>> = {};
     for (const i of r.error.issues) {
@@ -253,7 +256,11 @@ export async function atualizarTarefa(ctx: TenantContext, id: string, input: Rec
     id,
     deps,
     async (tx, travas) => {
-      const c = validar(input ?? {}, hojeNoFuso(await fusoDoTenant(tx, ctx.tenantId), agora));
+      // o prazo gravado só serve de valor aceito na validação; a visibilidade e a trava vêm de travarTarefa logo abaixo
+      const [gravada] = idValido(id)
+        ? await tx.select({ prazo: tarefas.prazo }).from(tarefas).where(and(eq(tarefas.tenantId, ctx.tenantId), eq(tarefas.id, id)))
+        : [];
+      const c = validar(input ?? {}, hojeNoFuso(await fusoDoTenant(tx, ctx.tenantId), agora), gravada?.prazo ?? null);
       const t = await travarTarefa(tx, ctx.tenantId, id, travas, c.patientId);
       mexeuNoPaciente = c.patientId !== t.patientId;
       if (c.patientId && mexeuNoPaciente && !(await travarPaciente(tx, travas, c.patientId))) {

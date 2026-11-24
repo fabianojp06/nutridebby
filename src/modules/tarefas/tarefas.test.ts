@@ -397,6 +397,19 @@ describe('escritas (RN-602 a RN-604, TN-D72)', () => {
     expect((await auditoria(T, id)).at(-1)).toEqual({ acao: 'excluir', patient_id: p, actor_user_id: T.nutriId });
   });
 
+  it('atualizar aceita o prazo já gravado fora da faixa de hoje (tarefa antiga, só o título muda); outro prazo antigo segue recusado', async () => {
+    const T = await novoTenant(app.db);
+    const { id } = await criar(T, { titulo: 'Ligar', prazo: '2022-03-01' });
+    const depois = { ...deps, agora: new Date(agora.getTime() + 8 * 365 * 24 * 3600 * 1000) };
+    const ano = depois.agora.getUTCFullYear();
+    await atualizarTarefa(T.ctx, id, { titulo: 'Ligar de novo', prazo: '2022-03-01' }, depois);
+    expect(await ler(id)).toMatchObject({ titulo: 'Ligar de novo', prazo: new Date('2022-03-01T00:00:00Z') });
+    expect(await errosDe(atualizarTarefa(T.ctx, id, { titulo: 'Ligar', prazo: '2022-03-02' }, depois))).toEqual({
+      prazo: M.prazoInvalido(ano - 5, ano + 5),
+    });
+    expect(await ler(id)).toMatchObject({ titulo: 'Ligar de novo', prazo: new Date('2022-03-01T00:00:00Z') });
+  });
+
   it('tarefa de titular bloqueado ou anonimizado: excluir, concluir, reabrir e atualizar (também tirando o paciente) → não encontrada, linha intacta (TN-D72)', async () => {
     const T = await novoTenant(app.db);
     const p = (await novoPaciente(app.db, T.ctx)).id;

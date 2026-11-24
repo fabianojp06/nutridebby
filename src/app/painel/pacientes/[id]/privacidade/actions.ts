@@ -59,6 +59,8 @@ export async function atenderExclusaoAction(
   // apaga as fotos antes do e-mail ao paciente (F-13, com novas tentativas); o job diário de retenção repete para quem
   // está bloqueado (achado 6 do /code-review: a action não apaga mais em dobro)
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
+  // o contador "Tarefas (n)" do menu (layout do painel) deixa de contar as tarefas do titular bloqueado (RN-606, TN-D72)
+  revalidatePath('/painel', 'layout');
   return {};
 }
 
