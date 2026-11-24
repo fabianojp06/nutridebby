@@ -151,6 +151,8 @@ export async function pedirFormulario(
       const modeloId = alvo.modelo?.id ?? null;
       const chave = chaveAtual(alvo.modelo, await marcaNaTransacao(tx, ctx.tenantId));
       const enfileirar = async (formularioId: string) => {
+        // singletonKey é só rótulo: numa fila standard do pg-boss 12 não deduplica; a unicidade vem da trava da linha, da
+        // regra dos 2 min e da conferência de status e chave no registrar do job
         const job = await deps.boss.send('formulario-pdf', { tenantId: ctx.tenantId, formularioId }, { db: fromDrizzle(tx, sql), singletonKey: formularioId });
         if (!job) throw new Error('A fila recusou o formulário');
       };

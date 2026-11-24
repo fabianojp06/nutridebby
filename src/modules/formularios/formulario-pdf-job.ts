@@ -110,6 +110,9 @@ export async function gerarFormularioPdf(d: DadosJobFormulario, deps: DepsJobFor
         conteudo: pdf,
         permitidos: ['pdf'],
         substitui: l.pdfPath ?? undefined,
+        // a linha-dona é travada aqui, depois da reserva do tenant (o inverso de armazenamento.ts: dono → tenant): vale só
+        // porque nenhum caminho trava formularios_impressao e depois tenants em modo conflitante; quem criar um, trave a
+        // linha no antesDaReserva (revisor-rls, T6)
         registrar: async (tx, a) => {
           const [atual] = await tx
             .select({ chave: formulariosImpressao.chave, status: formulariosImpressao.status, pdfPath: formulariosImpressao.pdfPath })
