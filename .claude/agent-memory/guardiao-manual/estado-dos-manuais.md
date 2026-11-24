@@ -1,7 +1,5 @@
 ---
 name: estado-dos-manuais
-description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 29 PR 1 (tarefas e notas) em 24/11/2026
-description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = fechamento do Plano 23 (PR 4, AG-D79 a AG-D82, renumeração) em 24/11/2026
 description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 29 PR 2 (formulários) em 24/11/2026, branch plano-29-c, commit 038560c2
 metadata:
   type: project
