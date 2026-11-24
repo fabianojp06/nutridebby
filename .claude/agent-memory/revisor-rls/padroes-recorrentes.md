@@ -480,3 +480,9 @@ paciente KEY SHARE → tarefa FOR UPDATE com teste de intercalação que discrim
   tarefa que liga o bloqueio passar a tocar a tabela filha, o ciclo volta.
 - Guarda de imports "fora do portal" que cobre só `src/modules/portal`: as rotas do portal ficam em `src/app/p` e os jobs de
   push no worker (contexto `worker` vê tudo, staff_only não protege). Pedir as pastas reais.
+Plano 29, T5a (ficha, titular, anonimização das tarefas; 24/11/2026): sem Critical/Important na lente banco.
+- Seção da ficha sem `leitura`: conferir contra o que a LISTA equivalente audita (se a lista filtrada pelo paciente não
+  chama auditRead e a seção devolve menos que ela — rótulo genérico, data, situação —, sem `leitura` é coerente).
+- Guarda de grafo (RN-611) confere o TEXTO só dos arquivos dentro da pasta-raiz: módulo compartilhado alcançável
+  (lgpd.ts) pode importar a tabela do barril. Aceitável se ali só houver DELETE/contagem, nunca leitura de conteúdo.
+- Funções quase homônimas (rede exportada × invólucro com try/catch, "Dos"/"De") — apontar como Minor.

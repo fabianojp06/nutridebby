@@ -10,3 +10,4 @@ A revisão final da 14B-1 (10/10/2026) sugeriu acrescentar: o plano do paciente 
 
 **Why:** a decisão do selo foi do dono, mas a norma nova pode exigir a informação ao paciente.
 **How to apply:** ao revisar textos da IA ou o rascunho da consulta, conferir se esta pergunta entrou; não reabrir a decisão A-D13 sem a resposta do CRN-3. Ver [[fontes-cfn-ia-prontuario]].
+- P-T6 (Plano 29): a tarefa da equipe ligada a paciente integra o prontuário (594, art. 4º)? Dela dependem a guarda no bloqueio (TN-D41) e a exclusão livre (RN-603). Atenção: a Debby é CRN-4/RJ — as perguntas desta lista vão ao CRN-4 (o nome do arquivo é histórico).

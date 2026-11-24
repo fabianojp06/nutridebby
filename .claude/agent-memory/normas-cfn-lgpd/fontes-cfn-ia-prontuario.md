@@ -13,3 +13,4 @@ Gravado pelo controlador em 12/10/2026: este agente roda sem Write/Bash e não c
 
 **Why:** evita refazer a busca a cada revisão e deixa claro o que é fonte oficial e o que não é.
 **How to apply:** citar a fonte com o grau de confiança; antes de afirmar texto literal do 856/2026, tentar o texto oficial (DOU/CFN). Ver [[pendencias-consulta-crn3]].
+- Res. CFN 594/2017 conferida em 24/11/2026 em https://cfn.org.br/wp-content/uploads/resolucoes/Res_594_2017.htm: art. 3º, V (guarda do nutricionista em consultório próprio); art. 3º, VI, 'b' (eletrônico: guarda permanente, eliminação possível 20 anos após o último registro); art. 4º ('Todas as informações clínicas e administrativas relacionadas à assistência nutricional do paciente deverão ser registradas no prontuário deste'). A página não tem nota de alteração; a Res. 733/2022 (art. 1º) fica a conferir no DOU.

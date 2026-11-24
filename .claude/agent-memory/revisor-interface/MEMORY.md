@@ -28,3 +28,4 @@
 - [Filtro da lista e Perfil em grid](feedback_filtro-da-lista-e-perfil-grid.md) — PR2 Plano 18: CAMPO local sem min-h-11; Cadastro salvo montado com o texto; ordem visual do Perfil
 - [sr-only em região rolável e rollback do DPA](feedback_sr-only-em-regiao-rolavel.md) — sr-only sem relative estica a página a 360 px; subir versão do DPA prende o painel na volta de imagem
 - [Largura do menu do painel](feedback_menu-do-painel-largura.md) — alturas do cabeçalho por nº de itens; px-3 confirmado na T4 (8 itens: 1 linha a 1280); achados T3/T4 do Plano 29
+- [Seção do Início: data e "mais recentes"](feedback_secao-inicio-data-e-guia-recentes.md) — Tarefas ordena por prazo; guia diz "mais recentes"; data ambígua; save volta à lista global

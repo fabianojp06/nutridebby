@@ -14,3 +14,4 @@ nome de registro) NÃO exige versão nova da autorização 1.1, do consentimento
 - Boa prática: na próxima versão desses textos, "o seu nome (inclusive o nome social, se houver)".
 - Redação final segue com o advogado (D11/E-09); nada novo para ele nem para o CRN-3.
 Registrado no comentário de cabeçalho de `src/modules/ia/pseudonimizar.ts`.
+- Conferidos de novo em 24/11/2026 no Planalto: art. 5º, XIII e XIV; 6º, III e VI; 16, caput e I a IV; 18, II, VI e § 4º, II; 19, II e § 3º; 37.
