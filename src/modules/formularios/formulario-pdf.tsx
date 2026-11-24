@@ -43,8 +43,9 @@ const s = StyleSheet.create({
   // SUS-99 (molde plano-pdf.tsx): o rodapé vai por `top` (com `bottom`, o `render` do número da página saía da página).
   // A4 = 841,89 pt de altura; a linha tem 14 pt: 841,89 − 20 − 14 = 807,89; o corpo termina em 841,89 − 48
   rodape: { position: 'absolute', top: 807.89, left: 36, right: 36, fontSize: 8, color: '#666666', textAlign: 'center' },
-  // o "Paciente: ____" de toda página, na margem de cima (36 pt), como o rodapé na de baixo
-  paciente: { position: 'absolute', top: 14, left: 36, right: 36, fontSize: 8, color: '#333333', textAlign: 'right' },
+  // o "Paciente: ____" de toda página, dentro da margem de cima (o corpo começa em 36 pt), a 22 pt da borda: fora da
+  // faixa que muitas impressoras não imprimem (~5 mm), como o rodapé na de baixo
+  paciente: { position: 'absolute', top: 22, left: 36, right: 36, fontSize: 8, color: '#333333', textAlign: 'right' },
 });
 
 const Linhas = ({ n }: { n: number }) => (

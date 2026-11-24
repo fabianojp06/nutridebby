@@ -61,7 +61,9 @@ export function AtualizarFormulario({ formularioId, linha }: { formularioId: str
         type="button"
         variante="secundario"
         aria-label={MSG_FORMULARIOS.nomeAcessivel(MSG_FORMULARIOS.acoes.atualizar, linha)}
-        onClick={() => {
+        onClick={(e) => {
+          // o botão some com a demora: o foco vai para a linha (tabIndex -1), não para o <body> (revisor-interface, T7)
+          e.currentTarget.closest('li')?.focus();
           router.refresh();
           setDemora(false);
           setRodada((r) => r + 1);

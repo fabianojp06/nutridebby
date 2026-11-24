@@ -111,10 +111,11 @@ function Linha({ l }: { l: LinhaDeFormulario }) {
     situacao = l.status === 'sem_cota' ? M.cota : M.estados.falhou;
     acao = <Pedir l={l} acao={M.acoes.tentar} />;
   }
+  const falha = l.status === 'falhou' || l.status === 'sem_cota';
   return (
     <li id={ancoraDaLinha(l.modeloId)} tabIndex={-1} className="flex flex-wrap items-center gap-3 rounded-3xl border border-borda bg-cartao p-4">
       <span className="min-w-0 flex-1 basis-56 break-words font-semibold">{l.nome}</span>
-      <div role="status" className="min-w-0 basis-56 break-words text-suave">
+      <div role="status" className={`min-w-0 basis-56 break-words ${falha ? 'text-erro' : 'text-suave'}`}>
         {situacao}
       </div>
       {acao}

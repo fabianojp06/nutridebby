@@ -48,6 +48,8 @@ test('"Gerar PDF": a linha mostra "Gerando o PDF…" e, com o worker, "Baixar PD
   test.setTimeout(90_000);
   await nutri.goto(TELA);
   await nutri.getByRole('button', { name: `Gerar PDF: ${LINHA}` }).click();
+  // o foco volta à linha depois da navegação (FocoNaAncora key={envio}), não ao topo
+  await expect(linha()).toBeFocused();
   await expect(nutri).toHaveURL(new RegExp(`${TELA}\\?envio=\\d+#modelo-${modeloId}$`));
   await expect(linha().getByRole('status')).toHaveText(/Gerando o PDF…|PDF pronto\./);
   const baixar = linha().getByRole('link', { name: `Baixar PDF: ${LINHA}` });

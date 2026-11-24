@@ -382,8 +382,8 @@ Cenário: Gerar o PDF
   Então a linha mostra "Gerando o PDF…" (role="status")
   E, em até 30 segundos, "Baixar PDF"
   Quando toco em "Baixar PDF"
-  Então recebo o PDF com o logo, o nome do consultório, "Nutricionista: {nome}" e o CRN como está no Perfil (ou "CRN: ________" sem CRN), as linhas "Nome completo:", "Data de nascimento:" e "Data:" em branco, cada pergunta com o espaço de resposta do tipo dela (caixas desenhadas, não "( )" de texto)
-  E no fim da última página o bloco "Nutricionista responsável: ______ · CRN (nº e região): ______ · Assinatura e carimbo: ______ · Data: __/__/____"
+  Então recebo o PDF com o logo, o nome do consultório, "Nutricionista: {nome}" e o CRN como está no Perfil (ou "CRN: ________" sem CRN), as linhas "Nome completo:", "Nome social (se houver):", "Data de nascimento:" e "Data: ___/___/______  Horário: ___:___" em branco, "Paciente: ______" no topo de toda página (sem nome profissional no Perfil: "Nutricionista: ________"; provisório — aprovação da Debby), cada pergunta com o espaço de resposta do tipo dela (caixas desenhadas, não "( )" de texto)
+  E no fim da última página o bloco "Nutricionista responsável: ______ · CRN (nº e região): ______ · Assinatura e carimbo: ______ · Data: ___/___/______  Horário: ___:___" (provisório — aprovação da Debby)
 
 Cenário: Reaproveitar
   Dado que o PDF do modelo já foi gerado e nem o modelo nem a marca (nome, nome profissional, CRN, logo e cor) mudaram
