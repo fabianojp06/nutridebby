@@ -29,3 +29,4 @@
 - [sr-only em região rolável e rollback do DPA](feedback_sr-only-em-regiao-rolavel.md) — sr-only sem relative estica a página a 360 px; subir versão do DPA prende o painel na volta de imagem
 - [Largura do menu do painel](feedback_menu-do-painel-largura.md) — alturas do cabeçalho por nº de itens; px-3 confirmado na T4 (8 itens: 1 linha a 1280); achados T3/T4 do Plano 29
 - [Seção do Início: data e "mais recentes"](feedback_secao-inicio-data-e-guia-recentes.md) — Tarefas ordena por prazo; guia diz "mais recentes"; data ambígua; save volta à lista global
+- [E2E: estados não visitados e textos provisórios](feedback_e2e-estados-nao-visitados-e-textos-provisorios.md) — T5b P29: preparo do axe cria dado sem visita; guia "prazo mais próximo"; LGPD ao paciente diverge
