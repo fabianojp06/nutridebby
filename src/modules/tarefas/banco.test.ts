@@ -270,6 +270,16 @@ describe('Plano 29 — gatilho tarefas_regras (spec §9.1, RN-602, RN-604, TN-D3
       expect(await em(ctx, sql`update tarefas set tenant_id = tenant_id returning id`)).toHaveLength(2);
     }
   });
+
+  it('nutri: id e created_at fixos → 42501 do gatilho, também junto com outra coluna; a linha fica intacta (revisão da T1)', async () => {
+    const T = await novoTenant(app.db);
+    const [t] = await em(T.ctx, novaTarefa(T));
+    const antes = await ler('tarefas', t.id);
+    await expect(em(T.ctx, sql`update tarefas set id = ${randomUUID()} where id = ${t.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update tarefas set created_at = created_at - interval '1 day' where id = ${t.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update tarefas set titulo = 'Outro', created_at = now() + interval '1 day' where id = ${t.id}`)).rejects.toSatisfy(doGatilho);
+    expect(await ler('tarefas', t.id)).toEqual(antes);
+  });
 });
 
 describe('Plano 29 — gatilho notas_regras (spec §9.2, RN-610, TN-D39)', () => {
