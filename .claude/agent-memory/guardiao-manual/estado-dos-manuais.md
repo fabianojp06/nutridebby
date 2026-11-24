@@ -1,32 +1,35 @@
 ---
 name: estado-dos-manuais
-description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 20 PR 2 (Financeiro) em 17/11/2026
+description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 29 PR 1 (tarefas e notas) em 24/11/2026
 metadata:
   type: project
 ---
 
-**Último: Plano 20, PR 2 (Financeiro do consultório), 17/11/2026.** Branch `plano-20-financeiro`, rebaseado na `main`
-`6c3ee8f` (PR 1 de fundação = #53; Plano 18 PR 1 = #52 `9eeacaf`), conferido em `f6cd00a` (src igual em `0326df8`); diff do
-plano = `git diff 9eeacaf..HEAD`. Commit `docs(manual): Plano 20 — Financeiro (P20-11)` (só `docs/manual-tecnico` + esta
-memória). **Cap. 12 novo** (`12-financeiro.md`), §2.5.12 nova, caps. 1–10 e README (divergências #142–#153, renumeradas no rebase sobre o PR 2 do Plano 18, que ocupou #132–#141; cap. 12
-#1–#12; cap. 2 #12). Material do manual do usuário + Central de Ajuda em
-`.superpowers/sdd/2026-11-16-nutridebby-20-financeiro/manual-usuario-financeiro.md` (fora do git; publicar só depois do
-merge do PR 2). Próximo fechamento (PR 3, T12, seção "Financeiro" no Início): `git diff <meu commit>..<head>`; tirar a #152
-(cap. 12 #11) e a #151 se os textos forem aprovados; `inicio-paciente`/`prontuario` podem subir de versão.
+**Último: Plano 29, PR 1 (banco do plano + Tarefas e Notas), 24/11/2026.** Worktree `nutridebby-c`, branch `plano-29-c`,
+conferido em `b9d8caf` (T1–T5b + Minors da revisão da T5b; base `main` `96d6f94` + spec/plano `07012d3`; diff do PR = `git diff 07012d3..<head>`). Commit
+`docs(manual): Plano 29 PR 1 — tarefas, notas e banco (P29-05b)` (só `docs/manual-tecnico` + esta memória). Modo "só
+acrescentar" (pedido da orquestradora: arquivos disputados): seções novas no FIM de cada capítulo — §2.12 (cap. 2, div.
+#15–#19), §5.11 (cap. 5, div. #28–#39), §7.14 (cap. 7, div. #12–#13), seção final do README (div. #161–#179) — e só duas
+linhas acrescentadas no cap. 1 (fim da tabela §1.6 e da cronologia §1.10). Nada editado no meio.
 
-Pendências abertas que vi e não corrigi (fora do escopo pedido):
-- #153 (Comp.): volta atrás da imagem do PR 2 depois do aceite do DPA 1.1 prende a nutricionista em `/painel/dpa`
-  (`registrarAceiteDpa` não regrava `tenants.dpa_versao` quando o `dpa-1.0` já existe). Avisado no relatório.
-- Plano 18: #135–#137 continuam (PR 2 do 18 não entrou).
-- Cap. 6: `src/worker/index.ts:97`/`:107` velhos (§6.9); cap. 7 tabela "Specs" sem os specs dos Planos 12–16.
-- Contagens hoje: 68 tabelas (52 RLS), 33 filas, migrations 0000–0123 (124), 35 specs E2E, 19 guias.
+Pendências deixadas para o fechamento seguinte (PR 2 do Plano 29 ou o rebase do PR 1):
+- Migrations com nome provisório `0132_tarefas_google_formularios` / `0133_rls_tarefas_google_formularios` (a `main` já
+  usa 0132/0133 do #70): depois do §5, find/replace dos dois nomes em `docs/manual-tecnico/`.
+- Divergências #161+ colidem com 22 PR 4, 23, 25, 26, 27 (todos começam em 161): renumerar quem entrar depois.
+- 86 citações `arq:N` antigas envelhecidas (39 de `lgpd.ts`, 13 de `exportacao-job.ts`, 11 de `conteudo.ts`, 9 de
+  `rls-guard.ts`, `ficha/tipos.ts`, `cabecalho.test.ts`, `audit.ts`, `navegacao.ts`): não corrigidas (só acrescentar);
+  refazer depois do rebase, pelas funções.
+- E2E e carga do PR 1 não rodados em `b9d8caf`. No meio da minha tarefa a orquestradora comitou `b9d8caf` (e-mail da
+  exclusão atendida sem "só para consulta da nutricionista"; guia `inicio-paciente` com "três primeiros"); já refletido.
+- `CLAUDE.md` regra 1 sem a frase das tarefas no contexto `worker` (titular.ts, lgpd.ts, e2e-seed, carga) — listado ao
+  orquestrador.
 
-Histórico anterior (resumo): Plano 18 PR 1 em 17/11 (`d2d69be`, base `667c952`); Plano 17 em 17/11 (`59cbf0c`); Plano 15
-em 15/10 (`4f8fade`); Plano 11 em 07/10. Propostas do manual do usuário dos Planos 11–17 entregues em `.superpowers/sdd/`;
-aplicação no Docs nunca confirmada (o Docs foi refeito em 14/10 com 12 abas).
+Antes (resumo): Plano 22 PR 2 em 23/11 (`e15c4d6`, renumerado em `4b2d5c9`); Plano 20 PR 2 em 17/11 (`f6cd00a`); Plano 18
+PR 1 e PR 2 em 17/11; Plano 17 em 17/11; Plano 15 em 15/10. Propostas do manual do usuário: Planos 11–20 em
+`.superpowers/sdd/`; aplicação no Docs nunca confirmada. Plano 23 (Agenda 2) está na `main` sem seção no manual técnico.
 
-Manual guiado: `financeiro` v1 (Plano 20, último de GUIAS), `boas-vindas` v4 e `agenda` v2 (Plano 20); `inicio-paciente`
-v1 e `prontuario` v3 (Plano 18 PR 1); `plano-alimentar` v2 e `portal-novidades` v3 (Plano 17); `configuracoes` v8 (Plano 15).
+Manual guiado (24/11, branch do 29): `tarefas` v1 (novo, antes de `configuracoes`), `boas-vindas` v5, `inicio-paciente`
+v3; 22 guias. Antes: `financeiro` v1, `agenda` v2, `configuracoes` v9 (Plano 22), `prontuario` v3.
 
 **Why:** o fechamento de cada plano parte do estado anterior; saber a base evita reconferir tudo.
 **How to apply:** comece pelo diff desde o meu último commit e pelas pendências acima. Ver [[onde-os-manuais-envelhecem]].

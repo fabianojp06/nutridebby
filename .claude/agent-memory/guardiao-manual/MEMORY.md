@@ -1,3 +1,3 @@
-- [Estado dos manuais](estado-dos-manuais.md) — técnico: Plano 20 PR 2 (Financeiro, cap. 12) em 17/11 (conferido f6cd00a, base 6c3ee8f); PR 3 pendente
-- [Onde os manuais envelhecem](onde-os-manuais-envelhecem.md) — checklist de contagens, linhas e status que ficam velhos a cada fechamento
+- [Estado dos manuais](estado-dos-manuais.md) — técnico: Plano 29 PR 1 (tarefas e notas, §2.12, §5.11, §7.14) em 24/11 (conferido b9d8caf); pendências do rebase
+- [Onde os manuais envelhecem](onde-os-manuais-envelhecem.md) — checklist de contagens, linhas, status; modo "só acrescentar" e migrations provisórias
 - [Sem push nem PR](sem-push-sem-pr.md) — commit só se pedido; push/PR/merge ficam com quem orquestra

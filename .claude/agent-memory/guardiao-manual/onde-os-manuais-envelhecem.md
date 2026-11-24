@@ -89,3 +89,15 @@ isolamento, divergência #3).
 - Rebase entre planos paralelos (Plano 20 sobre o PR 2 do Plano 18, 17/11/2026): os dois fechamentos numeraram
   divergências do README a partir do mesmo último número (#138–#141 dos dois lados). Renumerar as do plano que entra
   depois (e as referências "#N a #M" do capítulo dele e das memórias), e a linha da divergência no cap. 2 que mudou de número.
+
+- Plano 29 PR 1 (24/11/2026), sessões paralelas: a orquestradora pediu "só acrescentar" nos arquivos disputados (o manual
+  é um deles). Escrever seções novas no FIM de cada capítulo (com a própria lista de divergências continuando a numeração
+  do capítulo) e, no cap. 1, só linhas no fim das tabelas §1.6 e §1.10. Não corrigir citações velhas no meio: listar no
+  relatório (script `velhas.py` no scratchpad: compara base × head as linhas do manual que já existiam na base).
+- Migration com número provisório (a `main` já tinha o número): citar sempre o nome inteiro (`NNNN_nome`, também em
+  `….sql:N`), nunca o número sozinho, para a renumeração do §5 ser um find/replace; avisar no README.
+- Vários planos em paralelo numeram as divergências do README a partir do mesmo número (161 em 24/11): avisar no README e
+  renumerar no rebase.
+- Enquanto eu escrevo, a orquestradora pode estar corrigindo `src/` sem commit (vi `templates.tsx` e `conteudo.ts`
+  mudando): `git status` antes do commit, `git add` só dos meus arquivos, e citar texto que pode mudar pela função ou com
+  "…" no trecho instável.
