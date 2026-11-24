@@ -123,6 +123,11 @@ export const STAFF_ONLY: Record<string, string> = {
   exam_interpretacoes: 'Plano 22 (EP-D18, EP-D19): nota de interpretação — fora do app; o titular recebe pela exportação (inclusão explícita)',
   exam_versoes: 'Plano 22 (EP-D41): versões anteriores do exame — só a equipe; o titular recebe pela exportação, sem a justificativa',
   locais_atendimento: 'link da sala: fora do paciente e do público; projeções `app_locais_para_agendamento`/`app_local_da_consulta` (Plano 23, AG-D4)',
+  tarefas: 'Plano 29 (TN-D18): tarefas da equipe — o paciente nunca vê, nem as próprias; recebe as dele pela exportação',
+  notas: 'Plano 29 (TN-D20): notas gerais do consultório — só a equipe',
+  formularios_impressao: 'Plano 29: pedidos de PDF de formulários em branco — só a equipe',
+  google_agenda_conexoes: 'Plano 29 (TN-D11): conexão do Google Agenda, com o token selado — só a equipe e o worker',
+  google_agenda_eventos: 'Plano 29: registro técnico do que foi enviado ao Google — escrito só pelo worker',
 };
 
 export async function findStaffOnlyViolations(db: Pool | PoolClient): Promise<RlsViolation[]> {

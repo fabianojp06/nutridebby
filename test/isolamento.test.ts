@@ -202,9 +202,35 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
   // `coalesce`: nos contextos sem usuário (publico, conta) o gatilho deixa passar e a RLS recusa
   aniversario_autorizacoes: (t, p) =>
     sql`insert into aniversario_autorizacoes (tenant_id, patient_id, evento, origem, forma, registrado_por) values (${t}, ${p}, 'retirou', 'nutri', 'escrito', coalesce(app_current_user(), gen_random_uuid()))`,
+  // Plano 29 (spec §9.1–§9.5): as cinco são staff_only e ficam fora de COM_MAE e de IMUTAVEIS — pela ordem tenant → papel
+  // dos gatilhos (TN-D39), os negativos recebem a recusa da RLS da própria tabela. Autoria com `coalesce` (molde do Plano 20):
+  // na sessão nutri o gatilho grava a usuária da sessão; nos contextos sem usuário, a RLS recusa antes do NOT NULL.
+  tarefas: (t, p) =>
+    sql`insert into tarefas (tenant_id, patient_id, titulo, criada_por) values (${t}, ${p}, ${`Tarefa ${p}`}, coalesce(app_current_user(), gen_random_uuid()))`,
+  // sem unique: a fábrica roda duas vezes por tenant sem colisão
+  notas: (t) =>
+    sql`insert into notas (tenant_id, titulo, texto, criada_por, atualizada_por)
+        values (${t}, 'Nota', 'Texto', coalesce(app_current_user(), gen_random_uuid()), coalesce(app_current_user(), gen_random_uuid()))`,
+  // sem modelo (a FK para anamnesis_templates é anulável: fora de COM_MAE, regra 9); o índice NULLS NOT DISTINCT deixa uma
+  // avaliação física por tenant — a fábrica roda duas vezes por tenant (ON CONFLICT DO NOTHING)
+  formularios_impressao: (t) =>
+    sql`insert into formularios_impressao (tenant_id, tipo, chave, status, pedido_em, pedido_por)
+        values (${t}, 'avaliacao_fisica', 'x', 'pendente', now(), coalesce(app_current_user(), gen_random_uuid())) on conflict do nothing`,
+  // uma por tenant (unique tenant_id): a fábrica roda duas vezes por tenant
+  google_agenda_conexoes: (t) =>
+    sql`insert into google_agenda_conexoes (tenant_id, conectado_por, google_email, refresh_token_selado, calendario_id, estado)
+        values (${t}, coalesce(app_current_user(), gen_random_uuid()), 'iso@teste.dev', 'v1.teste', 'cal-iso', 'ativa') on conflict (tenant_id) do nothing`,
+  // semeada como worker (PAPEL_DA_FABRICA); uma linha por origem: origem_id novo a cada chamada
+  google_agenda_eventos: (t) =>
+    sql`insert into google_agenda_eventos (tenant_id, origem, origem_id, calendario_id, google_event_id, conteudo_hash)
+        values (${t}, 'consulta', gen_random_uuid(), 'cal-iso', 'ndciso', 'h')`,
 };
 /** Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). */
-const PAPEL_DA_FABRICA: Record<string, TenantRole> = { lembretes_rotina_envios: 'worker' };
+const PAPEL_DA_FABRICA: Record<string, TenantRole> = {
+  lembretes_rotina_envios: 'worker',
+  // gatilho google_agenda_eventos_do_worker: só o worker grava; sem mãe, a ordem tenant → papel do gatilho deixa os negativos com a mensagem da RLS (TN-D39)
+  google_agenda_eventos: 'worker',
+};
 /** Tabelas append-only: UPDATE/DELETE já são negados por permissão. */
 // Plano 22 (EP-D41): exam_interpretacoes e exam_versoes — UPDATE, DELETE e TRUNCATE revogados (rls_exames_catalogo)
 const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autorizacoes', 'ia_nutri_consentimentos', 'exam_interpretacoes', 'exam_versoes', 'aniversario_autorizacoes']);
