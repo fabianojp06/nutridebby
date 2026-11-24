@@ -473,3 +473,10 @@ Plano 29, T1a/T1b (tarefas, notas, formulários, Google; 24/11/2026): sem Critic
   ciclo com a anonimização (paciente FOR UPDATE → DELETE das filhas). Apontar à tarefa do módulo: paciente antes da linha.
 - "Gerada sem edição" se prova regenerando: cópia de drizzle/ até a migration anterior no scratchpad (journal filtrado),
   config sem import e com `out` RELATIVO ao cwd, `drizzle-kit generate --config` e diff com a do branch.
+Plano 29, T2 (módulo de tarefas, 24/11/2026): sem Critical/Important na lente banco (papel antes da transação, travas
+paciente KEY SHARE → tarefa FOR UPDATE com teste de intercalação que discrimina, auditRead/recordAudit corretos).
+- "Releitura do patient_id entre leitura sem trava e FOR UPDATE": antes de aceitar o 40P01 residual, ver se é ALCANÇÁVEL —
+  atribuir exige titular visível e só a anonimização (prazo de 20 anos) apaga as filhas; o bloqueio não toca a tabela. Se a
+  tarefa que liga o bloqueio passar a tocar a tabela filha, o ciclo volta.
+- Guarda de imports "fora do portal" que cobre só `src/modules/portal`: as rotas do portal ficam em `src/app/p` e os jobs de
+  push no worker (contexto `worker` vê tudo, staff_only não protege). Pedir as pastas reais.
