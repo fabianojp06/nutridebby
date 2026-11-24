@@ -119,4 +119,6 @@ export const MSG_NOTAS = {
   naoEncontrada: 'Nota não encontrada.',
   voltar: 'Voltar para Notas',
   erroGeral: 'Não foi possível salvar a nota. Tente de novo.',
+  /** O erro inesperado do "Fixar no topo" sem JavaScript (`?erro=falha`); fora da §6.2, no molde de `erroGeral`. */
+  erroFixar: 'Não foi possível fixar a nota. Tente de novo.',
 } as const;

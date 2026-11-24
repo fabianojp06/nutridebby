@@ -54,6 +54,7 @@ function dados(atendimentos: number, exames: number): DadosExportacao {
     iaNutri: { consentimentos: [], mensagens: [] },
     financeiro: [],
     laudosForaDoZip: false,
+    tarefas: [],
   };
 }
 

@@ -247,7 +247,7 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 18 (§8.3): o guia "Início do paciente" casa só o Início da ficha, vem antes do prontuário e traz os passos da spec', () => {
     const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
     expect(g.titulo).toBe('Início do paciente');
-    expect(g.versao).toBe(2); // 2 no PR 2 do Plano 18: o cartão No app e o selo
+    expect(g.versao).toBeGreaterThanOrEqual(2); // 2 no PR 2 do Plano 18: o cartão No app e o selo; 3 desde o Plano 29 (abaixo)
     expect(guiaDaRota(`/painel/pacientes/${UUID}`)?.id).toBe('inicio-paciente');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/perfil`)?.id).toBe('perfil-paciente'); // guia próprio desde a Tarefa 7a
     expect(guiaDaRota(`/painel/pacientes/${UUID}/app`)?.id).toBe('prontuario');
@@ -255,7 +255,8 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.passos.map((p) => p.alvo)).toEqual(['cabecalho-paciente', 'abas-prontuario', 'adicionar-prontuario', 'secoes-inicio', 'no-app-cartao']);
     const prontuario = GUIAS.find((x) => x.id === 'prontuario')!;
     for (const alvo of ['cabecalho-paciente', 'abas-prontuario']) expect(g.passos.find((p) => p.alvo === alvo)?.texto).toBe(prontuario.passos.find((p) => p.alvo === alvo)?.texto);
-    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toBe('Um botão só para registrar anamnese, medidas, exames, atendimentos e prescrições.');
+    // Plano 29 (RN-608): o passo do Adicionar cita as tarefas (abaixo)
+    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toMatch(/^Um botão só para registrar anamnese, medidas, exames, atendimentos/);
     // Tarefa 9 (PR 2, versao 2): a frase do selo volta ao passo das seções, e o passo do cartão entra (spec §8.3)
     expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe('Cada seção mostra quantos registros há e os três mais recentes. O selo No app marca o que o paciente vê no app.');
     expect(g.passos.find((p) => p.alvo === 'no-app-cartao')?.texto).toBe('O que o paciente enxerga no app, contado com as mesmas regras do app.');
@@ -263,6 +264,15 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContainEqual(expect.stringContaining('"No app do paciente"'));
     // os documentos só aparecem com a liberação no consultório (a linha some sem ela, §8.5); só a gaveta: sem subir versão
     expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContainEqual(expect.stringContaining('os documentos (só quando liberados no consultório)'));
+  });
+  it('Plano 29 (RN-608, TN-D63): "Início do paciente" sobe para 3 — o passo do Adicionar cita as tarefas e a gaveta explica a seção Tarefas e o "Tarefa" do Adicionar', () => {
+    const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
+    expect(g.versao).toBe(3);
+    expect(g.passos.map((p) => p.alvo)).toEqual(['cabecalho-paciente', 'abas-prontuario', 'adicionar-prontuario', 'secoes-inicio', 'no-app-cartao']);
+    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toBe('Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.');
+    const itens = g.ajuda.secoes.flatMap((s) => s.itens).join(' ');
+    expect(itens).toContain('A seção Tarefas mostra as tarefas abertas do paciente, sem o título');
+    expect(itens).toContain('"Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido');
   });
   it('Plano 18 (§8.4): o guia "Perfil do paciente" casa só o Perfil, vem antes do prontuário e traz o passo do cadastro em seções; o de Pacientes tem o mesmo passo (Novo paciente)', () => {
     const g = GUIAS.find((x) => x.id === 'perfil-paciente')!;

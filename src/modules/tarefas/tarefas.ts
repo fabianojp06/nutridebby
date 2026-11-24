@@ -100,7 +100,8 @@ function esquema(hoje: string) {
       .pipe(z.string().min(1, M.semTitulo).refine((s) => caracteres(s) <= TITULO_MAX, M.tituloLongo)),
     detalhes: z
       .unknown()
-      .transform((v) => texto(v).trim())
+      // CRLF/CR → LF antes do limite (o navegador envia CRLF; a tela conta LF), como as notas
+      .transform((v) => texto(v).replace(/\r\n?/g, '\n').trim())
       .pipe(z.string().refine((s) => caracteres(s) <= DETALHES_MAX, M.detalhesLongos))
       .transform((s) => s || null),
     prazo: z

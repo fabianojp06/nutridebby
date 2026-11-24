@@ -51,6 +51,10 @@ describe('/painel/tarefas (US-600, RN-605)', () => {
     expect(link(abas, 'Tarefas')).toContain('href="/painel/tarefas"');
     expect(link(abas, 'Notas')).toContain('href="/painel/tarefas/notas"');
     expect(link(abas, 'Notas')).not.toContain('aria-current');
+    // o alvo do passo "Notas" do guia é o link "Notas", não as duas abas (T4, Minor)
+    expect(link(abas, 'Notas')).toContain('data-guia="tarefas-notas"');
+    expect(link(abas, 'Tarefas')).not.toContain('data-guia');
+    expect(h).not.toMatch(/<nav[^>]*data-guia="tarefas-notas"/);
     expect(h).toMatch(/<h1 id="titulo-tarefas" tabindex="-1"[^>]*>Tarefas<\/h1>/);
     expect(link(h, M.nova)).toContain('href="/painel/tarefas/nova"');
   });

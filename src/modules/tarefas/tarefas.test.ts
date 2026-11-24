@@ -98,6 +98,19 @@ describe('criarTarefa: validação (RN-601, RN-604)', () => {
     expect(await owner.pool.query('select count(*)::int as n from tarefas where tenant_id = $1', [T.tenantId]).then((r) => r.rows[0].n)).toBe(5);
   });
 
+  it('detalhes com quebras CRLF (o envio do formulário): normalizadas para LF antes do limite — 2000 caracteres na tela passam e gravam sem \\r (T4, Minor)', async () => {
+    const T = await novoTenant(app.db);
+    // 1000 linhas: 2000 caracteres com LF (a tela), 3000 com CRLF (o que o navegador envia)
+    const naTela = 'x\n'.repeat(999) + 'xy';
+    expect([...naTela].length).toBe(2000);
+    const { id } = await criar(T, { titulo: 'Ok', detalhes: naTela.replace(/\n/g, '\r\n') });
+    expect((await ler(id))!.detalhes).toBe(naTela);
+    // um \r sozinho também vira LF; o limite continua valendo depois da troca
+    const { id: outro } = await criar(T, { titulo: 'Ok', detalhes: 'a\rb' });
+    expect((await ler(outro))!.detalhes).toBe('a\nb');
+    expect(await errosDe(criar(T, { titulo: 'Ok', detalhes: 'x\r\n'.repeat(1000) + 'x' }))).toEqual({ detalhes: M.detalhesLongos });
+  });
+
   it('paciente bloqueado, anonimizado, de outro consultório ou inexistente → "Escolha um paciente ativo."; arquivado vale', async () => {
     const T = await novoTenant(app.db);
     const outro = await novoTenant(app.db);

@@ -151,7 +151,7 @@ export const GUIAS: readonly Guia[] = [
     // Plano 18 (§8.3): só o Início da ficha; antes do `prontuario`, que casa todas as abas (os passos novos só têm alvo aqui).
     // Título "Início do paciente": "Início" é o do guia de boas-vindas (o manual completo lista um h2 por guia).
     id: 'inicio-paciente',
-    versao: 2, // Plano 18, PR 2: o cartão No app
+    versao: 3, // Plano 18, PR 2: o cartão No app; 3 no Plano 29: a seção Tarefas e o "Tarefa" do Adicionar
     padrao: new RegExp(`^/painel/pacientes/${ID}$`),
     titulo: 'Início do paciente',
     ajuda: {
@@ -166,13 +166,20 @@ export const GUIAS: readonly Guia[] = [
             'O cartão "No app do paciente" mostra o acesso ao app, o plano, os documentos (só quando liberados no consultório) e os conteúdos que o paciente vê; "Ver detalhes" abre a página com notificações, lembretes, evolução, jornada, exames, diário e IA Nutri, contados com as mesmas regras do app.',
           ],
         },
-        { titulo: 'Perguntas comuns', itens: ['Paciente bloqueado por pedido de exclusão não tem o botão "Adicionar": o prontuário é só para consulta.'] },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Paciente bloqueado por pedido de exclusão não tem o botão "Adicionar": o prontuário é só para consulta.',
+            // Plano 29 (RN-608, TN-D43)
+            'A seção Tarefas mostra as tarefas abertas do paciente, sem o título: "Ver todos" abre a lista de Tarefas só com as dele, e "Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido.',
+          ],
+        },
       ],
     },
     passos: [
       { alvo: 'cabecalho-paciente', titulo: 'O paciente', texto: 'Nome, idade, situação e as medidas da última avaliação, com a data. O selo mostra se o paciente está arquivado ou bloqueado.' },
       { alvo: 'abas-prontuario', titulo: 'Abas do prontuário', texto: 'Início reúne o que já foi feito; Perfil guarda o cadastro. Cada parte do acompanhamento tem a sua aba.' },
-      { alvo: 'adicionar-prontuario', titulo: 'Adicionar', texto: 'Um botão só para registrar anamnese, medidas, exames, atendimentos e prescrições.' },
+      { alvo: 'adicionar-prontuario', titulo: 'Adicionar', texto: 'Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.' },
       { alvo: 'secoes-inicio', titulo: 'Seções', texto: 'Cada seção mostra quantos registros há e os três mais recentes. O selo No app marca o que o paciente vê no app.' },
       { alvo: 'no-app-cartao', titulo: 'No app do paciente', texto: 'O que o paciente enxerga no app, contado com as mesmas regras do app.' },
     ],

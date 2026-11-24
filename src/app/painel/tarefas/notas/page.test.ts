@@ -124,8 +124,11 @@ describe('/painel/tarefas/notas (US-602, RN-610)', () => {
     for (const [ok, msg] of Object.entries(M.ok)) expect(await html({ ok })).toMatch(new RegExp(`<p role="status" tabindex="-1"[^>]*>${escapar(msg)}</p>`));
     expect(await html({ ok: '<b>x</b>' })).toMatch(/<p role="status" tabindex="-1"[^>]*><\/p>/);
     expect(await html({ erro: 'outra' })).toMatch(/<p role="status" tabindex="-1"[^>]*><\/p>/);
-    // a falha do "Fixar no topo" sem JavaScript (erro inesperado de gravação): a mensagem geral na região do topo
-    expect(await html({ erro: 'falha' })).toMatch(new RegExp(`<p role="status" tabindex="-1"[^>]*>${escapar(M.erroGeral)}</p>`));
+    // a falha do "Fixar no topo" sem JavaScript (erro inesperado de gravação): texto próprio na região do topo (T4, Minor),
+    // não o "salvar" do formulário
+    expect(M.erroFixar).toBe('Não foi possível fixar a nota. Tente de novo.');
+    expect(await html({ erro: 'falha' })).toMatch(new RegExp(`<p role="status" tabindex="-1"[^>]*>${escapar(M.erroFixar)}</p>`));
+    expect(await html({ erro: 'falha' })).not.toContain(M.erroGeral);
   });
 
   it('outro consultório: nada das notas de lá', async () => {

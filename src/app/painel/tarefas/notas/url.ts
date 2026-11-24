@@ -24,7 +24,7 @@ export function textoDoOkDaNota(v: Valor): string {
  */
 export function erroDaLista(erro: Valor, nota: Valor): { texto: string; nota: string | null } | null {
   if (erro === 'fixadas') return { texto: MSG_NOTAS.fixar.limite, nota: typeof nota === 'string' && UUID.test(nota) ? nota : null };
-  if (erro === 'falha') return { texto: MSG_NOTAS.erroGeral, nota: null };
+  if (erro === 'falha') return { texto: MSG_NOTAS.erroFixar, nota: null };
   return null;
 }
 

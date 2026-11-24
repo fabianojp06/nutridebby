@@ -55,6 +55,7 @@ import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
 import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
 import { respostaParaCampo } from './anamnese-tipos';
 import { ESCOLARIDADES, ESTADOS_CIVIS, IDENTIDADES_DE_GENERO, type Opcao } from './cadastro-textos';
@@ -371,6 +372,12 @@ export type DadosExportacao = {
    * cancelamento inclusive; nunca quem lançou nem quem cancelou (dado da equipe). fin_lancamentos é staff_only: inclusão explícita.
    */
   financeiro: FinanceiroExportado[];
+  /**
+   * Plano 29 (RN-612): as tarefas da equipe ligadas ao titular (título, detalhes, prazo, criada em, concluída em) — nos dois
+   * escopos, só aqui (o prontuario.pdf não muda), também as guardadas no bloqueio. Nunca quem criou nem quem concluiu.
+   * tarefas é staff_only: inclusão explícita.
+   */
+  tarefas: TarefaExportada[];
 };
 
 /**
@@ -572,6 +579,8 @@ export async function montarDados(
   const iaNutri = await iaNutriParaExportacao(tx, patientId, escopo);
   // Plano 20 (US-307): a situação no dia da exportação, no fuso do consultório (RN-305)
   const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
+  // Plano 29 (RN-612): as tarefas do titular (os dois escopos)
+  const tarefasDoTitular = await tarefasParaExportacao(tx, patientId);
   // O termo em papel no ZIP: a data do ato (no fuso do consultório, como a escolhida no registro) e a ordem entre os
   // termos — sem texto do usuário (regra 9)
   let nTermo = 0;
@@ -750,6 +759,7 @@ export async function montarDados(
     iaNutri,
     laudosForaDoZip: false,
     financeiro,
+    tarefas: tarefasDoTitular,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));

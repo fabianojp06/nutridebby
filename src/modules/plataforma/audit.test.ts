@@ -227,6 +227,13 @@ describe('Plano 20 (RN-319) — o Financeiro no Histórico de acessos', () => {
   });
 });
 
+describe('Plano 29 (RN-604, RN-612) — as tarefas no Histórico de acessos', () => {
+  it('a entidade tarefas aparece como "Tarefas"', () => {
+    expect(ENTIDADE_ROTULO.tarefas).toBe('Tarefas');
+    expect(rotuloDaAcao({ acao: 'excluir', entidade: 'tarefas' })).toBe('Excluiu');
+  });
+});
+
 describe('Plano 15 (RN-183) — a IA Nutri no Histórico de acessos', () => {
   it('rótulos: "Perguntou à IA", "Enviou dúvida à nutricionista", "Pergunta enviada à IA"; as entidades com o nome de trabalho (desvio 6)', () => {
     expect(rotuloDaAcao({ acao: 'criar', entidade: 'ia_nutri_pergunta' })).toBe('Perguntou à IA');

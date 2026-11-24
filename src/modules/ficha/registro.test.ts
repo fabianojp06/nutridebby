@@ -38,12 +38,16 @@ const IMPORTS_PERMITIDOS = [
   'drizzle-orm/pg-core',
   // só o `idValido` (NOMES_PERMITIDOS, abaixo)
   '@/modules/pacientes/base',
+  // tarefas.ts (seção, Plano 29, RN-608): os textos e a leitura da seção. De `tarefas/tarefas`, só `tarefasDoPaciente`
+  // (NOMES_PERMITIDOS, abaixo): ela não grava trilha; o módulo só chama auditRead/recordAudit em abrirTarefa e nas escritas
+  '@/modules/tarefas/constantes',
+  '@/modules/tarefas/tarefas',
 ];
 /**
  * Módulos da lista em que só alguns nomes podem vir (o resto do módulo fica fora): de `pacientes/base`, só o `idValido`
  * (não `carregarPacienteParaEscrita` nem outro helper que leia o banco).
  */
-const NOMES_PERMITIDOS: Record<string, readonly string[]> = { '@/modules/pacientes/base': ['idValido'] };
+const NOMES_PERMITIDOS: Record<string, readonly string[]> = { '@/modules/pacientes/base': ['idValido'], '@/modules/tarefas/tarefas': ['tarefasDoPaciente'] };
 /** Os nomes de `import { a, b as c } from '<de>'` (sem `type`, sem `* as`, sem default). */
 const nomesImportadosDe = (src: string, de: string) =>
   [...src.matchAll(new RegExp(`^\\s*import\\s+([^;]*?)\\s+from\\s+['"]${de.replace(/[/.@]/g, '\\$&')}['"]`, 'gm'))].map((m) => {
@@ -65,6 +69,8 @@ const importsDe = (src: string) =>
 describe('registro de seções (RN-277, RN-278)', () => {
   it('ordem da RN-278 (as do Plano 18 primeiro; as de outros planos no fim) e títulos da spec §8.3', () => {
     expect(SECOES_DA_FICHA.slice(0, DO_PLANO_18.length).map((s) => s.id)).toEqual([...DO_PLANO_18]);
+    // Plano 29 (RN-608): Tarefas no fim
+    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['tarefas']);
     expect(SECOES_18.map((s) => s.titulo)).toEqual([
       'Plano alimentar',
       'Antropometria',
@@ -106,7 +112,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
     }
   });
 
-  it('todo destino do Adicionar é href (relativo sem "/" inicial ou absoluto em /painel/) ou uma ChaveDeAcao', () => {
+  it('todo destino do Adicionar é href (relativo sem "/" inicial ou absoluto em /painel/), hrefDoPaciente (absoluto em /painel/, com o paciente) ou uma ChaveDeAcao', () => {
     const entradas = SECOES_DA_FICHA.flatMap((s) => s.adicionar ?? []);
     expect(entradas.length).toBeGreaterThan(0);
     for (const e of entradas) {
@@ -115,6 +121,10 @@ describe('registro de seções (RN-277, RN-278)', () => {
       if ('href' in e.destino) {
         const { href } = e.destino;
         expect(href.startsWith('/painel/') || (!href.startsWith('/') && href.length > 0 && !href.includes('//')), href).toBe(true);
+      } else if ('hrefDoPaciente' in e.destino) {
+        const href = e.destino.hrefDoPaciente(UUID);
+        expect(href, e.rotulo).toMatch(/^\/painel\//);
+        expect(href, e.rotulo).toContain(UUID);
       } else {
         expect(ACOES).toContain(e.destino.acao);
       }
@@ -134,6 +144,11 @@ describe('registro de seções (RN-277, RN-278)', () => {
       { grupo: 'prescricoes', rotulo: 'Receita', destino: { acao: 'criar-receita' } },
       { grupo: 'prescricoes', rotulo: 'Parecer nutricional', destino: { acao: 'criar-parecer' } },
     ]);
+    // Plano 29 (RN-608, TN-D74): "Tarefa" em "Outros", com o paciente da ficha escolhido em "Nova tarefa"
+    const [tarefa, ...resto] = SECOES_DA_FICHA.find((s) => s.id === 'tarefas')!.adicionar!;
+    expect(resto).toEqual([]);
+    expect(tarefa).toMatchObject({ grupo: 'outros', rotulo: 'Tarefa' });
+    expect('hrefDoPaciente' in tarefa.destino && tarefa.destino.hrefDoPaciente(UUID)).toBe(`/painel/tarefas/nova?paciente=${UUID}`);
   });
 
   it('exames-enviados: "Ver todos" na aba Exames e o item abre em /painel/exames-recebidos/{id}', () => {
@@ -161,6 +176,8 @@ describe('registro de seções (RN-277, RN-278)', () => {
 
   it('nenhuma das 8 seções do Plano 18 declara leitura (o Início não grava auditRead delas)', () => {
     expect(SECOES_18.filter((s) => s.leitura)).toEqual([]);
+    // Plano 29 (RN-608): Tarefas também não (rótulo genérico, TN-D43)
+    expect(SECOES_DA_FICHA.find((s) => s.id === 'tarefas')?.leitura).toBeUndefined();
   });
 
   it('documentos só com documentosLiberados; envios com o recebimento ligado ou algum envio (RN-192)', () => {

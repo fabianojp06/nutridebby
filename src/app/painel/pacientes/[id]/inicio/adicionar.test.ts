@@ -32,16 +32,17 @@ const OUTRA: SecaoDaFicha = {
 };
 
 describe('Adicionar ao prontuário (US-263, RN-280)', () => {
-  it('grupos e itens na ordem da US-263: Avaliações (Anamnese, Antropometria, Gasto energético, Exame, Atendimento) e Prescrições (Plano alimentar, Receita, Parecer nutricional)', () => {
+  it('grupos e itens na ordem da US-263: Avaliações (Anamnese, Antropometria, Gasto energético, Exame, Atendimento), Prescrições (Plano alimentar, Receita, Parecer nutricional) e Outros (Tarefa, Plano 29)', () => {
     const grupos = montarAdicionar(PACIENTE, TODAS);
     expect(rotulos(grupos)).toEqual([
       ['Avaliações', ['Anamnese', 'Antropometria', 'Gasto energético', 'Exame', 'Atendimento']],
       ['Prescrições', ['Plano alimentar', 'Receita', 'Parecer nutricional']],
+      ['Outros', ['Tarefa']],
     ]);
     const h = html(grupos);
-    expect([...h.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1])).toEqual(['Avaliações', 'Prescrições']);
+    expect([...h.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1])).toEqual(['Avaliações', 'Prescrições', 'Outros']);
     expect([...h.matchAll(/<(?:a|button)\b[^>]*>([^<]*)<\/(?:a|button)>/g)].map((m) => m[1]).filter((t) => !['Fechar', '+', 'Adicionar'].includes(t))).toEqual([
-      'Anamnese', 'Antropometria', 'Gasto energético', 'Exame', 'Atendimento', 'Plano alimentar', 'Receita', 'Parecer nutricional',
+      'Anamnese', 'Antropometria', 'Gasto energético', 'Exame', 'Atendimento', 'Plano alimentar', 'Receita', 'Parecer nutricional', 'Tarefa',
     ]);
   });
 
@@ -64,7 +65,10 @@ describe('Adicionar ao prontuário (US-263, RN-280)', () => {
     expect(itens.find((i) => i.rotulo === 'Plano alimentar')).toEqual({ rotulo: 'Plano alimentar', href: `${BASE}/plano-alimentar` });
     expect(itens.find((i) => i.rotulo === 'Receita')).toEqual({ rotulo: 'Receita', acao: 'criar-receita' });
     expect(itens.find((i) => i.rotulo === 'Parecer nutricional')).toEqual({ rotulo: 'Parecer nutricional', acao: 'criar-parecer' });
+    // Plano 29 (RN-608, TN-D74): destino absoluto com o paciente da ficha escolhido em "Nova tarefa"
+    expect(itens.find((i) => i.rotulo === 'Tarefa')).toEqual({ rotulo: 'Tarefa', href: `/painel/tarefas/nova?paciente=${PACIENTE}` });
     const h = html(grupos);
+    expect(h).toContain(`href="/painel/tarefas/nova?paciente=${PACIENTE}"`);
     expect(h).toContain(`href="${BASE}/gasto-energetico#novo-calculo"`);
     expect(h).toContain(`href="${BASE}/exames#novo-exame"`);
     expect(h).toContain(`href="${BASE}/atendimentos#novo-atendimento"`);
@@ -77,6 +81,7 @@ describe('Adicionar ao prontuário (US-263, RN-280)', () => {
     expect(rotulos(grupos)).toEqual([
       ['Avaliações', ['Anamnese', 'Antropometria', 'Gasto energético', 'Exame', 'Atendimento']],
       ['Prescrições', ['Plano alimentar']],
+      ['Outros', ['Tarefa']],
     ]);
     const h = html(grupos);
     expect(h).not.toContain('Receita');
@@ -84,17 +89,22 @@ describe('Adicionar ao prontuário (US-263, RN-280)', () => {
   });
 
   it('sem item de "Outros": sem o grupo; com uma seção que o usa, "Outros" no fim e o destino absoluto como está', () => {
-    expect(html(montarAdicionar(PACIENTE, TODAS))).not.toContain('Outros');
-    const grupos = montarAdicionar(PACIENTE, [...TODAS, naTela(OUTRA.id)], [...SECOES_DA_FICHA, OUTRA]);
+    const SEM_TAREFAS = TODAS.filter((s) => s.id !== 'tarefas');
+    expect(html(montarAdicionar(PACIENTE, SEM_TAREFAS))).not.toContain('Outros');
+    const grupos = montarAdicionar(PACIENTE, [...SEM_TAREFAS, naTela(OUTRA.id)], [...SECOES_DA_FICHA, OUTRA]);
     expect(grupos.map((g) => g.titulo)).toEqual(['Avaliações', 'Prescrições', 'Outros']);
     expect(grupos[2].itens).toEqual([{ rotulo: 'Lançamento', href: '/painel/financeiro/novo' }]);
     expect(html(grupos)).toContain('href="/painel/financeiro/novo"');
+    // com as Tarefas (Plano 29) também, na ordem do registro
+    expect(montarAdicionar(PACIENTE, [...TODAS, naTela(OUTRA.id)], [...SECOES_DA_FICHA, OUTRA])[2].itens.map((i) => i.rotulo)).toEqual(['Tarefa', 'Lançamento']);
   });
 
   it('podeAdicionar: false esconde os itens da seção; grupo sem item some', () => {
-    const grupos = montarAdicionar(PACIENTE, TODAS.map((s) => (s.id === 'antropometria' || s.id === 'plano-alimentar' || s.id === 'documentos' ? naTela(s.id, false) : s)));
+    const fora = ['antropometria', 'plano-alimentar', 'documentos', 'tarefas'];
+    const grupos = montarAdicionar(PACIENTE, TODAS.map((s) => (fora.includes(s.id) ? naTela(s.id, false) : s)));
     expect(rotulos(grupos)).toEqual([['Avaliações', ['Anamnese', 'Gasto energético', 'Exame', 'Atendimento']]]);
     expect(html(grupos)).not.toContain('Prescrições');
+    expect(html(grupos)).not.toContain('Outros');
   });
 
   it('seção fora do registro ou sem `adicionar` (envios do paciente) não traz item', () => {
