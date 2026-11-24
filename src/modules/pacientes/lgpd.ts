@@ -512,7 +512,7 @@ export async function anonimizarVencidos(
     // Plano 18 (RN-283): a rede do cadastro complementar roda aqui, antes da listagem — o `continue` abaixo pula o tenant
     await apagarCadastrosDosAnonimizados(ctx, db);
     // Plano 29 (TN-D64): a rede das tarefas de titular já anonimizado, também antes da listagem
-    await apagarTarefasDeAnonimizados(ctx, db);
+    await redeDasTarefas(ctx, db);
     await apagarFotosDosBloqueados(ctx, db, deps);
     await apagarEnviosDosBloqueados(ctx, db, deps);
     let vencidos: { id: string }[];
@@ -694,7 +694,7 @@ export async function apagarTarefasDosAnonimizados(tx: Tx): Promise<number> {
  * A rede das tarefas no início de cada tenant (molde de `apagarCadastrosDosAnonimizados`): num `withTenant` worker próprio,
  * antes da listagem dos vencidos; erro só no log, sem dado (regra 3: nem o título).
  */
-async function apagarTarefasDeAnonimizados(ctx: TenantContext, db: Db): Promise<void> {
+async function redeDasTarefas(ctx: TenantContext, db: Db): Promise<void> {
   try {
     await withTenant(ctx, (tx) => apagarTarefasDosAnonimizados(tx), db);
   } catch (err) {

@@ -21,6 +21,8 @@ export const MSG_TAREFAS = {
   tituloTarefa: 'Tarefa',
   campoTitulo: 'O que precisa ser feito',
   ajudaTitulo: 'Evite dados de saúde no título: ele aparece nas listas e no menu. Até 200 caracteres.',
+  /** Segunda ajuda do título (RN-601; M2 da revisão normativa da T5a): texto novo, fora da §6.2 — vai para a tabela de textos (T12). */
+  ajudaTituloPaciente: 'Se a tarefa é sobre um paciente, escolha o paciente em vez de escrever o nome.',
   campoDetalhes: 'Detalhes (opcional)',
   ajudaDetalhes: 'Não escreva dados de saúde aqui. Para anotações clínicas, use o prontuário. Até 2000 caracteres.',
   campoPrazo: 'Prazo (opcional)',
@@ -81,6 +83,14 @@ export const MSG_TAREFAS = {
   criadaEm: (data: string) => `Criada em ${data}`,
   abas: { tarefas: 'Tarefas', notas: 'Notas', rotulo: 'Seções de Tarefas' },
   erroGeral: 'Não foi possível salvar a tarefa. Tente de novo.',
+  /**
+   * Aba Privacidade do paciente, logo depois da frase do Financeiro (decisão provisória da orquestradora: a tarefa ligada ao
+   * paciente é tratada como prontuário — guardada no bloqueio, apagada na anonimização, RN-612 — até o E-09/CRN-4 responder).
+   */
+  lgpd: {
+    // texto provisório (Plano 29, E-09 itens 24–26)
+    privacidadePainel: 'As tarefas ligadas ao paciente também ficam guardadas e escondidas pelo mesmo prazo.',
+  },
 } as const;
 
 export const MSG_NOTAS = {

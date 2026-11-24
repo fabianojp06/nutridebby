@@ -40,7 +40,32 @@ export function TarefaForm({ id, inicial, pacientes }: { id?: string; inicial: V
           {e.geral}
         </p>
       )}
-      <Campo id="titulo" rotulo={M.campoTitulo} dica={M.ajudaTitulo} erro={e.titulo} maxLength={TITULO_MAX} autoComplete="off" defaultValue={v.titulo} />
+      <div className="space-y-1">
+        <label htmlFor="titulo" className="block font-medium">
+          {M.campoTitulo}
+        </label>
+        <input
+          id="titulo"
+          name="titulo"
+          maxLength={TITULO_MAX}
+          autoComplete="off"
+          aria-invalid={e.titulo ? true : undefined}
+          aria-describedby={['titulo-dica', 'titulo-paciente-dica', e.titulo ? 'titulo-erro' : null].filter(Boolean).join(' ')}
+          className={CAMPO}
+          defaultValue={v.titulo}
+        />
+        <p id="titulo-dica" className="text-sm text-suave">
+          {M.ajudaTitulo}
+        </p>
+        <p id="titulo-paciente-dica" className="text-sm text-suave">
+          {M.ajudaTituloPaciente}
+        </p>
+        {e.titulo && (
+          <p id="titulo-erro" role="alert" className="text-sm text-erro">
+            {e.titulo}
+          </p>
+        )}
+      </div>
       <div className="space-y-1">
         <label htmlFor="detalhes" className="block font-medium">
           {M.campoDetalhes}

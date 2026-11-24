@@ -10,6 +10,7 @@ import { AUTORIZACAO_IA_VERSAO, responsavelDoTenant, textoDaAutorizacao } from '
 import { formatarData, formatarDataHora } from '@/modules/pacientes/datas';
 import { exportacoesRecentes, MSG_EXPORTACAO } from '@/modules/pacientes/exportacao';
 import { MSG_LGPD, PRAZO_GUARDA_ANOS } from '@/modules/pacientes/lgpd';
+import { MSG_TAREFAS } from '@/modules/tarefas/constantes';
 import { carregarProntuario } from '../prontuario';
 import {
   arquivarAction,
@@ -128,6 +129,8 @@ export default async function PrivacidadePage({
             </p>
             {/* Plano 20 (US-307, spec §6.2; LGPD art. 18, § 4º, II): o Financeiro fica com o prontuário */}
             <p>{MSG_FINANCEIRO.lgpd.privacidadePainel}</p>
+            {/* Plano 29 (RN-612): as tarefas ligadas ao paciente ficam com o prontuário — texto provisório (Plano 29, E-09 itens 24–26) */}
+            <p>{MSG_TAREFAS.lgpd.privacidadePainel}</p>
             {/* Plano 18 (RN-266): com nome social, a instrução pede o nome de registro, que é o que atenderPedidoExclusao confere */}
             <ExclusaoForm
               acao={atenderExclusaoAction.bind(null, paciente.id)}

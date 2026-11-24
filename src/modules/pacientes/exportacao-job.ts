@@ -451,8 +451,8 @@ async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExporta
 }
 
 /**
- * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas e fin_lancamentos entram por
- * inclusão explícita), salvo `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
+ * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas, fin_lancamentos e `tarefas`
+ * — Plano 29, RN-612, `tarefasParaExportacao` — entram por inclusão explícita), salvo `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
  * complementar (`patient_cadastro`, Plano 18, por inclusão explícita: `cadastroParaExportacao`). Consultas em sequência:
  * uma transação é uma conexão só, e consultas paralelas nela geram o aviso de descontinuação do pg 8.23
  * (erro no pg 9).

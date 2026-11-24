@@ -10,6 +10,8 @@
  * seções do Início leem (`semearRegistros`). Rodar de novo na mesma pilha (consultórios já semeados) refaz o cadastro, por
  * upsert, grava o registro clínico só no consultório que ainda não tem (pilha semeada antes da P18-12b) e mantém o
  * `.sessoes.json`; o resto da semente é de uma vez por pilha (recriada com `down -v`, roteiro passo 10).
+ * Plano 29 (T5b, RNF-603, R-610): 2.000 tarefas e 50 notas por consultório (`semearTarefas`), para a lista de Tarefas e o
+ * contador do menu (que roda no layout de toda página do painel); na segunda rodada, só no consultório que ainda não tem.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -17,7 +19,7 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/db/schema';
-import { account, accessEvents, anamneses, anamnesisTemplates, anthropometry, consents, consultations, energyCalcs, exams, patients, pushSubscriptions, tenants, user } from '@/db/schema';
+import { account, accessEvents, anamneses, anamnesisTemplates, anthropometry, consents, consultations, energyCalcs, exams, notas, patients, pushSubscriptions, tarefas, tenants, user } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
 import { createAuth } from '@/lib/auth';
@@ -233,6 +235,55 @@ async function semearRegistros(ctx: TenantContext, pacientes: string[]): Promise
   }
   return gravadas + outras;
 }
+/**
+ * Plano 29 (RNF-603, R-610): 2.000 tarefas e 50 notas por consultório (CARGA_TAREFAS e CARGA_NOTAS mudam), na sessão `nutri`
+ * da conta do consultório (os gatilhos `tarefas_regras` e `notas_regras` recusam o `worker` e põem a autoria e a conclusão
+ * pela sessão). Mistura de consultório que usa muito a ferramenta: ~60% ligadas a paciente (os 300, em rodízio), ~30%
+ * concluídas (a conclusão leva o relógio do banco: `concluida_em` qualquer não nulo vira `clock_timestamp()`), e, das
+ * abertas, prazos espalhados de 60 dias atrás a 60 dias à frente (atrasadas, hoje e futuras — as que o contador conta) e
+ * ~1 em 5 sem prazo; títulos sintéticos, sem dado de saúde. 10 das notas fixadas (o limite). Em lotes de 500 (o gatilho
+ * trava o paciente FOR KEY SHARE linha a linha). Devolve as tarefas gravadas (0 se o consultório já tinha).
+ */
+const TAREFAS_POR_TENANT = Number(process.env.CARGA_TAREFAS ?? 2000);
+const NOTAS_POR_TENANT = Number(process.env.CARGA_NOTAS ?? 50);
+async function semearTarefas(ctx: TenantContext, pacientes: string[]): Promise<number> {
+  const ja = await withTenant(ctx, async (tx) => (await tx.select({ id: tarefas.id }).from(tarefas).limit(1)).length > 0, db);
+  if (ja) return 0;
+  const tenantId = ctx.tenantId;
+  const autor = ctx.actorUserId!;
+  const linhas: (typeof tarefas.$inferInsert)[] = [];
+  for (let i = 0; i < TAREFAS_POR_TENANT; i++) {
+    const concluida = i % 10 < 3;
+    const semPrazo = i % 5 === 4;
+    linhas.push({
+      tenantId,
+      patientId: i % 5 < 3 ? pacientes[i % pacientes.length] : null,
+      titulo: `Tarefa de carga ${i}`,
+      detalhes: i % 4 === 0 ? 'Detalhes sintéticos da pilha de carga.' : null,
+      prazo: semPrazo ? null : diaAntes(60 - (i % 121)),
+      concluidaEm: concluida ? agora : null,
+      criadaPor: autor,
+    });
+  }
+  const notasDoTenant = Array.from({ length: NOTAS_POR_TENANT }, (_, i) => ({
+    tenantId,
+    titulo: `Nota de carga ${i}`,
+    texto: `Texto sintético da nota ${i} da pilha de carga.\nSegunda linha.`,
+    fixada: i < 10,
+    criadaPor: autor,
+    atualizadaPor: autor,
+  }));
+  await withTenant(
+    ctx,
+    async (tx) => {
+      for (let i = 0; i < linhas.length; i += 500) await tx.insert(tarefas).values(linhas.slice(i, i + 500));
+      if (notasDoTenant.length) await tx.insert(notas).values(notasDoTenant);
+    },
+    db,
+  );
+  return linhas.length;
+}
+
 // D20 do Plano 10A e D18 do Plano 12: documentos liberados e recebimento de exames ligado, para as 8 seções do Início
 // serem consultadas (como num consultório que usa tudo); só a admin muda, então fora de withTenant, como o insert do tenant
 const TUDO_LIGADO = { documentosLiberados: true, examesPacienteAtivadoEm: agora } as const;
@@ -257,6 +308,7 @@ if (jaSemeado) {
     if (pacientes.length !== PACIENTES || Object.keys(pacientes).length !== PACIENTES) throw new Error(`${slug}: pacientes diferentes de CARGA_PACIENTES`);
     const comCadastro = await semearCadastro(ctx, t, pacientes);
     console.log(`${slug}: cadastro de ${comCadastro} pacientes (upsert), ${await semearRegistros(ctx, pacientes)} registros clínicos novos`);
+    console.log(`${slug}: ${await semearTarefas(ctx, pacientes)} tarefas novas (Plano 29)`);
   }
   await stopBoss();
   await pool.end();
@@ -348,6 +400,7 @@ for (let t = 0; t < TENANTS; t++) {
   sessoes.nutris.push({ cookie: await entrar(auth, emailNutri), pacientes: ids.slice(0, 50).map((x) => x.id), planos });
   sessoes.slugs.push(slug);
   console.log(`${slug}: ${PACIENTES} pacientes (${comCadastro} com cadastro), ${registros} registros clínicos, ${acessos.length} acessos, 100 conteúdos`);
+  console.log(`${slug}: ${await semearTarefas(ctx, ids.map((x) => x.id))} tarefas e ${NOTAS_POR_TENANT} notas (Plano 29)`);
 }
 
 // D4: parte dos lembretes vence DURANTE a rodada (o job `notificacoes` varre e envia de verdade, para o Mailpit).

@@ -82,6 +82,14 @@ describe('exclusao_atendida (US-018)', () => {
     expect(linhas.at(-1)).toBe('Se tiver dúvidas, fale com a sua nutricionista.');
     expect(r.html).toContain('pelas obrigações fiscais, e os pagamentos em aberto continuam devidos.');
   });
+
+  it('Plano 29 (RN-612; texto provisório, E-09 itens 24–26): as anotações administrativas do acompanhamento ficam com o prontuário', () => {
+    const r = renderEmail({ tipo: 'exclusao_atendida', para: 'ana@ex.com', nome: 'Ana Souza', nutri: 'Debby Silva', anonimizarApos: '15/09/2046' });
+    const frase =
+      'Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada, só para consulta da nutricionista, até 15/09/2046. Depois dessa data, seus dados de identificação são anonimizados.';
+    expect(r.text.split('\n\n')).toContain(frase);
+    expect(r.html).toContain('o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada');
+  });
 });
 
 describe('exportacao_pronta (US-018)', () => {
@@ -107,14 +115,16 @@ describe('pedido_exclusao_registrado (US-046)', () => {
     const r = renderEmail({ tipo: 'pedido_exclusao_registrado', para: 'ana@ex.com', nutri: 'Debby Silva', prazo: '20/10/2026' });
     expect(r.subject).toBe('Seu pedido foi registrado');
     expect(r.text).toContain('Recebemos seu pedido de exclusão de dados. Debby Silva tem até 20/10/2026 para responder.');
-    expect(r.text).toContain('o prontuário clínico é guardado de forma bloqueada pelo prazo exigido');
+    expect(r.text).toContain('o prontuário clínico e as anotações administrativas do acompanhamento são guardados de forma bloqueada pelo prazo exigido');
     expect(r.html).toContain('Debby Silva tem até 20/10/2026 para responder.');
     // Plano 20 (US-307, spec §6.2): a segunda linha cita os registros de pagamento das consultas
     expect(r.text.split('\n\n')).toEqual([
       'Recebemos seu pedido de exclusão de dados. Debby Silva tem até 20/10/2026 para responder.',
-      'Por obrigação legal, o prontuário clínico é guardado de forma bloqueada pelo prazo exigido, e os registros de pagamento das consultas ficam guardados pelo mesmo prazo (os pagamentos em aberto continuam devidos); o resto é apagado quando o pedido for atendido. Você recebe outro e-mail nesse momento.',
+      'Por obrigação legal, o prontuário clínico e as anotações administrativas do acompanhamento são guardados de forma bloqueada pelo prazo exigido, e os registros de pagamento das consultas ficam guardados pelo mesmo prazo (os pagamentos em aberto continuam devidos); o resto é apagado quando o pedido for atendido. Você recebe outro e-mail nesse momento.',
     ]);
     expect(r.text.split('\n\n')[1]).toBe(MSG_FINANCEIRO.lgpd.emailPedidoExclusao);
+    // Plano 29 (RN-612; texto provisório, E-09 itens 24–26): as anotações administrativas do acompanhamento, junto do prontuário
+    expect(r.html).toContain('o prontuário clínico e as anotações administrativas do acompanhamento são guardados de forma bloqueada');
   });
 });
 

@@ -326,6 +326,7 @@ export const secaoTarefas: SecaoDaFicha = {
 export async function tarefasParaExportacao(tx: Tx, patientId: string): Promise<{ titulo: string; detalhes: string | null; prazo: string | null; criadaEm: string; concluidaEm: string | null }[]>;
 export async function apagarTarefasDosAnonimizados(tx: Tx): Promise<number>; // contexto worker, por tenant
 ```
+- **Nota da T5a (24/11/2026):** `apagarTarefasDosAnonimizados` ficou em `src/modules/pacientes/lgpd.ts` (exportada; o envoltório com `try/catch` por tenant é `redeDasTarefas`), não em `tarefas/titular.ts`: `lgpd.ts` é alcançável pelo portal (`portal/meus-dados.ts`) e a guarda da RN-611 (`tarefas/guardas.test.ts`) recusa o caminho portal → `lgpd.ts` → `tarefas/titular.ts`. `titular.ts` só tem `tarefasParaExportacao`.
 - **Destino do Adicionar (TN-D74):** na `main` 07756c4, `DestinoDoAdicionar` é `{ href } | { acao }` (`src/modules/ficha/tipos.ts:28`), sem interpolação. O branch `plano-20-ficha` acrescenta `{ hrefDoPaciente: (patientId: string) => string }` ao tipo e ao componente do Adicionar. Com o 20 "ficha" na `main`, a T5a usa o dele; sem ele, a T5a traz a **mesma** extensão, com o mesmo texto do 20 (tipo, comentário e ramo do componente), e quem fizer o rebase depois fica com uma cópia só. Teste no `registro.test.ts` (ou no do componente): o destino "Tarefa" abre `/painel/tarefas/nova?paciente={id}` com o id da ficha.
 
 - [ ] **Step 1: Testes que falham:**

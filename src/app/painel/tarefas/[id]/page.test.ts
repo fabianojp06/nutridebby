@@ -67,8 +67,10 @@ describe('/painel/tarefas/nova (US-600, US-601)', () => {
     const titulo = tag(h, 'input', 'titulo');
     expect(titulo).toContain('name="titulo"');
     expect(titulo).toContain('maxLength="200"');
-    expect(titulo).toContain('aria-describedby="titulo-dica"');
+    expect(titulo).toContain('aria-describedby="titulo-dica titulo-paciente-dica"');
     expect(h).toMatch(new RegExp(`<p id="titulo-dica"[^>]*>${M.ajudaTitulo}</p>`));
+    // M2 da revisão normativa da T5a (RN-601): escolher o paciente em vez de escrever o nome
+    expect(h).toMatch(new RegExp(`<p id="titulo-paciente-dica"[^>]*>${escapar(M.ajudaTituloPaciente)}</p>`));
     expect(h).toMatch(new RegExp(`<label for="titulo"[^>]*>${M.campoTitulo}</label>`));
     const detalhes = tag(h, 'textarea', 'detalhes');
     expect(detalhes).toContain('name="detalhes"');

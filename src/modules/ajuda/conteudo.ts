@@ -172,6 +172,7 @@ export const GUIAS: readonly Guia[] = [
             'Paciente bloqueado por pedido de exclusão não tem o botão "Adicionar": o prontuário é só para consulta.',
             // Plano 29 (RN-608, TN-D43)
             'A seção Tarefas mostra as tarefas abertas do paciente, sem o título: "Ver todos" abre a lista de Tarefas só com as dele, e "Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido.',
+            'Na seção Tarefas ficam as três de prazo mais próximo; a data é o prazo ou, sem prazo, o dia da criação.',
           ],
         },
       ],

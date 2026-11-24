@@ -330,8 +330,10 @@ export const MSG_FINANCEIRO = {
     privacidadePainel: 'Os registros de pagamento do Financeiro ficam guardados pelo mesmo prazo do prontuário, e as cobranças em aberto continuam valendo.',
     confirmarExclusaoPortal:
       'Pedir a exclusão? Sua nutricionista tem até 15 dias para responder. O prontuário clínico e os registros de pagamento das consultas são guardados pelo prazo legal.',
+    // texto provisório (Plano 29, E-09 itens 24–26): "e as anotações administrativas do acompanhamento" (as tarefas ligadas ao
+    // paciente ficam com o prontuário, RN-612, até o E-09/CRN-4 responder)
     emailPedidoExclusao:
-      'Por obrigação legal, o prontuário clínico é guardado de forma bloqueada pelo prazo exigido, e os registros de pagamento das consultas ficam guardados pelo mesmo prazo (os pagamentos em aberto continuam devidos); o resto é apagado quando o pedido for atendido. Você recebe outro e-mail nesse momento.',
+      'Por obrigação legal, o prontuário clínico e as anotações administrativas do acompanhamento são guardados de forma bloqueada pelo prazo exigido, e os registros de pagamento das consultas ficam guardados pelo mesmo prazo (os pagamentos em aberto continuam devidos); o resto é apagado quando o pedido for atendido. Você recebe outro e-mail nesse momento.',
     emailExclusaoAtendida:
       'Se você tem registros de pagamento de consultas neste acompanhamento, eles ficam guardados pelo mesmo prazo, pelas obrigações fiscais, e os pagamentos em aberto continuam devidos.',
     dpaOQueMudou: 'O que mudou: o contrato passa a citar os registros financeiros do consultório, inclusive os pagamentos dos pacientes (Financeiro).',

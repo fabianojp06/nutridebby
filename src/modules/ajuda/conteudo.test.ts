@@ -273,6 +273,8 @@ describe('conteúdo do manual (P08-10)', () => {
     const itens = g.ajuda.secoes.flatMap((s) => s.itens).join(' ');
     expect(itens).toContain('A seção Tarefas mostra as tarefas abertas do paciente, sem o título');
     expect(itens).toContain('"Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido');
+    // T5b (Minor do revisor-interface da T5a): a ordem e a data da seção — só a gaveta, na mesma versão 3 (ainda fora da `main`)
+    expect(itens).toContain('Na seção Tarefas ficam as três de prazo mais próximo; a data é o prazo ou, sem prazo, o dia da criação.');
   });
   it('Plano 18 (§8.4): o guia "Perfil do paciente" casa só o Perfil, vem antes do prontuário e traz o passo do cadastro em seções; o de Pacientes tem o mesmo passo (Novo paciente)', () => {
     const g = GUIAS.find((x) => x.id === 'perfil-paciente')!;

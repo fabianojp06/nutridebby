@@ -198,7 +198,9 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         `Foram apagados agora: as fotos do diário alimentar, os exames enviados pelo app que ainda não tinham sido aceitos, as autorizações de mensagens por WhatsApp, as notificações no aparelho, os convites de acesso e as conversas com a ${NOME_IA_NUTRI}. Suas consultas futuras foram canceladas e você não tem mais acesso ao portal deste acompanhamento. Você não recebe mais lembretes nem mensagens deste acompanhamento.`,
         // D22 (LGPD art. 18, § 4º, II: a razão da retenção): no molde da frase do consentimento da IA Nutri
         `Se houver uma mensagem com sinal de risco enviada à ${NOME_IA_NUTRI} que sua nutricionista ainda não leu, ela fica guardada até ser lida, por no máximo ${RISCO_REVOGADO_MAX_DIAS} dias, para a sua proteção. Depois disso, o texto é apagado e fica só o registro de que houve o aviso, até ${RETENCAO_DIAS} dias da mensagem.`,
-        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico fica guardado de forma bloqueada, só para consulta da nutricionista, até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
+        // texto provisório (Plano 29, E-09 itens 24–26): "e as anotações administrativas do acompanhamento" (as tarefas ligadas
+        // ao paciente ficam com o prontuário, RN-612, até o E-09/CRN-4 responder)
+        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada, só para consulta da nutricionista, até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
         // Plano 20 (US-307, spec §6.2; LGPD art. 18, § 4º, II: a razão da retenção, no molde da D22)
         MSG_FINANCEIRO.lgpd.emailExclusaoAtendida,
         'Se tiver dúvidas, fale com a sua nutricionista.',

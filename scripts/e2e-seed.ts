@@ -15,9 +15,11 @@ import {
   lembretesRotina,
   locaisAtendimento,
   mealPlans,
+  notas,
   patientCadastro,
   patients,
   rateLimit,
+  tarefas,
   tenants,
   twoFactor,
   user,
@@ -517,6 +519,55 @@ for (const p of pacientesDoCadastro) {
       db,
     );
   }
+}
+
+/**
+ * Plano 29 (T5b): Tarefas e Notas. (a) O consultório do E2E começa sem tarefas e sem notas a cada execução — a lista de
+ * notas não pagina (T4) e o preparo do axe (`prepararTelasComId`) cria uma tarefa e uma nota por execução; o `worker` apaga
+ * as duas (a RLS deixa; `tarefas_regras` deixa o `worker` apagar, e o DELETE das notas fica com a RLS). (b) Dois consultórios
+ * NOVOS a cada execução, como os do Financeiro, para o menu "Tarefas (n)" e o limite de 10 notas fixadas não dependerem das
+ * outras specs (as specs rodam em paralelo no mesmo consultório do E2E): `E2E_TAREFAS` (e2e/tarefas.spec.ts) e
+ * `E2E_TAREFAS_AXE` (os estados do axe em e2e/acessibilidade-painel.spec.ts), este com 10 notas fixadas e uma solta (o
+ * "Fixar no topo" dela mostra o limite). As notas são gravadas na sessão `nutri` da conta (o gatilho `notas_regras` recusa o
+ * `worker` e põe a autoria pela sessão). As specs copiam a credencial (importar este arquivo roda o seed).
+ */
+export const E2E_TAREFAS = { email: 'tarefas-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_TAREFAS_AXE = { email: 'tarefas-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const NOTA_SOLTA_AXE = 'Nota solta do axe';
+await withTenant(
+  { tenantId: consultorio.id, role: 'worker' },
+  async (tx) => {
+    await tx.delete(tarefas);
+    await tx.delete(notas);
+  },
+  db,
+);
+for (const [cred, slug, nome] of [
+  [E2E_TAREFAS, `e2e-tarefas-${sufixo}`, 'Tarefas E2E'],
+  [E2E_TAREFAS_AXE, `e2e-tarefas-axe-${sufixo}`, 'Tarefas Axe E2E'],
+] as const) {
+  const [t] = await db.insert(tenants).values({ slug, nomeExibicao: `Consultório ${nome}`, dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date() }).returning({ id: tenants.id });
+  await db.delete(user).where(eq(user.email, cred.email));
+  const id = randomUUID();
+  await db.insert(user).values({ id, name: nome, email: cred.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(cred.password) });
+  if (cred !== E2E_TAREFAS_AXE) continue;
+  await withTenant(
+    { tenantId: t.id, role: 'nutri', actorUserId: id },
+    (tx) =>
+      tx.insert(notas).values([
+        ...Array.from({ length: 10 }, (_, i) => ({
+          tenantId: t.id,
+          titulo: `Nota fixada ${i + 1}`,
+          texto: `Lembrete do consultório número ${i + 1}.\nSegunda linha da nota.`,
+          fixada: true,
+          criadaPor: id,
+          atualizadaPor: id,
+        })),
+        { tenantId: t.id, titulo: NOTA_SOLTA_AXE, texto: 'Fornecedor novo: ligar na segunda.', fixada: false, criadaPor: id, atualizadaPor: id },
+      ]),
+    db,
+  );
 }
 
 await stopBoss(); // a publicação do plano enfileira o PDF

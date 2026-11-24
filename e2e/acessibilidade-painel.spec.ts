@@ -419,3 +419,141 @@ test('teclado: Tab chega aos itens do menu na ordem da tela, e o item atual é a
   }
   expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Dúvidas dos pacientes', 'Conteúdos', 'Financeiro', 'Configurações']);
 });
+
+/**
+ * Plano 29 (RNF-605, TN-D51; T5b): os estados de Tarefas e Notas fora de ROTAS_DO_PAINEL — a tarefa com erro de formulário,
+ * a lista de notas com 10 fixadas e o limite junto do cartão, as telas com `?ok=` (a mensagem na região com foco), o diálogo
+ * "Excluir tarefa" aberto, a lista filtrada por paciente (com "Limpar"), o Início da ficha com a seção Tarefas aberta (com
+ * tarefas), vazia e de paciente bloqueado (nada listado e sem "Adicionar"), e o diálogo "Adicionar ao prontuário" aberto (com
+ * "Tarefa" no grupo "Outros") — nos três modos, a 1280 e a 360 px (a 360 px, sem rolagem lateral, como no Plano 20; também
+ * as telas de Tarefas e Notas de ROTAS_DO_PAINEL). Conta própria `E2E_TAREFAS_AXE` (consultório NOVO a cada `pnpm e2e:seed`,
+ * com 10 notas fixadas e a "Nota solta do axe"; credencial copiada: importar o seed roda o seed), no IP 10.9.29.101 (bloco
+ * 10.9.29.100–.119 do Plano 29, TN-D60). Nos diálogos, a página por baixo sai do cálculo (visibility: hidden, como no
+ * ficha.spec) e o axe confere só o diálogo.
+ */
+test('Plano 29: Tarefas e Notas — erro de formulário, 10 fixadas, ?ok=, Excluir aberto, Início com Tarefas e Adicionar aberto, nos três modos, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const TAREFAS_AXE = { email: 'tarefas-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+  const NOTA_SOLTA = 'Nota solta do axe';
+  const ax = await entrarComo(browser, TAREFAS_AXE.email, TAREFAS_AXE.senha, '10.9.29.101');
+  await expect(ax).toHaveURL(/\/painel$/);
+  const s = Date.now().toString(36);
+  const comTarefa = await criarPacientePeloFormulario(ax, { nome: `Ana Com Tarefa ${s}`, email: `ana-tarefa-axe-${s}@nutridebby.test` });
+  const semTarefa = await criarPacientePeloFormulario(ax, { nome: `Bia Sem Tarefa ${s}`, email: `bia-tarefa-axe-${s}@nutridebby.test` });
+  const nomeBloqueada = `Cris Bloqueada ${s}`;
+  const bloqueada = await criarPacientePeloFormulario(ax, { nome: nomeBloqueada, email: `cris-tarefa-axe-${s}@nutridebby.test` });
+  const idDe = (prontuario: string) => prontuario.split('/').pop()!;
+  const novaTarefa = async (prontuario: string, titulo: string, prazo?: string) => {
+    await ax.goto(`/painel/tarefas/nova?paciente=${idDe(prontuario)}`);
+    await ax.getByLabel('O que precisa ser feito').fill(titulo);
+    if (prazo) await ax.getByLabel('Prazo (opcional)').fill(prazo);
+    await ax.getByRole('button', { name: 'Salvar tarefa' }).click();
+    await expect(ax.getByRole('status').filter({ hasText: 'Tarefa criada.' })).toBeVisible();
+  };
+  await novaTarefa(comTarefa, `Revisar orçamento ${s}`, '2030-01-15');
+  await novaTarefa(comTarefa, `Separar material ${s}`);
+  await novaTarefa(bloqueada, `Devolver material ${s}`, '2030-02-01');
+  // o id de uma tarefa (a tela da tarefa com o diálogo "Excluir tarefa")
+  await ax.goto(`/painel/tarefas?paciente=${idDe(comTarefa)}`);
+  const href = (await ax.getByRole('link', { name: `Revisar orçamento ${s}`, exact: true }).getAttribute('href')) ?? '';
+  expect(href).toMatch(/^\/painel\/tarefas\/[0-9a-f-]{36}$/);
+  // a terceira paciente passa a bloqueada (pedido de exclusão atendido): a tarefa dela fica guardada e escondida (RN-604)
+  await ax.goto(`${bloqueada}/privacidade`);
+  await ax.getByLabel('Digite o nome do paciente para confirmar').fill(nomeBloqueada);
+  await ax.getByRole('button', { name: 'Atender pedido de exclusão' }).click();
+  await expect(ax.getByText(/^Pedido atendido em/)).toBeVisible();
+
+  const secoes = (p: Page) => p.locator('[data-guia="secoes-inicio"]');
+  type Estado = { page: Page; url: string; pronta: (p: Page) => Promise<void>; dialogo?: boolean };
+  const estados: Estado[] = [
+    {
+      page: ax,
+      url: '/painel/tarefas/nova',
+      pronta: async (p) => {
+        await p.getByRole('button', { name: 'Salvar tarefa' }).click();
+        await expect(p.getByRole('alert').filter({ hasText: 'Informe o que precisa ser feito.' })).toBeVisible();
+      },
+    },
+    {
+      page: ax,
+      url: '/painel/tarefas/notas',
+      pronta: async (p) => {
+        await expect(p.getByText('Fixada', { exact: true })).toHaveCount(10);
+        await p.getByRole('button', { name: `Fixar no topo: ${NOTA_SOLTA}`, exact: true }).click();
+        await expect(p.getByText('Desafixe outra nota antes (máximo de 10).')).toBeFocused();
+      },
+    },
+    { page: ax, url: '/painel/tarefas?ok=concluida&envio=1', pronta: (p) => expect(p.getByRole('status').filter({ hasText: 'Tarefa concluída.' })).toBeFocused() },
+    { page: ax, url: '/painel/tarefas/notas?ok=fixada&envio=1', pronta: (p) => expect(p.getByRole('status').filter({ hasText: 'Nota fixada.' })).toBeFocused() },
+    { page: ax, url: `/painel/tarefas?paciente=${idDe(comTarefa)}`, pronta: (p) => expect(p.getByRole('link', { name: 'Limpar o filtro do paciente' })).toBeVisible() },
+    {
+      page: ax,
+      url: href,
+      dialogo: true,
+      pronta: async (p) => {
+        await p.getByRole('button', { name: 'Excluir tarefa' }).click();
+        await expect(p.getByRole('alertdialog', { name: 'Excluir tarefa' }).getByRole('button', { name: 'Cancelar' })).toBeFocused();
+      },
+    },
+    { page: ax, url: comTarefa, pronta: (p) => expect(secoes(p).getByRole('heading', { name: 'Tarefas (2)', level: 3 })).toBeVisible() },
+    { page: ax, url: semTarefa, pronta: (p) => expect(secoes(p).getByRole('heading', { name: 'Tarefas (0)', level: 3 })).toBeVisible() },
+    {
+      page: ax,
+      url: bloqueada,
+      pronta: async (p) => {
+        await expect(secoes(p).getByRole('heading', { name: 'Tarefas (0)', level: 3 })).toBeVisible();
+        await expect(p.getByRole('button', { name: 'Adicionar ao prontuário' })).toHaveCount(0);
+      },
+    },
+    {
+      page: ax,
+      url: comTarefa,
+      dialogo: true,
+      pronta: async (p) => {
+        await p.getByRole('button', { name: 'Adicionar ao prontuário' }).click();
+        const d = p.getByRole('dialog', { name: 'Adicionar ao prontuário' });
+        await expect(d.getByRole('heading', { name: 'Adicionar ao prontuário' })).toBeFocused();
+        await expect(d.getByRole('link', { name: 'Tarefa', exact: true })).toHaveAttribute('href', `/painel/tarefas/nova?paciente=${idDe(comTarefa)}`);
+      },
+    },
+  ];
+  const deTarefas = rotas.filter((u) => u.startsWith('/painel/tarefas'));
+  expect(deTarefas.length, 'as telas de Tarefas e Notas em ROTAS_DO_PAINEL').toBeGreaterThanOrEqual(6);
+  const falhas: string[] = [];
+  try {
+    for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+      await escolherTema(ax, tema);
+      await escolherTema(nutri, tema);
+      for (const p of [ax, nutri]) await p.emulateMedia({ colorScheme: aparelho });
+      for (const largura of [1280, 360]) {
+        const telas: Estado[] = largura === 360 ? [...estados, ...deTarefas.map((url) => ({ page: nutri, url, pronta: async () => {} }))] : estados;
+        for (const t of telas) {
+          await t.page.setViewportSize({ width: largura, height: largura === 360 ? 780 : 720 });
+          await t.page.goto(t.url);
+          await t.pronta(t.page);
+          await t.page.waitForLoadState('networkidle');
+          if (t.dialogo) {
+            await t.page.evaluate(() => {
+              for (const e of Array.from(document.body.children)) (e as HTMLElement).style.visibility = 'hidden';
+              for (const d of Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]'))) d.style.visibility = 'visible';
+            });
+          }
+          for (const v of await violacoes(t.page, t.dialogo ? 'dialog[open]' : undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${tema} ${largura} px ${t.url}${t.dialogo ? ' (diálogo)' : ''} — ${v}`);
+          if (largura === 360 && !(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) {
+            falhas.push(`${tema} 360 px ${t.url} — rola na horizontal`);
+          }
+        }
+        for (const p of [ax, nutri]) await p.setViewportSize({ width: 1280, height: 720 });
+      }
+    }
+  } finally {
+    for (const p of [ax, nutri]) {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      await p.emulateMedia({ colorScheme: 'light' });
+    }
+    await escolherTema(ax, 'Igual ao aparelho');
+    await escolherTema(nutri, 'Igual ao aparelho');
+    await ax.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
