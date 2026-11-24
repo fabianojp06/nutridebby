@@ -36,6 +36,11 @@ const permissaoNegada = (e: unknown) => {
   return code === '42501' && /permission denied/.test(message);
 };
 const comCodigo = (codigo: string) => (e: unknown) => erro(e).code === codigo;
+/** 42501 do gatilho (mensagem própria), não da RLS nem da permissão. */
+const doGatilho = (e: unknown) => {
+  const { code, message } = erro(e);
+  return code === '42501' && !/row-level security|permission denied/.test(message);
+};
 
 const modelo = async (T: TenantDeTeste) =>
   (await em(T.ctx, sql`insert into anamnesis_templates (tenant_id, nome, schema) values (${T.tenantId}, 'Primeira consulta', '{"perguntas":[]}') returning id`))[0]
@@ -141,5 +146,93 @@ describe('Plano 29 — formularios_impressao no banco (spec §9.3)', () => {
     const T = await novoTenant(app.db);
     await expect(em(T.ctx, sql`truncate formularios_impressao`)).rejects.toSatisfy(permissaoNegada);
     await expect(em(worker(T), sql`truncate formularios_impressao`)).rejects.toSatisfy(permissaoNegada);
+  });
+});
+
+describe('Plano 29 — gatilho formularios_impressao_regras (spec §9.3, RN-622, RN-623, TN-D39)', () => {
+  it('nutri grava só pendente, com pedido_por = a própria usuária e pedido_em do relógio do banco (o valor mandado é trocado)', async () => {
+    const T = await novoTenant(app.db);
+    const antes = Date.now();
+    const [f] = await em(
+      T.ctx,
+      sql`insert into formularios_impressao (tenant_id, tipo, chave, status, pedido_em, pedido_por) values (${T.tenantId}, 'avaliacao_fisica', 'c', 'pendente', '2001-01-01', ${randomUUID()}) returning *`,
+    );
+    expect(f.pedido_por).toBe(T.nutriId);
+    expect(new Date(f.pedido_em as string).getTime()).toBeGreaterThanOrEqual(antes - 5_000);
+    // novo pedido (chave nova) por outra usuária: pedido_por e pedido_em renovados
+    const outra: TenantContext = { ...T.ctx, actorUserId: randomUUID() };
+    const [u] = await em(outra, sql`update formularios_impressao set chave = 'c2', pedido_em = '2001-01-01', pedido_por = ${randomUUID()} where id = ${f.id} returning pedido_por, pedido_em`);
+    expect(u.pedido_por).toBe(outra.actorUserId);
+    expect(new Date(u.pedido_em as string).getTime()).toBeGreaterThanOrEqual(new Date(f.pedido_em as string).getTime());
+  });
+
+  it('nutri gravando pdf_path, pronto, falhou ou sem_cota → 42501, no INSERT e no UPDATE', async () => {
+    const T = await novoTenant(app.db);
+    for (const status of ['pronto', 'falhou', 'sem_cota']) {
+      await expect(em(T.ctx, sql`insert into formularios_impressao (tenant_id, tipo, chave, status) values (${T.tenantId}, 'avaliacao_fisica', 'c', ${status})`), status).rejects.toSatisfy(doGatilho);
+    }
+    const caminho = await pdf(T);
+    await expect(em(T.ctx, sql`insert into formularios_impressao (tenant_id, tipo, chave, pdf_path) values (${T.tenantId}, 'avaliacao_fisica', 'c', ${caminho})`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`insert into formularios_impressao (tenant_id, tipo, chave, gerado_em) values (${T.tenantId}, 'avaliacao_fisica', 'c', now())`)).rejects.toSatisfy(doGatilho);
+    const [f] = await em(T.ctx, pedir(T));
+    for (const set of [sql`status = 'pronto', pdf_path = ${caminho}, gerado_em = now()`, sql`status = 'falhou'`, sql`status = 'sem_cota'`, sql`pdf_path = ${caminho}`, sql`gerado_em = now()`]) {
+      await expect(em(T.ctx, sql`update formularios_impressao set ${set} where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    }
+    // o pronto do worker continua: a nutricionista não mexe no PDF, só pede de novo (pendente, chave nova)
+    await em(worker(T), sql`update formularios_impressao set status = 'pronto', pdf_path = ${caminho}, gerado_em = now() where id = ${f.id}`);
+    await expect(em(T.ctx, sql`update formularios_impressao set chave = 'c2' where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update formularios_impressao set pdf_path = null, status = 'pendente' where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update formularios_impressao set status = 'pendente', chave = 'c2' where id = ${f.id} returning status, pdf_path`)).resolves.toEqual([
+      { status: 'pendente', pdf_path: caminho },
+    ]);
+  });
+
+  it('tipo e modelo_id fixos no UPDATE (42501, para nutri e worker); tenant_id para outro consultório → RLS', async () => {
+    const T = await novoTenant(app.db);
+    const outro = await novoTenant(app.db);
+    const m1 = await modelo(T);
+    const m2 = await modelo(T);
+    const [f] = await em(T.ctx, pedir(T, { tipo: 'anamnese', modelo: m1 }));
+    for (const ctx of [T.ctx, worker(T)]) {
+      await expect(em(ctx, sql`update formularios_impressao set modelo_id = ${m2} where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+      await expect(em(ctx, sql`update formularios_impressao set tipo = 'questionario' where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+      await expect(em(ctx, sql`update formularios_impressao set tenant_id = ${outro.tenantId} where id = ${f.id}`)).rejects.toSatisfy(rlsDe('formularios_impressao'));
+    }
+  });
+
+  it('worker não cria pedido e só leva o pedido adiante (status, pdf_path, gerado_em): chave, pedido_por e pedido_em → 42501', async () => {
+    const T = await novoTenant(app.db);
+    await expect(em(worker(T), pedir(T))).rejects.toSatisfy(doGatilho);
+    const [f] = await em(T.ctx, pedir(T));
+    await expect(em(worker(T), sql`update formularios_impressao set chave = 'outra' where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(worker(T), sql`update formularios_impressao set pedido_por = ${randomUUID()} where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(worker(T), sql`update formularios_impressao set pedido_em = now() - interval '1 hour' where id = ${f.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(worker(T), sql`update formularios_impressao set status = 'falhou' where id = ${f.id} returning status`)).resolves.toEqual([{ status: 'falhou' }]);
+    await expect(em(worker(T), sql`update formularios_impressao set status = 'sem_cota' where id = ${f.id} returning status`)).resolves.toEqual([{ status: 'sem_cota' }]);
+  });
+
+  it('UPDATE sem mudança passa no nutri e no worker, inclusive numa linha pronto', async () => {
+    const T = await novoTenant(app.db);
+    const [f] = await em(T.ctx, pedir(T));
+    const caminho = await pdf(T);
+    await em(worker(T), sql`update formularios_impressao set status = 'pronto', pdf_path = ${caminho}, gerado_em = now() where id = ${f.id}`);
+    for (const ctx of [T.ctx, worker(T)]) {
+      await expect(em(ctx, sql`update formularios_impressao set tenant_id = tenant_id returning id`)).resolves.toEqual([{ id: f.id }]);
+    }
+  });
+
+  it('ordem tenant → papel (TN-D39): nutri de B com o tenant de A e paciente → "row-level security"', async () => {
+    const A = await novoTenant(app.db);
+    const B = await novoTenant(app.db);
+    const p = (await novoPaciente(app.db, A.ctx)).id;
+    await expect(em(B.ctx, pedir(A))).rejects.toSatisfy(rlsDe('formularios_impressao'));
+    await expect(em(paciente(A, p), pedir(A))).rejects.toSatisfy(rlsDe('formularios_impressao'));
+    // valores que o gatilho recusaria na sessão nutri do próprio tenant: a recusa ainda é da RLS
+    await expect(
+      em(B.ctx, sql`insert into formularios_impressao (tenant_id, tipo, chave, status) values (${A.tenantId}, 'avaliacao_fisica', 'c', 'pronto')`),
+    ).rejects.toSatisfy(rlsDe('formularios_impressao'));
+    await expect(
+      em(paciente(A, p), sql`insert into formularios_impressao (tenant_id, tipo, chave, status) values (${A.tenantId}, 'avaliacao_fisica', 'c', 'pronto')`),
+    ).rejects.toSatisfy(rlsDe('formularios_impressao'));
   });
 });
