@@ -411,10 +411,11 @@ test('teclado: Tab chega aos itens do menu na ordem da tela, e o item atual é a
   // Plano 12 (D11): o seed liga o recebimento de exames, então "Exames recebidos" é o 5º item; Plano 15 (US-175): e ativa a
   // IA Nutri, então "Dúvidas dos pacientes" vem antes de "Conteúdos". Os contadores " (n)" dependem do que as outras specs
   // deixaram no banco de dev e saem da comparação. Plano 20 (RN-327): "Financeiro" antes de "Configurações", sempre (não
-  // depende de configuração), e o menu chega a 9 itens (R-310)
-  for (let i = 0; i < 9; i++) {
+  // depende de configuração), e o menu chega a 9 itens (R-310). Plano 29 (RN-606): "Tarefas" logo depois de "Agenda", sempre
+  // (o contador sai da comparação), e o menu chega a 10 itens
+  for (let i = 0; i < 10; i++) {
     rotulos.push((await nutri.evaluate(() => document.activeElement?.textContent ?? '')).trim().replace(/ \(\d+\)$/, ''));
     await nutri.keyboard.press('Tab');
   }
-  expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Diários', 'Exames recebidos', 'Dúvidas dos pacientes', 'Conteúdos', 'Financeiro', 'Configurações']);
+  expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Dúvidas dos pacientes', 'Conteúdos', 'Financeiro', 'Configurações']);
 });

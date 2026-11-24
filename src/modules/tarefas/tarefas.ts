@@ -167,6 +167,10 @@ async function travarPaciente(tx: Tx, travas: Travas, patientId: string): Promis
  * A tarefa travada `FOR UPDATE` e visível, com o titular (e o paciente novo, se houver) travado **antes**. O `patient_id` é
  * lido sem trava para saber quem travar; se ele mudou entre a leitura e a trava da tarefa (outra edição no meio), o titular
  * novo é travado depois — a mesma ordem do próprio gatilho no UPDATE, numa janela que exige três escritas simultâneas.
+ * Essa janela só fecha um ciclo (40P01) se uma terceira transação travar o titular novo `FOR UPDATE` **e depois** tocar em
+ * `tarefas`. A anonimização não chega lá (o titular novo acabou de ser aceito como visível, e ela só pega quem está bloqueado
+ * há anos), e o bloqueio do pedido de exclusão (`atenderPedidoExclusao`) não toca em `tarefas`: hoje a janela é
+ * inalcançável. **Aviso à T5a:** se o bloqueio passar a tocar em `tarefas` (apagar, esconder), revisitar esta ordem.
  * Invisível, de outro tenant ou inexistente → "não encontrada".
  */
 async function travarTarefa(tx: Tx, tenantId: string, id: string, travas: Travas, pacienteNovo: string | null = null): Promise<TarefaRow> {
@@ -461,6 +465,27 @@ export async function abrirTarefa(ctx: TenantContext, id: string, deps: Deps = {
       if (l.pacienteId) await auditRead(tx, { entidade: 'tarefas', entidadeId: l.id, patientId: l.pacienteId });
       return { ...naLista(l, hoje), detalhes: l.detalhes, criadaEm: l.createdAt.toISOString() };
     },
+    deps.db ?? getDb(),
+  );
+}
+
+export type PacienteParaTarefa = { id: string; nome: string };
+
+/**
+ * O seletor "Paciente (opcional)" da tarefa (spec §7, US-601): **todos** os pacientes ativos e arquivados, sem teto (como o
+ * seletor de "Nova consulta"; a lista de pacientes tem o teto `LIMITE_LISTA`), sem bloqueados nem anonimizados, pelo nome de
+ * registro (o mesmo da lista de tarefas). Sem auditRead, como a lista de pacientes (só id e nome).
+ */
+export async function pacientesParaTarefa(ctx: TenantContext, deps: Deps = {}): Promise<PacienteParaTarefa[]> {
+  exigirNutri(ctx);
+  return withTenant(
+    ctx,
+    (tx) =>
+      tx
+        .select({ id: patients.id, nome: patients.nome })
+        .from(patients)
+        .where(and(eq(patients.tenantId, ctx.tenantId), sql`${patients.status} in ('ativo', 'arquivado')`, isNull(patients.anonimizadoEm)))
+        .orderBy(sql`unaccent(lower(${patients.nome}))`, asc(patients.id)),
     deps.db ?? getDb(),
   );
 }

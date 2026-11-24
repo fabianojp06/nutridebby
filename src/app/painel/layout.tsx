@@ -10,6 +10,7 @@ import { DPA_VERSAO } from '@/modules/plataforma/dpa';
 import { getTenantBrand } from '@/modules/plataforma/marca';
 import { lerGuia } from '@/modules/plataforma/preferencias';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
+import { contarTarefasDoDia } from '@/modules/tarefas/tarefas';
 import { CabecalhoPainel } from './cabecalho';
 
 export const metadata: Metadata = METADADOS_DO_PAINEL;
@@ -35,9 +36,12 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   // desativar); revalidatePath('/painel', 'layout') nas ações da fila e da ativação
   const abertas = completo ? await contadorDeDuvidas(ctx) : 0;
   const duvidas = { mostrar: !!tenant.iaNutriAtivadaEm || abertas > 0, pendentes: abertas };
+  // Plano 29 (RN-600, RN-606): "Tarefas (n)" — atrasadas + de hoje. Só com o DPA aceito e na sessão `nutri` (na recepção do
+  // Plano 26 a função recusaria e quebraria o layout); as ações que mudam tarefa chamam revalidatePath('/painel', 'layout')
+  const tarefas = { mostrar: true, pendentes: completo && ctx.role === 'nutri' ? await contarTarefasDoDia(ctx) : 0 };
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
-      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} duvidas={duvidas} />
+      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} duvidas={duvidas} tarefas={tarefas} />
       {children}
       {/* P12-14: aviso de inatividade e saída automática (30 min sem uso, 8 h de limite) */}
       <VigiaDeSessao />

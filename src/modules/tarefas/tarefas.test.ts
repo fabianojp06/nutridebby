@@ -335,6 +335,7 @@ describe('escritas (RN-602 a RN-604, TN-D72)', () => {
     expect(await ler(id)).toMatchObject({ patient_id: null });
     const depoisDeTirar = (await auditoria(T, id)).slice(3);
     expect(depoisDeTirar).toEqual(expect.arrayContaining([{ acao: 'alterar', patient_id: b, actor_user_id: T.nutriId }]));
+    expect(depoisDeTirar).toHaveLength(2); // o alterar do gatilho (sem paciente) e o recordAudit no titular antigo (B)
     // sem troca de paciente, só o alterar do gatilho
     const { id: outra } = await criar(T, { titulo: 'X', paciente: a });
     await atualizarTarefa(T.ctx, outra, { titulo: 'Y', paciente: a }, deps);

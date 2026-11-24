@@ -18,14 +18,31 @@ export const ITEM_EXAMES = { href: '/painel/exames-recebidos', rotulo: 'Exames r
 /** Plano 15 (US-175): "Dúvidas dos pacientes" — com a IA Nutri ativada ou com dúvida aberta (o layout decide), antes de "Conteúdos". */
 export const ITEM_DUVIDAS = { href: '/painel/duvidas', rotulo: 'Dúvidas dos pacientes' } as const;
 
-export function itensDoMenu(o: { exames: boolean; duvidas?: boolean }): { href: string; rotulo: string }[] {
-  const base = o.exames ? [...ITENS_DO_MENU.slice(0, 4), ITEM_EXAMES, ...ITENS_DO_MENU.slice(4)] : [...ITENS_DO_MENU];
-  if (!o.duvidas) return base;
-  const i = base.findIndex((x) => x.href === '/painel/conteudos');
-  return [...base.slice(0, i), ITEM_DUVIDAS, ...base.slice(i)];
+/** Plano 29 (RN-606): "Tarefas" — logo depois de "Agenda", com o número das atrasadas e das de hoje (o layout decide). */
+export const ITEM_TAREFAS = { href: '/painel/tarefas', rotulo: 'Tarefas' } as const;
+
+type ItemDoMenu = { href: string; rotulo: string };
+
+/**
+ * Os itens do topo. TN-D55 (Plano 29): os itens opcionais entram por âncora de `href`, nunca por índice — com "Tarefas" no
+ * índice 3, um `slice(0, 4)` poria "Exames recebidos" antes de "Diários" —, e a ordem vale com qualquer lista fixa (com ou
+ * sem "Financeiro" do Plano 20, com "Relatórios" do Plano 26 no meio): "Tarefas" logo depois de `/painel/agenda`, "Exames
+ * recebidos" logo depois de `/painel/diarios`, "Dúvidas" logo antes de `/painel/conteudos`. Sem a âncora na lista, o item
+ * vai para o fim.
+ */
+export function itensDoMenu(o: { exames: boolean; duvidas?: boolean; tarefas?: boolean }, fixos: readonly ItemDoMenu[] = ITENS_DO_MENU): ItemDoMenu[] {
+  const itens: ItemDoMenu[] = [...fixos];
+  const inserir = (item: ItemDoMenu, ancora: string, depois: boolean) => {
+    const i = itens.findIndex((x) => x.href === ancora);
+    itens.splice(i < 0 ? itens.length : depois ? i + 1 : i, 0, item);
+  };
+  if (o.tarefas) inserir(ITEM_TAREFAS, '/painel/agenda', true);
+  if (o.exames) inserir(ITEM_EXAMES, '/painel/diarios', true);
+  if (o.duvidas) inserir(ITEM_DUVIDAS, '/painel/conteudos', false);
+  return itens;
 }
 
-/** US-162: "Exames recebidos (3)"; US-175: "Dúvidas dos pacientes (2)"; sem pendentes, só o nome. */
+/** US-162: "Exames recebidos (3)"; US-175: "Dúvidas dos pacientes (2)"; Plano 29: "Tarefas (2)"; sem pendentes, só o nome. */
 export const rotuloDoItem = (rotulo: string, contador: number): string => (contador > 0 ? `${rotulo} (${contador})` : rotulo);
 
 /** Telas que moram no hub "Configurações" (o item fica marcado nelas). */
@@ -36,7 +53,7 @@ const dentro = (caminho: string, base: string) => caminho === base || caminho.st
 export function itemAtual(caminho: string): string | null {
   if (caminho === '/painel') return '/painel';
   if (DO_HUB.some((b) => dentro(caminho, b))) return '/painel/configuracoes';
-  return [...ITENS_DO_MENU, ITEM_EXAMES, ITEM_DUVIDAS].find((i) => i.href !== '/painel' && dentro(caminho, i.href))?.href ?? null;
+  return [...ITENS_DO_MENU, ITEM_EXAMES, ITEM_DUVIDAS, ITEM_TAREFAS].find((i) => i.href !== '/painel' && dentro(caminho, i.href))?.href ?? null;
 }
 
 /**

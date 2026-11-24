@@ -10,7 +10,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -157,8 +157,25 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 20: o passo do menu do boas-vindas cita "Financeiro" e a versão sobe para 4 (quem já viu o tour, vê de novo)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBe(4);
+    expect(g.versao).toBeGreaterThanOrEqual(4); // 5 desde o Plano 29 (abaixo)
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Financeiro');
+  });
+  it('Plano 29 (T3): o passo do menu do boas-vindas cita "Tarefas", sem passo novo, e a versão sobe para 5 (+1 sobre a main)', () => {
+    const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
+    expect(g.versao).toBe(5);
+    expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
+    expect(g.passos).toHaveLength(7); // e2e/manual.spec.ts conta 6 cliques em "Próximo"
+  });
+  it('Plano 29 (T3): Tarefas tem guia próprio (versão 1), antes de "configuracoes", para a lista, a nova e a tela da tarefa', () => {
+    const g = GUIAS.find((x) => x.id === 'tarefas')!;
+    expect(g.versao).toBe(1);
+    expect(GUIAS.findIndex((x) => x.id === 'tarefas')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'configuracoes'));
+    for (const rota of ['/painel/tarefas', '/painel/tarefas/nova', `/painel/tarefas/${UUID}`, '/painel/tarefas/notas', `/painel/tarefas/notas/${UUID}`])
+      expect(guiaDaRota(rota)?.id, rota).toBe('tarefas');
+    expect(guiaDaRota('/painel/tarefasx')).toBeNull();
+    expect(g.passos.map((p) => p.alvo)).toEqual(['tarefas-filtros', 'tarefas-nova', 'tarefas-lista']);
+    // o guia avisa para não pôr dado de saúde no título nem nos detalhes (RN-601, ajudas dos campos)
+    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/dados de saúde/);
   });
   it('Plano 20 (T7): o guia da Agenda cita a cobrança criada ao marcar "Realizada" e a versão sobe para 2', () => {
     const g = GUIAS.find((x) => x.id === 'agenda')!;

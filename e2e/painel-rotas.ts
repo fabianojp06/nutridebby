@@ -13,6 +13,8 @@ export type IdsDoPainel = {
   exame: string;
   /** Plano 22 (T5b): um segundo exame do mesmo paciente, lançado pela UI (o comparativo com dois exames). */
   exameComparar: string;
+  /** Plano 29 (T3): uma tarefa ligada ao paciente, criada pela tela "Nova tarefa" (a tela da tarefa com o seletor escolhido). */
+  tarefa: string;
 };
 
 /**
@@ -96,4 +98,8 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/exames/[exameId]': (i) => `/painel/pacientes/${i.paciente}/exames/${i.exame}`,
   // Plano 22 (T5b): o comparativo com os dois exames do paciente (a tabela marcador × datas)
   '/painel/pacientes/[id]/exames/comparativo': (i) => `/painel/pacientes/${i.paciente}/exames/comparativo?ids=${i.exame}&ids=${i.exameComparar}`,
+  // Plano 29 (T3): Tarefas — a lista (com a tarefa criada), a nova e a tela da tarefa
+  '/painel/tarefas': () => '/painel/tarefas',
+  '/painel/tarefas/nova': (i) => `/painel/tarefas/nova?paciente=${i.paciente}`,
+  '/painel/tarefas/[id]': (i) => `/painel/tarefas/${i.tarefa}`,
 };

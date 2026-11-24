@@ -221,6 +221,8 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   const exame = await exameEditado(nutri, p, sufixo);
   // Plano 22 (T5b): um segundo exame, para o comparativo
   const exameComparar = await exameLancado(nutri, p, `Retorno axe ${sufixo}`);
+  // Plano 29 (T3): uma tarefa ligada ao paciente, pela tela "Nova tarefa" (o paciente vem escolhido pela URL, como da ficha)
+  const tarefa = await tarefaCriada(nutri, p.split('/').pop()!, `Ligar axe ${sufixo}`);
 
   return {
     paciente: p.split('/').pop()!,
@@ -250,10 +252,27 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     modeloSolicitacao,
     exame,
     exameComparar,
+    tarefa,
   };
 }
 
 /** O id do link com este nome na tela atual (a lista que acabou de abrir). */
+/**
+ * Plano 29 (T3, US-600/US-601): cria uma tarefa com prazo e paciente pela tela "Nova tarefa" (`?paciente=`, como o
+ * "Adicionar" da ficha) e devolve o id, pelo link do título na lista filtrada pelo paciente.
+ */
+async function tarefaCriada(nutri: Page, pacienteId: string, titulo: string): Promise<string> {
+  await nutri.goto(`/painel/tarefas/nova?paciente=${pacienteId}`);
+  await nutri.getByLabel('O que precisa ser feito').fill(titulo);
+  await nutri.getByLabel('Prazo (opcional)').fill('2030-01-15');
+  await expect(nutri.getByLabel('Paciente (opcional)')).toHaveValue(pacienteId);
+  await nutri.getByRole('button', { name: 'Salvar tarefa' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Tarefa criada.' })).toBeVisible();
+  // a lista sem filtro acumula as tarefas de outras execuções (50 por página); a do paciente novo tem só esta
+  await nutri.goto(`/painel/tarefas?paciente=${pacienteId}`);
+  return idPeloNome(nutri, titulo, new RegExp(`^/painel/tarefas/(${UUID})$`));
+}
+
 async function idPeloNome(page: Page, nome: string, padrao: RegExp): Promise<string> {
   const href = (await page.getByRole('link', { name: nome, exact: true }).getAttribute('href')) ?? '';
   const m = padrao.exec(href.split('?')[0]);

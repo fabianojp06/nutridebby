@@ -17,8 +17,9 @@ const ID = '[0-9a-f-]{36}';
 export const GUIAS: readonly Guia[] = [
   {
     id: ID_BOAS_VINDAS,
-    versao: 4, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
-    // 4 = Plano 20: o passo do menu cita "Financeiro" (sobe +1 sobre a da main no rebase)
+    versao: 5, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
+    // 4 = Plano 20: o passo do menu cita "Financeiro" (sobe +1 sobre a da main no rebase); 5 = Plano 29: o passo do menu
+    // cita "Tarefas" (sem passo novo: e2e/manual.spec.ts conta 6 cliques em "Próximo")
     padrao: /^\/painel$/,
     titulo: 'Início',
     ajuda: {
@@ -30,7 +31,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       { titulo: 'Boas-vindas ao NutriDebby', texto: 'Um passeio rápido pelo painel. Você pode pular agora e rever depois no menu da sua conta.' },
-      { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Diários, Conteúdos, Financeiro e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos que aguardam. Quando você ativa a IA Nutri para pacientes, "Dúvidas dos pacientes" aparece também, com o número das abertas.' },
+      { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Tarefas, Diários, Conteúdos, Financeiro e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos que aguardam. Com a IA Nutri para pacientes ativada, "Dúvidas dos pacientes" aparece também, com o número das abertas.' },
       { alvo: 'proxima-consulta', titulo: 'Próxima consulta', texto: 'A consulta mais próxima de hoje, com atalhos para o prontuário e para a chamada online.' },
       { alvo: 'atalhos', titulo: 'Atalhos', texto: 'Cadastre um paciente, marque uma consulta ou publique um conteúdo direto do Início.' },
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },
@@ -354,6 +355,40 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { titulo: 'Modelos', texto: 'Crie um modelo aqui ou salve um plano pronto como modelo pelo editor do plano.' },
       { titulo: 'Modelos sugeridos pela IA', texto: 'Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".' },
+    ],
+  },
+  {
+    // Plano 29 (T3): antes de `configuracoes` (o primeiro guia que casa vale). A T4 acrescenta o passo das Notas.
+    id: 'tarefas',
+    versao: 1,
+    padrao: /^\/painel\/tarefas(\/.*)?$/,
+    titulo: 'Tarefas',
+    ajuda: {
+      resumo: 'O que você precisa fazer, com prazo, ligado ou não a um paciente. O número ao lado de Tarefas, no menu, conta as atrasadas e as de hoje.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Nova tarefa", diga o que precisa ser feito e, se quiser, informe o prazo e o paciente.',
+            'Quando terminar, toque em "Concluir": a tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.',
+            'Para mudar ou excluir uma tarefa, abra-a pelo título.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Não escreva dados de saúde no título nem nos detalhes: o título aparece nas listas e no menu. Para anotações clínicas, use o prontuário.',
+            'O paciente não vê as tarefas. Se ele pedir os dados dele (LGPD), as tarefas ligadas a ele vão na cópia.',
+            'Abrir uma tarefa ligada a um paciente fica registrado no "Histórico de acessos" dele.',
+            'As tarefas de um paciente com pedido de exclusão saem das listas e do número do menu.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'tarefas-filtros', titulo: 'Filtros', texto: '"Abertas" mostra primeiro as atrasadas e as de hoje. "Para hoje", "Atrasadas" e "Concluídas" separam o resto.' },
+      { alvo: 'tarefas-nova', titulo: 'Nova tarefa', texto: 'Diga o que precisa ser feito, com prazo e paciente se quiser. Evite dados de saúde no título: ele aparece nas listas e no menu.' },
+      { alvo: 'tarefas-lista', titulo: 'Concluir', texto: 'Toque em "Concluir" quando terminar. A tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.' },
     ],
   },
   {
