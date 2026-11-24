@@ -1504,7 +1504,7 @@ Conferido no branch `plano-29-c` em `b9d8caf` (T1 a T5b do PR 1 e os Minors da r
 em 24/11/2026, antes do rebase e do merge. Spec `docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md`
 (v0.3, §9) e plano `docs/superpowers/plans/2026-11-17-nutridebby-29-google-tarefas-formularios.md` (Task 1). O PR 1 traz
 **todo** o banco do plano (TN-D1): as tarefas e as notas já têm módulo e telas ([§5.11](05-agenda-portal-conteudo.md#511-tarefas-e-notas-no-painel-plano-29-pr-1));
-`formularios_impressao` e as duas tabelas do Google Agenda só existem no banco (o código delas é dos PRs 2 e 3).
+`formularios_impressao` e as duas tabelas do Google Agenda só existem no banco (o código delas é dos PRs 2 e 3; o PR 2 trouxe o dos formulários, [§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2), sem migration).
 
 **Números das migrations (refeitos em 03/12/2026 pelo §5).** A gerada é `0140_tarefas_google_formularios` e a custom é
 `0141_rls_tarefas_google_formularios`. A `main` já usa a 0132 e a 0133 (PR #70, Plano 25, `c5a4050`): na vez do trem, o §5 de
@@ -1541,8 +1541,9 @@ Drizzle roda todas as migrations numa transação só, e um CHECK validado varre
 0107). Com `NOT VALID`, as linhas novas já são conferidas; as antigas cumprem a regra (o tipo novo só acrescenta). O
 `VALIDATE CONSTRAINT` (trava `SHARE UPDATE EXCLUSIVE`) fica para uma migration de um deploy seguinte (SUS-116). **No §5 a
 edição tem de ser refeita** (o `db:generate` não gera `NOT VALID`): `grep -c "NOT VALID"` na gerada tem de dar 2
-(runbook `docs/operacao/google-agenda.md`, "PR 1 — Volta atrás"). Nenhum código grava `formulario_pdf` ainda: o tipo entra
-em `TipoDeArquivo` (`src/modules/plataforma/armazenamento.ts`) no PR 2 (T6).
+(runbook `docs/operacao/google-agenda.md`, "PR 1 — Volta atrás"). No PR 1 nenhum código gravava `formulario_pdf`; desde o
+PR 2 o tipo está em `TipoDeArquivo` (`src/modules/plataforma/armazenamento.ts:20`) e só `gerarFormularioPdf` o grava
+([§6.14.2](06-worker-seguranca-operacao.md#6142-geração-e-troca-do-pdf-rn-623-tn-d40-regra-9)).
 
 ### 2.12.2 RLS, `staff_only` e auditoria (custom)
 
@@ -1635,7 +1636,10 @@ com o tenant e o paciente de A → row-level security" e o UPDATE sem mudança n
 
 `formularios_impressao`, `google_agenda_conexoes` e `google_agenda_eventos` nascem no PR 1 com RLS, gatilhos e testes de
 banco, sem módulo, fila, rota nem tela: os PRs 2 (formulários, sem migration) e 3 (Google Agenda, sem migration) usam o
-banco como está. Nenhuma fila nova em `src/jobs/queues.ts` e nenhuma variável nova em `src/env.ts` no PR 1. A imagem anterior
+banco como está. **PR 2 (`8d370e9b`):** `formularios_impressao` e `formulario_pdf` ganharam o módulo, as filas
+`formulario-pdf` e `expirar-formulario-pdf`, a tela e as rotas ([§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2),
+[§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2)); o banco não mudou. Só o
+Google Agenda segue sem código. Nenhuma fila nova em `src/jobs/queues.ts` e nenhuma variável nova em `src/env.ts` no PR 1. A imagem anterior
 roda sobre o banco do PR 1 (só tabelas novas e CHECKs com um tipo a mais).
 
 ### Divergências do Plano 29 (PR 1) no banco
