@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
@@ -75,6 +75,16 @@ describe('migrations de base', () => {
 
   // Plano 20 (spec §9, §5 de docs/operacao/sessoes-paralelas.md): o migrador do Drizzle só aplica a migration cujo `when` é
   // maior que o da última aplicada — uma migration de branch paralelo com `when` antigo seria pulada em silêncio em produção
+  it('Plano 29 (até o SUS-116): os CHECKs de stored_files da migration gerada do plano vêm NOT VALID — edição à mão a reaplicar no §5 (sem ela o boot varre stored_files segurando ACCESS EXCLUSIVE)', () => {
+    const pasta = new URL('../../drizzle/', import.meta.url);
+    const arquivo = readdirSync(pasta).find((f) => f.endsWith('_tarefas_google_formularios.sql'));
+    expect(arquivo, 'a migration gerada do Plano 29').toBeDefined();
+    const sqlDaMigration = readFileSync(new URL(arquivo!, pasta), 'utf8');
+    for (const nome of ['stored_files_tipo_valido', 'stored_files_dono']) {
+      expect(sqlDaMigration, nome).toMatch(new RegExp(`ADD CONSTRAINT "${nome}" CHECK \\(.*\\) NOT VALID;`));
+    }
+  });
+
   it('journal: when estritamente crescente e idx sem buraco', () => {
     const journal = JSON.parse(readFileSync(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { idx: number; when: number; tag: string }[] };
     expect(journal.entries.length).toBeGreaterThan(0);
