@@ -223,6 +223,8 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   const exameComparar = await exameLancado(nutri, p, `Retorno axe ${sufixo}`);
   // Plano 29 (T3): uma tarefa ligada ao paciente, pela tela "Nova tarefa" (o paciente vem escolhido pela URL, como da ficha)
   const tarefa = await tarefaCriada(nutri, p.split('/').pop()!, `Ligar axe ${sufixo}`);
+  // Plano 29 (T4): uma nota, pela tela "Nova nota" (a lista com o cartão e a tela da nota)
+  const nota = await notaCriada(nutri, `Fornecedores axe ${sufixo}`);
 
   return {
     paciente: p.split('/').pop()!,
@@ -253,10 +255,10 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     exame,
     exameComparar,
     tarefa,
+    nota,
   };
 }
 
-/** O id do link com este nome na tela atual (a lista que acabou de abrir). */
 /**
  * Plano 29 (T3, US-600/US-601): cria uma tarefa com prazo e paciente pela tela "Nova tarefa" (`?paciente=`, como o
  * "Adicionar" da ficha) e devolve o id, pelo link do título na lista filtrada pelo paciente.
@@ -273,6 +275,20 @@ async function tarefaCriada(nutri: Page, pacienteId: string, titulo: string): Pr
   return idPeloNome(nutri, titulo, new RegExp(`^/painel/tarefas/(${UUID})$`));
 }
 
+/**
+ * Plano 29 (T4, US-602): cria uma nota pela tela "Nova nota" e devolve o id, pelo link do título no cartão da lista (o
+ * título leva o sufixo da execução: a semente não apaga as notas do consultório do E2E).
+ */
+async function notaCriada(nutri: Page, titulo: string): Promise<string> {
+  await nutri.goto('/painel/tarefas/notas/nova');
+  await nutri.getByLabel('Título').fill(titulo);
+  await nutri.getByLabel('Texto', { exact: true }).fill('Laboratório parceiro: ligar às segundas.\nBalança: revisar em março.');
+  await nutri.getByRole('button', { name: 'Salvar nota' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Nota criada.' })).toBeVisible();
+  return idPeloNome(nutri, titulo, new RegExp(`^/painel/tarefas/notas/(${UUID})$`));
+}
+
+/** O id do link com este nome na tela atual (a lista que acabou de abrir). */
 async function idPeloNome(page: Page, nome: string, padrao: RegExp): Promise<string> {
   const href = (await page.getByRole('link', { name: nome, exact: true }).getAttribute('href')) ?? '';
   const m = padrao.exec(href.split('?')[0]);

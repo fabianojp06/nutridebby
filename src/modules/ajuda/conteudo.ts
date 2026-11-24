@@ -358,7 +358,8 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
-    // Plano 29 (T3): antes de `configuracoes` (o primeiro guia que casa vale). A T4 acrescenta o passo das Notas.
+    // Plano 29 (T3): antes de `configuracoes` (o primeiro guia que casa vale). T4: o passo das Notas, na mesma versão (o guia
+    // ainda não está na main).
     id: 'tarefas',
     versao: 1,
     padrao: /^\/painel\/tarefas(\/.*)?$/,
@@ -372,6 +373,8 @@ export const GUIAS: readonly Guia[] = [
             'Toque em "Nova tarefa", diga o que precisa ser feito e, se quiser, informe o prazo e o paciente.',
             'Quando terminar, toque em "Concluir": a tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.',
             'Para mudar ou excluir uma tarefa, abra-a pelo título.',
+            'Na aba "Notas", toque em "Nova nota" para guardar anotações gerais do consultório (fornecedores, contas, ideias).',
+            'Toque em "Fixar no topo" no cartão de uma nota para deixá-la sempre em primeiro. Dá para fixar até 10.',
           ],
         },
         {
@@ -381,6 +384,7 @@ export const GUIAS: readonly Guia[] = [
             'O paciente não vê as tarefas. Se ele pedir os dados dele (LGPD), as tarefas ligadas a ele vão na cópia.',
             'Abrir uma tarefa ligada a um paciente fica registrado no "Histórico de acessos" dele.',
             'As tarefas de um paciente com pedido de exclusão saem das listas e do número do menu.',
+            'As notas não ficam ligadas a paciente e o paciente não as vê. Para anotar algo sobre um paciente, use as notas privadas do atendimento.',
           ],
         },
       ],
@@ -389,6 +393,7 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'tarefas-filtros', titulo: 'Filtros', texto: '"Abertas" mostra primeiro as atrasadas e as de hoje. "Para hoje", "Atrasadas" e "Concluídas" separam o resto.' },
       { alvo: 'tarefas-nova', titulo: 'Nova tarefa', texto: 'Diga o que precisa ser feito, com prazo e paciente se quiser. Evite dados de saúde no título: ele aparece nas listas e no menu.' },
       { alvo: 'tarefas-lista', titulo: 'Concluir', texto: 'Toque em "Concluir" quando terminar. A tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.' },
+      { alvo: 'tarefas-notas', titulo: 'Notas', texto: 'Em "Notas" ficam as anotações gerais do consultório, sem paciente. Sobre um paciente, use as notas privadas do atendimento.' },
     ],
   },
   {

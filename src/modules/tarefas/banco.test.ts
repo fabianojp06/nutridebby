@@ -317,4 +317,14 @@ describe('Plano 29 — gatilho notas_regras (spec §9.2, RN-610, TN-D39)', () =>
     const [n] = await em(B.ctx, novaNota(B));
     await expect(em(B.ctx, sql`update notas set tenant_id = ${A.tenantId} where id = ${n.id}`)).rejects.toSatisfy(rlsDe('notas'));
   });
+
+  it('nutri: id e created_at fixos → 42501 do gatilho, também junto com outra coluna; a linha fica intacta (revisão da T1)', async () => {
+    const T = await novoTenant(app.db);
+    const [n] = await em(T.ctx, novaNota(T));
+    const antes = await ler('notas', n.id);
+    await expect(em(T.ctx, sql`update notas set id = ${randomUUID()} where id = ${n.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update notas set created_at = created_at - interval '1 day' where id = ${n.id}`)).rejects.toSatisfy(doGatilho);
+    await expect(em(T.ctx, sql`update notas set texto = 'Outro', created_at = now() + interval '1 day' where id = ${n.id}`)).rejects.toSatisfy(doGatilho);
+    expect(await ler('notas', n.id)).toEqual(antes);
+  });
 });

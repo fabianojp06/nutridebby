@@ -15,6 +15,8 @@ export type IdsDoPainel = {
   exameComparar: string;
   /** Plano 29 (T3): uma tarefa ligada ao paciente, criada pela tela "Nova tarefa" (a tela da tarefa com o seletor escolhido). */
   tarefa: string;
+  /** Plano 29 (T4): uma nota do consultório, criada pela tela "Nova nota". */
+  nota: string;
 };
 
 /**
@@ -102,4 +104,8 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/tarefas': () => '/painel/tarefas',
   '/painel/tarefas/nova': (i) => `/painel/tarefas/nova?paciente=${i.paciente}`,
   '/painel/tarefas/[id]': (i) => `/painel/tarefas/${i.tarefa}`,
+  // Plano 29 (T4): Notas — a lista (com o cartão da nota criada), a nova e a tela da nota
+  '/painel/tarefas/notas': () => '/painel/tarefas/notas',
+  '/painel/tarefas/notas/nova': () => '/painel/tarefas/notas/nova',
+  '/painel/tarefas/notas/[id]': (i) => `/painel/tarefas/notas/${i.nota}`,
 };

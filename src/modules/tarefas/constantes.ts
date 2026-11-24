@@ -8,6 +8,8 @@ export const NOTA_TITULO_MAX = 120;
 export const NOTA_TEXTO_MAX = 10_000;
 export const POR_PAGINA = 50;
 export const NOTAS_FIXADAS_MAX = 10;
+/** A prévia do cartão da nota (a tela corta em 3 linhas com `line-clamp-3`): a lista não carrega os 10000 caracteres de cada uma. */
+export const NOTA_PREVIA_MAX = 500;
 
 export const FILTROS_DE_TAREFAS = ['abertas', 'hoje', 'atrasadas', 'concluidas'] as const;
 export type FiltroDeTarefas = (typeof FILTROS_DE_TAREFAS)[number];
@@ -113,5 +115,8 @@ export const MSG_NOTAS = {
   atualizada: (data: string, hora: string) => `Atualizada em ${data} às ${hora}`,
   nova: 'Nova nota',
   tituloNota: 'Nota',
+  /** Fora da §6.2 (como `MSG_TAREFAS.naoEncontrada`/`voltar`): a nota apagada, de outro consultório ou id inválido. */
+  naoEncontrada: 'Nota não encontrada.',
+  voltar: 'Voltar para Notas',
   erroGeral: 'Não foi possível salvar a nota. Tente de novo.',
 } as const;

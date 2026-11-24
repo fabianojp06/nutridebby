@@ -14,15 +14,16 @@ const ESTILO = {
  * `?envio=` que a action põe junto do `?ok=`: a mesma ação repetida leva à mesma URL a menos dele, e o componente não
  * remonta). Sem mensagem, o foco segue o padrão da página. Molde de `GerandoModelos` e da `fitoterapia-form`; o
  * `FocoNaAncora` continua sendo o caminho de quem chega por âncora. O texto vem só de listas fechadas (nada da URL vai para
- * a tela como veio).
+ * a tela como veio). `id` (Plano 29, T4): quando a mensagem descreve um botão (`aria-describedby`), como o limite de notas
+ * fixadas junto do cartão.
  */
-export function MensagemComFoco({ texto, tipo = 'ok', marcador = '' }: { texto: string; tipo?: keyof typeof ESTILO; marcador?: string }) {
+export function MensagemComFoco({ texto, tipo = 'ok', marcador = '', id }: { texto: string; tipo?: keyof typeof ESTILO; marcador?: string; id?: string }) {
   const regiao = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (texto) regiao.current?.focus();
   }, [texto, marcador]);
   return (
-    <p ref={regiao} role="status" tabIndex={-1} className={texto ? ESTILO[tipo] : undefined}>
+    <p ref={regiao} id={id} role="status" tabIndex={-1} className={texto ? ESTILO[tipo] : undefined}>
       {texto}
     </p>
   );

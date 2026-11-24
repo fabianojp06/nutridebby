@@ -62,7 +62,7 @@ export function itemAtual(caminho: string): string | null {
  * (WCAG 1.4.1/1.4.11), como nas abas do prontuário e na barra do portal.
  */
 export function classeDoItem(ativo: boolean): string {
-  const base = 'inline-flex min-h-11 items-center rounded-full px-4';
+  const base = 'inline-flex min-h-11 items-center rounded-full px-3';
   return ativo
     ? `${base} bg-destaque font-semibold text-white underline decoration-2 underline-offset-4`
     : `${base} font-medium text-suave hover:bg-linha hover:text-texto`;

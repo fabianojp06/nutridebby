@@ -34,11 +34,15 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   const exames = { mostrar: !!tenant.examesPacienteAtivadoEm || pendentes > 0, pendentes };
   // Plano 15 (US-175): "Dúvidas dos pacientes (n)" com a IA Nutri ativada ou com dúvida aberta (a fila continua depois de
   // desativar); revalidatePath('/painel', 'layout') nas ações da fila e da ativação
-  const abertas = completo ? await contadorDeDuvidas(ctx) : 0;
+  // Plano 29 (RN-600, RN-606): "Tarefas (n)" — atrasadas + de hoje, no mesmo Promise.all das dúvidas. Só com o DPA aceito e
+  // na sessão `nutri` (na recepção do Plano 26 a função recusaria e quebraria o layout); as ações que mudam tarefa chamam
+  // revalidatePath('/painel', 'layout')
+  const [abertas, doDia] = await Promise.all([
+    completo ? contadorDeDuvidas(ctx) : 0,
+    completo && ctx.role === 'nutri' ? contarTarefasDoDia(ctx) : 0,
+  ]);
   const duvidas = { mostrar: !!tenant.iaNutriAtivadaEm || abertas > 0, pendentes: abertas };
-  // Plano 29 (RN-600, RN-606): "Tarefas (n)" — atrasadas + de hoje. Só com o DPA aceito e na sessão `nutri` (na recepção do
-  // Plano 26 a função recusaria e quebraria o layout); as ações que mudam tarefa chamam revalidatePath('/painel', 'layout')
-  const tarefas = { mostrar: true, pendentes: completo && ctx.role === 'nutri' ? await contarTarefasDoDia(ctx) : 0 };
+  const tarefas = { mostrar: true, pendentes: doDia };
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
       <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} duvidas={duvidas} tarefas={tarefas} />

@@ -9,11 +9,12 @@ const ABAS = [
 
 /**
  * §4.1: "Tarefas · Notas", só nas duas listas (não nas telas de edição). Links com `aria-current="page"` na atual, no
- * estilo da navegação do Financeiro (sublinhado e negrito na atual, não só cor). A página diz qual é a atual.
+ * estilo da navegação do Financeiro (sublinhado e negrito na atual, não só cor). A página diz qual é a atual. O alvo
+ * `tarefas-notas` é o do passo "Notas" do guia (T4).
  */
 export function AbasDeTarefas({ atual }: { atual: (typeof ABAS)[number]['chave'] }) {
   return (
-    <nav aria-label={A.rotulo}>
+    <nav aria-label={A.rotulo} data-guia="tarefas-notas">
       <ul className="flex flex-wrap border-b border-borda">
         {ABAS.map((a) => {
           const ativa = a.chave === atual;

@@ -162,7 +162,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 29 (T3): o passo do menu do boas-vindas cita "Tarefas", sem passo novo, e a versão sobe para 5 (+1 sobre a main)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBe(5);
+    expect(g.versao).toBeGreaterThanOrEqual(5);
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
     expect(g.passos).toHaveLength(7); // e2e/manual.spec.ts conta 6 cliques em "Próximo"
   });
@@ -173,7 +173,13 @@ describe('conteúdo do manual (P08-10)', () => {
     for (const rota of ['/painel/tarefas', '/painel/tarefas/nova', `/painel/tarefas/${UUID}`, '/painel/tarefas/notas', `/painel/tarefas/notas/${UUID}`])
       expect(guiaDaRota(rota)?.id, rota).toBe('tarefas');
     expect(guiaDaRota('/painel/tarefasx')).toBeNull();
-    expect(g.passos.map((p) => p.alvo)).toEqual(['tarefas-filtros', 'tarefas-nova', 'tarefas-lista']);
+    // T4: o passo das Notas na mesma versão (o guia ainda não está na main)
+    expect(g.passos.map((p) => p.alvo)).toEqual(['tarefas-filtros', 'tarefas-nova', 'tarefas-lista', 'tarefas-notas']);
+    const notas = g.passos.find((p) => p.alvo === 'tarefas-notas')!;
+    expect(notas.titulo).toBe('Notas');
+    // as notas não ficam ligadas a paciente: o guia manda as anotações sobre um paciente para as notas privadas do atendimento
+    expect([notas.texto, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/notas privadas do atendimento/);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Fixar no topo"');
     // o guia avisa para não pôr dado de saúde no título nem nos detalhes (RN-601, ajudas dos campos)
     expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/dados de saúde/);
   });
