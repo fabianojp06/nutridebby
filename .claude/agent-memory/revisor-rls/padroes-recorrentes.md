@@ -654,3 +654,9 @@ Plano 21B (spec do laudo da balança, 24/11/2026) — 0 Critical, 6 Important:
 - Pré-condições da IA no `antesDaReserva` de salvarArquivo = antes da trava do tenant (viola D16); decidir de novo no `registrar`.
 - "Um dono só" entre duas tabelas (UNIQUE por tabela) e lista de origem que "só encolhe" sem amarrar ao valor mudado: conferir
   exclusão mútua no banco e auto-retirada no gatilho (não recusar: a imagem antiga edita sem conhecer a coluna).
+Plano 29, revisão final do PR 1 (24/11/2026): sem Critical/Important na lente banco (gatilhos × módulo × LGPD coerentes;
+bloqueio real com FOR UPDATE serializa com o KEY SHARE do gatilho; rede e anonimização em conjuntos disjuntos).
+- Plano em vários PRs: a frase do CLAUDE.md escrita na T1 (texto da spec §9.7) descreve comportamento de PR posterior (ex.:
+  `exportar` do Google, TN-D71) sem código nem rótulo no PR que entra. Conferir frase × código do PR, não do plano.
+- Edição à mão numa migration gerada (NOT VALID) que tem de ser refeita a cada regeneração do §5 sem teste que a prove
+  (só `grep -c` no runbook): pedir asserção automática (ex.: `convalidated = false` no migrate.test até o VALIDATE).

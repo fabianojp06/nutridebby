@@ -61,6 +61,7 @@ import { esperarVersaoDoSchema, versaoAplicada, versaoEsperada } from './versao-
 import { urlDoApp } from '@/lib/url-do-app';
 import { converterAnexo, type DadosChatAnexo } from '@/modules/mensagens/anexo-job';
 import { varrerAnexosDoChat } from '@/modules/mensagens/varredura';
+import { expirarFormulariosPendentes, gerarFormularioPdf, limparFormulariosOrfaos, type DadosJobFormulario } from '@/modules/formularios/formulario-pdf-job';
 
 export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<() => Promise<void>> {
   iniciarSentry({ dsn: env.SENTRY_DSN, ambiente: env.SENTRY_ENVIRONMENT ?? 'producao', papel: 'worker' });
@@ -349,6 +350,20 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await boss.schedule('questionarios-automaticos', '*/30 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('questionarios-automaticos', async () => {
     await processarQuestionariosAutomaticos(getDb(), new Date(), { appUrl: env.APP_URL });
+  });
+  // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (o job nasce na transação do pedido); a cada 15 min, pendente há
+  // mais de 30 min → falhou, depois a limpeza (linha de modelo arquivado há 30 dias e PDF sem linha há 1 h, RN-627)
+  await work('formulario-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosJobFormulario>[]) => {
+    await gerarFormularioPdf(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
+  });
+  await boss.schedule('expirar-formulario-pdf', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('expirar-formulario-pdf', async () => {
+    const agora = new Date();
+    try {
+      await expirarFormulariosPendentes(getDb(), agora);
+    } finally {
+      await limparFormulariosOrfaos(getDb(), agora, { dataDir: env.DATA_DIR });
+    }
   });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir

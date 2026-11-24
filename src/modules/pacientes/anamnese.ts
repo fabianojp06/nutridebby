@@ -414,3 +414,14 @@ export async function preencherAnamneseDoQuestionario(
     deps.db ?? getDb(),
   );
 }
+
+/**
+ * Plano 29 (RN-622, RN-627, TN-D49): `buscarModeloUsavel` na transação de quem chama — o pedido do formulário em branco
+ * (sessão `nutri`) e a geração do PDF (`worker`) conferem o modelo na mesma transação em que gravam. Mesma regra (ativo
+ * e, se sugerido pela IA, já aprovado, RN-125).
+ */
+export async function buscarModeloUsavelNaTransacao(tx: Tx, id: string): Promise<AnamnesisTemplateRow | null> {
+  if (!idValido(id)) return null;
+  const [m] = await tx.select().from(anamnesisTemplates).where(and(eq(anamnesisTemplates.id, id), isNull(anamnesisTemplates.arquivadoEm), usavel));
+  return m ?? null;
+}
