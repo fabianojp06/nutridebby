@@ -465,3 +465,11 @@ Plano 23, re-revisão do /code-review do PR #59 (17/11/2026): os 5 itens resolvi
   bloqueios; borda `<=` × `<` entre validade SQL e TS. Cruzar sempre com o EXCLUDE, o leitor TS e a borda do TS.
 - Junção de linhas desdobradas por chave de horário (juntarPares) vale só enquanto o par não pode nascer: quando a tarefa
   seguinte liberar regras por local na mesma faixa, a junção e o "apaga a outra metade" passam a apagar regra legítima.
+Plano 29, T1a/T1b (tarefas, notas, formulários, Google; 24/11/2026): sem Critical/Important na lente banco.
+- Molde TN-D39 (gatilho: tenant → papel → UPDATE sem mudança → regras) só é seguro porque TODO papel fora de nutri/worker
+  é negado pela RLS da tabela (staff_only, publico_negado, paciente_sem_*, conta sem tenant). Conferir isso a cada tabela
+  com o molde: tabela sem staff_only ou com app_allow_paciente_escrita faria o passo 2 virar fail-open para o paciente.
+- Repetiu "trava da mãe no BEFORE UPDATE/DELETE depois da trava da linha" (tarefas_regras, FOR KEY SHARE do titular):
+  ciclo com a anonimização (paciente FOR UPDATE → DELETE das filhas). Apontar à tarefa do módulo: paciente antes da linha.
+- "Gerada sem edição" se prova regenerando: cópia de drizzle/ até a migration anterior no scratchpad (journal filtrado),
+  config sem import e com `out` RELATIVO ao cwd, `drizzle-kit generate --config` e diff com a do branch.
