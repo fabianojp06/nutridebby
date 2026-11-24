@@ -660,3 +660,11 @@ bloqueio real com FOR UPDATE serializa com o KEY SHARE do gatilho; rede e anonim
   `exportar` do Google, TN-D71) sem código nem rótulo no PR que entra. Conferir frase × código do PR, não do plano.
 - Edição à mão numa migration gerada (NOT VALID) que tem de ser refeita a cada regeneração do §5 sem teste que a prove
   (só `grep -c` no runbook): pedir asserção automática (ex.: `convalidated = false` no migrate.test até o VALIDATE).
+Plano 29, T6 (PDF do formulário, troca com `substitui`, 24/11/2026): sem Critical/Important na lente banco.
+- Linha-dona do ponteiro travada no `registrar` (DEPOIS da reserva do tenant), não no `antesDaReserva`: inverte a ordem
+  documentada dono → tenant. Só é seguro enquanto nenhum caminho trava a linha e depois o tenant em modo que conflite com
+  NO KEY UPDATE (FOR SHARE/UPDATE). Conferir os caminhos da tabela a cada tarefa que a tocar (Minor enquanto vale).
+- `singletonKey` sem `singletonSeconds` numa fila `standard` do pg-boss 12 não deduplica: a unicidade tem de vir da trava da
+  linha + reconferência de estado no `registrar`. Conferir que o job duplicado sai sem gravar (status/chave sob a trava).
+- Troca de arquivo: apagar o anterior DEPOIS do commit com `naMesmaTransacao` "nenhuma linha aponta" é seguro só porque o
+  ponteiro novo sempre aponta para arquivo recém-criado na mesma transação (ninguém volta a apontar para um antigo).
