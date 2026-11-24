@@ -10,7 +10,8 @@ import type { FolhaDeAvaliacao } from './folha-avaliacao';
  * folha): nenhum dado de paciente chega aqui.
  */
 export type EntradaDoPdf = {
-  marca: { nome: string; nutricionista: string; crn: string | null; logo: Buffer | null; cor: string };
+  /** `nutricionista`: o nome profissional do Perfil, ou `null` ("Nutricionista: ________"; nunca o nome do consultório). */
+  marca: { nome: string; nutricionista: string | null; crn: string | null; logo: Buffer | null; cor: string };
   titulo: string;
   conteudo: { tipo: 'perguntas'; perguntas: Pergunta[] } | { tipo: 'folha'; folha: FolhaDeAvaliacao };
 };
@@ -42,6 +43,8 @@ const s = StyleSheet.create({
   // SUS-99 (molde plano-pdf.tsx): o rodapé vai por `top` (com `bottom`, o `render` do número da página saía da página).
   // A4 = 841,89 pt de altura; a linha tem 14 pt: 841,89 − 20 − 14 = 807,89; o corpo termina em 841,89 − 48
   rodape: { position: 'absolute', top: 807.89, left: 36, right: 36, fontSize: 8, color: '#666666', textAlign: 'center' },
+  // o "Paciente: ____" de toda página, na margem de cima (36 pt), como o rodapé na de baixo
+  paciente: { position: 'absolute', top: 14, left: 36, right: 36, fontSize: 8, color: '#333333', textAlign: 'right' },
 });
 
 const Linhas = ({ n }: { n: number }) => (
@@ -163,11 +166,13 @@ function Formulario({ e }: { e: EntradaDoPdf }) {
   return (
     <Document title={e.titulo} author={marca.nome} creator="NutriDebby" producer="NutriDebby">
       <Page size="A4" style={s.pagina}>
+        {/* PROVISÓRIO (revisão de normas da T6): toda página leva o "Paciente:" em branco, para a folha solta não perder o dono */}
+        <Text style={s.paciente} fixed>{M.cabecalho.paciente}</Text>
         {/* RN-625: cabeçalho — logo, nome do consultório, "Nutricionista: {nome}" e o CRN como está no Perfil */}
         <View style={[s.topo, { borderBottomColor: marca.cor }]}>
           <View>
             <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 12 }}>{marca.nome}</Text>
-            <Text>{M.cabecalho.nutricionista(marca.nutricionista)}</Text>
+            <Text>{marca.nutricionista ? M.cabecalho.nutricionista(marca.nutricionista) : M.cabecalho.semNome}</Text>
             <Text>{marca.crn ?? M.cabecalho.semCrn}</Text>
           </View>
           {/* eslint-disable-next-line jsx-a11y/alt-text -- o Image do @react-pdf não é <img> e não tem alt */}
@@ -176,11 +181,10 @@ function Formulario({ e }: { e: EntradaDoPdf }) {
         <Text style={s.titulo}>{e.titulo}</Text>
         {/* RN-625 (Res. CFN 594/2017, art. 4º, § 1º, I): a identificação do paciente, em branco */}
         <Campo rotulo={M.pdfNome.nome} />
-        <View style={{ flexDirection: 'row' }}>
-          <Campo rotulo={M.pdfNome.nascimento} />
-          <View style={{ width: 24 }} />
-          <Campo rotulo={M.pdfNome.data} />
-        </View>
+        <Campo rotulo={M.pdfNome.nomeSocial} />
+        <Campo rotulo={M.pdfNome.nascimento} />
+        {/* data e horário do atendimento (Res. CFN 594/2017, art. 5º, I), com os traços no próprio texto */}
+        <Text style={{ marginTop: 6 }}>{M.pdfNome.data}</Text>
         {e.conteudo.tipo === 'perguntas' ? <Perguntas perguntas={e.conteudo.perguntas} /> : <Folha folha={e.conteudo.folha} />}
         {/* RN-625 (Res. CFN 594/2017, art. 8º, I; Res. CFN 599/2018, art. 21): o bloco de assinatura no fim da última página */}
         <View style={s.assinatura} wrap={false}>
@@ -197,7 +201,7 @@ function Formulario({ e }: { e: EntradaDoPdf }) {
 /** Helvetica padrão (WinAnsi): todo texto que vem do consultório ou do modelo passa por `paraWinAnsi`. */
 export async function renderizarFormulario(e: EntradaDoPdf): Promise<Buffer> {
   const limpa: EntradaDoPdf = {
-    marca: { ...e.marca, nome: w(e.marca.nome), nutricionista: w(e.marca.nutricionista), crn: e.marca.crn && w(e.marca.crn) },
+    marca: { ...e.marca, nome: w(e.marca.nome), nutricionista: e.marca.nutricionista && w(e.marca.nutricionista), crn: e.marca.crn && w(e.marca.crn) },
     titulo: w(e.titulo),
     conteudo: e.conteudo,
   };

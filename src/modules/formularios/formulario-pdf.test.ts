@@ -47,6 +47,8 @@ const anamnese = (perguntas: Pergunta[], m = marca()): EntradaDoPdf => ({ marca:
 const contar = (texto: string, trecho: string) => texto.split(trecho).length - 1;
 /** O travessão sai em WinAnsi (0x97), que o latin1 de `textoDoPdf` lê como caractere de controle. */
 const textoDoPdf = (pdf: Buffer) => textoCru(pdf).replace(/\x97/g, '—');
+/** Os trechos de um texto com campos ("A · B", "Data: …  Horário: …"): o PDF pode partir a linha entre eles. */
+const trechos = (t: string) => t.split(/ · | {2}/);
 
 describe('renderizarFormulario: cabeçalho, identificação, assinatura e rodapé (RN-625)', () => {
   it('identificação em branco, "Nutricionista: {nome}", o CRN uma vez como está no Perfil, o bloco de assinatura e "Página 1 de N"', async () => {
@@ -60,10 +62,34 @@ describe('renderizarFormulario: cabeçalho, identificação, assinatura e rodap�
     expect(texto).not.toContain('CRN CRN-3');
     expect(texto).not.toContain(M.cabecalho.semCrn);
     expect(texto).toContain('Anamnese — Primeira consulta');
-    for (const r of [M.pdfNome.nome, M.pdfNome.nascimento, M.pdfNome.data]) expect(texto).toContain(r);
-    for (const parte of M.assinatura.split(' · ')) expect(texto).toContain(parte); // o bloco quebra em linhas, uma por campo
+    for (const r of [M.pdfNome.nome, M.pdfNome.nomeSocial, M.pdfNome.nascimento, ...trechos(M.pdfNome.data)]) expect(texto).toContain(r);
+    for (const parte of trechos(M.assinatura)) expect(texto).toContain(parte); // o bloco quebra em linhas, uma por campo
     expect(texto).toContain(M.rodape(1, n));
     expect(contar(texto, 'Depois de preenchido, este formulário faz parte do prontuário e é sigiloso.')).toBe(n);
+  });
+
+  it('revisão de normas da T6: "Nome social (se houver):" logo depois de "Nome completo:", data e horário do atendimento (não a de geração) e o fim com "Horário"', async () => {
+    const texto = textoDoPdf(await renderizarFormulario(anamnese(SETE)));
+    expect(M.pdfNome.data).toBe('Data: ___/___/______  Horário: ___:___');
+    expect(texto.indexOf(M.pdfNome.nomeSocial)).toBeGreaterThan(texto.indexOf(M.pdfNome.nome));
+    expect(texto.indexOf(M.pdfNome.nomeSocial)).toBeLessThan(texto.indexOf(M.pdfNome.nascimento));
+    expect(contar(texto, 'Horário: ___:___')).toBe(2); // a identificação e o bloco do fim
+    expect(texto).not.toMatch(/\d{2}\/\d{2}\/\d{4}/); // nenhuma data preenchida (o mesmo PDF serve a muitas consultas)
+    expect(M.intro).toContain('para preencher à mão na consulta');
+  });
+
+  it('"Paciente: ____" no topo de toda página (N ocorrências em N páginas)', async () => {
+    const muitas = Array.from({ length: 60 }, (_, i) => p('texto_longo', `Pergunta ${i + 1}`));
+    const pdf = await renderizarFormulario(anamnese(muitas));
+    const n = paginasDoPdf(pdf);
+    expect(n).toBeGreaterThan(1);
+    expect(contar(textoDoPdf(pdf), M.cabecalho.paciente)).toBe(n);
+  });
+
+  it('sem o nome profissional: "Nutricionista: ________", nunca o nome do consultório', async () => {
+    const texto = textoDoPdf(await renderizarFormulario(anamnese(SETE, marca({ nutricionista: null }))));
+    expect(texto).toContain(M.cabecalho.semNome);
+    expect(texto).not.toContain('Nutricionista: Consultório Debby');
   });
 
   it('sem CRN: "CRN: ________"', async () => {
@@ -118,7 +144,8 @@ describe('renderizarFormulario: folha de avaliação física (RN-628)', () => {
     }
     for (const col of folha.colunasDasMedidas) expect(texto).toContain(col);
     expect(texto).toContain(M.pdfNome.observacoes);
-    for (const parte of M.assinatura.split(' · ')) expect(texto).toContain(parte); // o bloco quebra em linhas, uma por campo
+    for (const parte of trechos(M.assinatura)) expect(texto).toContain(parte); // o bloco quebra em linhas, uma por campo
+    for (const r of trechos(M.pdfNome.data)) expect(texto).toContain(r); // data e horário do atendimento (594, art. 5º, I)
   });
 });
 
@@ -137,6 +164,7 @@ describe('gerarFormularioPdf: nenhum dado de paciente (CS-604)', () => {
     expect(Object.keys(e.marca).sort()).toEqual(['cor', 'crn', 'logo', 'nome', 'nutricionista']);
     expect(Object.keys(e.conteudo).sort()).toEqual(['perguntas', 'tipo']);
     expect(JSON.stringify(e)).not.toContain('Joana');
+    expect(e.marca.nutricionista).toBe('Débora Silva');
 
     const [l] = await withTenant(T.ctx, (tx) => tx.select().from(formulariosImpressao), app.db);
     expect(l.status).toBe('pronto');
@@ -144,5 +172,20 @@ describe('gerarFormularioPdf: nenhum dado de paciente (CS-604)', () => {
     expect(texto).toContain('Queixa principal');
     expect(texto).not.toContain('Joana');
     expect(texto).not.toContain('Pacientíssima');
+  });
+});
+
+describe('gerarFormularioPdf: sem nome profissional (revisão de normas da T6)', () => {
+  it('o cabeçalho sai "Nutricionista: ________", nunca com o nome do consultório', async () => {
+    const T = await novoTenant(app.db, 'Consultório Sem Nome Profissional');
+    await owner.db.update(tenants).set({ nomeProfissional: null }).where(eq(tenants.id, T.tenantId));
+    const { formularioId } = await pedirFormulario(T.ctx, { tipo: 'avaliacao_fisica', modeloId: null }, { db: app.db, boss: await getBoss() });
+    const espia = vi.fn(renderizarFormulario);
+    await gerarFormularioPdf({ tenantId: T.tenantId, formularioId }, { db: app.db, dataDir, ultimaTentativa: false, renderizar: espia });
+    expect(espia.mock.calls[0][0].marca.nutricionista).toBeNull();
+    const [l] = await withTenant(T.ctx, (tx) => tx.select().from(formulariosImpressao), app.db);
+    const texto = textoDoPdf(await readFile(resolverCaminho(dataDir, l.pdfPath!)));
+    expect(texto).toContain(M.cabecalho.semNome);
+    expect(texto).not.toContain('Nutricionista: Consultório Sem Nome Profissional');
   });
 });

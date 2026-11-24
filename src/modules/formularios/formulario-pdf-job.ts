@@ -98,7 +98,8 @@ export async function gerarFormularioPdf(d: DadosJobFormulario, deps: DepsJobFor
     const { alvo, marca } = lido;
     const logo = marca.logoPath ? await readFile(resolverCaminho(deps.dataDir, marca.logoPath)).catch(() => null) : null;
     const pdf = await (deps.renderizar ?? renderizarFormulario)({
-      marca: { nome: marca.nomeExibicao, nutricionista: marca.nomeProfissional ?? marca.nomeExibicao, crn: marca.crn, logo, cor: marca.corPrimaria ?? COR_PADRAO },
+      // sem nome profissional, "Nutricionista: ________": nunca o nome do consultório (Res. CFN 594/2017, art. 8º, I; revisão de normas da T6)
+      marca: { nome: marca.nomeExibicao, nutricionista: marca.nomeProfissional || null, crn: marca.crn, logo, cor: marca.corPrimaria ?? COR_PADRAO },
       titulo: nomeDoFormulario(l.tipo, alvo.modelo?.nome ?? null),
       conteudo: alvo.modelo ? { tipo: 'perguntas', perguntas: alvo.modelo.schema.perguntas } : { tipo: 'folha', folha: folhaDeAvaliacao() },
     });

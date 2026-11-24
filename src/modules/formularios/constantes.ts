@@ -4,7 +4,7 @@
  */
 
 /** Versão do desenho do PDF: entra na chave (RN-622). Mudou o layout do PDF → sobe um, e todo PDF pronto vira "Gerar PDF". */
-export const LAYOUT_VERSAO = 1;
+export const LAYOUT_VERSAO = 2; // 2: nome social, data e horário do atendimento, "Paciente:" em toda página e "Nutricionista: ________" sem o nome profissional (revisão de normas da T6)
 
 /** RN-622: pendente há menos disso não enfileira de novo. */
 export const PEDIDO_RECENTE_MS = 2 * 60_000;
@@ -17,7 +17,8 @@ export const ORFAO_MAX_MS = 3600_000;
 
 export const MSG_FORMULARIOS = {
   titulo: 'Formulários para imprimir',
-  intro: 'Fichas em branco com a sua marca, para o paciente preencher à mão. Elas não levam nenhum dado de paciente.',
+  // PROVISÓRIO (aprovação da Debby; revisão de normas da T6): "na consulta", não "o paciente" (quem preenche é o profissional ou o paciente na consulta)
+  intro: 'Fichas em branco com a sua marca, para preencher à mão na consulta. Elas não levam nenhum dado de paciente.',
   secoes: { anamnese: 'Anamnese', avaliacaoFisica: 'Avaliação física', questionario: 'Questionário pré-consulta' },
   linha: {
     anamnese: (nome: string) => `Anamnese — ${nome}`,
@@ -40,17 +41,25 @@ export const MSG_FORMULARIOS = {
   cota: 'Espaço de armazenamento esgotado. Fale com o suporte.',
   cabecalho: {
     nutricionista: (nome: string) => `Nutricionista: ${nome}`,
+    /** PROVISÓRIO (aprovação da Debby): sem o nome profissional, em branco — nunca o nome do consultório nesse rótulo (Res. CFN 594/2017, art. 8º, I; 599/2018, art. 21). */
+    semNome: 'Nutricionista: ________',
     semCrn: 'CRN: ________',
+    /** PROVISÓRIO (aprovação da Debby): no topo de toda página, para a folha solta não perder o dono. */
+    paciente: 'Paciente: ______________________',
   },
   pdfNome: {
     nome: 'Nome completo:',
+    /** PROVISÓRIO (aprovação da Debby): Res. CFN 594/2017, art. 4º, § 1º, I. */
+    nomeSocial: 'Nome social (se houver):',
     nascimento: 'Data de nascimento:',
-    data: 'Data:',
+    /** PROVISÓRIO (aprovação da Debby): data e horário do atendimento (Res. CFN 594/2017, art. 5º, I) — não a data de geração do PDF, que serve a muitas consultas. */
+    data: 'Data: ___/___/______  Horário: ___:___',
     legenda: '* Resposta obrigatória',
     umaOpcao: 'Marque uma opção.',
     varias: 'Marque quantas quiser.',
     observacoes: 'Observações',
   },
-  assinatura: 'Nutricionista responsável: ______ · CRN (nº e região): ______ · Assinatura e carimbo: ______ · Data: __/__/____',
+  // PROVISÓRIO (aprovação da Debby): a data e o horário do atendimento no fim, como na identificação
+  assinatura: 'Nutricionista responsável: ______ · CRN (nº e região): ______ · Assinatura e carimbo: ______ · Data: ___/___/______  Horário: ___:___',
   rodape: (n: number, total: number) => `Depois de preenchido, este formulário faz parte do prontuário e é sigiloso. · Página ${n} de ${total}`,
 } as const;
