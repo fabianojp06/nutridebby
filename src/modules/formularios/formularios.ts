@@ -193,19 +193,27 @@ export async function situacaoDoFormulario(ctx: TenantContext, id: string, deps:
   return l?.status ?? null;
 }
 
-/** RN-626: o caminho do PDF pronto (servido só por `signFileUrl`) e o rótulo da linha. Outro consultório, não pronto → `null`. */
+/**
+ * RN-626: o caminho do PDF pronto (servido só por `signFileUrl`) e o rótulo da linha. Outro consultório, não pronto → `null`.
+ * Revisão da T6: só com a chave ATUAL (o modelo, ainda usável, e a marca de agora) — a linha de chave velha a tela mostra como
+ * "Gerar PDF" (`listarFormularios`), e o download dela também não sai (404 na rota), nem o de modelo arquivado ou de sugestão
+ * da IA que deixou de ser usável.
+ */
 export async function caminhoDoFormulario(ctx: TenantContext, id: string, deps: Deps = {}): Promise<{ caminho: string; nome: string } | null> {
   exigirNutri(ctx);
   if (!idValido(id)) return null;
-  const [l] = await withTenant(
+  return withTenant(
     ctx,
-    (tx) =>
-      tx
-        .select({ tipo: formulariosImpressao.tipo, pdfPath: formulariosImpressao.pdfPath, modelo: anamnesisTemplates.nome })
+    async (tx) => {
+      const [l] = await tx
+        .select({ tipo: formulariosImpressao.tipo, modeloId: formulariosImpressao.modeloId, chave: formulariosImpressao.chave, pdfPath: formulariosImpressao.pdfPath })
         .from(formulariosImpressao)
-        .leftJoin(anamnesisTemplates, and(eq(anamnesisTemplates.tenantId, formulariosImpressao.tenantId), eq(anamnesisTemplates.id, formulariosImpressao.modeloId)))
-        .where(and(eq(formulariosImpressao.id, id), eq(formulariosImpressao.status, 'pronto'))),
+        .where(and(eq(formulariosImpressao.id, id), eq(formulariosImpressao.status, 'pronto')));
+      if (!l?.pdfPath) return null;
+      const alvo = await modeloDoFormulario(tx, l.tipo, l.modeloId);
+      if (!alvo || l.chave !== chaveAtual(alvo.modelo, await marcaNaTransacao(tx, ctx.tenantId))) return null;
+      return { caminho: l.pdfPath, nome: nomeDoFormulario(l.tipo, alvo.modelo?.nome ?? null) };
+    },
     deps.db ?? getDb(),
   );
-  return l?.pdfPath ? { caminho: l.pdfPath, nome: nomeDoFormulario(l.tipo, l.modelo) } : null;
 }

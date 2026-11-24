@@ -1158,3 +1158,83 @@ test('Plano 27: "Adicionar meta" indisponível com 8 metas vigentes, a 1280 e 36
   }
   expect(falhas).toEqual([]);
 });
+
+/**
+ * Plano 29 (RNF-605, TN-D51; T7): os estados de "Formulários para imprimir" fora de ROTAS_DO_PAINEL (lá a tela aparece só com
+ * as linhas em "Gerar PDF") — `falhou` (o modelo "Retorno": "Não foi possível gerar o PDF." e "Tentar de novo"), `sem_cota`
+ * ("Primeira consulta": o texto da cota), `pendente` (a folha de avaliação física, sem job: "Gerando o PDF…"), a demora (o
+ * relógio da página adiantado 61 s — as 20 consultas de 3 s — numa aba com o relógio instalado: o texto da demora e
+ * "Atualizar") e o `?modelo=` fora da lista (o texto "indisponível" na região que recebe o foco) — nos três modos, a 1280 e
+ * a 360 px (a 360 px, sem rolagem lateral). Conta própria `E2E_FORMULARIOS_AXE` (consultório NOVO a cada `pnpm e2e:seed`,
+ * com os três pedidos semeados; credencial copiada: importar o seed roda o seed), no IP 10.9.29.121 (bloco 10.9.29.120–.129
+ * do Plano 29, TN-D60).
+ */
+test('Plano 29: Formulários para imprimir — pendente, falhou, sem cota, a demora e o indisponível, nos três modos, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const FORMULARIOS_AXE = { email: 'formularios-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+  const TELA = '/painel/configuracoes/formularios';
+  const fa = await entrarComo(browser, FORMULARIOS_AXE.email, FORMULARIOS_AXE.senha, '10.9.29.121');
+  await expect(fa).toHaveURL(/\/painel$/);
+  // a aba da demora: o relógio instalado antes de qualquer navegação (vale para as próximas)
+  const comRelogio = await fa.context().newPage();
+  await comRelogio.clock.install();
+  const situacao = (p: Page, linha: string) => p.locator('li', { hasText: linha }).getByRole('status');
+  type Estado = { page: Page; url: string; pronta: (p: Page) => Promise<void> };
+  const estados: Estado[] = [
+    {
+      page: fa,
+      url: TELA,
+      pronta: async (p) => {
+        await expect(situacao(p, 'Anamnese — Retorno')).toHaveText('Não foi possível gerar o PDF.');
+        await expect(p.getByRole('button', { name: 'Tentar de novo: Anamnese — Retorno' })).toBeVisible();
+        await expect(situacao(p, 'Anamnese — Primeira consulta')).toHaveText('Espaço de armazenamento esgotado. Fale com o suporte.');
+        await expect(p.getByRole('button', { name: 'Tentar de novo: Anamnese — Primeira consulta' })).toBeVisible();
+        await expect(p.locator('#avaliacao-fisica').getByRole('status')).toHaveText('Gerando o PDF…');
+        await expect(p.getByRole('button', { name: 'Gerar PDF: Anamnese — Anamnese geral' })).toBeVisible();
+      },
+    },
+    {
+      page: comRelogio,
+      url: TELA,
+      pronta: async (p) => {
+        await expect(p.locator('#avaliacao-fisica').getByRole('status')).toHaveText('Gerando o PDF…');
+        await p.clock.runFor(61_000);
+        await expect(p.locator('#avaliacao-fisica').getByRole('status')).toContainText('Está demorando mais que o normal. Atualize a página em alguns minutos.');
+        await expect(p.getByRole('button', { name: 'Atualizar: Folha de avaliação física' })).toBeVisible();
+      },
+    },
+    {
+      page: fa,
+      url: `${TELA}?modelo=00000000-0000-4000-8000-000000000000`,
+      pronta: (p) =>
+        expect(p.getByRole('status').filter({ hasText: 'Este modelo não está disponível para impressão (arquivado ou sugestão da IA ainda não aprovada).' })).toBeFocused(),
+    },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+      await escolherTema(fa, tema);
+      for (const p of [fa, comRelogio]) await p.emulateMedia({ colorScheme: aparelho });
+      for (const largura of [1280, 360]) {
+        for (const t of estados) {
+          await t.page.setViewportSize({ width: largura, height: largura === 360 ? 780 : 720 });
+          await t.page.goto(t.url);
+          await t.pronta(t.page);
+          if (t.page !== comRelogio) await t.page.waitForLoadState('networkidle'); // a aba da demora já esperou o texto (as consultas seguem nela)
+          for (const v of await violacoes(t.page, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${tema} ${largura} px ${t.url}${t.page === comRelogio ? ' (demora)' : ''} — ${v}`);
+          if (largura === 360 && !(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) {
+            falhas.push(`${tema} 360 px ${t.url} — rola na horizontal`);
+          }
+        }
+      }
+    }
+  } finally {
+    for (const p of [fa, comRelogio]) {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      await p.emulateMedia({ colorScheme: 'light' });
+    }
+    await escolherTema(fa, 'Igual ao aparelho');
+    await fa.context().close();
+  }
+  expect(falhas).toEqual([]);
+});

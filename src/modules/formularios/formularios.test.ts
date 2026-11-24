@@ -263,3 +263,35 @@ describe('situacaoDoFormulario e caminhoDoFormulario', () => {
     await expect(caminhoDoFormulario(ctx, formularioId, { db: bancoProibido })).rejects.toThrow('formularios: só a sessão nutri');
   });
 });
+
+describe('caminhoDoFormulario com a chave atual (revisão da T6)', () => {
+  it('pronto com a chave velha (modelo editado, marca mudada ou modelo arquivado) → null, coerente com a lista ("Gerar PDF")', async () => {
+    const T = await novoTenant(app.db);
+    const m = await novoModelo(T);
+    const { formularioId } = await pedirFormulario(T.ctx, { tipo: 'anamnese', modeloId: m }, await deps());
+    await gerar(T, formularioId);
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).toMatchObject({ nome: MSG_FORMULARIOS.linha.anamnese('Primeira consulta') });
+    // modelo editado: a linha volta a "nunca" e o PDF velho não é servido
+    await salvarModelo(T.ctx, m, { nome: 'Primeira consulta', perguntas: [pergunta('Outra')] }, app.db);
+    expect((await listarFormularios(T.ctx, { db: app.db })).anamnese.find((x) => x.modeloId === m)?.status).toBe('nunca');
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).toBeNull();
+    // gerado de novo com a chave nova: volta a ser servido; a marca mudada o invalida
+    await pedirFormulario(T.ctx, { tipo: 'anamnese', modeloId: m }, await deps());
+    await gerar(T, formularioId);
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).not.toBeNull();
+    await owner.db.update(tenants).set({ crn: 'CRN-3 77777' }).where(eq(tenants.id, T.tenantId));
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).toBeNull();
+    // a folha de avaliação física também confere a marca
+    const f = await pedirFormulario(T.ctx, { tipo: 'avaliacao_fisica', modeloId: null }, await deps());
+    await gerar(T, f.formularioId);
+    expect(await caminhoDoFormulario(T.ctx, f.formularioId, { db: app.db })).not.toBeNull();
+    await owner.db.update(tenants).set({ nomeProfissional: 'Outra Pessoa' }).where(eq(tenants.id, T.tenantId));
+    expect(await caminhoDoFormulario(T.ctx, f.formularioId, { db: app.db })).toBeNull();
+    // modelo arquivado: fora da lista e fora do download
+    await pedirFormulario(T.ctx, { tipo: 'anamnese', modeloId: m }, await deps());
+    await gerar(T, formularioId);
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).not.toBeNull();
+    await arquivarModelo(T.ctx, m, app.db);
+    expect(await caminhoDoFormulario(T.ctx, formularioId, { db: app.db })).toBeNull();
+  });
+});
