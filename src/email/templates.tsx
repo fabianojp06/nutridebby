@@ -199,8 +199,9 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         // D22 (LGPD art. 18, § 4º, II: a razão da retenção): no molde da frase do consentimento da IA Nutri
         `Se houver uma mensagem com sinal de risco enviada à ${NOME_IA_NUTRI} que sua nutricionista ainda não leu, ela fica guardada até ser lida, por no máximo ${RISCO_REVOGADO_MAX_DIAS} dias, para a sua proteção. Depois disso, o texto é apagado e fica só o registro de que houve o aviso, até ${RETENCAO_DIAS} dias da mensagem.`,
         // texto provisório (Plano 29, E-09 itens 24–26): "e as anotações administrativas do acompanhamento" (as tarefas ligadas
-        // ao paciente ficam com o prontuário, RN-612, até o E-09/CRN-4 responder)
-        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada, só para consulta da nutricionista, até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
+        // ao paciente ficam com o prontuário, RN-612, até o E-09/CRN-4 responder); sem "só para consulta da nutricionista": a
+        // tarefa de titular bloqueado fica escondida até da nutricionista (RN-604)
+        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
         // Plano 20 (US-307, spec §6.2; LGPD art. 18, § 4º, II: a razão da retenção, no molde da D22)
         MSG_FINANCEIRO.lgpd.emailExclusaoAtendida,
         'Se tiver dúvidas, fale com a sua nutricionista.',

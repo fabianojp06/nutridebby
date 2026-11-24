@@ -425,7 +425,8 @@ test('teclado: Tab chega aos itens do menu na ordem da tela, e o item atual é a
  * a lista de notas com 10 fixadas e o limite junto do cartão, as telas com `?ok=` (a mensagem na região com foco), o diálogo
  * "Excluir tarefa" aberto, a lista filtrada por paciente (com "Limpar"), o Início da ficha com a seção Tarefas aberta (com
  * tarefas), vazia e de paciente bloqueado (nada listado e sem "Adicionar"), e o diálogo "Adicionar ao prontuário" aberto (com
- * "Tarefa" no grupo "Outros") — nos três modos, a 1280 e a 360 px (a 360 px, sem rolagem lateral, como no Plano 20; também
+ * "Tarefa" no grupo "Outros"), a tela da tarefa de paciente bloqueado ("Tarefa não encontrada."), "Atrasadas" vazia e a nota
+ * com erro de formulário — nos três modos, a 1280 e a 360 px (a 360 px, sem rolagem lateral, como no Plano 20; também
  * as telas de Tarefas e Notas de ROTAS_DO_PAINEL). Conta própria `E2E_TAREFAS_AXE` (consultório NOVO a cada `pnpm e2e:seed`,
  * com 10 notas fixadas e a "Nota solta do axe"; credencial copiada: importar o seed roda o seed), no IP 10.9.29.101 (bloco
  * 10.9.29.100–.119 do Plano 29, TN-D60). Nos diálogos, a página por baixo sai do cálculo (visibility: hidden, como no
@@ -457,6 +458,11 @@ test('Plano 29: Tarefas e Notas — erro de formulário, 10 fixadas, ?ok=, Exclu
   await ax.goto(`/painel/tarefas?paciente=${idDe(comTarefa)}`);
   const href = (await ax.getByRole('link', { name: `Revisar orçamento ${s}`, exact: true }).getAttribute('href')) ?? '';
   expect(href).toMatch(/^\/painel\/tarefas\/[0-9a-f-]{36}$/);
+  // o href da tarefa da paciente que vai ser bloqueada, guardado ANTES do bloqueio (depois, a lista não a mostra mais): a tela
+  // dela passa a "Tarefa não encontrada." (RN-604)
+  await ax.goto(`/painel/tarefas?paciente=${idDe(bloqueada)}`);
+  const hrefBloqueada = (await ax.getByRole('link', { name: `Devolver material ${s}`, exact: true }).getAttribute('href')) ?? '';
+  expect(hrefBloqueada).toMatch(/^\/painel\/tarefas\/[0-9a-f-]{36}$/);
   // a terceira paciente passa a bloqueada (pedido de exclusão atendido): a tarefa dela fica guardada e escondida (RN-604)
   await ax.goto(`${bloqueada}/privacidade`);
   await ax.getByLabel('Digite o nome do paciente para confirmar').fill(nomeBloqueada);
@@ -486,6 +492,24 @@ test('Plano 29: Tarefas e Notas — erro de formulário, 10 fixadas, ?ok=, Exclu
     { page: ax, url: '/painel/tarefas?ok=concluida&envio=1', pronta: (p) => expect(p.getByRole('status').filter({ hasText: 'Tarefa concluída.' })).toBeFocused() },
     { page: ax, url: '/painel/tarefas/notas?ok=fixada&envio=1', pronta: (p) => expect(p.getByRole('status').filter({ hasText: 'Nota fixada.' })).toBeFocused() },
     { page: ax, url: `/painel/tarefas?paciente=${idDe(comTarefa)}`, pronta: (p) => expect(p.getByRole('link', { name: 'Limpar o filtro do paciente' })).toBeVisible() },
+    // revisão da T5b: a tarefa de titular bloqueado ("Tarefa não encontrada."), o vazio de um filtro e a nota com erro
+    {
+      page: ax,
+      url: hrefBloqueada,
+      pronta: async (p) => {
+        await expect(p.getByText('Tarefa não encontrada.', { exact: true })).toBeVisible();
+        await expect(p.getByRole('link', { name: 'Voltar para Tarefas' })).toBeVisible();
+      },
+    },
+    { page: ax, url: '/painel/tarefas?filtro=atrasadas', pronta: (p) => expect(p.getByText('Nenhuma tarefa atrasada.', { exact: true })).toBeVisible() },
+    {
+      page: ax,
+      url: '/painel/tarefas/notas/nova',
+      pronta: async (p) => {
+        await p.getByRole('button', { name: 'Salvar nota' }).click();
+        await expect(p.getByRole('alert').filter({ hasText: 'Informe o título.' })).toBeVisible();
+      },
+    },
     {
       page: ax,
       url: href,

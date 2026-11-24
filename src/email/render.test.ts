@@ -86,9 +86,10 @@ describe('exclusao_atendida (US-018)', () => {
   it('Plano 29 (RN-612; texto provisório, E-09 itens 24–26): as anotações administrativas do acompanhamento ficam com o prontuário', () => {
     const r = renderEmail({ tipo: 'exclusao_atendida', para: 'ana@ex.com', nome: 'Ana Souza', nutri: 'Debby Silva', anonimizarApos: '15/09/2046' });
     const frase =
-      'Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada, só para consulta da nutricionista, até 15/09/2046. Depois dessa data, seus dados de identificação são anonimizados.';
+      'Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada até 15/09/2046. Depois dessa data, seus dados de identificação são anonimizados.';
     expect(r.text.split('\n\n')).toContain(frase);
-    expect(r.html).toContain('o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada');
+    expect(r.html).toContain('o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada até 15/09/2046.');
+    expect(r.text).not.toContain('só para consulta da nutricionista');
   });
 });
 

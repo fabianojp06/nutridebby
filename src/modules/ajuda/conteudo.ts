@@ -155,13 +155,13 @@ export const GUIAS: readonly Guia[] = [
     padrao: new RegExp(`^/painel/pacientes/${ID}$`),
     titulo: 'Início do paciente',
     ajuda: {
-      resumo: 'O Início reúne o que já foi feito com o paciente: o resumo, o botão "Adicionar" e uma seção para cada parte do acompanhamento, com os três registros mais recentes.',
+      resumo: 'O Início reúne o que já foi feito com o paciente: o resumo, o botão "Adicionar" e uma seção para cada parte do acompanhamento, com os três primeiros registros.',
       secoes: [
         {
           titulo: 'Passo a passo',
           itens: [
             'Use "Adicionar" para registrar anamnese, antropometria, gasto energético, exame, atendimento ou prescrição sem procurar a aba.',
-            'Abra uma seção para ver os registros mais recentes; "Ver todos" leva à aba com a lista completa.',
+            'Abra uma seção para ver os primeiros registros; "Ver todos" leva à aba com a lista completa.',
             'O cadastro, o acesso ao app e as etiquetas ficam no Perfil.',
             'O cartão "No app do paciente" mostra o acesso ao app, o plano, os documentos (só quando liberados no consultório) e os conteúdos que o paciente vê; "Ver detalhes" abre a página com notificações, lembretes, evolução, jornada, exames, diário e IA Nutri, contados com as mesmas regras do app.',
           ],
@@ -172,7 +172,7 @@ export const GUIAS: readonly Guia[] = [
             'Paciente bloqueado por pedido de exclusão não tem o botão "Adicionar": o prontuário é só para consulta.',
             // Plano 29 (RN-608, TN-D43)
             'A seção Tarefas mostra as tarefas abertas do paciente, sem o título: "Ver todos" abre a lista de Tarefas só com as dele, e "Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido.',
-            'Na seção Tarefas ficam as três de prazo mais próximo; a data é o prazo ou, sem prazo, o dia da criação.',
+            'Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação.',
           ],
         },
       ],
@@ -181,7 +181,7 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'cabecalho-paciente', titulo: 'O paciente', texto: 'Nome, idade, situação e as medidas da última avaliação, com a data. O selo mostra se o paciente está arquivado ou bloqueado.' },
       { alvo: 'abas-prontuario', titulo: 'Abas do prontuário', texto: 'Início reúne o que já foi feito; Perfil guarda o cadastro. Cada parte do acompanhamento tem a sua aba.' },
       { alvo: 'adicionar-prontuario', titulo: 'Adicionar', texto: 'Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.' },
-      { alvo: 'secoes-inicio', titulo: 'Seções', texto: 'Cada seção mostra quantos registros há e os três mais recentes. O selo No app marca o que o paciente vê no app.' },
+      { alvo: 'secoes-inicio', titulo: 'Seções', texto: 'Cada seção mostra quantos registros há e os três primeiros. O selo No app marca o que o paciente vê no app.' },
       { alvo: 'no-app-cartao', titulo: 'No app do paciente', texto: 'O que o paciente enxerga no app, contado com as mesmas regras do app.' },
     ],
   },

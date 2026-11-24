@@ -258,7 +258,8 @@ describe('conteúdo do manual (P08-10)', () => {
     // Plano 29 (RN-608): o passo do Adicionar cita as tarefas (abaixo)
     expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toMatch(/^Um botão só para registrar anamnese, medidas, exames, atendimentos/);
     // Tarefa 9 (PR 2, versao 2): a frase do selo volta ao passo das seções, e o passo do cartão entra (spec §8.3)
-    expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe('Cada seção mostra quantos registros há e os três mais recentes. O selo No app marca o que o paciente vê no app.');
+    // Plano 29 (revisão da T5b, versão 3): "os três primeiros", não "mais recentes" — a seção Tarefas ordena pelo prazo
+    expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe('Cada seção mostra quantos registros há e os três primeiros. O selo No app marca o que o paciente vê no app.');
     expect(g.passos.find((p) => p.alvo === 'no-app-cartao')?.texto).toBe('O que o paciente enxerga no app, contado com as mesmas regras do app.');
     // a explicação da página "No app do paciente" fica nas ajudas deste guia (a página cai no guia `prontuario`)
     expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContainEqual(expect.stringContaining('"No app do paciente"'));
@@ -274,7 +275,8 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(itens).toContain('A seção Tarefas mostra as tarefas abertas do paciente, sem o título');
     expect(itens).toContain('"Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido');
     // T5b (Minor do revisor-interface da T5a): a ordem e a data da seção — só a gaveta, na mesma versão 3 (ainda fora da `main`)
-    expect(itens).toContain('Na seção Tarefas ficam as três de prazo mais próximo; a data é o prazo ou, sem prazo, o dia da criação.');
+    expect(itens).toContain('Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação.');
+    expect(g.ajuda.resumo).toContain('com os três primeiros registros.');
   });
   it('Plano 18 (§8.4): o guia "Perfil do paciente" casa só o Perfil, vem antes do prontuário e traz o passo do cadastro em seções; o de Pacientes tem o mesmo passo (Novo paciente)', () => {
     const g = GUIAS.find((x) => x.id === 'perfil-paciente')!;
