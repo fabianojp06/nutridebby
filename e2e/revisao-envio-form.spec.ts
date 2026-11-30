@@ -24,11 +24,13 @@ import { createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AceitarForm } from '@/app/painel/exames-recebidos/[id]/aceitar-form';
 import { RecusarForm } from '@/app/painel/exames-recebidos/[id]/recusar-form';
+import { aceitarEnvioAction, recusarEnvioAction } from './actions';
 window.__envios = [];
 createRoot(document.getElementById('raiz')).render(
   createElement(Fragment, null,
-    createElement(AceitarForm, { id: 'e', tituloInicial: 'Hemograma', dataInicial: '2026-10-01', hoje: '2026-10-07', comIa: false }),
-    createElement(RecusarForm, { id: 'e' }),
+    // SUS-128: a action chega já ligada (na página, no app); aqui a falsa (plugin) é ligada do mesmo jeito
+    createElement(AceitarForm, { acao: aceitarEnvioAction.bind(null, 'e'), tituloInicial: 'Hemograma', dataInicial: '2026-10-01', hoje: '2026-10-07', comIa: false }),
+    createElement(RecusarForm, { acao: recusarEnvioAction.bind(null, 'e') }),
   ),
 );`;
 

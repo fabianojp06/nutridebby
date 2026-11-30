@@ -33,6 +33,25 @@ Manual técnico (especificação técnica do produto, fonte de verdade = código
 
 ## Revisão a cada entrega
 
-Revisor por tarefa → revisão final do branch (workflow) com uma onda de correções → `/code-review high` no PR **uma vez** → correções do que for Critical/Important (Minor vai para o backlog) → re-revisão **só do diff das correções** → `/security-review`. Se sobrar problema Critical/Important confirmado depois da re-revisão, parar e avisar o dono. Fluxo revisto pelo dono em 02/10/2026 (a 2ª rodada completa de `/code-review high` "precisa sair limpo" saiu). Detalhes no índice dos planos.
+Fluxo revisto pelo dono em 30/11/2026, para caber no limite semanal de uso (medição e motivos em `docs/operacao/sessoes-paralelas.md` §9). A revisão é **uma por PR e proporcional ao risco**, não mais por tarefa:
 
-Agentes especialistas em `.claude/agents/` (pedido do dono em 05/10/2026): `revisor-rls` (banco, RLS, auditoria), `normas-cfn-lgpd` (CFN, LGPD, assinatura eletrônica), `guardiao-manual` (manual técnico e do usuário, atualizados no fechamento de cada plano) e `revisor-interface` (visual V2, textos, manual guiado, acessibilidade). Use-os nas revisões por tarefa e nos workflows (`agentType`); cada um guarda o que aprende em `.claude/agent-memory/<nome>/`.
+1. **Revisão do PR, uma vez**, depois da suíte verde, pelos especialistas que o diff pede:
+   - `revisor-rls` só se o diff toca `drizzle/`, `src/db/`, política, gatilho, auditoria ou `test/isolamento.test.ts`;
+   - `revisor-interface` só se o diff toca tela ou texto de interface;
+   - `normas-cfn-lgpd` só em spec ou plano, ou quando o PR muda termo, consentimento ou regra do CFN.
+2. **`/code-review medium`** no PR, uma vez. **`high` só em PR com migration** ou que mexe em autenticação, sessão ou arquivos.
+3. **`/security-review`** só em PR com migration, autenticação, sessão, arquivos, rota pública ou webhook.
+4. Correções do que for Critical/Important (Minor vai para o backlog) e re-revisão **só do diff das correções**, pelo mesmo revisor. Se sobrar Critical/Important confirmado depois da re-revisão, parar e avisar o dono.
+
+Saíram: o revisor por tarefa e a revisão final do branch por workflow. PR só de documento, teste ou E2E passa só pelo passo 2.
+
+Agentes especialistas em `.claude/agents/` (pedido do dono em 05/10/2026): `revisor-rls` (banco, RLS, auditoria; Opus), `normas-cfn-lgpd` (CFN, LGPD, assinatura eletrônica; Opus), `guardiao-manual` (manual técnico e do usuário, atualizados no fechamento de cada plano; Sonnet) e `revisor-interface` (visual V2, textos, manual guiado, acessibilidade; Sonnet). Cada um guarda o que aprende em `.claude/agent-memory/<nome>/`.
+
+## Sessões, modelo e esforço
+
+Regras do dono de 30/11/2026 (detalhe em `docs/operacao/sessoes-paralelas.md` §9):
+
+- **No máximo 2 sessões de código.** Sessão sem tarefa **para**: não puxa plano novo enquanto houver PR aberto esperando o trem.
+- **Uma sessão por PR.** Terminou o PR, grave o estado em `.sessoes/` e comece outra sessão (ou `/clear`).
+- **Sonnet, esforço médio** para executar plano aprovado, rebase, correção de revisão, E2E, trem de merge e manuais. **Opus, esforço alto** só para spec e plano novos e para diagnóstico que o Sonnet não fechou em duas tentativas. Ao chegar num ponto de troca, a sessão **avisa o dono** qual modelo e esforço usar; quem troca é ele (`/model`).
+- Subagente de implementação ou de busca: `model: sonnet`. Workflow (vários agentes) só com pedido do dono.
