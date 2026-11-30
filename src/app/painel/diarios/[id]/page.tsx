@@ -6,6 +6,7 @@ import { quandoComFuso } from '@/modules/agenda/fuso';
 import { MSG_DIARIO, ROTULO_RESPOSTA_NUTRI } from '@/modules/portal/diario-constantes';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { abrirRegistro } from '@/modules/portal/diario-nutri';
+import { comentarAction } from '../actions';
 import { ComentarioForm } from '../comentario-form';
 
 export const dynamic = 'force-dynamic';
@@ -37,7 +38,7 @@ export default async function RegistroDoDiarioPage({ params }: PageProps<'/paine
             <p role="status">{MSG_BLOQUEADO}</p>
           </>
         ) : (
-          <ComentarioForm id={r.id} atual={r.comentario} />
+          <ComentarioForm acao={comentarAction.bind(null, r.id)} atual={r.comentario} />
         )}
       </main>
     </>
