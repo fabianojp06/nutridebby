@@ -1,11 +1,24 @@
 'use client';
 import { useActionState } from 'react';
 import { Botao } from '@/components/ui/botao';
-import { aceitarEnvioAction, type RevisaoState } from './actions';
+import type { RevisaoState } from './actions';
 
 /** US-163: "Aceitar" abre o formulário com "Título" e "Data" (do envio, editáveis); "Aceitar e ler" só com a IA disponível. */
-export function AceitarForm({ id, tituloInicial, dataInicial, hoje, comIa }: { id: string; tituloInicial: string; dataInicial: string; hoje: string; comIa: boolean }) {
-  const [state, action, pendente] = useActionState<RevisaoState, FormData>(aceitarEnvioAction.bind(null, id), {});
+export function AceitarForm({
+  acao,
+  tituloInicial,
+  dataInicial,
+  hoje,
+  comIa,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: RevisaoState, dados: FormData) => Promise<RevisaoState>;
+  tituloInicial: string;
+  dataInicial: string;
+  hoje: string;
+  comIa: boolean;
+}) {
+  const [state, action, pendente] = useActionState<RevisaoState, FormData>(acao, {});
   const e = state.erros ?? {};
   const v = state.valores; // o reset do React 19 volta ao defaultValue: com erro, ao que foi digitado
   const campo = (c: 'titulo' | 'data') => (e[c] ? { 'aria-invalid': true, 'aria-describedby': `aceitar-${c}-erro` } : {});

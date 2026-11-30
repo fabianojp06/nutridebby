@@ -10,6 +10,7 @@ import { examesLiberadosDoPaciente } from '@/modules/portal/exames-liberados';
 import { Faixa } from '@/components/portal/faixa';
 import { MSG_G } from '@/components/portal/textos';
 import { AnunciarSituacoes } from './anunciar-situacoes';
+import { cancelarEnvioAction } from './actions';
 import { AtualizarEnquantoProcessa } from './atualizar-enquanto-processa';
 import { CancelarEnvio } from './cancelar-envio';
 import { EnvioForm } from './envio-form';
@@ -97,7 +98,7 @@ export default async function MeusExames() {
                         Baixar PDF<span className="sr-only">{` do ${nome}`}</span>
                       </a>
                     )}
-                    {e.mostraCancelar && <CancelarEnvio id={e.id} processando={e.status === 'processando'} rotulo={`do ${nome}`} />}
+                    {e.mostraCancelar && <CancelarEnvio id={e.id} acao={cancelarEnvioAction.bind(null, e.id, e.status === 'processando')} processando={e.status === 'processando'} rotulo={`do ${nome}`} />}
                   </li>
                 );
               })}

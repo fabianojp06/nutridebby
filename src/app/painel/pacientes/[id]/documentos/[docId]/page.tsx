@@ -17,7 +17,7 @@ import { situacaoDosExames } from '@/modules/documentos/parecer-exames';
 import { descreverItem } from '@/modules/documentos/prescricao';
 import { listarExames } from '@/modules/pacientes/exames';
 import { carregarProntuario } from '../../prontuario';
-import { apagarRascunhoAction, pedirNovoPdfAction, retificarAction, voltarAEditarAction } from '../actions';
+import { apagarRascunhoAction, cancelarAction, pedirNovoPdfAction, retificarAction, voltarAEditarAction } from '../actions';
 import { AcaoDocumento } from './acao-documento';
 import { AvisoDoExame } from './aviso-exame';
 import { Cancelar } from './cancelar';
@@ -212,7 +212,7 @@ export default async function DocumentoPage({ params, searchParams }: PageProps<
             </div>
           )}
           {/* US-149 / RN-147: só de "assinado", com o paciente não bloqueado (o bloqueado é só leitura) */}
-          {!bloqueado && <Cancelar patientId={paciente.id} docId={d.id} confirmacao={MSG_CANCELAMENTO.confirmacao} />}
+          {!bloqueado && <Cancelar acao={cancelarAction.bind(null, paciente.id, d.id)} confirmacao={MSG_CANCELAMENTO.confirmacao} />}
         </Cartao>
       )}
 
