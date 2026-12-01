@@ -608,3 +608,12 @@ exportado, trava do paciente nos três canais, ON CONFLICT idêntico ao índice,
   coluna da expressão do índice, não só o agendamento das 9h. Correção barata: gravar o instante das 9h locais (já vencido).
 - Frase do CLAUDE.md "semConta só para gravar X" enquanto o módulo também LÊ no semConta (GET da página do link): pedir o
   ajuste do texto no fechamento.
+Plano 21B (spec do laudo da balança, 24/11/2026) — 0 Critical, 6 Important:
+- Arquivo cujo DONO passa a ser `ia_tarefas` (ponteiro na tarefa): `desativarIa` trava tenant → tarefas na_fila/pronta, e o
+  `apagarArquivo` faz UPDATE tenants DEPOIS do naMesmaTransacao (que trava o dono) → ciclo novo. Dono travado pelo cancelamento
+  do consultório pede paciente → tenant → dono.
+- CHECK "estado ativo exige ponteiro" × `cancelarTarefas`, que PULA `processando` (e põe pronta em `cancelada`, não `descartada`):
+  remover/salvar durante a leitura dá 23514. Molde certo: ramo semAutorizacao de expirarTarefasDoTenant (estorno só sem enviado_em).
+- Pré-condições da IA no `antesDaReserva` de salvarArquivo = antes da trava do tenant (viola D16); decidir de novo no `registrar`.
+- "Um dono só" entre duas tabelas (UNIQUE por tabela) e lista de origem que "só encolhe" sem amarrar ao valor mudado: conferir
+  exclusão mútua no banco e auto-retirada no gatilho (não recusar: a imagem antiga edita sem conhecer a coluna).

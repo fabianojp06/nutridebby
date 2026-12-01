@@ -2,10 +2,17 @@
 import { useActionState } from 'react';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import { COMENTARIO_MAX } from '@/modules/portal/diario-constantes';
-import { comentarAction, type ComentarioState } from './actions';
+import type { ComentarioState } from './actions';
 
-export function ComentarioForm({ id, atual }: { id: string; atual: string | null }) {
-  const [s, enviar, enviando] = useActionState<ComentarioState, FormData>(comentarAction.bind(null, id), {});
+export function ComentarioForm({
+  acao,
+  atual,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: ComentarioState, dados: FormData) => Promise<ComentarioState>;
+  atual: string | null;
+}) {
+  const [s, enviar, enviando] = useActionState<ComentarioState, FormData>(acao, {});
   return (
     <form action={enviar} className="space-y-2">
       <label htmlFor="comentario" className="block font-medium">Comentar</label>
