@@ -7,6 +7,7 @@ import { marcasDeIa } from '@/modules/ia/tarefas';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { formatarData, formatarDataNoFuso, hojeNoFuso } from '@/modules/pacientes/datas';
 import { carregarProntuario } from '../../../prontuario';
+import { editarExameAction } from '../../actions';
 import { EditarForm } from './editar-form';
 
 export const dynamic = 'force-dynamic';
@@ -41,8 +42,7 @@ export default async function EditarExamePage({ params }: PageProps<'/painel/pac
         <Aviso tipo="aviso" papel="nenhum">{MSG_BLOQUEADO}</Aviso>
       ) : (
         <EditarForm
-          patientId={paciente.id}
-          exameId={exame.id}
+          acao={editarExameAction.bind(null, paciente.id, exame.id)}
           exame={{ titulo: exame.titulo, data: exame.data, valores: exame.valores, updatedAt: exame.updatedAt }}
           conferidoEm={conferidoEm}
           hoje={hojeNoFuso(tenant.fuso)}

@@ -8,7 +8,7 @@ import { opcoesDeAudiencia } from '@/modules/conteudo/audiencia';
 import { MSG_CONTEUDO, ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { carregarConteudoDoPainel } from '@/modules/conteudo/conteudos';
 import { carregarReceitaDoPainel } from '@/modules/conteudo/receitas';
-import { excluirConteudoAction, salvarConteudoAction } from '../actions';
+import { excluirConteudoAction, publicarConteudoAction, salvarConteudoAction, salvarReceitaAction } from '../actions';
 import { ArquivosDoConteudo } from '../arquivos';
 import { ConteudoForm } from '../conteudo-form';
 import { PublicarForm } from '../publicar-form';
@@ -42,9 +42,9 @@ export default async function ConteudoPage({ params, searchParams }: PageProps<'
         {c.tipo === 'video' && <CapaDoConteudo tipo={c.tipo} capaUrl={c.capaUrl} className="max-w-xs" />}
         {c.video && <PlayerVideo video={c.video} titulo={c.titulo} />}
         <ConteudoForm tipo={c.tipo} inicial={inicial} opcoes={opcoes} acao={salvarConteudoAction.bind(null, c.id)} botao="Salvar" />
-        {c.tipo === 'receita' && <ReceitaForm id={c.id} inicial={await carregarReceitaDoPainel(ctx, c.id)} />}
+        {c.tipo === 'receita' && <ReceitaForm acao={salvarReceitaAction.bind(null, c.id)} inicial={await carregarReceitaDoPainel(ctx, c.id)} />}
         {c.tipo !== 'video' && <ArquivosDoConteudo id={c.id} tipo={c.tipo} capaUrl={c.capaUrl} pdfUrl={c.pdfUrl} />}
-        <PublicarForm id={c.id} publicado={c.status === 'publicado'} />
+        <PublicarForm id={c.id} acao={publicarConteudoAction.bind(null, c.id)} publicado={c.status === 'publicado'} />
         {c.status === 'publicado' && <Link href={`/painel/conteudos/${c.id}/visualizacoes`} className="text-link underline">Ver quem viu</Link>}
         {ocupado === '1' && <p role="alert" className="text-erro">{MSG_CONTEUDO.ocupado}</p>}
         <form action={excluirConteudoAction.bind(null, c.id)}>
