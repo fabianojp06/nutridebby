@@ -55,13 +55,15 @@ const ligadas = {
 };
 const elemento = () =>
   createElement(AcoesConsulta, {
+    token: TOKEN,
     acoes: ligadas,
     ativa: true,
     confirmada: false,
     podeAlterar: true,
     pedidoRemarcacao: false,
-    modalidade: 'presencial',
-    temOnline: false,
+    locais: [],
+    localInicial: null,
+    semana: { rotulo: '28/09/2026 a 04/10/2026', anterior: null, proxima: null },
     horarios: [],
   });
 
