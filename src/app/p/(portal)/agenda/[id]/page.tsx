@@ -9,7 +9,7 @@ import { consultaDoPaciente, horariosDaSemana } from '@/modules/portal/agenda';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../../quando-local';
 import { AcoesConsulta, DesistirDoPedido } from '../acoes-consulta';
-import { remarcarAction } from '../actions';
+import { avisarAction, cancelarAction, confirmarAction, desistirAction, remarcarAction } from '../actions';
 import { AgendarForm } from '../agendar-form';
 
 export const dynamic = 'force-dynamic';
@@ -45,13 +45,19 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
           </p>
         )}
         {ativa ? (
-          <AcoesConsulta id={c.id} confirmada={c.status === 'confirmada'} podeAlterar={c.podeAlterar} pedidoRemarcacao={c.pedidoRemarcacao} />
+          <AcoesConsulta
+            // SUS-128: o `.bind` fica aqui (servidor), não no componente cliente
+            acoes={{ confirmar: confirmarAction.bind(null, c.id), cancelar: cancelarAction.bind(null, c.id), avisar: avisarAction.bind(null, c.id) }}
+            confirmada={c.status === 'confirmada'}
+            podeAlterar={c.podeAlterar}
+            pedidoRemarcacao={c.pedidoRemarcacao}
+          />
         ) : (
           // Plano 23 (AG-D43, AG-D44): o pedido mostra a situação dele ("Aguardando…", "Não confirmado", "Pedido cancelado");
           // o que ainda aguarda, no prazo, tem "Desistir do pedido" (US-408, T8)
           <>
             <p>{c.pedido ? c.situacao : c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
-            {c.podeDesistir && <DesistirDoPedido id={c.id} />}
+            {c.podeDesistir && <DesistirDoPedido acao={desistirAction.bind(null, c.id)} />}
           </>
         )}
         {s && (
