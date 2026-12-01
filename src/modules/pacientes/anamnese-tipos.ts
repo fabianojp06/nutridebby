@@ -1,5 +1,5 @@
 import { lerDecimal } from '@/lib/numero';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
 import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { dataValida } from './datas';
 
@@ -37,11 +37,10 @@ export const MSG_ANAMNESE = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMITE_PERGUNTAS = 100;
 const texto = normalizarTexto;
-/**
- * SUS-110: o corte pode deixar meio emoji (surrogate sem par) no fim, que o jsonb do modelo recusaria (22P02) — limpo de
- * novo, e sem o espaço que ficaria antes dele.
- */
-const cortado = (v: unknown, max: number) => semInvalidosNoBanco(texto(v).slice(0, max)).trimEnd();
+/** Corta em code points (nunca no meio de um par substituto, que gravaria U+FFFD). */
+const cortar = (s: string, n: number): string => [...s].slice(0, n).join('');
+/** Texto limpo (SUS-110) cortado no limite, sem o espaço que o corte deixaria no fim. */
+const cortado = (v: unknown, max: number) => cortar(texto(v), max).trimEnd();
 /**
  * SUS-110 (regra 3): a resposta do formulário sem o NUL e o surrogate sem par, antes de tudo — o jsonb `respostas`
  * recusaria (22P05/22P02) com um trecho da resposta, dado de saúde, no log do Postgres e no erro do app.
@@ -80,7 +79,7 @@ export function validarModelo(input: { nome: unknown; perguntas: unknown }):
     }
     if (temOpcoes(tipo)) {
       const opcoes = [...new Set((Array.isArray(b.opcoes) ? b.opcoes : []).map((o) => texto(o)).filter(Boolean))];
-      if (opcoes.length > 30 || opcoes.some((o) => o.length > 100)) return void (erros[`pergunta_${i}`] = MSG_ANAMNESE.muitasOpcoes);
+      if (opcoes.length > 30 || opcoes.some((o) => caracteres(o) > 100)) return void (erros[`pergunta_${i}`] = MSG_ANAMNESE.muitasOpcoes);
       if (opcoes.length < 2) return void (erros[`pergunta_${i}`] = MSG_ANAMNESE.opcoes);
       p.opcoes = opcoes;
     }
@@ -118,7 +117,7 @@ function converter(p: Pergunta, v: unknown): Resposta | undefined {
       const limite = p.tipo === 'texto_curto' ? 200 : 5000;
       // PF3: o navegador envia quebra de linha como CRLF (o maxLength do textarea conta 1 por quebra)
       const t = v.replace(/\r\n?/g, '\n').trim();
-      return t.length <= limite ? t : undefined;
+      return caracteres(t) <= limite ? t : undefined;
     }
     case 'numero': {
       const n = lerDecimal(v);

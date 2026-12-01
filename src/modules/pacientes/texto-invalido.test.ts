@@ -90,14 +90,15 @@ describe('SUS-110: texto com NUL ou surrogate sem par no prontuário', () => {
   it('anamnese: o corte do nome (80), da pergunta (200) e da unidade (20) não deixa meio emoji no jsonb', async () => {
     const T = await novoTenant(app.db);
     const id = await semErroDoBanco(errosDoBanco, () =>
-      salvarModelo(T.ctx, null, { nome: `${'x'.repeat(79)}🙂`, perguntas: [{ tipo: 'numero', rotulo: `${'y'.repeat(199)}🙂`, obrigatoria: false, unidade: `${'z'.repeat(19)}🙂` }] }, app.db),
+      salvarModelo(T.ctx, null, { nome: `${'x'.repeat(79)}🙂z`, perguntas: [{ tipo: 'numero', rotulo: `${'y'.repeat(199)}🙂z`, obrigatoria: false, unidade: `${'z'.repeat(19)}🙂z` }] }, app.db),
     );
     const [m] = await withTenant(T.ctx, (tx) => tx.select().from(anamnesisTemplates).where(eq(anamnesisTemplates.id, id)), app.db);
-    expect([m.nome, m.schema.perguntas[0].rotulo, m.schema.perguntas[0].unidade]).toEqual(['x'.repeat(79), 'y'.repeat(199), 'z'.repeat(19)]);
-    // com um espaço antes do emoji cortado, o espaço também sai (nada de texto terminado em espaço)
-    const outro = await semErroDoBanco(errosDoBanco, () => salvarModelo(T.ctx, null, { nome: `${'x'.repeat(78)} 🙂`, perguntas: [{ tipo: 'texto_curto', rotulo: 'Queixa', obrigatoria: false }] }, app.db));
+    // o corte conta caracteres (SUS-114): o emoji no limite fica inteiro, e só o que passa dele sai
+    expect([m.nome, m.schema.perguntas[0].rotulo, m.schema.perguntas[0].unidade]).toEqual([`${'x'.repeat(79)}🙂`, `${'y'.repeat(199)}🙂`, `${'z'.repeat(19)}🙂`]);
+    // com um espaço no ponto do corte, o espaço também sai (nada de texto terminado em espaço)
+    const outro = await semErroDoBanco(errosDoBanco, () => salvarModelo(T.ctx, null, { nome: `${'x'.repeat(79)} 🙂`, perguntas: [{ tipo: 'texto_curto', rotulo: 'Queixa', obrigatoria: false }] }, app.db));
     const [m2] = await withTenant(T.ctx, (tx) => tx.select().from(anamnesisTemplates).where(eq(anamnesisTemplates.id, outro)), app.db);
-    expect(m2.nome).toBe('x'.repeat(78));
+    expect(m2.nome).toBe('x'.repeat(79));
   });
 
   it.each(INVALIDOS)('paciente e cadastro: nome, nome social, ocupação, endereço e observação com %s vão limpos', async (_nome, ch) => {

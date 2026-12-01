@@ -21,8 +21,8 @@ describe('SUS-110: busca de alimentos com NUL ou surrogate sem par', () => {
     expect(achados.map((a) => a.id)).toEqual(limpos.map((a) => a.id));
   });
 
-  it('as palavras saem sem os inválidos, também o meio emoji deixado pelo corte em 60', () => {
+  it('as palavras saem sem os inválidos, e o corte em 60 não parte um emoji', () => {
     expect(palavrasDaBusca('arr\u0000oz \ud800cozido \udc00')).toEqual(['arroz', 'cozido']);
-    expect(palavrasDaBusca(`${'x'.repeat(59)}🙂`)).toEqual(['x'.repeat(59)]);
+    expect(palavrasDaBusca(`${'x'.repeat(59)}🙂z`)).toEqual([`${'x'.repeat(59)}🙂`]);
   });
 });
