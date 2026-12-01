@@ -4,10 +4,19 @@ import { useActionState, useState } from 'react';
 import { SeletorHorarios } from '@/components/seletor-horarios';
 import { MSG_AGENDA } from '@/modules/agenda/constantes';
 import type { HorarioVisivel, Modalidade } from '@/modules/agenda/horarios';
-import { avisarAction, cancelarAction, confirmarAction, remarcarAction, type AcaoLinkState } from './actions';
+import type { AcaoLinkState } from './actions';
+
+/** A action de botão do link, já ligada ao token. */
+type AcaoDoLink = (anterior: AcaoLinkState) => Promise<AcaoLinkState>;
 
 type Props = {
-  token: string;
+  /**
+   * SUS-128: as actions já ligadas ao token, NA PÁGINA (servidor). Um `.bind` aqui, no render, criava a cada render uma
+   * referência com uma promessa `bound` nova: sem JS, quando a action devolve um estado (ex.: horário inválido no
+   * "Remarcar"), o SSR do postback confere a assinatura por essa promessa, suspende e refaz o render — sem fim (CPU cheia
+   * mesmo depois de o cliente desistir).
+   */
+  acoes: { confirmar: AcaoDoLink; cancelar: AcaoDoLink; avisar: AcaoDoLink; remarcar: (anterior: AcaoLinkState, dados: FormData) => Promise<AcaoLinkState> };
   ativa: boolean;
   confirmada: boolean;
   podeAlterar: boolean;
@@ -27,11 +36,11 @@ function Retorno({ s }: { s: AcaoLinkState }) {
  * Ações do link da consulta (US-033, US-035). Fica montado mesmo quando a consulta deixa de estar ativa: depois de
  * cancelar ou remarcar, a página se refaz (a consulta do link passa a "cancelada") e o retorno continua na tela.
  */
-export function AcoesConsulta({ token, ativa, confirmada, podeAlterar, pedidoRemarcacao, modalidade, temOnline, horarios }: Props) {
-  const [conf, confirmar, confirmando] = useActionState<AcaoLinkState>(confirmarAction.bind(null, token), {});
-  const [canc, cancelar, cancelando] = useActionState<AcaoLinkState>(cancelarAction.bind(null, token), {});
-  const [avis, avisar, avisando] = useActionState<AcaoLinkState>(avisarAction.bind(null, token), {});
-  const [rem, remarcar, remarcando] = useActionState<AcaoLinkState, FormData>(remarcarAction.bind(null, token), {});
+export function AcoesConsulta({ acoes, ativa, confirmada, podeAlterar, pedidoRemarcacao, modalidade, temOnline, horarios }: Props) {
+  const [conf, confirmar, confirmando] = useActionState<AcaoLinkState>(acoes.confirmar, {});
+  const [canc, cancelar, cancelando] = useActionState<AcaoLinkState>(acoes.cancelar, {});
+  const [avis, avisar, avisando] = useActionState<AcaoLinkState>(acoes.avisar, {});
+  const [rem, remarcar, remarcando] = useActionState<AcaoLinkState, FormData>(acoes.remarcar, {});
   // sem link padrão de chamada, só há horário presencial (US-031). SUS-108: o rádio vai com `defaultChecked` do estado (o
   // React o atualiza a cada renderização): o reset automático do formulário depois da action mantém a modalidade escolhida,
   // a mesma que filtra os horários; `checked` controlado voltava à da montagem.

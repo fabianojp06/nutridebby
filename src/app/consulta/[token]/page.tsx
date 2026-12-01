@@ -6,6 +6,7 @@ import { MSG_AGENDA, ROTULO_MODALIDADE } from '@/modules/agenda/constantes';
 import { inicioDoDia, somarDias } from '@/modules/agenda/fuso';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { AcoesConsulta } from './acoes';
+import { avisarAction, cancelarAction, confirmarAction, remarcarAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 // O token está na URL: nunca mandá-lo como Referer (o next.config também manda o cabeçalho em /consulta/*)
@@ -43,7 +44,17 @@ export default async function ConsultaPeloLink({ params, searchParams }: PagePro
           {semana < ultima && <Link href={`/consulta/${token}?semana=${somarDias(semana, 7)}`} className="underline">Próxima semana</Link>}
         </nav>
       )}
-      <AcoesConsulta token={token} ativa={e.ativa} confirmada={e.confirmada} podeAlterar={e.podeAlterar} pedidoRemarcacao={e.pedidoRemarcacao} modalidade={e.modalidade} temOnline={e.temOnline} horarios={horarios} />
+      <AcoesConsulta
+        // SUS-128: o `.bind` fica aqui (servidor), não no componente cliente — ver o comentário de `acoes` em acoes.tsx
+        acoes={{ confirmar: confirmarAction.bind(null, token), cancelar: cancelarAction.bind(null, token), avisar: avisarAction.bind(null, token), remarcar: remarcarAction.bind(null, token) }}
+        ativa={e.ativa}
+        confirmada={e.confirmada}
+        podeAlterar={e.podeAlterar}
+        pedidoRemarcacao={e.pedidoRemarcacao}
+        modalidade={e.modalidade}
+        temOnline={e.temOnline}
+        horarios={horarios}
+      />
     </main>
   );
 }

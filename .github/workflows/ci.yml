@@ -124,7 +124,8 @@ jobs:
     needs: mudancas
     if: needs.mudancas.outputs.codigo == 'true'
     runs-on: [self-hosted, nutri-ci]
-    timeout-minutes: 45
+    # 75: com a CPU retida pelo host (steal de 36 a 42%), o e2e passou de 45 min duas vezes em 30/11/2026.
+    timeout-minutes: 75
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --cpus 4 --memory 8g --shm-size 1g -v nutri-ci-pnpm:/pnpm-store

@@ -6,17 +6,16 @@ import { describe, expect, it, vi } from 'vitest';
 // A troca do rádio no navegador (a caixa aparecendo ao marcar "Outro motivo") fica para o E2E da integração.
 const estado = vi.hoisted(() => ({ atual: {} as Record<string, unknown> }));
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), useActionState: () => [estado.atual, () => {}, false] }));
-vi.mock('./actions', () => ({ aceitarEnvioAction: vi.fn(), recusarEnvioAction: vi.fn() }));
 const { AceitarForm } = await import('./aceitar-form');
 const { RecusarForm } = await import('./recusar-form');
 
 const aceitar = (s: Record<string, unknown> = {}) => {
   estado.atual = s;
-  return renderToStaticMarkup(createElement(AceitarForm, { id: 'e', tituloInicial: 'Hemograma', dataInicial: '2026-10-01', hoje: '2026-10-07', comIa: false }));
+  return renderToStaticMarkup(createElement(AceitarForm, { acao: async () => ({}), tituloInicial: 'Hemograma', dataInicial: '2026-10-01', hoje: '2026-10-07', comIa: false }));
 };
 const recusar = (s: Record<string, unknown> = {}) => {
   estado.atual = s;
-  return renderToStaticMarkup(createElement(RecusarForm, { id: 'e' }));
+  return renderToStaticMarkup(createElement(RecusarForm, { acao: async () => ({}) }));
 };
 const summary = (html: string) => html.match(/<summary[^>]*>/)?.[0] ?? '';
 
