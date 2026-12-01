@@ -41,11 +41,12 @@ Object.assign(portal, {
   confirmarAction: referencia('portal-confirmar'),
   cancelarAction: referencia('portal-cancelar'),
   avisarAction: referencia('portal-avisar'),
+  desistirAction: referencia('portal-desistir'),
 });
 Object.assign(exames, { aplicarSugestaoAction: referencia('exames-aplicar') });
 
 const { ConviteForm } = await import('./convite/[token]/form');
-const { AcoesConsulta } = await import('./p/(portal)/agenda/acoes-consulta');
+const { AcoesConsulta, FormularioDaDesistencia } = await import('./p/(portal)/agenda/acoes-consulta');
 const { ConferenciaIa } = await import('./painel/pacientes/[id]/exames/conferencia-ia');
 
 /** Como a página (servidor): a action ligada UMA vez, fora do render do componente de cliente. */
@@ -82,6 +83,11 @@ describe('envio sem JavaScript de uma action que devolve estado responde (SUS-12
     podeAlterar: false,
     pedidoRemarcacao: false,
   });
+  const desistencia = elemento(FormularioDaDesistencia, {
+    acao: ligada(portal, 'desistirAction', 'c1'),
+    aoVoltar: () => undefined,
+    aoMudarPendente: () => undefined,
+  });
   const conferencia = elemento(ConferenciaIa, {
     acao: ligada(exames, 'aplicarSugestaoAction', 'p1', 't1'),
     linhas: [],
@@ -94,6 +100,7 @@ describe('envio sem JavaScript de uma action que devolve estado responde (SUS-12
     ['consulta no portal: confirmar', consulta, 'portal-confirmar', 1],
     ['consulta no portal: cancelar', consulta, 'portal-cancelar', 1],
     ['consulta no portal: avisar', consulta, 'portal-avisar', 1],
+    ['desistência do pedido de consulta', desistencia, 'portal-desistir', 1],
     ['conferência da leitura do laudo', conferencia, 'exames-aplicar', 2],
   ] as const)('%s: o SSR termina', async (_tela, raiz, id, ligados) => {
     const { chamadas, html } = await chamadasNoPostback(raiz, id, ligados);

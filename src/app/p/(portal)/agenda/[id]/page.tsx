@@ -8,8 +8,8 @@ import { formatarData } from '@/modules/pacientes/datas';
 import { consultaDoPaciente, horariosDaSemana } from '@/modules/portal/agenda';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../../quando-local';
-import { AcoesConsulta } from '../acoes-consulta';
-import { avisarAction, cancelarAction, confirmarAction, remarcarAction } from '../actions';
+import { AcoesConsulta, DesistirDoPedido } from '../acoes-consulta';
+import { avisarAction, cancelarAction, confirmarAction, desistirAction, remarcarAction } from '../actions';
 import { AgendarForm } from '../agendar-form';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,12 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
             pedidoRemarcacao={c.pedidoRemarcacao}
           />
         ) : (
-          <p>{c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
+          // Plano 23 (AG-D43, AG-D44): o pedido mostra a situação dele ("Aguardando…", "Não confirmado", "Pedido cancelado");
+          // o que ainda aguarda, no prazo, tem "Desistir do pedido" (US-408, T8)
+          <>
+            <p>{c.pedido ? c.situacao : c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
+            {c.podeDesistir && <DesistirDoPedido acao={desistirAction.bind(null, c.id)} />}
+          </>
         )}
         {s && (
           <section aria-labelledby="remarcar" className="space-y-3">
