@@ -3,6 +3,7 @@ import { afterAll, describe, expect, inject, it } from 'vitest';
 import { makeDb } from '../../../test/db';
 import { novoTenant } from '../../../test/pacientes';
 import { withTenant } from '@/db/tenant';
+import { buscaDoTenant } from '@/modules/ia/ferramentas-alimentos';
 import { buscarAlimentos, palavrasDaBusca } from './busca';
 import { idTaco } from './taco';
 
@@ -58,5 +59,18 @@ describe('busca de alimentos (US-020, D6)', () => {
     for (const t of ['％％', '＿＿', '＼＼', 'feijão ％％']) expect(await buscarAlimentos(T.ctx, t, app.db), t).toEqual([]);
     await withTenant(T.ctx, (tx) => tx.execute(proprio(T.tenantId, 'Mix 50% cacau sus115')), app.db);
     expect((await buscarAlimentos(T.ctx, '50％ sus115', app.db)).map((a) => a.nome)).toEqual(['Mix 50% cacau sus115']);
+  });
+
+  it('SUS-121 (regra 3): NUL e surrogate sem par saem do termo, também o da ferramenta da IA (o termo vem do modelo)', async () => {
+    expect(palavrasDaBusca('Fei\u0000jão \ud800carioca\udc00 🙂')).toEqual(['feijão', 'carioca', '🙂']);
+    expect(palavrasDaBusca('\u0000 \ud800')).toEqual([]);
+    // o corte em 60 conta caracteres (SUS-114): o emoji no limite fica inteiro
+    expect(palavrasDaBusca(`${'x'.repeat(59)}🙂z`)).toEqual([`${'x'.repeat(59)}🙂`]);
+    const T = await novoTenant(app.db);
+    const limpo = (await buscarAlimentos(T.ctx, 'feijao carioca', app.db)).map((a) => a.id);
+    expect(limpo.length).toBeGreaterThan(0);
+    expect((await buscarAlimentos(T.ctx, 'fei\u0000jao\ud800 carioca\udfff', app.db)).map((a) => a.id)).toEqual(limpo);
+    const daIa = buscaDoTenant(T.tenantId, app.db);
+    expect((await daIa('fei\u0000jao\ud800 carioca')).map((a) => a.id)).toEqual(limpo);
   });
 });

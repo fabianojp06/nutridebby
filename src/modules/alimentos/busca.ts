@@ -11,8 +11,10 @@ export type AlimentoEncontrado = { id: string; nome: string; grupo: string; orig
 export const BUSCA_LIMITE = 20;
 
 /**
- * Palavras da busca: minúsculas, até 6 palavras e 60 caracteres (o resto não muda o resultado). SUS-110 (regra 3): sem o
- * NUL (22021, um 500 com o termo no erro) nem o surrogate sem par; o corte conta caracteres e não parte um emoji.
+ * Palavras da busca: minúsculas, até 6 palavras e 60 caracteres (o resto não muda o resultado). Sem NUL nem surrogate
+ * sem par (SUS-110 e SUS-121, regra 3: o NUL daria 22021, um 500 com o termo no erro): o termo também vem do modelo, pela
+ * ferramenta `buscar_alimentos` da IA (`src/modules/ia/ferramentas-alimentos.ts`), não só da rota. O corte conta
+ * caracteres e não parte um emoji.
  */
 export function palavrasDaBusca(termo: unknown): string[] {
   if (typeof termo !== 'string') return [];
