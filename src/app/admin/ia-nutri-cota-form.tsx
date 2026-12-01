@@ -2,11 +2,22 @@
 
 import { useActionState } from 'react';
 import { classeDoBotao } from '@/components/ui/botao';
-import { ajustarCotaIaNutriAction, type CotaState } from './actions';
+import type { CotaState } from './actions';
 
 /** Plano 15 (D3, §13.2): a cota própria da IA Nutri (escopo `paciente`, US$ 7 por padrão), no molde do "Limite de IA". */
-export function IaNutriCotaForm({ tenantId, cota, conta }: { tenantId: string; cota: number; conta: string }) {
-  const [state, action, pendente] = useActionState<CotaState, FormData>(ajustarCotaIaNutriAction.bind(null, tenantId), {});
+export function IaNutriCotaForm({
+  tenantId,
+  acao,
+  cota,
+  conta,
+}: {
+  tenantId: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: CotaState, dados: FormData) => Promise<CotaState>;
+  cota: number;
+  conta: string;
+}) {
+  const [state, action, pendente] = useActionState<CotaState, FormData>(acao, {});
   const id = `cota-ia-nutri-${tenantId}`;
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">

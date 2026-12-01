@@ -6,6 +6,7 @@ import { patientCadastro, patients, type PatientRow, type TenantRow } from '@/db
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { normalizeEmail } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { primeiroErroPorCampo } from '@/lib/validacao';
 import { agendarConviteWhatsapp } from '@/modules/notificacoes/agendar';
 import { auditRead } from '@/modules/plataforma/audit';
@@ -40,7 +41,8 @@ export { PacienteError, type ErrosPaciente } from './base';
 export function pacienteSchema(hoje: string) {
   return z
     .object({
-      nome: z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome),
+      // SUS-110 (regra 3): sem o NUL (22021, com o nome no log) nem o surrogate sem par, antes de aparar e medir
+      nome: z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome)),
       dataNascimento: z
         .string()
         .trim()
@@ -281,6 +283,10 @@ export function filtroDaUrl(sp: Record<string, string | string[] | undefined>): 
   return { aba, ...(v('busca') ? { busca: v('busca') } : {}), ...(v('etiqueta') ? { etiquetaId: v('etiqueta') } : {}), ordem };
 }
 
+/** Classe dos curingas do LIKE (`\`, `%`, `_`) e a troca de cada um por ele mesmo escapado, para o `regexp_replace`. */
+const CURINGAS_DO_LIKE = '([\\\\%_])';
+const CURINGA_ESCAPADO = '\\\\\\1';
+
 /**
  * Lista do painel (nome e contato; abrir o prontuário audita). Busca sem acento pelo nome, pelo nome social ou pelo
  * e-mail; `%`, `_` e `\` digitados são literais. Com `etiquetaId`, a lista diz quem tem "diabetes", "gestante": é dado de
@@ -294,11 +300,14 @@ export async function listarPacientes(ctx: TenantContext, filtro: FiltroDaLista,
   if (filtro.etiquetaId) {
     conds.push(sql`exists (select 1 from patient_tag_links l where l.patient_id = ${patients.id} and l.tag_id = ${filtro.etiquetaId})`);
   }
-  const busca = filtro.busca?.trim();
+  // SUS-110 (regra 3): o termo vem cru da URL (`filtroDaUrl`); o NUL daria 22021 (um 500) com o termo no erro
+  const busca = filtro.busca === undefined ? undefined : semInvalidosNoBanco(filtro.busca).trim();
   if (busca) {
+    // SUS-115: o escape vem depois do unaccent, que leva "％", "＿" e "＼" de largura cheia a "%", "_" e "\".
+    const termoSemAcento = sql`'%' || regexp_replace(unaccent(${busca}::text), ${CURINGAS_DO_LIKE}, ${CURINGA_ESCAPADO}, 'g') || '%'`;
     const termo = `%${busca.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     conds.push(
-      sql`(unaccent(${patients.nome}) ilike unaccent(${termo}) or unaccent(${patientCadastro.nomeSocial}) ilike unaccent(${termo}) or ${patients.email}::text ilike ${termo})`,
+      sql`(unaccent(${patients.nome}) ilike ${termoSemAcento} or unaccent(${patientCadastro.nomeSocial}) ilike ${termoSemAcento} or ${patients.email}::text ilike ${termo})`,
     );
   }
   const exibido = sql`unaccent(lower(coalesce(${patientCadastro.nomeSocial}, ${patients.nome})))`;
