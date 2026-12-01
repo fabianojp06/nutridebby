@@ -81,7 +81,7 @@ describe('tabela de conferência: nada se perde depois de um erro (revisão da T
   it('caixas, nome, valor, unidade, referência e "usar a data" são controlados (o React 19 reseta os não controlados)', () => {
     hooks.estado = { erros: { geral: 'Um exame pode ter no máximo 50 valores. Desmarque 5 linhas.', data: 'Confira a data.' } };
     const linhas = [0, 1].map((i) => ({ indice: i, nomeSugerido: `M${i}`, nomeAjustado: false, valorInicial: '92', valorTexto: '92', unidade: 'mg/dL', referencia: '70 a 99', pagina: 1, jaLancado: false }));
-    const props = { patientId: 'p', tarefaId: 't', linhas, dataColeta: { iso: '2026-10-01', texto: '01/10/2026' }, descartadas: 0 };
+    const props = { acao: async () => ({}), linhas, dataColeta: { iso: '2026-10-01', texto: '01/10/2026' }, descartadas: 0 };
     hooks.soInicial = true;
     const arvore = (ConferenciaIa as (p: typeof props) => ReactNode)(props);
     hooks.soInicial = false;

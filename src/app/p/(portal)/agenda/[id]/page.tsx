@@ -9,7 +9,7 @@ import { consultaDoPaciente, horariosDaSemana } from '@/modules/portal/agenda';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../../quando-local';
 import { AcoesConsulta } from '../acoes-consulta';
-import { remarcarAction } from '../actions';
+import { avisarAction, cancelarAction, confirmarAction, remarcarAction } from '../actions';
 import { AgendarForm } from '../agendar-form';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,17 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
             <a href={c.linkOnline} className="inline-flex min-h-11 items-center underline" rel="noreferrer">Link da chamada</a>
           </p>
         )}
-        {ativa ? <AcoesConsulta id={c.id} confirmada={c.status === 'confirmada'} podeAlterar={c.podeAlterar} pedidoRemarcacao={c.pedidoRemarcacao} /> : <p>{c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>}
+        {ativa ? (
+          <AcoesConsulta
+            // SUS-128: o `.bind` fica aqui (servidor), não no componente cliente
+            acoes={{ confirmar: confirmarAction.bind(null, c.id), cancelar: cancelarAction.bind(null, c.id), avisar: avisarAction.bind(null, c.id) }}
+            confirmada={c.status === 'confirmada'}
+            podeAlterar={c.podeAlterar}
+            pedidoRemarcacao={c.pedidoRemarcacao}
+          />
+        ) : (
+          <p>{c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
+        )}
         {s && (
           <section aria-labelledby="remarcar" className="space-y-3">
             <h2 id="remarcar" className="text-lg font-semibold">Remarcar</h2>

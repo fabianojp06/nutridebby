@@ -1,14 +1,22 @@
 'use client';
 import { useActionState } from 'react';
-import { avisarAction, cancelarAction, confirmarAction, type AgendaState } from './actions';
+import type { AgendaState } from './actions';
+
+/** A action de botão da consulta, já ligada ao id na página (SUS-128: ver `consulta/[token]/acoes.tsx`). */
+type AcaoDaConsulta = (anterior: AgendaState) => Promise<AgendaState>;
 
 const Retorno = ({ s }: { s: AgendaState }) => (s.erro ? <p role="alert" className="text-erro">{s.erro}</p> : s.ok ? <p role="status" className="rounded bg-ok-fundo p-3">{s.ok}</p> : null);
 
 /** US-033 / US-035 no PWA: confirmar; dentro do prazo, cancelar; fora dele, só avisar a nutricionista (RN-04). */
-export function AcoesConsulta({ id, confirmada, podeAlterar, pedidoRemarcacao }: { id: string; confirmada: boolean; podeAlterar: boolean; pedidoRemarcacao: boolean }) {
-  const [conf, confirmar, confirmando] = useActionState<AgendaState>(confirmarAction.bind(null, id), {});
-  const [canc, cancelar, cancelando] = useActionState<AgendaState>(cancelarAction.bind(null, id), {});
-  const [avis, avisar, avisando] = useActionState<AgendaState>(avisarAction.bind(null, id), {});
+export function AcoesConsulta({ acoes, confirmada, podeAlterar, pedidoRemarcacao }: {
+  acoes: { confirmar: AcaoDaConsulta; cancelar: AcaoDaConsulta; avisar: AcaoDaConsulta };
+  confirmada: boolean;
+  podeAlterar: boolean;
+  pedidoRemarcacao: boolean;
+}) {
+  const [conf, confirmar, confirmando] = useActionState<AgendaState>(acoes.confirmar, {});
+  const [canc, cancelar, cancelando] = useActionState<AgendaState>(acoes.cancelar, {});
+  const [avis, avisar, avisando] = useActionState<AgendaState>(acoes.avisar, {});
   return (
     <div className="space-y-3">
       {!confirmada && (
