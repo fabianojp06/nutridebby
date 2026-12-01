@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Selo } from '@/components/ui/selo';
 import { OpcoesDoFiltroDeLocal } from '@/components/opcoes-de-local';
 import { requireNutri } from '@/lib/tenant-session';
+import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { MSG_FILTRO_LOCAL } from '@/modules/agenda/constantes';
 import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
 import { situacoesDoAcesso } from '@/modules/pacientes/convite-paciente';
@@ -32,7 +33,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
   const sp = await searchParams;
   // Plano 23 (US-415, AG-D79): o local pedido só vale se for uma das opções (ativo, ou arquivado com consulta)
   const locais = await locaisParaFiltro(ctx, 'pacientes');
-  const pedido = filtroDaUrl(sp);
+  const pedido = filtroDaUrl({ ...sp, busca: textoDaBusca(sp, 'busca') }); // SUS-121: a busca sem o NUL
   const filtro = localDasOpcoes(locais, pedido.localId) ? pedido : { ...pedido, localId: undefined };
   const aba = filtro.aba ?? 'ativos';
   const busca = filtro.busca ?? '';

@@ -10,6 +10,7 @@ import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { formatarData } from '@/modules/pacientes/datas';
 import { carregarProntuario } from '../../prontuario';
 import { TabelaClassificada, type LinhaClassificada } from '../tabela-classificada';
+import { apagarNotaAction, salvarNotaAction } from './actions';
 import { ExcluirExame } from './excluir-exame';
 import { NoAppDoExame } from './no-app';
 import { NotaForm, type ModeloDeNota } from './nota-form';
@@ -109,7 +110,12 @@ export default async function ExamePage({ params, searchParams }: PageProps<'/pa
             <Aviso tipo="aviso" papel="nenhum">{MSG_BLOQUEADO}</Aviso>
           </>
         ) : (
-          <NotaForm key={e.nota?.versao ?? 0} patientId={paciente.id} exameId={e.id} texto={e.nota?.texto ?? null} modelos={modelos} />
+          <NotaForm
+            key={e.nota?.versao ?? 0}
+            acoes={{ salvar: salvarNotaAction.bind(null, paciente.id, e.id), apagar: apagarNotaAction.bind(null, paciente.id, e.id) }}
+            texto={e.nota?.texto ?? null}
+            modelos={modelos}
+          />
         )}
       </section>
     </section>

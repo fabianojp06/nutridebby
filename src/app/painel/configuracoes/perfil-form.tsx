@@ -18,7 +18,7 @@ export function PerfilForm({ tenant }: { tenant: TenantRow }) {
       <Campo id="nomeExibicao" rotulo="Nome de exibição" required defaultValue={v ? v.nomeExibicao : tenant.nomeExibicao} erro={e.nomeExibicao} />
       {/* Plano 23 (spec §6.2): sem CRN, a dica (ligada por aria-describedby) avisa que ele vai no cabeçalho da página de agendamento */}
       <Campo id="crn" rotulo="CRN" required defaultValue={v ? v.crn : (tenant.crn ?? '')} erro={e.crn}
-        dica={tenant.crn ? 'Ex.: CRN-3 12345' : 'Ex.: CRN-3 12345. Informe o CRN: ele aparece na página de agendamento.'} />
+        dica={`Ex.: CRN-3 12345 (provisória ou secundária: CRN-3 12345-P ou -S)${tenant.crn ? '' : '. Informe o CRN: ele aparece na página de agendamento.'}`} />
       <Campo id="corPrimaria" rotulo="Cor principal" required defaultValue={v ? v.corPrimaria : (tenant.corPrimaria ?? COR_PADRAO)} erro={e.corPrimaria}
         dica="Formato #RRGGBB. O texto sobre a cor é branco, então ela precisa de contraste de pelo menos 4,5:1." />
       <Campo id="enderecoConsultorio" rotulo="Endereço profissional (documentos)" defaultValue={v ? v.enderecoConsultorio : (tenant.enderecoConsultorio ?? '')} erro={e.enderecoConsultorio}

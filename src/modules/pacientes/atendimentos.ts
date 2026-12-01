@@ -4,6 +4,7 @@ import { uniqueViolation } from '@/db/errors';
 import { appointments, consultationNotes, consultations } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { caracteres } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { motivoParaNaoIniciarAtendimento } from '@/modules/agenda/presenca';
 import { previsaoNaFaixa, retornoEmSemanas } from '@/modules/agenda/retorno';
 import { cobrarConsultaRealizada, type ResultadoCobranca } from '@/modules/financeiro/cobranca';
@@ -70,8 +71,9 @@ function validar(input: Entrada, hoje: string): { data: string; notas: string | 
   const retorno = previsaoPedida(input, data);
   // com a data do atendimento inválida, só o erro da data (a faixa da previsão depende dela)
   if (!erros.data && (retorno === false || (typeof retorno === 'string' && !previsaoNaFaixa(data, retorno)))) erros.retornoPrevistoEm = MSG_ATENDIMENTO.retornoPrevisto;
-  // o navegador envia quebra de linha como CRLF, mas o maxLength do textarea conta 1 caractere: normaliza antes de medir
-  const limpo = (v: unknown) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
+  // o navegador envia quebra de linha como CRLF, mas o maxLength do textarea conta 1 caractere: normaliza antes de medir.
+  // SUS-110 (regra 3): sem o NUL nem o surrogate sem par — o `text` recusaria o NUL (22021) com um trecho da evolução no log.
+  const limpo = (v: unknown) => (typeof v === 'string' ? semInvalidosNoBanco(v).replace(/\r\n?/g, '\n').trim() : '');
   const notas = limpo(input.notasPrivadas);
   if (caracteres(notas) > 20000) erros.notasPrivadas = MSG_ATENDIMENTO.notas;
   const orientacoes = limpo(input.orientacoes);

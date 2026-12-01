@@ -551,6 +551,7 @@ test.describe('Plano 23 (T10): Aniversariantes — autorização no portal, envi
   });
 
   test('painel: "Aniversariantes de hoje (1)" no Início; a lista do mês sem trilha; "Selecionar todos", a prévia e "Mensagens agendadas: 1." (US-412, US-413)', async () => {
+    test.setTimeout(120_000); // o worker manda na próxima volta do cron de 1 min: o e-mail chega em até ~75 s com o servidor carregado
     test.skip(!noHorario(), 'o aniversariante de hoje só sai "agora" entre 9h e 21h (RN-432)');
     await painel.goto('/painel');
     await expect(painel.getByRole('heading', { name: 'Aniversariantes de hoje (1)' })).toBeVisible();

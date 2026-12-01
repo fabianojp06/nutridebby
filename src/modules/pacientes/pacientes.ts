@@ -6,6 +6,7 @@ import { patientCadastro, patients, type PatientRow, type TenantRow } from '@/db
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { normalizeEmail } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { primeiroErroPorCampo } from '@/lib/validacao';
 import { agendarConviteWhatsapp } from '@/modules/notificacoes/agendar';
 import { auditRead } from '@/modules/plataforma/audit';
@@ -40,7 +41,8 @@ export { PacienteError, type ErrosPaciente } from './base';
 export function pacienteSchema(hoje: string) {
   return z
     .object({
-      nome: z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome),
+      // SUS-110 (regra 3): sem o NUL (22021, com o nome no log) nem o surrogate sem par, antes de aparar e medir
+      nome: z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome)),
       dataNascimento: z
         .string()
         .trim()
@@ -318,7 +320,8 @@ export async function listarPacientes(ctx: TenantContext, filtro: FiltroDaLista,
       sql`exists (select 1 from appointments a where a.tenant_id = ${patients.tenantId} and a.patient_id = ${patients.id} and a.local_id = ${filtro.localId} and a.status not in ('cancelada', 'solicitada'))`,
     );
   }
-  const busca = filtro.busca?.trim();
+  // SUS-110 (regra 3): o termo vem cru da URL (`filtroDaUrl`); o NUL daria 22021 (um 500) com o termo no erro
+  const busca = filtro.busca === undefined ? undefined : semInvalidosNoBanco(filtro.busca).trim();
   if (busca) {
     // SUS-115: o escape vem depois do unaccent, que leva "％", "＿" e "＼" de largura cheia a "%", "_" e "\".
     const termoSemAcento = sql`'%' || regexp_replace(unaccent(${busca}::text), ${CURINGAS_DO_LIKE}, ${CURINGA_ESCAPADO}, 'g') || '%'`;

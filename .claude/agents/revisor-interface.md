@@ -4,7 +4,7 @@ description: Revisor de interface do NutriDebby. Use para revisar telas novas ou
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit
 model: sonnet
-effort: high
+effort: medium
 memory: project
 color: cyan
 ---
