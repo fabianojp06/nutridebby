@@ -8,9 +8,10 @@ import { MSG_MENSAGENS, ROTULO_FORMA_TCLE } from '@/modules/mensagens/constantes
 import { conversaNoPainel } from '@/modules/mensagens/conversa';
 import { PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
-import { retomarAction } from './actions';
+import { liberarAction, pausarAction, retomarAction } from './actions';
 import { CampoDaConversa } from './campo';
 import { LiberarDialogo } from './liberar-dialogo';
+import { primeiroNome as primeiroNomeDe } from '@/modules/notificacoes/mensagens';
 import { ComLinkDoPerfil } from './link-do-perfil';
 import { ListaDeMensagens } from './lista-de-mensagens';
 import { PausarDialogo } from './pausar-dialogo';
@@ -47,7 +48,7 @@ export default async function Conversa({ params, searchParams }: PageProps<'/pai
     throw err;
   }
   const { estado, mensagens, nome } = c;
-  const primeiroNome = nome.split(/\s+/)[0] ?? nome;
+  const primeiroNome = primeiroNomeDe(nome); // R11: o recorte do primeiro nome fica num lugar só
   const aviso =
     typeof sp.ok === 'string' && Object.hasOwn(RETORNOS, sp.ok)
       ? RETORNOS[sp.ok]
@@ -84,7 +85,7 @@ export default async function Conversa({ params, searchParams }: PageProps<'/pai
             <p className="text-sm text-suave">{M.estados.liberadaEm(formatarDataNoFuso(estado.liberadaEm, tenant.fuso), ROTULO_FORMA_TCLE[estado.formaDoTcle])}</p>
           )}
           {estado.pausada && <Selo>{M.estados.seloPausada}</Selo>}
-          {ativo && liberada && !estado.pausada && <PausarDialogo patientId={patientId} nome={nome} />}
+          {ativo && liberada && !estado.pausada && <PausarDialogo acao={pausarAction.bind(null, patientId)} nome={nome} />}
           {ativo && estado.pausada && (
             <form action={retomarAction.bind(null, patientId)}>
               <Botao variante="secundario" type="submit">
@@ -98,7 +99,7 @@ export default async function Conversa({ params, searchParams }: PageProps<'/pai
         {ativo && !liberada && (
           <div className="space-y-2">
             <p>{M.estados.naoLiberada(nome)}</p>
-            {estado.carimbo ? <LiberarDialogo patientId={patientId} nome={nome} /> : <p><ComLinkDoPerfil texto={M.liberacao.semCarimbo} /></p>}
+            {estado.carimbo ? <LiberarDialogo acao={liberarAction.bind(null, patientId)} nome={nome} /> : <p><ComLinkDoPerfil texto={M.liberacao.semCarimbo} /></p>}
           </div>
         )}
         {ativo && liberada && !estado.temConta && <p>{M.estados.semAcesso(nome)}</p>}

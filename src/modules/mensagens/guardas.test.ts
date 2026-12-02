@@ -81,8 +81,12 @@ describe('RN-469: nada do chat na IA', () => {
   });
 
   it('nada alcançável a partir de src/modules/ia/** é do módulo de Mensagens', () => {
-    const proibidos = [...g.arquivos.keys()].filter((a) => a.startsWith('src/modules/mensagens/'));
+    // `constantes.ts` é só texto (puro): o aviso à nutricionista da IA Nutri chega a ele pelos textos dos avisos
+    // (cota.ts → aviso-nutri.ts → notificacoes/mensagens.ts → TEXTOS_AVISO); dados e regras do chat, nunca
+    const proibidos = [...g.arquivos.keys()].filter((a) => a.startsWith('src/modules/mensagens/') && a !== 'src/modules/mensagens/constantes.ts');
     expect(proibidos.map((p) => caminhoAte(g, p).join(' → '))).toEqual([]);
+    const imports = readFileSync('src/modules/mensagens/constantes.ts', 'utf8').match(/^import .+ from '[^']+'/gm) ?? [];
+    expect(imports.filter((l) => !l.startsWith('import type') && !l.includes("'@/modules/agenda/fuso'"))).toEqual([]);
   });
 
   it('nenhum arquivo de src/modules/ia/** (testes incluídos) cita as tabelas do chat ou dos recados', () => {

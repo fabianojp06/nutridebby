@@ -149,13 +149,13 @@ describe('/painel/configuracoes/mensagens (US-446)', () => {
     expect(await lerConfiguracao(T.ctx, db)).toEqual({ horarioAtivo: false, avisoEmail: true, faixas: [] });
   });
 
-  it('o hub: o cartão "Atendimento por mensagens" no fim de CARTOES; page e action com requireNutri', () => {
+  it('o hub: o cartão "Atendimento por mensagens" no fim de CARTOES (antes só do "Locais de atendimento", do Plano 23); page e action com requireNutri', () => {
     const hub = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\];/.exec(hub)?.[1] ?? '';
     const linhas = cartoes.split('\n').filter((l) => l.includes('href:'));
-    expect(linhas.at(-1)).toContain("'/painel/configuracoes/mensagens'");
-    expect(linhas.at(-1)).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
-    expect(linhas.at(-1)).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);
+    expect(linhas.at(-2)).toContain("'/painel/configuracoes/mensagens'");
+    expect(linhas.at(-2)).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
+    expect(linhas.at(-2)).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);
     expect(readFileSync('src/app/painel/configuracoes/mensagens/page.tsx', 'utf8')).toMatch(/requireNutri\(/);
     expect(readFileSync('src/app/painel/configuracoes/mensagens/actions.ts', 'utf8')).toMatch(/requireNutri\(/);
   });

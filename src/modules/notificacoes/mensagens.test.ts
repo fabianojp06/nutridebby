@@ -5,7 +5,7 @@ import type { AppointmentRow, NotificationRow, PatientRow, TenantRow } from '@/d
 import { sealSecret } from '@/lib/crypto';
 import { chaveDosLinks, lerLinkConsulta } from '@/modules/agenda/link-consulta';
 import type { ContextoEnvio } from './enviar';
-import { emailDaNotificacao, emailMascarado, FINALIDADE_CONTEUDO, primeiroNome, pushDaNotificacao, textoConviteWhatsapp, textoWhatsapp } from './mensagens';
+import { dadosDaConsulta, emailDaNotificacao, emailMascarado, FINALIDADE_CONTEUDO, linkDeOutroHorario, primeiroNome, pushDaNotificacao, textoConviteWhatsapp, textoWhatsapp } from './mensagens';
 
 const deps = { appUrl: 'https://app.exemplo.com', chaveLinks: chaveDosLinks(Buffer.alloc(32, 9)) };
 const tenant = { id: '0b6f3c1e-8a7d-4c2b-9f10-1a2b3c4d5e6f', nomeExibicao: 'Debby Silva', fuso: 'America/Sao_Paulo', enderecoConsultorio: 'Rua das Flores, 10', cancelamentoMinH: 24 } as TenantRow;
@@ -144,6 +144,47 @@ describe('texto do push (D19: sem dado de saúde; fechamento: neutro, sem o nome
   });
 });
 
+describe('Plano 23 (T4): o local da consulta nas mensagens (US-402, RN-406, RN-407; push sem local, D19)', () => {
+  const CENTRO = { nome: 'Clínica Centro', tipo: 'presencial' as const, endereco: 'Av. Central, 500' };
+  const noCentro = (c: ContextoEnvio): ContextoEnvio => ({ ...c, consulta: { ...c.consulta!, localId: '7d3f6a2e-1c4b-4e8a-9b0d-2f6e8c1a5b3d' } as AppointmentRow, local: CENTRO });
+
+  it('lembrete por e-mail e WhatsApp com o endereço de "Clínica Centro" (não o do Perfil); o WhatsApp não leva o nome do local', () => {
+    for (const tipo of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada']) {
+      expect(emailDaNotificacao(noCentro(ctx(tipo)), deps), tipo).toMatchObject({ modalidade: 'presencial', local: 'Av. Central, 500' });
+    }
+    for (const tipo of ['lembrete_24h', 'lembrete_2h']) {
+      const w = textoWhatsapp(noCentro(ctx(tipo)))!;
+      expect(w, tipo).toContain('Endereço: Av. Central, 500');
+      expect(w, tipo).not.toContain('Rua das Flores');
+      expect(w, tipo).not.toContain('Clínica Centro');
+    }
+  });
+
+  it('consulta sem local (antiga) → endereço do Perfil; local presencial sem endereço → nenhum endereço (nunca o do Perfil no lugar do local)', () => {
+    expect(dadosDaConsulta({ consulta, tenant }).local).toBe('Rua das Flores, 10');
+    expect(dadosDaConsulta({ consulta, tenant, local: null }).local).toBe('Rua das Flores, 10');
+    const semEndereco = noCentro(ctx('lembrete_24h'));
+    semEndereco.local = { ...CENTRO, endereco: null };
+    expect(emailDaNotificacao(semEndereco, deps)).toMatchObject({ local: null });
+    expect(textoWhatsapp(semEndereco)).not.toContain('Endereço:');
+  });
+
+  it('online num local: o e-mail leva o link da própria consulta (a sala copiada), nunca outro; o WhatsApp não leva link', () => {
+    const c: ContextoEnvio = { ...online(ctx('lembrete_24h')), local: { nome: 'Videoconferência', tipo: 'online', endereco: null } };
+    expect(emailDaNotificacao(c, deps)).toMatchObject({ modalidade: 'online', local: 'https://meet.google.com/abc' });
+    expect(textoWhatsapp(c)).not.toMatch(SEM_URL);
+    expect(textoWhatsapp(c)).not.toContain('Videoconferência');
+  });
+
+  it('push só com o horário: nem nome nem endereço do local', () => {
+    for (const tipo of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada', 'consulta_cancelada']) {
+      const p = pushDaNotificacao(noCentro(ctx(tipo)), deps)!;
+      const texto = JSON.stringify({ titulo: p.titulo, corpo: p.corpo });
+      for (const dado of ['Clínica Centro', 'Av. Central', 'Rua das Flores', 'presencial']) expect(texto, `${tipo} ${dado}`).not.toContain(dado);
+    }
+  });
+});
+
 describe('primeiroNome (R11: um lugar só)', () => {
   it('primeira palavra, sem espaços em volta; nome vazio fica como veio', () => {
     expect(primeiroNome('  Ana   Souza Lima ')).toBe('Ana');
@@ -180,5 +221,22 @@ describe('Plano 25 — avisos das mensagens (RN-457, CS-440): corpos fixos, nada
       expect(textoWhatsapp(doChat(tipo)), tipo).toBeNull();
       expect(textoWhatsapp(doChat(tipo, { conteudoSelado: selado })), tipo).toBeNull();
     }
+  });
+});
+
+describe('Plano 23 (T6b): o pedido de consulta não confirmado (RN-428, AG-D23, AG-D43)', () => {
+  const comPagina = { ...tenant, slug: 'debby-silva', agendamentoPublicoAtivo: true } as TenantRow;
+  it('o link "Escolha outro horário": do portal → /p/agenda/nova do consultório; da página pública (pessoa nova) → /n/<slug> só com a página ligada', () => {
+    expect(linkDeOutroHorario({ daPagina: false, tenant: comPagina }, deps.appUrl)).toBe(`https://app.exemplo.com/p/agenda/nova?v=${tenant.id}`);
+    expect(linkDeOutroHorario({ daPagina: true, tenant: comPagina }, deps.appUrl)).toBe('https://app.exemplo.com/n/debby-silva');
+    expect(linkDeOutroHorario({ daPagina: true, tenant: { ...comPagina, agendamentoPublicoAtivo: false } as TenantRow }, deps.appUrl)).toBeNull();
+  });
+  it('e-mail: o horário e o link; da página pública desligada, sem link; push "NutriDebby" com a agenda do portal; nada por WhatsApp', () => {
+    const c = (extra: Partial<ContextoEnvio> = {}): ContextoEnvio => ({ ...ctx('pedido_nao_confirmado'), tenant: comPagina, ...extra });
+    expect(emailDaNotificacao(c(), deps)).toEqual({ tipo: 'pedido_nao_confirmado', para: 'ana@ex.com', quando: 'sex., 16/10/2026 às 14:00 (horário de Brasília)', link: `https://app.exemplo.com/p/agenda/nova?v=${tenant.id}` });
+    expect(emailDaNotificacao(c({ pedidoDaPagina: true }), deps)).toMatchObject({ link: 'https://app.exemplo.com/n/debby-silva' });
+    expect(emailDaNotificacao(c({ pedidoDaPagina: true, tenant: { ...comPagina, agendamentoPublicoAtivo: false } as TenantRow }), deps)).toMatchObject({ link: null });
+    expect(pushDaNotificacao(c(), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Seu pedido de consulta não foi confirmado.', url: `https://app.exemplo.com/p/agenda?v=${tenant.id}` });
+    expect(textoWhatsapp(c())).toBeNull();
   });
 });

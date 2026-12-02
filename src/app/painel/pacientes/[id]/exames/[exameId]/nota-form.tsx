@@ -6,7 +6,7 @@ import { Dialogo } from '@/components/dialogo';
 import { focarPrimeiroErro } from '@/components/focar-primeiro-erro';
 import { Botao } from '@/components/ui/botao';
 import { MSG_EXAMES } from '@/modules/exames/constantes';
-import { apagarNotaAction, salvarNotaAction, type NotaState } from './actions';
+import type { NotaState } from './actions';
 
 const N = MSG_EXAMES.nota;
 
@@ -19,9 +19,18 @@ export type ModeloDeNota = { rotulo: string; texto: string };
  * erro. "Inserir modelo" lista os modelos dos exames fora da faixa do laudo que casam com o catálogo; o escolhido entra na
  * posição do cursor e o foco volta ao campo. O diálogo vai para fora do `<form>` por `createPortal` (contrato do `Dialogo`).
  */
-export function NotaForm({ patientId, exameId, texto, modelos }: { patientId: string; exameId: string; texto: string | null; modelos: ModeloDeNota[] }) {
-  const [salvo, salvar, salvando] = useActionState<NotaState, FormData>(salvarNotaAction.bind(null, patientId, exameId), {});
-  const [apagado, apagar, apagando] = useActionState<NotaState, FormData>(apagarNotaAction.bind(null, patientId, exameId), {});
+export function NotaForm({
+  acoes,
+  texto,
+  modelos,
+}: {
+  /** SUS-128: as actions já ligadas, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acoes: { salvar: (anterior: NotaState, dados: FormData) => Promise<NotaState>; apagar: (anterior: NotaState, dados: FormData) => Promise<NotaState> };
+  texto: string | null;
+  modelos: ModeloDeNota[];
+}) {
+  const [salvo, salvar, salvando] = useActionState<NotaState, FormData>(acoes.salvar, {});
+  const [apagado, apagar, apagando] = useActionState<NotaState, FormData>(acoes.apagar, {});
   // o retorno mais recente das duas actions
   const estado = (apagado.envio ?? 0) > (salvo.envio ?? 0) ? apagado : salvo;
   const erros = estado.erros ?? {};

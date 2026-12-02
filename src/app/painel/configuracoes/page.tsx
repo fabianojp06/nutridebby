@@ -20,6 +20,7 @@ const CARTOES = [
   // Plano 22 (T3, EP-D33): no fim
   { href: '/painel/exames/catalogo', titulo: 'Exames', texto: 'Catálogo de exames, faixas do consultório e modelos de solicitação.' },
   { href: '/painel/configuracoes/mensagens', titulo: MSG_MENSAGENS.configuracao.hubTitulo, texto: MSG_MENSAGENS.configuracao.hubDescricao }, // Plano 25 (US-446)
+  { href: '/painel/agenda/locais', titulo: 'Locais de atendimento', texto: 'Consultórios, salas de videoconferência e onde cada um aceita agendamento.' }, // Plano 23 (US-400)
 ];
 
 /** D20: hub de Configurações. */

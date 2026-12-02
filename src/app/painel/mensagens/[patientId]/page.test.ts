@@ -152,9 +152,9 @@ describe('/painel/mensagens/[patientId] — a conversa (US-441)', () => {
     expect(h).not.toContain(`>${M.conversa.enviar}</button>`);
     expect(h).not.toContain(M.pausa.botao);
     expect(h).not.toContain('<textarea');
-    const dialogo = html(createElement(FormularioDeLiberacao, { patientId: bia.p, nome: 'Bia Lima', aoCancelar: () => undefined }));
+    const dialogo = html(createElement(FormularioDeLiberacao, { acao: liberarAction.bind(null, bia.p), nome: 'Bia Lima', aoCancelar: () => undefined }));
     // rodada da T6b (minor): a orientação do TCLE é a descrição do diálogo (aria-describedby), não um parágrafo do formulário
-    const casca = html(createElement(LiberarDialogo, { patientId: bia.p, nome: 'Bia Lima' }));
+    const casca = html(createElement(LiberarDialogo, { acao: liberarAction.bind(null, bia.p), nome: 'Bia Lima' }));
     const idDescricao = /<dialog[^>]*aria-describedby="([^"]+)"/.exec(casca)?.[1];
     expect(idDescricao).toBeTruthy();
     expect(casca).toContain(`<p id="${idDescricao}" class="mt-2">${M.liberacao.texto}</p>`);
@@ -173,7 +173,7 @@ describe('/painel/mensagens/[patientId] — a conversa (US-441)', () => {
     expect(dialogo).toContain(`>${M.liberacao.cancelar}</button>`);
     expect(dialogo).not.toContain(M.liberacao.erro);
     const comErro = html(
-      createElement(FormularioDeLiberacao, { patientId: bia.p, nome: 'Bia Lima', aoCancelar: () => undefined, estadoInicial: { marca: 'x', erro: M.liberacao.erro, forma: 'termo_assinado', confirmou: false, semCarimbo: false } }),
+      createElement(FormularioDeLiberacao, { acao: liberarAction.bind(null, bia.p), nome: 'Bia Lima', aoCancelar: () => undefined, estadoInicial: { marca: 'x', erro: M.liberacao.erro, forma: 'termo_assinado', confirmou: false, semCarimbo: false } }),
     );
     const idErro = new RegExp(`<p(?=[^>]*id="([^"]+)")[^>]*>${M.liberacao.erro}</p>`).exec(comErro)?.[1];
     expect(idErro).toBeTruthy();
@@ -306,7 +306,7 @@ describe('/painel/mensagens/[patientId] — a conversa (US-441)', () => {
     expect(await liberarAction(deOutro.p, null, form({ forma: 'aceite_escrito', confirmacao: 'sim' }))).toMatchObject({ erro: M.liberacao.falha });
     // rodada da T6c (minor 5 da T6b): o erro genérico não marca os campos como inválidos
     const generico = html(
-      createElement(FormularioDeLiberacao, { patientId: deOutro.p, nome: 'x', aoCancelar: () => undefined, estadoInicial: { marca: 'g', erro: M.liberacao.falha, forma: 'aceite_escrito', confirmou: true, semCarimbo: false } }),
+      createElement(FormularioDeLiberacao, { acao: liberarAction.bind(null, deOutro.p), nome: 'x', aoCancelar: () => undefined, estadoInicial: { marca: 'g', erro: M.liberacao.falha, forma: 'aceite_escrito', confirmou: true, semCarimbo: false } }),
     );
     expect(generico).toContain(M.liberacao.falha);
     expect(generico).not.toContain('aria-invalid');

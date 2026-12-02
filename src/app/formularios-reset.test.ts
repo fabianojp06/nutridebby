@@ -30,7 +30,11 @@ import { semResetAutomatico } from '@/lib/form-sem-reset';
  * string numa variável sem `method="get"` e o botão com `form={id}` fora do `<form>` ficam fora (backlog do SUS-108).
  */
 const RAIZES = ['src/app', 'src/components'];
-const EXCECOES: Record<string, string> = {};
+const EXCECOES: Record<string, string> = {
+  // Plano 23 (T10): a caixa de cada aniversariante fica na tabela, FORA de qualquer <form action> (os ids marcados vão ao
+  // envio pelo estado, num hidden do <form> do diálogo); controlada para "Selecionar todos"/"Limpar seleção" funcionarem
+  'src/app/painel/agenda/aniversariantes/selecao.tsx': 'caixa de seleção fora do <form action>; o estado é a fonte (Selecionar todos)',
+};
 
 type Achado = { arquivo: string; linha: number; motivo: string };
 
@@ -111,9 +115,10 @@ const CORRIGIDOS: Record<string, 'ref' | 'ref+defaultValue' | 'defaultChecked'> 
   'src/app/painel/pacientes/[id]/documentos/[docId]/parecer-form.tsx': 'ref',
   'src/app/painel/anamnese/modelos/modelo-editor.tsx': 'ref',
   'src/app/painel/pacientes/[id]/plano-alimentar/lembretes/form-lembrete.tsx': 'ref',
-  'src/app/consulta/[token]/acoes.tsx': 'defaultChecked',
   'src/app/convite/paciente/[token]/form.tsx': 'defaultChecked',
-  'src/app/p/(portal)/agenda/agendar-form.tsx': 'defaultChecked',
+  // Plano 23 (T4): o rádio de modalidade de acoes.tsx e do agendar-form do portal virou o rádio de local, no componente
+  'src/components/seletor-horarios.tsx': 'defaultChecked',
+  'src/app/painel/agenda/locais/local-form.tsx': 'defaultChecked',
   'src/app/p/(portal)/perfil/whatsapp-form.tsx': 'defaultChecked',
   'src/app/p/termo/termo-form.tsx': 'defaultChecked',
   'src/app/painel/conteudos/conteudo-form.tsx': 'defaultChecked',

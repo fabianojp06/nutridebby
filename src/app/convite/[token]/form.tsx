@@ -1,13 +1,16 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { aceitarConviteAction, type AceiteState } from './actions';
+import type { AceiteState } from './actions';
 
 const ERRO_ID = 'erro-convite';
 
-/** `rotuloDpa` e `versao` vêm da página (servidor): o módulo do DPA importa o banco e não entra no bundle do navegador. */
-export function ConviteForm({ token, rotuloDpa, versao }: { token: string; rotuloDpa: string; versao: string }) {
-  const [state, action, pendente] = useActionState<AceiteState, FormData>(aceitarConviteAction.bind(null, token), {});
+/**
+ * `rotuloDpa` e `versao` vêm da página (servidor): o módulo do DPA importa o banco e não entra no bundle do navegador.
+ * `acao` chega já ligada ao token, na página (SUS-128: ver `consulta/[token]/acoes.tsx`).
+ */
+export function ConviteForm({ acao, rotuloDpa, versao }: { acao: (anterior: AceiteState, dados: FormData) => Promise<AceiteState>; rotuloDpa: string; versao: string }) {
+  const [state, action, pendente] = useActionState<AceiteState, FormData>(acao, {});
   const [senha, setSenha] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
   // T6-R2: "As senhas não conferem" afeta os dois campos; senha fraca afeta só a senha.

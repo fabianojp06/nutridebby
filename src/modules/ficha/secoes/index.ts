@@ -2,6 +2,7 @@ import type { SecaoDaFicha } from '../tipos';
 import { secaoAnamneses } from './anamneses';
 import { secaoAntropometria } from './antropometria';
 import { secaoAtendimentos } from './atendimentos';
+import { secaoConsultas } from './consultas';
 import { secaoDocumentos } from './documentos';
 import { secaoExames } from './exames';
 import { secaoExamesEnviados } from './exames-enviados';
@@ -23,4 +24,5 @@ export const SECOES_DA_FICHA: readonly SecaoDaFicha[] = [
   secaoExamesEnviados,
   secaoDocumentos,
   secaoMensagens, // Plano 25 (§4.4)
+  secaoConsultas,
 ];

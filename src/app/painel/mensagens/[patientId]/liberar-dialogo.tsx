@@ -3,7 +3,10 @@ import { useActionState, useEffect, useState } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Botao } from '@/components/ui/botao';
 import { MSG_MENSAGENS, OPCOES_FORMA_TCLE } from '@/modules/mensagens/constantes';
-import { liberarAction, type EstadoDaLiberacao } from './actions';
+import type { EstadoDaLiberacao } from './actions';
+
+/** A action de liberar, já ligada ao paciente na página (SUS-128: ver `consulta/[token]/acoes.tsx`). */
+export type AcaoDeLiberar = (anterior: EstadoDaLiberacao | null, dados: FormData) => Promise<EstadoDaLiberacao>;
 import { ComLinkDoPerfil } from './link-do-perfil';
 
 const L = MSG_MENSAGENS.liberacao;
@@ -54,18 +57,18 @@ function CamposDaLiberacao({ estado }: { estado: EstadoDaLiberacao | null }) {
  * Perfil (rodada da T6b, I2: só os campos remontam, nunca o `<form>` nem os botões).
  */
 export function FormularioDeLiberacao({
-  patientId,
+  acao: acaoDoServidor,
   aoCancelar,
   aoOcupar,
   estadoInicial = null,
 }: {
-  patientId: string;
+  acao: AcaoDeLiberar;
   nome: string;
   aoCancelar: () => void;
   aoOcupar?: (ocupado: boolean) => void;
   estadoInicial?: EstadoDaLiberacao | null;
 }) {
-  const [estado, acao, liberando] = useActionState<EstadoDaLiberacao | null, FormData>(liberarAction.bind(null, patientId), estadoInicial);
+  const [estado, acao, liberando] = useActionState<EstadoDaLiberacao | null, FormData>(acaoDoServidor, estadoInicial);
   useEffect(() => aoOcupar?.(liberando), [liberando, aoOcupar]);
   // depois de cada erro, o foco vai aonde corrigir
   useEffect(() => {
@@ -113,7 +116,7 @@ export function FormularioDeLiberacao({
  * "Liberar conversa" e o diálogo (o `Dialogo` compartilhado; nunca a confirmação nativa do navegador), com a orientação do
  * TCLE como descrição (o leitor de tela a ouve ao abrir). Liberou → a página com `?ok=liberada`.
  */
-export function LiberarDialogo({ patientId, nome }: { patientId: string; nome: string }) {
+export function LiberarDialogo({ acao, nome }: { acao: AcaoDeLiberar; nome: string }) {
   const [aberto, setAberto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   return (
@@ -122,7 +125,7 @@ export function LiberarDialogo({ patientId, nome }: { patientId: string; nome: s
         {L.botao}
       </Botao>
       <Dialogo aberto={aberto} titulo={L.titulo(nome)} descricao={L.texto} aoFechar={() => setAberto(false)} ocupado={ocupado} rodape={null}>
-        <FormularioDeLiberacao patientId={patientId} nome={nome} aoCancelar={() => setAberto(false)} aoOcupar={setOcupado} />
+        <FormularioDeLiberacao acao={acao} nome={nome} aoCancelar={() => setAberto(false)} aoOcupar={setOcupado} />
       </Dialogo>
     </>
   );
