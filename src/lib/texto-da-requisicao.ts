@@ -4,12 +4,13 @@ import { semInvalidosNoBanco } from './texto-seguro';
  * SUS-121 (regra 3): o texto livre que chega pela URL (`?busca=`, `?q=`) ou por um formulário, sem o NUL — num parâmetro
  * de texto, 22021 (um 500). O `URLSearchParams` e o `FormData` guardam USVString (o surrogate sem par já chega como
  * U+FFFD); o objeto montado à mão pode trazê-lo, e ele também sai (`semInvalidosNoBanco`). Não apara nem normaliza (quem
- * chama decide); com `max`, corta e limpa de novo (o corte pode deixar meio emoji no fim). As buscas leem `busca`/`q` só
+ * chama decide); com `max`, corta por pontos de código e limpa de novo (nunca fica meio emoji no fim). As buscas leem `busca`/`q` só
  * por aqui: guarda em `texto-da-requisicao.test.ts`.
  */
 export type ParametrosDaUrl = URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
 
-const limpar = (v: string, max?: number) => (max === undefined ? semInvalidosNoBanco(v) : semInvalidosNoBanco(semInvalidosNoBanco(v).slice(0, max)));
+// o corte é por pontos de código (nunca meio emoji; re-revisão RLS da T9 do Plano 25, M2), como a contagem do SUS-114
+const limpar = (v: string, max?: number) => (max === undefined ? semInvalidosNoBanco(v) : semInvalidosNoBanco([...semInvalidosNoBanco(v)].slice(0, max).join('')));
 
 /** O valor de `chave` na URL (o primeiro, se repetido, como o `URLSearchParams.get`); ausente → ''. */
 export function textoDaBusca(sp: ParametrosDaUrl, chave: string, max?: number): string {

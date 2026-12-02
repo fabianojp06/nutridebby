@@ -10,7 +10,7 @@ import { ComTelefones } from '../plano/ia/texto-fixo';
  */
 export function Socorro({ risco, recusa = false }: { risco: RiscoChat; recusa?: boolean }) {
   return (
-    <div data-socorro="" role="note" tabIndex={-1} className="w-full max-w-[85%] scroll-mb-64 rounded-2xl border-2 border-erro bg-erro-fundo p-3 text-texto">
+    <div data-socorro="" role="note" tabIndex={-1} className="w-full max-w-[85%] scroll-mb-(--rodape) rounded-2xl border-2 border-erro bg-erro-fundo p-3 text-texto">
       <p className="wrap-break-word">
         <ComTelefones texto={(recusa ? SOCORRO_NA_RECUSA : SOCORRO_DO_RISCO)[risco]} />
       </p>

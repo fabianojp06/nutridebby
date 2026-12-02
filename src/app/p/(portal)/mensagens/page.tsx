@@ -1,15 +1,20 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { AtualizarAoProcessar } from '@/components/mensagens/atualizar-ao-processar';
+import { MedidaDoRodape } from '@/components/mensagens/medida-do-rodape';
 import { ProvedorDaLeitura } from '@/components/mensagens/leitura';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { requirePaciente } from '@/lib/paciente-session';
-import { erroDoUpload, MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
+import { erroDoUpload, MSG_PORTAL_MENSAGENS, RISCO_DO_TEXTO_FIXO } from '@/modules/mensagens/constantes';
 import { minhaConversa } from '@/modules/mensagens/conversa';
+import { CABECALHO_SOCORRO, codigoDoSocorro } from '@/modules/mensagens/socorro-flash';
 import { formatarTelefone } from '@/modules/pacientes/telefone';
 import { ComTelefones } from '../plano/ia/texto-fixo';
 import { CampoDoPortal, ID_AVISO_URGENCIA, SituacaoDoPortal } from './conversa-portal';
 import { ListaDoPortal } from './lista';
+import { Socorro } from './socorro';
 
 export const dynamic = 'force-dynamic';
 /** O título da aba do navegador. */
@@ -40,7 +45,12 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
   const podeEnviar = liberada && !estado.pausada && estado.titular === 'ativo';
   // §6.2 v0.3: o `?erro=` do envio sem JS (códigos fechados; fora da lista, nada) — junto ao campo ou, sem campo, na região
   const erroDaUrl = erroDoUpload('portal', sp.erro);
+  // CH-D84 (/code-review do PR 3, CR-1): o socorro da recusa sem JS — o código do cookie flash da rota da foto, que o proxy
+  // repassa no cabeçalho interno (o do cliente nunca chega) e apaga; conferido de novo contra a lista fechada; só com o erro
+  const socorroDaRecusa = erroDaUrl ? codigoDoSocorro((await headers()).get(CABECALHO_SOCORRO)) : null;
   const minhas = mensagens.filter((m) => m.minha).map((m) => m.id);
+  // revisão da T8b (I9): com foto ou anexo em processamento na tela, a consulta leve refaz a página quando ele termina
+  const emProcessamento = mensagens.filter((m) => m.anexo?.status === 'processando').map((m) => m.id);
   const ultima = mensagens.at(-1)?.id ?? null;
   const contatos = [
     tenant.contatoEmail ? { href: `mailto:${tenant.contatoEmail}`, texto: tenant.contatoEmail } : null,
@@ -51,7 +61,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
     <>
       {/* rodada da T7: sem o selo "Offline — exibindo última versão" (aqui nada vem de cópia; sem rede, a região avisa) */}
       <CabecalhoDetalhe titulo={P.titulo} voltar={{ href: '/p/inicio', secao: 'Hoje' }} seloOffline={false} />
-      <main className="flex flex-1 flex-col gap-4 p-4">
+      <main className="flex flex-1 flex-col gap-4 p-4 [--rodape:24rem]">
         <div className="space-y-2">
           {tenant.nomeProfissional && tenant.crn && <p className="font-semibold">{P.conversaCom(tenant.nomeProfissional, tenant.crn)}</p>}
           {contatos.length > 0 && (
@@ -90,12 +100,16 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
             )}
             {mensagens.length === 0 && podeEnviar && <p className="text-suave">{P.vazio}</p>}
             <ListaDoPortal mensagens={mensagens} fuso={tenant.fuso} />
+            {emProcessamento.length > 0 && <AtualizarAoProcessar url={`/api/p/mensagens/processando?ids=${emProcessamento.join(',')}`} total={emProcessamento.length} />}
           </div>
           <div id="rodape-da-conversa" className="sticky bottom-0 space-y-3 border-t border-borda bg-fundo pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <MedidaDoRodape />
             <SituacaoDoPortal depois={ultima} consultar={antes === undefined} abrirNoFim={antes === undefined} aviso={podeEnviar ? '' : (erroDaUrl ?? '')} />
+            {/* CH-D84: sem o campo (a conversa pausada no meio), o socorro da recusa fica junto ao aviso da região */}
+            {!podeEnviar && socorroDaRecusa && <Socorro risco={RISCO_DO_TEXTO_FIXO[socorroDaRecusa]} recusa />}
             {/* rodada da T7 (I1): só recados ou pausada — o texto no lugar do campo (a tela abre no fim, nunca o esconde) */}
             {/* /code-review do PR 2 (I2): o envio a partir de `?antes=` leva à conversa sem `?antes=` (a mensagem nova aparece) */}
-            {podeEnviar ? <CampoDoPortal erroInicial={erroDaUrl} naAnterior={antes !== undefined} /> : !liberada ? <p>{P.soRecados}</p> : estado.pausada ? <p>{P.pausada}</p> : null}
+            {podeEnviar ? <CampoDoPortal erroInicial={erroDaUrl} socorroInicial={socorroDaRecusa} naAnterior={antes !== undefined} comExames={Boolean(tenant.examesPacienteAtivadoEm)} /> : !liberada ? <p>{P.soRecados}</p> : estado.pausada ? <p>{P.pausada}</p> : null}
           </div>
         </ProvedorDaLeitura>
       </main>

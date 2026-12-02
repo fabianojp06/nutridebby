@@ -120,4 +120,6 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/agenda/imprimir': () => '/painel/agenda/imprimir', // Plano 23 (US-406)
   '/painel/agenda/solicitacoes': () => '/painel/agenda/solicitacoes', // Plano 23 (US-409)
   '/painel/agenda/aniversariantes': () => '/painel/agenda/aniversariantes', // Plano 23 (US-412)
+  '/painel/mensagens/recados': () => '/painel/mensagens/recados', // Plano 25 (T10): o histórico dos recados
+  '/painel/mensagens/recados/novo': () => '/painel/mensagens/recados/novo',
 };

@@ -88,3 +88,98 @@ Voltar para a imagem anterior ao PR 2 depois que a conversa estiver em uso (spec
    fixo, sem conteúdo da conversa), mas **o aviso se perde**: a nutricionista vê as mensagens novas na caixa do painel.
 
 Registrar no incidente a janela (início e fim) em que a imagem antiga ficou no ar.
+
+---
+
+## 3. PR 3 — anexos, dúvida da IA Nutri respondida pela conversa e recados
+
+O PR 3 não tem migration: os tipos de arquivo (`chat_anexo`, `chat_anexo_original`), as colunas do anexo, o gatilho e
+`app_chat_soltar_anexo` vieram no PR 1. Esta seção é completada por tarefa (T8a, T8b, T9, T10).
+
+### 3.1 Anexos da nutricionista (T8a)
+
+- **Envio:** "Anexar arquivo" na conversa do painel — JPG, PNG, HEIC/HEIF ou PDF, conferidos pelo conteúdo, até 10 MB.
+  PDF fica pronto na hora (`chat_anexo`); imagem fica "Imagem em processamento…" (`chat_anexo_original`) até o job
+  `chat-anexo` do **worker** convertê-la em JPEG sem metadados (lado maior 1.600 px; acima de 40 MP, "Não foi possível
+  processar a imagem.") e apagar o original. Teto de 100 anexos por dia por consultório (no fuso), sob a trava
+  `chat-anexos-tenant`; o texto continua sem teto.
+- **Rota:** `POST /api/painel/mensagens/[patientId]/anexo` (multipart, até 10 MB + margem, no máximo 2 envios ao mesmo
+  tempo por processo). Sem JS, o "Enviar" manda o formulário inteiro (texto e anexo) a essa rota, que volta à conversa
+  com 303 (`?erro=<código>` no erro: `vazio`, `longo`, `formato`, `tamanho`, `cota`, `limite`, `conversa`, `carimbo`,
+  `falha`; CH-D78).
+- **"Abrir":** `GET /api/painel/mensagens/[patientId]/anexos/[mensagemId]` e `GET /api/p/mensagens/anexos/[mensagemId]`
+  — só o anexo pronto (nunca o original, que pode ter EXIF/GPS), com leitura auditada (entidade `chat`, a mensagem e o
+  paciente da linha) e 303 para a URL assinada de 5 min. Mensagem de outra conversa → 404, sem registro.
+- **Fila:** `chat-anexo` (2 novas tentativas, 120 s cada, um por vez). Na última tentativa, a mensagem vira `falhou` e o
+  original sai. Se a anonimização levar a mensagem a `falhou` no meio da conversão, o job desiste (sem JPEG no disco nem
+  em `stored_files`); quem solta o original é a anonimização (CH-D59).
+- **Conferir depois do deploy** (pelo painel, nunca pelo banco de produção): enviar um PDF e uma foto numa conversa de
+  teste; a foto passa de "Imagem em processamento…" a "Imagem" com "Abrir" em poucos segundos com o worker no ar.
+
+### Volta atrás (PR 3, anexos)
+
+1. **Imagem sem conversão.** Com o worker anterior ao PR 3, a fila `chat-anexo` não tem consumidor: as imagens enviadas
+   ficam "Imagem em processamento…" e o original (com EXIF/GPS) fica no disco, contado na cota — nunca servido. Quando a
+   imagem nova voltar, o job converte as que ainda estiverem na fila; as que o pg-boss tiver expirado ficam para a
+   varredura `expirar-chat-anexo` (T8b, RN-474), que as leva a `falhou` e apaga o original. Não apagar à mão.
+2. **Rotas sem o app novo.** Com o app anterior, "Anexar arquivo" e "Abrir" somem; os anexos já enviados aparecem só com
+   o rótulo (PDF com nome e tamanho, "Imagem"), sem link. Nada é apagado.
+
+### 3.2 Fotos do paciente, varredura e ZIP (T8b)
+
+- **Envio pelo app:** "Enviar foto" — JPG, PNG ou HEIC/HEIF, conferidos pelo conteúdo (PDF é recusado, mesmo com nome
+  `.jpg`), até 10 MB, com texto opcional. Limites sob a trava do paciente: 30 mensagens por hora, 200 por dia e 20 fotos
+  por dia. A foto fica "Enviando foto…" até o job `chat-anexo` convertê-la (sem EXIF/GPS); "Não foi possível processar a
+  foto. Tente outra." se falhar.
+- **Rota:** `POST /api/p/mensagens/foto` (multipart, até 10 MB + margem, no máximo 2 envios por processo e 1 por conta).
+  Sem JS, o botão "Enviar foto" manda texto e foto à rota, que volta à conversa com 303 (`?erro=<código>`: `vazio`,
+  `longo`, `formato`, `tamanho`, `cota`, `limite`, `muitas`, `conversa`, `falha`; CH-D80).
+- **Varredura `expirar-chat-anexo`** (worker, de 15 em 15 min, RN-474): mensagem em processamento há mais de 1 h sem job
+  vivo → `falhou` e o original sai; original que sobrou numa mensagem pronta ou com falha → apagado; arquivo `chat_*` sem
+  mensagem há mais de 1 h → apagado. O anexo servido (`anexo_path`) nunca sai aqui — só na anonimização. O log leva só
+  contagens, ids e códigos.
+- **Exportação:** os anexos prontos vão no ZIP em `mensagens/<data>-<id da mensagem>.<ext>` (nunca o nome original; o id completo, V6); no
+  `dados.json`, cada mensagem com anexo leva `anexo: { nome, tipo, situacao, arquivo }`.
+
+### Volta atrás (PR 3, fotos e varredura)
+
+1. **Sem a varredura.** Com o worker anterior, a fila `expirar-chat-anexo` não tem consumidor: mensagens presas e
+   originais que sobraram ficam até a imagem nova voltar (a primeira rodada limpa). Nada é servido nesse meio-tempo.
+2. **App anterior.** "Enviar foto" some; fotos já enviadas aparecem como "Foto" sem "Abrir". Um ZIP gerado pela imagem
+   anterior sai sem a pasta `mensagens/` e sem o campo `anexo`: gerar de novo depois da volta, se o titular pediu.
+
+### 3.3 Dúvida da IA Nutri respondida pela conversa (T9)
+
+- Na dúvida aberta (sem o selo de quem desativou a IA Nutri), "Responder na conversa" leva à conversa com a faixa
+  "Respondendo à dúvida de {data}". A mensagem enviada resolve a dúvida na mesma transação (`resolucao = 'respondida'`,
+  em nome da usuária) e o paciente recebe o push de mensagem; no app, a dúvida mostra "Sua nutricionista respondeu em
+  Mensagens." O texto da dúvida nunca vai para a mensagem (CH-D13).
+
+### Volta atrás (PR 3, dúvida)
+
+A imagem anterior não conhece `respondida`: a dúvida respondida aparece como "aberta" na ficha e para o paciente, e a
+exportação sai sem a situação certa (spec §9.9 b). Ela **não volta à fila** (`resolvida_em` está gravado). Quando a imagem
+nova voltar, tudo aparece certo; nada a fazer no banco.
+
+### 3.4 Recados (T10)
+
+- **Envio:** Mensagens › "Recados" › "Novo recado" — texto de até 1.000 caracteres para "Todos os pacientes com app" ou
+  "Pacientes com as etiquetas" (de 1 a 10, qualquer uma delas). "Revisar" mostra para quantos vai e quantos ficam de fora
+  (sem acesso ao app); "Enviar recado" grava. Tetos: **500 destinatários** por recado e **10 recados por dia** por
+  consultório (no fuso), sob a trava `recados-tenant`. Sem nome profissional e CRN no Perfil, o recado não sai.
+- **O que acontece:** uma linha em `recados` (imutável: sem UPDATE nem DELETE; o rótulo do filtro é gravado no envio) e,
+  na mesma transação, uma cópia na conversa de cada destinatário — a conversa que não existia nasce **sem liberação**
+  (o paciente só lê) e não aparece em "Conversas" da caixa (CH-D42). Cada paciente recebe um push "Você tem um novo
+  recado." (nunca e-mail, CH-D16). O histórico mostra "Lido por {l} de {n}".
+- **Desempenho:** 500 destinatários numa transação em menos de 5 s (RNF-442; `src/modules/mensagens/recados.tempo.test.ts`,
+  em `pnpm test:tempo`).
+- **Conferir depois do deploy** (pelo painel, nunca pelo banco de produção): mandar um recado a uma etiqueta de teste
+  com um paciente de teste; ele aparece na conversa do paciente no app e, depois que ele abre, "Lido por 1 de 1".
+
+### Volta atrás (PR 3, recados)
+
+1. **App anterior.** A aba "Recados" e "Novo recado" somem. Os recados já enviados continuam nas conversas (as cópias
+   são mensagens comuns, com o rótulo "Recado"), e as conversas nascidas de recado continuam sem liberação. Nada é
+   apagado: `recados` não aceita DELETE.
+2. **Worker anterior ao PR 2** já não é caso: o tipo `recado` de `notifications` entrou com o PR 2.
+3. **Não** reenviar à mão um recado durante a janela: ele não pode ser apagado depois.

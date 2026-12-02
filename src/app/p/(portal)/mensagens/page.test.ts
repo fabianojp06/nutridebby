@@ -12,7 +12,7 @@ import { tenants } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { partesNoFuso } from '@/modules/agenda/fuso';
-import { LIMITE_MENSAGENS_HORA, MSG_PORTAL_MENSAGENS, SOCORRO_DO_RISCO } from '@/modules/mensagens/constantes';
+import { LIMITE_MENSAGENS_HORA, MSG_MENSAGENS, MSG_PORTAL_MENSAGENS, SOCORRO_DO_RISCO, SOCORRO_NA_RECUSA } from '@/modules/mensagens/constantes';
 import { conversaNoPainel, pausarConversa } from '@/modules/mensagens/conversa';
 import { enviarComoNutri, enviarComoPaciente } from '@/modules/mensagens/envio';
 import { salvarConfiguracao } from '@/modules/mensagens/horario';
@@ -21,6 +21,9 @@ import { salvarConfiguracao } from '@/modules/mensagens/horario';
 // de verdade; só a sessão e o runtime do Next simulados (requirePaciente devolve o vínculo que o `?v=` escolheria).
 const sessao = vi.hoisted(() => ({ atual: null as unknown, caminhos: [] as string[] }));
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
+// CH-D84: o código do socorro chega à página pelo cabeçalho que o proxy monta a partir do cookie flash (src/proxy.ts)
+const pedido = vi.hoisted(() => ({ cabecalhos: new Headers() }));
+vi.mock('next/headers', () => ({ headers: async () => pedido.cabecalhos }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/paciente-session', () => ({
   requirePaciente: vi.fn(async (caminho: string) => {
@@ -51,6 +54,7 @@ afterAll(async () => {
 beforeEach(() => {
   cache.revalidatePath.mockClear();
   sessao.caminhos = [];
+  pedido.cabecalhos = new Headers();
 });
 const P = MSG_PORTAL_MENSAGENS;
 const CRN = 'CRN-4 12345';
@@ -293,7 +297,11 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     for (const [codigo, texto] of Object.entries(codigos)) {
       const h = await pagina({ erro: codigo });
       expect(h, codigo).toMatch(new RegExp(`<div[^>]*role="alert"[^>]*><p[^>]*id="erro-mensagem"[^>]*>${texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`));
-      expect(campo(h)?.[0], codigo).toMatch(/aria-describedby="aviso-urgencia erro-mensagem"/);
+      // rodada da T8a (M1): o erro da foto descreve o seletor; os outros, o campo de texto
+      if (['formato', 'tamanho', 'cota', 'limite'].includes(codigo)) {
+        expect(campo(h)?.[0], codigo).toMatch(/aria-describedby="aviso-urgencia"/);
+        expect(/<input id="foto-mensagem"[^>]*>/.exec(h)?.[0], codigo).toMatch(/aria-describedby="ajuda-foto erro-mensagem"/);
+      } else expect(campo(h)?.[0], codigo).toMatch(/aria-describedby="aviso-urgencia erro-mensagem"/);
     }
     for (const codigo of ['outro', 'toString', '__proto__']) {
       const h = await pagina({ erro: codigo });
@@ -302,6 +310,40 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     }
     expect(await pausarConversa(T.ctx, ana.p, db)).toBe('ok');
     expect(regiao(await pagina({ erro: 'conversa' }))).toBe(P.erros.pausadaNoEnvio);
+  });
+
+  it('CH-D84 (/code-review do PR 3, CR-1): a recusa sem JS com risco — o código do cookie flash (pelo cabeçalho do proxy) mostra o socorro da recusa dentro do alerta, junto ao `?erro=`; código fora da lista ou sem `?erro=`, nada; sem o campo (pausada), no rodapé', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    await entrarComo(T, ana);
+    // do alerta do campo até o fim do formulário (o socorro fica dentro do alerta, antes dos botões)
+    const alerta = (h: string) => (h.includes('role="alert"') ? h.slice(h.indexOf('role="alert"'), h.indexOf('</form>', h.indexOf('role="alert"'))) : '');
+    pedido.cabecalhos = new Headers({ 'x-nd-socorro': 'sintoma_agudo' });
+    const h = await pagina({ erro: 'muitas' });
+    expect(alerta(h)).toContain(P.erros.muitas);
+    expect(alerta(h)).toContain('data-socorro=""');
+    // o de recusa (nunca diz "enviada"): o de transtorno é o que difere
+    pedido.cabecalhos = new Headers({ 'x-nd-socorro': 'risco_transtorno' });
+    const transtorno = await pagina({ erro: 'muitas' });
+    const semTags = (x: string) => x.replace(/<[^>]+>/g, '');
+    expect(semTags(alerta(transtorno))).toContain(SOCORRO_NA_RECUSA.transtorno_alimentar);
+    expect(semTags(transtorno)).not.toContain(SOCORRO_DO_RISCO.transtorno_alimentar);
+    // fora da lista fechada (o proxy já filtra; a página confere de novo): nada
+    for (const valor of ['outro', 'toString', '__proto__', 'emergencia']) {
+      pedido.cabecalhos = new Headers({ 'x-nd-socorro': valor });
+      const x = await pagina({ erro: 'muitas' });
+      expect(x, valor).toContain(P.erros.muitas);
+      expect(x, valor).not.toContain('data-socorro');
+    }
+    // sem `?erro=` (o cookie só nasce com ele): nada
+    pedido.cabecalhos = new Headers({ 'x-nd-socorro': 'sintoma_agudo' });
+    expect(await pagina()).not.toContain('data-socorro');
+    // pausada no meio (sem campo): o `?erro=conversa` na região viva e o socorro no rodapé
+    expect(await pausarConversa(T.ctx, ana.p, db)).toBe('ok');
+    const pausada = await pagina({ erro: 'conversa' });
+    expect(regiao(pausada)).toBe(P.erros.pausadaNoEnvio);
+    expect(semTags(pausada)).toContain(SOCORRO_NA_RECUSA.sintoma_agudo);
+    expect(pausada.split('data-socorro')).toHaveLength(2);
   });
 
   it('"Ver mensagens anteriores" com ?antes= (o id da primeira mostrada); a página anterior não consulta a situação', async () => {
@@ -439,7 +481,9 @@ describe('rodada da T7 (revisão de interface e CFN)', () => {
     const ana = await pacienteDoChat(db, T);
     await entrarComo(T, ana);
     const h = await pagina();
-    expect(h.match(/role="status"/g)).toHaveLength(1);
+    // a região da conversa e (revisão da T8b, I8) a do "Enviando foto…", vazia fora do envio — nenhuma do selo offline
+    expect(h.match(/role="status"/g)).toHaveLength(2);
+    expect(h).not.toContain('Offline');
     expect(h).toMatch(/<a [^>]*href="mailto:[^"]*"[^>]*class="[^"]*\bwrap-anywhere\b|<a [^>]*class="[^"]*\bwrap-anywhere\b[^"]*"[^>]*href="mailto:/);
   });
 
@@ -494,3 +538,77 @@ async function achar(raiz: Promise<unknown>, alvo: unknown): Promise<Record<stri
   };
   return andar(await raiz);
 }
+
+describe('Plano 25, T8a — o anexo da nutricionista no app (RN-454)', () => {
+  it('PDF pronto: "Arquivo PDF · {nome} · {tamanho}" e "Abrir" para a rota do app (nunca a URL assinada no HTML); imagem em processamento sem link', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    const { salvarAnexoDaNutri } = await import('@/modules/mensagens/anexos');
+    const pdf = (await salvarAnexoDaNutri(T.ctx, ana.p, { conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(2048, 7)]), nome: 'laudo.pdf' }, { db })) as { id: string };
+    await salvarAnexoDaNutri(T.ctx, ana.p, { conteudo: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 1)]), nome: 'a.jpg' }, { db });
+    await entrarComo(T, ana);
+    const h = await pagina();
+    const item = itemCom(h, 'laudo.pdf');
+    expect(item).toContain(MSG_MENSAGENS.conversa.arquivoPdf('laudo.pdf', '2 KB'));
+    expect(item).toMatch(new RegExp(`<a href="/api/p/mensagens/anexos/${pdf.id}"[^>]*>${MSG_MENSAGENS.conversa.abrirAnexo}<span class="sr-only"> \\(abre em nova aba\\)</span></a>`));
+    expect(h).toContain(MSG_MENSAGENS.conversa.imagemProcessando);
+    expect((h.match(new RegExp(`>${MSG_MENSAGENS.conversa.abrirAnexo}<span class="sr-only"> \\(abre em nova aba\\)</span></a>`, 'g')) ?? []).length).toBe(1);
+    expect(h).not.toMatch(/\/api\/arquivos\?/);
+  });
+});
+
+describe('Plano 25, T8b — a foto no app (RN-455; §6.2 v0.3; CH-D80)', () => {
+  it('sem JS: o seletor "Foto" (só imagens) com a ajuda e o botão "Enviar foto" que manda o formulário à rota da foto; a ajuda sem "Exames" quando o envio de exame não está ligado', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    await entrarComo(T, ana);
+    const h = await pagina();
+    const seletor = /<input id="foto-mensagem"[^>]*>/.exec(h)?.[0] ?? '';
+    expect(seletor).toContain('type="file"');
+    expect(seletor).toContain('name="foto"');
+    expect(seletor).toContain('accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"');
+    expect(seletor).not.toContain('pdf');
+    expect(h).toMatch(/<label for="foto-mensagem"[^>]*>Foto<\/label>/);
+    expect(h).toMatch(/<button[^>]*formAction="\/api\/p\/mensagens\/foto"[^>]*>Enviar foto<\/button>/i);
+    expect(h).toMatch(/formEncType="multipart\/form-data"/i);
+    expect(h).toContain(P.ajudaFotoSemExames);
+    await owner.pool.query('update tenants set exames_paciente_ativado_em = now() where id = $1', [T.tenantId]);
+    await entrarComo(T, ana);
+    expect(await pagina()).toContain(P.ajudaFoto);
+  });
+
+  it('`?erro=` do envio sem JS: `limite` e `vazio` mostram o texto junto ao campo; a própria foto pronta tem "Abrir"', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    await entrarComo(T, ana);
+    expect(await pagina({ erro: 'limite' })).toMatch(new RegExp(`<p id="erro-mensagem"[^>]*>${P.erros.limiteFotos}</p>`));
+    expect(await pagina({ erro: 'vazio' })).toMatch(new RegExp(`<p id="erro-mensagem"[^>]*>${P.erros.semConteudo}</p>`));
+    const { anexoDoDono } = await import('../../../../../test/mensagens');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const foto = await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-portal-foto-`), T, ana, 'pronto');
+    const item = itemCom(await pagina(), P.foto);
+    expect(item).toMatch(new RegExp(`<a href="/api/p/mensagens/anexos/${foto.id}"[^>]*>${MSG_MENSAGENS.conversa.abrirAnexo}<span class="sr-only"> \\(abre em nova aba\\)</span></a>`));
+  });
+});
+
+describe('Rodada da T8a — "Abrir" em nova aba no app (I1)', () => {
+  it('o anexo da nutricionista e a própria foto abrem em nova aba, com "(abre em nova aba)" no nome acessível', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    const { salvarAnexoDaNutri } = await import('@/modules/mensagens/anexos');
+    await salvarAnexoDaNutri(T.ctx, ana.p, { conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(2048, 7)]), nome: 'laudo.pdf' }, { db });
+    const { anexoDoDono } = await import('../../../../../test/mensagens');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-portal-aba-`), T, ana, 'pronto');
+    await entrarComo(T, ana);
+    const links = [...(await pagina()).matchAll(/<a href="\/api\/p\/mensagens\/anexos\/[^"]+"[^>]*>([\s\S]*?)<\/a>/g)];
+    expect(links).toHaveLength(2);
+    for (const l of links) {
+      expect(l[0]).toContain('target="_blank"');
+      expect(l[0]).toContain('rel="noopener noreferrer"');
+      expect(l[1].replace(/<[^>]+>/g, '')).toBe(`${MSG_MENSAGENS.conversa.abrirAnexo} (abre em nova aba)`);
+    }
+  });
+});

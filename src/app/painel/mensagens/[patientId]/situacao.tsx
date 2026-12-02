@@ -44,6 +44,7 @@ export function SituacaoDaConversa({
   aviso,
   marcador = '',
   focarAviso,
+  rolarComAviso = false,
   consultar,
   abrirNoFim,
 }: {
@@ -54,6 +55,8 @@ export function SituacaoDaConversa({
   /** O `r` do ato: o mesmo texto com outro marcador é outro ato (refoca e reanuncia). */
   marcador?: string;
   focarAviso: boolean;
+  /** Rodada da T9 (M2): com o aviso, a tela vai até o fim antes do foco (o `?ok=` da resposta à dúvida: a resposta à vista). */
+  rolarComAviso?: boolean;
   consultar: boolean;
   /** Abrir no fim (sem `?antes=`): a tela rola até a última mensagem; a visão das anteriores fica no lugar. */
   abrirNoFim: boolean;
@@ -70,10 +73,13 @@ export function SituacaoDaConversa({
 
   // I1 da rodada: a cada ato (liberar → pausar → retomar) o foco vai à região, sem rolar; sem ato, a tela abre no rodapé
   useEffect(() => {
-    if (focarAviso) regiao.current?.focus({ preventScroll: true });
+    if (focarAviso) {
+      if (rolarComAviso) rolarAteOFim();
+      regiao.current?.focus({ preventScroll: true });
+    }
     // rodada da T7 (I3): até o fim do documento; re-revisão: só ao abrir no fim (a visão `?antes=` fica no lugar)
     else if (abrirNoFim) rolarAteOFim();
-  }, [focarAviso, aviso, marcador, abrirNoFim]);
+  }, [focarAviso, aviso, marcador, abrirNoFim, rolarComAviso]);
 
   useEffect(() => {
     if (!consultar) return undefined;

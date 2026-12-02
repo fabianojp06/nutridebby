@@ -1627,7 +1627,7 @@ Guardas: `src/app/painel/cores.test.ts` (sem cor fixa, sem `dark:` espalhado, bo
 - Plano 25 (PR 2): "Dúvidas dos pacientes" sai do menu; no lugar e na posição dele entra **"Mensagens"**, sempre na
   sessão `nutri` (`ITEM_MENSAGENS`), com o número das conversas não lidas somado ao das dúvidas abertas da IA Nutri e a
   consulta de 60 s; a fila virou a aba "Dúvidas da IA Nutri" de Mensagens e `/painel/duvidas` marca "Mensagens"
-  ([§5.12.8](#5148-telas-do-painel)). Com "Exames recebidos" e "Relatórios" (Plano 26), o menu tem 10 itens.
+  ([§5.14.8](#5148-telas-do-painel)). Com "Exames recebidos" e "Relatórios" (Plano 26), o menu tem 10 itens.
 
 ### 5.7.5 Tema da conta (P08 D17)
 
@@ -2174,7 +2174,7 @@ plano `docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`) × cód
     `src/app/painel/configuracoes/mensagens/formulario.ts` nem os componentes das telas (`lista.tsx`, `campo.tsx`,
     `liberar-dialogo.tsx`, `pausar-dialogo.tsx`, `link-do-perfil.tsx`, `situacao.tsx`, `conversa-portal.tsx`, `socorro.tsx`).
 70. **Aba "Recados".** A §6.2 ("Menu e abas") lista a aba "Recados"; no PR 2 as abas são só "Conversas" e "Dúvidas da IA
-    Nutri" (`abas.tsx`). A aba, as telas e o envio do recado entram na T10 (PR 3).
+    Nutri" (`abas.tsx`). A aba, as telas e o envio do recado entram na T10 (PR 3). **Resolvida no PR 3** (§5.14.15).
 71. **Horário no app.** A RN-472 mostra o horário ao paciente sempre que `horario_ativo` está ligado. O código o mostra só
     com o envio aberto (`podeEnviar`: liberada, não pausada, titular ativo): na conversa pausada ou só de recados, "fica
     guardada e será lida…" enganaria (rodada da T7).
@@ -2183,17 +2183,56 @@ plano `docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`) × cód
     h1 "Mensagens", o aviso, o aviso de urgência com o 192 discável e "Voltar para Hoje" — texto que a §6.2 não lista.
 73. **"Só recados" sem recado.** Sem a conversa liberada, `/p/mensagens` mostra "Por enquanto, sua nutricionista só envia
     recados por aqui. …" mesmo sem nenhum recado; a faixa não mostra o link nesse caso, então só se chega pela URL
-    (o axe do portal, `e2e/acessibilidade.spec.ts`, passa por esse estado).
+    (o axe do portal, `e2e/acessibilidade.spec.ts`, passa por esse estado). **Resolvida no /code-review do PR 2**
+    (`04afaeaf`, conferido no PR 3): sem a conversa liberada e sem recado, `/p/mensagens` redireciona para `/p/inicio`
+    (`src/app/p/(portal)/mensagens/page.tsx:40`).
 74. **Rótulo dos atos no Histórico.** A §6.2 ("`ENTIDADE_ROTULO` e Histórico") põe os rótulos de liberar, pausar e retomar
     em `acaoDoItem`; o código os tem em `rotuloDaAcao` (`src/modules/plataforma/audit.ts:137-140`), e as três entidades
     (`chat_liberacao`, `chat_pausa`, `chat_retomada`) têm o rótulo de entidade "Mensagens (conversa com o paciente)".
 75. **Regra 9 do `CLAUDE.md` adiantada.** A frase do Plano 25 na regra 9 fala da conversão "só no worker (fila
     `chat-anexo`)" e de `app_chat_soltar_anexo` no `naMesmaTransacao`; a fila e o upload só entram no PR 3 (hoje só a
-    anonimização usa a função, em `apagarConversaDoTitular`). Vale como regra para o PR 3.
+    anonimização usa a função, em `apagarConversaDoTitular`). Vale como regra para o PR 3. **Resolvida no PR 3**
+    (§5.14.12: a fila `chat-anexo` e o `soltarOriginal` do job e da varredura).
 76. **O e-mail de risco da IA Nutri ainda usa o nome antigo da fila.** A CH-D45 dá um nome só à fila ("Dúvidas da IA
     Nutri") no h1, na aba e no "Voltar para…"; o e-mail `risco_ia_nutri` (`src/email/templates.tsx`, `renderEmail`) segue
     com o corpo "Abra as dúvidas dos pacientes no NutriDebby." e o botão "Abrir as dúvidas dos pacientes" (o link leva à
-    fila, `/painel/duvidas`). Fora da lista da CH-D45; decidir se entra na T9 ou na T12.
+    fila, `/painel/duvidas`). Fora da lista da CH-D45; decidir se entra na T9 ou na T12. **Resolvida na T9 (PR 3)**:
+    "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby." e "Abrir as Dúvidas da IA Nutri" (§5.14.17).
+
+Plano 25, PR 3 (anexos, "Responder na conversa" e recados) × spec v0.4 e plano, conferido em 24/11/2026 no branch
+`plano-25-pr3` em `c6cd334e` e levado à `main` em 02/12/2026 (§5.14.12 a §5.14.17):
+
+77. **Códigos do `?erro=` sem JS.** A §6.2 ("Conversa: `?erro=` do upload sem JS", v0.3) fecha a lista em `formato`,
+    `tamanho`, `cota`, `limite`, `conversa`, `carimbo` e `falha`. O código também tem `vazio` e `longo`, no painel e no
+    app (`ERROS_DO_UPLOAD_PAINEL`/`_PORTAL`), porque sem JS o "Enviar" do painel e o "Enviar foto" do app mandam o
+    formulário inteiro à rota do arquivo (CH-D78, CH-D80; no painel, só com anexo desde o /code-review do PR 3, CR-3; a
+    rota ainda aceita o só de texto). Vai para a spec na T12.
+78. **Interface de `responderDuvidaPelaConversa`.** O plano (Task 9) tem `i: { texto }` e o retorno `{ id } | 'ja_tratada'
+    | 'nao_liberada' | ErroDeEnvio`. O código exige `patientId` (o paciente da tela; revisor-rls M1), devolve também
+    `'indisponivel'` (dúvida apagada, de quem desativou, de outro paciente ou consultório — texto próprio da §6.2) e
+    `{ id, risco }`; `abrirDuvida` recebe a função `conversaLiberada` injetada pela tela (RN-469), e a faixa usa a função
+    nova `duvidaParaResponder`, sem `auditRead`.
+79. **A dúvida com sinal de risco não sai da fila (CH-D82).** O plano (Task 9, "Ordem") resolve a dúvida em toda resposta.
+    Com o selo `risco`, o código grava e avisa a mensagem e não toca na dúvida (nem `aberta_pela_nutri_em`); a spec v0.4
+    já foi emendada na rodada da T9 (US-447, RN-460, §6.2). Decisão da orquestradora, **a confirmar com o dono**; os textos
+    da faixa e do `?ok=respondida_risco` são provisórios.
+80. **Anexo na exportação.** A RN-467 dá `anexo?: { nome, tipo, arquivo }` e o plano (T8b) o nome no ZIP
+    `mensagens/<data>-<id curto>.<ext>`. O código acrescenta `situacao` (`pronto`, `processando`, `falhou`, `removido`;
+    `arquivo` nulo fora do ZIP) e usa o id **completo** da mensagem (revisor-rls da T8b, V6: os 8 primeiros podiam colidir
+    e sobrescrever). Doc, T12.
+81. **Varredura e job vivo (CH-D81).** A RN-474 diz "presa em `processando` há mais de 1 h → `falhou`". O código só leva a
+    `falhou` sem job vivo da fila `chat-anexo` e conta o `created` velho como morto só com o worker de pé há mais de 1 h.
+    Vai para a §14.1 na T12.
+82. **Socorro na recusa sem JS (CH-D80 × CH-D77) — resolvida pela CH-D84** (/code-review do PR 3, CR-1). A rota da foto
+    grava o cookie flash `nd-socorro` com o código de risco do texto recusado (nunca na URL); o proxy o repassa à página e
+    o apaga na primeira leitura. O texto digitado continua se perdendo sem JS (CH-D80). Registrada na §14.1 da spec.
+83. **Textos provisórios do PR 3.** "Sinal de risco: siga o protocolo. A resposta por mensagem não substitui o contato.",
+    o `?ok=respondida_risco` (CH-D82), "Não foi possível confirmar o envio. Confira em Recados se o recado saiu antes de
+    tentar de novo.", "nem orientação de alimentação" e "Recado do consultório · {nome} · Nutricionista · {CRN}" (CH-D83)
+    estão no código e na spec v0.4 como provisórios, a confirmar com a Debby.
+84. **Sem idempotência do recado no servidor.** O revisor-rls (R-M4) pediu dedupe pela `marca` do formulário; exigiria
+    coluna nova em `recados` (migration), e o PR 3 é sem migration: fica a guarda de cliente (o segundo toque durante o
+    envio é ignorado) e o item no backlog. Com a rede caída no "Enviar recado", a tela manda conferir em Recados.
 
 ---
 
@@ -3028,12 +3067,16 @@ branch `plano-25-chat-recados` em `fdeefa0` (Tarefas 2 a 7 do PR 2, com a funda�
 (CH-D49 a CH-D69). Runbook do dono e volta atrás: [`docs/operacao/mensagens.md`](../operacao/mensagens.md) (§2, "PR 2").
 
 O PR 2 **não tem migration**: usa as sete tabelas, os gatilhos e as funções do PR 1, nas migrations
-`0132_mensagens` / `0133_rls_mensagens` (números provisórios; renumeradas no §5 de `docs/operacao/sessoes-paralelas.md`
-no rebase), descritas em [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25). Ficam para o
-PR 3: anexos (imagem e PDF da nutricionista, foto do paciente, fila `chat-anexo`, varredura e o ZIP), "Responder na
-conversa" (dúvida da IA Nutri respondida pela conversa, resolução `respondida`) e os recados (telas, `enviarRecado`,
-"Lido por"); para o PR 4, o recado por local de atendimento (só com o Plano 23 PR 2 na `main`). As constantes desses
-textos já existem em `MSG_RECADOS` e nas chaves de anexo de `MSG_MENSAGENS`, mas nenhuma tela as mostra ainda.
+`0132_mensagens` / `0133_rls_mensagens` (em produção desde 24/11/2026, #70, `c5a4050`), descritas em [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25). O PR 3
+(anexos, foto do paciente, fila `chat-anexo`, varredura e ZIP; "Responder na conversa"; recados) está em §5.14.12 a
+§5.14.17; para o PR 4, o recado por local de atendimento (só com o Plano 23 PR 2 na `main`).
+
+Plano 25, PR 3 (Tarefas 8a, 8b, 9 e 10; conferido no branch `plano-25-pr3` em `c6cd334e`, 24/11/2026, sobre o PR 2 em
+`714014c`; PR 1 já na `main`, #70, com as migrations `0132_mensagens` e `0133_rls_mensagens` com esses números): **sem
+migration** (§9.9 da spec); usa os tipos de arquivo `chat_anexo`/`chat_anexo_original`, a resolução `respondida` e as
+políticas que o PR 1 já criou. Decisões novas CH-D78 a CH-D83. Runbook e volta atrás: §3 de
+[`docs/operacao/mensagens.md`](../operacao/mensagens.md) (3.1 anexos, 3.2 fotos e varredura, 3.3 dúvida, 3.4 recados, cada
+uma com "Volta atrás").
 
 **Sem tempo real.** O conteúdo vem sempre do render do servidor, com `auditRead`; o navegador só pergunta "há novas?"
 (contagem) a cada 15 s na conversa aberta e o número do menu a cada 60 s. Marcador de leitura e cursores pelo **id** da
@@ -3045,22 +3088,28 @@ mensagem, resolvidos no SQL (CH-D40, CH-D72).
 |---|---|
 | `src/modules/mensagens/constantes.ts` | Puro (sem banco; o cliente importa): `MSG_MENSAGENS`, `MSG_RECADOS`, `MSG_PORTAL_MENSAGENS` (textos da §6.2), limites (`TEXTO_MAX` 2.000, `LIMITE_MENSAGENS_HORA` 30, `LIMITE_MENSAGENS_DIA` 200, `MENSAGENS_POR_PAGINA` 50, `MAX_FAIXAS_POR_DIA` 3, `JANELA_AVISO_NUTRI_MS` 2 h, `ATRASO_EMAIL_PACIENTE_MS` 30 min, `SITUACAO_INTERVALO_MS` 15 s, `SITUACAO_INTERVALO_OCIOSO_MS` 60 s depois de `SITUACAO_OCIOSO_APOS_MS` 5 min, `CONTADOR_INTERVALO_MS` 60 s), `RISCO_DO_TEXTO_FIXO`, `SOCORRO_DO_RISCO`, `SOCORRO_NA_RECUSA` (CH-D77), `OPCOES_FORMA_TCLE`, `ROTULO_FORMA_TCLE`, `TEXTOS_AVISO`, `ERROS_DO_UPLOAD_PAINEL`/`_PORTAL` com `erroDoUpload` (códigos fechados do `?erro=`) e `rotuloDoQuando` ("agora", "há {n} min", "há {n} h", "ontem", "{dd/mm}", "{dd/mm/aaaa}", no fuso do consultório) |
 | `sessao.ts` | `exigirNutri` e `exigirPacienteComConta`: conferem o papel **antes** de abrir a transação (RN-440) |
-| `conversa.ts` | `liberarConversa`, `pausarConversa`, `retomarConversa`, `conversaNoPainel`, `minhaConversa`, `marcarLida`, `situacao` e `mensagensNaFaixa` |
-| `envio.ts` | `enviarComoNutri`, `enviarComoPaciente` e `avisoNoHorario` (puro) |
+| `conversa.ts` | `liberarConversa`, `pausarConversa`, `retomarConversa`, `conversaNoPainel`, `minhaConversa`, `marcarLida`, `situacao` e `mensagensNaFaixa`; no PR 3, `conversaLiberadaNaTransacao` (`:101`, injetada pela tela da dúvida em `abrirDuvida`) |
+| `envio.ts` | `enviarComoNutri`, `enviarComoPaciente` e `avisoNoHorario` (puro); no PR 3, `textoDoEnvio` exportada, `conferirEnvioDaNutri` (`:77`), `responderDuvidaPelaConversa` (`:144`) e o envio do paciente em duas fases, `conferirDoPaciente` (`:220`) e `gravarDoPaciente` (`:266`) |
 | `caixa.ts` | `caixaDeMensagens`, `contadorDeMensagens` e `pacientesParaNovaConversa` (CH-D66) |
-| `avisos.ts` | `quandoAvisar` (puro), `avisarPaciente` e `avisarNutriDeMensagem` |
+| `avisos.ts` | `quandoAvisar` (puro), `avisarPaciente` e `avisarNutriDeMensagem`; no PR 3, `avisarPacientesDoRecado` (`:62`, em lote) |
+| `anexos.ts` (PR 3) | `nomeDoAnexo` (puro), `salvarAnexoDaNutri`, `salvarFotoDoPaciente`, `caminhoDoAnexo` e `anexosEmProcessamento` (§5.14.12) |
+| `anexo-job.ts` (PR 3, só worker) | `converterAnexo`: o job `chat-anexo` (§5.14.12) |
+| `varredura.ts` (PR 3, só worker) | `varrerAnexosDoChat`: a fila `expirar-chat-anexo` (§5.14.13) |
+| `recados.ts` (PR 3) | `validarRecado` (puro), `alcanceDoRecado`, `enviarRecado` e `listarRecados` (§5.14.15) |
+| `texto.ts` (PR 3) | `textoDoFormulario` (puro; §5.14.16) |
+| `src/components/mensagens/` (PR 3) | `envio-de-arquivo.ts` (`enviarArquivo`, `arquivoDoFormulario`: o `fetch` do anexo e da foto com `?js=1`), `processamento.ts` (`acompanharProcessamento`) e `atualizar-ao-processar.tsx` (`AtualizarAoProcessar`) |
 | `horario.ts` | `validarFaixas`, `dentroDoHorario` e `resumoDoHorario` (puros), `lerConfiguracao`, `salvarConfiguracao` e `horarioParaPaciente` |
 | `lgpd.ts` | `mensagensParaExportacao`, `apagarConversaDoTitular`, `anexosDeChatRestantes` e `apagarConversasDosAnonimizados` ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)) |
 | `src/components/mensagens/` | Peças de cliente dos dois lados: `situacao.ts` (`acompanharSituacao`, `primeiraNovaDepois`, `lidaMaisAdiante`), `leitura.tsx` (`ProvedorDaLeitura`, `EstadoDaMinha`: "Enviada"/"Lida"), `rede.ts` (`seguraFalhaDeRede`: a Server Action que falha por rede vira estado do formulário, com o texto de volta) e `rolagem.ts` |
 | `src/modules/ficha/secoes/mensagens.ts` | Seção "Mensagens" do Início da ficha ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)) |
 
-O módulo de Mensagens importa de `src/modules/ia` só `nutri-paciente/sinais-risco.ts` (no PR 3, também `duvidas.ts`), e
+O módulo de Mensagens importa de `src/modules/ia` só `nutri-paciente/sinais-risco.ts` e, desde o PR 3, `nutri-paciente/duvidas.ts` (`pacienteDaDuvida`, `travarDuvidaParaResponder`, `marcarRespondida`, para "Responder na conversa"), e
 nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `chat_mensagens`/`recados` (RN-469; guarda em
 `src/modules/mensagens/guardas.test.ts`, [§7.4.3](07-testes-qualidade-e-processo.md#743-guardas-de-código-leitura-do-fonte)).
 
 ### 5.14.2 Liberação (TCLE), pausa e retomada (US-440, US-450; RN-441, RN-442, RN-475; CH-D3, CH-D39, CH-D74, CH-D75)
 
-- **Liberar** (`liberarConversa`, `src/modules/mensagens/conversa.ts:109`): só a sessão `nutri`; a forma do TCLE tem de
+- **Liberar** (`liberarConversa`, `src/modules/mensagens/conversa.ts:113`): só a sessão `nutri`; a forma do TCLE tem de
   ser `termo_assinado` ou `aceite_escrito` (sem a forma verbal, que não deixa o comprovante, CH-D3) e a confirmação
   `true` — senão `Error` (o formulário não produz outra coisa). Na transação: o titular `FOR SHARE`; devolve
   `titular_inativo` (arquivado, bloqueado ou anonimizado), `ja_liberada` ou `sem_carimbo` (consultório sem
@@ -3069,11 +3118,11 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   duas liberações ao mesmo tempo: a segunda volta `ja_liberada`). O gatilho `chat_conversas_regras` grava `liberada_em`
   com `clock_timestamp()` e copia `liberada_nome`/`liberada_crn` de `tenants` (CH-D74); o ato vai ao Histórico por
   `recordAudit` (`chat_liberacao`, "Liberou a conversa por mensagens").
-- **Pausar** (`pausarConversa`, `:159`): o titular `FOR UPDATE` e depois a conversa `FOR NO KEY UPDATE` (ordem da RN-447);
+- **Pausar** (`pausarConversa`, `:163`): o titular `FOR UPDATE` e depois a conversa `FOR NO KEY UPDATE` (ordem da RN-447);
   `nao_liberada`, `ja_pausada`, `titular_inativo` ou `sem_carimbo` (CH-D74/CH-D75: a pausa também guarda nome e CRN). O
   gatilho grava `pausada_em`, `pausada_nome` e `pausada_crn`; `recordAudit` de `chat_pausa`. Pausada, nem paciente nem
   nutricionista enviam mensagem individual; a liberação não se desfaz.
-- **Retomar** (`retomarConversa`, `:184`): sem novo TCLE; o gatilho anula o carimbo da pausa; `recordAudit` de
+- **Retomar** (`retomarConversa`, `:188`): sem novo TCLE; o gatilho anula o carimbo da pausa; `recordAudit` de
   `chat_retomada`.
 - **Telas** (`src/app/painel/mensagens/[patientId]/actions.ts`): `liberarAction`, `pausarAction` e `retomarAction`, com
   `requireNutri` e `revalidatePath('/painel', 'layout')`; o retorno é `?ok=liberada|pausada|retomada` ou `?erro=retomar`
@@ -3086,14 +3135,14 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 
 ### 5.14.3 Envio, limites e sinal de risco (US-441, US-443; RN-443, RN-444, RN-447, RN-449; CH-D72, CH-D77)
 
-- **Texto** (`textoDoEnvio`, `envio.ts:49`): sem o caractere NUL, sem espaços nas pontas, de 1 a 2.000 caracteres
+- **Texto** (`textoDoEnvio`, `envio.ts:54`): sem o caractere NUL (desde o PR 3, também sem surrogate sem par e com o `\r\n` como `\n`: `textoDoFormulario`, §5.14.16), sem espaços nas pontas, de 1 a 2.000 caracteres
   contados como o Postgres conta (pontos de código, como o CHECK `chat_mensagens_texto_tamanho`). Vazio ou longo volta
   como erro antes da transação.
-- **Nutricionista** (`enviarComoNutri`, `envio.ts:71`): titular `FOR SHARE`, conversa `FOR NO KEY UPDATE` (serializa com
+- **Nutricionista** (`enviarComoNutri`, `envio.ts:98`; as conferências em `conferirEnvioDaNutri`, `:77`): titular `FOR SHARE`, conversa `FOR NO KEY UPDATE` (serializa com
   a pausa e com outra nutricionista sem segurar o `FOR KEY SHARE` que o INSERT do paciente e o marcador tomam pela FK);
   erro `conversa` (titular inativo, conversa não liberada ou pausada) ou `carimbo`. O gatilho grava `autor_nome`,
   `autor_crn` (de `tenants`) e `criada_em` (`clock_timestamp()`); `avisarPaciente` roda na mesma transação (§5.14.7).
-- **Paciente** (`enviarComoPaciente`, `:190` → `gravarDoPaciente`, `:138`): paciente `FOR UPDATE`; conversa liberada e
+- **Paciente** (`enviarComoPaciente`, `:291` → `conferirDoPaciente`, `:220`, e `gravarDoPaciente`, `:266` — as duas fases separadas no PR 3 para a foto, §5.14.12): paciente `FOR UPDATE`; conversa liberada e
   não pausada; os limites de 30 mensagens na última hora e 200 no dia (no fuso do consultório) contados **no banco**
   (CTE `materialized` com o limite inferior pronto, para o índice da conversa ler só a janela); `detectarRisco` grava o
   risco pelo texto fixo (`RISCO_DO_TEXTO_FIXO`: `emergencia`, `sintoma_agudo`, `transtorno_alimentar`); depois
@@ -3112,9 +3161,9 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 
 ### 5.14.4 Leitura, "Lida" e cursores (RN-446, RN-448, RN-452, RN-453; CH-D40, CH-D72)
 
-- **Abrir lê e audita.** `conversaNoPainel` (`conversa.ts:326`) e `minhaConversa` (`:350`) devolvem o estado, as últimas
+- **Abrir lê e audita.** `conversaNoPainel` (`conversa.ts:341`) e `minhaConversa` (`:367`) devolvem o estado, as últimas
   50 mensagens (ou as 50 antes de `?antes=`) e o "Lida", e gravam **um** `auditRead` (entidade `chat`, o `patient_id`
-  da linha lida, nunca o da URL) por render; depois, `marcarLida` (`:231`) avança o marcador do lado que leu até a
+  da linha lida, nunca o da URL) por render; depois, `marcarLida` (`:240`) avança o marcador do lado que leu até a
   `criada_em` da **última mensagem do outro lado** que a tela carregou — lida no SQL pelo id, com o tenant, o paciente da
   conversa aberta e o autor do outro lado (a própria mensagem nunca move o marcador; id de outra conversa não grava nada).
   O upsert usa `greatest`; o gatilho `chat_leituras_regras` corta no relógio do banco e nunca recua. Nenhum `Date` do JS
@@ -3123,11 +3172,11 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   id que não é uuid ou de outra conversa → lista vazia ou contagem 0. "Ver mensagens anteriores" é um link sem prefetch.
 - **"Lida"** (pela ordem, /code-review do PR 2): cada mensagem da tela leva `lida` — própria (no painel, da usuária da
   sessão; a de outra nutricionista não conta) e com `criada_em` até o `lida_ate` do outro lado, comparado no SQL. O render
-  manda a última própria lida **da tela** (`ultimaLidaNaTela`, `:309`), o que vale também na página `?antes=` quando a
+  manda a última própria lida **da tela** (`ultimaLidaNaTela`, `:322`), o que vale também na página `?antes=` quando a
   última lida é mais nova que tudo nela; a consulta de situação manda a última própria lida até `depois` (`ultimaLidaAte`,
-  `:389`). A tela mostra "Lida" nessa e "Enviada" nas próprias depois dela (`EstadoDaMinha`); o valor da consulta só avança
+  `:402`). A tela mostra "Lida" nessa e "Enviada" nas próprias depois dela (`EstadoDaMinha`); o valor da consulta só avança
   o do render (`lidaMaisAdiante`).
-- **"Há novas?"** (`situacao`, `:409`): só `{ novas, ultimaLida }`, sem `auditRead`, sem texto, sem mexer no marcador;
+- **"Há novas?"** (`situacao`, `:422`): só `{ novas, ultimaLida }`, sem `auditRead`, sem texto, sem mexer no marcador;
   no portal o paciente vem da sessão e o `patientId` recebido é ignorado. Rotas `GET /api/painel/mensagens/situacao`
   (`requireApiNutri(req, { renovar: false })`) e `GET /api/p/mensagens/situacao` (`requireApiPaciente`), com
   `Cache-Control: no-store`. No navegador, `acompanharSituacao` (`src/components/mensagens/situacao.ts`) consulta a cada
@@ -3182,10 +3231,10 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 
 ### 5.14.7 Avisos (US-445; RN-456 a RN-458; CS-440; CH-D61, CH-D62, CH-D70)
 
-- **Ao paciente** (`avisarPaciente`, `avisos.ts:188`), na transação do envio da nutricionista: só com conta; se já há
+- **Ao paciente** (`avisarPaciente`, `avisos.ts:37`), na transação do envio da nutricionista: só com conta; se já há
   `notifications` `pendente` do **mesmo tipo** do paciente (travada `FOR UPDATE`, para não correr com a reserva do motor),
   nada nasce (agrupado, CH-D61); senão push agora (ou às 8h seguintes, entre 21h e 8h no fuso) e, só em `chat_mensagem`,
-  e-mail 30 min depois do push, também empurrado para as 8h se cair no silêncio (`quandoAvisar`, `:176`). Sem helper novo
+  e-mail 30 min depois do push, também empurrado para as 8h se cair no silêncio (`quandoAvisar`, `:25`). Sem helper novo
   de horário: `emHorarioSilencioso`/`fimDoSilencio` de `notificacoes/agendar.ts`.
 - **No motor** (`src/modules/notificacoes/enviar.ts`): `carregarContexto` (`:274`) carrega `chatNaoLido` só para os tipos
   do chat (há mensagem da equipe depois do `lida_ate` do paciente; só sim/não), e `motivoParaIgnorar` (`:52`, puro)
@@ -3196,10 +3245,10 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   recado.", tela `/p/mensagens` com o `?v=` do consultório (`AVISOS_DO_PORTAL`, `notificacoes/mensagens.ts:130`); e-mail
   `chat_mensagem` (`:43`) com o primeiro nome, o nome profissional (ou o de exibição) e o link — nunca o texto, o anexo ou
   o recado. WhatsApp: `textoWhatsapp` devolve `null` para os dois tipos (`:89`); nenhum entra em `CONTA_COTA`.
-- **À nutricionista** (`avisarNutriDeMensagem`, `avisos.ts:212`): o e-mail `aviso_mensagens_nutri` ("Mensagens novas de
+- **À nutricionista** (`avisarNutriDeMensagem`, `avisos.ts:87`): o e-mail `aviso_mensagens_nutri` ("Mensagens novas de
   pacientes", link `/painel/mensagens?filtro=nao-lidas`, sem nome de paciente nem texto) pelo `avisarNutri` de
   `agenda/aviso-nutri.ts`, só quando `app_chat_aviso_nutri_devido` devolveu `true`: aviso ligado, no horário
-  (`avisoNoHorario`, `envio.ts:125`: dentro das faixas com o horário ligado e alguma faixa; senão fora do silêncio das
+  (`avisoNoHorario`, `envio.ts:206`: dentro das faixas com o horário ligado e alguma faixa; senão fora do silêncio das
   21h às 8h) e sem outro e-mail nas últimas 2 h. O horário é lido **sem trava e antes** da função (`noHorarioDoAviso`),
   porque `salvarConfiguracao` trava `chat_configuracoes` e depois `chat_avisos_nutri` — a ordem inversa daria impasse.
 - E-mails no `renderEmail` (`src/email/templates.tsx`) por `comLinkNoFim`: o corpo da spec, de um parágrafo, termina no
@@ -3213,7 +3262,7 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 - **`/painel/mensagens`** (caixa): h1 "Mensagens" (o título da aba do navegador é sempre "Mensagens", nunca o nome do
   paciente); as abas (`AbasDeMensagens`, `src/app/painel/mensagens/abas.tsx`, `<nav aria-label="Seções de Mensagens">`):
   "Conversas ({n})" e "Dúvidas da IA Nutri ({n})" — esta só com a IA Nutri ativada ou com dúvida aberta (e sempre na
-  própria fila); a aba "Recados" entra na T10 (PR 3); filtro "Todas"/"Não lidas" (links-pílula com `aria-current`), busca
+  própria fila) e, desde a T10 (PR 3), "Recados", sempre (§5.14.15); filtro "Todas"/"Não lidas" (links-pílula com `aria-current`), busca
   por formulário GET (sem JS), "Nova conversa" e "Mostrar mais".
 - **`/painel/mensagens/nova`**: a lista de "Nova conversa" (§5.14.5).
 - **`/painel/mensagens/[patientId]`** (conversa): id inexistente ou de outro consultório → `notFound()`. Cabeçalho com o
@@ -3226,12 +3275,16 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   do bloco ("Você", o nome gravado na linha ou o primeiro nome do paciente), a hora em `<time datetime>`, o carimbo
   "{autor_nome} · Nutricionista · {autor_crn}" sob cada bloco da equipe (o CRN já vem com o prefixo, "CRN-4 12345": o
   modelo nunca escreve "CRN" antes), "Sinal de risco" no selo de alerta (`Selo variante="alerta"`, com ícone; não só cor),
-  a cópia de recado com borda e o rótulo "Recado", "Resposta à dúvida enviada pela IA Nutri em {dd/mm/aaaa}" e
-  "Enviada"/"Lida". Rodapé `sticky` com a região viva sempre montada (`role="status"`) e o campo "Mensagem" com
-  "Enviar"/"Enviando…". Texto como texto: nenhum HTML, nenhum link automático (RNF-444, CH-D34).
+  a cópia de recado com borda e o rótulo "Recado", "Resposta à dúvida de {dd/mm/aaaa}, encaminhada pela IA Nutri" (texto
+  aprovado na revisão CFN da T9, `MSG_MENSAGENS.conversa.respostaADuvida`; sem link nem o texto da dúvida) e
+  "Enviada"/"Lida"; desde o PR 3, o anexo pronto com "Abrir" (§5.14.12). Rodapé `sticky` com a região viva sempre montada (`role="status"`) e o campo "Mensagem" com
+  "Enviar"/"Enviando…". A margem de rolagem de cada mensagem (e do socorro, no app) é `scroll-mb-(--rodape)`: a altura
+  real do rodapé, medida por `MedidaDoRodape` (`src/components/mensagens/medida-do-rodape.tsx`, `ResizeObserver` que grava
+  `--rodape` no `<main>`), e sem JS a reserva `[--rodape:24rem]` (onda final do PR 3; WCAG 2.4.11). Texto como texto: nenhum HTML, nenhum link automático (RNF-444, CH-D34).
 - **`/painel/duvidas`**: h1 "Dúvidas da IA Nutri" e as abas de Mensagens; o detalhe volta por "Voltar para Dúvidas da IA
   Nutri" (CH-D45). Nada mais muda na fila neste PR ("Marcar como vista" segue; "Responder na conversa" é do PR 3).
 - **`/painel/configuracoes/mensagens`**: §5.14.6.
+  Nutri" (CH-D45). No PR 2 nada mais mudou na fila; "Responder na conversa" entrou no PR 3 (§5.14.14).
 - **Ficha**: seção "Mensagens" do Início e "Enviar mensagem" no Adicionar
   ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)).
 - **Prefetch** (RN-473, CH-D46): todo link que abre a conversa (a caixa, a "Nova conversa", a ficha, "Ver mensagens
@@ -3242,7 +3295,7 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 
 - **Entrada** (`LinkDeMensagens`, `src/components/portal/faixa.tsx:59`): o link "Mensagens" / "Mensagens ({n})" à direita
   na linha do consultório da faixa, com o `aria-label` "Mensagens, {n} não lidas" / "Mensagens, 1 não lida", 44 px e sem
-  prefetch. Aparece só com a conversa liberada ou com recado (`mensagensNaFaixa`, `conversa.ts:406`: `null` = sem link;
+  prefetch. Aparece só com a conversa liberada ou com recado (`mensagensNaFaixa`, `conversa.ts:447`: `null` = sem link;
   só contagem, sem `auditRead`, sem mexer no marcador). `mensagensDaFaixa` (`src/app/p/moldura.ts:33`) zera o número
   quando a busca é a da cópia offline de `/p/plano` (cabeçalho `x-nd-copia`, `CABECALHO_PEDIDO_DA_COPIA`): a cópia fica
   dias no aparelho.
@@ -3252,8 +3305,10 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   `contato_telefone_e164`); o aviso de urgência **sempre**, como texto ("Este canal não é para urgências. Em caso de
   urgência, ligue para o SAMU no 192 ou vá ao pronto-socorro mais próximo.", RN-450; descreve o campo); o horário
   (§5.14.6). A lista mostra "Você" nas próprias, "{autor_nome} · Nutricionista · {autor_crn}" nas da nutricionista e
-  "Recado do consultório · {autor_nome} · {autor_crn}" nas cópias de recado, com o socorro sob a mensagem de risco. No
-  rodapé, a região viva e o campo "Escreva sua mensagem"; sem a conversa liberada, "Por enquanto, sua nutricionista só
+  "Recado do consultório · {autor_nome} · Nutricionista · {autor_crn}" nas cópias de recado (`carimboRecado`; a profissão
+  rodapé, a região viva e o campo "Escreva sua mensagem"; sem a conversa liberada (e com algum recado: sem nenhum, a página
+  entrou na rodada da T10, CH-D83, provisório para a Debby), com o socorro sob a mensagem de risco. No
+  redireciona para `/p/inicio`, `page.tsx:40`), "Por enquanto, sua nutricionista só
   envia recados por aqui. Para falar com o consultório, use os canais de sempre."; pausada, "A conversa por mensagens está
   pausada pelo consultório. Para falar com sua nutricionista, use os canais de sempre.". Abrir pelo push leva o `?v=` do
   consultório (o `requirePaciente` escolhe o vínculo).
@@ -3263,10 +3318,12 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   voltar." em `role="status"`, o aviso de urgência com o 192 discável e "Voltar para Hoje" — nunca o plano guardado no
   lugar da conversa e nenhum dado do paciente. Com a tela aberta e a rede caindo, o campo mostra o mesmo "Sem conexão.
   Escreva quando voltar." e preserva o texto.
-- **Manual do portal**: `GUIA_PORTAL` na **v4** (`src/modules/ajuda/portal.ts:20`): o passo da faixa cita o link
-  "Mensagens" ("Quando o consultório liberar…") e "Perguntas comuns" ganha "Posso usar as Mensagens numa urgência?" com a
-  resposta da §6.2 (sem prazo de leitura, CH-D73). Quem já viu a v3 recebe "O manual do app foi atualizado. Quer ver o que
-  há de novo?" uma vez (§5.8.4).
+- **Manual do portal**: `GUIA_PORTAL` na **v6** (`src/modules/ajuda/portal.ts:25`). Na v5 (PR 2, T7), o passo da faixa
+  cita o link "Mensagens" ("Quando o consultório liberar…") e "Perguntas comuns" ganha "Posso usar as Mensagens numa
+  urgência?" com a resposta da §6.2 (sem prazo de leitura, CH-D73); na v6 (PR 3; CH-D55: a do PR 2 + 1), "Enviar foto" e
+  os recados do consultório em "Perguntas comuns". O tour não muda. Quem já viu uma versão anterior recebe "O manual do
+  app foi atualizado. Quer ver o que há de novo?" uma vez (§5.8.4); se o PR 2 e o PR 3 forem a produção no mesmo dia, as
+  duas subidas viram uma só.
 
 ### 5.14.10 Auditoria, privacidade e LGPD
 
@@ -3276,6 +3333,12 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   conversa nascida de recado; os atos aparecem pelo `recordAudit` do módulo, com os rótulos de `rotuloDaAcao`
   (`audit.ts:137-140`). `auditRead` só ao abrir a conversa (painel e portal); a caixa, o contador, a situação, a faixa,
   a "Nova conversa" e a seção da ficha não chamam (RN-453).
+- **PR 3:** "Abrir" o anexo chama `auditRead` (entidade `chat`, `entidadeId` = a mensagem, o paciente da linha) na mesma
+  transação da leitura do caminho (`caminhoDoAnexo`); não chamam `anexosEmProcessamento` (as rotas `processando`, só a
+  contagem), `duvidaParaResponder` (só id, data e risco), `alcanceDoRecado` e `listarRecados` (contagens e o começo do
+  texto do recado, que não é prontuário; cada cópia em `chat_mensagens` é auditada pelo gatilho, entidade `chat`). A
+  resposta à dúvida grava `chat_mensagens` e o UPDATE de `ia_nutri_mensagens` pelos gatilhos de sempre (entidades `chat`
+  e `ia_nutri`).
 - **Nada em log** (RN-470, regra 3): texto, nome de anexo, recado, caminho, nome e e-mail do paciente nunca vão a log,
   Sentry ou mensagem de erro; as actions logam só `nomeDoErro`, `sqlstateDoErro`, a ação e ids. Guarda de grep em
   `src/modules/mensagens/guardas.test.ts`.
@@ -3293,3 +3356,241 @@ da IA Nutri"); `boas-vindas` **5** (o passo do menu cita "Mensagens" no lugar de
 com o título "Dúvidas da IA Nutri" **sem** subir a versão (sobe na T9, CH-D55). `src/modules/mensagens` entrou em
 `TSX_FORA` de `src/modules/ajuda/conteudo.test.ts` (os rótulos citados pelos guias moram em `MSG_*`). As quatro telas
 novas do painel têm guia (nenhuma em `SEM_AJUDA`). Textos em rascunho até o `revisor-interface` e a Debby.
+
+Plano 25, PR 3: `duvidas` vai à **v2** ("Responder na conversa" e "Marcar como vista"; com sinal de risco, a resposta não
+tira a dúvida da fila; a dica "entre aspas"; saiu "A resposta você dá na consulta ou pelo canal que já usa") e `mensagens`
+à **v2** (passos `conversa-duvida`, antes de `conversa-campo`, `recados-lista`, `novo-recado`, `recado-para-quem` e
+`recado-revisar`; "Recados" no passo das abas; quatro itens novos nas perguntas comuns). Uma subida por PR sobre a `main`
+(CH-D55): a `main` tem `duvidas` v1 e não tem o guia `mensagens`, então a rodada da T10 não subiu de novo e o `c6cd334e`
+devolveu `duvidas` da v3 para a v2. As duas telas novas (`/painel/mensagens/recados` e `/novo`) casam com o `padrao` do
+guia `mensagens` (nenhuma em `SEM_AJUDA`; teste em `conteudo.test.ts`). O `GUIA_PORTAL` sobe para a **v6** no PR 3
+(Minors finais, CH-D55: a v5 do PR 2 + 1; `src/modules/ajuda/portal.ts:25`): "Perguntas comuns" ganha um item com "Enviar
+foto" e os recados ("Recado do consultório"), texto PROVISÓRIO, antes da pergunta da urgência; o tour não muda. Se o PR 2
+e o PR 3 forem a produção no mesmo dia, as duas subidas se juntam numa versão só (a orquestradora confere no merge). Ver
+§5.14.17.
+
+### 5.14.12 Anexos da nutricionista e foto do paciente (Plano 25, PR 3; US-441, US-443; RN-447, RN-454, RN-455; CH-D60, CH-D78, CH-D80)
+
+**Regra 9.** O arquivo entra só por `salvarArquivo` (tipo pelo conteúdo, cota reservada na transação) e a mensagem que
+aponta para ele é gravada no `registrar`; o original sai por `apagarArquivo`, com o ponteiro solto por
+`app_chat_soltar_anexo` no `naMesmaTransacao`. Os dois tipos novos de `TipoDeArquivo` estão em `TIPOS_DO_PACIENTE`
+(`src/modules/plataforma/armazenamento.ts:16-25`): `chat_anexo` (o que é servido: o PDF da nutricionista ou o JPEG
+convertido) e `chat_anexo_original` (a imagem original, da nutricionista ou do paciente, só enquanto processa). Servir só
+`anexo_path` com `anexo_status = 'pronto'` — nunca o original (EXIF, GPS).
+
+- **Nutricionista** (`salvarAnexoDaNutri`, `src/modules/mensagens/anexos.ts:100`): JPG, PNG, HEIC/HEIF ou PDF **pelo
+  conteúdo** (`detectarTipo`; SVG com nome `.pdf` é `formato`), até 10 MB (`ANEXO_MAX_BYTES`), texto opcional. PDF →
+  `chat_anexo` e mensagem `pronto` na hora; imagem → `chat_anexo_original`, mensagem `processando` e o job `chat-anexo`
+  enviado no `registrar` (`boss.send` com `fromDrizzle(tx, sql)`: sem a fila, nada é gravado). `antesDaReserva`, nesta
+  ordem: `pg_advisory_xact_lock(hashtext('chat-anexos-tenant'), hashtext(tenantId))` como **primeiro** comando (dentro da
+  transação do `salvarArquivo`; fora dela, duas nutricionistas passariam de 100) → os 100 anexos do dia do consultório
+  (`LIMITE_ANEXOS_NUTRI_DIA`, contados no banco no fuso) → `conferirEnvioDaNutri` (paciente `FOR SHARE` → conversa `FOR NO
+  KEY UPDATE` → carimbo); a reserva da cota trava o tenant depois. `registrar` = INSERT + `avisarPaciente('chat_mensagem')`.
+  Erros com o texto da §6.2: `vazio`, `longo`, `formato`, `tamanho`, `limite`, `conversa`, `carimbo`, `cota`.
+  `anexo_nome` = `nomeDoAnexo` (`:85`): só o último segmento (as duas barras: `C:\fotos\a.pdf` → `a.pdf`), sem NUL nem
+  surrogate sem par, até 120 pontos de código; nunca entra em caminho. `anexo_bytes` da imagem guarda o tamanho do
+  **original** (o GRANT de UPDATE não inclui a coluna; a tela não mostra tamanho de imagem).
+- **Paciente** (`salvarFotoDoPaciente`, `:200`): só JPG, PNG e HEIC/HEIF pelo conteúdo (PDF com nome `.jpg` → `formato`),
+  até 10 MB, texto opcional, só a sessão de paciente com conta. `salvarArquivo` do `chat_anexo_original` (o único tipo que
+  a sessão de paciente grava, política `paciente_arquivo_insert`) com `antesDaReserva` = `conferirDoPaciente` (paciente
+  `FOR UPDATE` → titular → conversa → limites de 30/h, 200/dia e **20 fotos/dia**, `LIMITE_FOTOS_DIA`, contados sob a
+  trava → risco do texto; paciente → tenant) e `registrar` = `gravarDoPaciente` (`app_chat_aviso_nutri_devido` → INSERT
+  `processando` com o original e `anexo_nome` nulo → e-mail à nutricionista) + o job `chat-anexo`. Recusada por `muitas`
+  com sinal de risco no texto, devolve o `textoFixo` do socorro (CH-D77).
+- **Rotas de envio** (fora do `src/proxy.ts`): `POST /api/painel/mensagens/[patientId]/anexo` (`mesmaOrigem` antes de
+  `requireApiNutri`) e `POST /api/p/mensagens/foto` (`mesmaOrigem` antes de `requireApiPaciente`). Corpo até 10 MB + 64 KB
+  (`Content-Length` e de novo na leitura, `lerCorpoLimitado` com prazo de 60 s), no máximo 2 envios por processo e, na da
+  foto, 1 por conta. Com JS (`?js=1` ou o campo `js`): JSON `{ ok, id }` / `{ erro }` (o da foto também com `textoFixo`)
+  e o status HTTP do código (`formato` 415, `tamanho` 413, `cota` 507, `limite`/`muitas` 429, `conversa`/`carimbo` 409).
+  Sem JS: sempre 303 para a conversa, com `?erro=<código>` dos códigos fechados de `ERROS_DO_UPLOAD_PAINEL`/`_PORTAL`, que
+  ganharam `vazio` e `longo` (CH-D78, CH-D80); as duas rotas também devolvem 303 sem sessão sem `?js=1` (a página leva ao
+  login; só a origem estranha recebe 403; a do anexo desde o /code-review do PR 3, CR-2). Sem arquivo, as rotas mandam o
+  texto por `enviarComoNutri`/`enviarComoPaciente`; na do anexo, o corpo pequeno declarado (até 64 KB, sem arquivo) não
+  ocupa uma das 2 vagas (CR-3). Na recusa sem JS com sinal de risco no texto, a rota da foto grava o cookie flash
+  `nd-socorro` (CH-D84, abaixo). Erro inesperado → "Não foi possível enviar. Tente de novo.", log só com nome, SQLSTATE e
+  ação.
+- **Formulário do painel** (`campo.tsx`): "Anexar arquivo" (`accept` `image/jpeg,image/png,image/heic,image/heif,.heic,.heif,application/pdf`),
+  a ajuda "Imagem (JPG, PNG ou HEIC) ou PDF, até 10 MB. Receita, parecer e plano alimentar vão por Documentos, assinados,
+  não por aqui.", a prévia (`role="group"`, miniatura local de JPG/PNG, nome e tamanho) e "Remover anexo" (o foco volta
+  ao seletor). Com JS, o texto sozinho continua pela Server Action e o envio com anexo vai à rota por `fetch`
+  (`enviarArquivo`, `src/components/mensagens/envio-de-arquivo.ts`: acima de 10 MB recusa sem subir; 413 sem JSON → o
+  texto de tamanho; erro fora da lista → o genérico); depois, o campo aguarda `revalidarConversaAction` por
+  `revalidarSemDerrubar` (a falha dela não vira falha do envio, que já foi gravado). Sem JS (CH-D78, só com
+  anexo desde o /code-review do PR 3, CR-3), o seletor é `required` e o CSS `group-has-[#arquivo-mensagem:valid]` troca o
+  "Enviar" da Server Action (`formNoValidate`; o texto sozinho, devolvido no erro) por outro "Enviar", com `formAction` para
+  a rota do anexo (texto e arquivo juntos; dentro de um `span` `hidden … :contents`): na volta com erro, o texto se perde.
+  `serverActions.bodySizeLimit` não sobe.
+- **Formulário do app** (`conversa-portal.tsx`): "Enviar foto" é o seletor com JS (`accept` sem PDF), a ajuda "Foto (JPG,
+  PNG ou HEIC), até 10 MB. Para enviar um exame em PDF, use Exames." (ou "…, fale com o consultório." sem a entrada
+  Exames, pelo `examesPacienteAtivadoEm`), a prévia e "Remover foto"; "Enviando foto…" na região de status. Sem JS
+  (CH-D80), o seletor "Foto" é `required` e o CSS `group-has-[#foto-mensagem:valid]` troca o "Enviar" (com
+  `formNoValidate`, para o texto sozinho pela Server Action, com o socorro da recusa) pelo "Enviar foto", que leva texto e
+  foto à rota — a Server Action nunca recebe arquivo. Na recusa sem JS com risco no texto (CH-D84, /code-review do PR 3,
+  CR-1), o código de risco nunca vai na URL: a rota grava o cookie flash `nd-socorro` (só o código da lista fechada,
+  `HttpOnly`, `SameSite=Strict`, `Path=/p/mensagens`, 60 s, `Secure` com https; `src/modules/mensagens/socorro-flash.ts`);
+  o `src/proxy.ts`, na navegação para `/p/mensagens`, repassa o código à página no cabeçalho interno `x-nd-socorro` (o do
+  cliente é sempre apagado) e apaga o cookie na resposta (primeira leitura); a página confere de novo a lista e mostra o
+  socorro da recusa dentro do alerta do `?erro=` (ou, sem o campo, no rodapé).
+- **Conversão** (`converterAnexo`, `src/modules/mensagens/anexo-job.ts:41`; fila `chat-anexo`, só o worker importa):
+  idempotente. Lê a mensagem `processando` com original; `fotoParaJpeg` (do `diario-foto-job`) com lado maior até
+  1.600 px, 40 MP no máximo e sem metadados; `salvarArquivo` do `chat_anexo` com `substitui: original` (a cota pela
+  diferença) e, no `antesDaReserva`, o paciente `FOR SHARE` e a mensagem `FOR UPDATE` — o job **desiste** se ela já não
+  está em `processando` com aquele original (a anonimização chegou antes); `registrar` = UPDATE para `pronto` com o
+  `anexo_path` (sem filtro de situação: se mudou, o gatilho recusa com 42501, tudo desfaz e o JPEG sai). Depois,
+  `soltarOriginal`. Imagem que não decodifica, acima de 40 MP ou sem cota → `falhou` e o original sai na mesma transação;
+  erro de infraestrutura → nova tentativa, `falhou` na última. Mensagem `pronto`/`falhou` que ainda aponta para o original
+  (o worker caiu entre as transações, CH-D59): só solta o original (`original`).
+- **Abrir** (`caminhoDoAnexo`, `anexos.ts:264`): `GET /api/painel/mensagens/[patientId]/anexos/[mensagemId]`
+  (`requireApiNutri`; a mensagem pelo id **e** pelo paciente da URL) e `GET /api/p/mensagens/anexos/[mensagemId]`
+  (`requireApiPaciente`; o paciente da sessão). Só `anexo_path` `pronto`; outra conversa, em processamento, com falha ou id
+  inválido → 404 sem `audit_log`; achou → `auditRead` (entidade `chat`, `entidadeId` = mensagem, o `patient_id` da linha)
+  e 303 para `signFileUrl` (5 min), `no-store`. Na lista, "Abrir" é um `<a target="_blank" rel="noopener noreferrer">` com
+  "(abre em nova aba)" em `sr-only`, no parágrafo de "Arquivo PDF · {nome} · {tamanho}" / "Imagem" / "Foto" — nunca a
+  URL assinada no HTML, nunca prefetch. Estados: "Imagem em processamento…", "Não foi possível processar a imagem.", e no
+  app, na própria foto, "Enviando foto…", "Não foi possível processar a foto. Tente outra." e "Foto".
+- **Fim do processamento na tela** (revisão da T8b, I9): com anexo em `processando` na página, `AtualizarAoProcessar`
+  consulta `GET /api/painel/mensagens/[patientId]/processando?ids=` (`requireApiNutri(req, { renovar: false })`) ou
+  `GET /api/p/mensagens/processando?ids=` (`requireApiPaciente`) — `anexosEmProcessamento` (`anexos.ts:302`): só
+  `{ processando: n }` dos ids da tela (até 50, inválidos ignorados), sem `auditRead`, `no-store`. A cada 5 s, teto de
+  2 min de aba visível (a vez com a aba escondida não conta); quando a contagem cai, `router.refresh()` uma vez e para
+  (`acompanharProcessamento`, `src/components/mensagens/processamento.ts`).
+
+### 5.14.13 Varredura dos anexos (Plano 25, PR 3; RN-474; CH-D59, CH-D81)
+
+Fila `expirar-chat-anexo`, cron `*/15 * * * *` (`src/worker/index.ts:336`), `varrerAnexosDoChat`
+(`src/modules/mensagens/varredura.ts:52`; só o worker importa), por tenant de `listarTenantsParaVarredura`, uma
+transação por item (um erro não para os outros; log só com contagens, ids, nome e SQLSTATE):
+
+1. Mensagem `processando` há mais de 1 h (`ANEXO_PARADO_MAX_MS`) **sem job vivo** da fila `chat-anexo` para ela
+   (`findJobs` por `mensagemId`) → `converterAnexo` com `descartar`: `falhou` e o original sai na transação do
+   `apagarArquivo`, sem converter de novo (se a queda foi falta de memória com a imagem, cada varredura derrubaria o worker).
+   **CH-D81:** `retry`, `active` e `created` recente contam como conversão em andamento; o `created` há mais de 1 h conta
+   como morto (sem consumidor, como na volta atrás com o worker antigo) **só com o worker de pé há mais de 1 h**
+   (`process.uptime()`, parâmetro `uptimeMs` nos testes): depois de uma queda longa, a fila acumulada ainda vai ser consumida.
+2. Original que sobrou em mensagem `pronto` ou `falhou` → só o original sai (`converterAnexo` devolve `original`). O
+   `anexo_path` nunca sai aqui: só na anonimização (RN-466).
+3. Arquivo `chat_anexo`/`chat_anexo_original` sem mensagem que aponte para ele, com mais de 1 h → `apagarArquivo`, com o
+   "sem dono" reconferido no `naMesmaTransacao` (colunas de `stored_files` qualificadas à mão).
+
+Ordem de travas: mensagem → tenant (o `naMesmaTransacao` do `apagarArquivo`); o paciente só é travado no `antesDaReserva`
+da conversão do job. Testes em `src/modules/mensagens/varredura.test.ts`.
+
+### 5.14.14 "Responder na conversa" (Plano 25, PR 3; US-447; RN-460, RN-461; CH-D13, CH-D82)
+
+- **Módulo** (`responderDuvidaPelaConversa(ctx, duvidaId, { texto, patientId }, db, o)`, `envio.ts:144`): só a sessão
+  `nutri`, só texto (o campo esconde "Anexar arquivo"). Devolve `{ id, risco }`, `'ja_tratada'`, `'nao_liberada'`,
+  `'indisponivel'` ou o erro de texto/carimbo. Numa transação, na ordem global (RN-447 v0.3): o paciente da dúvida, sem
+  trava (`pacienteDaDuvida`), que tem de ser o `patientId` da tela (obrigatório; outro → `indisponivel`) →
+  `conferirEnvioDaNutri` (paciente `FOR SHARE` → conversa `FOR NO KEY UPDATE`; `conversa` → `nao_liberada`) → a dúvida
+  `FOR UPDATE` (`travarDuvidaParaResponder`, `src/modules/ia/nutri-paciente/duvidas.ts`: resolvida → `ja_tratada`; apagada
+  ou com `revogada_em` → `indisponivel`; quem perde a corrida com "Marcar como vista" espera e lê a linha já resolvida,
+  sem 40P01) → INSERT da mensagem com `duvida_em` = `created_at` da dúvida copiado **no banco** por subconsulta (com os
+  microssegundos; o texto da dúvida **nunca** vai para a mensagem, CH-D13) → `marcarRespondida` (`resolucao =
+  'respondida'`, `resolvida_em`, `resolvida_por` = a usuária, `aberta_pela_nutri_em = coalesce(…, now())`; o gatilho
+  `ia_nutri_mensagens_regras` não mudou) → `avisarPaciente('chat_mensagem')`. Sem `duvida_vista`.
+- **CH-D82 — dúvida com o selo `risco`** (decisão da orquestradora sobre a revisão CFN da T9, a confirmar com o dono):
+  a mensagem é gravada e avisada, mas a dúvida **não é tocada** — nem `resolucao`, nem `aberta_pela_nutri_em` (o alerta
+  do `risco-job`, o alerta ao admin da `retencao` e a guarda D22 leem esse marcador; abrir a dúvida pela tela já o grava).
+  Ela continua na fila, no contador, "Aguardando a nutricionista" na exportação e aberta no app até "Marcar como vista".
+  Retorno `{ risco: true }` → `?ok=respondida_risco`.
+- **Tela da dúvida** (`/painel/duvidas/[id]`): `abrirDuvida` recebe a função `conversaLiberadaNaTransacao` injetada pela
+  página (a IA nunca importa o chat, RN-469) e devolve `podeResponderNaConversa` (aberta, sem `revogada_em`, titular
+  ativo) e `conversaLiberada`. Com os dois, "Responder na conversa" (`BotaoLink`, `prefetch={false}`, para
+  `/painel/mensagens/{p}?duvida={id}`): sem risco, primário e antes de "Marcar como vista"; com o selo `risco`, secundário
+  e **depois** de "Marcar como vista". Sem a conversa liberada (ou pausada), o link "Para responder por mensagem, libere a
+  conversa com {nome}." para a conversa.
+- **Conversa com `?duvida=`** (só com o campo na tela): `duvidaParaResponder` (só id, data e risco; sem `auditRead`, sem
+  abrir a dúvida) → a faixa (`data-guia="conversa-duvida"`) acima do campo: "Respondendo à dúvida de {dd/mm/aaaa}"; com
+  risco, "Sinal de risco: siga o protocolo. A resposta por mensagem não substitui o contato." (provisório, para a Debby);
+  a dica "Para o prontuário, retome na resposta, entre aspas, o que o paciente perguntou."; "Ver a pergunta" (`<a
+  target="_blank">` com "(abre em nova aba)" visível: a leitura da pergunta é a da tela da dúvida, com o `auditRead` dela)
+  e "Cancelar resposta" (o campo não remonta: o rascunho fica). A dica e o risco descrevem o campo (`aria-describedby`).
+  Resolvida → "Esta dúvida já foi tratada."; outro caso → "Esta dúvida não está mais disponível." (na região viva, uma vez).
+- **Envio** (`enviarAction` com o campo `duvida`): gravou → `?ok=respondida` ("Resposta enviada. A dúvida saiu da fila.")
+  ou `?ok=respondida_risco` ("Resposta enviada. Com o sinal de risco, a dúvida continua na fila até você tocar em
+  "Marcar como vista"." — provisório), com a rolagem até o fim e o foco na região viva; com JS, sem `revalidatePath` (a
+  página `?duvida=` refeita piscaria "já foi tratada"): `irPara` → `router.replace` + `router.refresh`. Erros com o texto
+  de volta: `ja_tratada`, `indisponivel`, `nao_liberada` (o erro de conversa fechada).
+- **Onde aparece "respondida"**: aba IA Nutri da ficha "Respondida em Mensagens"; app (`/p/plano/ia`) "Sua nutricionista
+  respondeu em Mensagens." com "Abrir Mensagens" (`/p/mensagens`, `prefetch={false}`); exportação `situacaoDaDuvida`
+  "Respondida em Mensagens" ([§10.14](10-ia.md#101410-telas-textos-fixos-e-manual-guiado)). Na conversa, a mensagem leva
+  "Resposta à dúvida de {data}, encaminhada pela IA Nutri" (§5.14.8). Testes em `envio.test.ts`, `duvidas.test.ts` (IA e
+  `src/app/painel/duvidas`) e `page.test.ts` da conversa.
+
+### 5.14.15 Recados (Plano 25, PR 3; US-448; RN-462, RN-463, RN-456, RN-453; CH-D16 a CH-D18, CH-D42, CH-D83)
+
+- **`validarRecado`** (`src/modules/mensagens/recados.ts:57`, puro): texto por `textoDoFormulario`, de 1 a 1.000 pontos de
+  código (`RECADO_MAX`); filtro `todos` ou `etiquetas` com 1 a 10 ids válidos, sem repetidos (`RECADO_MAX_ETIQUETAS`);
+  qualquer outro filtro (inclusive `local`, até a Fase B) → "Escolha pelo menos uma etiqueta.".
+- **`alcanceDoRecado`** (`:88`): `{ comApp, semApp }` dos pacientes `ativo` não anonimizados (com etiquetas, quem tem
+  **qualquer** uma; a RLS de `patient_tag_links` esconde as de outro consultório); só contagem, sem `auditRead`.
+- **`enviarRecado`** (`:126`), numa transação: `pg_advisory_xact_lock(hashtext('recados-tenant'), hashtext(tenantId))`
+  como primeiro comando → carimbo (`carimbo`) → teto de **10 por dia** no fuso, contado com `clock_timestamp()`
+  (`limite_diario`) → só as etiquetas que existem no consultório (nenhuma → `sem_etiqueta`) → destinatários recalculados
+  (com conta), `FOR SHARE` em ordem de id, `limit 501` (nenhum → `ninguem`; mais de 500 → `destinatarios_demais`) →
+  INSERT em `recados` com o `filtro_rotulo` gravado agora ("Etiquetas: A, B", até 300 caracteres; o histórico não muda
+  com etiqueta renomeada; para "todos", nulo, e a lista mostra "Todos os pacientes com app") → as conversas que faltam por `INSERT … SELECT … FROM
+  unnest($ids::uuid[]) ON CONFLICT DO NOTHING` (sem liberação, CH-D17) → as conversas `FOR NO KEY UPDATE` em ordem de
+  paciente (rodada da T10, R-I1: a mensagem individual em andamento termina antes e a `criada_em` da cópia acompanha o
+  commit — sem isso a cópia podia nascer "lida", CH-D72) → as cópias num único `INSERT … SELECT … unnest` (o texto num
+  parâmetro só) → `avisarPacientesDoRecado` (só push `recado`, nunca e-mail, CH-D16; quem já tem um `recado` pendente não
+  ganha outro, as pendentes `FOR UPDATE` em ordem de id; um INSERT por `unnest` e um `dispararEnvio`). Nada é gravado em
+  nenhum erro. 500 destinatários em < 5 s (RNF-442; `recados.tempo.test.ts`, 872 ms no relatório da T10). Sem
+  idempotência no servidor (a `marca`, R-M4, exigiria coluna nova; backlog): a guarda é do cliente.
+- **`listarRecados`** (`:193`): 20 por página (`RECADOS_POR_PAGINA`, "Mostrar mais" `?pagina=`), os mais recentes
+  primeiro; cada item com a data, os 120 primeiros pontos de código, o rótulo do filtro e **"Lido por {l} de {n}"** — `l`
+  = cópias cujo paciente tem `chat_leituras.lida_ate` (lado `paciente`) ≥ a `criada_em` da cópia, numa subconsulta
+  agregada. Sem `auditRead` (RN-453); nunca quem leu.
+- **Telas**: `/painel/mensagens/recados` (h1 "Recados", "Novo recado" sem prefetch, as abas com "Recados" marcada, a
+  região viva `RetornoDeRecados` com o foco no `?ok=enviado&n=` — "Recado enviado para {n} pacientes." / "…para 1
+  paciente." —, tabela com `<caption>` "Recados enviados" e colunas "Data", "Recado", "Para", "Lido por"; no celular,
+  cartões; vazio "Nenhum recado enviado."). `/painel/mensagens/recados/novo` (sem as abas; sem carimbo, "Para enviar,
+  preencha seu nome e seu CRN em Configurações." com o link ao Perfil): `RecadoForm` em dois passos numa Server Action só
+  (`recadoAction`, o botão em `intent`; funciona sem JS). Edição: "Para quem" ("Todos os pacientes com app"; "Pacientes
+  com as etiquetas" só com etiquetas no consultório, e o grupo "Etiquetas" escondido por CSS com "todos" marcado),
+  "Recado" com a ajuda "Use para avisos do consultório (horários, feriados, mudanças). O mesmo texto vai para todos, no
+  app. Não escreva dado de saúde, nome de paciente nem orientação de alimentação, e nada de preço, desconto, promoção,
+  sorteio ou marca de produto." ("orientação de alimentação": CH-D83, provisório) e o contador "{n}/1.000"; "Revisar".
+  Revisão (a confirmação): "Vai para {n} pacientes no app." / "Vai para 1 paciente no app.", "{m} pacientes sem acesso ao
+  app não recebem." / "1 paciente sem acesso ao app não recebe.", o texto como o paciente vê, sob "Recado do consultório ·
+  {nome} · Nutricionista · {CRN}" (o CRN já com o prefixo), "Depois de enviado, o recado não pode ser apagado.", "Enviar
+  recado" (só com alguém a receber e até 500) e "Voltar e editar" (texto e etiquetas de volta). Cada resposta remonta o
+  passo (`key={estado.marca}`, `defaultValue`/`defaultChecked`, SUS-108). O segundo toque durante o envio é ignorado
+  (`tocar`, `aria-disabled`) e "Enviando…" fica numa região de status sempre montada. Rede caída
+  (`seguraFalhaDeRede`): no "Revisar" ou no "Voltar e editar", a edição com o texto e "Não foi possível enviar. Tente de
+  novo."; no "Enviar recado" (a rede caída ou, desde a onda final do PR 3, a falha do servidor), a revisão **sem** "Enviar
+  recado" e "Não foi possível confirmar o envio. Confira em Recados se o recado saiu antes de tentar de novo."
+  (`MSG_RECADOS.erros.conferirEnvio`, CH-D83, provisório). O aviso da revisão fica no `div` que recebe o foco, sem
+  `role="alert"` (não é lido duas vezes).
+- **No app**: a cópia aparece na conversa como bloco próprio com o rótulo do recado (§5.14.9); a conversa nascida de
+  recado fica fora da caixa do painel (CH-D42) e, no app, só leitura ("Por enquanto, sua nutricionista só envia recados
+  por aqui. …").
+
+### 5.14.16 Texto digitado: `textoDoFormulario` e `semInvalidosNoBanco` (SUS-109; rodadas das T9 e T10)
+
+`semInvalidosNoBanco` (`src/lib/texto-seguro.ts:12`, SUS-109, PR #74 na `main`): tira o NUL (`\u0000`) e o surrogate
+UTF-16 sem par; os pares válidos (emoji) ficam. O Postgres recusa esses caracteres (22021 em `text`, 22P05/22P02 em
+`jsonb`; em `text` o driver troca o surrogate por U+FFFD), e a mensagem do erro levaria um trecho do conteúdo ao log
+(regra 3). No PR 3: `textoDoFormulario` (`src/modules/mensagens/texto.ts:9`) = `semInvalidosNoBanco` → `\r\n` (ou `\r`)
+como `\n` → `trim()`, usado por `textoDoEnvio`, `validarRecado` e o contador do recado no cliente (o `maxLength` do campo
+conta a quebra como 1: o texto que coube não volta como `longo`); `nomeDoAnexo` também passa por `semInvalidosNoBanco`; e
+a busca da caixa (`buscaDaUrl`, `src/app/painel/mensagens/lista.tsx`) corta em 100 pontos de código **antes** de sanear
+(nunca meio emoji). Fora das Mensagens, o SUS-109 aplicou a mesma função nos textos de `src/modules/documentos/` e
+`src/modules/exames/` e em `src/modules/pacientes/exames.ts` (testes `texto-invalido.test.ts` de cada módulo).
+
+### 5.14.17 Telas, rotas e o que o PR 3 mudou no PR 2
+
+- Rotas novas de página: `/painel/mensagens/recados` e `/painel/mensagens/recados/novo` (`requireNutri`; em
+  `ROTAS_DO_PAINEL`, `e2e/painel-rotas.ts`). Route handlers novos: os dois de envio, os dois de "Abrir" e os dois de
+  `processando` (§5.14.12; tabela no [§1.7](01-visao-geral-e-arquitetura.md#17-rotas-principais)).
+- O `?erro=` do envio sem JS volta junto ao campo (`erroInicial`) ou, sem o campo (a conversa foi pausada no meio), na
+  região viva — painel e app.
+- O primeiro nome na conversa do painel usa `primeiroNome` de `notificacoes/mensagens.ts` (guarda R11).
+- E-mail `risco_ia_nutri` (pendência do PR 2): "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby." e o botão
+  "Abrir as Dúvidas da IA Nutri" (`src/email/templates.tsx`; teste em `render.test.ts`).
+- `PACIENTE_ESCREVE.stored_files` (`src/db/rls-guard.ts`): o motivo cita a foto do paciente na conversa
+  (`chat_anexo_original`, 0133); a política já existia desde o PR 1.
+- Guardas de grafo: `anexo-job.ts` e `varredura.ts` só no worker (`src/modules/pacientes/exportacao.test.ts`,
+  `src/modules/notificacoes/push.test.ts`).
+- `CLAUDE.md` regras 1, 8 e 9: a frase do Plano 25 completada com o upload, a fila `chat-anexo`, a varredura, a ordem de
+  travas da resposta à dúvida e `duvidaParaResponder` sem `auditRead`.

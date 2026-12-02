@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAS_TCLE, RISCOS_CHAT } from '@/db/schema/mensagens';
 import { detectarRisco } from '@/modules/ia/nutri-paciente/sinais-risco';
+import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import {
   ERROS_DO_UPLOAD_PAINEL,
   ERROS_DO_UPLOAD_PORTAL,
@@ -130,8 +131,13 @@ describe('Plano 25 — singulares e códigos fechados (§6.2)', () => {
   });
 
   it('?erro= do upload sem JS: só os códigos fechados mostram texto (v0.3)', () => {
-    expect(Object.keys(ERROS_DO_UPLOAD_PAINEL).sort()).toEqual(['carimbo', 'conversa', 'cota', 'falha', 'formato', 'limite', 'tamanho']);
-    expect(Object.keys(ERROS_DO_UPLOAD_PORTAL).sort()).toEqual(['conversa', 'cota', 'falha', 'formato', 'limite', 'muitas', 'tamanho']);
+    // CH-D78 (T8a): sem JS, o "Enviar" do painel usa a rota do anexo também para o texto — `vazio` e `longo` entram na lista
+    expect(Object.keys(ERROS_DO_UPLOAD_PAINEL).sort()).toEqual(['carimbo', 'conversa', 'cota', 'falha', 'formato', 'limite', 'longo', 'tamanho', 'vazio']);
+    expect(erroDoUpload('painel', 'vazio')).toBe('Escreva a mensagem ou anexe um arquivo.');
+    expect(erroDoUpload('painel', 'longo')).toBe('A mensagem tem até 2.000 caracteres.');
+    expect(erroDoUpload('portal', 'vazio')).toBe('Escreva a mensagem ou escolha uma foto.');
+    // CH-D80 (T8b): sem JS, "Enviar foto" manda texto e foto à rota da foto — `vazio` e `longo` também no portal
+    expect(Object.keys(ERROS_DO_UPLOAD_PORTAL).sort()).toEqual(['conversa', 'cota', 'falha', 'formato', 'limite', 'longo', 'muitas', 'tamanho', 'vazio']);
     expect(erroDoUpload('painel', 'cota')).toBe('Espaço de armazenamento esgotado. Fale com o suporte.');
     expect(erroDoUpload('portal', 'cota')).toBe('Não foi possível enviar a foto agora. Fale com o consultório.');
     expect(erroDoUpload('portal', 'conversa')).toBe('A conversa por mensagens está pausada. Use os canais de sempre.');
@@ -181,7 +187,8 @@ describe('Plano 25 v0.4 — identificação profissional sem "CRN CRN" (RN-471, 
       'Debora Rodrigues · Nutricionista · CRN-4 12345',
       'Debora Rodrigues · Nutricionista · CRN-4 12345',
       'Conversa com Debora Rodrigues, nutricionista, CRN-4 12345',
-      'Recado do consultório · Debora Rodrigues · CRN-4 12345',
+      // rodada da T10 (revisão CFN, M2): a profissão no rótulo do recado
+      'Recado do consultório · Debora Rodrigues · Nutricionista · CRN-4 12345',
     ]);
     for (const t of textos) expect(t).not.toMatch(/CRN\s+CRN/);
   });
@@ -221,5 +228,18 @@ describe('CH-D77 (revisão CFN da T7): o socorro na recusa nunca diz "enviada"',
     expect(SOCORRO_NA_RECUSA.emergencia).toBe(SOCORRO_DO_RISCO.emergencia);
     expect(SOCORRO_NA_RECUSA.sintoma_agudo).toBe(SOCORRO_DO_RISCO.sintoma_agudo);
     for (const t of Object.values(SOCORRO_NA_RECUSA)) expect(t).not.toMatch(/enviad/i);
+  });
+});
+
+describe('Plano 25, T9 — "Respondida em Mensagens" com um texto só (RN-461)', () => {
+  it('a exportação da IA Nutri (MSG_IA_NUTRI, que não importa o módulo de Mensagens — RN-469) usa o mesmo texto da ficha', () => {
+    expect(MSG_IA_NUTRI.respondidaEmMensagens).toBe(MSG_MENSAGENS.duvida.respondidaEmMensagens);
+  });
+});
+
+describe('/code-review do PR 3 (nit 2): "Arquivo PDF · {nome} · {tamanho}" sem segmento vazio', () => {
+  it('com nome, os três segmentos; nome vazio, só de espaços ou nulo, sem o segmento do nome (nunca " ·  · ")', () => {
+    expect(MSG_MENSAGENS.conversa.arquivoPdf('laudo.pdf', '2 KB')).toBe('Arquivo PDF · laudo.pdf · 2 KB');
+    for (const nome of ['', '   ', null]) expect(MSG_MENSAGENS.conversa.arquivoPdf(nome, '2 KB'), String(nome)).toBe('Arquivo PDF · 2 KB');
   });
 });

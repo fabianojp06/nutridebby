@@ -20,24 +20,46 @@ const rotuloDoDia = (dia: string, hoje: string) => (dia === hoje ? C.hoje : dia 
 const tamanho = (bytes: number | null) =>
   !bytes ? '' : bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-/** O que aparece do anexo (o download e o envio de foto são da T8): a foto do paciente e o arquivo da nutricionista. */
+/**
+ * O que aparece do anexo: a foto do paciente (o envio é da T8b) e o arquivo da nutricionista — pronto, com "Abrir" (T8a,
+ * RN-454): um `<a>` comum para a rota que audita a leitura e redireciona para a URL assinada (5 min) no clique; nunca a URL
+ * assinada no HTML (nem no cache do app), nunca prefetch. O link fica no parágrafo do rótulo (o propósito vem do contexto).
+ */
 function Anexo({ m }: { m: MensagemNaTela }) {
   const a = m.anexo!;
   if (m.minha) {
     if (a.status === 'processando') return <p className="text-sm text-suave">{P.enviandoFoto}</p>;
     if (a.status === 'falhou') return <p className="text-sm text-erro">{P.fotoFalhou}</p>;
-    return a.status === 'pronto' ? <p className="text-sm">{P.foto}</p> : null;
+    if (a.status !== 'pronto') return null;
+    // T8b: a própria foto, já convertida (sem metadados), também abre pela rota que audita a leitura
+    return (
+      <p className="flex flex-wrap items-center gap-x-3 text-sm">
+        <span>{P.foto}</span>
+        <a href={`/api/p/mensagens/anexos/${m.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
+          {C.abrirAnexo}
+          <span className="sr-only"> ({MSG_MENSAGENS.duvida.abreEmNovaAba})</span>
+        </a>
+      </p>
+    );
   }
   if (a.status === 'processando') return <p className="text-sm text-suave">{C.imagemProcessando}</p>;
   if (a.status === 'falhou') return <p className="text-sm text-erro">{C.imagemFalhou}</p>;
   if (a.status !== 'pronto') return null;
-  return <p className="text-sm">{a.tipo === 'pdf' ? C.arquivoPdf(a.nome ?? '', tamanho(a.bytes)) : MSG_MENSAGENS.caixa.tipos.imagem}</p>;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 text-sm">
+      <span className="wrap-anywhere">{a.tipo === 'pdf' ? C.arquivoPdf(a.nome, tamanho(a.bytes)) : MSG_MENSAGENS.caixa.tipos.imagem}</span>
+      <a href={`/api/p/mensagens/anexos/${m.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
+        {C.abrirAnexo}
+        <span className="sr-only"> ({MSG_MENSAGENS.duvida.abreEmNovaAba})</span>
+      </a>
+    </p>
+  );
 }
 
 /** Mensagens seguidas do mesmo autor (no mesmo dia) formam um bloco: o autor uma vez, no começo. O recado é um bloco só. */
 const chaveDoBloco = (m: MensagemNaTela) => (m.recado ? `recado:${m.id}` : m.minha ? 'eu' : `nutri:${m.autorNome}:${m.autorCrn}`);
 
-/** RN-471: "Você"; o carimbo "{nome} · Nutricionista · {CRN}" da linha; o recado com "Recado do consultório · {nome} · {CRN}". */
+/** RN-471: "Você"; o carimbo "{nome} · Nutricionista · {CRN}" da linha; o recado com "Recado do consultório · {nome} · Nutricionista · {CRN}". */
 function autorDo(m: MensagemNaTela): string {
   if (m.minha) return P.voce;
   if (!m.autorNome || !m.autorCrn) return '';
@@ -49,7 +71,7 @@ function autorDo(m: MensagemNaTela): string {
  * nutricionista à esquerda, o autor no começo de cada bloco (o carimbo gravado na linha; nunca "CRN " antes do CRN, que já
  * vem com o prefixo), a hora (`<time datetime>`) em cada mensagem, o recado com borda e o rótulo, "Enviada"/"Lida" nas
  * próprias e, logo abaixo da mensagem de risco, o socorro (RN-449). Texto como texto (RNF-444). Cada mensagem recebe o foco
- * (`tabIndex=-1`) depois de "Mostrar novas mensagens", com a margem de rolagem do rodapé `sticky`.
+ * (`tabIndex=-1`) depois de "Mostrar novas mensagens", com a margem de rolagem do rodapé `sticky` (`--rodape`, a altura real).
  */
 export function ListaDoPortal({ mensagens, fuso }: { mensagens: MensagemNaTela[]; fuso: string }) {
   const hoje = hojeNoFuso(fuso);
@@ -66,7 +88,7 @@ export function ListaDoPortal({ mensagens, fuso }: { mensagens: MensagemNaTela[]
         data-mensagem={m.id}
         data-recado={m.recado ? '' : undefined}
         tabIndex={-1}
-        className={`flex scroll-mt-4 scroll-mb-64 flex-col gap-1 ${m.minha ? 'items-end' : 'items-start'} ${inicio ? 'mt-3' : 'mt-1'}`}
+        className={`flex scroll-mt-4 scroll-mb-(--rodape) flex-col gap-1 ${m.minha ? 'items-end' : 'items-start'} ${inicio ? 'mt-3' : 'mt-1'}`}
       >
         {p.data !== diaAnt && <p className="w-full py-2 text-center text-sm font-semibold text-suave">{rotuloDoDia(p.data, hoje)}</p>}
         {inicio && autor && <p className="text-sm font-semibold">{autor}</p>}

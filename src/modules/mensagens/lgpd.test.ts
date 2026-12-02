@@ -127,7 +127,7 @@ describe('Plano 25 — mensagensParaExportacao (RN-467; CH-D74)', () => {
     const T = await consultorio();
     const c = await pacienteDoChat(app.db, T, { liberar: false });
     const antes = await naSessao(app.db, T.ctx, sql`select count(*)::int as n from audit_log`);
-    expect(await withTenant(worker(T), (tx) => mensagensParaExportacao(tx, c.p), app.db)).toEqual({ conversa: null, mensagens: [] });
+    expect(await withTenant(worker(T), (tx) => mensagensParaExportacao(tx, c.p), app.db)).toEqual({ conversa: null, mensagens: [], anexos: [] });
     expect(await naSessao(app.db, T.ctx, sql`select count(*)::int as n from audit_log`)).toEqual(antes);
     expect(readFileSync('src/modules/mensagens/lgpd.ts', 'utf8')).not.toMatch(/audit_log|auditLog|auditRead/);
   });
@@ -283,5 +283,32 @@ describe('Plano 25 — na anonimização (anonimizarVencidos, RN-466; volta atr�
     expect((await anonimizarSo(T)).anonimizados).toBe(1);
     expect(await sobras(T, c)).toEqual(NADA);
     for (const x of novo!.caminhos) expect(existsSync(path.join(dataDir, x)), x).toBe(false);
+  });
+});
+
+describe('Plano 25, T8b — anonimização com upload real (RN-466; CH-D59)', () => {
+  it('PDF e imagem da nutricionista, foto do paciente pronta com o original sobrando e foto em processamento → o titular é anonimizado sem deixar linha nem arquivo', async () => {
+    const { default: sharp } = await import('sharp');
+    const { salvarAnexoDaNutri, salvarFotoDoPaciente } = await import('./anexos');
+    const { converterAnexo } = await import('./anexo-job');
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const foto = () => sharp({ create: { width: 640, height: 480, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+    const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(512, 7)]);
+    const arq = { db: app.db, dataDir };
+    await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: PDF, nome: 'laudo.pdf' }, arq);
+    const daNutri = (await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: await foto(), nome: 'a.jpg' }, arq)) as { id: string };
+    expect(await converterAnexo({ tenantId: T.tenantId, mensagemId: daNutri.id }, { ...arq, ultimaTentativa: false })).toBe('pronto');
+    const comOriginal = (await salvarFotoDoPaciente(c.P, { conteudo: await foto() }, arq)) as { id: string };
+    // o job caiu entre gravar o JPEG e soltar o original (CH-D59): `pronto` com o original preso
+    expect(await converterAnexo({ tenantId: T.tenantId, mensagemId: comOriginal.id }, { ...arq, ultimaTentativa: false, naoSoltarOriginal: true })).toBe('pronto');
+    const processando = (await salvarFotoDoPaciente(c.P, { conteudo: await foto(), texto: 'Meu jantar' }, arq)) as { id: string };
+    expect(await statusDe(processando.id)).toBe('processando');
+    const caminhos = ((await owner.pool.query<{ caminho: string }>('select caminho from stored_files where patient_id = $1', [c.p])).rows).map((x) => x.caminho);
+    expect(caminhos).toHaveLength(5); // PDF, JPEG da nutricionista, JPEG + original do paciente, original em processamento
+    await bloqueadoVencido(owner.pool, c.p);
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+    expect(await sobras(T, c)).toEqual(NADA);
+    for (const x of caminhos) expect(existsSync(path.join(dataDir, x)), x).toBe(false);
   });
 });

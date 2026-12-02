@@ -345,6 +345,15 @@ As rotas de situação e do contador são consultas automáticas: o painel chama
 e o navegador manda o cabeçalho `x-nd-consulta` (`CONSULTA_AUTOMATICA`, `src/lib/consulta-automatica.ts`), que
 `requireApiUser` não conta como uso (P12-14) — a consulta de 15 s não segura aberta a sessão da equipe.
 
+Plano 25, PR 3: as telas `/painel/mensagens/recados` e `/novo` e as actions de recado usam `requireNutri`; as rotas
+novas, `requireApiNutri` (`/api/painel/mensagens/[patientId]/{anexo,anexos/[mensagemId],processando}`, esta sem renovar a
+sessão) e `requireApiPaciente` (`/api/p/mensagens/{foto,anexos/[mensagemId],processando}`); os dois POST de envio
+conferem `mesmaOrigem` **antes** da sessão (a foto sem JS e sem sessão volta por 303 à conversa, para a página levar ao
+login). No módulo: `salvarAnexoDaNutri`, `responderDuvidaPelaConversa`, `alcanceDoRecado`, `enviarRecado` e
+`listarRecados` exigem a sessão `nutri` e `salvarFotoDoPaciente` a de paciente com conta, antes da transação;
+`caminhoDoAnexo` e `anexosEmProcessamento` aceitam as duas — no painel pelo `patientId` da URL, no app pelo paciente da
+sessão (o recebido é ignorado) — e lançam `Error` em qualquer outra; o job e a varredura rodam como `worker`.
+
 ---
 
 ## 3.8 Sessão do paciente: vínculos, `nd_vinculo` e contexto `conta`

@@ -32,13 +32,15 @@ describe('textoDaBusca / textoDoForm (SUS-121, regra 3)', () => {
     expect(textoDoForm(fd, 'nada')).toBe('');
   });
 
-  it('com `max`: corta e limpa de novo (o corte no meio do emoji não deixa surrogate sem par)', () => {
-    expect(textoDaBusca({ busca: 'ab🙂' }, 'busca', 3)).toBe('ab');
-    expect(textoDaBusca({ busca: 'a\u0000b🙂' }, 'busca', 3)).toBe('ab');
+  it('com `max`: corta por pontos de código e limpa de novo (nunca meio emoji nem surrogate sem par)', () => {
+    expect(textoDaBusca({ busca: 'ab🙂' }, 'busca', 3)).toBe('ab🙂'); // 3 pontos de código: o emoji cabe inteiro
+    expect(textoDaBusca({ busca: 'ab🙂' }, 'busca', 2)).toBe('ab');
+    expect(textoDaBusca({ busca: 'a\u0000b🙂' }, 'busca', 3)).toBe('ab🙂'); // o NUL sai antes de contar
     expect(textoDaBusca({ busca: 'abc' }, 'busca', 100)).toBe('abc');
     const fd = new FormData();
     fd.set('busca', 'x🙂');
-    expect(textoDoForm(fd, 'busca', 2)).toBe('x');
+    expect(textoDoForm(fd, 'busca', 2)).toBe('x🙂');
+    expect(textoDoForm(fd, 'busca', 1)).toBe('x');
   });
 });
 

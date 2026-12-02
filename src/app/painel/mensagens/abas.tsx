@@ -20,17 +20,19 @@ export async function contagensDasAbas(ctx: TenantContext, tenant: Pick<TenantRo
 }
 
 /**
- * §4.1: as abas de Mensagens — só na caixa, na fila /painel/duvidas e (T10) em Recados; nunca na conversa. Links com
+ * §4.1: as abas de Mensagens — só na caixa, na fila /painel/duvidas e em Recados (T10, sempre visível); nunca na conversa
+ * nem no novo recado. Links com
  * `aria-current="page"`, sublinhado e negrito na atual (não só cor), como as seções do Financeiro. Na própria fila, a aba
  * das dúvidas aparece mesmo sem IA Nutri e sem dúvida aberta (é a tela aberta).
  */
-export function AbasDeMensagens({ atual, contagens }: { atual: 'conversas' | 'duvidas'; contagens: ContagensDasAbas }) {
+export function AbasDeMensagens({ atual, contagens }: { atual: 'conversas' | 'duvidas' | 'recados'; contagens: ContagensDasAbas }) {
   const { conversas, duvidas } = contagens;
   const abas = [
     { id: 'conversas', href: '/painel/mensagens', rotulo: conversas > 0 ? M.abaConversasComContador(conversas) : M.abaConversas },
     ...(duvidas.mostrar || atual === 'duvidas'
       ? [{ id: 'duvidas', href: '/painel/duvidas', rotulo: duvidas.n > 0 ? M.abaDuvidasComContador(duvidas.n) : M.abaDuvidas }]
       : []),
+    { id: 'recados', href: '/painel/mensagens/recados', rotulo: M.abaRecados },
   ];
   return (
     <nav aria-label={M.rotuloDasAbas} data-guia="mensagens-abas">

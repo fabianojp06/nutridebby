@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import sharp from 'sharp';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { entrarComo } from './helpers';
 import { entradasDoPlano, pacienteNoPortal, publicarPlanoSimples } from './portal';
@@ -127,7 +128,9 @@ async function abrirConversa(page: Page, nome: string): Promise<string> {
   await expect(page.getByRole('heading', { level: 1, name: nome })).toBeVisible();
   return new URL(page.url()).pathname;
 }
-const regiaoViva = (page: Page) => page.locator('main p[role="status"]');
+// E2E do PR 3: a conversa tem também a região do envio com anexo (campo.tsx, revisão da T8b I8, sem tabindex); a região viva da
+// situação é a que recebe o foco (tabindex=-1)
+const regiaoViva = (page: Page) => page.locator('main p[role="status"][tabindex="-1"]');
 const listaDeMensagens = (page: Page) => page.getByRole('list', { name: 'Mensagens' });
 
 async function pacienteNoApp(browser: Browser, ip: string): Promise<Page> {
@@ -302,6 +305,41 @@ test('rodada T6c (minor 4 da T6b): a 400 px, a última mensagem fica acima do ro
     const rodape = (await nutri.locator('#rodape-da-conversa').boundingBox())!;
     expect(ultima.y + ultima.height, 'a última mensagem não fica sob o rodapé').toBeLessThanOrEqual(rodape.y + 1);
   } finally {
+    await nutri.setViewportSize({ width: 1280, height: 900 });
+  }
+});
+
+test('onda final do PR 3 (revisor-interface I2): a 400×640, com o rodapé crescido pela prévia do anexo, a primeira nova focada termina acima do rodapé', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await nutri.setViewportSize({ width: 400, height: 640 });
+  try {
+    await nutri.clock.install().catch(() => undefined); // já instalado pelos testes da mensagem nova
+    await abrirConversa(nutri, CHAT_PACIENTE_2.nome);
+    await nutri.waitForLoadState('networkidle');
+    await nutri.getByLabel('Mensagem').fill('Rascunho com anexo escolhido');
+    await nutri.getByLabel('Anexar arquivo').setInputFiles({ name: 'cardapio.png', mimeType: 'image/png', buffer: PNG_E2E() });
+    await expect(nutri.getByRole('button', { name: 'Remover anexo' })).toBeVisible();
+    // a variável acompanha a altura real do rodapé (com a prévia), não a reserva fixa
+    const rodapeAntes = (await nutri.locator('#rodape-da-conversa').boundingBox())!;
+    const variavel = await nutri.locator('main').evaluate((m) => parseFloat(getComputedStyle(m).getPropertyValue('--rodape')));
+    expect(variavel).toBeGreaterThanOrEqual(rodapeAntes.height);
+    expect(variavel).toBeLessThan(rodapeAntes.height + 20);
+    const paciente = await pacienteNoApp(browser, '10.9.25.71');
+    await paciente.goto('/p/mensagens');
+    const texto = `Mensagem com o rodapé alto ${Date.now()}`;
+    await paciente.getByLabel('Escreva sua mensagem').fill(texto);
+    await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(paciente.getByText(texto)).toBeVisible();
+    await paciente.context().close();
+    await nutri.clock.runFor(15_000);
+    await nutri.getByRole('button', { name: 'Mostrar novas mensagens' }).click();
+    const nova = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(nova).toBeFocused();
+    const caixa = (await nova.boundingBox())!;
+    const rodape = (await nutri.locator('#rodape-da-conversa').boundingBox())!;
+    expect(caixa.y + caixa.height, 'o item focado não fica sob o rodapé crescido (WCAG 2.4.11)').toBeLessThanOrEqual(rodape.y + 1);
+  } finally {
+    await nutri.getByRole('button', { name: 'Remover anexo' }).click().catch(() => undefined);
     await nutri.setViewportSize({ width: 1280, height: 900 });
   }
 });
@@ -501,7 +539,7 @@ test('T7: a paciente abre pela faixa ("Mensagens (1)"), vê o cabeçalho e o avi
   await expect(listaDoApp(paciente).locator('li[data-mensagem]').last()).toBeInViewport(); // abre no fim (I3)
   await expect(listaDoApp(paciente)).not.toContainText('CRN CRN');
   // o recado da semente, com o rótulo do consultório
-  await expect(listaDoApp(paciente).locator('li[data-recado]').first()).toContainText('Recado do consultório · Nutri Chat E2E da Silva · CRN-3 25025');
+  await expect(listaDoApp(paciente).locator('li[data-recado]').first()).toContainText('Recado do consultório · Nutri Chat E2E da Silva · Nutricionista · CRN-3 25025');
   // enviar: "Você" e "Enviada"; o campo esvazia e fica com o foco
   await paciente.waitForLoadState('networkidle');
   const texto = `Foi boa, obrigada! ${Date.now()}`;
@@ -837,5 +875,732 @@ test('/code-review do PR 2 (I1 a): com duas nutricionistas, cada uma vê "Lida" 
     await expect(listaDeMensagens(segunda).getByText('Enviada', { exact: true })).toHaveCount(0);
   } finally {
     await segunda.context().close();
+  }
+});
+
+// ——— T8a (P25-08a): anexos da nutricionista (RN-454; §6.2 v0.3; CH-D78). Bloco de IP .40 a .44 (CH-D50): a paciente que
+// abre o PDF .40, a que vê a imagem .41, o painel sem JS .42 (e .43, .44: /code-review do PR 3, CR-3). O teste da imagem convertida precisa do `pnpm worker` da sessão
+// rodando (fila `chat-anexo`); os outros, não. ———
+
+/** PDF mínimo (o tipo é conferido pelo conteúdo: `%PDF-`). */
+const PDF_E2E = () => Buffer.concat([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'), Buffer.alloc(900, 32)]);
+/** PNG 1×1 (válido para o sharp do worker). */
+const PNG_E2E = () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const SVG_E2E = () => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+
+/** Anexa e envia pelo painel (com JS). Devolve o item da lista com o texto. */
+async function nutriAnexa(arquivo: { name: string; mimeType: string; buffer: Buffer }, texto: string) {
+  const url = await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  await nutri.waitForLoadState('networkidle');
+  await nutri.getByLabel('Mensagem').fill(texto);
+  await nutri.getByLabel('Anexar arquivo').setInputFiles(arquivo);
+  // a prévia: nome e tamanho, com "Remover anexo"
+  await expect(nutri.getByText(new RegExp(`^${arquivo.name} · `))).toBeVisible();
+  await expect(nutri.getByRole('button', { name: 'Remover anexo' })).toBeVisible();
+  await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+  const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+  await expect(item).toBeVisible();
+  // rodada da T8a (I3): a conversa refaz antes do foco e da rolagem — a nova fica à vista acima do rodapé
+  await expect(item).toBeInViewport();
+  // enviou: o campo esvazia, a prévia sai e o seletor volta
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue('');
+  await expect(nutri.getByRole('button', { name: 'Remover anexo' })).toHaveCount(0);
+  await expect(nutri.getByLabel('Anexar arquivo')).toBeVisible();
+  return { url, item };
+}
+
+/** "Abrir" sem seguir o PDF no navegador: a rota responde 303 para a URL assinada, que serve o arquivo. */
+async function abrirAnexo(page: Page, href: string) {
+  const r = await page.request.get(href, { maxRedirects: 0 });
+  expect(r.status()).toBe(303);
+  const destino = r.headers()['location'];
+  expect(destino).toMatch(/^\/api\/arquivos\?/);
+  return page.request.get(destino);
+}
+
+test('T8a: a nutricionista envia um PDF com texto — "Arquivo PDF · {nome} · {tamanho}" e "Abrir"; a paciente abre o PDF no app', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const texto = `Segue o laudo ${Date.now()}`;
+  const { item } = await nutriAnexa({ name: 'laudo-e2e.pdf', mimeType: 'application/pdf', buffer: PDF_E2E() }, texto);
+  await expect(item).toContainText('Arquivo PDF · laudo-e2e.pdf · 1 KB');
+  // rodada da T8a (I1): abre em nova aba (o rascunho fica), com o aviso no nome acessível
+  const abrir = item.getByRole('link', { name: 'Abrir (abre em nova aba)' });
+  await expect(abrir).toHaveAttribute('target', '_blank');
+  const href = await abrir.getAttribute('href');
+  expect(href).toMatch(new RegExp(`^/api/painel/mensagens/${UUID}/anexos/${UUID}$`));
+  const doPainel = await abrirAnexo(nutri, href!);
+  expect([doPainel.status(), doPainel.headers()['content-type']]).toEqual([200, 'application/pdf']);
+  // no app
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.40');
+  await paciente.goto('/p/mensagens');
+  const doApp = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+  await expect(doApp).toContainText('Arquivo PDF · laudo-e2e.pdf · 1 KB');
+  const hrefApp = await doApp.getByRole('link', { name: 'Abrir' }).getAttribute('href');
+  expect(hrefApp).toMatch(new RegExp(`^/api/p/mensagens/anexos/${UUID}$`));
+  const pdf = await abrirAnexo(paciente, hrefApp!);
+  expect([pdf.status(), pdf.headers()['content-type']]).toEqual([200, 'application/pdf']);
+  // a URL assinada nunca está no HTML
+  expect(await paciente.content()).not.toContain('/api/arquivos?');
+  await paciente.context().close();
+});
+
+test('T8a (com `pnpm worker`): a nutricionista envia uma imagem — "Imagem em processamento…" e depois "Imagem" com "Abrir" (JPEG); a paciente vê a imagem', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const texto = `Foto do cardápio ${Date.now()}`;
+  const { url, item } = await nutriAnexa({ name: 'cardapio.png', mimeType: 'image/png', buffer: PNG_E2E() }, texto);
+  await expect(item).toContainText('Imagem em processamento…');
+  await expect(item.getByRole('link', { name: 'Abrir' })).toHaveCount(0);
+  // o worker converte: recarregar até a imagem ficar pronta (a conversa não se atualiza sozinha com a mensagem própria)
+  await expect
+    .poll(
+      async () => {
+        await nutri.goto(url);
+        return listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto }).getByRole('link', { name: 'Abrir' }).count();
+      },
+      { timeout: 120_000, intervals: [2_000] },
+    )
+    .toBe(1);
+  const pronto = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+  await expect(pronto).toContainText('Imagem');
+  await expect(pronto).not.toContainText('Imagem em processamento…');
+  const jpeg = await abrirAnexo(nutri, (await pronto.getByRole('link', { name: 'Abrir' }).getAttribute('href'))!);
+  expect([jpeg.status(), jpeg.headers()['content-type']]).toEqual([200, 'image/jpeg']);
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.41');
+  await paciente.goto('/p/mensagens');
+  const doApp = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+  await expect(doApp).toContainText('Imagem');
+  await expect(doApp.getByRole('link', { name: 'Abrir' })).toBeVisible();
+  await paciente.context().close();
+});
+
+test('T8a: formato recusado pelo conteúdo (SVG com nome .pdf) — o erro junto ao campo, o texto e o anexo escolhido continuam; "Remover anexo" devolve o foco ao seletor', async () => {
+  await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  await nutri.waitForLoadState('networkidle');
+  const texto = `Rascunho com anexo errado ${Date.now()}`;
+  await nutri.getByLabel('Mensagem').fill(texto);
+  await nutri.getByLabel('Anexar arquivo').setInputFiles({ name: 'laudo.pdf', mimeType: 'application/pdf', buffer: SVG_E2E() });
+  await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+  // E2E do PR 3: no <main>, porque o anunciador de rota do Next (#__next-route-announcer__, role=alert) também tem texto
+  await expect(nutri.locator('main').getByRole('alert')).toHaveText('Formato de arquivo não permitido.');
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue(texto);
+  await expect(nutri.getByText(/^laudo\.pdf · /)).toBeVisible();
+  await expect(listaDeMensagens(nutri)).not.toContainText(texto);
+  await nutri.getByRole('button', { name: 'Remover anexo' }).click();
+  await expect(nutri.getByLabel('Anexar arquivo')).toBeFocused();
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue(texto);
+  // axe com o erro e o seletor na tela
+  expect(await violacoes(nutri)).toEqual([]);
+});
+
+test('T8a: sem JavaScript, o "Enviar" manda texto e anexo à rota do anexo — PDF volta à conversa com o anexo; SVG volta com o erro junto ao campo (RNF-443, CH-D78)', async ({ browser }) => {
+  const url = await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  const semJs = await browser.newContext({
+    storageState: await nutri.context().storageState(),
+    javaScriptEnabled: false,
+    viewport: { width: 1280, height: 900 },
+    extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.42' },
+  });
+  const page = await semJs.newPage();
+  try {
+    await page.goto(url);
+    const texto = `PDF sem JavaScript ${Date.now()}`;
+    await page.getByLabel('Mensagem').fill(texto);
+    await page.getByLabel('Anexar arquivo').setInputFiles({ name: 'sem-js.pdf', mimeType: 'application/pdf', buffer: PDF_E2E() });
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    await expect(listaDeMensagens(page).locator('li[data-mensagem]').filter({ hasText: texto })).toContainText('Arquivo PDF · sem-js.pdf');
+    await page.getByLabel('Anexar arquivo').setInputFiles({ name: 'x.pdf', mimeType: 'application/pdf', buffer: SVG_E2E() });
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${url}\\?erro=formato$`));
+    await expect(page.getByRole('alert')).toHaveText('Formato de arquivo não permitido.');
+  } finally {
+    await semJs.close();
+  }
+});
+
+test('/code-review do PR 3 (CR-3, CH-D78): sem JavaScript e sem anexo, o "Enviar" do painel vai à Server Action — no erro, o texto fica no campo e a URL não ganha `?erro=`; com o anexo escolhido, o "Enviar" da rota', async ({ browser }) => {
+  const url = await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  const semJs = await browser.newContext({ storageState: await nutri.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.44' } });
+  const page = await semJs.newPage();
+  try {
+    await page.goto(url);
+    // só espaços: "vazio" pela Server Action, que devolve o que foi escrito (a rota do anexo voltaria com `?erro=vazio` e o
+    // campo vazio). Os outros erros do envio só de texto (conversa pausada, sem carimbo) tiram o campo da tela
+    const enviar = page.getByRole('button', { name: 'Enviar', exact: true });
+    await expect(enviar).toHaveCount(1); // o da rota fica escondido sem anexo
+    await page.getByLabel('Mensagem').fill('   ');
+    await enviar.click();
+    await expect(page.locator('#erro-mensagem')).toHaveText('Escreva a mensagem ou anexe um arquivo.');
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    await expect(page.getByLabel('Mensagem')).toHaveValue('   ');
+    // o texto sozinho é gravado pela Server Action e volta à conversa
+    const texto = `Só texto sem JavaScript ${Date.now()}`;
+    await page.getByLabel('Mensagem').fill(texto);
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(listaDeMensagens(page).locator('li[data-mensagem]').filter({ hasText: texto })).toBeVisible();
+    // com o anexo escolhido, o CSS troca o botão: o "Enviar" visível é o da rota do anexo
+    await page.getByLabel('Anexar arquivo').setInputFiles({ name: 'x.pdf', mimeType: 'application/pdf', buffer: SVG_E2E() });
+    await expect(page.getByRole('button', { name: 'Enviar', exact: true })).toHaveAttribute('formaction', new RegExp('/anexo$'));
+  } finally {
+    await semJs.close();
+  }
+});
+
+// ——— T8b (P25-08b): fotos do paciente (RN-455; §6.2 v0.3; CH-D80). Bloco de IP .45 a .49 (CH-D50): a paciente que envia a
+// foto .45, a paciente sem JS .46, a paciente do formato recusado .47. O teste da foto convertida precisa do `pnpm worker` da
+// sessão rodando (fila `chat-anexo`); os outros, não. ———
+
+test('T8b (com `pnpm worker`): a paciente envia uma foto com texto — "Enviando foto…" e depois "Foto" com "Abrir"; no painel, "Imagem" com "Abrir" (JPEG)', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.45');
+  try {
+    await paciente.goto('/p/mensagens');
+    await paciente.waitForLoadState('networkidle');
+    const texto = `Meu almoço de hoje ${Date.now()}`;
+    await paciente.getByLabel(NO_APP.campo).fill(texto);
+    await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'almoco.png', mimeType: 'image/png', buffer: PNG_E2E() });
+    await expect(paciente.getByText(/^almoco\.png · /)).toBeVisible();
+    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toBeVisible();
+    await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
+    const minha = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(minha).toContainText('Enviando foto…');
+    await expect(paciente.getByLabel(NO_APP.campo)).toHaveValue('');
+    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toHaveCount(0);
+    await expect
+      .poll(
+        async () => {
+          await paciente.goto('/p/mensagens');
+          return listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto }).getByRole('link', { name: 'Abrir' }).count();
+        },
+        { timeout: 120_000, intervals: [2_000] },
+      )
+      .toBe(1);
+    await expect(listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto })).toContainText('Foto');
+    // no painel: "Imagem" com "Abrir", que serve o JPEG convertido
+    await abrirConversa(nutri, CHAT_PACIENTE.nome);
+    const noPainel = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(noPainel).toContainText('Imagem');
+    const jpeg = await abrirAnexo(nutri, (await noPainel.getByRole('link', { name: 'Abrir' }).getAttribute('href'))!);
+    expect([jpeg.status(), jpeg.headers()['content-type']]).toEqual([200, 'image/jpeg']);
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+test('T8b: sem JavaScript, "Enviar foto" manda texto e foto à rota da foto — volta à conversa com a foto; PDF com nome .jpg volta com o erro junto ao campo (RNF-443, CH-D80)', async ({ browser }) => {
+  const comJs = await primeiraPacienteNoApp(browser, '10.9.25.46');
+  const semJs = await browser.newContext({ storageState: await comJs.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.46' } });
+  await comJs.context().close();
+  const page = await semJs.newPage();
+  try {
+    await page.goto('/p/mensagens');
+    const texto = `Foto sem JavaScript ${Date.now()}`;
+    await page.getByLabel(NO_APP.campo).fill(texto);
+    await page.getByLabel('Foto', { exact: true }).setInputFiles({ name: 'sem-js.png', mimeType: 'image/png', buffer: PNG_E2E() });
+    await page.getByRole('button', { name: 'Enviar foto' }).click();
+    await expect(page).toHaveURL(/\/p\/mensagens$/);
+    await expect(listaDoApp(page).locator('li[data-mensagem]').filter({ hasText: texto })).toBeVisible();
+    await page.getByLabel('Foto', { exact: true }).setInputFiles({ name: 'exame.jpg', mimeType: 'image/jpeg', buffer: PDF_E2E() });
+    await page.getByRole('button', { name: 'Enviar foto' }).click();
+    await expect(page).toHaveURL(/\/p\/mensagens\?erro=formato$/);
+    await expect(page.locator('#erro-mensagem')).toHaveText('Formato de arquivo não permitido.');
+  } finally {
+    await semJs.close();
+  }
+});
+
+test('T8b: PDF com nome .jpg recusado pelo conteúdo — o erro junto ao campo, o texto e a foto escolhida continuam; "Remover foto" devolve o foco ao seletor; axe', async ({ browser }) => {
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.47');
+  try {
+    await paciente.goto('/p/mensagens');
+    await paciente.waitForLoadState('networkidle');
+    const texto = `Rascunho com foto errada ${Date.now()}`;
+    await paciente.getByLabel(NO_APP.campo).fill(texto);
+    await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'exame.jpg', mimeType: 'image/jpeg', buffer: PDF_E2E() });
+    await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(paciente.locator('#erro-mensagem')).toHaveText('Formato de arquivo não permitido.');
+    await expect(paciente.getByLabel(NO_APP.campo)).toHaveValue(texto);
+    await expect(paciente.getByText(/^exame\.jpg · /)).toBeVisible();
+    await expect(listaDoApp(paciente)).not.toContainText(texto);
+    expect(await violacoes(paciente)).toEqual([]);
+    await paciente.getByRole('button', { name: 'Remover foto' }).click();
+    await expect(paciente.getByLabel('Enviar foto')).toBeFocused();
+    await expect(paciente.getByLabel(NO_APP.campo)).toHaveValue(texto);
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+// ——— Rodada da T8a (revisão de interface: I2, I6, I7, M6). IPs do bloco da T8a (.43, .44) e da T8b (.48) ———
+
+test('rodada T8a (I2): arquivo de 11 MB — "O arquivo passa de 10 MB." junto ao seletor, sem subir nada; o texto e o anexo ficam', async () => {
+  await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  await nutri.waitForLoadState('networkidle');
+  const texto = `Rascunho com anexo grande ${Date.now()}`;
+  await nutri.getByLabel('Mensagem').fill(texto);
+  const subiu: string[] = [];
+  nutri.on('request', (r) => {
+    if (r.url().includes('/anexo')) subiu.push(r.url());
+  });
+  await nutri.getByLabel('Anexar arquivo').setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([PDF_E2E(), Buffer.alloc(11 * 1024 * 1024)]) });
+  // I6: escolheu → o foco vai a "Remover anexo", e a prévia é um grupo com nome
+  await expect(nutri.getByRole('button', { name: 'Remover anexo' })).toBeFocused();
+  await expect(nutri.getByRole('group', { name: 'Anexar arquivo' })).toBeVisible();
+  await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(nutri.locator('#erro-mensagem')).toHaveText('O arquivo passa de 10 MB.');
+  expect(subiu).toEqual([]);
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue(texto);
+  await expect(nutri.getByRole('group', { name: 'Anexar arquivo' })).toHaveAttribute('aria-describedby', /erro-mensagem/);
+  await nutri.getByRole('button', { name: 'Remover anexo' }).click();
+});
+
+test('rodada T8a (M6): axe da conversa com o erro do anexo e a prévia na tela, nos três modos', async () => {
+  const url = await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  const falhas: string[] = [];
+  for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+    await escolherTema(nutri, tema);
+    await nutri.emulateMedia({ colorScheme: aparelho });
+    await nutri.goto(url);
+    await nutri.waitForLoadState('networkidle');
+    await nutri.getByLabel('Anexar arquivo').setInputFiles({ name: 'laudo.pdf', mimeType: 'application/pdf', buffer: SVG_E2E() });
+    await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(nutri.locator('#erro-mensagem')).toHaveText('Formato de arquivo não permitido.');
+    await expect(nutri.getByRole('group', { name: 'Anexar arquivo' })).toBeVisible();
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} — ${v}`);
+  }
+  await nutri.emulateMedia({ colorScheme: 'light' });
+  await escolherTema(nutri, 'Igual ao aparelho');
+  expect(falhas).toEqual([]);
+});
+
+test('rodada T8a (CH-D78): sem JavaScript, um arquivo de 2 MB e "Enviar" no painel voltam à conversa pela rota do anexo, nunca pela página de erro', async ({ browser }) => {
+  const url = await abrirConversa(nutri, CHAT_PACIENTE.nome);
+  const semJs = await browser.newContext({ storageState: await nutri.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.43' } });
+  const page = await semJs.newPage();
+  try {
+    await page.goto(url);
+    const texto = `PDF de 2 MB sem JavaScript ${Date.now()}`;
+    await page.getByLabel('Mensagem').fill(texto);
+    await page.getByLabel('Anexar arquivo').setInputFiles({ name: 'dois-mb.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([PDF_E2E(), Buffer.alloc(2 * 1024 * 1024)]) });
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    await expect(listaDeMensagens(page).locator('li[data-mensagem]').filter({ hasText: texto })).toContainText('Arquivo PDF · dois-mb.pdf');
+  } finally {
+    await semJs.close();
+  }
+});
+
+test('rodada T8a/T8b (I7, CH-D80): sem JavaScript, com uma foto de 2 MB escolhida o "Enviar" some e o "Enviar foto" leva texto e foto à rota — nunca a página de erro', async ({ browser }) => {
+  const comJs = await primeiraPacienteNoApp(browser, '10.9.25.48');
+  const semJs = await browser.newContext({ storageState: await comJs.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.48' } });
+  await comJs.context().close();
+  const page = await semJs.newPage();
+  try {
+    await page.goto('/p/mensagens');
+    // sem foto: só o "Enviar" (o texto vai pela Server Action, com o socorro da recusa)
+    await expect(page.getByRole('button', { name: 'Enviar', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviar foto' })).toBeHidden();
+    const texto = `Foto de 2 MB sem JavaScript ${Date.now()}`;
+    await page.getByLabel(NO_APP.campo).fill(texto);
+    const grande = await sharp({ create: { width: 2000, height: 1500, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 60 } } }).png().toBuffer();
+    expect(grande.length).toBeGreaterThan(2 * 1024 * 1024);
+    await page.getByLabel('Foto', { exact: true }).setInputFiles({ name: 'grande.png', mimeType: 'image/png', buffer: grande });
+    await expect(page.getByRole('button', { name: 'Enviar', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Enviar foto' }).click();
+    await expect(page).toHaveURL(/\/p\/mensagens$/);
+    await expect(listaDoApp(page).locator('li[data-mensagem]').filter({ hasText: texto })).toBeVisible();
+  } finally {
+    await semJs.close();
+  }
+});
+
+// ——— Revisão da T8b (M4, M5, I8): o app com a foto. IP .49 ———
+
+test('revisão T8b (M4, M5): axe de /p/mensagens com o `?erro=` e com a prévia da foto, no claro e no escuro; a 400 px, a última mensagem acima do rodapé e os botões sem rolagem lateral', async ({ browser }) => {
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.49', { viewport: { width: 400, height: 800 } });
+  try {
+    const falhas: string[] = [];
+    // o app segue o tema do aparelho (claro e escuro)
+    for (const aparelho of ['light', 'dark'] as const) {
+      await paciente.emulateMedia({ colorScheme: aparelho });
+      await paciente.goto('/p/mensagens?erro=formato');
+      await expect(paciente.locator('#erro-mensagem')).toHaveText('Formato de arquivo não permitido.');
+      await paciente.waitForLoadState('networkidle');
+      await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'previa.png', mimeType: 'image/png', buffer: PNG_E2E() });
+      await expect(paciente.getByRole('group', { name: 'Foto' })).toBeVisible();
+      await expect(paciente.getByRole('button', { name: 'Remover foto' })).toBeFocused(); // I6
+      for (const v of await violacoes(paciente)) falhas.push(`${aparelho} — ${v}`);
+    }
+    expect(falhas).toEqual([]);
+    await paciente.goto('/p/mensagens');
+    await expect(listaDoApp(paciente).locator('li[data-mensagem]').last()).toBeInViewport();
+    expect(await paciente.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+// ——— T9: a dúvida da IA Nutri respondida pela conversa (US-447; RN-460, RN-461). Bloco de IP: 10.9.25.50 a 10.9.25.59 — a
+// paciente da dúvida no app .50, o painel sem JavaScript .51. A semente cria, a cada execução, no consultório novo do chat, a
+// paciente da dúvida com a IA Nutri ativada, a conversa liberada e duas dúvidas abertas (RLS Minor 10) e, desde a rodada da
+// T9, uma terceira com o selo "Sinal de risco" (CH-D82; a fila a mostra no topo) ———
+const CHAT_DUVIDA = { email: 'chat-duvida-e2e@nutridebby.test', senha: 'Nutri2026segura', nome: 'Paciente Dúvida E2E' };
+const D9 = {
+  responder: 'Responder na conversa',
+  dica: 'Para o prontuário, retome na resposta, entre aspas, o que o paciente perguntou.',
+  enviada: 'Resposta enviada. A dúvida saiu da fila.',
+  noApp: 'Sua nutricionista respondeu em Mensagens.',
+  rotulo: /Resposta à dúvida de \d{2}\/\d{2}\/\d{4}, encaminhada pela IA Nutri/,
+  // rodada da T9 (CH-D82; textos provisórios)
+  risco: 'Sinal de risco: siga o protocolo. A resposta por mensagem não substitui o contato.',
+  enviadaComRisco: 'Resposta enviada. Com o sinal de risco, a dúvida continua na fila até você tocar em "Marcar como vista".',
+  tratada: 'Esta dúvida já foi tratada.',
+};
+const regiaoDaConversa = (page: Page) => page.locator('#rodape-da-conversa p[role="status"][tabindex="-1"]');
+
+/** Abre a primeira dúvida aberta da paciente da dúvida (a mais antiga; com `risco`, a do selo "Sinal de risco") e devolve o id. */
+async function abrirDuvidaDaPaciente(page: Page, o: { risco?: boolean } = {}): Promise<string> {
+  await page.goto('/painel/duvidas');
+  const linhas = page.locator('tbody tr').filter({ hasText: CHAT_DUVIDA.nome });
+  const linha = o.risco ? linhas.filter({ hasText: 'Sinal de risco' }) : linhas.filter({ hasNotText: 'Sinal de risco' });
+  await linha.first().getByRole('link', { name: `Abrir dúvida de ${CHAT_DUVIDA.nome}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/painel/duvidas/${UUID}$`));
+  return new URL(page.url()).pathname.split('/').at(-1)!;
+}
+
+test('T9: "Responder na conversa" → a faixa com "Ver a pergunta" em nova aba; "Cancelar resposta" guarda o rascunho; enviar resolve a dúvida (sai da fila) e, no app, "Sua nutricionista respondeu em Mensagens." → "Abrir Mensagens"', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const id = await abrirDuvidaDaPaciente(nutri);
+  await expect(nutri.getByRole('button', { name: 'Marcar como vista' })).toBeVisible();
+  await nutri.getByRole('link', { name: D9.responder }).click();
+  await expect(nutri).toHaveURL(new RegExp(`/painel/mensagens/${UUID}\\?duvida=${id}$`));
+  const comDuvida = new URL(nutri.url()).pathname + new URL(nutri.url()).search;
+  const faixa = nutri.locator('[data-guia="conversa-duvida"]');
+  await expect(faixa).toContainText(/Respondendo à dúvida de \d{2}\/\d{2}\/\d{4}/);
+  await expect(faixa).toContainText(D9.dica);
+  const ver = faixa.getByRole('link', { name: /Ver a pergunta/ });
+  await expect(ver).toHaveAttribute('href', `/painel/duvidas/${id}`);
+  await expect(ver).toHaveAttribute('target', '_blank');
+  await expect(ver).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(ver).toContainText('abre em nova aba');
+  await expect(nutri.getByLabel('Anexar arquivo')).toHaveCount(0);
+  // rodada da T9 (M4): a dica descreve o campo
+  await expect(nutri.getByLabel('Mensagem')).toHaveAccessibleDescription(D9.dica);
+  // rodada da T9 (M3): axe com a faixa nos três modos
+  const falhas: string[] = [];
+  for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+    await escolherTema(nutri, tema);
+    await nutri.emulateMedia({ colorScheme: aparelho });
+    await nutri.goto(comDuvida);
+    await expect(faixa).toBeVisible();
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} ?duvida= — ${v}`);
+  }
+  await nutri.emulateMedia({ colorScheme: 'light' });
+  expect(falhas).toEqual([]);
+
+  // "Cancelar resposta": a conversa sem a dúvida, com o rascunho no campo — e o foco nele (rodada da T9, I1)
+  await nutri.waitForLoadState('networkidle');
+  await nutri.getByLabel('Mensagem').fill('Rascunho que não se perde');
+  await faixa.getByRole('link', { name: 'Cancelar resposta' }).click();
+  await expect(nutri).toHaveURL(new RegExp(`/painel/mensagens/${UUID}$`));
+  await expect(faixa).toHaveCount(0);
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue('Rascunho que não se perde');
+  await expect(nutri.getByLabel('Mensagem')).toBeFocused();
+
+  await nutri.goto(comDuvida);
+  await nutri.waitForLoadState('networkidle');
+  const resposta = `Pode, sim: 150 g de batata-doce no lugar do arroz. ${Date.now()}`;
+  await nutri.getByLabel('Mensagem').fill(resposta);
+  // rodada da T9 (I2): "Esta dúvida já foi tratada." nunca aparece durante o envio (a página `?duvida=` não é refeita)
+  await nutri.evaluate((texto) => {
+    const w = window as unknown as { viuTratada?: boolean };
+    w.viuTratada = false;
+    new MutationObserver(() => {
+      if (document.body.innerText.includes(texto)) w.viuTratada = true;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, D9.tratada);
+  await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(nutri).toHaveURL(/\?ok=respondida&r=[0-9a-f]{8}$/);
+  await expect(regiaoDaConversa(nutri)).toHaveText(D9.enviada);
+  await expect(regiaoDaConversa(nutri)).toBeFocused();
+  expect(await nutri.evaluate(() => (window as unknown as { viuTratada?: boolean }).viuTratada)).toBe(false);
+  await expect(nutri.getByLabel('Mensagem')).toHaveValue('');
+  await expect(nutri.locator('[data-guia="conversa-duvida"]')).toHaveCount(0);
+  const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: resposta });
+  await expect(item).toContainText(D9.rotulo);
+  // rodada da T9 (M2): a resposta enviada à vista
+  await expect(item).toBeInViewport();
+  await expect(item.locator(`a[href="/painel/duvidas/${id}"]`)).toHaveCount(0);
+
+  // saiu da fila
+  await nutri.goto('/painel/duvidas');
+  await expect(nutri.locator(`a[href="/painel/duvidas/${id}"]`)).toHaveCount(0);
+
+  // no app: a situação da dúvida e o link para Mensagens, com a resposta lá
+  const paciente = await entrarComo(browser, CHAT_DUVIDA.email, CHAT_DUVIDA.senha, '10.9.25.50');
+  try {
+    await expect(paciente).toHaveURL(/\/p\//);
+    await paciente.goto('/p/plano/ia?ler=1');
+    await expect(paciente.getByText(D9.noApp)).toBeVisible();
+    // rodada da T9 (M3): axe com "Sua nutricionista respondeu em Mensagens." no claro e no escuro
+    const doApp: string[] = [];
+    for (const esquema of ['light', 'dark'] as const) {
+      await paciente.emulateMedia({ colorScheme: esquema });
+      await paciente.goto('/p/plano/ia?ler=1');
+      await expect(paciente.getByText(D9.noApp)).toBeVisible();
+      await paciente.waitForLoadState('networkidle');
+      for (const v of await violacoes(paciente)) doApp.push(`${esquema} /p/plano/ia — ${v}`);
+    }
+    expect(doApp).toEqual([]);
+    await paciente.getByRole('link', { name: 'Abrir Mensagens' }).click();
+    await expect(paciente).toHaveURL(/\/p\/mensagens$/);
+    await expect(listaDoApp(paciente)).toContainText(resposta);
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+test('T9: sem JavaScript, "Responder na conversa" e "Enviar" resolvem a dúvida pela Server Action e voltam a ?ok=respondida — nunca a página de erro', async ({ browser }) => {
+  const semJs = await browser.newContext({ storageState: await nutri.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.51' } });
+  const page = await semJs.newPage();
+  try {
+    const id = await abrirDuvidaDaPaciente(page);
+    await page.getByRole('link', { name: D9.responder }).click();
+    await expect(page).toHaveURL(new RegExp(`\\?duvida=${id}$`));
+    const resposta = `Café depois do jantar, só descafeinado. ${Date.now()}`;
+    await page.getByLabel('Mensagem').fill(resposta);
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(page).toHaveURL(/\?ok=respondida&r=[0-9a-f]{8}$/);
+    await expect(page.getByRole('heading', { level: 1, name: CHAT_DUVIDA.nome })).toBeVisible();
+    await expect(regiaoDaConversa(page)).toHaveText(D9.enviada);
+    await expect(listaDeMensagens(page).locator('li[data-mensagem]').filter({ hasText: resposta })).toContainText(D9.rotulo);
+    const conversaPath = new URL(page.url()).pathname;
+    await page.goto('/painel/duvidas');
+    await expect(page.locator(`a[href="/painel/duvidas/${id}"]`)).toHaveCount(0);
+    // rodada da T9 (M1): a dúvida já tratada — o aviso uma vez só, na região viva (sem JS também)
+    await page.goto(`${conversaPath}?duvida=${id}`);
+    await expect(regiaoDaConversa(page)).toHaveText(D9.tratada);
+    await expect(page.getByText(D9.tratada)).toHaveCount(1);
+  } finally {
+    await semJs.close();
+  }
+});
+
+test('rodada da T9 (CH-D82): dúvida com "Sinal de risco" — "Responder na conversa" depois de "Marcar como vista"; a faixa com o protocolo; a resposta não tira a dúvida da fila e o app não diz "respondeu"; "Marcar como vista" fecha', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await escolherTema(nutri, 'Igual ao aparelho');
+  const id = await abrirDuvidaDaPaciente(nutri, { risco: true });
+  const vista = nutri.getByRole('button', { name: 'Marcar como vista' });
+  const responder = nutri.getByRole('link', { name: D9.responder });
+  await expect(vista).toBeVisible();
+  // "Responder na conversa" vem depois de "Marcar como vista" (ação secundária)
+  expect(await vista.evaluate((b, r) => !!(b.compareDocumentPosition(r as Node) & Node.DOCUMENT_POSITION_FOLLOWING), await responder.elementHandle())).toBe(true);
+  await responder.click();
+  await expect(nutri).toHaveURL(new RegExp(`\\?duvida=${id}$`));
+  const faixa = nutri.locator('[data-guia="conversa-duvida"]');
+  await expect(faixa).toContainText(D9.risco);
+  await expect(nutri.getByLabel('Mensagem')).toHaveAccessibleDescription(`${D9.risco} ${D9.dica}`);
+  // re-revisão de interface da rodada da T9: axe nos três modos com a faixa de risco
+  const comRisco = new URL(nutri.url()).pathname + new URL(nutri.url()).search;
+  const falhas: string[] = [];
+  const tresModos = async (url: string, rotulo: string, pronto: () => Promise<void>) => {
+    for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+      await escolherTema(nutri, tema);
+      await nutri.emulateMedia({ colorScheme: aparelho });
+      await nutri.goto(url);
+      await pronto();
+      for (const v of await violacoes(nutri)) falhas.push(`${tema} ${rotulo} — ${v}`);
+    }
+    await nutri.emulateMedia({ colorScheme: 'light' });
+  };
+  await tresModos(comRisco, 'faixa com risco', () => expect(faixa).toContainText(D9.risco));
+  await nutri.waitForLoadState('networkidle');
+  const resposta = `Vou te ligar agora, atenda por favor. ${Date.now()}`;
+  await nutri.getByLabel('Mensagem').fill(resposta);
+  await nutri.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(nutri).toHaveURL(/\?ok=respondida_risco&r=[0-9a-f]{8}$/);
+  await expect(regiaoDaConversa(nutri)).toHaveText(D9.enviadaComRisco);
+  await expect(regiaoDaConversa(nutri)).toBeFocused();
+  await expect(listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: resposta })).toContainText(D9.rotulo);
+  // axe nos três modos com o retorno `?ok=respondida_risco`
+  const retornoComRisco = new URL(nutri.url()).pathname + new URL(nutri.url()).search;
+  await tresModos(retornoComRisco, '?ok=respondida_risco', () => expect(regiaoDaConversa(nutri)).toHaveText(D9.enviadaComRisco));
+  expect(falhas).toEqual([]);
+  // continua na fila
+  await nutri.goto('/painel/duvidas');
+  await expect(nutri.locator(`a[href="/painel/duvidas/${id}"]`)).toHaveCount(1);
+  // no app: nunca "respondeu em Mensagens" enquanto a dúvida estiver aberta
+  const paciente = await entrarComo(browser, CHAT_DUVIDA.email, CHAT_DUVIDA.senha, '10.9.25.52');
+  try {
+    await paciente.goto('/p/plano/ia?ler=1');
+    await expect(paciente.getByRole('main')).toBeVisible();
+    await expect(paciente.getByText(D9.noApp)).toHaveCount(0);
+  } finally {
+    await paciente.context().close();
+  }
+  // "Marcar como vista" depois do contato fecha
+  await nutri.goto(`/painel/duvidas/${id}`);
+  await nutri.getByRole('button', { name: 'Marcar como vista' }).click();
+  // E2E do PR 3: espera o redirect da action (como em ia-nutri-paciente.spec.ts) — o `goto` logo depois do clique corria com ela
+  await expect(nutri).toHaveURL(/\/painel\/duvidas\?vista=1$/);
+  await nutri.goto('/painel/duvidas');
+  await expect(nutri.locator(`a[href="/painel/duvidas/${id}"]`)).toHaveCount(0);
+});
+
+// ——— T10: recados (US-448; RN-462, RN-463). Bloco de IP: 10.9.25.60 a 10.9.25.69 — a paciente do recado no app .60, o
+// painel sem JavaScript .61. A semente cria, a cada execução, no consultório novo do chat, a paciente do recado (com app) e um
+// paciente sem app, os dois com a etiqueta "Avisos E2E" ———
+const CHAT_RECADO = { email: 'chat-recado-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+const RECADO = {
+  enviado: 'Recado enviado para 1 paciente.',
+  vazio: 'Escreva o recado.',
+  // rodada da T10 (I2; CH-D83, provisório)
+  conferir: 'Não foi possível confirmar o envio. Confira em Recados se o recado saiu antes de tentar de novo.',
+  vaiPara: 'Vai para 1 paciente no app.',
+  semApp: '1 paciente sem acesso ao app não recebe.',
+};
+
+test('T10: axe de Recados e de Novo recado (edição, erro e revisão), nos três modos; a 400 px, sem rolagem lateral (rodada da T10, M3)', async () => {
+  const falhas: string[] = [];
+  for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+    await escolherTema(nutri, tema);
+    await nutri.emulateMedia({ colorScheme: aparelho });
+    await nutri.goto('/painel/mensagens/recados');
+    await expect(nutri.getByRole('heading', { level: 1, name: 'Recados' })).toBeVisible();
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} /painel/mensagens/recados — ${v}`);
+    await nutri.goto('/painel/mensagens/recados/novo');
+    await nutri.waitForLoadState('networkidle');
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} /painel/mensagens/recados/novo — ${v}`);
+    // o erro junto ao campo (texto vazio) e o da etiqueta
+    await nutri.getByRole('button', { name: 'Revisar' }).click();
+    await expect(nutri.getByText(RECADO.vazio)).toBeVisible();
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} erro do recado — ${v}`);
+    await nutri.getByLabel('Pacientes com as etiquetas').check();
+    await nutri.getByLabel('Avisos E2E').check();
+    await nutri.getByLabel('Recado', { exact: true }).fill('Axe da revisão.');
+    await nutri.getByRole('button', { name: 'Revisar' }).click();
+    await expect(nutri.getByText(RECADO.vaiPara)).toBeVisible();
+    for (const v of await violacoes(nutri)) falhas.push(`${tema} revisão do recado — ${v}`);
+  }
+  await escolherTema(nutri, 'Igual ao aparelho');
+  await nutri.emulateMedia({ colorScheme: 'light' });
+  expect(falhas).toEqual([]);
+  // a 400 px: a lista e o formulário sem rolagem lateral
+  await nutri.setViewportSize({ width: 400, height: 800 });
+  try {
+    for (const url of ['/painel/mensagens/recados', '/painel/mensagens/recados/novo']) {
+      await nutri.goto(url);
+      await nutri.waitForLoadState('networkidle');
+      expect(await nutri.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), url).toBe(true);
+    }
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 900 });
+  }
+});
+
+test('rodada da T10 (I2): rede caída no "Revisar" e no "Enviar recado" — o texto e a etiqueta continuam; no envio, a revisão sem "Enviar recado" e o aviso para conferir em Recados', async () => {
+  const texto = `Rede caída no recado. ${Date.now()}`;
+  await nutri.goto('/painel/mensagens/recados/novo');
+  await nutri.waitForLoadState('networkidle');
+  await nutri.getByLabel('Pacientes com as etiquetas').check();
+  await nutri.getByLabel('Avisos E2E').check();
+  await nutri.getByLabel('Recado', { exact: true }).fill(texto);
+  await nutri.context().setOffline(true);
+  try {
+    await nutri.getByRole('button', { name: 'Revisar' }).click();
+    await expect(nutri.getByText('Não foi possível enviar. Tente de novo.')).toBeVisible();
+    await expect(nutri.getByLabel('Recado', { exact: true })).toHaveValue(texto);
+    await expect(nutri.getByLabel('Avisos E2E')).toBeChecked();
+  } finally {
+    await nutri.context().setOffline(false);
+  }
+  await nutri.getByRole('button', { name: 'Revisar' }).click();
+  await expect(nutri.getByText(RECADO.vaiPara)).toBeVisible();
+  await nutri.context().setOffline(true);
+  try {
+    await nutri.getByRole('button', { name: 'Enviar recado' }).click();
+    // E2E do PR 3: o link "Recados" do aviso leva "(abre em nova aba)" só para o leitor de tela (sr-only) — o parágrafo inteiro
+    await expect(nutri.locator('main p').filter({ hasText: 'Não foi possível confirmar o envio.' })).toHaveText(RECADO.conferir.replace('Recados', 'Recados (abre em nova aba)'));
+    await expect(nutri.getByRole('button', { name: 'Enviar recado' })).toHaveCount(0);
+    await expect(nutri.locator('input[type="hidden"][name="texto"]')).toHaveValue(texto);
+  } finally {
+    await nutri.context().setOffline(false);
+  }
+  await nutri.getByRole('button', { name: 'Voltar e editar' }).click();
+  await expect(nutri.getByLabel('Recado', { exact: true })).toHaveValue(texto);
+  await expect(nutri.getByLabel('Avisos E2E')).toBeChecked();
+});
+
+test('T10: recado por etiqueta — "Revisar" com o alcance, "Voltar e editar" guarda o texto e a etiqueta, "Enviar recado" → a paciente vê na conversa → "Lido por 1 de 1"', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const texto = `O consultório fecha na sexta, dia 20. ${Date.now()}`;
+  await nutri.goto('/painel/mensagens/recados');
+  await nutri.getByRole('link', { name: 'Novo recado' }).click();
+  await expect(nutri).toHaveURL(/\/painel\/mensagens\/recados\/novo$/);
+  await nutri.waitForLoadState('networkidle');
+  await nutri.getByLabel('Pacientes com as etiquetas').check();
+  await nutri.getByLabel('Avisos E2E').check();
+  await nutri.getByLabel('Recado', { exact: true }).fill(texto);
+  await nutri.getByRole('button', { name: 'Revisar' }).click();
+  await expect(nutri.getByText(RECADO.vaiPara)).toBeVisible();
+  await expect(nutri.getByText(RECADO.semApp)).toBeVisible();
+  await expect(nutri.getByText('Depois de enviado, o recado não pode ser apagado.')).toBeVisible();
+  await expect(nutri.getByText(texto)).toBeVisible();
+  // a revisão é a confirmação; "Voltar e editar" devolve o texto e a etiqueta
+  await nutri.getByRole('button', { name: 'Voltar e editar' }).click();
+  await expect(nutri.getByLabel('Recado', { exact: true })).toHaveValue(texto);
+  await expect(nutri.getByLabel('Recado', { exact: true })).toBeFocused();
+  await expect(nutri.getByLabel('Avisos E2E')).toBeChecked();
+  await expect(nutri.getByLabel('Pacientes com as etiquetas')).toBeChecked();
+  await nutri.getByRole('button', { name: 'Revisar' }).click();
+  await nutri.getByRole('button', { name: 'Enviar recado' }).click();
+  await expect(nutri).toHaveURL(/\/painel\/mensagens\/recados\?ok=enviado&n=1&r=[0-9a-f]{8}$/);
+  const retorno = nutri.locator('main p[role="status"]');
+  await expect(retorno).toHaveText(RECADO.enviado);
+  await expect(retorno).toBeFocused();
+  const linha = nutri.getByRole('row').filter({ hasText: texto.slice(0, 40) });
+  await expect(linha).toContainText('Etiquetas: Avisos E2E');
+  await expect(linha).toContainText('Lido por 0 de 1');
+
+  const paciente = await entrarComo(browser, CHAT_RECADO.email, CHAT_RECADO.senha, '10.9.25.60');
+  try {
+    await expect(paciente).toHaveURL(/\/p\//);
+    await paciente.goto('/p/mensagens');
+    const item = listaDoApp(paciente).locator('li').filter({ hasText: texto });
+    await expect(item).toContainText('Recado do consultório ·');
+    // a conversa nasceu do recado, sem liberação: só leitura
+    await expect(paciente.getByText('Por enquanto, sua nutricionista só envia recados por aqui.', { exact: false })).toBeVisible();
+    await expect(paciente.getByLabel(NO_APP.campo)).toHaveCount(0);
+  } finally {
+    await paciente.context().close();
+  }
+  await nutri.goto('/painel/mensagens/recados');
+  await expect(nutri.getByRole('row').filter({ hasText: texto.slice(0, 40) })).toContainText('Lido por 1 de 1');
+  // CH-D42: a conversa só de recado não aparece em "Conversas"
+  await nutri.goto('/painel/mensagens?busca=Paciente%20Recado');
+  await expect(nutri.locator('[data-guia="mensagens-caixa"]')).toHaveCount(0);
+});
+
+test('T10: sem JavaScript, "Revisar", "Voltar e editar" e "Enviar recado" (até ?ok=) funcionam pela Server Action — nunca a página de erro', async ({ browser }) => {
+  const semJs = await browser.newContext({ storageState: await nutri.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { 'x-forwarded-for': '10.9.25.61' } });
+  const page = await semJs.newPage();
+  try {
+    await page.goto('/painel/mensagens/recados/novo');
+    await page.getByLabel('Recado', { exact: true }).fill('Sem JavaScript.');
+    await page.getByRole('button', { name: 'Revisar' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Novo recado' })).toBeVisible();
+    await expect(page.getByText('Sem JavaScript.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviar recado' })).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar e editar' }).click();
+    await expect(page.getByLabel('Recado', { exact: true })).toHaveValue('Sem JavaScript.');
+    // rodada da T10 (M3): "Enviar recado" sem JS, pela etiqueta (o grupo fica à vista sem JS), até ?ok=
+    await page.getByLabel('Pacientes com as etiquetas').check();
+    await page.getByLabel('Avisos E2E').check();
+    await page.getByRole('button', { name: 'Revisar' }).click();
+    await page.getByRole('button', { name: 'Enviar recado' }).click();
+    await expect(page).toHaveURL(/\/painel\/mensagens\/recados\?ok=enviado&n=1&r=[0-9a-f]{8}$/);
+    await expect(page.locator('main p[role="status"]')).toHaveText(RECADO.enviado);
+  } finally {
+    await semJs.close();
   }
 });

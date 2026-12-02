@@ -1,15 +1,23 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { mensagemNoBanco } from '../../../test/ia-nutri';
 import { makeDb } from '../../../test/db';
 import { stopBoss } from '@/jobs/boss';
 import { consultorioDoChat, esperarBloqueio, mensagemDoDono, naSessao, pacienteDoChat } from '../../../test/mensagens';
-import { novoPaciente, type TenantDeTeste } from '../../../test/pacientes';
+import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { closeDb, type Db } from '@/db/client';
-import type { TenantContext } from '@/db/tenant';
+import type { iaNutriMensagens } from '@/db/schema';
+import { withTenant, type TenantContext } from '@/db/tenant';
+import { conversaDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
+import { contadorDeDuvidas, filaDeDuvidas, marcarComoVista } from '@/modules/ia/nutri-paciente/duvidas';
+import { iaNutriParaExportacao } from '@/modules/ia/nutri-paciente/lgpd';
+import { avisarRiscoIaNutri } from '@/modules/ia/nutri-paciente/risco-job';
 import { PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { MSG_MENSAGENS, MSG_PORTAL_MENSAGENS } from './constantes';
 import { minhaConversa, pausarConversa } from './conversa';
-import { avisoNoHorario, enviarComoNutri, enviarComoPaciente } from './envio';
+import { avisoNoHorario, enviarComoNutri, enviarComoPaciente, responderDuvidaPelaConversa, textoDoEnvio } from './envio';
 import { salvarConfiguracao } from './horario';
 
 /**
@@ -102,6 +110,23 @@ describe('Plano 25 — texto com caractere que o Postgres recusa (SUS-109, regra
     expect(await enviarComoPaciente(c.P, { texto: 'Tudo\u0000 bem\udc00?' }, app.db)).toEqual({ id: expect.any(String), textoFixo: null });
     expect((await mensagensDe(T, c.p)).map((m) => m.texto)).toEqual(['Bom dia!', 'Tudo bem?']);
     expect(await enviarComoNutri(T.ctx, c.p, { texto: '\u0000\ud800' }, app.db)).toEqual({ erro: 'vazio', mensagem: MSG_MENSAGENS.erros.semConteudo });
+  });
+});
+
+describe('Rodada da T9 (pendência da T8, interface M1) — textoDoEnvio e a quebra de linha do formulário', () => {
+  it('\\r\\n (e o \\r sozinho) viram \\n antes de contar e de gravar: o que coube no maxLength do campo não volta como `longo`', () => {
+    // o navegador conta a quebra como 1 no maxLength (2.000) e manda \r\n no formulário
+    const doCampo = `${'a'.repeat(999)}\r\n${'b'.repeat(1000)}`;
+    expect(textoDoEnvio(doCampo)).toBe(`${'a'.repeat(999)}\n${'b'.repeat(1000)}`);
+    expect(textoDoEnvio('Linha 1\rLinha 2\r\nLinha 3')).toBe('Linha 1\nLinha 2\nLinha 3');
+    expect(textoDoEnvio(`${'a'.repeat(1000)}\n${'b'.repeat(1000)}`)).toBe('longo');
+  });
+
+  it('a mensagem de várias linhas do formulário é gravada com \\n', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    expect(await enviarComoNutri(T.ctx, c.p, { texto: 'Bom dia\r\nTudo bem?' }, app.db)).toEqual({ id: expect.any(String) });
+    expect((await mensagensDe(T, c.p)).map((m) => m.texto)).toEqual(['Bom dia\nTudo bem?']);
   });
 });
 
@@ -343,5 +368,234 @@ describe('Plano 25 — concorrência do envio (RN-447)', () => {
     );
     expect(r.filter((x) => x.status === 'rejected')).toEqual([]);
     expect(await mensagensDe(T, c.p)).toHaveLength(8);
+  });
+});
+
+/**
+ * Plano 25, T9 (US-447; RN-460, RN-461; CH-D13): a dúvida da IA Nutri respondida pela conversa. A mensagem e a resolução da
+ * dúvida na mesma transação, com as travas na ordem global (paciente FOR SHARE → conversa FOR NO KEY UPDATE →
+ * ia_nutri_mensagens FOR UPDATE); quem perde a corrida recebe `ja_tratada` sem gravar nada.
+ */
+describe('Plano 25 — responderDuvidaPelaConversa (T9; US-447, RN-460)', () => {
+  const PERGUNTA = 'Posso trocar o arroz do almoço por batata-doce?';
+  const encaminhada = (o: Partial<typeof iaNutriMensagens.$inferInsert> = {}) => ({ status: 'respondida', texto: PERGUNTA, encaminhadaEm: new Date(), ...o });
+  const duvidaDe = async (T: TenantDeTeste, id: string) =>
+    (await naSessao(app.db, T.ctx, sql`select resolucao, resolvida_por, resolvida_em is not null as resolvida, aberta_pela_nutri_em is not null as aberta from ia_nutri_mensagens where id = ${id}`))[0];
+  const tiposDeAviso = async (T: TenantDeTeste, p: string) =>
+    (await naSessao(app.db, T.ctx, sql`select canal, tipo from notifications where patient_id = ${p} order by tipo, canal`)).map((r) => `${r.canal}:${r.tipo}`);
+  /** O aviso da mensagem (push e e-mail agrupados, RN-456) — nunca o `duvida_vista`. */
+  const AVISO_DE_MENSAGEM = ['email:chat_mensagem', 'push:chat_mensagem'];
+  const respostasDe = async (T: TenantDeTeste, p: string) =>
+    (await naSessao(app.db, T.ctx, sql`select m.texto, m.autor_user_id, (m.duvida_em = d.created_at) as mesma_data from chat_mensagens m left join ia_nutri_mensagens d on d.patient_id = m.patient_id and d.autor = 'paciente' where m.patient_id = ${p} and m.duvida_em is not null`)) as {
+      texto: string;
+      autor_user_id: string;
+      mesma_data: boolean | null;
+    }[];
+
+  it('grava a mensagem com duvida_em = created_at da dúvida (sem copiar o texto da dúvida) e resolve a dúvida em nome da usuária: sai da fila e do contador; push de mensagem, nenhum duvida_vista', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    expect(await contadorDeDuvidas(T.ctx, app.db)).toBe(1);
+    const r = await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Pode, Ana: 150 g de batata-doce no lugar do arroz.', patientId: c.p }, app.db);
+    expect(r).toEqual({ id: expect.any(String), risco: false });
+    const [m] = await respostasDe(T, c.p);
+    expect(m).toEqual({ texto: 'Pode, Ana: 150 g de batata-doce no lugar do arroz.', autor_user_id: T.nutriId, mesma_data: true });
+    expect(m.texto).not.toContain(PERGUNTA); // CH-D13
+    expect(await duvidaDe(T, d)).toEqual({ resolucao: 'respondida', resolvida_por: T.nutriId, resolvida: true, aberta: true });
+    expect(await filaDeDuvidas(T.ctx, app.db)).toEqual([]);
+    expect(await contadorDeDuvidas(T.ctx, app.db)).toBe(0);
+    expect(await tiposDeAviso(T, c.p)).toEqual(AVISO_DE_MENSAGEM);
+  });
+
+  it('a mensagem e a resolução na mesma transação: uma falha depois de gravar desfaz as duas (e o aviso)', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    const falha = await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Oi', patientId: c.p }, app.db, {
+      aposGravar: () => {
+        throw new Error('caiu');
+      },
+    }).then(
+      () => null,
+      (e: Error) => e.message,
+    );
+    expect(falha).toBe('caiu');
+    expect(await respostasDe(T, c.p)).toEqual([]);
+    expect(await duvidaDe(T, d)).toEqual({ resolucao: null, resolvida_por: null, resolvida: false, aberta: false });
+    expect(await tiposDeAviso(T, c.p)).toEqual([]);
+  });
+
+  it('dúvida já marcada como vista → `ja_tratada`, nada gravado (nem mensagem, nem aviso)', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    expect(await marcarComoVista(T.ctx, d, { db: app.db })).toBe(true);
+    const avisos = await tiposDeAviso(T, c.p);
+    expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Oi', patientId: c.p }, app.db)).toBe('ja_tratada');
+    expect(await respostasDe(T, c.p)).toEqual([]);
+    expect(await mensagensDe(T, c.p)).toEqual([]);
+    expect(await tiposDeAviso(T, c.p)).toEqual(avisos);
+    expect(await duvidaDe(T, d)).toMatchObject({ resolucao: 'vista' });
+  });
+
+  it('conversa não liberada, pausada ou titular arquivado → `nao_liberada`, nada gravado e a dúvida continua aberta', async () => {
+    const T = await consultorio();
+    for (const preparo of ['nao_liberada', 'pausada', 'arquivado'] as const) {
+      const c = await pacienteDoChat(app.db, T, { liberar: preparo !== 'nao_liberada' });
+      if (preparo === 'pausada') await pausarConversa(T.ctx, c.p, app.db);
+      if (preparo === 'arquivado') await owner.pool.query("update patients set status = 'arquivado' where id = $1", [c.p]);
+      const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+      expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Oi', patientId: c.p }, app.db), preparo).toBe('nao_liberada');
+      expect(await mensagensDe(T, c.p), preparo).toEqual([]);
+      expect(await duvidaDe(T, d), preparo).toMatchObject({ resolucao: null, resolvida: false });
+    }
+  });
+
+  it('RN-460: com o selo de quem desativou (risco_revogado ou aviso_minimo), inexistente, id inválido, de outro consultório ou de outro paciente → `indisponivel`, nada gravado', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const revogada = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada({ risco: 'transtorno_alimentar', revogadaEm: new Date() }));
+    const minima = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada({ risco: 'modelo', revogadaEm: new Date(), texto: null }));
+    const outroT = await consultorio();
+    const deFora = await mensagemNoBanco(app.db, outroT.tenantId, (await pacienteDoChat(app.db, outroT)).p, encaminhada());
+    const outro = await pacienteDoChat(app.db, T);
+    const doOutro = await mensagemNoBanco(app.db, T.tenantId, outro.p, encaminhada());
+    for (const id of [revogada, minima, deFora, '00000000-0000-4000-8000-000000000000', 'abc']) {
+      expect(await responderDuvidaPelaConversa(T.ctx, id, { texto: 'Oi', patientId: c.p }, app.db), id).toBe('indisponivel');
+    }
+    // a dúvida de outro paciente, respondida pela conversa da Ana (`patientId` da tela): nunca vai para a conversa errada
+    expect(await responderDuvidaPelaConversa(T.ctx, doOutro, { texto: 'Oi', patientId: c.p }, app.db)).toBe('indisponivel');
+    expect(await mensagensDe(T, c.p)).toEqual([]);
+    expect(await mensagensDe(T, outro.p)).toEqual([]);
+    expect(await duvidaDe(T, doOutro)).toMatchObject({ resolucao: null });
+    expect(await duvidaDe(T, revogada)).toMatchObject({ resolucao: null });
+  });
+
+  it('texto vazio ou longo e consultório sem carimbo → o erro do envio, nada gravado; sessão que não é nutri → Error antes da transação', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    const E = MSG_MENSAGENS.erros;
+    expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: '  ', patientId: c.p }, app.db)).toEqual({ erro: 'vazio', mensagem: E.semConteudo });
+    expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: 'a'.repeat(2001), patientId: c.p }, app.db)).toEqual({ erro: 'longo', mensagem: E.textoLongo });
+    await owner.pool.query('update tenants set crn = null where id = $1', [T.tenantId]);
+    expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Oi', patientId: c.p }, app.db)).toEqual({ erro: 'carimbo', mensagem: E.semCarimbo });
+    expect(await mensagensDe(T, c.p)).toEqual([]);
+    expect(await duvidaDe(T, d)).toMatchObject({ resolucao: null });
+    const s = semTransacao();
+    for (const ctx of [c.P, { tenantId: T.tenantId, role: 'worker' } as TenantContext]) {
+      await expect(responderDuvidaPelaConversa(ctx, d, { texto: 'Oi', patientId: c.p }, s.db)).rejects.toThrow('mensagens: só a sessão nutri');
+    }
+    expect(s.transaction).not.toHaveBeenCalled();
+  });
+
+  it('corrida com "Marcar como vista" em outra conexão: a resposta segura a dúvida (FOR UPDATE), a outra espera e recebe false; nada duplicado, sem 40P01', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    let vista: Promise<boolean | unknown> | undefined;
+    const r = await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Pode trocar, sim.', patientId: c.p }, app.db, {
+      aposTravar: async (tx) => {
+        const pid = Number((await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0].pid);
+        vista = marcarComoVista(T.ctx, d, { db: app.db }).then(
+          (x) => x,
+          (e: unknown) => e,
+        );
+        // a outra conexão fica presa na trava da dúvida (ou, sem a trava, já terminou)
+        await Promise.race([esperarBloqueio(owner.pool, pid), vista]);
+      },
+    });
+    expect(r).toEqual({ id: expect.any(String), risco: false });
+    expect(await vista).toBe(false);
+    expect(await duvidaDe(T, d)).toEqual({ resolucao: 'respondida', resolvida_por: T.nutriId, resolvida: true, aberta: true });
+    expect(await respostasDe(T, c.p)).toHaveLength(1);
+    expect(await tiposDeAviso(T, c.p)).toEqual(AVISO_DE_MENSAGEM);
+  });
+
+  it('corrida ao contrário: "Marcar como vista" segura a dúvida sem commit; a resposta espera a trava e recebe `ja_tratada` sem gravar nada, sem 40P01', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    const outra = await app.pool.connect();
+    let fechada = false;
+    try {
+      // como marcarComoVista: o paciente FOR SHARE, depois o UPDATE da dúvida, ainda sem commit
+      await outra.query('begin');
+      await outra.query(`select set_config('app.tenant_id', $1, true), set_config('app.role', 'nutri', true), set_config('app.user_id', $2, true)`, [T.tenantId, T.nutriId]);
+      await outra.query('select 1 from patients where id = $1 for share', [c.p]);
+      await outra.query("update ia_nutri_mensagens set aberta_pela_nutri_em = now(), resolvida_em = now(), resolvida_por = $2, resolucao = 'vista', updated_at = now() where id = $1", [d, T.nutriId]);
+      const pid = (await outra.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0].pid;
+      const resposta = responderDuvidaPelaConversa(T.ctx, d, { texto: 'Oi', patientId: c.p }, app.db).then(
+        (x) => x,
+        (e: unknown) => e,
+      );
+      await esperarBloqueio(owner.pool, pid);
+      await outra.query('commit');
+      fechada = true;
+      expect(await resposta).toBe('ja_tratada');
+    } finally {
+      if (!fechada) await outra.query('rollback').catch(() => undefined);
+      outra.release();
+    }
+    expect(await mensagensDe(T, c.p)).toEqual([]);
+    expect(await tiposDeAviso(T, c.p)).toEqual([]);
+    expect(await duvidaDe(T, d)).toMatchObject({ resolucao: 'vista' });
+  });
+
+  it('rodada da T9 (revisor-rls, M1): sem o paciente da tela (`patientId` obrigatório) → `indisponivel`, nada gravado', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    for (const i of [{ texto: 'Oi' }, { texto: 'Oi', patientId: '' }, { texto: 'Oi', patientId: 'abc' }]) {
+      expect(await responderDuvidaPelaConversa(T.ctx, d, i as { texto: string; patientId: string }, app.db), JSON.stringify(i)).toBe('indisponivel');
+    }
+    expect(await mensagensDe(T, c.p)).toEqual([]);
+    expect(await duvidaDe(T, d)).toMatchObject({ resolucao: null, resolvida: false });
+  });
+
+  it('rodada da T9 (revisão CFN, DP-18): com o selo `risco`, a resposta é gravada (duvida_em, aviso de mensagem) mas a dúvida NÃO sai da fila — continua no contador, "Aguardando a nutricionista" na exportação e aberta no app; só "Marcar como vista" a fecha', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada({ risco: 'transtorno_alimentar' }));
+    const r = await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Ana, vou te ligar agora. Atenda, por favor.', patientId: c.p }, app.db);
+    expect(r).toEqual({ id: expect.any(String), risco: true });
+    expect(await respostasDe(T, c.p)).toEqual([{ texto: 'Ana, vou te ligar agora. Atenda, por favor.', autor_user_id: T.nutriId, mesma_data: true }]);
+    expect(await tiposDeAviso(T, c.p)).toEqual(AVISO_DE_MENSAGEM);
+    // sem resolução; re-revisão RLS da rodada da T9 (M1): `aberta_pela_nutri_em` não muda — o alerta de risco, o alerta ao
+    // admin e a guarda D22 leem esse marcador, e a faixa nem mostra a pergunta (pela tela, abrirDuvida já o grava antes)
+    expect(await duvidaDe(T, d)).toEqual({ resolucao: null, resolvida_por: null, resolvida: false, aberta: false });
+    // e o alerta de risco à nutricionista (D10, risco-job) continua saindo: a resposta pela conversa não o silencia
+    expect(await avisarRiscoIaNutri({ tenantId: T.tenantId }, { db: app.db, appUrl: 'https://app.teste/' })).toBe('enviado');
+    // fila e contador
+    expect((await filaDeDuvidas(T.ctx, app.db)).map((x) => [x.id, x.selo])).toEqual([[d, 'risco']]);
+    expect(await contadorDeDuvidas(T.ctx, app.db)).toBe(1);
+    // exportação, nos dois escopos
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const e = await withTenant(T.ctx, (tx) => iaNutriParaExportacao(tx, c.p, escopo), app.db);
+      expect(e.mensagens.find((m) => m.situacaoDaDuvida)?.situacaoDaDuvida, escopo).toBe('Aguardando a nutricionista');
+    }
+    // no app: a dúvida continua aberta (nunca "respondeu em Mensagens")
+    expect((await conversaDoPaciente(c.P, app.db)).find((m) => m.id === d)?.duvida).toBe('aberta');
+    // continua respondível; "Marcar como vista" depois do contato fecha
+    expect(await responderDuvidaPelaConversa(T.ctx, d, { texto: 'Conversamos por telefone.', patientId: c.p }, app.db)).toEqual({ id: expect.any(String), risco: true });
+    expect(await respostasDe(T, c.p)).toHaveLength(2);
+    expect(await marcarComoVista(T.ctx, d, { db: app.db })).toBe(true);
+    expect(await duvidaDe(T, d)).toMatchObject({ resolucao: 'vista', resolvida_por: T.nutriId });
+    expect(await contadorDeDuvidas(T.ctx, app.db)).toBe(0);
+  });
+
+  it('o gatilho ia_nutri_mensagens_regras não mudou: só a 0116 o define, e a equipe continua sem resolver em nome de outra usuária (42501)', async () => {
+    const definem = readdirSync('drizzle').filter((f) => f.endsWith('.sql') && readFileSync(path.join('drizzle', f), 'utf8').includes('app_ia_nutri_mensagens_regras'));
+    expect(definem).toEqual(['0116_rls_ia_nutri.sql']);
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const d = await mensagemNoBanco(app.db, T.tenantId, c.p, encaminhada());
+    const outraUsuaria = (await novoTenant(app.db)).nutriId;
+    const e = await naSessao(app.db, T.ctx, sql`update ia_nutri_mensagens set resolvida_em = now(), resolvida_por = ${outraUsuaria}, resolucao = 'respondida' where id = ${d}`).then(
+      () => null,
+      (x: { code?: string; cause?: { code?: string } }) => x.cause?.code ?? x.code,
+    );
+    expect(e).toBe('42501');
   });
 });

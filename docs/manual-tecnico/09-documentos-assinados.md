@@ -106,7 +106,7 @@ Legenda como em [§2.5](02-banco-de-dados.md#25-catálogo-de-tabelas). Colunas n
 `nome_profissional` (5–120), `contato_email`, `contato_telefone_e164`, `fitoterapia_registro` (1–60),
 `fitoterapia_declarada_em`, `fitoterapia_termo_versao` (os três juntos ou nulos) e `documentos_liberados`.
 `stored_files.tipo` ganhou `documento_base`, `documento_assinado` e `documento_digitalizado` (os três com dono, em
-`TIPOS_DO_PACIENTE`, `src/modules/plataforma/armazenamento.ts:21`); `notifications.tipo` ganhou `documento_novo` e
+`TIPOS_DO_PACIENTE`, `src/modules/plataforma/armazenamento.ts:22`); `notifications.tipo` ganhou `documento_novo` e
 `documento_atualizado`.
 
 Chaves e restrições que importam:

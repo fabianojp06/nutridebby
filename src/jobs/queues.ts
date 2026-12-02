@@ -100,6 +100,12 @@ export const QUEUES = {
   'exame-envio-limpar': { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // RN-163/RN-167: processando parado > 30 min sem job vivo → falhou; recebido há 90 dias → expirado; sobras de arquivo (15 em 15 min)
   'expirar-exame-envio': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 25 (RN-454, RNF-446): a imagem anexada à conversa vira JPEG sem metadados (lado maior 1.600 px, 40 MP no máximo) e
+  // o original sai. Payload { tenantId, mensagemId } (só ids). Um por vez (padrão do boss.work); molde `diario-foto`
+  'chat-anexo': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // Plano 25 (RN-474): anexo em processamento há mais de 1 h → falhou; original que sobrou → apagado; arquivo chat_* sem
+  // mensagem há mais de 1 h → apagado (de 15 em 15 min)
+  'expirar-chat-anexo': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;

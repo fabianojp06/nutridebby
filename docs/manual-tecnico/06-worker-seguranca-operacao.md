@@ -131,14 +131,16 @@ exportação ⇔ job `exportacao-paciente` (`src/modules/pacientes/exportacao.ts
 
 ### 6.2.3 Filas
 
-São **33 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
+São **35 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
 e `expirar-exame-envio`, descritas no [§11.2](11-exames-enviados.md#112-peças) —, 1 do Plano 14A, `ia-retirada`, 1 do
 Plano 14B-1, `ia-assistente`, e 5 do Plano 15 — `ia-paciente`, `expirar-ia-paciente`, `ia-nutri-risco`, `ia-nutri-revogacao`
 e `ia-nutri-retencao`, descritas no [§10.14.8](10-ia.md#10148-filas-e-varreduras-dp-6-dp-9-dp-10) —, e 1 do Plano 17,
-`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17)), todas em
+`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17), e 2 do Plano 25
+(PR 3), `chat-anexo` e `expirar-chat-anexo`, descritas no [§5.14.12](05-agenda-portal-conteudo.md#51412-anexos-da-nutricionista-e-foto-do-paciente-plano-25-pr-3-us-441-us-443-rn-447-rn-454-rn-455-ch-d60-ch-d78-ch-d80)
+e no [§5.14.13](05-agenda-portal-conteudo.md#51413-varredura-dos-anexos-plano-25-pr-3-rn-474-ch-d59-ch-d81)), todas em
 `QUEUES` (`src/jobs/queues.ts`) e todas registradas em `src/worker/index.ts` pelo `work` embrulhado (seção 6.2.7). A guarda
 `src/worker/sem-detalhe.test.ts` exige pelo menos 17 registros (`await work(`; o piso não subiu com os Planos 10A, 11, 12 e
-14A, 14B-1, 15 e 17, e hoje são 33 — uma por fila).
+14A, 14B-1, 15, 17 e 25, e hoje são 35 — uma por fila).
 
 Legenda das colunas de tentativa (opções do pg-boss 12, `package.json:39`): **retry** = `retryLimit` (número de
 **novas** tentativas, leitura da INT-02 no Plano 02, linha "Fila de e-mail"); **atraso** = `retryDelay` em segundos,
@@ -147,10 +149,10 @@ execução); **apaga** = `deleteAfterSeconds`.
 
 | Fila | Gatilho | O que faz | retry / atraso / expira / apaga | Payload |
 |---|---|---|---|---|
-| `heartbeat` | cron `* * * * *` (`index.ts:81`) | Grava `system_heartbeat(name='worker')` (`recordHeartbeat`) | 0 / — / 60 / — | `{}` |
+| `heartbeat` | cron `* * * * *` (`index.ts:83`) | Grava `system_heartbeat(name='worker')` (`recordHeartbeat`) | 0 / — / 60 / — | `{}` |
 | `email` | Produtor `enqueueEmail` (`src/email/queue.ts:15`) | Abre o selo, renderiza e envia (Resend ou Mailpit); ignora tenant suspenso (RN-15); `idempotencyKey` = id do job (`processEmailJob`, `src/email/job.ts`). O `aposEnviar`/`aoDesistir` da ciência do aviso de IA (Plano 11) saiu no Plano 14A (RN-128): um e-mail do tipo legado `aviso_ia` que esteja na fila no deploy termina `ignorado`, sem renderizar, enviar nem gravar (`TIPOS_LEGADOS`, `src/email/job.ts:9`; log só com o id do job, o tipo e o tenant). Tipos novos do Plano 14A: `autorizacao_ia` e `autorizacao_ia_confirmada` | 3 / 60↗ / 60 / 86 400 | `{ tenantId, selado }` |
-| `notificacoes` | cron `* * * * *` (`index.ts:108`) e produtor `dispararEnvio` (`src/modules/notificacoes/agendar.ts:209`) | Motor de lembretes RN-05: varre os tenants (ou um só) e envia e-mail, WhatsApp e push; até `LOTE_POR_EXECUCAO = 40` por execução (`enviar.ts:61`), WhatsApp a no máximo `WHATSAPP_POR_MINUTO = 8` por tenant (`enviar.ts:207`) | 0 / — / 300 / 3 600 | `{ tenantId? }` |
-| `lembretes-rotina` | cron `* * * * *` (`index.ts:115`) | Plano 17: lembretes de rotina por push (água, refeições, diário, suplemento, livre). Por tenant ativo: leitura em lote, o slot devido mais antigo de cada paciente (tolerância de 10 min), a marca gravada com upsert condicional sob `pg_advisory_xact_lock('lembretes-rotina', tenant)` e o envio depois do commit, até 10 em paralelo, TTL 1800 s; sem VAPID, nada sai (`processarLembretes`, `src/modules/lembretes/envio.ts:278`; §5.3.9). Sem retry: o estado fica em `lembretes_rotina_envios` e o slot perdido não volta | 0 / — / 120 / 3 600 | `{}` |
+| `notificacoes` | cron `* * * * *` (`index.ts:110`) e produtor `dispararEnvio` (`src/modules/notificacoes/agendar.ts:209`) | Motor de lembretes RN-05: varre os tenants (ou um só) e envia e-mail, WhatsApp e push; até `LOTE_POR_EXECUCAO = 40` por execução (`enviar.ts:61`), WhatsApp a no máximo `WHATSAPP_POR_MINUTO = 8` por tenant (`enviar.ts:207`) | 0 / — / 300 / 3 600 | `{ tenantId? }` |
+| `lembretes-rotina` | cron `* * * * *` (`index.ts:117`) | Plano 17: lembretes de rotina por push (água, refeições, diário, suplemento, livre). Por tenant ativo: leitura em lote, o slot devido mais antigo de cada paciente (tolerância de 10 min), a marca gravada com upsert condicional sob `pg_advisory_xact_lock('lembretes-rotina', tenant)` e o envio depois do commit, até 10 em paralelo, TTL 1800 s; sem VAPID, nada sai (`processarLembretes`, `src/modules/lembretes/envio.ts:278`; §5.3.9). Sem retry: o estado fica em `lembretes_rotina_envios` e o slot perdido não volta | 0 / — / 120 / 3 600 | `{}` |
 | `agenda-tenant` | Produtor na suspensão/reativação (`src/modules/plataforma/suspensao.ts:11`) | Suspenso: pendentes viram `ignorada`/`tenant_suspenso`; reativado: lembretes de consultas futuras voltam (`ignorarPendentesDoTenant`, `reagendarTenantReativado`) | 3 / 60↗ / 300 / 86 400 | `{ tenantId, evento }` |
 | `whatsapp-evento` | Produtor na rota do webhook (`src/modules/notificacoes/whatsapp/webhook.ts:91`) | Conexão, status de entrega e resposta "1"/"2"; idempotente (`processarEventoWhatsapp`) | 3 / 30↗ / 60 / 86 400 | `{ selado }` |
 | `agenda-limpeza` | cron `30 4 * * *` (`index.ts:134`) | Apaga pedidos da página pública com mais de 24 h, contadores de limite com mais de 1 dia, `access_events` com mais de 400 dias (D13 do Plano 08) e, desde o Plano 10A, os códigos do link do documento vencidos há mais de 1 dia (`limparCodigosDeDocumentoVencidos`; campo `codigos` no log "limpeza da agenda pública", `index.ts:139-140`) | 2 / 600 / 300 / — | `{}` |
@@ -179,6 +181,8 @@ execução); **apaga** = `deleteAfterSeconds`.
 | `ia-nutri-risco` | Produtor na pergunta com sinal de risco (`perguntar`) e no job `ia-paciente` quando o modelo classifica `risco`, na mesma transação | Plano 15 (D10 = a, DP-6): o e-mail genérico `risco_ia_nutri` às nutricionistas, no máximo 1 a cada 15 min por tenant (`ia_nutri_risco_aviso_em`, tenant `FOR NO KEY UPDATE`); dentro da janela, um job adiado (`startAfter`, `singletonKey` = tenant, só se `findJobs` não achar outro pendente, R7) (`avisarRiscoIaNutri`, `risco-job.ts`) | 3 / 30↗ / 60 / 86 400 | `{ tenantId }` |
 | `ia-nutri-revogacao` | Produtor na revogação da IA Nutri (`desativarNoApp`, `desativarPelaNutri`, `consentimento.ts`), na transação de `app_ia_nutri_revogar` | Plano 15 (RN-182, D30): o estorno das reservas das perguntas canceladas pela revogação (a que saiu fica `incerto`), no contexto `worker`, paciente → tenant → mensagens → `ia_uso` (`processarRevogacaoIaNutri`, `revogacao-job.ts`, `index.ts:280`) | 3 / 30↗ / 120 / 86 400 | `{ tenantId, patientId, revogacaoId }` |
 | `ia-nutri-retencao` | cron `15 4 * * *` (`index.ts:312`) | Plano 15 (RN-181, D8 = 180 dias, D22): as conversas vencidas apagadas (ou esvaziadas, com a dúvida aberta), a pergunta com risco de quem revogou reduzida ao aviso mínimo depois de 30 dias e o e-mail aos admins (`alerta_ia`, motivo `risco_ia_nutri`, no máximo um por dia de Brasília) de risco não aberto há mais de 72 h (`expurgarIaNutri`, `retencao.ts`); uma transação por tenant | 2 / 600 / 600 / — | `{}` |
+| `chat-anexo` | Produtor no envio da imagem da nutricionista (`salvarAnexoDaNutri`) e da foto do paciente (`salvarFotoDoPaciente`), no `registrar` de `salvarArquivo` (`fromDrizzle`: na mesma transação da mensagem) | Plano 25, PR 3 (RN-454): `converterAnexo` (`src/modules/mensagens/anexo-job.ts`, `src/worker/index.ts:332`): JPEG ≤ 1.600 px sem metadados (40 MP no máximo), a mensagem `processando → pronto` no `registrar` e o original solto por `app_chat_soltar_anexo`; desiste se a mensagem mudou (anonimização); na falha definitiva, `falhou` e o original sai; um por vez | 2 / 30↗ / 120 / 86 400 | `{ tenantId, mensagemId }` |
+| `expirar-chat-anexo` | cron `*/15 * * * *` (`index.ts:336`) | Plano 25, PR 3 (RN-474, CH-D81): `varrerAnexosDoChat` — `processando` há mais de 1 h sem job vivo de `chat-anexo` (o `created` velho só conta como morto com o worker de pé há mais de 1 h, `process.uptime()`) → `falhou` e o original sai; original que sobrou em `pronto`/`falhou` → apagado; `chat_*` sem mensagem há mais de 1 h → apagado | 1 / 60 / 300 / — | `{}` |
 
 Ordem do dia (BRT): 03h backup no host → 04h `retencao-lgpd` e `limpar-tmp` → 04h15 `ia-nutri-retencao` (Plano 15) → 04h30 `agenda-limpeza` → 07h
 `monitor-backup`. A retenção roda **depois** do backup de propósito (comentário em `src/jobs/queues.ts:16`).
@@ -238,7 +242,7 @@ Finalidades em uso:
 | Finalidade | Usada por | Onde |
 |---|---|---|
 | `email-job` | Fila `email` | `src/email/queue.ts:8,20`; aberta em `src/email/job.ts:17` |
-| `whatsapp-evento` | Fila `whatsapp-evento` | `src/modules/notificacoes/whatsapp/webhook.ts:22,91`; aberta em `src/worker/index.ts:127` |
+| `whatsapp-evento` | Fila `whatsapp-evento` | `src/modules/notificacoes/whatsapp/webhook.ts:22,91`; aberta em `src/worker/index.ts:129` |
 | `notificacao-conteudo` | Coluna `notifications.conteudo_selado` (hoje nenhum fluxo grava; o banco só aceita o texto antes do envio) | `src/modules/notificacoes/mensagens.ts:83-88` |
 
 As demais filas carregam **só ids** (`tenantId`, `patientId`, `planId`…). O conteúdo é lido do banco na hora do
@@ -436,11 +440,16 @@ agendamento (`src/app/api/n/[slug]/resposta.ts:41`). Falhas vão ao log só com 
 - `detectarTipo` (`src/lib/file-type.ts:24`) decide pelos primeiros bytes: PNG, JPEG, PDF, WebP, HEIC (só com marca
   HEVC e sem marca AV1), ZIP e SVG. Nome e `Content-Type` do cliente são ignorados (RNF-06).
 - SVG com `<!ENTITY` é recusado (XXE, "billion laughs"); a regex do SVG evita *backtracking* exponencial.
-- `salvarArquivo` (`src/modules/plataforma/armazenamento.ts:64-153`) recusa tipo não permitido e **SVG sempre**
+- `salvarArquivo` (`src/modules/plataforma/armazenamento.ts:65-154`) recusa tipo não permitido e **SVG sempre**
   (o logo SVG é convertido em PNG antes). O caminho é montado pelo servidor, nunca com texto do usuário, e
   `resolverCaminho` recusa caminho fora de `DATA_DIR` (CLAUDE.md, regra 9).
 - Gravação em `.tmp` antes da transação, cota de 5 GB reservada na transação, `rename` no fim: fluxo e diagrama em
   [§4.1.3 Armazenamento com cota e URL assinada](04-modulos-clinicos.md#413-armazenamento-com-cota-e-url-assinada-rn-18-regra-9-do-claudemd).
+- Plano 25, PR 3: o anexo da conversa (`POST /api/painel/mensagens/[patientId]/anexo`: JPG, PNG, HEIC/HEIF ou PDF) e a
+  foto do paciente (`POST /api/p/mensagens/foto`: JPG, PNG ou HEIC/HEIF; PDF com nome `.jpg` recusado) também decidem
+  pelo conteúdo, com corpo até 10 MB + 64 KB lido por `lerCorpoLimitado` (prazo de 60 s), no máximo 2 envios por
+  processo e, na da foto, 1 por conta; a imagem vira JPEG sem metadados só no worker (fila `chat-anexo`), e o original
+  nunca é servido ([§5.14.12](05-agenda-portal-conteudo.md#51412-anexos-da-nutricionista-e-foto-do-paciente-plano-25-pr-3-us-441-us-443-rn-447-rn-454-rn-455-ch-d60-ch-d78-ch-d80)).
 
 ### 6.3.7 URLs assinadas
 
@@ -463,6 +472,7 @@ Camadas, de dentro para fora:
 | Health | Só o SQLSTATE/código e qual leitura falhou | `src/app/api/health/route.ts:21-27` |
 | Sentry | Filtro de lista branca + SDK sem coleta (seção 6.4.4) | `src/lib/sentry-filtro.ts`, `src/lib/sentry.ts` |
 | Backup | `stderr` do `pg_dump`, `rclone` e `pg_restore` descartado; só mensagens fixas | `scripts/backup/*.sh` |
+| Texto digitado (SUS-109) | `semInvalidosNoBanco` tira o NUL e o surrogate UTF-16 sem par antes de gravar ou de usar como parâmetro de busca: o Postgres recusaria (22021, 22P05, 22P02) com um trecho do conteúdo na mensagem do erro. Nas Mensagens, via `textoDoFormulario` (texto, recado) e `nomeDoAnexo`; também nos documentos e nos exames | `src/lib/texto-seguro.ts:12`; `src/modules/mensagens/texto.ts:9` |
 
 ---
 
@@ -480,7 +490,7 @@ Camadas, de dentro para fora:
   `provedor de IA recusou ou falhou`, `laudo recusado no preparo para a IA`, `varredura das tarefas de IA`,
   `falha na varredura das tarefas de IA`, `falha no aviso de 80% da IA`, `leitura de laudo pela IA` (info de cada leitura
   concluída: tokens, custo, duração, status e motivo; `src/modules/ia/leitura-job.ts:227`),
-  `aviso de IA não enviado: o paciente volta a "não informado"` (`aoDesistir` do job `email`, `src/worker/index.ts:97`;
+  `aviso de IA não enviado: o paciente volta a "não informado"` (`aoDesistir` do job `email`, `src/worker/index.ts:99`;
   conta os avisos desfeitos), `falha ao desistir do e-mail` (`src/email/job.ts:46`); do app: `IA ativada pela nutricionista`,
   `IA desativada pela nutricionista`, `IA liberada/bloqueada pelo admin`, `limite de IA ajustado`,
   `falha ao avisar os admins do teto da IA` (`src/modules/ia/tarefas.ts:195`; desde o Plano 14B-2 também em `falhaDoPedidoDoAssistente`, `:119`).
@@ -918,6 +928,14 @@ expansão), mas a imagem anterior tem dois efeitos ([§12.11](12-financeiro.md#1
   lançamentos dele. Risco prático nulo hoje (o primeiro vencimento é bloqueio + 20 anos, nenhum antes de 2046); se
   acontecer, anonimizar à mão, com o dono (P20-16). Runbook: `docs/operacao/financeiro.md`, §6.
 
+Plano 25, PR 3 (sem migration): a volta atrás por parte do PR está no §3 de
+[`docs/operacao/mensagens.md`](../operacao/mensagens.md) ("Volta atrás" de anexos, fotos e varredura, dúvida e recados).
+Com o worker anterior, as filas `chat-anexo` e `expirar-chat-anexo` ficam sem consumidor: as imagens ficam em
+"Imagem em processamento…" e o original no disco, nunca servido, até a imagem nova voltar (a varredura, com a CH-D81,
+espera 1 h de worker de pé antes de dar o job `created` por morto). Com o app anterior, a dúvida `respondida` aparece
+como aberta, mas não volta à fila; os recados já enviados ficam (`recados` não aceita DELETE). Não reenviar recado à
+mão durante a janela.
+
 ---
 
 ## 6.9 Rotina de incidentes
@@ -971,7 +989,7 @@ antes de trocar. Só os nomes aparecem aqui; os valores ficam no Easypanel e no 
 | Variável | Efeito da troca (no código) | O que refazer |
 |---|---|---|
 | `AUTH_SECRET` | Assina os cookies de sessão (`src/lib/auth.ts:54`): **todas as sessões caem**. É também a chave do segredo TOTP e dos códigos de recuperação em `two_factor` (cifrados pelo Better Auth, `storeBackupCodes: "encrypted"` por padrão; §3.5): **toda conta com 2FA fica sem conseguir entrar**, inclusive o admin, para quem o 2FA é obrigatório (`src/lib/session-rules.ts:57`) | Plano para o 2FA abaixo. Depois, todos entram de novo |
-| `ENCRYPTION_KEY` | (1) Jobs já na fila `email` e `whatsapp-evento` estão selados com a chave antiga e falham com `SealError` (`src/email/job.ts:17`, `src/worker/index.ts:107`, `src/lib/crypto.ts:58`), assim como o convite com conteúdo selado ainda pendente em `notifications` (`src/modules/notificacoes/mensagens.ts:116`). (2) Todo link de consulta já enviado por e-mail deixa de abrir (chave derivada, `src/modules/agenda/link-consulta.ts:14`). (3) Os códigos de agendamento público em andamento deixam de conferir (`src/modules/agenda/agendamento-publico.ts:112`). (4) Os contadores de limite e as marcas anti-repetição do webhook zeram (`src/modules/agenda/limite-ip.ts:13`), inclusive os do 2FA ao assinar e da verificação pública. (5) Plano 10A: todo link de documento já enviado deixa de abrir (`chaveDoLinkDocumento`, `src/modules/documentos/link-documento.ts:26`) e os códigos de 6 dígitos pendentes deixam de conferir | Reenviar os e-mails e convites que falharam; avisar que links de consulta antigos não abrem (o paciente usa o portal ou pede outro); para cada receita entregue por link a paciente sem app, usar "Reenviar link por e-mail" no documento. Trocar no app **e** no worker ao mesmo tempo |
+| `ENCRYPTION_KEY` | (1) Jobs já na fila `email` e `whatsapp-evento` estão selados com a chave antiga e falham com `SealError` (`src/email/job.ts:17`, `src/worker/index.ts:109`, `src/lib/crypto.ts:58`), assim como o convite com conteúdo selado ainda pendente em `notifications` (`src/modules/notificacoes/mensagens.ts:116`). (2) Todo link de consulta já enviado por e-mail deixa de abrir (chave derivada, `src/modules/agenda/link-consulta.ts:14`). (3) Os códigos de agendamento público em andamento deixam de conferir (`src/modules/agenda/agendamento-publico.ts:112`). (4) Os contadores de limite e as marcas anti-repetição do webhook zeram (`src/modules/agenda/limite-ip.ts:13`), inclusive os do 2FA ao assinar e da verificação pública. (5) Plano 10A: todo link de documento já enviado deixa de abrir (`chaveDoLinkDocumento`, `src/modules/documentos/link-documento.ts:26`) e os códigos de 6 dígitos pendentes deixam de conferir | Reenviar os e-mails e convites que falharam; avisar que links de consulta antigos não abrem (o paciente usa o portal ou pede outro); para cada receita entregue por link a paciente sem app, usar "Reenviar link por e-mail" no documento. Trocar no app **e** no worker ao mesmo tempo |
 | `EVOLUTION_WEBHOOK_SECRET` | A chave do JWT do webhook de cada consultório é derivada dele (`src/modules/notificacoes/whatsapp/jwt.ts:8`): os eventos das instâncias atuais passam a ser recusados | Cada consultório reconecta em "Conectar WhatsApp", que reconfigura o webhook (comentário em `jwt.ts:6`) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | As inscrições de push foram criadas com a chave pública antiga (`src/app/p/notificacoes.tsx:78`); o serviço de push recusa os envios (4xx definitivo, `src/modules/notificacoes/push.ts:44`) | Pacientes reativam as notificações no portal. A pública tem de ser igual no app e no worker (§6.7) |
 | `FILE_URL_SECRET` | Só as URLs de arquivo já emitidas deixam de valer; duram 5 min (`FILE_URL_TTL_S`, `src/lib/signed-url.ts:5`) | Nada |
@@ -1185,7 +1203,7 @@ variável de ambiente nova: continuam as 33 filas da §6.2.3.
 - **Volta atrás.** `docs/operacao/agenda-2.md`, "PR 4 (filtro de local em Pacientes e no Financeiro) — Volta atrás (T11)":
   o PR 4 só lê; voltar é trocar a imagem pela do PR 3, e um link salvo com `?local=` passa a ser ignorado. Na imagem do
   PR 3, o vencimento volta a avisar o horário passado (o comportamento da #59 da
-  [§5.12.13](05-agenda-portal-conteudo.md#51213-divergências-do-plano-23-pr-3)).
+  [§5.14.13](05-agenda-portal-conteudo.md#51213-divergências-do-plano-23-pr-3)).
 - **Regra 3.** O filtro de local não leva nome de local nem de paciente a log; o CSV só leva o recorte no **nome do
   arquivo** em ASCII (`sufixoDoLocal`, `src/app/api/painel/financeiro/navegacao.ts:82`), nunca texto cru no
   `content-disposition`.

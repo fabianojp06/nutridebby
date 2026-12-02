@@ -43,3 +43,13 @@ export async function enviarMensagemAction(_anterior: EstadoDoEnvioPortal | null
   if (!comJs) redirect(CAMINHO);
   return { marca: randomUUID(), erro: null, texto: '', enviada: true, textoFixo: r.textoFixo };
 }
+
+/**
+ * Rodada da T8a (I3, na foto da T8b): o envio com foto vai à rota da foto por `fetch`; depois dele, o campo AGUARDA esta
+ * action, que refaz a conversa na mesma transição — a lista chega com a mensagem nova antes do foco e da rolagem. Não lê
+ * nem grava nada.
+ */
+export async function revalidarConversaAction(): Promise<void> {
+  await requirePaciente(CAMINHO);
+  revalidatePath(CAMINHO);
+}

@@ -457,11 +457,12 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       );
     }
     case 'risco_ia_nutri':
-      // D10 / RNF-166: genérico — nem paciente, nem texto, nem categoria (o assunto é o texto da spec)
+      // D10 / RNF-166: genérico — nem paciente, nem texto, nem categoria (o assunto é o texto da spec). Plano 25 (T9, CH-D45):
+      // o nome atual da fila ("Dúvidas da IA Nutri", aba de Mensagens no menu)
       return simples(
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as dúvidas dos pacientes no NutriDebby.'],
-        { href: msg.link, rotulo: 'Abrir as dúvidas dos pacientes' },
+        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.'],
+        { href: msg.link, rotulo: 'Abrir as Dúvidas da IA Nutri' },
       );
     case 'exames_recebidos':
       // RN-168 / C-05: genérico — nem paciente, nem exame, nem arquivo
