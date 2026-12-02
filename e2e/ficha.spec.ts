@@ -43,7 +43,7 @@ test('abrir o diálogo põe o foco no título; Esc fecha e devolve o foco ao bot
   await abrirAdicionar();
   await expect(dialogo().getByRole('heading', { name: 'Adicionar ao prontuário' })).toBeFocused();
   await expect(dialogo().getByText('Antes do plano alimentar, registre a anamnese, a antropometria e o gasto energético.')).toBeVisible();
-  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições']);
+  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições', 'Outros']); // Outros: "Enviar mensagem" (Plano 25)
   await nutri.keyboard.press('Escape');
   await expect(dialogo()).toBeHidden();
   await expect(botao()).toBeFocused();

@@ -88,6 +88,16 @@ export type EmailMessage =
    */
   | { tipo: 'risco_ia_nutri'; para: string; link: string }
   /**
+   * Plano 25 (RN-457, CS-440): mensagem nova da nutricionista no app, 30 min depois do push (agrupado). `nome` = primeiro
+   * nome do paciente; `nutri` = nome profissional do consultório; `link` = /p/mensagens do consultório. Nunca o texto nem o anexo.
+   */
+  | { tipo: 'chat_mensagem'; para: string; nome: string; nutri: string; link: string }
+  /**
+   * Plano 25 (RN-458, CS-440): mensagens novas de pacientes, às nutricionistas do tenant (no máximo 1 a cada 2 h, no horário
+   * de mensagens); `link` = /painel/mensagens?filtro=nao-lidas. Sem nome de paciente nem texto.
+   */
+  | { tipo: 'aviso_mensagens_nutri'; para: string; link: string }
+  /**
    * Plano 23 (RN-428, AG-D23): o pedido de consulta do paciente foi recusado ou venceu. `quando` com o fuso; `link` = "Escolha
    * outro horário" (o portal ou a página pública ligada) ou nulo. Nunca o motivo da recusa (só a nutricionista vê).
    */

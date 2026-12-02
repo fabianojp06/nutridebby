@@ -12,6 +12,7 @@ funciona e como operar e estender sem quebrar o isolamento, a LGPD ou a produç�
 | Conferido contra (Plano 22) | Os PRs 1 e 2 do Plano 22 (exames do consultório: as quatro tabelas, a coluna e a política de `exams`, o catálogo, os modelos de solicitação, a edição com versão, o detalhe com classificação, a nota de interpretação, o comparativo e a exportação — §2.5.13, §4.2.12, §10.15 e os caps. 1, 2, 4, 5 e 7) contra o branch `plano-22-exames-prescricao` em `829b0a7` (Tarefas 1 a 5b; base `07756c4`, merge do PR #56; o PR 1, #58, ainda fora da `main`; mesclados depois, o PR 1 no #58 e o PR 2 no #69, em 23/11/2026), em 23/11/2026, com as migrations `0127`–`0128` (128 arquivos), que mudam no rebase. Os PRs 3 (app do paciente) e 4 (documentos) ainda não existem no código |
 | Conferido contra (Plano 23) | Os PRs 1 a 4 do Plano 23 (Agenda 2: §2.12, §5.11, §5.12, §5.13, §6.12, §6.13, §12.14 e os caps. 1, 4 e 7) contra o branch `plano-23-agenda-2`: PR 2 em `02fb478` (23/11/2026), PR 3 em `f0122aa` e o PR 4 com o fechamento (T11, T12, AG-D79 a AG-D82) em `0ba8869e` (24/11/2026), depois do rebase sobre a `main` `96d6f94` (Plano 22, PR 2, #69, e SUS-108, #71); o PR 1 (fundação no banco) mesclado no #59 (`16f944a`). No fechamento, as citações `arquivo:linha` que o plano e o rebase deslocaram foram refeitas em todos os capítulos (as listas de `src/db/rls-guard.ts` e `test/isolamento.test.ts` pelo símbolo) e as divergências do Plano 23 renumeradas depois das do Plano 22 (#161 em diante) |
 | Segredos | Só **nomes** de variáveis. Nenhum valor de `.env`, senha, token ou chave aparece no manual |
+| Plano 25, PR 2 | Mensagens e recados (conversa de texto: liberação com TCLE, pausa, horário, avisos, caixa, ficha, app do paciente, exportação e anonimização) conferido no branch `plano-25-chat-recados` em `fdeefa0` (Tarefas 2 a 7, com a fundação do PR 1 no mesmo branch; base `main` `5cebcd0`), em 23/11/2026, contra a spec v0.4 e o plano do Plano 25: §5.12 (dono), §2.5.14, §4.2.13 e os caps. 1, 2, 3, 4, 7 e 10. Migrations do PR 1: `0132_mensagens` / `0133_rls_mensagens`; o PR 2 não tem migration. A `0126` (`tenants_gatilho_update`, SUS-102) já está na `main` e só aparece no §2.6.8 |
 
 ---
 
@@ -149,6 +150,11 @@ flowchart LR
 [5.12 Agenda 2: solicitações, previsão de retorno e aniversariantes](05-agenda-portal-conteudo.md#512-agenda-2-solicitações-previsão-de-retorno-e-aniversariantes-plano-23-pr-3) ·
 [5.13 Agenda 2: filtro de local fora da agenda e decisões do fechamento](05-agenda-portal-conteudo.md#513-agenda-2-filtro-de-local-fora-da-agenda-e-decisões-do-fechamento-plano-23-pr-4)
 
+**Mensagens e recados (Plano 25, PR 2)** — [5.14 Mensagens e recados](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2) ·
+[2.5.13 Tabelas](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25) ·
+[4.2.12 Ficha e titular](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2) ·
+[3.7 Papel antes da transação e no banco](03-autenticacao-e-acesso.md#mensagens-papel-antes-da-transação-e-no-banco-plano-25-pr-2)
+
 **6. Worker, segurança e operação** — [6.2 Worker pg-boss](06-worker-seguranca-operacao.md#62-worker-pg-boss) ·
 [6.3 Segurança](06-worker-seguranca-operacao.md#63-segurança) ·
 [6.4 Observabilidade](06-worker-seguranca-operacao.md#64-observabilidade) ·
@@ -263,6 +269,7 @@ Cada assunto tem um capítulo dono, com o detalhe. Os outros capítulos trazem u
 | Agenda 2, PR 3: status `solicitada` e a chave "Confirmar os pedidos antes de marcar", pedido do paciente e da pessoa nova, fila "Solicitações", vencimento, previsão de retorno, seção "Consultas" da ficha, aniversariantes (autorização, envio, saída de um clique) | [§5.12](05-agenda-portal-conteudo.md#512-agenda-2-solicitações-previsão-de-retorno-e-aniversariantes-plano-23-pr-3) | §1.6, §1.7, §1.10, [§2.12](02-banco-de-dados.md#212-agenda-2-plano-23-migrations-0130-e-0131) (tabelas, gatilhos, funções, `STATUS_OCUPA`), [§6.12](06-worker-seguranca-operacao.md#612-agenda-2-vencimento-links-com-token-e-saída-de-um-clique-plano-23-pr-3) (vencimento no job `notificacoes`, rotas com token, limites, DKIM); `docs/operacao/agenda-2.md` (runbook) |
 | Agenda 2, PR 4 e fechamento: filtro "Local" na lista de pacientes e no Financeiro (Lançamentos, 12 meses, CSV com "Sem local"), arquivados com histórico nos filtros (AG-D79), retirar a autorização de aniversário sem confirmação (AG-D80), sem "não confirmado" de horário passado (AG-D81), "Link da chamada" só leitura na consulta do paciente com sala (AG-D82), SUS-108 nos rádios do local | [§5.13](05-agenda-portal-conteudo.md#513-agenda-2-filtro-de-local-fora-da-agenda-e-decisões-do-fechamento-plano-23-pr-4) | §1.6, §1.10, §4.2 (`listarPacientes`, `filtroDaUrl`), [§6.13](06-worker-seguranca-operacao.md#613-agenda-2-fechamento-do-plano-pr-4-e-ag-d81) (AG-D81 no vencimento), [§12.14](12-financeiro.md#1214-filtro-de-local-plano-23-pr-4); `docs/operacao/agenda-2.md` (volta atrás do PR 4) |
 | Exames enviados pelo paciente (envio, rasterização, revisão, memória) | [cap. 11](11-exames-enviados.md) | §6.4 (#3, limites do worker), §7.7 (orçamento da imagem e filtro de documentação); `docs/operacao/exames-enviados.md` (runbook) |
+| Mensagens e recados (liberação com TCLE, pausa, envio, "Lida", caixa e contador, horário, avisos, telas do painel e do app, guias; Plano 25) | [§5.14](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2) | §1.5, §1.6, §1.7, §1.10, §2.5.1, §2.5.14, §2.6.8, §2.7, §2.8, §3.7, §4.2.13 (ficha, exportação, anonimização), §5.7.4, §7.3, §7.4, §7.5, §10.14.10 (fila "Dúvidas da IA Nutri"); `docs/operacao/mensagens.md` (runbook) |
 
 ---
 
@@ -380,6 +387,14 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Faixa do consultório | Faixa que a nutricionista define no catálogo, sempre com a fonte (sexo do cadastro, idade em anos completos, "A partir de" inclusivo, "Abaixo de" exclusivo, categoria de uma lista fechada sem nome de doença); mostra a categoria "(faixa do consultório)" ao lado do resultado, só no painel, calculada na leitura (Plano 22, RN-374, RN-380, RN-381, EP-D11) | `src/modules/exames/classificacao.ts` |
 | Classificação neutra | "Abaixo da referência", "Dentro da referência" ou "Acima da referência", pela faixa do laudo, calculada na leitura e nunca gravada (`classificarNeutra`), sempre com o aviso "Classificação automática pela faixa de referência informada. Não é diagnóstico." (Plano 22, RN-379, RN-381) | `src/modules/exames/classificacao.ts:24` |
 | Nota de interpretação | Texto da nutricionista sobre um exame (`exam_interpretacoes`, só de inclusão: cada "Salvar nota" é uma versão nova, "Apagar nota" grava texto nulo); não vai ao app, ao PDF, à IA nem ao comparativo; sai no `dados.json` nos dois escopos (Plano 22, RN-383, EP-D19, EP-D61) | [§4.2.12](04-modulos-clinicos.md#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2) |
+| Mensagens / conversa | A conversa por texto entre a nutricionista e o paciente, no painel (`/painel/mensagens`) e no app (`/p/mensagens`); uma por paciente e consultório (`chat_conversas`), guardada como prontuário até a anonimização; sem tempo real (Plano 25) | [§5.14](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2) |
+| Liberar a conversa (TCLE de telenutrição) | O ato da nutricionista que abre a conversa individual, com a forma do aceite — termo assinado ou aceite por escrito, nunca verbal (CH-D3) — e a confirmação de que o paciente (ou o responsável legal) concordou e recebeu o comprovante; o banco guarda quando, quem e o nome e o CRN do momento (CH-D74) | [§5.14.2](05-agenda-portal-conteudo.md#5142-liberação-tcle-pausa-e-retomada-us-440-us-450-rn-441-rn-442-rn-475-ch-d3-ch-d39-ch-d74-ch-d75) |
+| Pausar a conversa | O paciente continua vendo as mensagens, mas nenhum dos lados envia mensagem individual; a retomada não pede novo TCLE | [§5.14.2](05-agenda-portal-conteudo.md#5142-liberação-tcle-pausa-e-retomada-us-440-us-450-rn-441-rn-442-rn-475-ch-d3-ch-d39-ch-d74-ch-d75) |
+| Carimbo profissional | Nome profissional e CRN do consultório (`tenants.nome_profissional`, `tenants.crn`, com o prefixo: "CRN-4 12345") copiados pelo gatilho para cada mensagem e recado da nutricionista e para a liberação e a pausa; sem ele, liberar, pausar e enviar são recusados (RN-475) | [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25) |
+| Marcador de leitura / "Lida" | `chat_leituras.lida_ate` de cada lado (`consultorio`, `paciente`): a `criada_em` da última mensagem do outro lado que a tela carregou, resolvida no SQL pelo id; só avança. "Lida" é a última mensagem própria que o outro lado já passou (CH-D40, CH-D72) | [§5.14.4](05-agenda-portal-conteudo.md#5144-leitura-lida-e-cursores-rn-446-rn-448-rn-452-rn-453-ch-d40-ch-d72) |
+| Horário de atendimento por mensagens | Faixas por dia da semana que o app mostra ao paciente; só informa (nunca impede o envio) e decide quando sai o e-mail à nutricionista (RN-451, RN-458) | [§5.14.6](05-agenda-portal-conteudo.md#5146-horário-de-atendimento-por-mensagens-us-446-rn-451-rn-472-ch-d70-ch-d73-ch-d76) |
+| Recado | Aviso do consultório a vários pacientes com app, copiado para a conversa de cada um (`recados` + uma cópia em `chat_mensagens` com `recado_id`); as telas e o envio entram no PR 3 do Plano 25 | [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25) |
+| Fila "Dúvidas da IA Nutri" | O nome, desde o Plano 25, da fila "Dúvidas dos pacientes" do Plano 15: aba de Mensagens em `/painel/duvidas`, com o mesmo comportamento (CH-D45) | [§10.14.10](10-ia.md#101410-telas-textos-fixos-e-manual-guiado) |
 | Local de atendimento | Consultório, clínica ou sala de videoconferência do consultório (`locais_atendimento`, só a equipe): presencial ou online, um **principal**, arquivável; cada regra de horário e cada consulta nova tem um local, e a modalidade é o tipo dele (Plano 23) | [§5.11.1](05-agenda-portal-conteudo.md#5111-locais-de-atendimento-us-400-rn-400-a-rn-405); [§2.12](02-banco-de-dados.md#212-agenda-2-plano-23-migrations-0130-e-0131) |
 | Sala fixa | O `link_sala` de um local online: nunca chega ao paciente nem ao público; na consulta marcada pelo paciente nesse local, o banco a copia para o link da consulta (`appointments_link_da_sala`), e o "Alterar" mostra "Sala fixa do local" só leitura (AG-D82) | [§5.13.4](05-agenda-portal-conteudo.md#5134-decisões-ag-d79-a-ag-d82) |
 | Pedido de consulta (`solicitada`) | Com a chave "Confirmar os pedidos antes de marcar" ligada, o que o paciente marca pelo app nasce `solicitada` (o banco decide) e segura o horário até a nutricionista aceitar ou recusar em "Solicitações", ou vencer em `inicio − antecedência` (`prazoDoPedido`, `src/modules/agenda/status.ts:105`) | [§5.12.1](05-agenda-portal-conteudo.md#5121-o-status-solicitada-e-a-chave-us-407-rn-420-a-rn-423) |
@@ -415,6 +430,7 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Migrator / `nutri_app_role` | Migrator = role dono do schema (`DATABASE_URL_MIGRATOR`), só nas migrations. `nutri_app_role` = grupo sem login que recebe os privilégios; o role de `DATABASE_URL` é membro dele, sem `BYPASSRLS` | `drizzle/0000_base_roles_e_rls.sql:10-19`; [§2.2](02-banco-de-dados.md#22-roles-e-credenciais) |
 | Expand/contract | Migration em duas fases (acrescenta, depois remove), porque app novo e antigo convivem no deploy `start-first` | Spec §9.7 |
 | `SECURITY DEFINER` | Função SQL que roda com o dono e devolve só o mínimo (métricas do admin, anonimização de aceites…). A anonimização dos documentos (`app_anonimizar_documentos`) é `SECURITY INVOKER` | [§2.6.8](02-banco-de-dados.md#268-funções-security-definer) |
+| `paciente_com_conta` | Política RESTRICTIVE `FOR ALL` que nega a sessão de paciente **sem login** (`semConta`) numa tabela, nem as próprias linhas: `patient_cadastro` (Plano 18) e as cinco `chat_*` que o paciente vê (Plano 25, CH-D47) | `0133_rls_mensagens.sql:81-99` (número provisório); [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25) |
 
 ### Aplicação e operação
 
@@ -884,6 +900,27 @@ Conferido no branch `runner-proprio` em `bbd7728` (antes do merge; mergeado no P
 | # | Fonte | Diz | Código | Tipo | Cap. |
 |---|---|---|---|---|---|
 | 102 | Spec §9.7 ("Merge na `main`") e RNF-03 | Build da imagem no GitHub Actions, não na VPS, para não consumir CPU e memória do CRM | O CI roda na VPS, no runner próprio, inclusive o build de prova do job `image` (sem push), dentro da `user-1500.slice` (4 de 8 vCPU, 12 GB, sem swap); a imagem publicada segue montada no `publish` hospedado | Doc | 1 #13, 7 #11 |
+
+### Mensagens e recados (Plano 25, PR 2)
+
+Conferido no branch `plano-25-chat-recados` em `fdeefa0` (Tarefas 2 a 7, antes do merge do PR 1 e do rebase; 23/11/2026),
+contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-25-chat-recados-design.md` (v0.4, CH-D70 a CH-D77) e o plano
+`docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`; detalhe nas divergências 68–76 do
+[cap. 5](05-agenda-portal-conteudo.md#divergências-encontradas), 22 do [cap. 2](02-banco-de-dados.md#divergências-encontradas)
+e 14 do [cap. 1](01-visao-geral-e-arquitetura.md#divergências-encontradas). Números provisórios: outro plano que fechar antes
+na `main` pode tomar a faixa, e o rebase renumera (como no Plano 20). Renumerados no merge da `main` `123b78e` (o Plano 22 ocupou 154–160) e de novo no de 02/12/2026 (o Plano 23 ocupou até a 211; as do cap. 5 e do cap. 2 também mudaram de número).
+
+| # | Fonte | Diz | Código | Tipo | Cap. |
+|---|---|---|---|---|---|
+| 212 | RN-458, RN-472 | `aviso_email` e `aviso_nutri_em` em `chat_configuracoes` | Em `chat_avisos_nutri` (`staff_only`, CH-D70, já na §9.4 da spec); `chat_configuracoes` só tem `horario_ativo` | Doc | 5 #68, 2 #22 |
+| 213 | Plano, "Architecture" e "Estrutura de arquivos" | Seis tabelas; lista de arquivos | Sete tabelas; também `sessao.ts`, `src/components/mensagens/`, `contador-de-mensagens.tsx`, `formulario.ts` e os componentes das telas | Doc | 5 #69, 1 #14 |
+| 214 | §6.2 "Menu e abas" | Aba "Recados" | Só "Conversas" e "Dúvidas da IA Nutri" no PR 2; "Recados" na T10 (PR 3) | Pend. | 5 #70 |
+| 215 | RN-472 | Horário no app sempre que `horario_ativo` | Só com o envio aberto (liberada, não pausada, titular ativo; rodada da T7) | Doc | 5 #71 |
+| 216 | RN-473 | "Sem conexão…" no componente da conversa | Também a página mínima do service worker na navegação sem rede (503, aviso de urgência, "Voltar para Hoje"), texto fora da §6.2 | Doc | 5 #72 |
+| 217 | §6.2 "Portal: conversa" | O texto de "só recados" no caso de só recados | Também sem nenhum recado (só pela URL: a faixa esconde o link) | Doc | 5 #73 |
+| 218 | §6.2 "`ENTIDADE_ROTULO` e Histórico" | Rótulos dos atos em `acaoDoItem` | Em `rotuloDaAcao` (`audit.ts:137-140`) | Doc | 5 #74 |
+| 219 | `CLAUDE.md`, regra 9 (frase do Plano 25) | Conversão do anexo na fila `chat-anexo` e `app_chat_soltar_anexo` no `naMesmaTransacao` | A fila e o upload só no PR 3; hoje só a anonimização solta ponteiros | Pend. | 5 #75 |
+| 220 | CH-D45 | Um nome só para a fila ("Dúvidas da IA Nutri") | O e-mail `risco_ia_nutri` ainda diz "Abra as dúvidas dos pacientes no NutriDebby." e "Abrir as dúvidas dos pacientes" | Pend. | 5 #76 |
 
 **Para decidir com o dono** (tipo Comp.): #10, #18, #28, #32, #35, #36, #39, #40, #55, #58, #59, #68, #74, #153 e, do
 Plano 22 (PR 2), #157. As de tipo Doc entram na próxima versão da spec ou do documento citado. Decididas no fechamento do
