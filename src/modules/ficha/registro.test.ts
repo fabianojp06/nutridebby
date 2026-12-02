@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DO_PLANO_18, SECOES_DO_PLANO_18 as SECOES_18 } from '../../../test/ficha';
+import { TITULO_SECAO_CONSULTAS } from '@/modules/agenda/status';
 import { SECOES_DA_FICHA } from './secoes';
 import { MSG_FICHA } from './textos';
 import type { ChaveDeAcao, GrupoDoAdicionar } from './tipos';
@@ -42,6 +43,10 @@ const IMPORTS_PERMITIDOS = [
   'drizzle-orm/pg-core',
   // só o `idValido` (NOMES_PERMITIDOS, abaixo)
   '@/modules/pacientes/base',
+  // Plano 25 (mensagens.ts): os rótulos da seção e o "{n} não lidas" — constantes puras, sem banco nem auditoria
+  '@/modules/mensagens/constantes',
+  // status.ts é puro: rótulos e STATUS_OCUPA, sem banco nem auditRead (Plano 23, §4.4)
+  '@/modules/agenda/status',
 ];
 /**
  * Módulos da lista em que só alguns nomes podem vir (o resto do módulo fica fora): de `pacientes/base`, só o `idValido`
@@ -74,8 +79,8 @@ const importsDe = (src: string) =>
 describe('registro de seções (RN-277, RN-278)', () => {
   it('ordem da RN-278 (as do Plano 18 primeiro; as de outros planos no fim) e títulos da spec §8.3', () => {
     expect(SECOES_DA_FICHA.slice(0, DO_PLANO_18.length).map((s) => s.id)).toEqual([...DO_PLANO_18]);
-    // Plano 20 (US-308): o Financeiro no fim
-    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro']);
+    // Plano 20 (US-308): o Financeiro no fim das do Plano 18; depois, a Mensagens (Plano 25) e a Consultas (Plano 23)
+    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'consultas']);
     expect(SECOES_18.map((s) => s.titulo)).toEqual([
       'Plano alimentar',
       'Antropometria',
@@ -86,7 +91,15 @@ describe('registro de seções (RN-277, RN-278)', () => {
       'Exames enviados pelo paciente',
       'Documentos',
     ]);
-    expect(SECOES_18.map((s) => s.titulo)).toEqual(Object.values(MSG_FICHA.titulos));
+    // Plano 25: as seções de outros planos também tiram o título de MSG_FICHA.titulos (na ordem do registro); a de Consultas
+    // (Plano 23) tem o título em status.ts, fora de MSG_FICHA.titulos, e fica por último
+    // a do Financeiro (Plano 20) tem o título na própria seção e fica entre as do Plano 18 e a de Mensagens
+    expect(SECOES_DA_FICHA.map((s) => s.titulo)).toEqual([
+      ...Object.values(MSG_FICHA.titulos).filter((t) => t !== MSG_FICHA.titulos.mensagens),
+      'Financeiro',
+      MSG_FICHA.titulos.mensagens,
+      TITULO_SECAO_CONSULTAS,
+    ]);
   });
 
   it('a lista de nomes por módulo pega o que vier além do permitido (controle da guarda)', () => {
@@ -182,6 +195,23 @@ describe('registro de seções (RN-277, RN-278)', () => {
   it('nenhuma das 8 seções do Plano 18 declara leitura (o Início não grava auditRead delas); o Financeiro (Plano 20) declara', () => {
     expect(SECOES_18.filter((s) => s.leitura)).toEqual([]);
     expect(SECOES_DA_FICHA.filter((s) => s.leitura).map((s) => [s.id, s.leitura])).toEqual([['financeiro', { entidade: 'financeiro' }]]);
+  });
+
+  it('Plano 23 (§4.4, AG-D74): "Consultas" no fim, título de status.ts (fora de MSG_FICHA.titulos), Início, "Ver todos" na Lista do paciente, sem Adicionar nem leitura', () => {
+    const s = SECOES_DA_FICHA.find((x) => x.id === 'consultas')!;
+    expect(SECOES_DA_FICHA.at(-1)?.id).toBe('consultas');
+    expect(s.titulo).toBe(TITULO_SECAO_CONSULTAS);
+    expect(TITULO_SECAO_CONSULTAS).toBe('Consultas');
+    expect(Object.values(MSG_FICHA.titulos)).not.toContain('Consultas');
+    expect(s.aba).toBe('');
+    expect(s.verTodos?.(UUID)).toBe(`/painel/agenda?visao=lista&paciente=${UUID}`);
+    expect(s.adicionar).toBeUndefined();
+    expect(s.leitura).toBeUndefined();
+    const p = { id: UUID, status: 'arquivado', anonimizadoEm: null };
+    expect(s.disponivel({ fuso: 'America/Sao_Paulo', documentosLiberados: false, examesPacienteAtivadoEm: null }, p, 0)).toBe(true);
+    // da agenda, só o módulo puro: nem consultas.ts (banco), nem visoes.ts, nem retorno.ts
+    const fonte = FONTES.find((x) => x.f === 'consultas.ts')!.src;
+    expect(importsDe(fonte).filter((de) => de.startsWith('@/modules/agenda'))).toEqual(['@/modules/agenda/status']);
   });
 
   it('documentos só com documentosLiberados; envios com o recebimento ligado ou algum envio (RN-192)', () => {

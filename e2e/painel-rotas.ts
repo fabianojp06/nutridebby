@@ -103,4 +103,12 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/relatorios/financeiro': () => '/painel/relatorios/financeiro',
   '/painel/relatorios/ranking': () => '/painel/relatorios/ranking',
   '/painel/relatorios/imprimir': () => '/painel/relatorios/imprimir?secao=agenda',
+  '/painel/mensagens': () => '/painel/mensagens', // Plano 25 (T6a): a caixa
+  '/painel/mensagens/nova': () => '/painel/mensagens/nova',
+  '/painel/mensagens/[patientId]': (i) => `/painel/mensagens/${i.paciente}`, // Plano 25 (T6b): a conversa (não liberada no consultório principal)
+  '/painel/configuracoes/mensagens': () => '/painel/configuracoes/mensagens', // Plano 25 (T6c): o horário e o aviso por e-mail
+  '/painel/agenda/locais': () => '/painel/agenda/locais', // Plano 23 (US-400)
+  '/painel/agenda/imprimir': () => '/painel/agenda/imprimir', // Plano 23 (US-406)
+  '/painel/agenda/solicitacoes': () => '/painel/agenda/solicitacoes', // Plano 23 (US-409)
+  '/painel/agenda/aniversariantes': () => '/painel/agenda/aniversariantes', // Plano 23 (US-412)
 };

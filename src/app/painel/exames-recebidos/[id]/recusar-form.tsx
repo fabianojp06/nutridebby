@@ -2,15 +2,20 @@
 import { useActionState, useState } from 'react';
 import { Botao } from '@/components/ui/botao';
 import { MOTIVO_RECUSA_TEXTO_MAX, MOTIVOS_RECUSA, ROTULO_MOTIVO_RECUSA } from '@/modules/pacientes/exames-enviados-constantes';
-import { recusarEnvioAction, type RevisaoState } from './actions';
+import type { RevisaoState } from './actions';
 
 /**
  * US-164: o motivo da lista (o paciente vê "Não aceito: {motivo}"); "Outro motivo" com o texto de até 300 caracteres. A caixa
  * do texto só aparece com "Outro motivo" marcado, logo abaixo dele (revisão da T11): o `recusarEnvio` só guarda o texto nesse
  * motivo, e a caixa visível nos outros fazia a nutricionista achar que a explicação chegava ao paciente.
  */
-export function RecusarForm({ id }: { id: string }) {
-  const [state, action, pendente] = useActionState<RevisaoState, FormData>(recusarEnvioAction.bind(null, id), {});
+export function RecusarForm({
+  acao,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: RevisaoState, dados: FormData) => Promise<RevisaoState>;
+}) {
+  const [state, action, pendente] = useActionState<RevisaoState, FormData>(acao, {});
   // Os rádios seguem sem controle (com erro, o reset do React 19 volta ao defaultChecked = o motivo enviado, o mesmo daqui).
   const [motivo, setMotivo] = useState<string | undefined>(state.valores?.motivo);
   const e = state.erros ?? {};

@@ -43,7 +43,7 @@ test('abrir o diálogo põe o foco no título; Esc fecha e devolve o foco ao bot
   await abrirAdicionar();
   await expect(dialogo().getByRole('heading', { name: 'Adicionar ao prontuário' })).toBeFocused();
   await expect(dialogo().getByText('Antes do plano alimentar, registre a anamnese, a antropometria e o gasto energético.')).toBeVisible();
-  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições', 'Outros']);
+  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições', 'Outros']); // Outros: "Enviar mensagem" (Plano 25)
   // Plano 20 (US-308): "Nova entrada" abre o formulário do Financeiro com o paciente escolhido
   const id = prontuario.split('/').pop(); // prontuario = /painel/pacientes/{id}
   await expect(dialogo().getByRole('link', { name: 'Nova entrada', exact: true })).toHaveAttribute('href', `/painel/financeiro/lancamentos/novo?tipo=entrada&paciente=${id}`);

@@ -2,15 +2,22 @@
 
 import { useActionState } from 'react';
 import { Botao } from '@/components/ui/botao';
-import { cancelarAction, type EstadoForm } from '../actions';
+import type { EstadoForm } from '../actions';
 
 /**
  * US-149: o motivo fica só no prontuário; a confirmação diz que não tem volta.
  * noValidate: o motivo vazio vai ao servidor, que devolve o texto da spec (não o balão do navegador);
  * sem motivo, não pergunta "não pode ser desfeita" antes do erro.
  */
-export function Cancelar({ patientId, docId, confirmacao }: { patientId: string; docId: string; confirmacao: string }) {
-  const [s, action, pendente] = useActionState<EstadoForm, FormData>(cancelarAction.bind(null, patientId, docId), {});
+export function Cancelar({
+  acao,
+  confirmacao,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: EstadoForm, dados: FormData) => Promise<EstadoForm>;
+  confirmacao: string;
+}) {
+  const [s, action, pendente] = useActionState<EstadoForm, FormData>(acao, {});
   return (
     <form
       action={action}

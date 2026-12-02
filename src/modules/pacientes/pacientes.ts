@@ -6,6 +6,7 @@ import { patientCadastro, patients, type PatientRow, type TenantRow } from '@/db
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { normalizeEmail } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { primeiroErroPorCampo } from '@/lib/validacao';
 import { agendarConviteWhatsapp } from '@/modules/notificacoes/agendar';
 import { auditRead } from '@/modules/plataforma/audit';
@@ -40,7 +41,8 @@ export { PacienteError, type ErrosPaciente } from './base';
 export function pacienteSchema(hoje: string) {
   return z
     .object({
-      nome: z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome),
+      // SUS-110 (regra 3): sem o NUL (22021, com o nome no log) nem o surrogate sem par, antes de aparar e medir
+      nome: z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(2, MSG_PACIENTE.nome).max(120, MSG_PACIENTE.nome)),
       dataNascimento: z
         .string()
         .trim()
@@ -248,6 +250,11 @@ export type FiltroDaLista = {
   /** Padrão: `nome`. */
   ordem?: OrdemInterna;
   // Ponto de extensão (Plano 18, D11): outros planos acrescentam aqui campos opcionais (o local de atendimento, Plano 23).
+  /**
+   * Plano 23 (US-415, RN-436, AG-D11): quem tem consulta neste local fora de `cancelada` e `solicitada` — derivado das
+   * consultas, nunca coluna no paciente. Id inválido → lista vazia, como a etiqueta.
+   */
+  localId?: string;
 };
 export type PacienteNaLista = Pick<PatientRow, 'id' | 'nome' | 'email' | 'status' | 'dataNascimento' | 'userId' | 'origem' | 'createdAt'> & {
   nomeSocial: string | null;
@@ -266,6 +273,7 @@ const STATUS_DA_ABA: Record<AbaDaLista, StatusPaciente[]> = {
  * Plano 18 (RN-270, RN-271): o filtro da lista a partir da URL (ou dos campos ocultos do menu da linha). `?aba=` só aceita
  * as três abas; `?situacao=bloqueados` vale como `bloqueados`; o link antigo `?status=arquivado` vale como `inativos` e
  * `?status=bloqueado` como `bloqueados`; valor desconhecido (ou repetido) cai no padrão. `registro` nunca sai daqui.
+ * Plano 23 (US-415): `?local=` só com um id no formato; a página descarta também o que não é uma das opções.
  */
 export function filtroDaUrl(sp: Record<string, string | string[] | undefined>): FiltroDaLista {
   const v = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '');
@@ -278,8 +286,18 @@ export function filtroDaUrl(sp: Record<string, string | string[] | undefined>): 
           ? 'inativos'
           : 'ativos';
   const ordem: OrdemDaLista = (ORDENS_DA_URL as readonly string[]).includes(v('ordem')) ? (v('ordem') as OrdemDaLista) : 'nome';
-  return { aba, ...(v('busca') ? { busca: v('busca') } : {}), ...(v('etiqueta') ? { etiquetaId: v('etiqueta') } : {}), ordem };
+  return {
+    aba,
+    ...(v('busca') ? { busca: v('busca') } : {}),
+    ...(v('etiqueta') ? { etiquetaId: v('etiqueta') } : {}),
+    ...(idValido(v('local')) ? { localId: v('local') } : {}), // Plano 23 (US-415): fora do formato, descartado
+    ordem,
+  };
 }
+
+/** Classe dos curingas do LIKE (`\`, `%`, `_`) e a troca de cada um por ele mesmo escapado, para o `regexp_replace`. */
+const CURINGAS_DO_LIKE = '([\\\\%_])';
+const CURINGA_ESCAPADO = '\\\\\\1';
 
 /**
  * Lista do painel (nome e contato; abrir o prontuário audita). Busca sem acento pelo nome, pelo nome social ou pelo
@@ -290,15 +308,26 @@ export function filtroDaUrl(sp: Record<string, string | string[] | undefined>): 
  */
 export async function listarPacientes(ctx: TenantContext, filtro: FiltroDaLista, db: Db = getDb()): Promise<PacienteNaLista[]> {
   if (filtro.etiquetaId !== undefined && !idValido(filtro.etiquetaId)) return [];
+  if (filtro.localId !== undefined && !idValido(filtro.localId)) return [];
   const conds: SQL[] = [inArray(patients.status, STATUS_DA_ABA[filtro.aba ?? 'ativos'])];
   if (filtro.etiquetaId) {
     conds.push(sql`exists (select 1 from patient_tag_links l where l.patient_id = ${patients.id} and l.tag_id = ${filtro.etiquetaId})`);
   }
-  const busca = filtro.busca?.trim();
+  if (filtro.localId) {
+    // Plano 23 (RN-436): a consulta cancelada e o pedido ainda não aceito não ligam o paciente ao local (§4.3); pelo
+    // appointments_local_idx (tenant_id, local_id, inicio). Sem `auditRead`: nome e local, como a agenda (RN-414)
+    conds.push(
+      sql`exists (select 1 from appointments a where a.tenant_id = ${patients.tenantId} and a.patient_id = ${patients.id} and a.local_id = ${filtro.localId} and a.status not in ('cancelada', 'solicitada'))`,
+    );
+  }
+  // SUS-110 (regra 3): o termo vem cru da URL (`filtroDaUrl`); o NUL daria 22021 (um 500) com o termo no erro
+  const busca = filtro.busca === undefined ? undefined : semInvalidosNoBanco(filtro.busca).trim();
   if (busca) {
+    // SUS-115: o escape vem depois do unaccent, que leva "％", "＿" e "＼" de largura cheia a "%", "_" e "\".
+    const termoSemAcento = sql`'%' || regexp_replace(unaccent(${busca}::text), ${CURINGAS_DO_LIKE}, ${CURINGA_ESCAPADO}, 'g') || '%'`;
     const termo = `%${busca.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     conds.push(
-      sql`(unaccent(${patients.nome}) ilike unaccent(${termo}) or unaccent(${patientCadastro.nomeSocial}) ilike unaccent(${termo}) or ${patients.email}::text ilike ${termo})`,
+      sql`(unaccent(${patients.nome}) ilike ${termoSemAcento} or unaccent(${patientCadastro.nomeSocial}) ilike ${termoSemAcento} or ${patients.email}::text ilike ${termo})`,
     );
   }
   const exibido = sql`unaccent(lower(coalesce(${patientCadastro.nomeSocial}, ${patients.nome})))`;

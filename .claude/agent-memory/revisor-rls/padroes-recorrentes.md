@@ -469,3 +469,162 @@ Plano 20, T12 (seção Financeiro no Início, 17/11/2026):
 - Lista fechada de imports (ex.: `IMPORTS_PERMITIDOS` de `ficha/secoes`) liberando um módulo inteiro que também exporta
   funções que auditam ou abrem withTenant próprio (ex.: `financeiro/resumo` com `pendenciasDoPaciente`): a guarda de texto
   `auditRead` no arquivo da seção não pega a chamada indireta. Sugerir arquivo só com a função de leitura ou guarda do nome importado.
+
+Plano 27, T1b (gatilhos de envio/recordatório/metas, 23/11/2026): limpa na lente banco. Resíduos a lembrar em gatilhos de transição:
+- Coluna de data do evento (`cancelado_em`) deixada ao valor mandado enquanto a autora (`cancelado_por`) é conferida: data
+  forjável e, se omitida, 23514 alcançável pela sessão (a linha vai ao log do Postgres). Sugerir `:= clock_timestamp()` no ramo.
+- Teste de CHECK "que o gatilho já recusa" provado com `set local session_replication_role = replica` (dono): desliga também
+  as FKs (RI são gatilhos) — só serve para CHECK; conferir que nenhum 23503 é provado por esse caminho.
+Plano 27, T1c (isolamento, semente e endurecimentos, 23/11/2026): limpa na lente banco. Resíduos a lembrar:
+- Endurecimento "42501 antes do CHECK" feito para um CHECK só (via/respostas nulas) deixa os irmãos alcançáveis pela mesma
+  sessão (jsonb não objeto, tamanho): conferir todos os CHECKs da linha que o papel alcança, não só o que a revisão citou.
+- Gatilho novo que olha `app_current_role()` acrescentado depois da spec: a lista "as N funções" para a guarda de outro plano
+  (`FUNCOES_COM_PAPEL` do 26) fica velha no texto da spec/plano. Conferir a contagem nas seções de coordenação.
+Plano 27, revisão final do PR 1 (fundação, 23/11/2026): limpa na lente banco (seis gatilhos, RLS, listas, Histórico, e2e-seed).
+- Endurecimento "data do evento pelo relógio do banco" aplicado a um ramo (cancelado_em) e esquecido nos irmãos da mesma
+  migration (metas_paciente.encerrada_em, questionario_envios.enviado_em no INSERT): conferir TODA coluna *_em de transição.
+Plano 27, T1d (endurecimentos, 23/11/2026): limpa na lente banco. Resíduos a lembrar:
+- "Congela o prontuário do bloqueado" posto só na mãe (recordatorios) e não na filha (itens: INSERT/UPDATE/DELETE livres à
+  nutri): vale só porque o módulo sempre grava a mãe na mesma transação. Conferir mãe E filhas em todo congelamento.
+- Termo da spec reusado com outro sentido no SQL ("meta terminada" = ativa com fim passado, editável, QP-D55 × encerrada).
+- 42501 novo no ramo do worker (realinhar para consulta cancelada): o job futuro tem de tratá-lo no SAVEPOINT como o 23505.
+Plano 27, T1f (itens congelados com o titular bloqueado, 23/11/2026): limpa na lente banco. Molde aceito para "congelar a filha":
+- Gatilho próprio BEFORE INSERT OR UPDATE OR DELETE, só 'nutri', `RETURN OLD` no DELETE, titular `FOR KEY SHARE` pela
+  (tenant_id, patient_id) da filha — válido só porque a FK composta da filha para a mãe inclui patient_id. Conferir a FK.
+- Matcher de teste "do gatilho" = qualquer 42501 sem "row-level security": não distingue entre gatilhos irmãos; conferir que
+  só um gatilho pode disparar no cenário (papel e colunas) antes de aceitar a prova.
+Plano 27, T3 (envio do questionário, avisos, 24/11/2026): limpa na lente banco (paciente FOR UPDATE → envio → consulta KEY SHARE,
+igual à agenda; e-mail e push na transação; auditRead só lista/abertura; seção e bloco sem conteúdo). Resíduos a lembrar:
+- Helper de aviso exportado "para o worker da próxima tarefa" (`avisarEnvio`) sem reconferir situação/e-mail do titular: a
+  guarda fica só no chamador. Conferir na tarefa do worker que ele trava e relê o paciente antes de chamar.
+- Tipo novo de notificação/e-mail: na janela do deploy o worker ANTIGO pega o job (push → null/falhou; e-mail → throw + retry).
+Plano 27, T4 (resposta pelo link e no app, 24/11/2026): limpo na lente banco (semConta só em link.ts, MAC com o e-mail
+lido sob a trava, paciente KEY SHARE antes do UPDATE, gatilho fecha canal app/link por app_current_user, recordAudit nos
+dois canais, filtro do Histórico exato). Pontos de atenção que se repetem:
+- `catch` de 42501 num SAVEPOINT para traduzir a recusa do gatilho em estado de negócio também engole o 42501 do WITH CHECK
+  da RLS: uma regressão de política vira "fechado" em silêncio. Pedir para conferir a origem (mensagem/código do gatilho).
+- Função de "estado do registro" que devolve o estado terminal (respondido) ANTES de conferir titular/consultório: a ordem
+  dos retornos decide qual texto o titular bloqueado vê. Conferir a ordem contra a lista de casos da spec.
+
+Revisão do Plano 27 T5 (worker questionarios-automaticos, 24/11/2026):
+- Job em fases "criar antes de manter" (QP-D52) com filtro de "aberto" que ignora envio de consulta cancelada (ENVIO_VISIVEL):
+  a criação manda envio NOVO para a consulta remarcada antes de a manutenção levar o antigo para ela; a manutenção então
+  cancela o antigo (e-mail duplicado, RN-535 anulada). Conferir se a fase 1 exclui o que a fase 2 vai mover, e se o teste
+  da remarcação roda com o automático LIGADO e a nova dentro da janela.
+- Manutenção em UMA transação com várias fases (d/e/b/c), cada mudança num SAVEPOINT: o SAVEPOINT liberado não solta a
+  trava da linha. Com dois envios do mesmo titular mexidos em fases diferentes × um UPDATE único do bloqueio (RN-536) que
+  trava as linhas noutra ordem → 40P01. Os testes "nenhum 40P01" só usam UM envio por titular.
+
+Plano 27, T6 (cópia para a anamnese e LGPD do questionário, 24/11/2026):
+- UPDATE novo em atenderPedidoExclusao posto "depois de cancelarTarefas" esquece que cancelarFuturasPelaExclusao (antes) já
+  trava as consultas futuras FOR UPDATE; o worker que pega a linha com FOR UPDATE SKIP LOCKED e depois lê a consulta FOR KEY
+  SHARE (gatilho e FK) espera → ciclo 40P01. SKIP LOCKED só na linha não basta: conferir cada trava que o gatilho/FK do worker
+  pega DEPOIS e o que a exclusão já segura antes (ordem real: paciente → consultas → tenant → linhas).
+Plano 27, revisão final do PR 2 (questionário, 24/11/2026): limpa na lente banco (semConta só em link.ts com MAC sob a trava,
+SKIP LOCKED envio → consulta na manutenção, UPDATE da RN-536 depois de cancelarTarefas, auditRead nos pontos da spec).
+- Repetiu "CLAUDE.md sem o contrato LGPD/travas do plano": a regra 8 ganhou só as leituras auditadas; a exclusão que cancela
+  os abertos (ordem paciente → consultas → tenant → envios), a anonimização que não toca e a exportação ficaram só no manual.
+- Varredura que cria registro e reconfere titular/consulta DEPOIS do INSERT sem trava na consulta (status muda com NO KEY
+  UPDATE, que não espera o KEY SHARE da FK): o aviso sai para consulta cancelada no meio. Conferir o que o KEY SHARE NÃO barra.
+Plano 27, T7b (metas na ficha, 24/11/2026): limpa na lente banco (escritas sob carregarPacienteParaEscrita, limite contado
+sob a trava, bloqueio só `situacao` depois dos envios, auditRead só com metas, Início/No app sem auditRead). Resíduo a lembrar:
+- Teste de paridade do "No app" escrito ANTES da função do portal compara o filtro exportado com ele mesmo (tautológico):
+  conferir na tarefa do portal que o caso passou a chamar a função real (metasDeHoje/minhasMetas).
+Plano 27, T8 (metas no portal, 24/11/2026): limpa na lente banco (titular KEY SHARE antes do INSERT, meta sem trava, dia do
+banco, paridade do "No app" já com metasDeHoje). Resíduo:
+- `INSERT … ON CONFLICT DO UPDATE` sem `setWhere … IS DISTINCT FROM`: o gatilho "UPDATE sem mudança passa" deixa passar,
+  mas o `audit_row_change` grava um `alterar` a cada toque repetido (o audit não compara OLD/NEW). Conferir em todo upsert
+  de tabela auditada feito pelo portal/carga.
+Plano 27, revisão final do PR 3 (metas, 24/11/2026): limpa na lente banco (equipe FOR UPDATE → limite sob a trava com teste
+concorrente real; portal titular KEY SHARE → meta sem trava → upsert com dia do banco; bloqueio só `situacao` depois dos
+envios; auditRead só com metas; Início/No app sem auditRead; exportação dois escopos; CLAUDE.md com refs de linha certas).
+- Resíduo a lembrar: equipe calcula "hoje" no TS (hojeNoFuso) para limite/faixa e o portal no banco (app_hoje_do_tenant):
+  na virada do dia as duas telas podem divergir por segundos. Só vira defeito se uma regra de escrita depender dos dois.
+Plano 27, T8d (guarda da virada do dia no registro de metas, 24/11/2026): limpa na lente banco (hoje da tela por bind,
+mesmo now() do INSERT, recusa antes de gravar e depois do nao_encontrada; runbook só leitura, superusuário, só ids).
+- "Dia que a tela leu" vindo de fonte diferente da leitura dos dados (TS `hojeNoFuso` antes da transação × registros por
+  `app_hoje_do_tenant()`): na virada, recusa espúria por ms. Pedir que a página use o dia devolvido pela própria leitura.
+Plano 23, T3 (local na consulta e nos horários, 23/11/2026): sem Critical; travas locais → regras → local FOR SHARE ok.
+- Formulário de edição com `<select defaultValue>` de um id fora das opções (local arquivado some do seletor): o navegador e o
+  React marcam a 1ª opção habilitada, e "Salvar" grava o registro no outro local/tipo sem escolha explícita. Conferir o
+  valor inicial de todo seletor que filtra arquivados contra o valor gravado no registro editado.
+- Gatilho de cópia pela `origem` (sala → link) também dispara no UPDATE da equipe: sobrescreve o valor que a nutri digitou
+  numa linha nascida no portal. Conferir o gatilho de cópia nos caminhos de edição, não só no INSERT do papel alvo.
+Plano 23, T4 (local fora do painel, 23/11/2026): sem Critical; módulos limpos (projeções, chaves, localRecusado, par início+local).
+- Guarda por AST "select() sem colunas no publico" testada com script à parte (copiar as funções do teste e rodar com node +
+  typescript do projeto): 7 falsos negativos — coluna da sala explícita (`select({ l: appointments.linkOnline })`), alias de
+  import, `schema.appointments`, alias de `locaisAtendimento`, `.returning()` sem colunas no INSERT do publico (devolve a sala
+  copiada pelo gatilho), `sql` cru e ctx publico numa const. Controle positivo só com os casos que a guarda já pega não prova
+  nada sobre o resto: pedir no controle os casos de bypass, não só os acertos.
+Plano 23, revisão final do PR 2 (locais e visões, 24/11/2026): sem Critical; projeções e sala limpas. Repetiram:
+- Página GET que grava `exportar` no render (impressão) sem a guarda de origem que a main já usa (`navegacaoDaPropriaOrigem`,
+  relatórios/imprimir e CSVs): spec escrita antes do molde. Em toda rota/página nova que grava no GET, procurar o molde na main.
+- Impressão com filtro por paciente gravando `exportar` sem `patient_id` enquanto a main (RN-493, Ranking) grava um por titular.
+- Runbook da volta atrás que lista só os efeitos de ESCRITA da imagem antiga: esquecer o que ela OFERECE e MOSTRA sobre o dado
+  novo (horários de local sem agendamento/arquivado, endereço do Perfil nas mensagens, teto antigo de regras).
+Plano 23, revisão final do PR 4 (filtros de local, AG-D79–D82, fechamento, 24/11/2026): sem Critical/Important na lente banco.
+- Repetiu "runbook da volta atrás incompleto": o PR que se descreve como "só lê" também mudava o worker (AG-D81: sem aviso
+  para horário passado, com `prazo_passado` no envio). A imagem anterior manda as notificações que a nova já criou contando
+  com a recusa no envio. Conferir no diff do PR todo arquivo de worker/notificações antes de aceitar "só lê".
+- Critério das opções do filtro ≠ critério do filtro (opção "arquivado com consulta" conta qualquer status; o filtro exclui
+  cancelada/solicitada): opção que devolve lista vazia. Cruzar sempre o EXISTS das opções com o do filtro.
+Plano 23, revisão final do PR 3 (pedidos, retorno, aniversário, 24/11/2026): sem Critical/Important na lente banco (ordem
+trava consultiva do tenant → paciente → consulta coerente em portal/página/aceite/vencimento; exclusão sem a consultiva, sem ciclo).
+- Discriminador lido de tabela de vida curta: `daPagina` (origem do pedido, link do "não confirmado") vem de
+  `public_booking_requests`, que a limpeza apaga 24 h depois da criação enquanto a consulta `solicitada` dura dias. Conferir
+  a retenção de toda tabela usada como "de onde veio" de um registro que vive mais que ela.
+- Tipo novo de notificação com índice "uma por ano": na janela do deploy (ou na volta atrás) o worker antigo marca `falhou`
+  (sem modelo) e a linha ocupa o balde do ano para sempre. Pedir o worker primeiro ou o tratamento no runbook.
+- CLAUDE.md dizendo "semConta só para gravar" quando o módulo também lê com semConta no GET (estado do link): conferir verbo.
+Plano 23, re-revisão escopada das correções do /code-review do PR 2 (24/11/2026): sem Critical/Important.
+- Defesa no servidor mais larga que o gatilho que ela espelha (gatilho só age na troca de local; o código grava a sala
+  sempre): sobrescreve, sem a nutricionista ver, um link antigo ≠ sala atual. Cruzar o "quando" do gatilho com o do código.
+- Fallback "resolver pelo único candidato" (local do pedido sem local): conferir que o teste cobre o caso ambíguo (>1).
+Plano 23, T6 (solicitada, vencimento, 23/11/2026): sem Critical/Important na lente banco (travas paciente → consulta, tenant
+consultivo no começo do portal, RETURNING decide, vencimento por pedido com try/catch, gatilho conversa com o módulo).
+- Teste de "ordem de travas sem 40P01" num fluxo embrulhado em `repetirSeDeadlock`: a ordem errada vira 40P01 → nova
+  tentativa → o teste ainda pode passar (só pela mensagem/tempo). Pedir prova direta: numa 3ª conexão, `FOR UPDATE NOWAIT`
+  no paciente enquanto o fluxo espera a trava do tenant (tem de conseguir).
+- Guarda de texto de status (status-guarda) cobre `<>|not in|in` no SQL, mas não `!=` nem `=` cru, alias de tabela,
+  `${'x'}` parametrizado nem `.includes(x.status)`: no SQL o typecheck não ajuda — pedir os bypass no controle positivo.
+- Trava consultiva do tenant tomada "só pela ordem" (remarcação) sem a reconferência que justifica a trava
+  (`app_pedidos_aguardando` sob ela): conferir se todo caminho que toma a trava faz a checagem que ela serializa.
+Plano 23, T7 (pessoa nova pela página pública, 23/11/2026): sem Critical/Important; travas e-mail → tenant → pedido ok,
+corrida provada com NOWAIT no paciente e o aceite sem máscara de 40P01.
+- Interruptor lido no TS (decide o caminho) e relido pelo gatilho na MESMA transação, sem trava comum com quem o muda: no
+  meio, os dois leem valores diferentes (aqui: cadastro novo com consulta `solicitada`). Pedir que a escrita do interruptor
+  tome a mesma trava consultiva que o leitor segura (ou FOR SHARE na linha lida).
+- Limpeza LGPD que só apaga depois de OUTRO job marcar o estado final (vencer → resolvido_em): a linha que nunca resolve
+  (falha repetida) fica para sempre, contra a frase do ponto de coleta. Pedir a rede pela data do próprio dado.
+- GET "só mostra" que chama função SECURITY DEFINER com trava consultiva do tenant + FOR UPDATE, sem limite por IP.
+Plano 23, T9 (previsão de retorno e seção Consultas, 24/11/2026): sem Critical/Important na lente banco.
+- Duas leituras do mesmo "sem consulta futura" com janelas diferentes (seção da ficha limitada à Lista de 12 meses ×
+  marcador sem teto): com consulta só depois de 12 meses, a ficha diz "Retorno previsto" e a agenda não. Cruzar o predicado.
+- Guarda de texto "a IA não cita a coluna X" não pega `select()` sem colunas (resumo-dados.ts lê a linha inteira de
+  `consultations`): a coluna entra na memória do módulo da IA sem o nome no fonte. Pedir prova pelo payload montado.
+- CHECK entre duas colunas editáveis (previsão × data) protegido só no módulo novo: na volta atrás, a imagem antiga edita
+  a data sem conhecer a previsão → 23514 com a linha (orientações) no log do Postgres. Pedir registro no §6.8.1.
+Plano 23, T10 (aniversariantes, 24/11/2026): sem Critical/Important na lente banco (semConta só no link, helper não
+exportado, trava do paciente nos três canais, ON CONFLICT idêntico ao índice, anonimização com controle positivo).
+- Índice "um por ano" com o ano em UTC (`timezone('UTC', agendada_para)`) × ano do consultório: a linha "sai agora" com
+  `agendada_para = agora` à noite de 31/12 num fuso a oeste de -3 (Manaus, Rio Branco) cai no balde do ano seguinte e
+  bloqueia a mensagem do ano que vem; a nova tentativa (agora + espera) também pode cruzar. Conferir todo valor gravado na
+  coluna da expressão do índice, não só o agendamento das 9h. Correção barata: gravar o instante das 9h locais (já vencido).
+- Frase do CLAUDE.md "semConta só para gravar X" enquanto o módulo também LÊ no semConta (GET da página do link): pedir o
+  ajuste do texto no fechamento.
+Plano 23, T11 (filtro de local em Pacientes e Financeiro, 24/11/2026): sem Critical na lente banco (exists com tenant
+correlacionado, withTenant, uma transação nas telas, só id e nome dos locais, sem auditRead novo, exportar intacto).
+- Opções de filtro copiadas da agenda ("ativos + o escolhido") em tela de HISTÓRICO (Financeiro, relatórios): o local
+  arquivado com lançamentos some do select e a partição "locais + Sem local = total" quebra na tela, embora o teste de
+  propriedade (só locais ativos) passe. Conferir se a fixture da propriedade arquiva algum item da partição.
+- Filtro inválido "ignorado como os outros" num EXPORT (CSV): exporta tudo com o mesmo nome de arquivo. Conferir se o
+  arquivo/registro diz o recorte e se valor inválido num ato deliberado não deveria recusar como o período.
+Plano 21B (spec do laudo da balança, 24/11/2026) — 0 Critical, 6 Important:
+- Arquivo cujo DONO passa a ser `ia_tarefas` (ponteiro na tarefa): `desativarIa` trava tenant → tarefas na_fila/pronta, e o
+  `apagarArquivo` faz UPDATE tenants DEPOIS do naMesmaTransacao (que trava o dono) → ciclo novo. Dono travado pelo cancelamento
+  do consultório pede paciente → tenant → dono.
+- CHECK "estado ativo exige ponteiro" × `cancelarTarefas`, que PULA `processando` (e põe pronta em `cancelada`, não `descartada`):
+  remover/salvar durante a leitura dá 23514. Molde certo: ramo semAutorizacao de expirarTarefasDoTenant (estorno só sem enviado_em).
+- Pré-condições da IA no `antesDaReserva` de salvarArquivo = antes da trava do tenant (viola D16); decidir de novo no `registrar`.
+- "Um dono só" entre duas tabelas (UNIQUE por tabela) e lista de origem que "só encolhe" sem amarrar ao valor mudado: conferir
+  exclusão mútua no banco e auto-retirada no gatilho (não recusar: a imagem antiga edita sem conhecer a coluna).

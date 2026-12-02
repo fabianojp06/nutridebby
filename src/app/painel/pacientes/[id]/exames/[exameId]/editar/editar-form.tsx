@@ -5,7 +5,7 @@ import { focarPrimeiroErro } from '@/components/focar-primeiro-erro';
 import { Botao } from '@/components/ui/botao';
 import type { ItemDoCatalogo } from '@/app/painel/exames/escolher-do-catalogo';
 import { MSG_EXAMES } from '@/modules/exames/constantes';
-import { editarExameAction, type EditarState } from '../../actions';
+import type { EditarState } from '../../actions';
 import { linhaDoGravado, linhaParaEnvio, LinhasDoExame, type LinhaDoForm } from '../../linhas-do-exame';
 
 type ValorGravado = { nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string; refMin?: number; refMax?: number };
@@ -16,22 +16,21 @@ type ValorGravado = { nome: string; valor: number; unidade: string | null; refer
  * `valores` e os campos remontam com eles (`key`); as linhas ficam no estado do formulário. Sem o laudo (EP-D44).
  */
 export function EditarForm({
-  patientId,
-  exameId,
+  acao: acaoDoServidor,
   exame,
   conferidoEm,
   hoje,
   catalogo,
 }: {
-  patientId: string;
-  exameId: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: EditarState, dados: FormData) => Promise<EditarState>;
   exame: { titulo: string; data: string; valores: ValorGravado[]; updatedAt: string };
   /** A data da conferência (já formatada) por `iaTarefaId`: "IA · conferido em {data}" na linha da IA. */
   conferidoEm: Record<string, string>;
   hoje: string;
   catalogo: ItemDoCatalogo[];
 }) {
-  const [estado, acao, enviando] = useActionState<EditarState, FormData>(editarExameAction.bind(null, patientId, exameId), {});
+  const [estado, acao, enviando] = useActionState<EditarState, FormData>(acaoDoServidor, {});
   const [linhas, setLinhas] = useState<LinhaDoForm[]>(() => exame.valores.map((v, i) => linhaDoGravado(v, i, v.iaTarefaId ? (conferidoEm[v.iaTarefaId] ?? null) : null)));
   const form = useRef<HTMLFormElement>(null);
   const erros = estado.erros ?? {};
