@@ -31,12 +31,16 @@ export async function contrasteIncerto(page: Page, incompletos: IncompletoDoAxe[
       if (r.left < 0 || r.right > window.innerWidth) return true;
     }
     if (motivo === 'elmPartiallyObscuring' && el.closest('dialog[open]')) {
-      const r = el.getBoundingClientRect();
-      // 8 px para dentro (ou até o meio): o canto exato de um aviso `rounded-2xl` fica fora da borda arredondada
-      const dx = Math.min(8, r.width / 2);
-      const dy = Math.min(8, r.height / 2);
-      const pontos = [[r.left + dx, r.top + dy], [r.right - dx, r.top + dy], [r.left + dx, r.bottom - dy], [r.right - dx, r.bottom - dy], [r.left + r.width / 2, r.top + r.height / 2]];
-      return r.width > 0 && pontos.every(([x, y]) => { const topo = document.elementFromPoint(x, y); return !!topo && (topo === el || el.contains(topo)); });
+      // texto em linha que quebra de linha tem um retângulo por linha: o da caixa toda cobre o irmão da linha de cima
+      // (o nome do item salvo, no diálogo da receita); cada linha é conferida à parte
+      const linhas = [...el.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      return linhas.length > 0 && linhas.every((r) => {
+        // 8 px para dentro (ou até o meio): o canto exato de um aviso `rounded-2xl` fica fora da borda arredondada
+        const dx = Math.min(8, r.width / 2);
+        const dy = Math.min(8, r.height / 2);
+        const pontos = [[r.left + dx, r.top + dy], [r.right - dx, r.top + dy], [r.left + dx, r.bottom - dy], [r.right - dx, r.bottom - dy], [r.left + r.width / 2, r.top + r.height / 2]];
+        return pontos.every(([x, y]) => { const topo = document.elementFromPoint(x, y); return !!topo && (topo === el || el.contains(topo)); });
+      });
     }
     const svg = el.closest('svg[role="img"]');
     if (motivo === 'imgNode' && el.tagName.toLowerCase() === 'text' && svg?.parentElement) {
