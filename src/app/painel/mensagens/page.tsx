@@ -26,7 +26,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/painel/men
   const { ctx, tenant } = await requireNutri('/painel/mensagens');
   const sp = await searchParams;
   const filtro = sp.filtro === 'nao-lidas' ? 'nao-lidas' : 'todas';
-  const busca = buscaDaUrl(sp.busca);
+  const busca = buscaDaUrl(sp);
   const pagina = paginaDaUrl(sp.pagina);
   const [caixa, contagens] = await Promise.all([caixaDeMensagens(ctx, { filtro, busca, pagina }), contagensDasAbas(ctx, tenant)]);
   const naUrl = filtro === 'nao-lidas' ? 'nao-lidas' : undefined;

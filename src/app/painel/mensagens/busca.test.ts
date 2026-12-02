@@ -5,9 +5,10 @@ import { buscaDaUrl } from './lista';
 // paciente) no CONTEXT do erro. Sai antes, como o surrogate sem par.
 describe('Plano 25 — buscaDaUrl sem caractere que o Postgres recusa', () => {
   it('tira o NUL e o surrogate sem par; mantém emoji, espaço interno e o corte em 100', () => {
-    expect(buscaDaUrl('An\u0000a\ud800')).toBe('Ana');
-    expect(buscaDaUrl(' Ana 😀 Maria ')).toBe('Ana 😀 Maria');
-    expect(buscaDaUrl('\u0000')).toBe('');
-    expect(buscaDaUrl('a'.repeat(150))).toHaveLength(100);
+    expect(buscaDaUrl({ busca: 'An\u0000a\ud800' })).toBe('Ana');
+    expect(buscaDaUrl({ busca: ' Ana 😀 Maria ' })).toBe('Ana 😀 Maria');
+    expect(buscaDaUrl({ busca: '\u0000' })).toBe('');
+    expect(buscaDaUrl({})).toBe('');
+    expect(buscaDaUrl({ busca: 'a'.repeat(150) })).toHaveLength(100);
   });
 });

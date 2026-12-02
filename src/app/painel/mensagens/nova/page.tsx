@@ -23,7 +23,7 @@ const CAMPO = 'min-h-11 rounded-xl border border-campo bg-cartao p-2 text-texto'
 export default async function NovaConversa({ searchParams }: PageProps<'/painel/mensagens/nova'>) {
   const { ctx } = await requireNutri('/painel/mensagens/nova');
   const sp = await searchParams;
-  const busca = buscaDaUrl(sp.busca);
+  const busca = buscaDaUrl(sp);
   const pagina = paginaDaUrl(sp.pagina);
   const lista = await pacientesParaNovaConversa(ctx, { busca, pagina });
   return (
