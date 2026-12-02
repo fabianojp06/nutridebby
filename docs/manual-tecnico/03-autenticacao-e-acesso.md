@@ -318,6 +318,33 @@ Ver 3.8.
 | `requirePaciente` | portal `/p/*` | `paciente` | vínculo, consultório ativo, termo atual; `ctx` | redirect |
 | `requireApiPaciente` | `/api/p/*` | `paciente` | idem | 403 |
 
+### Mensagens: papel antes da transação e no banco (Plano 25, PR 2)
+
+As páginas, as Server Actions e as rotas de Mensagens usam as guardas acima (`requireNutri` em
+`/painel/mensagens/**` e `/painel/configuracoes/mensagens`, `requirePaciente` em `/p/mensagens`,
+`requireApiNutri`/`requireApiPaciente` nas rotas `/api/painel/mensagens/{situacao,contador}` e
+`/api/p/mensagens/situacao`). Por baixo, três camadas:
+
+1. **No módulo, antes de abrir a transação** (RN-440): `exigirNutri` (`src/modules/mensagens/sessao.ts`) lança
+   `Error('mensagens: só a sessão nutri')` se `ctx.role` não for `nutri` — numa sessão de paciente, a RLS deixaria ler
+   parte das tabelas do chat, e o worker não libera, não pausa nem configura —; `exigirPacienteComConta` exige
+   `sessaoDePacienteComConta(ctx)` (`src/db/tenant.ts:80`: papel `paciente` com paciente **e** usuário). `situacao`
+   aceita as duas e ignora o `patientId` recebido na sessão de paciente; `mensagensNaFaixa` devolve `null` sem abrir
+   transação fora da sessão com conta; as funções da anonimização exigem o contexto `worker`.
+2. **Na RLS:** a política RESTRICTIVE `paciente_com_conta` (`FOR ALL`) nas cinco tabelas `chat_*` que o paciente vê nega
+   a sessão de paciente **sem login** (`semConta`: link da consulta, WhatsApp, contexto da IA Nutri, "No app do paciente"),
+   nem as próprias linhas (CH-D47); `recados` e `chat_avisos_nutri` são `staff_only`; a sessão de paciente com conta só
+   grava o que `PACIENTE_ESCREVE` libera — `chat_mensagens` (`insert`, com a `paciente_chat_envio`) e `chat_leituras`
+   (`insert`, `update`, só o lado `paciente`) — ([§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25)).
+3. **Nos gatilhos:** lista fechada de papéis (CH-D57). Devolvem `NEW` onde a RLS já recusa (outro tenant, outro paciente,
+   `publico`, `conta`, a sessão de paciente onde a política a nega); `nutri`, `paciente` e `worker` seguem as regras;
+   qualquer outro valor de `app.role` recebe `42501` — inclusive a `recepcao` do Plano 26, que sem o 26 na `main` nenhuma
+   política nega (CH-D71: quem entrar depois faz o `CREATE OR REPLACE` das quatro funções com `'recepcao'` na lista).
+
+As rotas de situação e do contador são consultas automáticas: o painel chama `requireApiNutri(req, { renovar: false })`
+e o navegador manda o cabeçalho `x-nd-consulta` (`CONSULTA_AUTOMATICA`, `src/lib/consulta-automatica.ts`), que
+`requireApiUser` não conta como uso (P12-14) — a consulta de 15 s não segura aberta a sessão da equipe.
+
 ---
 
 ## 3.8 Sessão do paciente: vínculos, `nd_vinculo` e contexto `conta`
@@ -328,7 +355,7 @@ A conta de paciente não tem tenant. Para abrir o portal é preciso saber **qual
 
 ### Contexto `conta` (Plano 06, D2)
 
-`withConta(userId, fn)` (`src/db/tenant.ts:114`) abre a transação com `app.role = 'conta'`, `app.user_id = userId` e `app.tenant_id` vazio. No banco, a política `paciente_por_conta` (`drizzle/0073_conta_vinculos.sql`, linha 6) libera **só `SELECT`** em `patients` onde `user_id` é a própria conta. Toda outra tabela devolve 0 linhas, porque nenhuma `tenant_isolation` casa sem tenant. Nada é gravado.
+`withConta(userId, fn)` (`src/db/tenant.ts:115`) abre a transação com `app.role = 'conta'`, `app.user_id = userId` e `app.tenant_id` vazio. No banco, a política `paciente_por_conta` (`drizzle/0073_conta_vinculos.sql`, linha 6) libera **só `SELECT`** em `patients` onde `user_id` é a própria conta. Toda outra tabela devolve 0 linhas, porque nenhuma `tenant_isolation` casa sem tenant. Nada é gravado.
 
 Uso restrito (CLAUDE.md, regra 1): `src/modules/portal/vinculos.ts` e a função `app_conta_sem_outro_vinculo` (`drizzle/0079_paciente_titular.sql`), usada na anonimização.
 
@@ -414,7 +441,7 @@ Os casos estão em `src/lib/paciente-session.cache.test.ts`. No Vitest o `cache`
 **O contexto de paciente aberto pela nutricionista (Plano 18, D16, RN-281).** O "No app do paciente" do painel conta o que
 o app mostra **com a RLS do paciente**, em vez de reproduzir os filtros do portal na sessão `nutri` (a audiência do
 conteúdo e a etiqueta, `paciente_so_emitidos`, `paciente_sem_rascunho`). Por isso `src/modules/ficha/no-app.ts` é o
-sétimo arquivo de `SEM_CONTA_PERMITIDOS` (`src/db/tenant.ts:39-47`). As travas:
+sétimo arquivo de `SEM_CONTA_PERMITIDOS` (`src/db/tenant.ts:39-48`). As travas:
 
 - `noAppDoPaciente` (`no-app.ts:84`) só aceita `ctx.role === 'nutri'` (`:90`) e, antes de abrir o contexto do paciente,
   confere na sessão `nutri` que o paciente é do consultório; arquivado, bloqueado ou anonimizado não abre o contexto
@@ -455,7 +482,7 @@ Tabela `invites` (`src/db/schema/access.ts`). Guarda só o SHA-256 do token (`to
 | História | US-001 / US-002 | US-010 / US-011 |
 | Validade | 72 h (`CONVITE_NUTRI_VALIDADE_MS`, `convites.ts:11`) | 7 dias (`CONVITE_PACIENTE_VALIDADE_MS`, `convite-paciente.ts:18`) |
 | Aponta para | `user_id` (a conta já existe, sem senha) | `tenant_id` + `patient_id` (a conta nasce no aceite) |
-| Quem cria | admin: `criarContaNutri` / `reenviarConvite` (`src/modules/plataforma/contas.ts:59`, `:89`) | nutricionista: `enviarConvitePaciente` / `reenviarConvitePaciente` (`convite-paciente.ts:52`, `:102`) |
+| Quem cria | admin: `criarContaNutri` / `reenviarConvite` (`src/modules/plataforma/contas.ts:87`, `:117`) | nutricionista: `enviarConvitePaciente` / `reenviarConvitePaciente` (`convite-paciente.ts:52`, `:102`) |
 | Link | `/convite/<token>` (montado por `urlDoApp(appUrl, …)`, `src/lib/url-do-app.ts`, `convites.ts:32`) | `/convite/paciente/<token>` |
 | Canal | e-mail pela fila, na mesma transação | e-mail na mesma transação. O WhatsApp é só um aviso **sem link** (decisão do dono, US-010, nota do Plano 05) |
 | Aceite grava | senha (`account`), `emailVerified`, DPA | `user` de paciente, senha, termo, `patients.user_id`, escolha do WhatsApp |
@@ -463,7 +490,7 @@ Tabela `invites` (`src/db/schema/access.ts`). Guarda só o SHA-256 do token (`to
 
 ### Convite da nutricionista
 
-`criarContaNutri` cria, numa transação, o tenant, a usuária `nutri` sem senha, o convite e o e-mail (`contas.ts:59-87`). `reenviarConvite` trava a usuária (`FOR UPDATE`, T5-R3), recusa tenant suspenso ("Conta suspensa: reative antes de reenviar o convite.", PF-N6, RN-15) e recusa quem já tem senha. `criarConvite` apaga os pendentes antes de inserir (`convites.ts:23-29`).
+`criarContaNutri` cria, numa transação, o tenant, a usuária `nutri` sem senha, o convite e o e-mail (`contas.ts:87-115`). `reenviarConvite` trava a usuária (`FOR UPDATE`, T5-R3), recusa tenant suspenso ("Conta suspensa: reative antes de reenviar o convite.", PF-N6, RN-15) e recusa quem já tem senha. `criarConvite` apaga os pendentes antes de inserir (`convites.ts:23-29`).
 
 `aceitarConvite` (`convites.ts:66`):
 

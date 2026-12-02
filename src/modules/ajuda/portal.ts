@@ -1,4 +1,5 @@
 import { NOME_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
+import { MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 import type { ProgressoGuia } from '@/modules/plataforma/preferencias-tipos';
 import { MSG_MURAL } from '@/modules/portal/mural-regras';
 import type { Guia } from './conteudo';
@@ -13,12 +14,18 @@ import type { Guia } from './conteudo';
  * todos); o tour não muda. A subida mostra "O manual do app foi atualizado" uma vez a quem já viu a versão 2.
  * Plano 22: versão 4 (T6, EP-D52) — Exames também mostra os resultados que a nutricionista liberar no app ("Mostrar no app",
  * US-375); o menu passa a ter "Exames" com eles, mesmo sem o recebimento ligado. O tour não muda.
- * Plano 22: versão 5 (T11, EP-D52) — "Compartilhar" o PDF assinado em Eu › Meus documentos (US-380), em "Perguntas comuns",
- * com o aviso de dado de saúde. O tour não muda.
+ * Versão 5 (Plano 23, T12): o local na marcação, o pedido que espera a confirmação da nutricionista (com a ressalva "se a
+ * sua nutricionista confirma os pedidos") e a mensagem de aniversário em Eu; o tour não muda. Texto ao paciente: vai
+ * também ao pacote do advogado (E-09).
+ * Versão 6 (Plano 25, T7): "Mensagens" no passo da faixa ("quando o consultório liberar": o link só aparece com a conversa
+ * liberada ou com recado) e a pergunta da urgência em "Perguntas comuns" (§6.2 "Portal: ajuda", sem prometer prazo de leitura,
+ * CH-D73).
+ * Versão 7 (Plano 22, T11, EP-D52): "Compartilhar" o PDF assinado em Eu › Meus documentos (US-380), em "Perguntas comuns", com o
+ * aviso de dado de saúde; o tour não muda.
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 5,
+  versao: 7,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -33,7 +40,7 @@ export const GUIA_PORTAL: Guia = {
           `Plano: as refeições do dia, o PDF, a lista de compras, os conteúdos e, quando liberada, a ${NOME_IA_NUTRI}.`,
           // Plano 22 (T6): os resultados liberados pela nutricionista ("Mostrar no app")
           'Exames: enviar um exame (quando o consultório recebe exames pelo app), acompanhar os que você enviou e ver os resultados que a sua nutricionista liberar.',
-          'Eu: sua conta, documentos, notificações, privacidade, este manual e o Sair.',
+          'Eu: sua conta, documentos, notificações, privacidade, a mensagem de aniversário, este manual e o Sair.',
         ],
       },
       {
@@ -47,6 +54,12 @@ export const GUIA_PORTAL: Guia = {
           `Se o seu consultório usar IA, você pode receber dois pedidos separados: um para os exames (em Eu › Privacidade) e outro para a ${NOME_IA_NUTRI} (em Plano). Cada um é opcional. Recusar ou retirar não muda nada no seu atendimento.`,
           // Plano 17: depende da nutricionista ter configurado (o guia é o mesmo para todos os pacientes)
           'Se a sua nutricionista configurou lembretes, eles ficam em Eu › Lembretes, e você pode desligar qualquer um.',
+          // Plano 25 (§6.2 "Portal: ajuda"): o canal não é para urgências e a conversa fica no prontuário
+          `${MSG_PORTAL_MENSAGENS.ajuda.pergunta} ${MSG_PORTAL_MENSAGENS.ajuda.resposta}`,
+          // Plano 23 (US-403, US-408): depende do consultório (a confirmação dos pedidos é uma chave da nutricionista)
+          'Se o consultório atende em mais de um local, escolha onde você quer ser atendido ao agendar. Se a sua nutricionista confirma os pedidos, a consulta fica "Aguardando confirmação da nutricionista" até ela responder, e a resposta chega por e-mail. Antes disso, você pode tocar em "Desistir do pedido".',
+          // Plano 23 (US-414)
+          'Em Eu, você autoriza ou retira a mensagem de aniversário da sua nutricionista quando quiser.',
           // Plano 22 (T11, US-380): o paciente compartilha pelo aparelho, com quem ele escolher (a plataforma não envia)
           'Quando a sua nutricionista emitir um documento assinado, ele fica em Eu › Meus documentos. Para mandá-lo à farmácia, ao laboratório ou a quem você escolher, toque em "Preparar para compartilhar" e depois em "Compartilhar". O PDF tem dados da sua saúde: envie só a quem você quiser que veja.',
         ],
@@ -54,7 +67,12 @@ export const GUIA_PORTAL: Guia = {
     ],
   },
   passos: [
-    { alvo: 'faixa', titulo: 'Seu acompanhamento', texto: 'No topo ficam o nome do consultório e as partes do app. Em Hoje, um resumo da sua jornada leva à Jornada.' },
+    {
+      alvo: 'faixa',
+      titulo: 'Seu acompanhamento',
+      texto:
+        'No topo ficam o nome do consultório e as partes do app. Em Hoje, um resumo da sua jornada leva à Jornada. Quando o consultório liberar, o link "Mensagens" também fica aqui, para conversar com a sua nutricionista e ler os recados do consultório.',
+    },
     { alvo: 'mural', titulo: 'Hoje', texto: 'Aqui aparecem a próxima refeição, o que você registrou, os comentários da sua nutricionista e os avisos do consultório.' },
     // o alvo só existe com uma refeição na janela de 90 min: o texto não depende de haver uma na tela (sem alvo, o passo aparece centralizado)
     { alvo: 'respostas', titulo: 'Responder à refeição', texto: 'Quando uma refeição estiver perto do horário, ela aparece em Hoje. Toque em "Comi assim" para registrar no diário sem escrever. Se comeu outra coisa, abra a refeição e toque em "Comi outra coisa".' },

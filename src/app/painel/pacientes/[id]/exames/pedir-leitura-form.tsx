@@ -2,10 +2,19 @@
 
 import { useActionState } from 'react';
 import { Botao } from '@/components/ui/botao';
-import { pedirLeituraAction, type PedidoState } from './actions';
+import type { PedidoState } from './actions';
 
-export function PedirLeituraForm({ patientId, examId, titulo }: { patientId: string; examId: string; titulo: string }) {
-  const [state, action, pendente] = useActionState<PedidoState, FormData>(pedirLeituraAction.bind(null, patientId, examId), {});
+export function PedirLeituraForm({
+  acao,
+  examId,
+  titulo,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: PedidoState, dados: FormData) => Promise<PedidoState>;
+  examId: string;
+  titulo: string;
+}) {
+  const [state, action, pendente] = useActionState<PedidoState, FormData>(acao, {});
   const idErro = `ia-erro-${examId}`;
   return (
     <form action={action} className="space-y-1">

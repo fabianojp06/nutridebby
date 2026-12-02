@@ -9,6 +9,7 @@ import { formatarData, formatarDataNoFuso, hojeNoFuso } from '@/modules/paciente
 import { abrirEnvio } from '@/modules/pacientes/exames-enviados';
 import { MSG_REVISAO, nomeDoEnvio } from '@/modules/pacientes/exames-enviados-constantes';
 import { AceitarForm } from './aceitar-form';
+import { aceitarEnvioAction, recusarEnvioAction } from './actions';
 import { RecusarForm } from './recusar-form';
 
 export const dynamic = 'force-dynamic';
@@ -58,8 +59,8 @@ export default async function EnvioRecebido({ params }: PageProps<'/painel/exame
                 <a href={signFileUrl(envio.pdf)} className="inline-flex min-h-11 items-center text-link underline">Baixar PDF</a>
               </p>
             )}
-            <AceitarForm id={envio.id} tituloInicial={envio.nome ?? 'Exame'} dataInicial={envio.dataColeta} hoje={hojeNoFuso(tenant.fuso)} comIa={comIa} />
-            <RecusarForm id={envio.id} />
+            <AceitarForm acao={aceitarEnvioAction.bind(null, envio.id)} tituloInicial={envio.nome ?? 'Exame'} dataInicial={envio.dataColeta} hoje={hojeNoFuso(tenant.fuso)} comIa={comIa} />
+            <RecusarForm acao={recusarEnvioAction.bind(null, envio.id)} />
           </section>
         </div>
       ) : (

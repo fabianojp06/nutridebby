@@ -291,3 +291,11 @@ describe('PDF da solicitação de exames (Plano 22, RN-389, EP-D2) e os de hoje 
     `);
   });
 });
+
+describe('CRN no carimbo (SUS-118)', () => {
+  it('o CRN com o sufixo da inscrição provisória sai como foi gravado, sem cortar nem reformatar', async () => {
+    const copia = { ...conteudo.copia, profissional: { ...conteudo.copia.profissional, crn: 'CRN-4 12345-P' } };
+    const pdf = await renderizarDocumento({ conteudo: { ...conteudo, copia } as never, codigo: 'ABCDEFGHJKMN', urlVerificacao: 'https://x/v/ABCDEFGHJKMN', data: '01/10/2026', cor: '#0f766e', logo: null, nomeConsultorio: 'Consultório Debby' });
+    expect(textoDoPdf(pdf)).toContain('CRN-4 12345-P');
+  });
+});

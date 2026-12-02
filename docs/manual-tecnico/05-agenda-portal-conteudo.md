@@ -20,7 +20,7 @@ Convenções do capítulo:
 
 | Módulo | Pasta | Responsabilidade | Plano |
 |---|---|---|---|
-| Agenda | `src/modules/agenda/` | Fuso, regras e bloqueios, horários livres, consultas, cancelamento, link assinado, página pública, limites por IP, presença, Início do painel | P05 (e P08 para o Início) |
+| Agenda | `src/modules/agenda/` | Fuso, regras e bloqueios, horários livres, consultas, cancelamento, link assinado, página pública, limites por IP, presença, Início do painel; locais de atendimento, visões, filtros e impressão (§5.11) | P05 (e P08 para o Início; P23 para os locais e as visões) |
 | Notificações | `src/modules/notificacoes/` | Planejamento e envio (e-mail, WhatsApp, push), textos, cota, webhook do WhatsApp | P05 (P06 e P07 acrescentam tipos) |
 | Portal | `src/modules/portal/` + `src/lib/paciente-session.ts` | Vínculos da conta, acesso diário, plano, diário (e as respostas à refeição do plano), evolução, lista de compras, pedidos do titular, inscrição de push, conteúdos do paciente, mural e faixa de Hoje (`hoje.ts`, `faixaDeHoje`), Jornada | P06 (P07 para conteúdos; P16 para o mural, as respostas e a Jornada; P08-13 para a faixa de Hoje) |
 | Lembretes de rotina | `src/modules/lembretes/` + `src/modules/notificacoes/push-dispositivos.ts` | Configuração por paciente (equipe e paciente), plano do dia (slots, fusão, teto), envio por push no job `lembretes-rotina` (§5.3.9) | P17 |
@@ -97,8 +97,8 @@ constantes em `src/modules/agenda/constantes.ts`):
 | Item | Limite | Mensagem |
 |---|---|---|
 | Duração da regra | 15 a 240 min (`DURACAO_MIN`, `DURACAO_MAX`) | "A duração deve ser de 15 a 240 minutos" |
-| Regras por tenant | 30 (`MAX_REGRAS`) | "Limite de 30 horários de atendimento." |
-| Sobreposição no mesmo dia | proibida, conferida sob `pg_advisory_xact_lock('agenda-regras', tenant)` | "Este horário se sobrepõe a outro do mesmo dia." |
+| Regras por tenant | 60 (`MAX_REGRAS`, Plano 23; cada metade do par presencial + videoconferência conta) | "Você chegou ao limite de 60 horários. Apague um antes de criar outro." |
+| Sobreposição no mesmo dia | proibida **no mesmo local** desde o Plano 23 (§5.11.2), conferida sob `pg_advisory_xact_lock('agenda-regras', tenant)` | "Este horário se sobrepõe a outro do mesmo dia." |
 | Bloqueio | até 366 dias; motivo até 120 caracteres | "O bloqueio pode ter no máximo 366 dias" |
 | Bloqueio sem hora | dias inteiros no fuso (00:00 do primeiro até 00:00 do dia seguinte ao último) | — |
 
@@ -109,14 +109,15 @@ RN-03: horários livres = regras − bloqueios − consultas não canceladas.
 - `gerarHorarios` (`src/modules/agenda/horarios.ts`) é pura. Para cada dia da janela e cada regra do dia da semana,
   gera horários de `duracaoMin` a partir do início, enquanto couberem até o fim. Pula a hora local inexistente. Usa
   intervalos semiabertos `[início, fim)` (`sobrepoe`), como o `EXCLUDE` do banco.
-- Regra `online` ou `ambas` só oferece "online" se o tenant tiver `link_online_padrao` (`modalidadesDa`).
+- Plano 23: cada regra vale num local (`regraNoLocal`, RN-410a) e cada horário leva o `localId`; o `link_online_padrao` e o
+  `modalidadesDa` saíram (§5.11.2).
 - `horariosLivres` (`src/modules/agenda/consultas.ts`) roda no contexto **`publico`** do `withTenant`: lê regras,
   bloqueios e só `id`/`inicio`/`fim` das consultas não canceladas. Devolve só intervalos. Usa uma margem de 8 h depois
   do fim da janela para pegar bloqueio ou consulta que cruza o último horário.
 - `horariosParaPaciente` (`src/modules/agenda/agendamento-paciente.ts`) aplica a janela do paciente: de agora +
   `tenants.antecedencia_min_h` (padrão 12 h) até agora + 60 dias (`JANELA_PACIENTE_DIAS`).
 - `escolherHorario` confere que o horário pedido é **exatamente** um horário livre oferecido agora (início e
-  modalidade). Qualquer outra coisa vira "Esse horário não está mais disponível. Escolha outro.".
+  local, desde o Plano 23; antes, a modalidade). Qualquer outra coisa vira "Esse horário não está mais disponível. Escolha outro.".
 
 **Por que o contexto `publico`.** O paciente não pode ler regras, bloqueios nem consultas de outros. Os horários livres
 precisam de tudo isso. A solução foi um papel sem ator, com leitura negada por padrão no banco e liberada tabela a
@@ -189,7 +190,7 @@ sequenceDiagram
   participant Pac as Paciente (portal)
   participant App as nutri_app
   participant DB as Postgres
-  Pac->>App: agendar (inicio, modalidade)
+  Pac->>App: agendar (inicio, localId)
   App->>DB: escolherHorario (contexto publico, conexão própria)
   DB-->>App: horário livre confere
   App->>DB: BEGIN (contexto paciente)
@@ -211,7 +212,7 @@ Arquivo `src/modules/agenda/cancelamento.ts`.
 |---|---|---|
 | `cancelarConsulta` | Nutricionista a qualquer momento; paciente até `cancelamento_min_h` antes (padrão 24 h; `podeAlterarPeloPaciente`, no limite exato ainda pode) | Paciente fora do prazo: "Para alterar, fale com sua nutricionista." Lembretes pendentes viram `ignorada`/`consulta_cancelada` (`cancelarLembretes`). Aviso "Consulta cancelada" ao paciente; se foi ele, e-mail à nutricionista |
 | `remarcarComoPaciente` | Paciente, dentro do prazo | Cancela a antiga (`cancelado_por = 'paciente'`) e cria a nova com `remarcada_de`, numa transação |
-| `moverConsulta` ("Alterar data e hora") | Nutricionista | A mesma consulta. Se o início muda: volta a `agendada`, perde confirmação e pedido de remarcação, lembretes do horário antigo pendentes viram `consulta_remarcada`, horário novo ganha linhas novas. Mudar só duração, modalidade ou link mantém tudo |
+| `moverConsulta` ("Alterar data e hora") | Nutricionista | A mesma consulta. Se o início muda: volta a `agendada`, perde confirmação e pedido de remarcação, lembretes do horário antigo pendentes viram `consulta_remarcada`, horário novo ganha linhas novas. Mudar só duração, local (que dá a modalidade, Plano 23) ou link mantém tudo |
 | `confirmarPresenca` | Paciente (link, portal, "1" no WhatsApp) | Idempotente; só antes do início e com paciente ativo. Desfaz um pedido de remarcação em aberto |
 | `pedirRemarcacao` | Paciente fora do prazo ("Avisar que preciso remarcar") | Marca o pedido e avisa a nutricionista uma vez por pedido |
 | `cancelarFuturasPelaExclusao` | Sistema, ao atender pedido de exclusão (US-018) | Cancela consultas futuras com `cancelado_por = 'sistema'`, **sem** aviso ao paciente; a nutricionista recebe um e-mail só com o primeiro nome e a quantidade |
@@ -281,8 +282,9 @@ Arquivo `src/modules/agenda/presenca.ts`.
 - "Iniciar atendimento" (`motivoParaNaoIniciarAtendimento`, `consultaParaIniciarAtendimento`) liga um atendimento do
   prontuário à consulta (`consultations.appointment_id`, migrations `0063`/`0064`).
 
-A agenda do painel tem visões dia, semana (padrão, começa na segunda) e lista de 30 dias
-(`src/app/painel/agenda/periodo.ts`, `periodoDaVisao`). A situação aparece em texto, nunca só em cor (`selosDaConsulta`).
+A agenda do painel tem visões dia, semana (padrão, começa na segunda), mês (Plano 23) e lista de 30 dias
+(`periodoDaVisao`, em `src/modules/agenda/calendario.ts` desde o Plano 23, reexportada por `src/app/painel/agenda/periodo.ts`;
+§5.11.5). A situação aparece em texto, nunca só em cor (`selosDaConsulta`, hoje em `src/modules/agenda/status.ts`).
 
 ### 5.1.9 Início do painel (P08 D21, D22)
 
@@ -769,10 +771,10 @@ prontuário e sai na hora.
   `lembretes_rotina_sem_apagar` só deixa a sessão `nutri` apagar o desligado pelo paciente com o titular `bloqueado`) e
   **depois** da trava do tenant de `cancelarTarefas` (ordem paciente → tenant → linhas, porque o `marcar` do worker segura o
   tenant `FOR SHARE` antes de gravar a marca; apagar antes faria um ciclo).
-- **Anonimização** (`anonimizarVencidos`, contexto `worker`): limpa a pausa (`lgpd.ts:578`) e apaga os lembretes gravados
-  depois do bloqueio (`:583`).
-- **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:113`) e a
-  chave nova `lembretesDeRotina` (`:181`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
+- **Anonimização** (`anonimizarVencidos`, contexto `worker`): limpa a pausa (`lgpd.ts:580`) e apaga os lembretes gravados
+  depois do bloqueio (`:585`).
+- **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:200`) e a
+  chave nova `lembretesDeRotina` (`:308`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
   dois escopos (equipe e titular), sem a marca de envio nem quem criou. A chave `lembretes` continua sendo a das mensagens
   das consultas (Plano 05).
 
@@ -1622,6 +1624,10 @@ Guardas: `src/app/painel/cores.test.ts` (sem cor fixa, sem `dark:` espalhado, bo
 - Menu da conta no avatar (`<details>`, `src/app/painel/menu-conta.tsx`): "Perfil e marca", "Segurança", "Manual",
   "Rever o tour de boas-vindas", "Sair".
 - Sem sino de avisos na v1 (P08 D21): os alertas ficam no Início, como `Aviso`.
+- Plano 25 (PR 2): "Dúvidas dos pacientes" sai do menu; no lugar e na posição dele entra **"Mensagens"**, sempre na
+  sessão `nutri` (`ITEM_MENSAGENS`), com o número das conversas não lidas somado ao das dúvidas abertas da IA Nutri e a
+  consulta de 60 s; a fila virou a aba "Dúvidas da IA Nutri" de Mensagens e `/painel/duvidas` marca "Mensagens"
+  ([§5.12.8](#5148-telas-do-painel)). Com "Exames recebidos" e "Relatórios" (Plano 26), o menu tem 10 itens.
 
 ### 5.7.5 Tema da conta (P08 D17)
 
@@ -1738,7 +1744,7 @@ Plano 18, PR 2 (cadastro em seções, lista e "No app", [§4.2.11](04-modulos-cl
   §8.1 e §8.4). Passos `novo-paciente` (sem mudança), `busca-pacientes` ("Ache um paciente pelo nome ou pelo e-mail. As
   abas separam ativos e arquivados; os bloqueados ficam em Ver bloqueados."), o novo `acoes-paciente` ("Em Ações você
   abre a ficha, edita o cadastro, arquiva ou reativa o paciente sem sair da lista."; alvo no cabeçalho da coluna
-  "Ações", `src/app/painel/pacientes/page.tsx:107`) e o novo `cadastro-paciente` ("O cadastro fica em seções. Só nome,
+  "Ações", `src/app/painel/pacientes/page.tsx:122`) e o novo `cadastro-paciente` ("O cadastro fica em seções. Só nome,
   nascimento, sexo e e-mail são obrigatórios; o resto completa o registro da primeira consulta."; alvo no `<form>` de
   `paciente-form.tsx:107`, que só existe em "Novo paciente": na lista o passo aparece centralizado). A gaveta trocou "no
   filtro de situação" por "os arquivados ficam na aba Inativos" e "prontuário" por "ficha".
@@ -1755,7 +1761,7 @@ Plano 18, PR 2 (cadastro em seções, lista e "No app", [§4.2.11](04-modulos-cl
 
 Plano 20 (Financeiro, [§12.6](12-financeiro.md#126-telas-navegação-e-manual-guiado)):
 
-- **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:442`; o Plano 18 insere guias antes do
+- **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:539`; o Plano 18 insere guias antes do
   `prontuario`), título "Financeiro", `padrao` `^/painel/financeiro(/.*)?$`: cobre as oito telas novas (nada em
   `SEM_AJUDA`). Ajuda com "Para começar" e "Perguntas comuns"; 12 passos com os alvos `financeiro-secoes`,
   `financeiro-cartoes`, `financeiro-saldo`, `financeiro-valor-consulta`, `financeiro-categorias`, `financeiro-filtros`,
@@ -1768,6 +1774,9 @@ Plano 20 (Financeiro, [§12.6](12-financeiro.md#126-telas-navegação-e-manual-g
 - **`agenda` na v2** (comentário "Plano 20: Realizada gera a cobrança"): item novo no "Passo a passo" — "Ao marcar
   "Realizada" (ou registrar o atendimento da consulta), a cobrança é criada no Financeiro com o valor da consulta; a seção
   "Cobrança" da consulta mostra o valor e o recebimento."; os passos do tour não mudaram.
+- **`inicio-paciente` continua na v2** (PR 3): item novo nas "Perguntas comuns" sobre a seção "Financeiro" do Início
+  ([§12.4.4](12-financeiro.md#1244-seção-financeiro-no-início-da-ficha-us-308-rn-329)); como os passos do tour não mudaram e
+  a mudança é só da gaveta, a versão não sobe (mesmo critério do item dos documentos; code review do #78).
 - **Teste do manual.** `src/modules/financeiro` entrou em `TSX_FORA` (os rótulos citados entre aspas moram em
   `MSG_FINANCEIRO`); o caso do Plano 15 passou a `versao ≥ 3` e casos novos fixam `boas-vindas` 4, `agenda` 2 e o guia
   `financeiro` (versão, posição, rotas e alvos).
@@ -1811,7 +1820,7 @@ O texto é **rascunho** até o dono e a Debby aprovarem (P08-08), sem dado de sa
 
 Plano 22, PR 2 (exames do consultório, [§4.2.12](04-modulos-clinicos.md#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)):
 
-- **Guia novo `exames-do-consultorio`** (o 20º de `GUIAS`, no fim da lista), na versão 1 (`conteudo.ts:431`), título "Exames do consultório", `padrao`
+- **Guia novo `exames-do-consultorio`** (o 20º de `GUIAS`; desde o rebase sobre o Plano 20, logo antes do `financeiro`), na versão 1 (`conteudo.ts:500`), título "Exames do consultório", `padrao`
   `^/painel/exames(/.*)?$`: as seis telas do hub (catálogo, exame do catálogo, modelos de solicitação). O
   `/painel/exames-recebidos` continua no guia `exames-recebidos` (o padrão exige `/` ou o fim depois de `exames`). Cinco
   passos, com os alvos `secoes-exames` (`src/app/painel/exames/secoes.tsx`), `nomes-para-comecar`
@@ -1819,7 +1828,7 @@ Plano 22, PR 2 (exames do consultório, [§4.2.12](04-modulos-clinicos.md#4212-e
   (`catalogo/exame-catalogo-form.tsx`; os dois últimos só no formulário do exame). Resumo: "O catálogo com os exames que
   você pede e lê, com as suas faixas e os modelos de nota, e os modelos de solicitação. Nada daqui aparece para o
   paciente." Rascunho para o `revisor-interface` e a Debby (PM-E12).
-- **`configuracoes` na v9** (`conteudo.ts:349`, +1 sobre a `main`, EP-D52): o resumo cita "exames do consultório", e o
+- **`configuracoes` na v9** (`conteudo.ts:407`, +1 sobre a `main`, EP-D52): o resumo cita "exames do consultório", e o
   passo `cartoes-configuracoes` termina com "Em "Exames" ficam o catálogo de exames, as suas faixas e os modelos de
   solicitação.".
 - **`prontuario` na v4** (`conteudo.ts:215`): o quarto item do "Passo a passo", "Na aba Exames, "Adicionar do catálogo"
@@ -2149,3 +2158,1138 @@ Plano 17 (lembretes de rotina; spec `docs/superpowers/specs/2026-11-13-nutridebb
     enviados." quando outro tipo também foi (`secao.tsx`).
 27. **Exportação.** A spec (§5.5) fala em "configuração" no `dados.json`; o código usa a chave nova `lembretesDeRotina` (a
     `lembretes` já era das mensagens das consultas, Plano 05) e põe `lembretesPausadosEm` dentro de `paciente`.
+
+Plano 23, PR 2 (Agenda 2): divergências 28 a 44 na [§5.11.8](#5118-divergências-do-plano-23-pr-2).
+
+Plano 25, PR 2 (mensagens e recados; spec `docs/superpowers/specs/2026-11-17-nutridebby-25-chat-recados-design.md` v0.4,
+plano `docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`) × código, conferido em 23/11/2026 no branch
+`plano-25-chat-recados` em `fdeefa0` (§5.14; divergências 68 a 76, renumeradas no rebase sobre a Agenda 2):
+
+68. **Onde fica o aviso à nutricionista.** RN-458 e RN-472 da spec v0.4 ainda põem `aviso_email` e `aviso_nutri_em` em
+    `chat_configuracoes`. O código os tem em `chat_avisos_nutri` (`staff_only`; CH-D70, que a §9.4 da própria spec já
+    registra): `chat_configuracoes` só guarda `horario_ativo`. O texto das duas RNs fica para a T12.
+69. **Seis ou sete tabelas.** O plano ("Architecture" e "Estrutura de arquivos") fala em seis tabelas; são sete, com
+    `chat_avisos_nutri` (CH-D70). A "Estrutura de arquivos" também não lista `src/modules/mensagens/sessao.ts`,
+    `src/components/mensagens/` (`situacao.ts`, `leitura.tsx`, `rede.ts`, `rolagem.ts`), `src/app/painel/contador-de-mensagens.tsx`,
+    `src/app/painel/configuracoes/mensagens/formulario.ts` nem os componentes das telas (`lista.tsx`, `campo.tsx`,
+    `liberar-dialogo.tsx`, `pausar-dialogo.tsx`, `link-do-perfil.tsx`, `situacao.tsx`, `conversa-portal.tsx`, `socorro.tsx`).
+70. **Aba "Recados".** A §6.2 ("Menu e abas") lista a aba "Recados"; no PR 2 as abas são só "Conversas" e "Dúvidas da IA
+    Nutri" (`abas.tsx`). A aba, as telas e o envio do recado entram na T10 (PR 3).
+71. **Horário no app.** A RN-472 mostra o horário ao paciente sempre que `horario_ativo` está ligado. O código o mostra só
+    com o envio aberto (`podeEnviar`: liberada, não pausada, titular ativo): na conversa pausada ou só de recados, "fica
+    guardada e será lida…" enganaria (rodada da T7).
+72. **Página sem conexão.** A RN-473 descreve o aviso "Sem conexão. Escreva quando voltar." no componente da conversa. O
+    código também responde à **navegação** sem rede com uma página mínima do service worker (`paginaSemConexao`, 503):
+    h1 "Mensagens", o aviso, o aviso de urgência com o 192 discável e "Voltar para Hoje" — texto que a §6.2 não lista.
+73. **"Só recados" sem recado.** Sem a conversa liberada, `/p/mensagens` mostra "Por enquanto, sua nutricionista só envia
+    recados por aqui. …" mesmo sem nenhum recado; a faixa não mostra o link nesse caso, então só se chega pela URL
+    (o axe do portal, `e2e/acessibilidade.spec.ts`, passa por esse estado).
+74. **Rótulo dos atos no Histórico.** A §6.2 ("`ENTIDADE_ROTULO` e Histórico") põe os rótulos de liberar, pausar e retomar
+    em `acaoDoItem`; o código os tem em `rotuloDaAcao` (`src/modules/plataforma/audit.ts:137-140`), e as três entidades
+    (`chat_liberacao`, `chat_pausa`, `chat_retomada`) têm o rótulo de entidade "Mensagens (conversa com o paciente)".
+75. **Regra 9 do `CLAUDE.md` adiantada.** A frase do Plano 25 na regra 9 fala da conversão "só no worker (fila
+    `chat-anexo`)" e de `app_chat_soltar_anexo` no `naMesmaTransacao`; a fila e o upload só entram no PR 3 (hoje só a
+    anonimização usa a função, em `apagarConversaDoTitular`). Vale como regra para o PR 3.
+76. **O e-mail de risco da IA Nutri ainda usa o nome antigo da fila.** A CH-D45 dá um nome só à fila ("Dúvidas da IA
+    Nutri") no h1, na aba e no "Voltar para…"; o e-mail `risco_ia_nutri` (`src/email/templates.tsx`, `renderEmail`) segue
+    com o corpo "Abra as dúvidas dos pacientes no NutriDebby." e o botão "Abrir as dúvidas dos pacientes" (o link leva à
+    fila, `/painel/duvidas`). Fora da lista da CH-D45; decidir se entra na T9 ou na T12.
+
+---
+
+## 5.11 Agenda 2: locais de atendimento, local fora do painel e visões (Plano 23, PR 2)
+
+Spec `docs/superpowers/specs/2026-11-17-nutridebby-23-agenda-2-design.md` (decisões AG-Dn, regras RN-4xx, critérios
+CS-4xx, achados I-n e P23-…); plano `docs/superpowers/plans/2026-11-17-nutridebby-23-agenda-2.md`, Tarefas 2 a 5
+(P23-02 a P23-05). Conferido no branch `plano-23-agenda-2` em `02fb478` (23/11/2026), antes da revisão final; as citações
+de linha revistas em `f0122aa` (24/11/2026), no fechamento do PR 3. O PR 2 não tem migration: usa o que o PR 1 (fundação,
+P23-01, migrations `0130`/`0131` — `0126`/`0127` antes do §5 de `docs/operacao/sessoes-paralelas.md` —, mesclado no PR #59,
+`16f944a`, em produção desde 23/11/2026) pôs no banco. As tabelas, gatilhos e funções do PR 1 estão na
+[§2.12](02-banco-de-dados.md#212-agenda-2-plano-23-migrations-0130-e-0131); o PR 3 (pedidos, retorno e aniversariantes), na §5.12.
+
+Base no banco que o PR 2 usa (do PR 1):
+
+| Peça | Onde | O que importa para o código |
+|---|---|---|
+| `locais_atendimento` | `drizzle/0130_agenda_2.sql:17-39` | `tipo` `presencial`/`online`; nome de 2 a 60; endereço (até 300) só no presencial; `link_sala` (`https://`, até 500) só no online; `agendamento_online` só em local ativo e presencial ou com sala (CHECK `locais_atendimento_agendamento`); principal único e ativo (índice `locais_atendimento_principal_unique` e CHECK); nome único entre os ativos por `lower(nome)` (`locais_atendimento_nome_unique`). `staff_only` (AG-D4) |
+| FK composta `(tenant_id, local_id, modalidade)` → `(tenant_id, id, tipo)` | `0130:59-61` | Em `appointments`, `availability_rules` e `public_booking_requests`: a modalidade é sempre o tipo do local; `NO ACTION` (local usado não se exclui) |
+| `availability_rules_local_sem_ambas` | `0130:69` | Regra com local nunca é `ambas` |
+| `app_locais_para_agendamento()` | `drizzle/0131_rls_agenda_2.sql:50` | Só `publico` e `paciente`: todos os locais ativos, sem a sala; `nome`/`cidade` só dos que aceitam agendamento, `endereco` só com `mostrar_endereco` e agendamento; ordem principal → `created_at` → `id` (AG-D62) |
+| `app_local_da_consulta(id)` | `0131:87` | Só `paciente`: nome, tipo, cidade e endereço do local de uma consulta **dele**; nunca a sala |
+| `app_pedidos_aguardando(de, ate)` | `0131:119` | Só `publico` e `paciente`: os intervalos dos pedidos da pessoa nova aguardando, sem dado pessoal (RN-409) |
+| Gatilho `appointments_link_da_sala` | `0131:426-466` | `BEFORE INSERT OR UPDATE OF local_id`. Consulta de origem `paciente` num local online com sala: `link_online := link_sala` (o que o código mandou é ignorado). Nas sessões `paciente` e `publico`, local arquivado ou sem agendamento → 42501 com a mensagem fixa "o local não aceita agendamento pelo paciente" |
+
+```mermaid
+flowchart LR
+  subgraph Painel["Sessão nutri"]
+    L["locais.ts<br/>CRUD e garantirLocaisIniciais"]
+    D["disponibilidade.ts<br/>regras por local"]
+    C["consultas.ts<br/>comLocal FOR SHARE"]
+    V["visoes.ts / impressao.ts"]
+  end
+  subgraph Fora["publico e paciente"]
+    H["horariosLivres<br/>(publico)"]
+    P["agendamento-paciente / -publico<br/>acoes-link / portal/agenda"]
+  end
+  T[("locais_atendimento<br/>staff_only + publico_negado")]
+  F["app_locais_para_agendamento<br/>app_local_da_consulta"]
+  L & D & C & V --> T
+  H & P --> F --> T
+  W["worker: carregarContexto<br/>e montarDados"] --> T
+```
+
+### 5.11.1 Locais de atendimento (US-400, RN-400 a RN-405)
+
+Módulo `src/modules/agenda/locais.ts`. Toda função que recebe `ctx` confere `ctx.role === 'nutri'` **antes** de abrir a
+transação (`exigirNutri`, `:41`, mensagem "locais de atendimento: só a sessão da nutricionista"; RN-400). Toda escrita
+pega `pg_advisory_xact_lock(hashtext('agenda-locais'), hashtext(tenant))` (`travarLocais`, `:46`): serializa o principal
+único, o nome único e a criação do primeiro local. Nenhum texto do local vai a mensagem de erro ou log: os erros levam
+só as mensagens fixas de `MSG_LOCAIS` (`src/modules/agenda/constantes.ts:118`).
+
+| Função | Regra |
+|---|---|
+| `garantirLocaisIniciais(tx, tenant)` (`:97`, AG-D45, RN-407, RN-410a) | Primeiro lê, sem trava, se o consultório não tem local ou tem regra sem local; sem trabalho, sai (roda a cada abertura do Início). Com trabalho, trava `agenda-locais`, confere de novo e: cria o "Consultório" (principal, presencial, `agendamento_online = true`, endereço do Perfil aparado a 300); depois, com a trava `agenda-regras`, aplica às regras sem local o backfill da `0131` (bloco P23-BACKFILL): `ambas` ganha a cópia online (se houver local presencial **e** online ativos) e vira presencial; presencial e online vão para o primeiro local ativo do tipo (principal, depois `created_at`, depois `id`). Idempotente |
+| `listarLocais(ctx, { arquivados })` (`:134`) | Garante os locais iniciais e lista os ativos ou os arquivados com `emUso` (consulta, regra **ou** pedido no local, `EM_USO`, `:54`: o subselect cita `locais_atendimento.id` pelo nome; sem isso o Drizzle escreveria `"id"` solto e o `emUso` dava sempre falso, bug achado na T2). `avisoLinkDivergente`: `tenants.link_online_padrao` não nulo e diferente da sala do local online ativo chamado "Videoconferência" (P23-I1) |
+| `salvarLocal(ctx, id, input)` (`:199`) | Valida (`validar`, `:171`) RN-401/RN-405: nome de 2 a 60 pontos de código; no presencial, endereço até 300 e cidade até 80, sala ignorada; no online, endereço e cidade ignorados, sala `https://` sem espaço até 500 (`URL.canParse`), "Aceita agendamento pelo paciente" exige sala. Na edição sem o campo `tipo`, vale o gravado; o tipo não muda com o local em uso. Nome repetido comparado no JS (`toLocaleLowerCase('pt-BR')`, não depende do `lc_ctype`), com o 23505 do índice como última defesa. O primeiro local de um consultório sem principal vira o principal. 23503 de corrida → "Este local já tem consultas ou horários: o tipo não muda." |
+| `definirPrincipal` (`:237`) | Tira o antigo e põe o novo na mesma transação (RN-402); arquivado não vira principal |
+| `arquivarLocal` (`:256`) | Recusa o principal ("Defina outro local como principal antes de arquivar este.") e desliga `agendamento_online` na mesma gravação (o CHECK exige) |
+| `reativarLocal` (`:274`) | Devolve o local **sem** o agendamento pelo paciente; nome em uso por outro ativo → "Já existe um local com este nome." |
+| `excluirLocal` (`:297`) | Só sem uso e nunca o principal; o uso que nasce numa corrida cai na FK (23503) e vira "Este local tem consultas ou horários. Arquive em vez de excluir." |
+| `locaisDoPainel(ctx)` / `locaisDoSeletor(tx)` / `locaisAtivos(tx)` (`:326`, `:340`, `:386`) | Seletores do painel (Nova consulta, Alterar, Horários): ativos, principal primeiro, com a sala. Só a sessão `nutri` |
+| `locaisParaAgendamento(tx)` (`:394`) | Sessões `publico` e `paciente`: só `app_locais_para_agendamento()`; outro papel recebe vazio |
+| `locaisVisiveis(ls)` (`:406`) | O que a escolha do portal, da página pública e do link mostra: só os com agendamento e nome, com a lista fechada `id`, `nome`, `tipo`, `cidade`, `endereco` (`LocalVisivel`, `src/modules/agenda/horarios.ts:107`) |
+| `localDaConsulta(tx, id)` (`:420`) e `localParaOPaciente(l, c, enderecoDoPerfil)` (`:414`) | O local da própria consulta pela projeção; a consulta antiga (sem local) presencial mostra o endereço do Perfil; nunca a sala |
+| `linkSugerido(local)` (`:428`) | A sala fixa do local online, se houver |
+
+**Tela `/painel/agenda/locais`** (`src/app/painel/agenda/locais/`): `page.tsx` com h1 "Locais de atendimento"
+(`id="titulo-locais"`, `tabIndex={-1}`), as abas, "Novo local" e "Ver arquivados"/"Ver ativos"; lista em cartões em
+todas as larguras (um DOM só); ações "Editar", "Definir como principal", "Arquivar", "Excluir" (com `ConfirmarBotao`,
+"Excluir este local?") ou "Em uso: arquive", e "Reativar" nos arquivados, todas com `aria-label` com o nome do local.
+"Arquivar" some do principal quando o consultório tem um local só (`page.tsx:59`). O aviso do link divergente aparece só
+no cartão do local online chamado "Videoconferência". `local-form.tsx` (cliente, `useActionState`): os rádios "Tipo"
+trocam os campos; local em uso mostra o tipo em texto; no online, o aviso de telenutrição (RN-404, sem o número da
+resolução até o DOU, PM-A2) e, com sala, o da sala de espera; "Aceita agendamento pelo paciente" nasce desmarcado.
+`actions.ts`: o erro do formulário volta sem redirecionar; o sucesso e as outras ações redirecionam com `?ok=`/`?erro=`
+de uma lista fechada (`retornos.ts`, `Object.hasOwn`) e `&r=<8 hex>` (`randomUUID`), que faz o mesmo aviso ser anunciado
+de novo; `foco.tsx` monta a região `role="status"` sempre e foca o h1 depois da ação (RNF-401).
+
+**Outras telas.** `AbasDaAgenda` (`src/app/painel/agenda/abas.tsx:14-19`): links com `aria-current="page"` (não
+`tablist`), só "Agenda · Pendências · Horários · Locais" no PR 2 (AG-D72: nenhum link para página que ainda não existe);
+desde o PR 3, "Solicitações ({n})" e "Aniversariantes" depois de "Agenda" (§5.12.4, §5.12.8), em Agenda, Pendências, Horários e
+Locais, nunca num `layout.tsx`. Configurações ganha o cartão "Locais de atendimento" no fim de `CARTOES`
+(`src/app/painel/configuracoes/page.tsx:21`). No Perfil (`perfil-form.tsx:20-28`), o endereço vira "Endereço profissional
+(documentos)", o campo do link padrão dá lugar ao link "O link da videoconferência agora fica em Locais de atendimento."
+e, sem CRN, a dica do CRN diz "Informe o CRN: ele aparece na página de agendamento."; `linkOnlinePadrao` saiu do
+`perfilSchema` (`src/modules/plataforma/marca.ts:38-39`) e a coluna `tenants.link_online_padrao` fica (AG-D7).
+
+Quem chama `garantirLocaisIniciais`: `lerInicio` (`src/modules/agenda/inicio.ts:121`), `listarHorarios` e `criarRegra`
+(`disponibilidade.ts`, por `garantirNoTenant`), `listarLocais`, `locaisDoPainel` (Nova consulta e Alterar) e
+`agendaDoPeriodoNaTransacao` (Agenda e impressão). Sempre na sessão `nutri` (o admin não grava em tabela com `tenant_id`,
+regra 1).
+
+### 5.11.2 Local na consulta e nos horários (US-401, RN-407 a RN-410a)
+
+**Regras de atendimento** (`src/modules/agenda/disponibilidade.ts`):
+
+- `validarRegra(input, local)` (`:83`): sem local ativo → "Escolha o local." (`MSG_AGENDA.escolhaOLocal`); a modalidade é
+  o tipo do local (o `modalidade` do formulário antigo é ignorado).
+- `criarRegra` (`:117`) devolve os ids criados. Ordem: `exigirNutri`, `garantirNoTenant` (trava `agenda-locais`),
+  **depois** a trava `agenda-regras` (`:123-126`; invertida, dá deadlock com `garantirLocaisIniciais`); o local escolhido
+  `FOR SHARE` (`localAtivo`, `:103`: não é arquivado no meio). "Também atender por videoconferência nestes horários"
+  (`tambemOnline`) numa regra presencial cria a regra-par no primeiro online ativo (o principal, se for online, senão o
+  mais antigo; `:129`) na mesma transação; sem local online ativo, ou numa regra online, a marca é ignorada. Teto de
+  `MAX_REGRAS = 60` linhas (cada metade do par conta; legado acima do teto continua; `:132`, AG-D9). A sobreposição é
+  conferida **por local**, com as regras antigas no local da RN-410a (`:133-137`); se a regra-par chocar, nenhuma das
+  duas entra.
+- `listarHorarios(ctx)` (`:57`) devolve regras e locais; `juntarPares` saiu: as metades do par desdobrado são duas regras,
+  cada uma no seu local, e `excluirRegra` (`:150`) apaga só a pedida.
+- Tela `/painel/agenda/horarios`: um grupo (h3 "{nome} ({tipo})") por local ativo, "Nenhum horário neste local." no
+  vazio, e o grupo "Sem local ativo" ("Estes horários não aparecem para os pacientes.") para a regra cujo local foi
+  arquivado poder ser excluída; o formulário troca "Modalidade" por "Local" (principal marcado) e só mostra "Também
+  atender…" com um local online ativo e um presencial escolhido; sucesso "Horário criado.".
+
+**Geração dos horários** (`src/modules/agenda/horarios.ts`):
+
+- `regraNoLocal(r, locais)` (`:39`, RN-410a): com `localId`, o próprio local se estiver entre os ativos (modalidade = tipo
+  do local); sem local, o local ativo do tipo da modalidade — o principal, se for desse tipo, senão o primeiro da lista
+  (ordem `created_at`); `ambas` sem local vale no presencial e no online assim escolhidos; sem local que sirva, nenhum.
+- `gerarHorarios` (`:61`) atribui cada regra com **todos** os locais ativos e só depois, com `soAgendamentoOnline`, descarta
+  os locais sem "Aceita agendamento pelo paciente" (AG-D62: uma regra atribuída ao principal sem agendamento não gera
+  horário fora do painel, mesmo havendo outro presencial com agendamento). Cada `Horario` leva `localId`; a junção da
+  AG-D47 vale só no mesmo local (chave `local|início|fim`, `:79`): o mesmo instante em dois locais são dois horários, na
+  ordem dos locais (AG-D60). O parâmetro do link padrão do Perfil saiu.
+- `horariosLivres` (`src/modules/agenda/consultas.ts:363`) continua no contexto `publico`: regras, locais por
+  `locaisParaAgendamento`, bloqueios, consultas não canceladas (só `id`, `inicio`, `fim`) **e** os intervalos de
+  `app_pedidos_aguardando` (`:375`); `soAgendamentoOnline: true`; `localId` opcional recorta um local. Devolve só
+  `inicio`, `fim`, `modalidades` e `localId` (CS-401, teste das chaves). O recorte da janela de resposta dos pedidos
+  (`JANELA_RESPOSTA_PEDIDO_H`) não está aqui: é do PR 3 (`janelaDoPaciente`, §5.12.2).
+
+**Consultas da nutricionista** (`src/modules/agenda/consultas.ts`):
+
+- `EntradaConsulta` (`:52`) exige `localId`; `modalidade`, se vier (formulário de antes do PR 2 em cache), tem de ser o
+  tipo do local. `validarData` (`:97`) junta o erro do `localId` aos de data, hora e duração.
+- `comLocal(tx, input, d)` (`:120`): lê o local ativo `FOR SHARE`. Sem local, ou com `modalidade` diferente do tipo →
+  `ConsultaError({ localId: 'Escolha o local.' })` — a troca presencial ↔ online sem trocar o local nunca chega ao 23503 da
+  FK composta. No online, o link é o informado ou `linkSugerido(local)`; sem nenhum, `MSG_AGENDA.linkObrigatorio`. No
+  presencial, o link informado é ignorado.
+- `agendarPelaNutri` (`:161`) e `moverConsulta` (`:213`) conferem `ctx.role === 'nutri'` antes da transação (`:69`, "agenda:
+  só a sessão nutri") e gravam `localId`; o `moverConsulta` dá local à consulta antiga.
+- `avisosDoHorario` (`:142`): "fora do horário" pelas regras do local da consulta.
+- `Consulta.local` (`{ nome, tipo }`) só nas leituras da equipe: `listarAgenda*` e `buscarConsulta`/`listarConsultas` com
+  `ctx.role === 'nutri'` (`comLocal` em `listarConsultasNaTransacao`, `:314`); na sessão de paciente vem nulo, sem join em
+  `locais_atendimento` (RN-406).
+- Telas: `consulta-form.tsx` troca o rádio de modalidade pelo select "Local" (opção vazia "Escolha o local"; na Nova
+  consulta, o principal), "Link da chamada" só num local de videoconferência, com a sala no `placeholder` e a dica "Vazio
+  = a sala fixa do local." (`:82`); o link gravado só volta ao campo com o mesmo local (`key` pelo local). AG-D82 (PR 4):
+  na consulta de origem `paciente` num local online com sala, o campo fica só leitura com "Sala fixa do local", sem
+  `name` (`:77-79`; §5.13.4). Nova consulta
+  sem local ativo mostra o estado vazio "Cadastre um local de atendimento para marcar consultas e definir horários.". O
+  detalhe da consulta mostra "… · {modalidade} · {nome do local}" e, sem local, "Consultório (endereço do perfil)"
+  (`consultas/[id]/page.tsx:94`); consulta num local arquivado abre o "Alterar" sem local marcado, com "O local desta
+  consulta foi arquivado." ligado ao select por `aria-describedby` (`:150`; o servidor responde "Escolha o local." e nada
+  muda).
+
+**Ordem das travas** na gravação: paciente (`carregarPacienteParaEscrita`) → local (`FOR SHARE`) → consulta → notificações.
+Locais e regras: `agenda-locais` → `agenda-regras`. A corrida pelo mesmo horário em dois locais é decidida pelo `EXCLUDE`
+por tenant (RN-408, CS-400): uma agenda por consultório.
+
+### 5.11.3 Local fora do painel (US-402, US-403, RN-405, RN-406)
+
+O paciente e o visitante nunca leem `locais_atendimento` pela tabela: a lista vem de `app_locais_para_agendamento` e o
+local da própria consulta de `app_local_da_consulta` (AG-D4). A sala só chega a eles como `appointments.link_online` da
+própria consulta online ativa (copiada pelo gatilho).
+
+- `escolherHorario(tenant, inicio, localId, agora)` (`src/modules/agenda/agendamento-paciente.ts:77`): `localId` tem de ser
+  uuid; procura o par início-local (`:83`), nunca o primeiro horário do instante; a modalidade é o tipo do local.
+  Continua abrindo a própria conexão: chame antes da transação da gravação.
+- `locaisDoAgendamento(tenant)` (`:93`): a projeção no contexto `publico`, recortada por `locaisVisiveis`. Não olha
+  `agendamento_publico_ativo`: o portal oferece com a página pública desligada (AG-D40).
+- `gravarConsultaDoPaciente` (`:122`) grava `local_id` e `link_online` nulo (`:140`); o gatilho copia a sala.
+- `localRecusado(e)` (`:102`): verdadeiro só com SQLSTATE 42501 **e** a mensagem fixa do gatilho na cadeia de `cause` (uma
+  recusa da RLS continua sendo erro). Traduz para "Esse horário não está mais disponível. Escolha outro." em
+  `agendarComoPaciente` (`:203`), `remarcarComoPaciente` (`src/modules/agenda/cancelamento.ts:189`, portal e link) e, na
+  página pública, em `concluir` (`src/modules/agenda/agendamento-publico.ts:395`: volta `horario_ocupado` com outros
+  horários e `indisponivel: true`, sem paciente nem aceite órfão).
+- Página pública (`agendamento-publico.ts`): `PaginaPublica` ativa (`:56`) troca `temOnline` por `cabecalho` (`:55`,
+  `cabecalhoPublico`, `:129`: o nome profissional, senão o de exibição, e o CRN como gravado), `locais` (`LocalVisivel[]`) e
+  `localInicial` (`?local=` só como valor inicial, I-13; `localInicial`, `horarios.ts:121`: o pedido se for um dos locais,
+  senão o primeiro com horário na semana, senão o primeiro). O pedido grava `local_id` (`agendamento-publico.ts:245`); `confirmarCodigo` conclui
+  com ele; o pedido gravado antes do PR 2 (sem local) cai em "outros horários". As rotas `src/app/api/n/[slug]/*` não
+  mudaram (passam o corpo inteiro). A tela mostra "{nome} · Nutricionista · {CRN}" (ou sem o CRN) abaixo do h1
+  (`src/app/n/[slug]/page.tsx:50`).
+- Link da consulta (`src/modules/agenda/acoes-link.ts`): `EstadoLink` (`:23`) sem `temOnline`, com `local` (`{ nome,
+  endereco }`, `:141`), `linkChamada` só na consulta online **ativa** (`:142`; antes saía também na cancelada), `localId` e
+  `locais` só quando pode remarcar (`:145`); `remarcarPeloLink(token, { inicio, localId })` (`:177`).
+- Portal (`src/modules/portal/agenda.ts`): `ConsultaDoPaciente` (`:15`) ganha `localId` e, só em "Sua consulta"
+  (`consultaDoPaciente`, `:73`), `local` pela projeção; `horariosDaSemana` (`:85`) devolve também `locais`.
+- `SeletorHorarios` (`src/components/seletor-horarios.tsx`): com mais de um local, `fieldset` "Onde você quer ser
+  atendido?" (`:29-40`) com rádios `name="localId"` em `<label>` de bloco `min-h-11`, "Nome · Cidade" e o endereço só
+  quando a projeção o traz; com um, `input hidden` (`:42`); os horários são filtrados no cliente pelo local. Saíram
+  "Escolha a modalidade" e os rádios "Presencial"/"Online" do portal, da página pública e do link. A remarcação abre com
+  o local da consulta e deixa trocar.
+- `TenantAgenda` (`src/modules/agenda/consultas.ts:18`) não tem mais `linkOnlinePadrao` (e ganhou `agendaConfirmarPedidos` no PR 3).
+
+**Guarda** `src/modules/agenda/publico-guarda.test.ts` (RN-406, CS-401, R-401): por AST, nas funções do contexto
+`publico` de `src/modules/agenda/**` e no que elas chamam pelo nome (mesmo arquivo e imports de `./`, `../` e
+`@/modules/…`), recusa `.select()` sem colunas de `appointments`, `.returning()` sem colunas numa escrita de
+`appointments`, `locaisAtendimento` (também por alias ou namespace do schema), `linkOnline`/`linkSala` e SQL com
+`link_online`, `link_sala` ou `locais_atendimento`. Controle positivo sintético para cada forma; os limites estão no
+comentário do arquivo (`:6-29`). Detalhe na [§7.4.3](07-testes-qualidade-e-processo.md#743-guardas-de-código-leitura-do-fonte).
+
+### 5.11.4 Mensagens e exportação (US-402, RN-407, RN-438)
+
+- O worker lê o local junto com a consulta: `carregarContexto` (`src/modules/notificacoes/enviar.ts:324`, leitura em
+  `:330`) põe em `ContextoEnvio.local` (`:29`, opcional) o `LocalDoEnvio` (`:23`: nome, tipo e endereço; nunca a sala).
+- `dadosDaConsulta` (`src/modules/notificacoes/mensagens.ts:26`): consulta com local → endereço do **local** (pode ser
+  nenhum, `:28`); consulta sem local → endereço do Perfil; online → o `link_online` da própria consulta, como antes.
+- E-mail (`emailDaNotificacao`, `:49`) e WhatsApp (`textoWhatsapp`, `:115`) levam o endereço do local; o WhatsApp nunca
+  leva o nome do local nem link (`:120`); o push (`pushDaNotificacao`, `:162`) continua só com o horário.
+- Exportação do titular (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): cada item de `consultas` ganha `local`
+  com o **nome** do local (`:299`; nulo na consulta anterior ao Plano 23), lido numa consulta só pelos ids (`:633`), nos
+  dois escopos; nunca o endereço nem a sala.
+
+### 5.11.5 Visões, filtros e legenda (US-404, US-405, RN-411 a RN-417)
+
+| Arquivo | Papel |
+|---|---|
+| `src/modules/agenda/calendario.ts` | Puro (datas `AAAA-MM-DD` já no fuso, aritmética em UTC; AG-D14). `lerVisao` (`:13`: `dia`, `semana`, `mes`, `lista`; outro valor, inclusive `string[]`, vira `semana`), `semanaDe` (`:24`), `gradeDoMes` (`:48`: semanas inteiras de segunda a domingo, 4 a 6), `periodoDaVisao(v, data, { comPaciente, hoje })` (`:62`: Dia, Semana de segunda a domingo, Mês só com os dias do mês, Lista de 30 dias ou, com paciente, 12 meses a partir da data; "Próximo" nunca passa de hoje + 5 anos), `faixaDaGrade` (`:85`, RN-412: horas cheias das regras dos dias mostrados, 8h–18h sem regra, ampliada por item fora da faixa, 0h–24h com "Mostrar 24 horas"), `diaDoAniversario` (`:106`: 29/02 → 28/02 em ano não bissexto) |
+| `src/modules/agenda/status.ts` | Puro (AG-D57): `STATUS_OCUPA` (`:16`, `agendada`/`confirmada` e, desde o PR 3, `solicitada`), `ROTULO_STATUS` (`:19`), `ROTULO_TIPO_CONSULTA`, `SELO_PRESENCA_A_REGISTRAR`, `selosDaConsulta` (`:53`; antes em `periodo.ts`), `sqlEhRetorno(a, c)` (`status.ts:73`, RN-416 num lugar só: só o fragmento SQL, com as colunas de fora pelo nome da tabela). `src/app/painel/agenda/periodo.ts` só reexporta (nada de dois `lerVisao`) |
+| `src/modules/agenda/visoes.ts` | `lerFiltros` (`:44`: `string \| string[]`, data por `dataDaAgendaOuHoje`, local e paciente só se forem uuid), `hrefDaAgenda` (`:62`, I-05: a única função que monta os links da agenda e da impressão, sempre na mesma ordem de parâmetros), `tiposDasConsultas` (`:94`, usada pela fila do PR 3), `agendaDoPeriodo` (`:211`) e `agendaDoPeriodoNaTransacao` (`:176`) |
+
+`agendaDoPeriodoNaTransacao`, numa transação só (RNF-400): `garantirLocaisIniciais`; consultas do período com o local
+(`listarConsultasNaTransacao` com `comLocal`, teto `LIMITE_DE_CONSULTAS = 5000`, `:33`), filtradas por local e paciente;
+canceladas só na Lista (`naGrade`, `:170`, RN-413); bloqueios; regras (com filtro de local, as do local e as sem local);
+"Primeira consulta" × "Retorno" numa consulta agregada por paciente da tela (`primeirosPorPaciente`, `:108`: `min(inicio)`
+das realizadas e `min(data)` dos atendimentos; RN-416, teste de contagem de consultas sem N+1); "Presença a registrar"
+(`:173`, a regra de `pendenciasDePresenca`, RN-417); "Aniversário" só fora da Lista e com a marca ligada
+(`aniversariosDoPeriodo`, `:126`: `status = 'ativo'`, `anonimizado_em is null`, data de nascimento, `to_char(…, 'MM-DD')`,
+29/02 no 28/02 de ano não bissexto; só id, nome e dia; respeita o filtro de paciente, não o de local); opções dos
+filtros (`opcoesDosFiltros`, `:154`: locais ativos e o filtrado, mesmo arquivado; pacientes ativos não anonimizados e o
+filtrado). No PR 2, `retornos` era sempre `[]` (`MARCADOR_RETORNO_LIGADO = false`, AG-D73) e "Pedido a responder" ficava fora da
+legenda (`PEDIDOS_NA_AGENDA = false`, AG-D72); no PR 3 as duas constantes viraram `true` (`:27`, `:30`; §5.12.4 e §5.12.6). **Sem `auditRead`**, inclusive com o filtro de
+paciente (RN-414, AG-D30; teste de que o `audit_log` não muda). Sessão de paciente → erro antes da transação (`:212`).
+
+Telas (`src/app/painel/agenda/`): `page.tsx` com h1, "Nova consulta", `AbasDaAgenda`, a navegação "Dia · Semana · Mês ·
+Lista · Anterior · Hoje · Próximo" (complemento só para leitor de tela, como "(próxima semana)", depois do texto visível),
+o rótulo do período e "Imprimir ou salvar em PDF" (`prefetch={false}`); `filtros.tsx`, dois `<form method="get">` sem
+JavaScript ("Filtros da agenda": "Local" com "Todos os locais", "Paciente" com "Todos", "Previsões de retorno" só com o
+marcador ligado, "Aniversários" fora da Lista, "Mostrar 24 horas" só em Dia e Semana, "Filtrar", "Limpar filtros"; "Ir
+para data" com `label` e "Ir para a data"; os outros parâmetros em `hidden`), registrado em `GET_PERMITIDOS`
+(`src/app/formularios-post.test.ts:27`, AG-D52); `grade-semana.tsx` (Dia e Semana: `table` com `caption`, `th
+scope="col"` nos dias e `scope="row"` nas horas, item na linha da hora em que começa com "08:40–09:30" ou, acima de 60
+min, "09:00 (até 10:30)", bloqueio "Bloqueado: {motivo}", link nomeado pelo conteúdo visível; abaixo de 768 px, lista por
+dia com `h2`); `grade-mes.tsx` (`caption` "{mês} de {ano}", "{n} consultas", até 3 nomes e "mais {n}", o dia abre a
+visão Dia, "(hoje)" em texto; lista por dia no celular); `legenda.tsx` ("Legenda": Primeira consulta, Retorno, Presença
+a registrar, Bloqueio, Aniversário; a cor e a borda só reforçam, RN-415); `item-consulta.tsx` com o local antes da
+modalidade (também nas Pendências). Textos em `MSG_VISOES` (`src/modules/agenda/constantes.ts:153`).
+
+Carga (CS-402, RNF-400): cenário "Mês com marcadores" (`test/carga/seed.ts:362`, 2.000 consultas por consultório,
+nascimentos e previsões; `test/carga/cenario.js:30`, `p(95)<800`), a rodar com a pilha de carga quando o dono liberar a
+CPU.
+
+### 5.11.6 Impressão (US-406, RN-418, RN-419, AG-D15, AG-D71)
+
+- `agendaParaImprimir(ctx, tenant, f)` (`src/modules/agenda/impressao.ts:35`): sessão `nutri` (erro antes da transação);
+  lê a visão com os marcadores desligados e, na **mesma transação**, grava um `recordAudit` `exportar` da entidade
+  `agenda`, `patientId` nulo, `entidadeId` = `{de}..{ate}|{localId ou 'todos'}` (`:75`, RN-419): o período e o local,
+  sem nome nem endereço; fica fora do Histórico de acessos de qualquer paciente.
+- Lista fechada de campos `CAMPOS_DA_IMPRESSAO` (`:17`): hora, paciente (nome de registro), tipo, local, modalidade,
+  situação (RN-418; teste das chaves e de que o HTML não tem e-mail, telefone, `https://`, motivo nem "R$"). Bloqueio
+  sai como "Bloqueado" com o horário recortado ao dia, sem motivo; dia sem linha fica fora.
+- Página `src/app/painel/agenda/imprimir/page.tsx`: `dynamic = 'force-dynamic'` (`:19`), sem abas; "Imprimir ou salvar em
+  PDF" (`window.print()`, `botao-imprimir.tsx`) e "Voltar à agenda" com `print:hidden`; h1 "Agenda de {período}",
+  "Local: {nome ou Todos os locais}"; **uma tabela** (`:45-76`) com um `<thead>`, um `<tbody>` por dia (a primeira linha
+  é `th scope="rowgroup"`) e o rodapé "Contém dados pessoais de pacientes. Uso restrito do consultório." no `<tfoot>`: o
+  navegador repete cabeçalho e rodapé em toda página impressa (um rodapé `position: fixed` cobria a última linha de cada
+  página; revisão da T5).
+- `next.config.ts:30`: `Cache-Control: no-store` em `/painel/agenda/imprimir` (um `page.tsx` não define cabeçalho;
+  AG-D71; teste em `imprimir/page.test.ts`). Nenhum PDF no servidor nem arquivo novo (regra 9, C-404).
+- Manual guiado: `/painel/agenda/imprimir` está em `SEM_AJUDA` (`src/modules/ajuda/conteudo.test.ts:25`); `/painel/agenda/locais`
+  entra no `padrao` do guia `agenda` (`conteudo.ts:237`); no PR 2, ainda na versão 2 e sem texto sobre locais, visões ou
+  impressão (os passos entram na T12, §5.13 e #44). Ambas em `ROTAS_DO_PAINEL` (`e2e/painel-rotas.ts:99-100`).
+
+### 5.11.7 Volta atrás e como estender
+
+- Volta atrás do PR 2 (`docs/operacao/agenda-2.md`, seção "PR 2 (locais e visões) — Volta atrás"): o `moverConsulta` da
+  imagem anterior cai em 23503 (tela com erro 500) ao trocar a modalidade de consulta que já tem local — o contorno é
+  cancelar e marcar de novo; o Perfil antigo volta a editar `link_online_padrao`, já desatualizado; pedido público sem
+  `local_id` cai em "horário ocupado" com outros horários.
+- Tela nova do painel que precisa de local: chame `garantirLocaisIniciais` na transação, na sessão `nutri`, **antes** de
+  qualquer trava `agenda-regras`.
+- Código novo no contexto `publico` ou `paciente` que precise do local: só pelas projeções; nunca `select()` sem colunas
+  de `appointments` (a guarda acusa). Texto novo para o paciente com o local: nome e endereço, nunca a sala; WhatsApp e
+  push sem nome do local nem link.
+- Link novo da agenda: monte por `hrefDaAgenda`; página nova que grava auditoria no render: `prefetch={false}` no link e
+  `no-store` no `next.config.ts`.
+
+### 5.11.8 Divergências do Plano 23 (PR 2)
+
+Spec e plano × código, conferido em `02fb478`:
+
+28. **RN-410a e ordem do online.** A spec escolhe o "primeiro local online ativo (por `created_at`)"; o código (e a
+    migration `0131`) escolhe o principal, se for do tipo, e depois `created_at` (`regraNoLocal`, `criarRegra`,
+    `garantirLocaisIniciais`). Registrado como Minor do PR 1.
+29. **Endereço do local sem fallback.** O plano (T4) escreve `local?.endereco ?? tenant.enderecoConsultorio`; o código não
+    usa o endereço do Perfil numa consulta com local sem endereço (só na consulta sem local), como a RN-407 (decisão
+    confirmada pela orquestradora).
+30. **WhatsApp com o endereço do local.** A interface da T4 diz que `textoWhatsapp` nunca leva "link, nome nem endereço do
+    local"; o código leva o endereço (como levava o do Perfil), nunca o nome nem link, como o Step 1 do plano e a US-402
+    (confirmado pela orquestradora).
+31. **`localDaConsulta`** devolve `{ nome, tipo, cidade, endereco }` (`LocalDaConsulta`), não `Omit<LocalProjetado, 'id'>`
+    do plano: a projeção não tem `principal`, `agendamentoOnline` nem `criadoEm`.
+32. **Lista de locais em cartões** em todas as larguras; o esboço da §7 tem tabela no desktop (revisor-interface; volta à
+    spec na Tarefa 12).
+33. **"Arquivar" no principal** aparece quando há mais de um local, e o servidor recusa com a mensagem da spec; com um
+    local só, some.
+34. **Mês com 4 a 6 semanas.** O plano fala em "5 ou 6"; `gradeDoMes` dá 4 em fevereiro que começa na segunda (2027), e
+    `periodoDaVisao('mes')` devolve só os dias do mês.
+35. **"até hh:mm" só acima de 60 min.** A §7 diz que o item que atravessa linhas aparece uma vez com "até hh:mm"; o código
+    mostra "08:40–09:30" até 1 h e "09:00 (até 10:30)" acima.
+36. **Lista com paciente** cobre 12 meses a partir da data da URL (hoje ao abrir); a RN-411 diz "de hoje a hoje + 12 meses".
+37. **Rodapé da impressão.** A RN-418 diz "rodapé fixo"; o código põe o rodapé no `<tfoot>` (repete em toda página dentro
+    do fluxo), porque o `position: fixed` cobria uma linha por página (revisão da T5, I-1); o dia é `th
+    scope="rowgroup"`.
+38. **`AgendaDoPeriodo` maior** que no plano: também `periodo` e `opcoes` (uma transação por tela), e
+    `agendaDoPeriodoNaTransacao` exportada para a impressão gravar o `exportar` na mesma transação. Recebe `Pick<'id' |
+    'fuso' | 'enderecoConsultorio'>`.
+39. **Textos em `MSG_VISOES`** (não em `MSG_AGENDA`) e textos novos fora da §6.2 da spec (cabeçalhos "Hora", "Marcadores",
+    "Tipo", "Situação", "{n} consulta", "Nenhuma consulta.", "Filtros da agenda", "(hoje)", os complementos de
+    "Anterior"/"Próximo", "Local excluído.", "Use no máximo 500/300/80 caracteres.", "Escolha o tipo do local.", "Este
+    local já tem consultas ou horários: o tipo não muda.", "Local não encontrado.", "Nenhum horário neste local.", "Sem
+    local ativo", "Estes horários não aparecem para os pacientes.", "O local desta consulta foi arquivado.", " · {nome do
+    local}", "Endereço: …" no portal). Pend.: tabela de textos na Tarefa 12.
+40. **"Pedido a responder" fora da legenda** no PR 2 (`PEDIDOS_NA_AGENDA = false`); o plano (T5) o lista na legenda.
+    **Resolvida no PR 3 (T8):** `PEDIDOS_NA_AGENDA = true` (`src/modules/agenda/visoes.ts:30`).
+41. **Guarda do `publico` mais larga que o plano:** segue também os imports de `./`, `../` e `@/modules/…` (o plano pedia
+    só o mesmo arquivo) e acusa alias, namespace, `returning()`, SQL cru e contexto em constante (revisão da T4).
+42. **Gatilho da sala × link digitado.** Numa consulta de origem `paciente` movida pela nutricionista para um local online
+    com sala, `appointments_link_da_sala` sobrescreve o link que ela digitou; a dica "Vazio = a sala fixa do local." dá a
+    entender que o digitado vale. Comp. (Minor M2 da T3; decidir no gatilho do PR 1 ou documentar). **Resolvida pela
+    AG-D82 (PR 4):** o banco continua decidindo, e o "Alterar" dessa consulta mostra o "Link da chamada" só leitura com
+    "Sala fixa do local" (§5.13.4).
+43. **`horarioExcluido`** ("Horário excluído.", §6.2) está em `MSG_AGENDA` sem uso: a exclusão de regra não devolve
+    mensagem.
+44. **Manual guiado sem a Agenda 2.** O guia `agenda` (v3 desde a revisão final do PR 2: "Dia, semana, mês ou lista") cobre
+    `/painel/agenda/locais` pelo `padrao`, mas ainda fala em "consulta presencial ou online"; o `horarios` (v2) já fala em
+    "local". Pend.: Tarefa 12 (passos de Locais e o texto da Nova consulta, com nova versão). O PR 3 só acrescentou `solicitacoes` e `aniversariantes` ao `padrao` do guia `agenda`, sem passos (#62).
+    **Resolvida no fechamento (T12):** os guias `agenda` e `horarios` sobem de versão com locais, visões, filtros,
+    legenda, impressão, Solicitações e Aniversariantes, e `/painel/agenda/imprimir` entra em `SEM_AJUDA`
+    (`src/modules/ajuda/conteudo.ts`, `conteudo.test.ts`).
+
+## 5.12 Agenda 2: solicitações, previsão de retorno e aniversariantes (Plano 23, PR 3)
+
+Plano `docs/superpowers/plans/2026-11-17-nutridebby-23-agenda-2.md`, Tarefas 6 a 10 (P23-06a a P23-10); spec
+`docs/superpowers/specs/2026-11-17-nutridebby-23-agenda-2-design.md` (§4.3, §4.4, §6.2, §9; US-407 a US-414, RN-420 a
+RN-439). Decisões novas na execução: AG-D75 (aviso "não confirmado" fora do horário silencioso), AG-D76 (a previsão é a do
+atendimento mais novo), AG-D77 (saudação do aniversário com o nome social) e AG-D78 (ajuda do portal cita WhatsApp e
+telefone; texto provisório). Conferido no branch `plano-23-agenda-2` em `f0122aa` (24/11/2026), antes da revisão final do
+PR 3. **Sem migration** e sem fila nova: o banco é o do PR 1 ([§2.12](02-banco-de-dados.md#212-agenda-2-plano-23-migrations-0130-e-0131));
+o vencimento roda dentro do job `notificacoes` ([§6.12](06-worker-seguranca-operacao.md#612-agenda-2-vencimento-links-com-token-e-saída-de-um-clique-plano-23-pr-3)).
+Estado no fechamento: E2E da T8 verde; os blocos da T9 e da T10 (envio e saída só entre 9h e 21h de São Paulo) e os axe do
+formulário do atendimento e da recusa da pessoa nova a 360 px ainda por rodar.
+
+```mermaid
+stateDiagram-v2
+  [*] --> solicitada: portal ou página pública com a chave ligada (gatilho)
+  [*] --> aguardando: pessoa nova (app_pedido_aguardar, sem cadastro)
+  solicitada --> agendada: Aceitar (nutri)
+  solicitada --> cancelada: Recusar (pedido_recusado) · Desistir (pedido_desistido) · vencimento (pedido_vencido) · exclusão LGPD (sistema)
+  aguardando --> aceito: Aceitar → cadastro + aceite do termo + consulta agendada
+  aguardando --> resolvido: recusado · vencido · desistido (link do e-mail)
+  aceito --> [*]: limpeza 24 h depois
+  resolvido --> [*]: limpeza 24 h depois
+```
+
+### 5.12.1 O status `solicitada` e a chave (US-407, RN-420 a RN-423)
+
+- O pedido do paciente com cadastro é uma **consulta** `solicitada` (AG-D17): segura o horário pelo `EXCLUDE`, aparece na
+  agenda com o selo "Pedido a responder" (`ROTULO_STATUS`, `src/modules/agenda/status.ts:19-26`) e na legenda
+  (`PEDIDOS_NA_AGENDA = true`, `src/modules/agenda/visoes.ts:30`). Quem decide o status é o gatilho
+  `appointments_regras_pedido` (§2.12.4), pela chave lida no banco; o código lê o status do `RETURNING` (AG-D53).
+- A chave "Confirmar os pedidos antes de marcar" (`tenants.agenda_confirmar_pedidos`) só muda pela sessão `nutri`
+  (`salvarConfirmacaoDosPedidos`, `src/modules/agenda/solicitacoes.ts:145`), que toma `travarPedidosDoTenant` **antes** do
+  UPDATE: `gravarPedido` e `agendarComoPaciente` leem a chave sob a mesma trava, e um pedido em gravação termina com a chave
+  de antes (teste de corrida com `pg_blocking_pids`). Desligar não mexe nos pendentes (US-407).
+- Selos da cancelada pelo motivo (AG-D44, `status.ts:32-38`): "Pedido retirado pelo paciente", "Pedido não aceito", "Pedido
+  vencido". No portal (`SITUACAO_NO_PORTAL`, `situacaoNoPortal`, `status.ts:87-116`): "Aguardando confirmação da
+  nutricionista", "Não confirmado" (recusado ou vencido, inclusive o vencido ainda não processado — leitura preguiçosa,
+  RN-427) e "Pedido cancelado" (retirado por ele). `prazoDoPedido` = `inicio − antecedencia_min_h` (`:105`).
+- Onde o pedido conta (`STATUS_OCUPA`) e onde não conta (`STATUS_ATIVOS`), e a guarda `status-guarda.test.ts`:
+  [§2.12.7](02-banco-de-dados.md#2127-o-status-solicitada-no-código).
+
+### 5.12.2 Pedido do paciente com conta (US-408, RN-421, RN-425, RN-427a)
+
+- `janelaDoPaciente` (`src/modules/agenda/agendamento-paciente.ts:24`): com a chave ligada, a oferta começa em
+  `antecedencia_min_h + JANELA_RESPOSTA_PEDIDO_H` (12 h, `src/modules/agenda/constantes.ts:238`; AG-D41): todo pedido dá ao
+  menos 12 h para a resposta. Vale também na remarcação, que nasce `agendada` (AG-D24, o marcador do gatilho).
+- `agendarComoPaciente` (`:175`) e `remarcarComoPaciente` (`src/modules/agenda/cancelamento.ts`): `travarPedidosDoTenant`
+  (`agendamento-paciente.ts:34`, `pg_advisory_xact_lock(hashtext('agenda-pedidos-tenant'), hashtext(tenant))`, a mesma
+  classe de `app_pedido_aguardar`) **no começo** da transação, antes da trava do paciente — ordem global e-mail → tenant →
+  paciente → consulta/pedido → notificações (AG-D65); o teto de 3 futuras conta o pedido; `conferirAguardando` (`:44`) recusa
+  o horário que cruza um pedido de pessoa nova aguardando ("Esse horário não está mais disponível. Escolha outro.").
+- `gravarConsultaDoPaciente` (`:122`) devolve `{ id, status }`: `solicitada` não agenda lembrete nem "consulta marcada", só
+  o aviso "Novo pedido de consulta" à nutricionista, com o link da fila (`avisarNutriDaConsulta`, evento `pedido`,
+  `src/modules/agenda/aviso-nutri.ts:39`).
+- Portal: `agendarAction` mostra "Pedido enviado. Sua nutricionista vai confirmar o horário e você recebe um e-mail."; o
+  pedido entra em "Próximas" com "Aguardando confirmação da nutricionista"; `ConsultaDoPaciente.podeDesistir` (`solicitada`
+  no prazo, `src/modules/portal/agenda.ts`) mostra "Desistir do pedido", que abre "Desistir deste pedido?" com o foco
+  inicial em "Voltar" (`DesistirDoPedido`, `src/app/p/(portal)/agenda/acoes-consulta.tsx`). `desistirDoPedido`
+  (`solicitacoes.ts:292`, sessão do paciente, trava paciente → consulta, `pedido_desistido`, aviso "Pedido de consulta
+  retirado" com o primeiro nome) e `desistirAction` (`src/app/p/(portal)/agenda/actions.ts:104`) voltam a "Minhas
+  consultas" com `?ok=pedido-cancelado` ("Pedido cancelado.") ou, se o pedido mudou no meio, `?ok=pedido-mudou` ("Este
+  pedido já foi respondido ou venceu."), numa região `role="status"` fixa que recebe o foco (`aviso-da-lista.tsx`, lista
+  fechada; revisão da T8).
+
+### 5.12.3 Pessoa nova pela página pública (RN-424, RN-424a, RN-425, RN-426, RN-429)
+
+- Com a chave ligada, a página mostra antes de "Enviar código" e na etapa do código (`EtapaDoCodigo`,
+  `src/app/n/[slug]/agendar-form.tsx`; `solicitarCodigo` devolve `confirmarPedidos`) a frase do ponto de coleta
+  (`MSG_PUBLICO.pontoDeColeta`, `constantes.ts:102-103`: "Até a resposta, guardamos seu nome, e-mail, telefone e o número de
+  rede (IP) do seu aparelho só para este pedido. Se ele não for aceito ou o horário passar, apagamos esses dados depois de
+  24 horas, na limpeza diária.").
+- `gravarPedido` (`src/modules/agenda/agendamento-publico.ts:295`): travas e-mail (`agenda-publico`) → tenant → pedido
+  `FOR UPDATE` → consulta e paciente (FK), com a chave **relida na transação**. Pedido já aguardando ou concluído → 410
+  (RN-424a; também em `confirmarCodigo` e `escolherOutroHorario`). E-mail sem paciente com a chave ligada → `aguardar`
+  (`:340`): `app_pedido_aguardar` grava o aguardando **sem cadastro**; os motivos viram `email` → 409 "Você já tem um pedido
+  aguardando resposta. Espere a resposta antes de pedir outro horário.", `teto_tenant` → 409 `MSG_AGENDA.naoAgendavel`,
+  `ocupado` e `invalido` → outros horários. A nutricionista recebe "Novo pedido de consulta" com "Nova pessoa: {nome}" e a
+  pessoa, "Recebemos seu pedido de consulta" com o botão "Desistir do pedido" (`/n/<slug>/pedido/<token>`, o token do próprio
+  pedido, só o hash no banco). E-mail de paciente: a consulta pelo caminho de sempre; `solicitada` → a mesma tela e o mesmo
+  e-mail, sem o link (RN-426: resposta igual). Tela depois do código: "Pedido enviado. {nome} vai confirmar o horário e
+  você recebe um e-mail." (`MSG_PUBLICO.pedidoEnviado`, com o nome de exibição do consultório).
+- Aceite (`aceitarPedidoPublico`, `:494`, chamado por `aceitarSolicitacao` na sessão `nutri`): confere no banco o papel
+  `nutri` e o tenant da sessão; trava tenant → pedido → paciente do e-mail (`FOR NO KEY UPDATE`); pedido fora do prazo ou
+  resolvido → `PedidoMudouError`; e-mail de paciente arquivado, bloqueado ou anonimizado → "Este e-mail é de um paciente
+  arquivado ou bloqueado. Recuse o pedido ou fale com a pessoa."; senão cria o paciente (`agendamento_publico`, opt-in do
+  WhatsApp com a data da verificação), grava o aceite do termo em `consents` (`aceito_em` = `verificado_em`, `ip` e
+  `termo_versao` do pedido; também quando o e-mail já é de paciente ativo, `onConflictDoNothing`) e a consulta `agendada`
+  (origem `paciente`; num local online, o gatilho copia a sala), com lembretes, "consulta marcada" e o envio. 23P01 →
+  "Esse horário já está ocupado. Recuse o pedido ou combine outro horário com a pessoa."; o 23505 de
+  `patients_tenant_email_unique` (a nutricionista cadastrou o mesmo e-mail ao mesmo tempo) repete uma vez
+  (`solicitacoes.ts:216-230`).
+- Desistência pelo link (`desistirDoPedidoPublico`, `:555`; página `src/app/n/[slug]/pedido/[token]/page.tsx`, h1 "Seu
+  pedido de consulta", "Desistir do pedido de {quando}?"; rota `POST /api/n/[slug]/pedido/[token]`): o GET só mostra
+  (`app_pedido_publico_desistir(…, false)`), com limite próprio por IP (`pedido-link-ip`, 30/h, `LIMITE_LINK_PEDIDO_HORA`,
+  `:106`) para leitores de link não gastarem o do botão; o POST grava, conta no limite `ip` da página pública (10/h) e avisa
+  a nutricionista ("Nova pessoa: {primeiro nome}", evento `pedido_desistido`, link `/painel/agenda`) só quando a função diz
+  que gravou agora. Respostas: "Pedido cancelado." (`role="status"`), "Este link não é válido." (`role="alert"`) e, acima do
+  limite, "Muitas tentativas. Tente novamente mais tarde.", sem formulário.
+- Limpeza (`limparPedidosPublicos`, `:456`, job `agenda-limpeza` 04h30): sem aguardar, 24 h depois da criação; resolvido,
+  24 h depois de `resolvido_em`; o aguardando **nunca** pela idade da criação; rede (revisão da T7): o aguardando nunca
+  resolvido cujo horário passou há mais de 24 h, para a frase do ponto de coleta valer mesmo se o vencimento falhar sempre.
+
+### 5.12.4 Fila "Solicitações", chave e Início (US-407, US-409)
+
+| Peça | Onde | Regra |
+|---|---|---|
+| `listarSolicitacoes` | `solicitacoes.ts:68` | Só `nutri`. Pedidos `solicitada` no prazo e pessoas novas aguardando no prazo, do que vence primeiro ao último; da pessoa nova, só nome, horário, local e datas (nunca e-mail, telefone nem IP). `primeiraOnline` pela RN-416 (`tiposDasConsultas`) no pedido online de paciente; na pessoa nova, todo pedido online. Sem `auditRead` (RN-414) |
+| `contarSolicitacoesNaTransacao` / `abaDeSolicitacoes` | `:120`, `:132` | O número das abas e do cartão do Início; a aba "Solicitações ({n})" só com a chave ligada ou com pedido pendente (`null` tira a aba; AG-D72). As telas da agenda contam numa transação curta própria |
+| `aceitarSolicitacao` | `:216` | Trava paciente → consulta (`FOR NO KEY UPDATE`, `FOR UPDATE`; RN-427a); ainda `solicitada` e no prazo, senão `PedidoMudouError` ("Este pedido já foi respondido ou venceu."); paciente arquivado → "Paciente arquivado: desarquive para agendar."; `agendada` + lembretes + "consulta marcada" + envio na mesma transação |
+| `recusarSolicitacao` | `:251` | Paciente: `cancelada`/`pedido_recusado` com o motivo (até 300; só a nutricionista vê, AG-D23), lembretes cancelados e `pedido_nao_confirmado` ao paciente (e-mail e push). Pessoa nova: sem motivo (o recebido é ignorado), `resolucao = 'recusado'` e o e-mail "Seu pedido de consulta não foi confirmado" |
+| Tela `/painel/agenda/solicitacoes` | `src/app/painel/agenda/solicitacoes/` | h1 "Solicitações" com foco depois das ações; cartões com `h2` (paciente ou "Nova pessoa: {nome}"), horário, "{local} · {App ou Página de agendamento}", "Pedido em", "Responda até {data} às {hora}", aviso "Primeira consulta online: confira o TCLE de telenutrição antes de atender."; "Aceitar" num `<form>` (funciona sem JS) e "Recusar" no `Dialogo` compartilhado ("Recusar o pedido de {nome}?" / "A pessoa recebe um e-mail avisando.", "Motivo (só você vê)" só no paciente, "Cancelar"/"Confirmar recusa"). Voltas por URL de lista fechada (`retornos.ts`: `?ok=aceito|recusado|mudou`, `?erro=inativo|ocupado|arquivado`) e o marcador `envio`. Vazio: "Nenhum pedido aguardando resposta." |
+| Chave em Horários | `src/app/painel/agenda/horarios/chave-form.tsx`, `actions.ts:61` | Seção "Pedidos de consulta", caixa "Confirmar os pedidos antes de marcar" com a ajuda "Os pedidos feitos pelo app e pela página de agendamento esperam a sua resposta em Solicitações.", botão "Salvar configuração" e "Configuração salva." numa região sempre montada |
+| Tela da consulta | `src/app/painel/agenda/consultas/[id]/page.tsx:83-123` | O pedido no prazo (achado pela fila) mostra "Responda até", o aviso do TCLE e "Aceitar"/"Recusar"; sem "Registrar presença", "Alterar" nem "Cancelar"; o motivo do recusado com "Motivo (só você vê):" |
+| Início | `src/modules/agenda/inicio.ts:134`; `src/app/painel/page.tsx:158-163` | Cartão "Solicitações ({n})" só com `n > 0`, link "Responder em Solicitações" |
+
+### 5.12.5 Vencimento e avisos (RN-427, RN-428, AG-D19, AG-D67, AG-D75)
+
+- `vencerSolicitacoes(db, agora, { tenantId?, appUrl? })` (`solicitacoes.ts:316`) roda no começo de
+  `processarNotificacoes`, por tenant da volta (`vencerComSeguranca`, §6.12.1). Seleciona sem trava; depois **uma
+  transação por pedido**, papel `worker`, `lock_timeout` de 2 s (não espera trava alheia: 55P03 cai no log e o pedido volta
+  na volta seguinte), trava paciente → consulta, reconfere `solicitada` e o prazo, grava `pedido_vencido`, cancela os
+  lembretes e avisa o paciente **só se ele está `ativo`** (arquivado ou bloqueado vence sem aviso) e **o horário ainda não
+  passou** (AG-D81, §5.13.4). Pessoa nova: trava do tenant → linha do pedido, `resolucao = 'vencido'` e o e-mail, também
+  só com o horário por vir. Log só com `tenantId`, id, nome do erro e SQLSTATE.
+  Idempotente; o `PedidoMudouError` no meio só pula.
+- AG-D75: o "não confirmado" (recusa e vencimento) que cairia entre 21h e 8h no fuso sai às 08:00 (`quandoAvisar`,
+  `:60`): para o paciente, `notifications.agendada_para` (`avisarPaciente(…, quando)`, `src/modules/notificacoes/agendar.ts:122-128`);
+  para a pessoa nova, o `startAfter` do próprio pg-boss em `enqueueEmail` (`src/email/queue.ts:17-22`). A recusa só chama
+  `dispararEnvio` quando o aviso sai na hora.
+- Textos (`src/email/templates.tsx:357-361`, `:472-484`): "Novo pedido de consulta" ("{paciente} pediu {quando}.", botão
+  "Responda em Solicitações"), "Pedido de consulta retirado" ("{nome} retirou o pedido de {quando}.", "Ver na agenda"),
+  "Recebemos seu pedido de consulta" ("Seu pedido para {quando} foi enviado. Você recebe outro e-mail quando a nutricionista
+  responder.") e "Seu pedido de consulta não foi confirmado" ("O horário de {quando} não foi confirmado.", botão "Escolha
+  outro horário" só com link — `linkDeOutroHorario`, `src/modules/agenda/link-outro-horario.ts:11`: `/p/agenda/nova` do
+  portal; `/n/<slug>` da pessoa nova só com a página pública ligada). Push: "Seu pedido de consulta não foi confirmado."
+  (`src/modules/notificacoes/mensagens.ts:170`). Nada por WhatsApp; o motivo da recusa nunca sai.
+- No envio (`motivoParaIgnorar`, `src/modules/notificacoes/enviar.ts:72`): de consulta ainda `solicitada` nada sai
+  (`consulta_nao_aceita`, "pedido de consulta ainda não aceito"); o `pedido_nao_confirmado` só com a consulta cancelada e
+  antes do horário pedido (`:79-82`; AG-D81: depois, `prazo_passado`). `avisarPaciente` ainda cria a linha desse tipo
+  mesmo com o horário passado (`agendar.ts:131`); quem corta é o vencimento e o envio.
+
+### 5.12.6 Previsão de retorno (US-410, RN-430, AG-D73, AG-D76)
+
+- Atendimento (`src/modules/pacientes/atendimentos.ts:39-79`, `:159-171`): fieldset "Retorno previsto (opcional)" com
+  "Data" ou "Em [n] semanas" (1 a 104; as semanas valem sobre a data e contam da data do atendimento, `retornoEmSemanas`,
+  `src/modules/agenda/retorno.ts:20`); fora da faixa (`previsaoNaFaixa`, `:25`: da data a + 730 dias, como o CHECK) → "A
+  previsão de retorno deve ficar entre a data do atendimento e 2 anos depois.". A edição sem os campos mantém a previsão e,
+  com a data nova, a reconfere sob `FOR NO KEY UPDATE` antes do UPDATE (nunca chega ao 23514, cujo `DETAIL` levaria a linha
+  ao log do banco). `registrarAtendimento` continua devolvendo `{ id, cobranca }`.
+- Marcador "Retorno previsto: {nome}" na Semana e no Mês (`MARCADOR_RETORNO_LIGADO = true`, `visoes.ts:27`; filtro
+  "Previsões de retorno", fora da Lista), por `previsoesDeRetorno(tx, de, ate, filtro, agora)` (`retorno.ts:35`): numa
+  consulta, `DISTINCT ON (patient_id)` do atendimento **mais novo** (data, `created_at`, id) — sem previsão nele, sem marcador
+  (AG-D76: um atendimento novo sem previsão apaga a anterior) —, paciente `ativo` e não anonimizado, **sem** consulta futura
+  em `STATUS_OCUPA` com `fim > agora` (o pedido conta); só id, nome de registro e data; sem `auditRead`. O marcador é um
+  link para "Nova consulta" com o paciente (`/painel/agenda/nova?paciente=<id>`, `hrefDoRetorno`,
+  `src/app/painel/agenda/grade-semana.tsx`).
+- Fica fora do portal e da IA (RN-439): a guarda `src/modules/ia/guardas-agenda.test.ts` exige que o grafo a partir de
+  `src/modules/ia/**` não alcance `agenda/{locais,aniversarios,retorno,solicitacoes}.ts` e que nenhum arquivo da IA contenha o
+  nome da coluna; monta também o pedido do resumo com uma previsão e confere que a data não sai.
+
+### 5.12.7 Seção "Consultas" no Início da ficha (US-411)
+
+`secaoConsultas` (`src/modules/ficha/secoes/consultas.ts:27`, a última de `SECOES_DA_FICHA`; só importa `status.ts` da
+agenda, AG-D74): título "Consultas", "Ver todos" = Lista da agenda filtrada pelo paciente; sem `adicionar` e sem `leitura`
+(só agenda, nenhum `auditRead`). `total` = futuras em `STATUS_OCUPA` (`fim > agora`) até hoje + 1 ano no fuso (o fim da Lista,
+RN-411); itens: as 3 próximas em ordem **crescente**, com "Primeira consulta"/"Retorno" (`sqlEhRetorno`) e a situação
+("Agendada", "Confirmada", "Pedido a responder"). Sem futura nenhuma (nem depois do corte), o item "Retorno previsto" com a
+previsão do atendimento mais novo (AG-D76), que abre "Nova consulta". `noApp`: as "Próximas" do portal (teto 20).
+
+### 5.12.8 Aniversariantes: lista e autorização (US-412 a US-414, RN-431, RN-433, RN-435)
+
+Módulo `src/modules/agenda/aniversarios.ts` (em `SEM_CONTA_PERMITIDOS`, `src/db/tenant.ts:47`). Nunca importa
+`notificacoes/enviar.ts`, `push.ts` nem `mensagens.ts` (teste de grafo); nome, e-mail, token e texto nunca em log.
+
+| Função | Linha | Regra |
+|---|---|---|
+| `elegivel` (puro) | `:92` | Ordem fixa: menor de 18 no dia (o dia em que faz 18 por `diaDoAniversario`; 29/02 → 28/02) → `menor`; dia antes de hoje → `ja_passou`; hoje a partir das 21h → `passou_do_horario`; sem a autorização que conta → `sem_autorizacao`; senão `pode_receber`. "Já enviada este ano" vem da tabela de mensagens e vence as outras |
+| `autorizacaoQueConta` | `:82` | O último evento é `autorizou` **e** foi registrado (dia no fuso) depois de o titular fazer 18 (CS-404) |
+| `aniversariantesDoMes` | `:138` | Só `nutri`. Ativos, não anonimizados, com nascimento no mês (`?mes=AAAA-MM`; outro valor = o corrente): nome de registro, dia, "Faz", situação, se pode retirar e o WhatsApp (telefone e o nome **social**, por projeção, só para a saudação; AG-D77). Uma consulta por tipo; sem `auditRead` (RN-414) |
+| `contarAniversariantesDeHojeNaTransacao` | `:186` | O cartão "Aniversariantes de hoje ({n})" do Início (`inicio.ts:135`) |
+| `registrarAutorizacao` / `autorizarPeloApp` | `:255`, `:262` | Origem `nutri` com a forma (`escrito`, `mensagem`, `verbal`) ou `app` (o próprio paciente com conta). Trava o paciente (`FOR NO KEY UPDATE`, RN-433); titular fora de `ativo` → "Só paciente ativo pode autorizar mensagens de aniversário."; menor hoje → "Menor de idade"; repetir quem já tem a autorização que conta não grava |
+| `retirarAutorizacao` | `:289` | A nutricionista (origem `nutri`, sem forma, AG-D61) ou o paciente no app (só a própria); sem autorização vigente, nada |
+| `aniversarioNoApp` | `:310` | O bloco do portal: nulo sem data de nascimento; `menor`, `autorizado` (com a data) ou `nao_autorizado` |
+
+Telas: `/painel/agenda/aniversariantes` (`src/app/painel/agenda/aniversariantes/`): h1 "Aniversariantes de {mês}", "Mês
+anterior"/"Próximo mês", tabela "Paciente · Dia · Faz · Situação" com caixa por linha (só "Pode receber" no mês corrente),
+"Selecionar todos"/"Limpar seleção", "{n} marcados", "Enviar mensagem" (prévia no `Dialogo`: "Texto padrão do NutriDebby,
+enviado em seu nome", o texto com "{primeiro nome}", "Vai para {n} pacientes por e-mail, às 9h do dia do aniversário." e
+"{n} de hoje saem agora."), "Registrar autorização" (diálogo "Como o paciente autorizou?" — "Por escrito", "Por mensagem",
+"Verbalmente", nenhum marcado — e a confirmação obrigatória "O paciente autorizou receber mensagens de aniversário. Guarde o
+comprovante."), "Retirar autorização" (formulário direto, sem confirmação: retirar tem de ser fácil) e "Abrir no WhatsApp"
+(só com a autorização que conta e telefone: link `wa.me` montado por `urlWhatsappAniversario`, `whatsapp.ts:8`, com o texto
+fixo, sem rodapé nem link; nada é gravado nem enviado, RN-435). Avisos: "O envio abre no dia 1º de {mês}." e "Pacientes sem
+data de nascimento não aparecem nesta lista.". Ações (`actions.ts`) voltam com `?ok=agendadas&n=`, `ok=autorizada` ou
+`ok=retirada` e o marcador `envio`. Aba "Aniversariantes" depois de "Solicitações" (`abas.tsx`); cartão no Início com
+"Abrir Aniversariantes".
+
+Portal (Eu, `src/app/p/(portal)/perfil/aniversario.tsx`, depois de Privacidade, só com data de nascimento): "Receber
+mensagem de aniversário da sua nutricionista", a ajuda (AG-D78, provisória: "Uma mensagem por ano, por e-mail (e, se a sua
+nutricionista quiser, pelo WhatsApp dela), no dia do seu aniversário. Usamos seu nome, sua data de nascimento, seu e-mail e
+seu telefone. Você pode desligar quando quiser, aqui ou pelo link no próprio e-mail."), "Autorizar" / "Retirar autorização",
+"Autorizado em {data}" ou "Não autorizado", "Menor de idade" com o botão desabilitado; erro "Não foi possível salvar. Tente
+de novo." (`autorizarAniversarioAction`, `retirarAniversarioAction`, `src/app/p/(portal)/perfil/actions.ts:108`, `:120`: o
+paciente vem da sessão).
+
+### 5.12.9 Envio, uma por ano e nova tentativa (RN-431, RN-432)
+
+- `enviarMensagensDeAniversario` (`aniversarios.ts:204`): só `nutri`, até 1000 ids; reconfere a RN-431 na transação; outro
+  mês só consulta; grava uma linha de `notifications` (`aniversario`, canal `email`, sem consulta) com `agendada_para`
+  **sempre às 09:00 do dia no fuso** (`paraInstante`; revisão da T10: a do aniversariante de hoje marcada depois das 9h já
+  venceu e sai na próxima varredura do cron de 1 min, sem `dispararEnvio`). `INSERT … ON CONFLICT` em SQL cru com a mesma
+  expressão e o mesmo `WHERE` do índice `notifications_aniversario_unique` (`ALVO_UM_POR_ANO`, `ONDE_UM_POR_ANO`, `:71-72`):
+  a linha ignorada também ocupa o ano; retirar e reautorizar no mesmo ano não reenvia. Devolve `{ agendadas, agora }`
+  ("Mensagens agendadas: {n}.").
+- No envio, `motivoDoAniversario` (`src/modules/notificacoes/enviar.ts:102`) reconfere com o último evento da autorização e o
+  nome social lidos por `carregarContexto` (`:343-357`, só no tipo `aniversario`, por projeção): sem nascimento →
+  `paciente_inativo`; menor ou sem a autorização que conta (retirada depois do agendamento) → `sem_autorizacao`; dia passado
+  (worker parado) → `prazo_passado`; a partir das 21h → `horario_silencioso`.
+- **Janela entre a leitura e o envio:** a retirada gravada entre `carregarContexto` e `transport.send` (milissegundos) não
+  impede o e-mail daquele ano; o envio não trava o paciente (só a `KEY SHARE` da FK) e a reconferência cobre todo o resto.
+- E-mail (`templates.tsx:485-505`): assunto "Uma mensagem da sua nutricionista"; corpo "Feliz aniversário, {primeiro nome}!
+  {nutricionista} deseja a você um novo ano com muita saúde." (o primeiro nome social, senão o de registro; AG-D35, AG-D77);
+  rodapé "Mensagem enviada pelo NutriDebby a pedido de {nutricionista}."; link "Não quero mais receber mensagens de
+  aniversário"; cabeçalhos `List-Unsubscribe: <…/api/aniversario/sair/<token>>` e `List-Unsubscribe-Post:
+  List-Unsubscribe=One-Click` (RFC 8058), pelo campo novo `headers?` de `OutgoingEmail` (`src/email/transport.ts:13`,
+  repassado ao Resend e ao Mailpit só quando existe). `{nutricionista}` = `nomeDaNutricionista` (o nome profissional, ou o
+  de exibição; nunca a tabela `user`). Nada por WhatsApp (`textoWhatsapp` devolve `null`).
+- **Nova tentativa** (`novaTentativa`, `enviar.ts:385`): só no tipo `aniversario`, a falha passageira que levaria a linha a
+  outro ano **UTC** fica no último segundo do ano atual; se esse instante já passou, `falhou` com `erro = 'virada_do_ano'`
+  (sem dado pessoal). Sem isso, a linha mudaria de balde no índice e bloquearia a mensagem do ano seguinte (decisão da
+  orquestradora, P23-10).
+
+### 5.12.10 Saída de um clique (RN-434, AG-D50, AG-D51)
+
+- Token (`src/modules/agenda/aniversario-link.ts`): versão + tenant + paciente (33 bytes) e MAC HMAC-SHA256 de 128 bits com
+  chave HKDF própria e a finalidade `aniversario_sair`; 66 caracteres base64url; sem validade e sem o e-mail. Os tokens da
+  consulta e da IA não abrem aqui.
+- Página `/aniversario/sair/[token]` (`src/app/aniversario/sair/[token]/page.tsx`): o GET só mostra
+  (`estadoDoLinkDeSaida`, `aniversarios.ts:334`, no contexto de paciente **sem conta** — `semConta` também para ler):
+  "Mensagens de aniversário", "Você não quer mais receber mensagens de aniversário de {nutricionista}?" e "Confirmar" (form
+  POST sem JS); "Pronto. Você não vai mais receber mensagens de aniversário." só com a retirada gravada; token que não
+  confere ou titular anonimizado → "Este link não é válido.".
+- Rota `POST /api/aniversario/sair/[token]` (`src/app/api/aniversario/sair/[token]/route.ts`): é a URL do
+  `List-Unsubscribe`. Corpo `List-Unsubscribe=One-Click` → 200 sem corpo (também com o token que não confere: nada é
+  revelado), 429 acima do limite; `origem=pagina` → 303 para a página com `?ok=1` ou `?erro=limite`; outro corpo → 400.
+  `retirarPeloLink` (`aniversarios.ts:355`): limite **por token** (`aniversario-sair`, 10/h, só o HMAC no banco), consumido
+  depois de o MAC conferir; trava o paciente e grava `retirou` de origem `link`; idempotente (`ja_retirada`). A pasta
+  `src/app/api/aniversario` fica fora da guarda de mesma origem (`EXCLUIDAS`, `src/app/api/mesma-origem-rotas.test.ts:29`): o
+  POST vem do provedor de e-mail, sem cookie.
+
+### 5.12.11 LGPD, exportação e IA (RN-438, RN-439)
+
+- Exportação (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `atendimentos[].retornoPrevistoEm` (`:526`); a
+  seção nova `aniversario` com `{ evento, origem, forma, data }` (`:392`, `:594-599`, `:783`; nunca `registrado_por`), logo antes de
+  `financeiro`; nos dois escopos. Consultas recusadas saem com `motivoCancelamento: null` (o motivo só vai na cancelada pelo
+  paciente, `:723`). `aniversario` e `pedido_nao_confirmado` já iam em `lembretes`.
+- Exclusão atendida: `cancelarFuturasPelaExclusao` cancela também os pedidos (§2.12.7). Anonimização: `anonimizarVencidos`
+  chama `app_anonimizar_autorizacoes_aniversario` (`src/modules/pacientes/lgpd.ts:571`).
+- IA: nada de locais, pedidos, retorno ou aniversário (guarda da §5.12.6).
+
+### 5.12.12 Manual guiado, volta atrás e como estender
+
+- Manual guiado: `/painel/agenda/solicitacoes` e `/painel/agenda/aniversariantes` entram no `padrao` do guia `agenda`
+  (`src/modules/ajuda/conteudo.ts:237`); no PR 3, ainda na versão 2, sem passos sobre a fila, a chave, a lista ou a
+  autorização, e o guia do atendimento sem "Retorno previsto (opcional)". Versões e passos entraram na T12 (#44, #62). As páginas novas fora do
+  `/painel` (`/n/[slug]/pedido/[token]`, `/aniversario/sair/[token]`) não têm guia; o bloco do portal fica em Eu, já coberto.
+  Rotas novas em `ROTAS_DO_PAINEL` (`e2e/painel-rotas.ts:101-102`).
+- Volta atrás (`docs/operacao/agenda-2.md`, seções "PR 3 (pedidos)" e "PR 3 (previsão de retorno)"): com a chave ligada,
+  desligar a chave e responder ou deixar vencer os pendentes antes de trocar a imagem (a do PR 2 agendaria lembretes e
+  "consulta marcada" para o pedido, ninguém o venceria e o link de desistência da pessoa nova daria 404); conferir no banco
+  (só leitura, com o OK do dono) `solicitada` e aguardando = 0. Com a imagem do PR 2, editar a data de um atendimento com
+  previsão para depois dela dá 23514, e o `DETAIL` leva a linha (com `orientacoes_paciente`) ao log do banco. O runbook ainda
+  não tem seção do aniversário (T10): na imagem do PR 2, as linhas `aniversario` e `pedido_nao_confirmado` pendentes viram
+  `falhou`/`sem_modelo` (a de aniversário segue ocupando o ano do índice) e a página e a rota de saída dão 404 (#61).
+- Como estender: escrita nova em `appointments` na sessão do paciente ou do público passa pelo gatilho do pedido (o status é
+  do banco; leia-o do `RETURNING`); comparação nova de status de consulta exige decidir pela §4.3 e atualizar
+  `status-guarda.test.ts`; trava nova na agenda respeita e-mail → tenant → paciente → consulta/pedido → notificações; o
+  Plano 26 (recepção) refaz `app_appointments_regras_pedido` com o papel `recepcao` (manter esse ramo se o 23 mexer nela de
+  novo) e pede `TIPOS_DA_AGENDA`/`FUNCOES_COM_PAPEL` para tipos e funções novos.
+
+### 5.12.13 Divergências do Plano 23 (PR 3)
+
+Spec e plano × código, conferido em `f0122aa`:
+
+45. **Aniversariante de hoje depois das 9h.** A RN-432 diz `agendada_para` = agora; o código grava sempre as 09:00 do dia no
+    fuso (já vencida, sai na próxima varredura): mesmo efeito para quem usa, sem cair no balde do ano seguinte do índice
+    UTC (revisão da T10, M1).
+46. **Motivos do aniversário ignorado.** A RN-431 cita `sem_autorizacao` e `paciente_inativo`; o código também usa
+    `prazo_passado` (o dia passou com o worker parado) e `horario_silencioso` (a partir das 21h), e a nova tentativa que
+    cruzaria o ano termina `falhou`/`virada_do_ano`.
+47. **Aceite do termo no e-mail de paciente ativo.** A RN-424 descreve o aceite do termo só no cadastro novo; o código grava
+    também quando o e-mail da pessoa nova já é de paciente ativo (`onConflictDoNothing`; revisão de normas da T7, M1).
+48. **Rede da limpeza.** A RN-429 diz que o aguardando não é apagado pela idade; a rede apaga o aguardando nunca resolvido
+    cujo horário passou há mais de 24 h (revisão da T7), para a frase do ponto de coleta valer se o vencimento falhar.
+49. **Horário silencioso no "não confirmado".** A AG-D75 (no plano) adia para as 08:00 o aviso que cairia entre 21h e 8h; a
+    RN-428 da spec não fala de horário.
+50. **Janela de 12 h na remarcação.** Com a chave ligada, a oferta da remarcação pelo portal e pelo link também começa em
+    antecedência + 12 h, embora a remarcação nasça `agendada` (leitura literal da AG-D41, nota da T6).
+51. **Limite do GET do link de desistência.** A spec só diz que o GET não grava; o código tem um limite por IP próprio
+    (`pedido-link-ip`, 30/h) para o GET, separado do POST (`ip`, 10/h) (revisão da T7, M3).
+52. **Onde mora a chave e o número da aba.** O plano (T8) punha `salvarConfirmacaoDosPedidos` em `disponibilidade.ts` ou
+    `locais.ts`; ficou em `solicitacoes.ts` (ciclo de imports). A spec pede o `count` "na transação da tela"; nas telas da
+    agenda é uma transação curta própria (`abaDeSolicitacoes`); a fila usa o tamanho da lista.
+53. **Pedido aguardando no portal.** O horário que cruza um aguardando dá "Esse horário não está mais disponível. Escolha
+    outro." também em `agendarComoPaciente` (antes "acabou de ser ocupado"): o aguardando não é consulta (revisão da T6).
+54. **"Em {n} semanas … convertida no fuso" (RN-430).** Conta da data do atendimento (já no fuso), sem relógio; aceita 1 a
+    104 (o `min`/`max` do campo); 0 é recusado com a mensagem da RN-430.
+55. **Nome social na saudação do WhatsApp.** O plano dizia "lido só no worker"; a lista do painel também o lê, por projeção,
+    só para o `wa.me` (AG-D77, registrada).
+56. **Respostas da rota de um clique.** A RN-434 fala em "200 sem corpo"; o código também responde 429 acima do limite, 400
+    com outro corpo e 303 para o formulário da página.
+57. **Ordem da seção `aniversario` no `dados.json`.** Fica antes de `financeiro` (o teste do Plano 20 exige `financeiro` por
+    último); no tipo, no fim.
+58. **Retirada pela nutricionista sem confirmação e prévia com "{primeiro nome}".** Escolhas da T10 para decidir: retirar é
+    um botão direto (art. 8º, § 5º: retirar tem de ser fácil); a prévia não mostra o nome de cada paciente. Comp.
+    **Resolvida pela AG-D80 (24/11/2026):** retirar continua sem confirmação, no painel e no portal (só a mensagem de que
+    foi feito). A prévia com "{primeiro nome}" fica como está (fora da decisão).
+59. **"Não confirmado" de horário passado.** Depois de uma parada longa do worker, o vencimento ainda manda o
+    `pedido_nao_confirmado` de um horário que já passou (`avisarPaciente` não corta esse tipo). Decisão do dono pendente
+    (revisão rls da T6). Comp. **Resolvida pela AG-D81 (PR 4):** o vencimento de horário passado só marca o estado, sem
+    e-mail nem push, para o paciente e para a pessoa nova; o envio ignora o que sobrar (`prazo_passado`) (§5.13.4).
+60. **Janela entre `carregarContexto` e `transport.send`.** A retirada gravada nesses milissegundos não impede o e-mail de
+    aniversário daquele ano (§5.12.9). Registro.
+61. **Runbook sem a volta atrás do aniversário.** `docs/operacao/agenda-2.md` cobre os pedidos e a previsão, não as linhas
+    `aniversario` e `pedido_nao_confirmado` pendentes (na imagem do PR 2, `falhou`/`sem_modelo`) nem a página e a rota de
+    saída (404). Pend. (Tarefa 12; [§6.12.6](06-worker-seguranca-operacao.md#6126-divergências-do-plano-23-pr-3), #12).
+    **Resolvida no fechamento (T12):** seção "PR 3 (aniversariantes) — Volta atrás para a imagem do PR 2 (T10)" do runbook.
+62. **Textos e manual guiado.** Textos novos fora da §6.2 à espera da tabela da T12 ("Responda em Solicitações", "Ver na
+    agenda", "Desistir do pedido" no e-mail, "Responder em Solicitações", "Salvar configuração", "Cancelar", "Voltar",
+    "Motivo (só você vê):", "ou", "Em quantas semanas", "Se preencher as semanas, elas valem no lugar da data.", "Abrir
+    Aniversariantes", "Escolha como o paciente autorizou.", "Confirme que o paciente autorizou.", "Só paciente ativo pode
+    autorizar mensagens de aniversário.", "Autorização registrada.", "Autorização retirada.", os nomes acessíveis e os
+    singulares "1 paciente"/"1 marcado"); a ajuda do portal é provisória (AG-D78); os e-mails à pessoa nova e o "não
+    confirmado" não citam o consultório (revisão de normas, T6 M4 e T7 M4, E-09); guias `agenda`, `horarios` e o do
+    atendimento sem os passos novos. Pend. No fechamento (T12) os guias ganharam os passos (ver #44) e os textos foram
+    listados para aprovação em `docs/superpowers/plans/2026-11-17-nutridebby-23-textos-para-aprovacao.md`, com as perguntas ao advogado (E-09); seguem pendentes a aprovação e o E-09.
+
+## 5.13 Agenda 2: filtro de local fora da agenda e decisões do fechamento (Plano 23, PR 4)
+
+Plano `docs/superpowers/plans/2026-11-17-nutridebby-23-agenda-2.md`, Tarefa 11 (P23-11, "Fase B"); spec
+`docs/superpowers/specs/2026-11-17-nutridebby-23-agenda-2-design.md` (US-415, US-416, RN-436, RN-437, AG-D11, AG-D12) e as
+decisões tomadas no fechamento, AG-D79 a AG-D82 (24/11/2026). Conferido no branch `plano-23-agenda-2` em `0ba8869e`, depois
+do rebase sobre a `main` `96d6f94` (Plano 22, PR 2, e SUS-108). **Sem migration**, sem coluna nova em `patients`,
+`patient_cadastro` ou `fin_lancamentos` (o local vem das consultas), sem rota nova e sem tela nova no `/painel`: só campos
+em telas que já têm guia (`pacientes`, `financeiro`; as versões sobem na T12). Banco em
+[§2.12](02-banco-de-dados.md#212-agenda-2-plano-23-migrations-0130-e-0131); worker em
+[§6.13](06-worker-seguranca-operacao.md#613-agenda-2-fechamento-do-plano-pr-4-e-ag-d81).
+
+### 5.13.1 As opções do filtro "Local" (AG-D79)
+
+| Peça | Onde | Regra |
+|---|---|---|
+| `LocalDoFiltro`, `OpcoesDeLocal`, `UsoDoFiltro` | `src/modules/agenda/locais.ts:345-349` | Só `id` e `nome` (nunca a sala nem o endereço); `{ ativos, arquivados }`; o uso é `pacientes` ou `financeiro` |
+| `locaisParaFiltro(ctx, uso)` / `locaisDoFiltro(tx, uso)` | `:359`, `:365` | Só a sessão `nutri` (`exigirNutri`); a segunda roda na transação de quem chama (as telas do Financeiro, RNF-301). Os ativos e, à parte, os arquivados **com histórico**: no uso `pacientes`, alguma consulta no local (qualquer situação); no `financeiro`, algum lançamento ligado a consulta do local. A ordem da agenda (`ORDEM`). Só lê: não cria os locais iniciais |
+| `localDasOpcoes(opcoes, id)` | `:381` | O local pedido, se for um dos ativos ou dos arquivados da lista; senão `null` (o filtro é descartado) |
+| `OpcoesDoFiltroDeLocal` | `src/components/opcoes-de-local.tsx:9` | As `<option>`: "Todos os locais" (valor vazio), os ativos, "Sem local" (só no Financeiro, valor `sem_local`) e o grupo `<optgroup label="Arquivados">`. Sem estado: serve à página do servidor e ao formulário cliente do CSV |
+| Textos | `MSG_FILTRO_LOCAL`, `src/modules/agenda/constantes.ts:219` | "Local" e "Todos os locais" (os da agenda, `MSG_VISOES`), "Sem local", "Arquivados", "Local dos lançamentos", o recorte "Local: {nome}" (a forma da impressão) e "Escolha um local da lista." |
+
+A RN-403 ("o arquivado some dos seletores") vale para os seletores de **marcação** (Nova consulta, Horários, portal,
+página pública); os filtros de histórico trazem também os arquivados com histórico (AG-D79), senão quem deixou de atender
+numa clínica perde o recorte do histórico dela, e "soma dos locais + Sem local = total" (RN-437) não fecha na tela.
+
+### 5.13.2 Lista de pacientes (US-415, RN-436, AG-D11)
+
+- `FiltroDaLista.localId` (`src/modules/pacientes/pacientes.ts:255`), no ponto de extensão do Plano 18 (D11).
+  `filtroDaUrl` (`:276`) lê `?local=` só no formato de id (`idValido`, `:291`); vazio, fora do formato ou repetido fica de
+  fora.
+- `listarPacientes` (`:303`): id fora do formato → lista vazia (`:305`, como a etiqueta); com o local, um `exists` em
+  `appointments` do mesmo tenant e paciente, no local, com `status not in ('cancelada', 'solicitada')` (`:310-316`: a
+  consulta cancelada e o pedido ainda não aceito não ligam o paciente ao local), pelo índice `appointments_local_idx`. Sem
+  `auditRead`: nome e local, como a agenda (RN-414).
+- Tela `/painel/pacientes` (`src/app/painel/pacientes/page.tsx:34-36`): lê as opções (`locaisParaFiltro(ctx,
+  'pacientes')`) e descarta o local pedido que não é uma delas (lista sem filtro). Select "Local" (`id="local"`, `:98`),
+  sem "Sem local", com o grupo "Arquivados"; combina com a aba, a busca, a etiqueta e a ordem. O local vai nas abas
+  (`urlDaLista`, `src/app/painel/pacientes/valores.ts:147`) e nos campos ocultos do menu da linha (`CamposDaLista.local`,
+  `textos.ts`; `arquivarDaListaAction`/`reativarDaListaAction` passam `local` a `filtroDaUrl`,
+  `src/app/painel/pacientes/actions.ts:93`). Com o local, o vazio é o genérico (`MSG_LISTA.vazio`), não o de Inativos.
+  O select encolhe a 360 px (`w-full sm:w-auto sm:max-w-xs`): o nome do local tem até 60 caracteres.
+
+### 5.13.3 Financeiro: Lançamentos, Relatórios e CSV (US-416, RN-437, AG-D12)
+
+- `SEM_LOCAL = 'sem_local'` (`src/modules/financeiro/tipos.ts:52`) e `FiltrosLista.localId` (`:63`).
+- `filtroDeLocal(localId)` (`src/modules/financeiro/lancamentos.ts:401`): um local → os lançamentos cuja consulta
+  (`appointment_id → appointments.local_id`, no tenant do lançamento) é do local; `SEM_LOCAL` → o resto (sem consulta, ou
+  de consulta sem local, anterior aos locais); outro valor → sem filtro. A situação da consulta não entra (o lançamento é da
+  consulta, seja qual for a situação dela). Usado só na lista (`listaNaTransacao`, `:450`), nos 12 meses
+  (`dozeMesesNaTransacao`, `src/modules/financeiro/resumo.ts:221`; `entradasESaidas12Meses`, `:214`, com `filtro.localId`)
+  e no CSV; nunca no Resumo, no saldo nem no fluxo de caixa.
+- `localEscolhido(opcoes, localId)` (`src/modules/financeiro/telas.ts:55`): `sem_local` → `{ id: 'sem_local', nome: "Sem
+  local" }`; senão `localDasOpcoes`. `telaDeLancamentos` (`:66`) e `telaDeRelatorios` (`:209`, agora com `pedido: { ano,
+  localId }`) leem as opções na mesma transação (`locaisDoFiltro(tx, 'financeiro')`, `:75`, `:230`), descartam o pedido fora
+  delas e devolvem `locais` e `local` (o aplicado).
+- **Lançamentos:** `?local=` (`src/app/painel/financeiro/lancamentos/url.ts`: só `sem_local` ou um id no formato); select
+  "Local" com "Sem local" (`filtros.tsx:105`); os links e o select usam o local aplicado (`page.tsx:63-64`).
+- **Relatórios:** select "Local" (`src/app/painel/financeiro/relatorios/page.tsx:82`) que recorta só "Entradas e saídas nos
+  últimos 12 meses", com a linha "Local: {nome ou Todos os locais}" (`:125`); o "Fluxo de caixa do ano" diz "Local: Todos
+  os locais" (`:116`), como o Resumo (`src/app/painel/financeiro/page.tsx:69`).
+- **CSV dos lançamentos:** seletor próprio "Local dos lançamentos" (`id="csv-local"`,
+  `src/app/painel/financeiro/relatorios/baixar-csv.tsx:87-91`; o da página continua "Local", para não haver dois "Local"
+  na mesma tela), que começa no local escolhido em Relatórios. A rota
+  (`src/app/api/painel/financeiro/lancamentos.csv/route.ts:26-37`) aceita `local` = id no formato ou `sem_local`; o resto
+  volta com 303 para Relatórios `?erro=local`. `exportarLancamentosCsv` (`src/modules/financeiro/exportacao.ts:39`) recusa,
+  **antes de ler**, o local que não é "Sem local" nem uma das opções (`LocalDoFiltroInvalidoError`,
+  `src/modules/financeiro/erros.ts:42`; `exportacao.ts:54`: outro consultório, arquivado sem lançamento, desconhecido) e
+  devolve `{ csv, local }`; o `exportar` da RN-321 não muda. Em Relatórios, `?erro=local` mostra "Escolha um local da
+  lista." com `role="alert"`, ligado ao seletor por `aria-describedby`, `aria-invalid` e o foco nele (`baixar-csv.tsx:61`).
+- **Nome do arquivo** (`sufixoDoLocal`, `src/app/api/painel/financeiro/navegacao.ts:82`): `lancamentos-<de>-a-<ate>.csv`
+  ganha `-sem-local` ou `-local-<nome>` (ASCII minúsculo, só letras, dígitos e hífens, até 24 caracteres; nome sem nenhum
+  desses → os 8 primeiros caracteres do id). Nunca texto do usuário cru no `content-disposition`.
+- Auditoria: nada novo. O filtro por local não é a lista de um paciente identificado (RN-318): sem `auditRead`.
+
+### 5.13.4 Decisões AG-D79 a AG-D82
+
+| Decisão | O que vale | Onde no código |
+|---|---|---|
+| AG-D79 (Sessão C, revisão da T11) | Os filtros de histórico listam também os arquivados com histórico, à parte (§5.13.1) | `locaisDoFiltro`, `OpcoesDoFiltroDeLocal`; Pacientes, Lançamentos, Relatórios e o CSV |
+| AG-D80 (orquestradora, com a autonomia do dono) | "Retirar autorização" do aniversário age na hora, sem diálogo de confirmação, no painel e no portal (LGPD art. 8º, § 5º: revogar tão fácil quanto autorizar). Sem mudança de código: já era assim. Resolve a #58 | Painel: `retirarAction` (`src/app/painel/agenda/aniversariantes/actions.ts:59`, volta com "Autorização retirada."); portal: `retirarAniversarioAction` (`src/app/p/(portal)/perfil/actions.ts:120`); ambos chamam `retirarAutorizacao` (`src/modules/agenda/aniversarios.ts:289`) |
+| AG-D81 (orquestradora) | Sem aviso "não confirmado" para horário que já passou: depois de uma parada longa do worker, o vencimento só marca o estado (`cancelada`/`pedido_vencido`, ou `resolvido_em`/`vencido` da pessoa nova), sem e-mail nem push; vale também quando a saída adiada às 08:00 (AG-D75) cairia depois do horário pedido. O envio ignora o que sobrar (`prazo_passado`). Resolve a #59 | `vencerSolicitacoes` (`src/modules/agenda/solicitacoes.ts:358-362`), `resolverPedidoPublico` (`:190`, `:192-193`, `:197-198`), `motivoParaIgnorar` (`src/modules/notificacoes/enviar.ts:79-82`); §6.13 |
+| AG-D82 (orquestradora) | O gatilho `appointments_link_da_sala` continua copiando a sala do local na consulta de origem `paciente` (impede link vindo do paciente); no "Alterar" dessa consulta num local online com sala, o "Link da chamada" fica **só leitura** com "Sala fixa do local", sem `name` (nada a enviar), em vez de aceitar um link que o banco troca. Trocar para outro local volta ao campo normal. Sem migration. Resolve a #42 | `ConsultaForm` com `doPaciente` (`src/app/painel/agenda/consulta-form.tsx:24`, `:77-79`), passado por `consultas/[id]/page.tsx:150` (`c.origem === 'paciente'`); `MSG_LOCAIS.salaFixaDoLocal` (`src/modules/agenda/constantes.ts:123`) |
+
+### 5.13.5 SUS-108 nos formulários do Plano 23
+
+A `main` (PR #71) trouxe `semResetAutomatico` (`src/lib/form-sem-reset.ts`) e a guarda `src/app/formularios-reset.test.ts`:
+o React 19 chama `form.reset()` depois de toda action de `<form action>`, e o `<select value>` e o rádio ou a caixa
+`checked` controlados voltam ao valor da montagem. No rebase (`0ba8869e`), os rádios do Plano 23 que vivem em formulário
+com action passaram a `defaultChecked` (o estado continua no `onChange`): o local em `SeletorHorarios`
+(`src/components/seletor-horarios.tsx:33`, portal, página pública e link) e o "Tipo" de `local-form.tsx` (`:35`), os dois em
+`CORRIGIDOS` da guarda (`formularios-reset.test.ts:120-121`, no lugar de `acoes.tsx` e do `agendar-form` do portal, cujo
+rádio de modalidade saiu na T4). As caixas de `aniversariantes/selecao.tsx` ficam em `EXCECOES` (`:36`): estão fora de
+qualquer `<form action>` e o estado é a fonte ("Selecionar todos", "Limpar seleção").
+
+### 5.13.6 Testes e E2E
+
+- Pacientes: `src/modules/pacientes/pacientes.test.ts:343` (só consultas fora de `cancelada`/`solicitada`; com aba, busca
+  e etiqueta; outro consultório ou id inválido → vazio, sem leitura auditada; `filtroDaUrl`),
+  `src/app/painel/pacientes/page.test.ts:154` (o select com o grupo "Arquivados"), `actions.test.ts:150` (o `local` do
+  campo oculto volta).
+- Financeiro: `src/modules/financeiro/lancamentos.test.ts:526` (lista e CSV por local e "Sem local"; AG-D79: as opções e a
+  recusa do CSV, `:599`, `:610`); `resumo-propriedade.test.ts:262` (propriedade RN-437: soma dos locais + "Sem local" =
+  total sem filtro, em Lançamentos, no CSV e nos 12 meses); `src/app/painel/financeiro/relatorios/page.test.ts` (os dois
+  seletores, o recorte e o alerta de `?erro=local`); `src/app/api/painel/financeiro/csv.test.ts` (o nome do arquivo e o 303).
+- AG-D81: `src/modules/agenda/solicitacoes.test.ts:310`, `:323` e `src/modules/agenda/pedido-publico.test.ts:249`, `:260`.
+  AG-D82: `src/app/painel/agenda/consulta-form.test.ts:29` (teste de componente).
+- E2E: `e2e/agenda-2.spec.ts:240` ("Local" na lista de pacientes, com a busca e a aba) e `e2e/financeiro.spec.ts:173`
+  (Lançamentos e Relatórios, com a cobrança da consulta no local e o fluxo em "Todos os locais").
+
+### 5.13.7 Volta atrás e como estender
+
+- **Manual guiado (T12, `34a2b871`; `src/modules/ajuda/conteudo.ts`, `portal.ts`):** cada guia sobe uma vez no plano,
+  sobre a versão da `main` (`58904ef`; `agenda` e `horarios` sobre as do PR 2): `pacientes` v3 (o filtro "Local"),
+  `prontuario` v5 ("Retorno previsto (opcional)" e a seção "Consultas"), `agenda` v4 (`:237`: Dia, Semana, Mês ou Lista, local na Nova consulta, filtros, legenda, abas, Solicitações
+  e Aniversariantes, as duas com a ressalva "se você ligar 'Confirmar os pedidos antes de marcar' em Horários"),
+  `horarios` v3 (o local de cada regra e a chave), `configuracoes` v10 (AG-D55) e `financeiro` v2 (o filtro de local); o
+  guia do portal v5 (o local na marcação, só com mais de um local, o pedido que espera a confirmação e a mensagem de
+  aniversário em Eu). `boas-vindas` (v5) e `relatorios` (v1), do Plano 26, não mudam (o teste das versões os fixa).
+  `/painel/agenda/imprimir` em `SEM_AJUDA` (`src/modules/ajuda/conteudo.test.ts:25`); `locais`, `solicitacoes` e
+  `aniversariantes` no `padrao` do guia `agenda`. Toda tela nova do `/painel` do Plano 23 tem guia ou está em `SEM_AJUDA`.
+- `docs/operacao/agenda-2.md`, "PR 4 (filtro de local em Pacientes e no Financeiro) — Volta atrás (T11)": o PR 4 só lê;
+  voltar é trocar a imagem pela do PR 3 (somem os seletores; o `?local=` salvo é ignorado).
+- Filtro de local numa tela nova de histórico: `locaisParaFiltro`/`locaisDoFiltro` com um `UsoDoFiltro` novo (o histórico
+  que faz o arquivado aparecer), `OpcoesDoFiltroDeLocal` e o descarte do pedido fora das opções na tela. Nunca ler
+  `locais_atendimento` fora da sessão `nutri` (a sala é `staff_only`; o paciente e o público só pelas projeções).
+
+### 5.13.8 Divergências do Plano 23 (PR 4)
+
+Spec e plano × código, conferido em `0ba8869e`:
+
+63. **Arquivado só com consulta cancelada.** No uso `pacientes`, o arquivado entra em "Arquivados" com **qualquer**
+    consulta no local (`locaisDoFiltro`), mas o filtro só conta consultas fora de `cancelada` e `solicitada`: o local
+    arquivado que só teve consulta cancelada ou pedido aparece na lista e dá a lista vazia. Doc.
+64. **Comentário de `avisarPaciente`.** Ainda diz que o `pedido_nao_confirmado` sai "inclusive de horário que já passou"
+    (`src/modules/notificacoes/agendar.ts:118-119`, `:130`); desde a AG-D81 o vencimento não cria a linha nesse caso e o
+    envio a ignora. Doc (comentário).
+65. **Textos fora da §6.2.** "Arquivados", "Local dos lançamentos", "Escolha um local da lista.", "Sala fixa do local" e o
+    recorte "Local: …" em Relatórios e no Resumo (a forma da impressão). Pend.: listados para aprovação do dono e da Debby
+    em `docs/superpowers/plans/2026-11-17-nutridebby-23-textos-para-aprovacao.md` (T12), com os textos fora da §6.2 dos PRs 2 e 3 (#39, #62).
+66. **E2E de Pacientes.** O plano (T11) pedia `e2e/pacientes.spec.ts`; o caso ficou em `e2e/agenda-2.spec.ts:240`. Doc.
+67. **RN-403 × AG-D79.** A RN-403 diz que o local arquivado some dos seletores; os filtros de histórico o mostram, à parte
+    (decisão registrada no plano e na spec). Reg.
+
+---
+
+## 5.14 Mensagens e recados (Plano 25, PR 2)
+
+Conversa por mensagens entre a nutricionista e o paciente, no painel (`/painel/mensagens`) e no app (`/p/mensagens`),
+depois que a nutricionista libera a conversa com o registro do TCLE de telenutrição (PD-90, sem anexos). Conferido no
+branch `plano-25-chat-recados` em `fdeefa0` (Tarefas 2 a 7 do PR 2, com a fundação do PR 1 ainda no mesmo branch; base
+`main` `5cebcd0`), em 23/11/2026, contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-25-chat-recados-design.md`
+**v0.4** (decisões CH-D1 a CH-D48 e CH-D70 a CH-D77) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`
+(CH-D49 a CH-D69). Runbook do dono e volta atrás: [`docs/operacao/mensagens.md`](../operacao/mensagens.md) (§2, "PR 2").
+
+O PR 2 **não tem migration**: usa as sete tabelas, os gatilhos e as funções do PR 1, nas migrations
+`0132_mensagens` / `0133_rls_mensagens` (números provisórios; renumeradas no §5 de `docs/operacao/sessoes-paralelas.md`
+no rebase), descritas em [§2.5.14](02-banco-de-dados.md#2514-mensagens-e-recados-mensagensts-plano-25). Ficam para o
+PR 3: anexos (imagem e PDF da nutricionista, foto do paciente, fila `chat-anexo`, varredura e o ZIP), "Responder na
+conversa" (dúvida da IA Nutri respondida pela conversa, resolução `respondida`) e os recados (telas, `enviarRecado`,
+"Lido por"); para o PR 4, o recado por local de atendimento (só com o Plano 23 PR 2 na `main`). As constantes desses
+textos já existem em `MSG_RECADOS` e nas chaves de anexo de `MSG_MENSAGENS`, mas nenhuma tela as mostra ainda.
+
+**Sem tempo real.** O conteúdo vem sempre do render do servidor, com `auditRead`; o navegador só pergunta "há novas?"
+(contagem) a cada 15 s na conversa aberta e o número do menu a cada 60 s. Marcador de leitura e cursores pelo **id** da
+mensagem, resolvidos no SQL (CH-D40, CH-D72).
+
+### 5.14.1 Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `src/modules/mensagens/constantes.ts` | Puro (sem banco; o cliente importa): `MSG_MENSAGENS`, `MSG_RECADOS`, `MSG_PORTAL_MENSAGENS` (textos da §6.2), limites (`TEXTO_MAX` 2.000, `LIMITE_MENSAGENS_HORA` 30, `LIMITE_MENSAGENS_DIA` 200, `MENSAGENS_POR_PAGINA` 50, `MAX_FAIXAS_POR_DIA` 3, `JANELA_AVISO_NUTRI_MS` 2 h, `ATRASO_EMAIL_PACIENTE_MS` 30 min, `SITUACAO_INTERVALO_MS` 15 s, `SITUACAO_INTERVALO_OCIOSO_MS` 60 s depois de `SITUACAO_OCIOSO_APOS_MS` 5 min, `CONTADOR_INTERVALO_MS` 60 s), `RISCO_DO_TEXTO_FIXO`, `SOCORRO_DO_RISCO`, `SOCORRO_NA_RECUSA` (CH-D77), `OPCOES_FORMA_TCLE`, `ROTULO_FORMA_TCLE`, `TEXTOS_AVISO`, `ERROS_DO_UPLOAD_PAINEL`/`_PORTAL` com `erroDoUpload` (códigos fechados do `?erro=`) e `rotuloDoQuando` ("agora", "há {n} min", "há {n} h", "ontem", "{dd/mm}", "{dd/mm/aaaa}", no fuso do consultório) |
+| `sessao.ts` | `exigirNutri` e `exigirPacienteComConta`: conferem o papel **antes** de abrir a transação (RN-440) |
+| `conversa.ts` | `liberarConversa`, `pausarConversa`, `retomarConversa`, `conversaNoPainel`, `minhaConversa`, `marcarLida`, `situacao` e `mensagensNaFaixa` |
+| `envio.ts` | `enviarComoNutri`, `enviarComoPaciente` e `avisoNoHorario` (puro) |
+| `caixa.ts` | `caixaDeMensagens`, `contadorDeMensagens` e `pacientesParaNovaConversa` (CH-D66) |
+| `avisos.ts` | `quandoAvisar` (puro), `avisarPaciente` e `avisarNutriDeMensagem` |
+| `horario.ts` | `validarFaixas`, `dentroDoHorario` e `resumoDoHorario` (puros), `lerConfiguracao`, `salvarConfiguracao` e `horarioParaPaciente` |
+| `lgpd.ts` | `mensagensParaExportacao`, `apagarConversaDoTitular`, `anexosDeChatRestantes` e `apagarConversasDosAnonimizados` ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)) |
+| `src/components/mensagens/` | Peças de cliente dos dois lados: `situacao.ts` (`acompanharSituacao`, `primeiraNovaDepois`, `lidaMaisAdiante`), `leitura.tsx` (`ProvedorDaLeitura`, `EstadoDaMinha`: "Enviada"/"Lida"), `rede.ts` (`seguraFalhaDeRede`: a Server Action que falha por rede vira estado do formulário, com o texto de volta) e `rolagem.ts` |
+| `src/modules/ficha/secoes/mensagens.ts` | Seção "Mensagens" do Início da ficha ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)) |
+
+O módulo de Mensagens importa de `src/modules/ia` só `nutri-paciente/sinais-risco.ts` (no PR 3, também `duvidas.ts`), e
+nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `chat_mensagens`/`recados` (RN-469; guarda em
+`src/modules/mensagens/guardas.test.ts`, [§7.4.3](07-testes-qualidade-e-processo.md#743-guardas-de-código-leitura-do-fonte)).
+
+### 5.14.2 Liberação (TCLE), pausa e retomada (US-440, US-450; RN-441, RN-442, RN-475; CH-D3, CH-D39, CH-D74, CH-D75)
+
+- **Liberar** (`liberarConversa`, `src/modules/mensagens/conversa.ts:109`): só a sessão `nutri`; a forma do TCLE tem de
+  ser `termo_assinado` ou `aceite_escrito` (sem a forma verbal, que não deixa o comprovante, CH-D3) e a confirmação
+  `true` — senão `Error` (o formulário não produz outra coisa). Na transação: o titular `FOR SHARE`; devolve
+  `titular_inativo` (arquivado, bloqueado ou anonimizado), `ja_liberada` ou `sem_carimbo` (consultório sem
+  `tenants.nome_profissional` ou sem `tenants.crn`, RN-475) sem gravar nada. Grava por `INSERT … ON CONFLICT (tenant_id,
+  patient_id) DO UPDATE … WHERE chat_conversas.liberada_em IS NULL` (a conversa pode já existir, nascida de um recado;
+  duas liberações ao mesmo tempo: a segunda volta `ja_liberada`). O gatilho `chat_conversas_regras` grava `liberada_em`
+  com `clock_timestamp()` e copia `liberada_nome`/`liberada_crn` de `tenants` (CH-D74); o ato vai ao Histórico por
+  `recordAudit` (`chat_liberacao`, "Liberou a conversa por mensagens").
+- **Pausar** (`pausarConversa`, `:159`): o titular `FOR UPDATE` e depois a conversa `FOR NO KEY UPDATE` (ordem da RN-447);
+  `nao_liberada`, `ja_pausada`, `titular_inativo` ou `sem_carimbo` (CH-D74/CH-D75: a pausa também guarda nome e CRN). O
+  gatilho grava `pausada_em`, `pausada_nome` e `pausada_crn`; `recordAudit` de `chat_pausa`. Pausada, nem paciente nem
+  nutricionista enviam mensagem individual; a liberação não se desfaz.
+- **Retomar** (`retomarConversa`, `:184`): sem novo TCLE; o gatilho anula o carimbo da pausa; `recordAudit` de
+  `chat_retomada`.
+- **Telas** (`src/app/painel/mensagens/[patientId]/actions.ts`): `liberarAction`, `pausarAction` e `retomarAction`, com
+  `requireNutri` e `revalidatePath('/painel', 'layout')`; o retorno é `?ok=liberada|pausada|retomada` ou `?erro=retomar`
+  (códigos fechados, com o marcador `r` para a região viva reanunciar). Os diálogos de liberar e de pausar usam o
+  `Dialogo` compartilhado (`src/components/dialogo.tsx`, interface do Plano 22), nunca `window.confirm`. Textos exatos em
+  `MSG_MENSAGENS.liberacao` e `MSG_MENSAGENS.pausa`: o diálogo de liberação mostra o texto da RN-441, o aviso do
+  e-Nutricionista, "Como o paciente (ou o responsável legal) concordou?" e a confirmação; sem carimbo, "Para liberar a
+  conversa, preencha seu nome e seu CRN em Configurações." / "Para pausar a conversa, preencha seu nome e seu CRN em
+  Configurações." com o link ao Perfil; erro inesperado de cada ato com texto próprio (CH-D75).
+
+### 5.14.3 Envio, limites e sinal de risco (US-441, US-443; RN-443, RN-444, RN-447, RN-449; CH-D72, CH-D77)
+
+- **Texto** (`textoDoEnvio`, `envio.ts:49`): sem o caractere NUL, sem espaços nas pontas, de 1 a 2.000 caracteres
+  contados como o Postgres conta (pontos de código, como o CHECK `chat_mensagens_texto_tamanho`). Vazio ou longo volta
+  como erro antes da transação.
+- **Nutricionista** (`enviarComoNutri`, `envio.ts:71`): titular `FOR SHARE`, conversa `FOR NO KEY UPDATE` (serializa com
+  a pausa e com outra nutricionista sem segurar o `FOR KEY SHARE` que o INSERT do paciente e o marcador tomam pela FK);
+  erro `conversa` (titular inativo, conversa não liberada ou pausada) ou `carimbo`. O gatilho grava `autor_nome`,
+  `autor_crn` (de `tenants`) e `criada_em` (`clock_timestamp()`); `avisarPaciente` roda na mesma transação (§5.14.7).
+- **Paciente** (`enviarComoPaciente`, `:190` → `gravarDoPaciente`, `:138`): paciente `FOR UPDATE`; conversa liberada e
+  não pausada; os limites de 30 mensagens na última hora e 200 no dia (no fuso do consultório) contados **no banco**
+  (CTE `materialized` com o limite inferior pronto, para o índice da conversa ler só a janela); `detectarRisco` grava o
+  risco pelo texto fixo (`RISCO_DO_TEXTO_FIXO`: `emergencia`, `sintoma_agudo`, `transtorno_alimentar`); depois
+  `app_chat_aviso_nutri_devido` **antes do INSERT e em todo envio gravado** (CH-D72: o `FOR UPDATE` dela, com a trava do
+  paciente, serializa os envios, e a ordem de `criada_em` segue a ordem de commit), o INSERT e o e-mail à nutricionista.
+  A resposta tem sempre as mesmas chaves (nunca diz se o e-mail saiu, CH-D70). Recusado por "muitas" com sinal de risco
+  no texto, devolve o `textoFixo` mesmo sem gravar.
+- **Socorro** (`src/app/p/(portal)/mensagens/socorro.tsx`): com a mensagem gravada, `SOCORRO_DO_RISCO` logo abaixo dela
+  (recebe o foco); em **qualquer** recusa (muitas, pausada no meio, texto longo, erro inesperado, rede caída), o socorro
+  aparece junto ao campo, calculado no aparelho pelo texto recusado (`detectarRisco` é puro), com `SOCORRO_NA_RECUSA` —
+  que nunca diz "enviada" (CH-D77). Os números viram links `tel:` (`ComTelefones`, o mesmo da IA Nutri).
+- **Server Actions** (`enviarAction` no painel, `enviarMensagemAction` no portal): erro do módulo com o texto da §6.2 e o
+  texto escrito de volta; erro inesperado → "Não foi possível enviar. Tente de novo." e log só com nome, SQLSTATE e ids
+  (RN-470). Sem JS (o campo não manda `js=1`), o sucesso volta pelo redirect POST → GET. O campo é `textarea`: Enter
+  quebra a linha, nada é enviado sozinho.
+
+### 5.14.4 Leitura, "Lida" e cursores (RN-446, RN-448, RN-452, RN-453; CH-D40, CH-D72)
+
+- **Abrir lê e audita.** `conversaNoPainel` (`conversa.ts:326`) e `minhaConversa` (`:350`) devolvem o estado, as últimas
+  50 mensagens (ou as 50 antes de `?antes=`) e o "Lida", e gravam **um** `auditRead` (entidade `chat`, o `patient_id`
+  da linha lida, nunca o da URL) por render; depois, `marcarLida` (`:231`) avança o marcador do lado que leu até a
+  `criada_em` da **última mensagem do outro lado** que a tela carregou — lida no SQL pelo id, com o tenant, o paciente da
+  conversa aberta e o autor do outro lado (a própria mensagem nunca move o marcador; id de outra conversa não grava nada).
+  O upsert usa `greatest`; o gatilho `chat_leituras_regras` corta no relógio do banco e nunca recua. Nenhum `Date` do JS
+  vira filtro de `criada_em`.
+- **Cursores.** `?antes=` e `depois` são ids resolvidos como `(criada_em, id)` no SQL com `tenant_id` e `patient_id`;
+  id que não é uuid ou de outra conversa → lista vazia ou contagem 0. "Ver mensagens anteriores" é um link sem prefetch.
+- **"Lida"** (pela ordem, /code-review do PR 2): cada mensagem da tela leva `lida` — própria (no painel, da usuária da
+  sessão; a de outra nutricionista não conta) e com `criada_em` até o `lida_ate` do outro lado, comparado no SQL. O render
+  manda a última própria lida **da tela** (`ultimaLidaNaTela`, `:309`), o que vale também na página `?antes=` quando a
+  última lida é mais nova que tudo nela; a consulta de situação manda a última própria lida até `depois` (`ultimaLidaAte`,
+  `:389`). A tela mostra "Lida" nessa e "Enviada" nas próprias depois dela (`EstadoDaMinha`); o valor da consulta só avança
+  o do render (`lidaMaisAdiante`).
+- **"Há novas?"** (`situacao`, `:409`): só `{ novas, ultimaLida }`, sem `auditRead`, sem texto, sem mexer no marcador;
+  no portal o paciente vem da sessão e o `patientId` recebido é ignorado. Rotas `GET /api/painel/mensagens/situacao`
+  (`requireApiNutri(req, { renovar: false })`) e `GET /api/p/mensagens/situacao` (`requireApiPaciente`), com
+  `Cache-Control: no-store`. No navegador, `acompanharSituacao` (`src/components/mensagens/situacao.ts`) consulta a cada
+  15 s com a aba visível, a cada 60 s depois de 5 min sem interação, e nada com a aba escondida ou sem rede; com novas,
+  a região viva diz "Nova mensagem de {primeiro nome}." (painel) ou "Nova mensagem da sua nutricionista." (portal) e
+  "Mostrar novas mensagens" refaz a página (o conteúdo só vem do render), com o foco na primeira nova.
+- **Risco residual aceito (CH-D72):** a cópia de recado (PR 3) contra uma mensagem individual da nutricionista
+  commitada antes, e duas nutricionistas escrevendo ao mesmo paciente quase ao mesmo tempo — o "Lida" pode sair errado
+  numa janela curta, mas nada vaza.
+
+### 5.14.5 Caixa, contador do menu e "Nova conversa" (US-442; RN-453, RN-459, RN-463; CH-D42, CH-D43, CH-D66)
+
+- **Caixa** (`caixaDeMensagens`, `caixa.ts:48`): uma consulta; só as conversas **liberadas ou com mensagem individual**
+  (a que só tem recados se acompanha em "Recados", CH-D42), com o nome de registro, o quando e o tipo da última mensagem
+  ("Mensagem do paciente", "Você enviou", "Imagem", "Arquivo PDF", "Recado"), as não lidas (mensagens do paciente
+  depois do marcador `consultorio`) e o selo "Sinal de risco" se alguma não lida tem risco. Ordem: risco não lido,
+  depois a mais recente; 50 por página ("Mostrar mais", `?pagina=`); filtro `todas`/`nao-lidas`; busca com o critério de
+  `listarPacientes` (sem acento, nome, nome social ou e-mail; `%`, `_` e `\` literais). O marcador entra numa subconsulta
+  cercada por `offset 0` (`MARCADOR_DO_CONSULTORIO`): achatada, a RLS de `chat_mensagens` não deixaria a comparação usar
+  o índice `(tenant_id, patient_id, criada_em, id)`.
+- **Contador** (`contadorDeMensagens`, `:106`): conversas com mensagem do paciente não lida. O item "Mensagens" do menu
+  mostra **esse número + `contadorDeDuvidas`** (dúvidas abertas da IA Nutri): no `layout.tsx` do painel (`:38`, a cada
+  render) e pela consulta de 60 s (`useContadorDeMensagens`, `src/app/painel/contador-de-mensagens.tsx:97`, a
+  `GET /api/painel/mensagens/contador`, só `{ n }`), porque o layout não refaz na navegação pelo cliente (CH-D43). Com
+  número, o link ganha o `aria-label` "Mensagens, {n} não lidas" / "Mensagens, 1 não lida".
+- **"Nova conversa"** (`pacientesParaNovaConversa`, `:128`): titulares `ativo` não anonimizados, com ou sem conversa, em
+  ordem alfabética do nome de registro, com a mesma busca, 50 por página; só id, nome e se tem conta ("Sem acesso ao
+  app").
+- Nenhuma dessas leituras chama `auditRead` nem devolve texto de mensagem (teste das chaves em `caixa.test.ts`): abrir a
+  conversa é que lê.
+
+### 5.14.6 Horário de atendimento por mensagens (US-446; RN-451, RN-472; CH-D70, CH-D73, CH-D76)
+
+- `chat_configuracoes.horario_ativo` e as faixas de `chat_horarios` (minutos do dia no fuso do consultório, de 15 em 15,
+  fim `1440` = "24:00", até 3 por dia, sem sobrepor — `validarFaixas`, `horario.ts:36`, e o `EXCLUDE`
+  `chat_horarios_sem_sobreposicao` como rede). A preferência do e-mail à nutricionista (`aviso_email`) fica em
+  `chat_avisos_nutri`, só da equipe (CH-D70). Sem linha, os padrões: horário desligado, aviso ligado, sem faixas.
+- `salvarConfiguracao` (`:141`): faixas validadas antes da transação; cria e trava a linha da configuração (`FOR
+  UPDATE`), apaga e regrava as faixas e faz o upsert do aviso sem tocar em `aviso_nutri_em`. Entrada que o `<select>` não
+  produz é adulteração (`Error`).
+- **Só informa.** O horário nunca impede o envio. No app, aparece só com o envio aberto (`podeEnviar`) e o horário ligado:
+  "Horário de atendimento por mensagens: {resumo}." (`resumoDoHorario`, `:96`: "segunda a sexta, 9h às 12h e 14h às
+  18h"), "Sua nutricionista ainda não definiu o horário de atendimento por mensagens." sem faixas e, fora das faixas,
+  "Agora é fora do horário de atendimento por mensagens. Sua mensagem fica guardada e será lida quando sua nutricionista
+  voltar ao atendimento por mensagens." — sem prometer prazo de leitura (CH-D73). `horarioParaPaciente` (`:169`) devolve
+  só `horarioAtivo` e as faixas (teste das chaves).
+- Tela `/painel/configuracoes/mensagens` (cartão "Atendimento por mensagens" no hub, `src/app/painel/configuracoes/page.tsx:20`):
+  `salvarHorarioAction` com `requireNutri`; erro de faixa junto à faixa ("O fim tem de ser depois do início.", "As faixas
+  do mesmo dia não podem se sobrepor.", "No máximo 3 faixas por dia."); erro inesperado ou rede caída → "Não foi possível
+  salvar. Tente de novo." com a configuração enviada de volta (CH-D76); gravou → `?ok=salva&r=…` e "Configuração salva."
+  na região `role="status"`.
+
+### 5.14.7 Avisos (US-445; RN-456 a RN-458; CS-440; CH-D61, CH-D62, CH-D70)
+
+- **Ao paciente** (`avisarPaciente`, `avisos.ts:188`), na transação do envio da nutricionista: só com conta; se já há
+  `notifications` `pendente` do **mesmo tipo** do paciente (travada `FOR UPDATE`, para não correr com a reserva do motor),
+  nada nasce (agrupado, CH-D61); senão push agora (ou às 8h seguintes, entre 21h e 8h no fuso) e, só em `chat_mensagem`,
+  e-mail 30 min depois do push, também empurrado para as 8h se cair no silêncio (`quandoAvisar`, `:176`). Sem helper novo
+  de horário: `emHorarioSilencioso`/`fimDoSilencio` de `notificacoes/agendar.ts`.
+- **No motor** (`src/modules/notificacoes/enviar.ts`): `carregarContexto` (`:274`) carrega `chatNaoLido` só para os tipos
+  do chat (há mensagem da equipe depois do `lida_ate` do paciente; só sim/não), e `motivoParaIgnorar` (`:52`, puro)
+  ignora com o motivo `mensagem_lida` ("mensagem já lida") quando não há — compara com as não lidas, não com a data do
+  aviso (CH-D62). `ehAvisoDoChat`/`TIPOS_DO_CHAT` em `notificacoes/tipos.ts:91`; `ROTULO_TIPO` "Mensagem no app" e
+  "Recado".
+- **Corpos fixos** (`TEXTOS_AVISO`): push título "NutriDebby", "Você tem uma nova mensagem." ou "Você tem um novo
+  recado.", tela `/p/mensagens` com o `?v=` do consultório (`AVISOS_DO_PORTAL`, `notificacoes/mensagens.ts:130`); e-mail
+  `chat_mensagem` (`:43`) com o primeiro nome, o nome profissional (ou o de exibição) e o link — nunca o texto, o anexo ou
+  o recado. WhatsApp: `textoWhatsapp` devolve `null` para os dois tipos (`:89`); nenhum entra em `CONTA_COTA`.
+- **À nutricionista** (`avisarNutriDeMensagem`, `avisos.ts:212`): o e-mail `aviso_mensagens_nutri` ("Mensagens novas de
+  pacientes", link `/painel/mensagens?filtro=nao-lidas`, sem nome de paciente nem texto) pelo `avisarNutri` de
+  `agenda/aviso-nutri.ts`, só quando `app_chat_aviso_nutri_devido` devolveu `true`: aviso ligado, no horário
+  (`avisoNoHorario`, `envio.ts:125`: dentro das faixas com o horário ligado e alguma faixa; senão fora do silêncio das
+  21h às 8h) e sem outro e-mail nas últimas 2 h. O horário é lido **sem trava e antes** da função (`noHorarioDoAviso`),
+  porque `salvarConfiguracao` trava `chat_configuracoes` e depois `chat_avisos_nutri` — a ordem inversa daria impasse.
+- E-mails no `renderEmail` (`src/email/templates.tsx`) por `comLinkNoFim`: o corpo da spec, de um parágrafo, termina no
+  link, que no HTML vira clicável; o texto puro é o corpo.
+
+### 5.14.8 Telas do painel
+
+- **Menu** (`ITEM_MENSAGENS`, `src/app/painel/navegacao.ts:23`): "Mensagens" sempre, na sessão `nutri`, no lugar e na
+  posição de "Dúvidas dos pacientes" (antes de "Conteúdos", CH-D14); `/painel/duvidas` marca "Mensagens" (`:43`). O
+  `CabecalhoPainel` recebe `mensagens` no lugar de `duvidas`.
+- **`/painel/mensagens`** (caixa): h1 "Mensagens" (o título da aba do navegador é sempre "Mensagens", nunca o nome do
+  paciente); as abas (`AbasDeMensagens`, `src/app/painel/mensagens/abas.tsx`, `<nav aria-label="Seções de Mensagens">`):
+  "Conversas ({n})" e "Dúvidas da IA Nutri ({n})" — esta só com a IA Nutri ativada ou com dúvida aberta (e sempre na
+  própria fila); a aba "Recados" entra na T10 (PR 3); filtro "Todas"/"Não lidas" (links-pílula com `aria-current`), busca
+  por formulário GET (sem JS), "Nova conversa" e "Mostrar mais".
+- **`/painel/mensagens/nova`**: a lista de "Nova conversa" (§5.14.5).
+- **`/painel/mensagens/[patientId]`** (conversa): id inexistente ou de outro consultório → `notFound()`. Cabeçalho com o
+  nome de registro, "Abrir ficha", "Liberada em {dd/mm/aaaa} ({forma})", o selo "Conversa pausada" e "Pausar conversa" ou
+  "Retomar conversa"; estados "A conversa com {nome} ainda não foi liberada." (com "Liberar conversa" ou o texto do
+  carimbo), "{nome} ainda não tem acesso ao app. …", "Paciente arquivado: a conversa fica só para consulta.", "Pedido de
+  exclusão atendido: a conversa fica só para consulta." e, depois da anonimização, só "Paciente anonimizado: a conversa
+  foi apagada junto com os dados do paciente.". A lista (`lista-de-mensagens.tsx`, `<ul aria-label="Mensagens">`): o
+  separador "Hoje"/"Ontem"/"{dd/mm/aaaa}" no fuso, as do paciente à esquerda e as da equipe à direita, o autor no começo
+  do bloco ("Você", o nome gravado na linha ou o primeiro nome do paciente), a hora em `<time datetime>`, o carimbo
+  "{autor_nome} · Nutricionista · {autor_crn}" sob cada bloco da equipe (o CRN já vem com o prefixo, "CRN-4 12345": o
+  modelo nunca escreve "CRN" antes), "Sinal de risco" no selo de alerta (`Selo variante="alerta"`, com ícone; não só cor),
+  a cópia de recado com borda e o rótulo "Recado", "Resposta à dúvida enviada pela IA Nutri em {dd/mm/aaaa}" e
+  "Enviada"/"Lida". Rodapé `sticky` com a região viva sempre montada (`role="status"`) e o campo "Mensagem" com
+  "Enviar"/"Enviando…". Texto como texto: nenhum HTML, nenhum link automático (RNF-444, CH-D34).
+- **`/painel/duvidas`**: h1 "Dúvidas da IA Nutri" e as abas de Mensagens; o detalhe volta por "Voltar para Dúvidas da IA
+  Nutri" (CH-D45). Nada mais muda na fila neste PR ("Marcar como vista" segue; "Responder na conversa" é do PR 3).
+- **`/painel/configuracoes/mensagens`**: §5.14.6.
+- **Ficha**: seção "Mensagens" do Início e "Enviar mensagem" no Adicionar
+  ([§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2)).
+- **Prefetch** (RN-473, CH-D46): todo link que abre a conversa (a caixa, a "Nova conversa", a ficha, "Ver mensagens
+  anteriores", a faixa do portal) tem `prefetch={false}` — o prefetch do Next 16 renderizaria a conversa, gravaria o
+  `auditRead` e avançaria o "lido" sem ninguém ver.
+
+### 5.14.9 No app do paciente (US-443; RN-449 a RN-452, RN-463, RN-471 a RN-473; CH-D15, CH-D46, CH-D48)
+
+- **Entrada** (`LinkDeMensagens`, `src/components/portal/faixa.tsx:59`): o link "Mensagens" / "Mensagens ({n})" à direita
+  na linha do consultório da faixa, com o `aria-label` "Mensagens, {n} não lidas" / "Mensagens, 1 não lida", 44 px e sem
+  prefetch. Aparece só com a conversa liberada ou com recado (`mensagensNaFaixa`, `conversa.ts:406`: `null` = sem link;
+  só contagem, sem `auditRead`, sem mexer no marcador). `mensagensDaFaixa` (`src/app/p/moldura.ts:33`) zera o número
+  quando a busca é a da cópia offline de `/p/plano` (cabeçalho `x-nd-copia`, `CABECALHO_PEDIDO_DA_COPIA`): a cópia fica
+  dias no aparelho.
+- **`/p/mensagens`** (`src/app/p/(portal)/mensagens/page.tsx`): tela de detalhe de Hoje (`tambem` de Hoje em
+  `src/app/p/navegacao.ts:10`; `CabecalhoDetalhe` com "Voltar" e sem o selo offline). No topo, "Conversa com {nome
+  profissional}, nutricionista, {crn}" (só com os dois preenchidos) e os contatos do perfil (`contato_email`,
+  `contato_telefone_e164`); o aviso de urgência **sempre**, como texto ("Este canal não é para urgências. Em caso de
+  urgência, ligue para o SAMU no 192 ou vá ao pronto-socorro mais próximo.", RN-450; descreve o campo); o horário
+  (§5.14.6). A lista mostra "Você" nas próprias, "{autor_nome} · Nutricionista · {autor_crn}" nas da nutricionista e
+  "Recado do consultório · {autor_nome} · {autor_crn}" nas cópias de recado, com o socorro sob a mensagem de risco. No
+  rodapé, a região viva e o campo "Escreva sua mensagem"; sem a conversa liberada, "Por enquanto, sua nutricionista só
+  envia recados por aqui. Para falar com o consultório, use os canais de sempre."; pausada, "A conversa por mensagens está
+  pausada pelo consultório. Para falar com sua nutricionista, use os canais de sempre.". Abrir pelo push leva o `?v=` do
+  consultório (o `requirePaciente` escolhe o vínculo).
+- **Sem internet, sem cache** (RN-473): a navegação para `/p/mensagens` é só rede (`NetworkOnly`, `src/app/sw.ts:171`,
+  antes da regra geral do portal, que também a exclui: `ehNavegacaoDoPortal`, `src/app/sw-regras.ts:25`); sem rede, o
+  service worker devolve `paginaSemConexao()` (`:47`, 503, `no-store`): h1 "Mensagens", "Sem conexão. Escreva quando
+  voltar." em `role="status"`, o aviso de urgência com o 192 discável e "Voltar para Hoje" — nunca o plano guardado no
+  lugar da conversa e nenhum dado do paciente. Com a tela aberta e a rede caindo, o campo mostra o mesmo "Sem conexão.
+  Escreva quando voltar." e preserva o texto.
+- **Manual do portal**: `GUIA_PORTAL` na **v4** (`src/modules/ajuda/portal.ts:20`): o passo da faixa cita o link
+  "Mensagens" ("Quando o consultório liberar…") e "Perguntas comuns" ganha "Posso usar as Mensagens numa urgência?" com a
+  resposta da §6.2 (sem prazo de leitura, CH-D73). Quem já viu a v3 recebe "O manual do app foi atualizado. Quer ver o que
+  há de novo?" uma vez (§5.8.4).
+
+### 5.14.10 Auditoria, privacidade e LGPD
+
+- **Auditoria** ([§2.8](02-banco-de-dados.md#28-auditoria)): escritas de `chat_mensagens` pelo gatilho (entidade `chat`,
+  "Mensagens (conversa com o paciente)"); o gatilho de `chat_conversas` grava a entidade neutra `chat_conversa`, fora da
+  tela (`visivelNoHistorico`, `src/modules/plataforma/audit.ts`), porque não distingue liberar, pausar e retomar de uma
+  conversa nascida de recado; os atos aparecem pelo `recordAudit` do módulo, com os rótulos de `rotuloDaAcao`
+  (`audit.ts:137-140`). `auditRead` só ao abrir a conversa (painel e portal); a caixa, o contador, a situação, a faixa,
+  a "Nova conversa" e a seção da ficha não chamam (RN-453).
+- **Nada em log** (RN-470, regra 3): texto, nome de anexo, recado, caminho, nome e e-mail do paciente nunca vão a log,
+  Sentry ou mensagem de erro; as actions logam só `nomeDoErro`, `sqlstateDoErro`, a ação e ids. Guarda de grep em
+  `src/modules/mensagens/guardas.test.ts`.
+- **Titular** (exportação nos dois escopos, conversa mantida no pedido de exclusão, anonimização com rede de limpeza):
+  [§4.2.13](04-modulos-clinicos.md#4213-mensagens-na-ficha-e-no-titular-plano-25-pr-2).
+
+### 5.14.11 Manual guiado do painel
+
+`src/modules/ajuda/conteudo.ts`: guia novo **`mensagens`** v1 (`padrao` `/^\/painel\/mensagens(\/.*)?$/`: a caixa, a nova
+conversa e a conversa; passos `mensagens-abas`, `mensagens-filtro`, `mensagens-caixa`, `nova-conversa`, `liberar-conversa`,
+`conversa-mensagens`, `conversa-campo`, `pausar-conversa` e, por último, `busca-nova-conversa`, que diz a tela); guia
+novo **`configuracoes-mensagens`** v1 (antes do genérico `configuracoes`; passos `mensagens-horario`,
+`mensagens-aviso-email`, `mensagens-faixas`); `configuracoes` **9** (o cartão "Atendimento por mensagens" e a fila "Dúvidas
+da IA Nutri"); `boas-vindas` **5** (o passo do menu cita "Mensagens" no lugar de "Dúvidas dos pacientes"); `duvidas`
+com o título "Dúvidas da IA Nutri" **sem** subir a versão (sobe na T9, CH-D55). `src/modules/mensagens` entrou em
+`TSX_FORA` de `src/modules/ajuda/conteudo.test.ts` (os rótulos citados pelos guias moram em `MSG_*`). As quatro telas
+novas do painel têm guia (nenhuma em `SEM_AJUDA`). Textos em rascunho até o `revisor-interface` e a Debby.

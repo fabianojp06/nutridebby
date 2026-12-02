@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ItemPrescricao } from '@/modules/documentos/prescricao';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { tenants } from './platform';
 
 /**
@@ -19,7 +20,7 @@ export const prescricaoItensSalvos = pgTable(
       .references(() => tenants.id),
     nome: text('nome').notNull(),
     tipo: text('tipo').$type<ItemPrescricao['tipo']>().notNull(),
-    item: jsonb('item').$type<ItemPrescricao>().notNull(),
+    item: jsonbSeguro('item').$type<ItemPrescricao>().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -48,7 +49,7 @@ export const prescricaoModelos = pgTable(
       .notNull()
       .references(() => tenants.id),
     nome: text('nome').notNull(),
-    itens: jsonb('itens').$type<ItemPrescricao[]>().notNull(),
+    itens: jsonbSeguro('itens').$type<ItemPrescricao[]>().notNull(),
     orientacoes: text('orientacoes').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

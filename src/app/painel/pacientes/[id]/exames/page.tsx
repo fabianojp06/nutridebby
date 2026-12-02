@@ -23,7 +23,7 @@ import { contarEnviosDoPaciente, examesEnviadosPeloPaciente } from '@/modules/pa
 import { MSG_REVISAO } from '@/modules/pacientes/exames-enviados-constantes';
 import { mensagemIaDaChave } from '@/modules/pacientes/exames-enviados-ia';
 import { carregarProntuario } from '../prontuario';
-import { descartarSugestaoAction, excluirExameAction } from './actions';
+import { aplicarSugestaoAction, descartarSugestaoAction, excluirExameAction } from './actions';
 import { ExcluirExame } from './[exameId]/excluir-exame';
 import { ConferenciaIa } from './conferencia-ia';
 import { ExameForm } from './exame-form';
@@ -116,8 +116,8 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <ConferenciaIa
               key={conferir.tarefaId}
-              patientId={paciente.id}
-              tarefaId={conferir.tarefaId}
+              // SUS-128: o `.bind` fica aqui (servidor), não no componente cliente
+              acao={aplicarSugestaoAction.bind(null, paciente.id, conferir.tarefaId)}
               descartadas={conferir.descartadas}
               dataColeta={conferir.dataColeta && conferir.dataColeta !== conferir.exame.data ? { iso: conferir.dataColeta, texto: formatarData(conferir.dataColeta) } : null}
               linhas={conferir.linhas.map((l) => ({

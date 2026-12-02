@@ -258,3 +258,43 @@ plano, como já é o padrão.
 - **Painel.** O estado de cada sessão (plano, branch, etapa, PR, bloqueios) fica no backlog Paridade Dietbox:
   <https://claude.ai/artifact/H7ps2fUZGKUXrB76Gte4me>. A sessão avisa a orquestradora a cada etapa (início, PR aberto,
   CI verde, revisão, pronto para merge) e a orquestradora atualiza o painel.
+
+## 9. Limite de uso: sessões, modelo e esforço (30/11/2026)
+
+O limite semanal do plano do Claude acabou em 3 dias de trabalho (17, 23 e 24/11/2026). A medição nos registros das
+sessões desse período:
+
+| | Mensagens | Saída (milhões de tokens) | Contexto relido (milhões) |
+|---|---|---|---|
+| Opus, subagentes | 39.885 | 36,7 | 6.865 |
+| Opus, sessão principal | 6.358 | 4,3 | 3.036 |
+| Sonnet, subagentes | 3.042 | 3,1 | 291 |
+
+- 94% das mensagens em Opus com esforço alto.
+- Os subagentes (revisor por tarefa, revisão final, `/code-review high`, `/security-review`, re-revisão) deram 83% da
+  saída.
+- Cada mensagem da sessão principal releu, em média, ~480 mil tokens de contexto: sessões longas demais.
+- As 4 sessões de código gastaram quase o mesmo: o consumo cresce com o número de sessões.
+- O gargalo era o trem de merge e o CI (§2), não a escrita: 14 PRs abertos e 5 planos começados à frente.
+
+Regras que saem daí (resumo no `CLAUDE.md`, "Sessões, modelo e esforço" e "Revisão a cada entrega"):
+
+1. **No máximo 2 sessões de código** (o teto de 3 do §2 continua valendo para a CPU; este é o do limite de uso). A
+   orquestradora não é uma sessão à parte: uma das duas conduz o trem.
+2. **A regra "nenhuma sessão fica parada" (17/11) está revogada.** Sessão sem tarefa para. Plano novo só começa com a
+   fila de PRs abertos vazia ou com um único PR esperando CI.
+3. **Uma sessão por PR.** O estado fica em `.sessoes/`; terminou o PR, sessão nova ou `/clear`.
+4. **Modelo por trabalho:**
+
+   | Trabalho | Modelo | Esforço |
+   |---|---|---|
+   | Executar plano aprovado, rebase, correção de revisão, E2E, trem de merge, manuais | Sonnet | médio |
+   | Spec e plano novos; diagnóstico que o Sonnet não fechou em duas tentativas | Opus | alto |
+   | `revisor-rls`, `normas-cfn-lgpd` | Opus | alto |
+   | `revisor-interface`, `guardiao-manual`, subagente de implementação ou de busca | Sonnet | médio |
+
+   A sessão avisa o dono quando chega num ponto de troca; quem troca é ele (`/model`).
+5. **Revisão por PR, proporcional ao risco** (`CLAUDE.md`, "Revisão a cada entrega").
+6. **Pendente:** enxugar o `CLAUDE.md` (52 KB, lido em toda chamada), levando o detalhe por plano das regras 1, 2, 8 e
+   9 para um documento de referência. Só depois de o trem esvaziar: os PRs de plano abertos mexem nessas regras e a
+   mudança daria conflito em todos.
