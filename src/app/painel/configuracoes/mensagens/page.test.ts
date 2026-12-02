@@ -153,9 +153,11 @@ describe('/painel/configuracoes/mensagens (US-446)', () => {
     const hub = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\];/.exec(hub)?.[1] ?? '';
     const linhas = cartoes.split('\n').filter((l) => l.includes('href:'));
-    expect(linhas.at(-2)).toContain("'/painel/configuracoes/mensagens'");
-    expect(linhas.at(-2)).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
-    expect(linhas.at(-2)).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);
+    // o "Prescrição" (Plano 22, T10b) vem depois do "Locais de atendimento": o das mensagens é o antepenúltimo
+    const [mensagens] = linhas.slice(-3);
+    expect(mensagens).toContain("'/painel/configuracoes/mensagens'");
+    expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
+    expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);
     expect(readFileSync('src/app/painel/configuracoes/mensagens/page.tsx', 'utf8')).toMatch(/requireNutri\(/);
     expect(readFileSync('src/app/painel/configuracoes/mensagens/actions.ts', 'utf8')).toMatch(/requireNutri\(/);
   });

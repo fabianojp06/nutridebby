@@ -20,10 +20,12 @@ import type { Guia } from './conteudo';
  * Versão 6 (Plano 25, T7): "Mensagens" no passo da faixa ("quando o consultório liberar": o link só aparece com a conversa
  * liberada ou com recado) e a pergunta da urgência em "Perguntas comuns" (§6.2 "Portal: ajuda", sem prometer prazo de leitura,
  * CH-D73).
+ * Versão 7 (Plano 22, T11, EP-D52): "Compartilhar" o PDF assinado em Eu › Meus documentos (US-380), em "Perguntas comuns", com o
+ * aviso de dado de saúde; o tour não muda.
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 6,
+  versao: 7,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -58,6 +60,8 @@ export const GUIA_PORTAL: Guia = {
           'Se o consultório atende em mais de um local, escolha onde você quer ser atendido ao agendar. Se a sua nutricionista confirma os pedidos, a consulta fica "Aguardando confirmação da nutricionista" até ela responder, e a resposta chega por e-mail. Antes disso, você pode tocar em "Desistir do pedido".',
           // Plano 23 (US-414)
           'Em Eu, você autoriza ou retira a mensagem de aniversário da sua nutricionista quando quiser.',
+          // Plano 22 (T11, US-380): o paciente compartilha pelo aparelho, com quem ele escolher (a plataforma não envia)
+          'Quando a sua nutricionista emitir um documento assinado, ele fica em Eu › Meus documentos. Para mandá-lo à farmácia, ao laboratório ou a quem você escolher, toque em "Preparar para compartilhar" e depois em "Compartilhar". O PDF tem dados da sua saúde: envie só a quem você quiser que veja.',
         ],
       },
     ],

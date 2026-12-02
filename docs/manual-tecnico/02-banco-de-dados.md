@@ -8,6 +8,11 @@ tabelas novas, a coluna `exams.mostrar_no_app_em`, a política `paciente_exame_l
 da anonimização ([§2.5.13](#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)); `drizzle/meta/_journal.json` com 128 entradas. Os números não são reservados e mudam
 no rebase (spec do Plano 22, §9; `docs/operacao/sessoes-paralelas.md`, §5).
 
+Plano 22 (PR 4, documentos; conferido no branch `plano-22-exames-prescricao` na T12, 23/11/2026, e nos rebases sobre a `main` `123b78e` e `c5a4050`, 24/11/2026): a `0134` (gerada,
+`prescricao_modelos`) e a `0135` (custom, `rls_prescricao_modelos`), com `prescricao_itens_salvos` e `prescricao_modelos`
+([§2.5.14](#2514-itens-salvos-e-modelos-de-prescrição-prescricao-modelosts-plano-22-pr-4)); `drizzle/meta/_journal.json`
+com 136 entradas. Números do branch, como os do PR 1 (mudam se outra migration entrar antes na `main`).
+
 Convenção de citação: `arquivo:linha` aponta para o código; "Plano NN, Dx" aponta para a tabela de decisões do plano em `docs/superpowers/plans/`; "spec §n" aponta para `docs/superpowers/specs/2026-09-27-nutridebby-mvp-design.md`.
 
 ---
@@ -181,6 +186,8 @@ tabelas com `tenant_id` sob RLS — `chat_conversas`, `chat_mensagens`, `chat_le
 `chat_avisos_nutri`, `chat_horarios` e `recados` ([§2.5.14](#2514-mensagens-e-recados-mensagensts-plano-25)) —, o que dá
 **80 tabelas**, 64 com `tenant_id` sob RLS (somadas às 73 do Plano 22 acima, no merge da `main` `123b78e`; as sete conferidas nos `pgTable(` em `fdeefa0`).
 
+Plano 22 (PR 4): mais `prescricao_itens_salvos` e `prescricao_modelos`, as duas sob RLS ([§2.5.14](#2514-itens-salvos-e-modelos-de-prescrição-prescricao-modelosts-plano-22-pr-4)): **84** tabelas, 72 com `tenant_id`, 68 delas sob RLS (contagem dos `pgTable(` de `src/db/schema/*.ts`, conferida no rebase sobre a `main` `a0d85bf1`, 02/12/2026).
+
 Legenda da coluna "Proteção":
 **T** `tenant_isolation` · **P** `patient_isolation` · **S** `staff_only` · **Pub** comandos liberados ao contexto `publico` · **PE** comandos que a sessão de paciente grava · **A** gatilho de auditoria (entidade) · **X** política própria (ver §2.6.5).
 
@@ -243,6 +250,8 @@ Legenda da coluna "Proteção":
 | `exames_modelos_solicitacao` (Plano 22) | T, S (sem `patient_id`, fora da auditoria) | 0128 (tabela na 0127) |
 | `exam_interpretacoes` (Plano 22) | T, P, S, A `exames_nota`; `REVOKE UPDATE, DELETE, TRUNCATE` (só de inclusão, EP-D41); gatilho `exam_interpretacoes_regras` (BEFORE INSERT: contexto vazio e `worker` recusados; autor e hora da sessão `nutri` pelo banco; titular bloqueado ou anonimizado recusado); FK tripla para `exams` `ON DELETE CASCADE` | 0128 (tabela na 0127) |
 | `exam_versoes` (Plano 22) | T, P, S, A `exames_versoes`; `REVOKE UPDATE, DELETE, TRUNCATE`; gatilho `exam_versoes_regras` (a mesma ordem); FK tripla para `exams` `ON DELETE CASCADE` | 0128 (tabela na 0127) |
+| `prescricao_itens_salvos` (Plano 22, PR 4) | T, S (sem `patient_id`, fora da auditoria); nada em `Pub` nem `PE` (RN-393) | 0135 (tabela na 0134) |
+| `prescricao_modelos` (Plano 22, PR 4) | T, S (sem `patient_id`, fora da auditoria) (RN-394) | 0135 (tabela na 0134) |
 | `chat_conversas` (Plano 25) | T, P, A `chat_conversa` (fora da tela), X `paciente_com_conta` (RESTRICTIVE, `FOR ALL`: nega a sessão de paciente sem login); `REVOKE DELETE, TRUNCATE`; gatilho `chat_conversas_regras` (só a `nutri` cria, libera e pausa, em nome da usuária, com titular ativo e o carimbo de `tenants`; liberação imutável) | `0133_rls_mensagens` (tabela na `0132_mensagens`) |
 | `chat_mensagens` (Plano 25) | T, P, PE `insert`, A `chat`, X `paciente_chat_envio` (RESTRICTIVE `FOR INSERT`) e `paciente_com_conta`; `REVOKE UPDATE, DELETE, TRUNCATE` com `GRANT UPDATE (anexo_status, anexo_path, anexo_original_path, updated_at)`; gatilho `chat_mensagens_regras` (relógio, autor, carimbo, conversa liberada, caminhos e transições do anexo) | `0133_rls_mensagens` (tabela na `0132_mensagens`) |
 | `chat_leituras` (Plano 25) | T, P, PE `insert`/`update` (sem auditoria, `AUDIT_EXCEPTIONS`), X `paciente_leitura_propria_insert`/`_update` (só o lado `paciente`) e `paciente_com_conta`; `REVOKE DELETE, TRUNCATE`; gatilho `chat_leituras_regras` (cada lado só o próprio marcador; só avança, até o relógio do banco) | `0133_rls_mensagens` (tabela na `0132_mensagens`) |
@@ -552,6 +561,14 @@ política a nega), para os testes negativos do isolamento verem a recusa da pol�
 `conta`) recebe o `42501` do gatilho — falha fechada, que hoje inclui a `recepcao` do Plano 26 enquanto ele não estiver
 na `main` (CH-D57, CH-D71). Testes do banco em
 `src/modules/mensagens/banco.test.ts`; as funções, em `src/db/migrate-owner.test.ts` (§2.6.8).
+A `0135` (`drizzle/0135_rls_prescricao_modelos.sql`, custom): `app_enable_tenant_rls` + `app_enable_staff_only` nas duas;
+nenhuma em `PUBLICO_LIBERADO`, `PACIENTE_ESCREVE` ou `AUDIT_EXCEPTIONS` (sem `patient_id`, sem auditoria). Listas: as duas em
+`STAFF_ONLY` (`src/db/rls-guard.ts`) e em `FABRICAS` de `test/isolamento.test.ts` (o item salvo da fábrica é um suplemento
+válido, por causa do CHECK de coerência). Os tetos (300 itens e 100 modelos por consultório) e a unicidade são conferidos
+pelo módulo sob `pg_advisory_xact_lock` (`src/modules/documentos/modelos.ts`); o índice único é a última defesa. Testes do
+banco em `src/modules/documentos/banco-modelos.test.ts`; o módulo em [§9.12.5](09-documentos-assinados.md#9125-itens-salvos-e-modelos-de-prescrição-t10a-t10b-us-379-rn-393-rn-394-ep-d29-ep-d30).
+A solicitação de exames não tem tabela própria: é um tipo de `signed_documents` (CHECKs `signed_documents_tipo_valido` e
+`document_verifications_tipo_valido` ampliados na `0127`, PR 1, EP-D49).
 
 ---
 
@@ -780,12 +797,14 @@ As listas de `src/db/rls-guard.ts` e `src/db/audit-guard.ts` são a fonte da ver
 |---|---|---|---|
 | `RLS_EXCEPTIONS` (`rls-guard.ts:9`) | `user`, `consents`, `invites`, `document_verifications` (Plano 10A) | `findRlsViolations` (`:57`): toda tabela com `tenant_id` fora da lista tem RLS habilitada, forçada e `tenant_isolation`; com `patient_id` (ou `patients`), também `patient_isolation` | `src/db/rls-guard.test.ts:52-83` |
 | `PATIENT_POLICY_EXCEPTIONS` (`:20`) | `stored_files` (política própria `paciente_arquivos`) | idem | idem |
-| `STAFF_ONLY` (`:105`) | `patient_tags`, `patient_tag_links`, `consultation_notes`, `availability_rules`, `availability_blocks`, `public_booking_requests`, `whatsapp_conexoes`, `signed_document_notes` (Plano 10A), `ia_tarefas`, `ia_uso` (Plano 11), `ia_geracoes_modelos` (Plano 14B-1), `lembretes_rotina_envios` (Plano 17), `fin_configuracoes`, `fin_categorias` e `fin_lancamentos` (Plano 20, F-D1: o titular recebe o que é dele pela exportação, por inclusão explícita), `exames_catalogo`, `exames_modelos_solicitacao`, `exam_interpretacoes` e `exam_versoes` (Plano 22), `locais_atendimento` (Plano 23, AG-D4, `:125`) | `findStaffOnlyViolations` (`:128`): cada tabela da lista tem `staff_only` RESTRICTIVE | `rls-guard.test.ts:85-101` |
+| `STAFF_ONLY` (`:105`) | `patient_tags`, `patient_tag_links`, `consultation_notes`, `availability_rules`, `availability_blocks`, `public_booking_requests`, `whatsapp_conexoes`, `signed_document_notes` (Plano 10A), `ia_tarefas`, `ia_uso` (Plano 11), `ia_geracoes_modelos` (Plano 14B-1), `lembretes_rotina_envios` (Plano 17), `fin_configuracoes`, `fin_categorias` e `fin_lancamentos` (Plano 20, F-D1: o titular recebe o que é dele pela exportação, por inclusão explícita), `exames_catalogo`, `exames_modelos_solicitacao`, `exam_interpretacoes` e `exam_versoes` (Plano 22), `prescricao_itens_salvos` e `prescricao_modelos` (Plano 22, PR 4, EP-D8), `locais_atendimento` (Plano 23, AG-D4, `:125`) | `findStaffOnlyViolations` (`:128`): cada tabela da lista tem `staff_only` RESTRICTIVE | `rls-guard.test.ts:85-101` |
 | `PUBLICO_LIBERADO` (`:146`) | `availability_rules` e `availability_blocks` (`select`); `appointments`, `patients`, `notifications` (`select`, `insert`); `audit_log` (`insert`); `public_booking_requests` (`select`, `insert`, `update`) | `findPublicoViolations` (`:157`): fora da lista, exatamente `publico_negado`; na lista, exatamente as `publico_sem_<cmd>` dos comandos negados, com comando e RESTRICTIVE certos | `rls-guard.test.ts:103-143` |
 | `PACIENTE_ESCREVE` (`:193`) | `patients` (`update`); `appointments`, `notifications`, `data_exports` (`insert`, `update`); `audit_log`, `stored_files`, `access_events`, `diary_entries`, `privacy_requests`, `content_views`, `signed_document_receipts` (`insert`); `push_subscriptions`, `content_favorites` (`insert`, `delete`); `document_access_codes` (`insert`, `update`; Plano 10A); `exam_submissions` (`insert`, `update`) e `exam_submission_files` (`insert`) (Plano 12); `ia_autorizacoes` (`insert`; Plano 14A, `:210`); `ia_nutri_mensagens` (`update`) e `ia_nutri_consentimentos` (`insert`) (Plano 15, `:211-212`); `lembretes_rotina` (`update`; Plano 17, `:213`); `aniversario_autorizacoes` (`insert`; Plano 23, `:214`); o motivo de `patients` cita a pausa dos lembretes desde o Plano 17 | `findPacienteEscritaViolations` (`:222`): cada comando não liberado tem `paciente_sem_<cmd>` com nome, comando, RESTRICTIVE **e a expressão** certa (B-5); comando liberado não pode ter a negação | `rls-guard.test.ts:145-214` |
 | `CONTEUDO_POR_AUDIENCIA` (`:251`) | `contents`, `recipes`, `recipe_ingredients` | `findConteudoAudienciaViolations` (`:279`): `paciente_conteudo_visivel` RESTRICTIVE `FOR SELECT` com trechos obrigatórios da expressão (R11) | `rls-guard.test.ts:216+` |
 | `ESCRITA_POR_AUDIENCIA` (`:273`) | `content_views` → `paciente_conteudo_visto`; `content_favorites` → `paciente_conteudo_favorito` | idem, `FOR INSERT` | idem |
 | `AUDIT_EXCEPTIONS` (`audit-guard.ts:4`) | `audit_log`, `invites`, `consents`, `notifications`, `push_subscriptions`, `access_events`, `stored_files`, `content_views`, `content_favorites`, `document_access_codes` (Plano 10A), `ia_autorizacoes` (Plano 14A: consentimento, não dado de saúde; a linha é a prova, como `consents`), `ia_nutri_consentimentos` (Plano 15, pelo mesmo motivo), `lembretes_rotina_envios` (Plano 17: registro técnico do último horário enviado, sem dado clínico; a configuração, em `lembretes_rotina`, é auditada), `aniversario_autorizacoes` (Plano 23, `:20`: prova só de inclusão, como `consents` e `ia_autorizacoes`) | `findAuditViolations` (`:24`): toda tabela com `patient_id` (ou `patients`) tem o gatilho `audit_row_change` | `src/db/audit-guard.test.ts:10-50` |
+
+A guarda de `STAFF_ONLY` confere só o sentido lista → banco. Uma `staff_only` criada sem entrada na lista não quebra o CI; a regra 2 do CLAUDE.md manda fazer as duas coisas. Pior: **nenhuma guarda detecta a tabela que deveria ser `staff_only` quando se esquecem o SQL e a lista**. `findStaffOnlyViolations` (`rls-guard.ts:128`) e a matriz de `test/isolamento.test.ts` só percorrem as tabelas já listadas em `STAFF_ONLY`; a tabela esquecida fica só com `patient_isolation`, e o paciente continua lendo as próprias linhas. Quem decide que a tabela é interna da equipe é a revisão, não o CI.
 
 Plano 25 (só acréscimos no fim de cada lista): `STAFF_ONLY` ganha `recados` e `chat_avisos_nutri`
 (`src/db/rls-guard.ts:121-122`); `PACIENTE_ESCREVE`, `chat_mensagens` (`insert`) e `chat_leituras` (`insert`, `update`)
@@ -794,7 +813,6 @@ Nenhuma tabela nova em `PUBLICO_LIBERADO` nem em `SEM_CONTA_PERMITIDOS`; a nega�
 política `paciente_com_conta` de cada `chat_*`, que nenhuma lista confere (a prova está em
 `src/modules/mensagens/banco.test.ts`).
 
-A guarda de `STAFF_ONLY` confere só o sentido lista → banco. Uma `staff_only` criada sem entrada na lista não quebra o CI; a regra 2 do CLAUDE.md manda fazer as duas coisas. Pior: **nenhuma guarda detecta a tabela que deveria ser `staff_only` quando se esquecem o SQL e a lista**. `findStaffOnlyViolations` (`rls-guard.ts:128`) e a matriz de `test/isolamento.test.ts` só percorrem as tabelas já listadas em `STAFF_ONLY`; a tabela esquecida fica só com `patient_isolation`, e o paciente continua lendo as próprias linhas. Quem decide que a tabela é interna da equipe é a revisão, não o CI.
 
 Outros testes de isolamento:
 
