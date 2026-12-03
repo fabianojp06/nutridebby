@@ -18,11 +18,11 @@ http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429));
 // Toda rota que o cenário chama (tag `nome`: caminho sem query, UUID → `:id`, slug → `:slug`). Rota nova entra aqui;
 // a que faltar derruba a iteração (sem linha no resumo, a "pior rota" sairia errada).
 const ROTAS = [
-  '/p/inicio', '/p/jornada', '/p/plano', '/p/agenda', '/p/conteudos', '/p/conteudos/:id', '/p/diario',
+  '/p/inicio', '/p/jornada', '/p/plano', '/p/agenda', '/p/conteudos', '/p/conteudos/:id', '/p/diario', '/p/metas',
   '/painel', '/painel/agenda', '/painel/pacientes', '/painel/pacientes/:id', '/painel/pacientes/:id/antropometria', '/painel/conteudos',
   '/painel/pacientes/:id/perfil', '/painel/pacientes/:id/app',
   '/n/:slug',
-  '/api/p/acesso', '/api/p/push', '/api/painel/planos/:id', '/api/painel/planos/:id/revisao', '/api/painel/alimentos',
+  '/api/p/acesso', '/api/p/push', '/api/p/metas/:id', '/api/painel/planos/:id', '/api/painel/planos/:id/revisao', '/api/painel/alimentos',
   // Plano 26 (CS-483): as seis seções dos Relatórios
   '/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda',
   '/painel/relatorios/financeiro', '/painel/relatorios/ranking',
@@ -60,6 +60,11 @@ export const options = {
     'http_req_duration{scenario:relatorios}': ['p(95)<800'],
     // Plano 23 (CS-402, RNF-400): o Mês com 300 pacientes, 2.000 consultas no ano e os marcadores ligados (linha própria)
     [`http_req_duration{nome:${MES_COM_MARCADORES}}`]: ['p(95)<800'],
+    // Plano 27 (T8, RNF-521): Hoje com os cards "Questionário para responder" e "Metas de hoje" (3 metas e 1 questionário
+    // aberto nos pacientes de sessão, seed.ts) na meta das páginas; "Minhas metas" e o registro do dia (RNF-01)
+    'http_req_duration{nome:/p/inicio}': ['p(95)<800'],
+    'http_req_duration{nome:/p/metas}': ['p(95)<800'],
+    'http_req_duration{nome:/api/p/metas/:id}': ['p(95)<300'],
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
   },
@@ -92,6 +97,13 @@ export function paciente() {
   // Plano 16 (RNF-190, PM-G11): a Jornada logo depois de Hoje, como o paciente faz (p95 de /p/inicio e /p/jornada no runbook)
   for (const url of ['/p/inicio', '/p/jornada', '/p/plano', '/p/agenda', '/p/conteudos', '/p/conteudos?busca=aveia', '/p/conteudos?etiqueta=sem%20lactose', `/p/conteudos/${p.conteudo}`, '/p/diario']) {
     pagina(url, p.cookie);
+    pausa();
+  }
+  // Plano 27 (T8, US-529): "Ver minhas metas" e um toque em "Cumpri"/"Não cumpri" de hoje (o .sessoes.json anterior ao
+  // Plano 27 não tem `metas`: pula)
+  if (p.metas && p.metas.length) {
+    pagina('/p/metas', p.cookie);
+    api('POST', `/api/p/metas/${p.metas[__ITER % p.metas.length]}`, p.cookie, { quando: 'hoje', cumprida: __ITER % 2 === 0 });
     pausa();
   }
 }

@@ -774,7 +774,7 @@ suplemento e livre; §5.5.2):
   uma linha de `audit_log` (spec §5.5).
 
 **Classificação para a guarda (LGPD, Tarefa 7, NORMAS-03).** Como diz o comentário em `atenderPedidoExclusao`
-(`src/modules/pacientes/lgpd.ts:210-218`): "a configuração dos lembretes é ajuste do app, não prontuário. A conduta
+(`src/modules/pacientes/lgpd.ts:222-230`): "a configuração dos lembretes é ajuste do app, não prontuário. A conduta
 (plano alimentar, receita do suplemento) fica nos registros próprios (Res. CFN 594/2017; Res. CFN 656/2020, art. 3º, XI e
 XII). Por isso a equipe apaga de fato, e a exclusão atendida apaga na hora, como as notificações no aparelho e as
 conversas da IA Nutri […]; o `audit_log` guarda quem criou, alterou e excluiu, sem o conteúdo." O comentário da `0119`
@@ -785,7 +785,7 @@ não é prontuário — o registro clínico da conduta é o plano e a receita �
 prontuário e sai na hora.
 
 - **Exclusão atendida** (`atenderPedidoExclusao`): `lembretes_pausados_em` vai a nulo no mesmo UPDATE que leva o paciente a
-  `bloqueado` (`lgpd.ts:176`) e os lembretes são apagados (`:219`; as marcas em cascata) **depois** desse UPDATE (o
+  `bloqueado` (`lgpd.ts:177`) e os lembretes são apagados (`:231`; as marcas em cascata) **depois** desse UPDATE (o
   `lembretes_rotina_sem_apagar` só deixa a sessão `nutri` apagar o desligado pelo paciente com o titular `bloqueado`) e
   **depois** da trava do tenant de `cancelarTarefas` (ordem paciente → tenant → linhas, porque o `marcar` do worker segura o
   tenant `FOR SHARE` antes de gravar a marca; apagar antes faria um ciclo).
@@ -794,8 +794,9 @@ prontuário e sai na hora.
 - **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:200`) e a
   chave nova `lembretesDeRotina` (`:308`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
 - **Anonimização** (`anonimizarVencidos`, contexto `worker`): limpa a pausa (`lgpd.ts:592`) e apaga os lembretes gravados
+- **Anonimização** (`anonimizarVencidos`, contexto `worker`): limpa a pausa (`lgpd.ts:604`) e apaga os lembretes gravados
   depois do bloqueio (`:583`).
-- **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:113`) e a
+- **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:118`) e a
   chave nova `lembretesDeRotina` (`:181`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
   dois escopos (equipe e titular), sem a marca de envio nem quem criou. A chave `lembretes` continua sendo a das mensagens
   das consultas (Plano 05).
@@ -990,7 +991,7 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 |---|---|---|---|
 | Hoje | `/p/inicio` | `/p/diario` | "Olá, {primeiro nome}" (`MSG_G.titulos.hoje`) |
 | Jornada | `/p/jornada` (nova) | `/p/evolucao`, `/p/agenda`, `/p/questionarios` (Plano 27) | "Sua jornada" (ou "Sua jornada desde {mês}") |
-| Plano | `/p/plano` | `/p/compras`, `/p/conteudos` (G-D8 = a) | "Plano de hoje" |
+| Plano | `/p/plano` | `/p/compras`, `/p/conteudos` (G-D8 = a), `/p/metas` (Plano 27, PR 3) | "Plano de hoje" |
 | Exames | `/p/exames` | — | "Meus exames" |
 | Eu | `/p/perfil` | `/p/documentos`, `/p/meus-dados`, `/p/ajuda` (as subpáginas de `/p/perfil`, como `/p/perfil/ia` e `/p/perfil/lembretes` do Plano 17, marcam Eu pelo prefixo, `secaoDe`) | "Eu" |
 
@@ -1028,7 +1029,7 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 
 | Rota | Função de domínio | Auditoria |
 |---|---|---|
-| `/p/inicio` (Hoje) | `muralDoPaciente` (`portal/mural.ts`) + `faixaDeHoje` (`portal/hoje.ts`: a mini-jornada, o `jaUsava` e o "Exames" numa transação, P08-13) | `auditRead` por entidade (§5.5.11); agenda, conteúdos e documentos sem |
+| `/p/inicio` (Hoje) | `muralDoPaciente` (`portal/mural.ts`) + `faixaDeHoje` (`portal/hoje.ts`: a mini-jornada, o `jaUsava` e o "Exames" numa transação, P08-13; desde o Plano 27, também os questionários abertos e as metas de hoje, §5.5.16 e §5.5.17) | `auditRead` por entidade (§5.5.11); agenda, conteúdos e documentos sem; o card de questionário sem; o de metas com (`metas`), só com metas |
 | `/p/jornada` (nova) | `jornadaDoPaciente` (`portal/jornada.ts`) | `auditRead` de `atendimentos` e `antropometria` (§5.5.13) |
 | `/p/plano` | `planoDoPaciente` (`portal/plano.ts`) | `auditRead` (P06 D22) |
 | `/p/plano/refeicao/<id>` (nova) | `planoDoPaciente` + `respostasDeHoje` (`portal/diario.ts`); 404 fora do plano publicado | `auditRead` (o plano e, com resposta, o diário) |
@@ -1043,13 +1044,14 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 | `/p/ajuda` (nova) | `GUIA_PORTAL` (`src/modules/ajuda/portal.ts`), "Ver o tour de novo" | — |
 | `/p/meus-dados/exportacoes/<id>` | destino do e-mail da exportação | — |
 | `/p/documentos` (Plano 10A; marca "Eu", com o item "Você tem {n} documentos novos" no mural e "Ver meus documentos" em Eu) | `documentosDoPaciente`, `confirmarRecebimentoNoPortal` (`documentos/portal.ts`) | lista sem `auditRead` (Plano 10A, D17); o PDF com `auditRead` |
+| `/p/metas` (Plano 27, PR 3; marca Plano) | `minhasMetas` (`src/modules/metas/paciente.ts`; [§5.5.17](#5517-metas-no-app-plano-27-pr-3)) | `auditRead` (entidade `metas`) só com metas |
 | `/p/questionarios`, `/p/questionarios/<id>` (Plano 27; marcam Jornada) | `meusQuestionarios`; `abrirParaResponder`, `suasRespostas` (`src/modules/questionarios/paciente.ts`; [§5.5.16](#5516-questionários-no-app-plano-27-pr-2)) | lista sem `auditRead`; o formulário e "Suas respostas" com (entidade `questionario`) |
 | `/p/escolher`, `/p/sem-acesso`, `/p/termo` | fora do layout do portal | — |
 
 APIs: `POST /api/p/acesso`, `POST /api/p/diario` (multipart; desde o Plano 16, também `refeicaoId` e `resposta`,
 §5.5.12), `POST`/`DELETE /api/p/push`, `GET /api/p/plano/pdf`, `GET /api/p/conteudos/<id>/pdf`,
 `GET /api/p/documentos/<id>/pdf` (Plano 10A: `auditRead` + recibo "aberto"), `GET /api/p/vinculo`, `GET /api/p/ping`
-(204, sem sessão), `POST /api/p/questionarios/<id>` (Plano 27, a resposta no app, §5.5.16). O Plano 16 não criou rota de API, nem o Plano 17 (as escritas de Eu › Lembretes são Server Actions,
+(204, sem sessão), `POST /api/p/questionarios/<id>` (Plano 27, a resposta no app, §5.5.16), `POST /api/p/metas/<id>` (Plano 27, PR 3, o registro do dia, §5.5.17). O Plano 16 não criou rota de API, nem o Plano 17 (as escritas de Eu › Lembretes são Server Actions,
 `src/app/p/(portal)/perfil/lembretes/actions.ts`). Os documentos não ficam na cópia offline (o service worker só guarda
 `/p/plano`; teste em `src/app/sw-regras.test.ts`, sem mudança no Plano 16).
 
@@ -1257,7 +1259,7 @@ flowchart LR
 - **Auditoria** (RN-200, regra 8): `auditRead` **uma vez por entidade** lida com dado de saúde — `plano_alimentar`
   (dentro de `lerPlanoNaTransacao`, com o id do plano), `diario` e `exames_enviados` (só quando há linhas). Agenda,
   conteúdos e a contagem de documentos não (P05 D10, P07 D6, 10A D17). A mini-jornada audita `antropometria` na transação
-  da faixa (`faixaDeHoje`, P08-13), só quando lê o peso (Desvio 4). Uma abertura de Hoje gera até quatro "Visualizou" (risco R5; medido na
+  da faixa (`faixaDeHoje`, P08-13), só quando lê o peso (Desvio 4). Uma abertura de Hoje gera até quatro "Visualizou" (cinco com o card de metas do Plano 27; risco R5; medido na
   carga e no runbook, PM-G11).
 - **Por que não há tabela de mensagens.** A spec escolheu um mural composto na hora (spec C, D24 = b): nada a moderar,
   reter, exportar ou anonimizar além do que já existe, e nenhuma promessa de resposta. Item novo no mural = uma fonte nova
@@ -1268,7 +1270,9 @@ flowchart LR
   `nd-cartao:<conta>:<cartão>`, apagadas no "Sair" e no `/entrar`, Desvio 9; desde o Plano 17, com lembrete ligado pelas
   duas partes — `temLembretes` —, o cartão de notificações diz "Ative as notificações para receber os lembretes da sua
   nutricionista.", com a mesma chave de dispensa), `AtualizarAoVoltar` (`router.refresh()`
-  quando a aba volta a ficar visível), `GuiaDoPortal` (§5.8.4) e a faixa com a `MiniJornada`.
+  quando a aba volta a ficar visível), `GuiaDoPortal` (§5.8.4) e a faixa com a `MiniJornada`. Plano 27: o card
+  "Questionário para responder" no topo do `main` (§5.5.16) e, depois de `CartoesDoAparelho`, o card "Metas de hoje"
+  (`CardMetas`, §5.5.17), que soma um "Visualizou" de `metas` à abertura de Hoje quando há metas.
 - **Nada em log** (regra 3, RNF-196): nem texto do diário, nem nome de refeição, nem medida; nenhum push novo (RN-209). O
   Plano 17 reabriu de propósito o push por horário de refeição (spec dos lembretes §1), num motor à parte, fora do mural
   (§5.3.9).
@@ -1448,6 +1452,51 @@ e-mail (página `/questionario/<token>`, sem login). O módulo, o link e a respo
   `/questionario/<token>` e `/api/questionario/<token>` são só rede (`src/app/sw-regras.test.ts`); sem rede, a navegação
   do portal cai no plano guardado e o formulário perde a página, nunca recebe outra cópia (o digitado fica enquanto a
   página está aberta).
+
+### 5.5.17 Metas no app (Plano 27, PR 3)
+
+O paciente com conta marca, no app, se cumpriu cada meta que a nutricionista deu. O módulo, a ficha, a auditoria e a LGPD
+estão em [§4.2.15](04-modulos-clinicos.md#4215-metas-do-paciente-plano-27-pr-3); aqui, as telas do portal. Só aparecem
+as metas que `META_VISIVEL` deixa (`situacao = 'ativa'` e `inicio <= hoje <= coalesce(fim, hoje)`, com o "hoje" do banco,
+`app_hoje_do_tenant()`); a ordem é a de criação (a mais antiga primeiro: uma meta nova entra no fim).
+
+- **Hoje: card "Metas de hoje"** (`src/app/p/(portal)/inicio/card-metas.tsx`), depois dos cartões do aparelho, só com
+  alguma meta: por meta, um `role="group"` com o nome dado pelo título (`aria-labelledby`) e os botões "Cumpri" e "Não
+  cumpri" de hoje (`aria-pressed`; o ✓ do marcado é SVG `aria-hidden`, `IconeDoDia`), o erro (`role="alert"`) no item da
+  meta, logo depois dos botões, "Ver minhas metas" (`prefetch={false}`: o destino grava `auditRead`) e **uma** região
+  `role="status"` fixa no fim do card (§6.2). As metas vêm de `metasDeHojeNaTransacao` no fim da transação de
+  `faixaDeHoje` (`src/modules/portal/hoje.ts`): Hoje continua com duas transações (P08-13), com **um** `auditRead` de
+  `metas` só quando há metas (RN-548). O card tem `key` = o dia e os registros lidos (`chaveDoRegistro`,
+  `src/modules/metas/constantes.ts`; T8d): o `router.refresh` da volta ao app (`AtualizarAoVoltar`) remonta com o banco
+  quando os registros **ou o dia** mudam — também com os mesmos valores num dia novo, senão "Hoje" já marcado na véspera
+  não enviaria nada —; o toque, não (o foco fica no botão). O dia do card é o da página (`hojeNoFuso` do consultório).
+- **"Minhas metas"** (`/p/metas`, marca Plano pelo `tambem`; `<title>` fixo "Minhas metas"; `CabecalhoDetalhe` com
+  "Voltar para Hoje"): `minhasMetas` lê o dia do banco (`select app_hoje_do_tenant()`) e devolve, por meta, título (h2),
+  "Como fazer", hoje e ontem graváveis (um `role="group"` por dia, nomeado pela meta e pelo dia: "Hoje", "Ontem") e os 5
+  dias anteriores em leitura (`ol` "Dias anteriores", com "Cumpriu", "Não cumpriu", "Sem registro" ou "Antes do início").
+  Ontem antes do início: "Ontem: Antes do início", sem botões. Dica "Você pode marcar hoje e ontem."; sem meta, "Nenhuma
+  meta ativa no momento.". As regiões de erro e de status ficam no item de cada meta (a 360 px, um aviso no fim da tela
+  ficaria abaixo da dobra; correção da revisão da T8). **Um** `auditRead` de `metas` só com metas. Como Hoje (T8d, revisão
+  final do PR 3): `AtualizarAoVoltar` relê a tela na volta ao app, e a lista tem `key` = `chaveDoRegistro(hoje, metas)`, que
+  a remonta quando o servidor lê outro dia ou outros registros.
+- **O toque** (`src/app/p/(portal)/metas/registro-do-dia.tsx`, `useRegistroDoDia`): estado local e otimista, sem
+  `router.refresh` e sem desabilitar nada; um pedido por meta e dia de cada vez; tocar no botão já marcado não faz nada
+  (não há "desmarcar": o registro não se apaga, RN-547). `enviarRegistro` manda `{ quando, cumprida, hoje }` — nunca o dia
+  a gravar; `hoje` é o dia que a tela leu, só a guarda da virada (T8d) — a `POST /api/p/metas/<id>` e traduz a resposta:
+  200 → "Registrado: cumpriu hoje." (e "não cumpriu", "ontem"); 401/403 da sessão → a mensagem de `recusaDoPortal`, com o
+  link de entrar ou de escolher o consultório; 409 com `motivo: 'dia_virou'` → "O dia virou. Confira as metas de hoje."
+  (provisório); outro 404/409 → "Esta meta não está mais ativa."; sem rede, 5xx ou o resto → "Não foi possível registrar. Confira a internet e tente de novo.", e o botão
+  volta ao estado anterior. Um toque novo limpa os avisos (um por vez na tela).
+- **A rota** (`src/app/api/p/metas/[metaId]/route.ts`): `mesmaOrigem` **antes** de `requireApiPaciente` (403 `{ erros: {
+  geral } }`, como a resposta do questionário, para a tela mostrar a falha e não "Acesso negado"); corpo JSON de até 1 KB,
+  lido em até 10 s (`lerCorpoLimitado`); `registrarMeta` e então 200 `{ ok: true }` · 400 `{ erro }` (pedido inválido) ·
+  404 `{ erro }` (meta de outro paciente, com o mesmo texto de 409) · 409 `{ erro }` (meta não está mais ativa) · 409
+  `{ erro, motivo: 'dia_virou' }` (o `hoje` do corpo não é mais o dia do banco: nada gravado, T8d); sempre `no-store`. A
+  resposta nunca traz o título nem o dia (RNF-524).
+- **Sem push e sem lembrete próprio** (QP-D21): o atalho "Criar lembrete de …" fica só no painel e leva aos lembretes do
+  Plano 17 ([§5.3.9](#539-lembretes-de-rotina-por-push-plano-17)).
+- **Fora da cópia offline:** `/p/metas` e `/api/p/metas/<id>` são só rede (`src/app/sw-regras.test.ts`, caso "Plano 27
+  (T8, §4.7)"); sem rede, a navegação do portal cai no plano guardado e o `fetch` do botão mostra a falha.
 
 ---
 
@@ -1765,9 +1814,9 @@ O portal segue o modo do aparelho, **sem botão**: `data-tema="sistema"` fixo (`
 
 ### 5.8.1 Conteúdo
 
-`src/modules/ajuda/conteudo.ts` exporta `GUIAS`: 20 guias tipados (`boas-vindas`, `pacientes`, `plano-alimentar`,
-`documentos`, `ia-nutri`, `inicio-paciente`, `perfil-paciente`, `prontuario`, `agenda`, `horarios`, `exames-recebidos`, `duvidas`, `diarios`, `conteudos`, `alimentos`,
-`modelos`, `configuracoes`, `whatsapp`, `seguranca` e `financeiro`; `exames-recebidos` do Plano 12, `ia-nutri` e `duvidas` do Plano 15, `inicio-paciente` e `perfil-paciente` do Plano 18, `financeiro` do Plano 20). Plano 10A (D18): `documentos` (v1) antes do `prontuario`; `configuracoes` na v2 (seção "Dados para
+`src/modules/ajuda/conteudo.ts` exporta `GUIAS`: 22 guias tipados (`boas-vindas`, `pacientes`, `plano-alimentar`,
+`documentos`, `ia-nutri`, `inicio-paciente`, `perfil-paciente`, `questionarios`, `metas-modelos`, `prontuario`, `agenda`, `horarios`, `exames-recebidos`, `duvidas`, `diarios`, `conteudos`, `alimentos`,
+`modelos`, `configuracoes`, `whatsapp`, `seguranca` e `financeiro`; `exames-recebidos` do Plano 12, `ia-nutri` e `duvidas` do Plano 15, `inicio-paciente` e `perfil-paciente` do Plano 18, `financeiro` do Plano 20, `questionarios` e `metas-modelos` do Plano 27). Plano 10A (D18): `documentos` (v1) antes do `prontuario`; `configuracoes` na v2 (seção "Dados para
 documentos"); `seguranca` (v1) para `/conta/seguranca`, mostrado na própria tela num bloco "Como funciona"
 (`ajuda-seguranca.tsx`), porque a tela fica fora do layout do painel; o teste do manual passou a cobrir `src/app/conta`. Plano 11:
 `configuracoes` na v3 (seção de ajuda "Inteligência artificial (IA)", quatro itens; os passos do tour não mudaram — a
@@ -1787,6 +1836,7 @@ mora numa aba que já tinha guia: nenhuma tela nova do painel, nada em `SEM_AJUD
 Plano 18, PR 1 (abas Início e Perfil, [§4.2.10](04-modulos-clinicos.md#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1)):
 
 - **Guia novo `inicio-paciente`**, na versão 1 (`conteudo.ts:161`), com título "Início do paciente". O título "Início" é
+- **Guia novo `inicio-paciente`**, na versão 1 (`conteudo.ts:154`), com título "Início do paciente". O título "Início" é
   do guia de boas-vindas, e o teste "nenhum título de guia repetido" impede o mesmo h2 duas vezes no manual completo.
   - `padrao` `^/painel/pacientes/ID$`: só a aba Início da ficha.
   - Fica **antes** do `prontuario`, porque `guiaDaRota` pega o primeiro que casa, e o `prontuario` casa todas as abas.
@@ -1797,6 +1847,7 @@ Plano 18, PR 1 (abas Início e Perfil, [§4.2.10](04-modulos-clinicos.md#4210-fi
   - A frase do selo "No app" da spec §8.3 fica para a Tarefa 9, com a v2. O teste garante que a v1 não fala do selo.
 - **`prontuario` na v3** (`conteudo.ts:222`, comentário "3 = Plano 18: abas Início e Perfil"):
 - **`prontuario` na v3** (`conteudo.ts:246`, comentário "3 = Plano 18: abas Início e Perfil"):
+- **`prontuario` na v3** (`conteudo.ts:281`, comentário "3 = Plano 18: abas Início e Perfil"):
   - Passo `cabecalho-paciente`: "Nome, idade, situação e as medidas da última avaliação, com a data. O selo mostra se o
     paciente está arquivado ou bloqueado.".
   - Passo `abas-prontuario`: "Início reúne o que já foi feito; Perfil guarda o cadastro. Cada parte do acompanhamento
@@ -1825,6 +1876,11 @@ Plano 18, PR 2 (cadastro em seções, lista e "No app", [§4.2.11](04-modulos-cl
   com as mesmas regras do app."; alvo no cartão, `inicio/cartao-no-app.tsx:48`). A gaveta explica o cartão e a página
   "No app do paciente" (a página `/app` cai no guia `prontuario`, que casa qualquer aba).
 - **Guia novo `perfil-paciente`** (v1, `conteudo.ts:190`, título "Perfil do paciente"; padrão `^/painel/pacientes/ID/perfil$`,
+- **`inicio-paciente` na v2** (`conteudo.ts:155`): o passo `secoes-inicio` ganhou a frase da spec §8.3 ("… O selo No
+  app marca o que o paciente vê no app.") e entrou o passo `no-app-cartao` ("O que o paciente enxerga no app, contado
+  com as mesmas regras do app."; alvo no cartão, `inicio/cartao-no-app.tsx:48`). A gaveta explica o cartão e a página
+  "No app do paciente" (a página `/app` cai no guia `prontuario`, que casa qualquer aba).
+- **Guia novo `perfil-paciente`** (v1, `conteudo.ts:184`, título "Perfil do paciente"; padrão `^/painel/pacientes/ID/perfil$`,
   antes do `prontuario`): o mesmo passo `cadastro-paciente` do guia `pacientes` e a gaveta com o nome social "só a
   pedido do paciente", o CPF fora da lista e do app (e o link "Abrir o cadastro existente (abre em nova aba)"), a
   observação na cópia dos dados do titular e o paciente bloqueado só para consulta.
@@ -1836,6 +1892,7 @@ Plano 20 (Financeiro, [§12.6](12-financeiro.md#126-telas-navegação-e-manual-g
 - **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:593`; o Plano 18 insere guias antes do
 - **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:539`; o Plano 18 insere guias antes do
 - **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:476`; o Plano 18 insere guias antes do
+- **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:511`; o Plano 18 insere guias antes do
   `prontuario`), título "Financeiro", `padrao` `^/painel/financeiro(/.*)?$`: cobre as oito telas novas (nada em
   `SEM_AJUDA`). Ajuda com "Para começar" e "Perguntas comuns"; 12 passos com os alvos `financeiro-secoes`,
   `financeiro-cartoes`, `financeiro-saldo`, `financeiro-valor-consulta`, `financeiro-categorias`, `financeiro-filtros`,
@@ -1883,7 +1940,7 @@ Plano 26 (Relatórios, PR 1, [§5.11](#511-relatórios-plano-26)):
   caso do Plano 20 passou a `versao ≥ 4` e casos novos fixam `boas-vindas` 5 e o guia `relatorios` (versão, rotas, passos).
 Plano 27, PR 2 (questionário pré-consulta, [§4.2.14](04-modulos-clinicos.md#4214-questionário-pré-consulta-plano-27-pr-2)):
 
-- **Guia novo `questionarios`**, versão 1, logo **antes** de `prontuario` (`conteudo.ts:211`; a ordem decide o
+- **Guia novo `questionarios`**, versão 1, logo **antes** de `prontuario` (`conteudo.ts:213`; a ordem decide o
   `guiaDaRota`), título "Questionários pré-consulta", `padrao` `^/painel/questionarios(/.+)?$`: cobre a lista, `novo` e
   a edição. Ajuda com "Passo a passo" e "Perguntas comuns"; dois passos, com os alvos `questionarios-novo` e
   `questionarios-automatico` (o cartão "Envio automático").
@@ -1893,6 +1950,21 @@ Plano 27, PR 2 (questionário pré-consulta, [§4.2.14](04-modulos-clinicos.md#4
 - **Teste do manual.** `src/modules/questionarios`, `recordatorio` e `metas` entraram em `TSX_FORA`; casos novos fixam o
   guia `questionarios` (versão, posição antes de `prontuario`, as três rotas, os alvos) e as duas rotas da ficha no
   `prontuario`.
+
+Plano 27, PR 3 (metas, [§4.2.15](04-modulos-clinicos.md#4215-metas-do-paciente-plano-27-pr-3)):
+
+- **Guia novo `metas-modelos`**, versão 1, logo depois de `questionarios` e **antes** de `prontuario` (`conteudo.ts:245`),
+  título "Modelos de metas", `padrao` `^/painel/metas(/.+)?$`: cobre a lista, `novo` e a edição. Ajuda com "Passo a passo"
+  (inclui a dica fixa "ajuste cada meta ao paciente antes de atribuir") e "Perguntas comuns" (o atalho dos lembretes só
+  "quando o paciente ainda não tem um lembrete ligado desse tipo", RN-549); dois passos, com os alvos `metas-novo` e
+  `metas-incluir-sugestoes`.
+- **A seção Metas e o registro da meta** (`/painel/pacientes/[id]/plano-alimentar` e `…/plano-alimentar/metas/[metaId]`)
+  caem no guia `plano-alimentar`, que **não** subiu de versão (continua na v2; comentário no arquivo: o passo da seção e a
+  versão + 1 ficam para a T10). O cartão já tem `data-guia="metas"`, sem passo que aponte para ele. Nada em `SEM_AJUDA`.
+- O guia do portal (`portal-novidades`) não fala do card "Metas de hoje" nem de "Minhas metas" (T10).
+- **Teste do manual.** Casos novos fixam o guia `metas-modelos` (versão, título, as três rotas, posição antes de
+  `prontuario`, os alvos e a dica fixa), a frase única do atalho dos lembretes com a condição e as duas rotas da ficha no
+  `plano-alimentar`.
 
 | Campo | Papel |
 |---|---|
@@ -2227,7 +2299,7 @@ Plano 17 (lembretes de rotina; spec `docs/superpowers/specs/2026-11-13-nutridebb
 21. **Prioridade da fusão.** A spec (§5.2) lista "refeição > suplemento > livre > água" na fusão do mesmo minuto; o código
     (e o plano) põe o pedido do diário entre o livre e a água (`PRIORIDADE`, `src/modules/lembretes/constantes.ts:26`).
 22. **Apagamento.** A spec (§5.5) diz que as duas tabelas "saem na anonimização". O código também as apaga na exclusão
-    atendida, e a equipe apaga de fato (NORMAS-03: ajuste do app, não prontuário; `src/modules/pacientes/lgpd.ts:210-219`),
+    atendida, e a equipe apaga de fato (NORMAS-03: ajuste do app, não prontuário; `src/modules/pacientes/lgpd.ts:222-231`),
     salvo o lembrete que o paciente desligou (`0120`).
 23. **"A nutricionista não religa" no banco.** A spec (§5.3) e o plano (Tarefa 1) previam a regra no módulo e no gatilho de
     colunas; a revisão da Tarefa 1 acrescentou a migration `0120` (`lembretes_rotina_sem_apagar`: a equipe não apaga o

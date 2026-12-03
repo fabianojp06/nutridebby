@@ -50,6 +50,9 @@ const IMPORTS_PERMITIDOS = [
   // Plano 27 (questionarios.ts): os textos da seção, a regra do paciente que pode receber (`impedimentoDoPaciente`) e o filtro
   // do envio aberto (`ENVIO_VISIVEL`) — módulo puro, sem banco e sem trilha
   '@/modules/questionarios/constantes',
+  // Plano 27 (metas.ts): os textos da seção, a meta terminada (`metaTerminada`, QP-D55) e o filtro da meta visível no app
+  // (`META_VISIVEL`) — módulo puro, sem banco e sem trilha
+  '@/modules/metas/constantes',
 ];
 /**
  * Módulos da lista em que só alguns nomes podem vir (o resto do módulo fica fora): de `pacientes/base`, só o `idValido`

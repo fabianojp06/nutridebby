@@ -8,6 +8,7 @@ Este capítulo descreve os três blocos de domínio que sustentam o consultório
 - **Ficha do paciente** (`src/modules/ficha/`, Plano 18): abas Início e Perfil, cabeçalho com a última avaliação e o registro de seções do Início ([§4.2.10](#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1)); no PR 2, a nota "Cadastro incompleto" e o "No app do paciente" ([§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2)), ao lado do cadastro complementar (`patient_cadastro`, CPF) e da lista nova de `src/modules/pacientes/`.
 - **Exames do consultório** (`src/modules/exames/`, Plano 22, PR 2): catálogo de exames com faixas e modelos de nota, modelos de solicitação, lançar do catálogo, editar com versão, detalhe com classificação e "Ver referência", nota de interpretação e comparativo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)).
 - **Questionário pré-consulta** (`src/modules/questionarios/`, Plano 27, PR 2): modelos e envio automático, envio ao paciente, link sem login, resposta no app, cópia para a anamnese e LGPD ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)).
+- **Metas do paciente** (`src/modules/metas/`, Plano 27, PR 3): biblioteca de modelos e sugestões, metas na ficha, registro do dia no app, seção do Início e LGPD ([§4.2.15](#4215-metas-do-paciente-plano-27-pr-3)).
 
 Fonte de verdade: o código. Cada afirmação cita arquivo e linha (ou função). Decisões citadas como "Plano NN, Dx" vêm de `docs/superpowers/plans/`. Regras "RN-xx", "RNF-xx", "US-xxx" e "CS-xx" vêm da spec (`docs/superpowers/specs/2026-09-27-nutridebby-mvp-design.md` e `…-historias.md`). "Regra n do CLAUDE.md" é a regra obrigatória n de `CLAUDE.md` do projeto.
 
@@ -245,7 +246,7 @@ Servir arquivos (`src/app/api/arquivos/route.ts:21`):
 
 Como estender com segurança:
 
-1. Tipo novo de arquivo: acrescentar em `TipoDeArquivo`, no CHECK `stored_files_tipo_valido` (migration), em `TIPOS_DO_PACIENTE` se tiver dono, e no `MIME`/`CAMINHO_ARQUIVO` se a extensão for nova. Se o tipo tiver dono (paciente), confira também: o CHECK `stored_files_dono` (`drizzle/0071_stored_files_paciente.sql:7`, validado em `0072`), que exige `patient_id` exatamente para os tipos de paciente; a política `paciente_arquivos` (`0072`, refeita em `0085`), que decide o que o paciente enxerga; `anexosDoPaciente` (`src/modules/pacientes/lgpd.ts:459`), que apaga os arquivos na exclusão e na anonimização (LGPD), e a exportação (`exportacao-job.ts`), se o arquivo faz parte dos dados do titular. Se o arquivo for temporário (como `exportacao`), acrescente o `--exclude` do `rclone sync` de `data/` em `scripts/backup/nutri-backup.sh:118` (hoje só `/*/exportacao/**`), para não ir ao R2.
+1. Tipo novo de arquivo: acrescentar em `TipoDeArquivo`, no CHECK `stored_files_tipo_valido` (migration), em `TIPOS_DO_PACIENTE` se tiver dono, e no `MIME`/`CAMINHO_ARQUIVO` se a extensão for nova. Se o tipo tiver dono (paciente), confira também: o CHECK `stored_files_dono` (`drizzle/0071_stored_files_paciente.sql:7`, validado em `0072`), que exige `patient_id` exatamente para os tipos de paciente; a política `paciente_arquivos` (`0072`, refeita em `0085`), que decide o que o paciente enxerga; `anexosDoPaciente` (`src/modules/pacientes/lgpd.ts:471`), que apaga os arquivos na exclusão e na anonimização (LGPD), e a exportação (`exportacao-job.ts`), se o arquivo faz parte dos dados do titular. Se o arquivo for temporário (como `exportacao`), acrescente o `--exclude` do `rclone sync` de `data/` em `scripts/backup/nutri-backup.sh:118` (hoje só `/*/exportacao/**`), para não ir ao R2.
 2. Registro que aponta para o arquivo: gravar no `registrar` de `salvarArquivo` e apagar no `naMesmaTransacao` de `apagarArquivo`. Nunca em transação separada (regra 9 do CLAUDE.md; Plano 03, decisão "Arquivo e registro juntos").
 3. Respeitar a ordem de travas: dono em `antesDaReserva`/`naMesmaTransacao`, depois cota. Os documentos (Plano 10A) travam o paciente e o documento antes da cota em todo `salvarArquivo` que grava nele (`travarDocumentoAntesDaCota`, `src/modules/documentos/arquivos-do-preparo.ts`; ordem paciente → original → versão nova → tenant, cap. 09 §9.11.5).
 
@@ -550,9 +551,17 @@ stateDiagram-v2
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:439` |
 | `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:459` |
 | `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`) | `lgpd.ts:516` |
+| `arquivarPaciente(ctx, id)` | `ativo` → `arquivado`; apaga convites pendentes. Prontuário mantido (RN-08) | `lgpd.ts:62` |
+| `desarquivarPaciente(ctx, id)` | `arquivado` → `ativo`; bloqueado lança erro | `lgpd.ts:82` |
+| `atenderPedidoExclusao(ctx, tenant, id, nomeDigitado)` | Confere o nome digitado; calcula `anonimizar_apos`; conclui (ou cria concluído) o `privacy_requests`; bloqueia; ver lista abaixo; enfileira `exclusao-atendida` na mesma transação | `lgpd.ts:116` |
+| `apagarFotosDoDiario(ctx, id)` | Remove fotos do diário (original e JPEG) com `removerAntesDoCommit`; o registro fica com `foto_status = 'removida'` | `lgpd.ts:262` |
+| `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:396` |
+| `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:451` |
+| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:471` |
+| `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:591`) | `lgpd.ts:528` |
 | `contaSemOutroVinculo(tx, userId)` / `anonimizarContaSemVinculo(tx, userId, now)` | P06-08: a conta de login sem outro vínculo é anonimizada; sessões, senha, 2FA e `verification` ligados a ela saem; só conta `paciente` | `conta-titular.ts:10,29` |
 
-O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:115-233`):
+O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:116-245`):
 
 1. `status = 'bloqueado'`, `bloqueado_em`, `anonimizar_apos`; desde o Plano 17, `lembretes_pausados_em` nulo no mesmo UPDATE
    (a única limpeza que o gatilho `patients_lembretes_do_paciente` deixa à sessão `nutri`).
@@ -564,18 +573,23 @@ O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:115-233`):
 7. Uso de conteúdo apagado (`apagarUsoDeConteudo`; Plano 07, D15).
 8. `access_events` apagados (`apagarAcessosDoTitular`; Plano 08, D13).
 9. Plano 27 (RN-536): os questionários pré-consulta ainda `enviado` viram `cancelado`, motivo `paciente_bloqueado`, num
-   UPDATE próprio (`lgpd.ts:206`), depois do item 1 e da trava do tenant de `cancelarTarefas`; os respondidos ficam. A ordem
+   UPDATE próprio (`lgpd.ts:207`), depois do item 1 e da trava do tenant de `cancelarTarefas`; os respondidos ficam. A ordem
    real é paciente → consultas futuras (item 4, `FOR UPDATE`) → tenant → envios; o job `questionarios-automaticos` pega
    envio e consulta com `SKIP LOCKED` e nunca fecha ciclo com ela ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)).
-10. Plano 17: lembretes de rotina apagados (`lgpd.ts:219`; as marcas de envio em cascata), depois do UPDATE do item 1 e da
+10. Plano 27, PR 3 (RN-550): as metas `ativa` (também as terminadas) viram `encerrada` num UPDATE próprio, só da coluna
+   `situacao` (`lgpd.ts:218-221`; `encerrada_em` pelo gatilho), logo depois do item 9 e sem trava de linha nas metas:
+   paciente → consultas futuras → tenant → envios → metas. Os registros e as metas já fechadas ficam
+   ([§4.2.15](#4215-metas-do-paciente-plano-27-pr-3)).
+11. Plano 17: lembretes de rotina apagados (`lgpd.ts:231`; as marcas de envio em cascata), depois do UPDATE do item 1 e da
    trava do tenant de `cancelarTarefas` — a configuração é ajuste do app, não prontuário
    ([§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17)).
-11. `recordAudit('bloquear')` e job `exclusao-atendida`.
+12. `recordAudit('bloquear')` e job `exclusao-atendida`.
 
-Prazo de guarda: `PRAZO_GUARDA_ANOS = 20` (`lgpd.ts:46`), contado do **último registro do prontuário**, que no pedido de exclusão é o próprio bloqueio: `anonimizar_apos` = hoje no fuso do consultório + 20 anos (`lgpd.ts:134-136`), mesmo para quem tem atendimento antigo (JUR-01, decisão do dono em 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"). Até 09/10/2026 contava do último `consultations.data`; a migration de dados `0110_prazo_guarda_bloqueio` recalculou quem já estava bloqueado e não anonimizado — data do bloqueio (`bloqueado_em` no fuso do tenant; sem ela, o `concluido_em` do pedido de exclusão atendido) + 20 anos, só para mais (`GREATEST`), com o gatilho de auditoria ligado (`set_config` por tenant; um "alterar" de ator nulo por paciente que mudou). O 20 está repetido na migration. P-01 (o número) segue pendente com CRN/advogado.
+Prazo de guarda: `PRAZO_GUARDA_ANOS = 20` (`lgpd.ts:47`), contado do **último registro do prontuário**, que no pedido de exclusão é o próprio bloqueio: `anonimizar_apos` = hoje no fuso do consultório + 20 anos (`lgpd.ts:135-137`), mesmo para quem tem atendimento antigo (JUR-01, decisão do dono em 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"). Até 09/10/2026 contava do último `consultations.data`; a migration de dados `0110_prazo_guarda_bloqueio` recalculou quem já estava bloqueado e não anonimizado — data do bloqueio (`bloqueado_em` no fuso do tenant; sem ela, o `concluido_em` do pedido de exclusão atendido) + 20 anos, só para mais (`GREATEST`), com o gatilho de auditoria ligado (`set_config` por tenant; um "alterar" de ator nulo por paciente que mudou). O 20 está repetido na migration. P-01 (o número) segue pendente com CRN/advogado.
 
 A anonimização de cada paciente (`lgpd.ts:502-645`):
 A anonimização de cada paciente (`lgpd.ts:516-657`):
+A anonimização de cada paciente (`lgpd.ts:528-669`):
 
 1. Apaga cada anexo com `removerAntesDoCommit` (se o `rm` falhar, o registro fica e o dia seguinte tenta de novo).
 2. Trava o paciente; `app_anonimizar_aceites(id)` tira IP e conta dos aceites (migration 0065). Plano 20: se o paciente tem
@@ -589,6 +603,8 @@ A anonimização de cada paciente (`lgpd.ts:516-657`):
    "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:478`; Plano 05, D10).
    anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:610`). O gatilho de auditoria grava o
    "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:492`; Plano 05, D10).
+   anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:622`). O gatilho de auditoria grava o
+   "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:504`; Plano 05, D10).
 6. Anonimiza a conta de login sem outro vínculo (Plano 06, D18).
 7. `recordAudit('anonimizar')`.
 
@@ -598,6 +614,8 @@ Um tenant com erro não para os outros; o log leva só o tenant e o código do e
 de cada tenant da varredura (`lgpd.ts:512`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
 **Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:666`) roda no **início**
 de cada tenant da varredura (`lgpd.ts:526`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
+**Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:678`) roda no **início**
+de cada tenant da varredura (`lgpd.ts:538`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
 vencidos: `delete from patient_cadastro c using patients p where … p.anonimizado_em is not null`. Serve à janela do
 deploy e a uma volta atrás para a imagem anterior ao Plano 18, cuja anonimização marca `anonimizado_em` sem apagar a
 linha; num dia normal não acha nada. Fica antes da listagem porque a listagem que falha faz `continue` e pularia o
@@ -667,8 +685,11 @@ Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `
 | `montarDados(tx, patientId, now, fuso, escopo)` | `dados.json` com paciente, anamneses, antropometria, gasto energético, exames, atendimentos (só orientações), planos (rascunho só no escopo `equipe`), pedidos LGPD, consultas, lembretes (mensagens das consultas), aceites, dispositivos push (sem endpoint), lembretes de rotina (`lembretesDeRotina`, Plano 17: configuração, texto, `ligado` e a escolha do titular, sem a marca de envio; e `paciente.lembretesPausadosEm`, nos dois escopos), diário e conteúdos; desde o Plano 18, `paciente.cadastro` (abaixo) | `exportacao-job.ts:493` |
 | `gerarExportacao(data, deps)` | Job idempotente: só age sobre `pendente`; cota esgotada, anonimização no meio ou última tentativa → `falhou` | `exportacao-job.ts:865` |
 | `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1106,1017` |
+| `montarDados(tx, patientId, now, fuso, escopo)` | `dados.json` com paciente, anamneses, antropometria, gasto energético, exames, atendimentos (só orientações), planos (rascunho só no escopo `equipe`), pedidos LGPD, consultas, lembretes (mensagens das consultas), aceites, dispositivos push (sem endpoint), lembretes de rotina (`lembretesDeRotina`, Plano 17: configuração, texto, `ligado` e a escolha do titular, sem a marca de envio; e `paciente.lembretesPausadosEm`, nos dois escopos), diário e conteúdos; desde o Plano 18, `paciente.cadastro` (abaixo) | `exportacao-job.ts:548` |
+| `gerarExportacao(data, deps)` | Job idempotente: só age sobre `pendente`; cota esgotada, anonimização no meio ou última tentativa → `falhou` | `exportacao-job.ts:922` |
+| `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1163,1074` |
 
-Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:616,624,923-924`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:395`) o que não cabe fica fora com `laudosForaDoZip = true`.
+Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:672,680,980-981`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:423`) o que não cabe fica fora com `laudosForaDoZip = true`.
 
 Nunca exportados: `consultation_notes`, `patient_tags`/`patient_tag_links` (Plano 03, "Conteúdo da exportação"), motivo de cancelamento escrito pela nutricionista, texto e destino das mensagens.
 
@@ -692,10 +713,11 @@ uma vez, pela fila "Dúvidas dos pacientes"; [§10.14.7](10-ia.md#10147-retenç�
 Plano 18 (§10, D18, RN-262): o `dados.json` ganha `paciente.cadastro` nos **dois** escopos (`cadastroParaExportacao`,
 `exportacao-job.ts:105`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
 `exportacao-job.ts:104`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
+`exportacao-job.ts:109`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
 `identidadeDeGenero`, `estadoCivil` e `escolaridade` pelo **rótulo** que a tela mostra (LGPD, art. 18, II e V; art. 19,
 § 3º), `nomeSocial`, `ocupacao`, `nacionalidade`, `naturalidade`, `endereco` (`cep` com hífen, `rua`, `numero`,
 `complemento`, `bairro`, `cidade`, `uf`) e `observacao`; sem linha, `cadastro: null`. É o único lugar fora do
-formulário com o CPF. O `prontuario.pdf` (`Identificacao`, `prontuario-pdf.tsx:69`) passa a trazer a identificação da Res.
+formulário com o CPF. O `prontuario.pdf` (`Identificacao`, `prontuario-pdf.tsx:70`) passa a trazer a identificação da Res.
 CFN 594/2017: "Nome: {nome civil}", logo depois "Nome social: …" (quando há; D7), nascimento, sexo, identidade de gênero,
 estado civil, nacionalidade, naturalidade, escolaridade, ocupação, endereço numa linha e os dois telefones; **sem** o
 CPF (RN-262) e **sem** a observação (fica no `dados.json`). Campo vazio sai "-". O ZIP não tem LEIA-ME: o que a spec
@@ -706,6 +728,7 @@ exportação, anonimização e IA (§2.11, passo 8).
 Plano 20: o `dados.json` ganha a chave `financeiro` (a última; `financeiroParaExportacao`, `src/modules/financeiro/titular.ts`,
 chamada em `exportacao-job.ts:593`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
 chamada em `exportacao-job.ts:600`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
+chamada em `exportacao-job.ts:656`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
 `ia_tarefas`; o comentário de `montarDados` cita as duas): vencimento, pagamento, valor (centavos e "R$ …"), forma, situação
 no dia da exportação (no fuso), categoria, descrição, início da consulta ligada, data e motivo do cancelamento; nunca quem
 lançou nem quem cancelou (F-D22: cópia integral do que é do titular, LGPD art. 19, § 3º). O `prontuario.pdf` não muda e
@@ -724,11 +747,14 @@ anonimização, a nota e a justificativa saem nulas ([§2.5.13](02-banco-de-dado
 não aparece (nunca liberado ou retirado); quem ligou e quem retirou ficam no `audit_log` ([§4.2.13](#4213-mostrar-no-app-plano-22-pr-3)).
 
 Plano 27 (RN-553): o `dados.json` ganha `questionarios` **depois** de `financeiro` (`questionariosParaExportacao`,
-`exportacao-job.ts:407`), nos dois escopos e em todas as situações, com `enviadoPor`/`canceladoPor` só no escopo da equipe;
+`exportacao-job.ts:435`), nos dois escopos e em todas as situações, com `enviadoPor`/`canceladoPor` só no escopo da equipe;
 `anamneses[]` ganha `origemQuestionario` (`{ respondidoEm, diaDaResposta }` ou nulo). O `prontuario.pdf` leva a nota SIC na
 anamnese copiada e a seção "Questionários pré-consulta — informações dadas pelo paciente (SIC)" depois de Anamneses, só
 com os respondidos ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)). O teste do Plano 20 que exigia `financeiro`
-como a última chave aceita depois dela só as seções do Plano 27.
+como a última chave aceita depois dela só as seções do Plano 27. No PR 3, `metas` entra depois de `questionarios`
+(`metasParaExportacao`, `exportacao-job.ts:470`; a última chave hoje), nos dois escopos, com `criadoPor` só no da equipe,
+e o `prontuario.pdf` ganha a seção "Metas" (adesão e registros) antes de "Pedidos do titular (LGPD)"
+([§4.2.15](#4215-metas-do-paciente-plano-27-pr-3)).
 
 Validade do link: 24 h (`EXPORTACAO_VALIDADE_MS`, `exportacao.ts:14`). O ZIP não vai para o backup de `/data` (Plano 03, decisão do dono).
 
@@ -866,7 +892,7 @@ O cartão e as 8 seções do Plano 18 não gravam trilha (§2.8.3); a seção "F
 
 #### Registro de seções (D14, RN-277, spec §11)
 
-`SECOES_DA_FICHA` (`secoes/index.ts:16`) é a lista ordenada das seções do Início. Cada seção é uma `SecaoDaFicha`
+`SECOES_DA_FICHA` (`secoes/index.ts:17`) é a lista ordenada das seções do Início. Cada seção é uma `SecaoDaFicha`
 (`tipos.ts:38`):
 
 | Campo | Contrato |
@@ -999,7 +1025,7 @@ os campos novos.
   art. 4º, § 1º, I). O mesmo vale para o `prontuario.pdf` (§4.2.9). Teste em `impressao.test.ts`.
 - Lista: só o nome exibido (o social, quando há); a busca procura nos dois; a ordem é pelo nome exibido.
 - Privacidade: com nome social, a confirmação do pedido de exclusão pede o **nome de registro** e o mostra
-  (`MSG_LGPD.confirmarNomeDeRegistro`, `lgpd.ts:52`; `privacidade/page.tsx:132`), porque a conferência é com
+  (`MSG_LGPD.confirmarNomeDeRegistro`, `lgpd.ts:53`; `privacidade/page.tsx:132`), porque a conferência é com
   `patients.nome`.
 - IA: entra só na máscara ([§10.13.1](10-ia.md#10131-o-que-sai-e-a-pseudonimização-d8d11-rn-115-rn-120)).
 
@@ -1627,13 +1653,13 @@ A resposta grava `recordAudit` `criar` de `questionario_resposta` ("Respondeu qu
 
 #### LGPD (RN-536, RN-553)
 
-- **Pedido de exclusão atendido:** um `UPDATE` próprio em `atenderPedidoExclusao` (`lgpd.ts:206`) leva os envios
+- **Pedido de exclusão atendido:** um `UPDATE` próprio em `atenderPedidoExclusao` (`lgpd.ts:207`) leva os envios
   `enviado` a `cancelado`, motivo `paciente_bloqueado`, com a nutricionista como autora — **depois** do UPDATE que leva o
   titular a `bloqueado` (o gatilho só aceita esse motivo com o titular já bloqueado) e de `cancelarTarefas`, que trava o
   tenant ([§4.2.8](#428-lgpd-arquivar-pedido-de-exclusão-e-anonimização-us-018-rnf-08)). Os respondidos ficam (prontuário).
 - **Anonimização:** nada muda nos envios, como em `anamneses` (registro clínico; teste em `lgpd.test.ts`).
 - **Exportação:** `questionarios` no fim do `dados.json`, nos dois escopos, todas as situações
-  (`questionariosParaExportacao`, `exportacao-job.ts:407`): modelo do snapshot, origem, situação, início da consulta,
+  (`questionariosParaExportacao`, `exportacao-job.ts:435`): modelo do snapshot, origem, situação, início da consulta,
   datas (ISO, e `diaDaResposta` no fuso para o PDF), canal, cancelamento (data e motivo, como código) e cada pergunta com a
   resposta em texto (`null` sem resposta); `enviadoPor`/`canceladoPor` **só** no escopo da equipe. `anamneses[]` ganha
   `origemQuestionario`. O `prontuario.pdf` leva a nota SIC na anamnese copiada e a seção "Questionários pré-consulta —
@@ -1659,6 +1685,174 @@ conexões), `paciente.test.ts` (1.899.999 bytes gravam sem 23514; corridas), `au
 modos, lote, remarcação, consulta movida, concorrência com o bloqueio nas duas ordens, guarda de travas),
 `logs.test.ts`, `fora-da-ia.test.ts`; `src/modules/pacientes/anamnese.test.ts`, `lgpd.test.ts`, `exportacao.test.ts`,
 `prontuario-pdf.test.ts`; os testes de página e de rota; E2E `e2e/questionario.spec.ts` e os dois de acessibilidade
+([§7.5](07-testes-qualidade-e-processo.md#75-e2e-com-playwright)).
+
+### 4.2.15 Metas do paciente (Plano 27, PR 3)
+
+A nutricionista dá metas ao paciente (a partir de uma biblioteca do consultório ou à mão), acompanha os 7 últimos dias e a
+adesão de 30 e encerra; o paciente marca "Cumpri"/"Não cumpri" de hoje e de ontem no app ([§5.5.17](05-agenda-portal-conteudo.md#5517-metas-no-app-plano-27-pr-3)).
+Spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionario-recordatorio-metas-design.md` (US-527 a US-531,
+RN-545 a RN-551, RN-553, RN-555 a RN-557; QP-D20, QP-D21, QP-D33, QP-D34, QP-D55 a QP-D57, QP-D63); tarefas P27-07a,
+P27-07b e P27-08 no branch `plano-27-metas`. **Sem migration** e sem fila nova: o banco é o do PR 1 (`metas_modelos`,
+`metas_paciente`, `metas_registros`, gatilhos `metas_paciente_regras` e `metas_registros_regras`, política
+`paciente_meta_registro_com_conta`; [§2.5.14](02-banco-de-dados.md#2514-questionário-recordatório-e-metas-questionarios-metasts-plano-27-pr-1)).
+Runbook: `docs/operacao/questionario-metas.md`, seção 3.
+
+#### Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `src/modules/metas/constantes.ts` | Textos da §6.2 (`MSG_METAS`, `:45`), rótulos e listas na ordem dos CHECKs (`ROTULO_CATEGORIA`, `ROTULO_LEMBRETE`, com `satisfies`), limites (`TITULO_META` 3–80, `COMO_FAZER_MAX` 300, `LIMITE_METAS_ATIVAS` 8, `DIAS_INICIO_MAX` 30, `DIAS_FIM_MAX` 365), `ROTULO_DIA`, `diasDaMeta` (`:166`, pura), `metaTerminada` (`:179`, QP-D55) e `META_VISIVEL` (`:187`). Sem import de servidor (o formulário e o card do portal são componentes cliente) |
+| `sugestoes.ts` | As 6 sugestões da §6.3 (`SUGESTOES_DE_METAS`): título, categoria e lembrete sugerido, sem "Como fazer" |
+| `modelos.ts` | A biblioteca (`metas_modelos`): `validarModeloMeta`, `listarModelosMeta`, `buscarModeloMeta`, `incluirSugestoes`, `salvarModeloMeta`, `arquivarModeloMeta` |
+| `equipe.ts` | As metas do paciente pela equipe: `atribuirMeta` (`:136`), `editarMeta` (`:202`), `encerrarMeta` (`:241`), `metasDoPaciente` (`:311`) e `detalheDaMeta` (`:332`) |
+| `paciente.ts` | O app: `metasDeHojeNaTransacao` (`:67`) e `metasDeHoje` (`:82`), `minhasMetas` (`:91`) e `registrarMeta` (`:160`) |
+| `src/modules/ficha/secoes/metas.ts` | Seção "Metas" do Início da ficha e a contagem do "No app" |
+| `src/app/painel/metas/` | Biblioteca: lista, `novo`, `[modeloId]`, `actions.ts`, `modelo-form.tsx` |
+| `src/app/painel/pacientes/[id]/plano-alimentar/metas/` | `secao.tsx` (`SecaoMetas`, na aba Plano alimentar antes de "Lembretes no app", `plano-alimentar/page.tsx:69`), `nova-meta.tsx` (o formulário de "Nova meta" e do "Editar"), `actions.ts`, `aviso-da-meta.tsx` e `avisos.ts` (os avisos por `?meta=`), `abrir-pelo-hash.tsx` e o registro da meta `[metaId]/page.tsx` |
+| `src/components/metas/icone-do-dia.tsx` | O ícone do dia (✓, ✗, ○, —) em SVG `aria-hidden`, no painel e no portal: o texto vai junto; em caractere, o axe deixava os símbolos em "incomplete" no contraste (E2E do PR 3) |
+
+Todas as funções da equipe conferem `ctx.role === 'nutri'` **antes** de abrir a transação (`Error('metas: só a sessão
+nutri')`); as do paciente, `sessaoDePacienteComConta` (`Error('metas: só a sessão do paciente com conta')`). Nenhum texto
+que sai do app (push, e-mail, `<title>`, URL, log, Sentry, `audit_log`) leva o título da meta (RN-551): os erros levam
+só os textos da spec, as actions só códigos (`?meta=adicionada`, `?erro=nao_ativa`) e as páginas do registro e de "Minhas
+metas" têm `<title>` fixo ("Registro da meta", "Minhas metas"); caso por caso em `src/modules/metas/logs.test.ts`.
+
+#### Biblioteca de modelos (US-527, RN-545, QP-D63)
+
+`/painel/metas` (cartão "Modelos de metas" · "Metas prontas para dar aos pacientes." no fim dos `CARTOES` de
+Configurações; a tela marca Configurações pelo `DO_HUB`, `src/app/painel/navegacao.ts`): a dica fixa "Sugestões gerais:
+ajuste cada meta ao paciente antes de atribuir.", "Incluir sugestões" (só com `podeIncluirSugestoes`), "Novo modelo", as
+linhas em ordem alfabética sem diferença de maiúsculas (`lower(titulo)`, desempate pelo id) com a categoria em texto,
+"Editar" e "Arquivar" (confirmação "Arquivar este modelo? As metas já dadas aos pacientes não mudam."). Sucessos "Modelo
+salvo." e "Modelo arquivado." no topo (`?ok=`), o segundo só quando `arquivarModeloMeta` devolve que arquivou.
+
+- **"Incluir sugestões" uma vez:** só se o consultório nunca teve modelo (ativo **ou** arquivado, `teveModelo`); sob
+  `pg_advisory_xact_lock(hashtext('metas_modelos'), hashtext(tenant_id))` (`travarBiblioteca`, `modelos.ts:46`), três
+  cliques ao mesmo tempo gravam as 6 uma vez. Vazio sem modelo: o texto da spec ("… ou em Incluir sugestões."); com tudo
+  arquivado, `vazioSemSugestoes` ("Nenhum modelo de meta. Toque em Novo modelo.", texto derivado).
+- **Título repetido** entre os não arquivados (`lower(titulo)`, o índice `metas_modelos_titulo_unico`) é conferido sob a
+  mesma trava, antes do INSERT/UPDATE: "Já existe um modelo com este título." — nenhum 23505 chega ao Postgres (a
+  mensagem levaria o título ao log). A edição trava a linha `FOR UPDATE` (um "Arquivar" simultâneo espera).
+- **Validação antes de gravar** (`validarModeloMeta`), com os textos da US-527: tamanho em code points (como o
+  `char_length` do CHECK), `\r\n` → `\n`, NUL recusado como texto fora da regra (22021), "Como fazer" vazio e lembrete
+  "Nenhum" viram nulo. Arquivar é `arquivado_em` (sem DELETE). Sem paciente e sem auditoria (RN-545).
+- Guia `metas-modelos` (v1, antes do `prontuario` em `GUIAS`; [§5.8.1](05-agenda-portal-conteudo.md#581-conteúdo)).
+
+#### Metas na ficha (US-528, RN-546, RN-548, RN-549)
+
+A seção **"Metas"** (`#metas-titulo`, focável) fica na aba Plano alimentar. "Nova meta" (`details` com `summary
+id="nova-meta"`, aberto pelo hash `#nova-meta` — o Adicionar do Início — por `AbrirPeloHash`) traz "A partir de um
+modelo" (os modelos ativos; escolher preenche o formulário, que a nutricionista ajusta), "Meta", "Como fazer",
+"Categoria", "Começa em" e "Termina em", e "Adicionar meta". Com 8 vigentes, o formulário dá lugar ao texto do limite.
+O componente é remontado a cada meta nova (`key` = número de metas), para voltar fechado e vazio.
+
+- **Atribuir** (`atribuirMeta`): datas e textos conferidos **antes** da transação ("Começa em" de hoje a hoje + 30 no fuso
+  do consultório; "Termina em" vazio ou do início ao início + 365); na transação, o paciente travado `FOR UPDATE`
+  (`carregarPacienteParaEscrita`), o arquivado recusado ("Paciente arquivado: reative o cadastro para dar metas."), as
+  **vigentes** contadas sob a trava (`situacao = 'ativa' and (fim is null or fim >= hoje)`, QP-D55; 8 → "Limite de 8 metas
+  ativas. Encerre uma para incluir outra."). Com `modeloId`, o modelo tem de estar ativo e os campos que não vieram são os
+  dele; o `lembrete_sugerido` vem **sempre** do modelo (sem modelo, nulo). `criado_por` sai do gatilho
+  (`app_current_user()`). Quatro "Adicionar" simultâneos com 6 vigentes → só 2 entram (`equipe.test.ts`).
+- **Editar** (`editarMeta`, no registro da meta, `#editar-meta`): título, "Como fazer", categoria e `fim`; o `inicio` só
+  sem registro ("O início não muda depois do primeiro registro.", recusado antes do UPDATE; o gatilho é a última defesa).
+  Estender o `fim` de uma meta terminada a reativa e **conta no limite** (ruling da T7b). Paciente arquivado pode editar e
+  encerrar; bloqueado ou anonimizado, não (`PacienteBloqueadoError`; a tela fica só para consulta).
+- **Encerrar** (`encerrarMeta`): `details` "Encerrar" com "Alcançada" e "Encerrada sem alcançar", cada uma com a
+  confirmação "Encerrar esta meta? Ela sai do app do paciente e não pode ser reaberta."; `encerrada_em` vem do relógio do
+  banco (gatilho). Meta que não está `ativa` → "Esta meta não está mais ativa.".
+- **Leitura** (`metasDoPaciente`): todas as metas (início mais novo primeiro); por meta, os 7 últimos dias
+  (`diasDaMeta`: "Cumpriu", "Não cumpriu", "Sem registro" ou, antes do início, "Antes do início", com o ícone escondido do
+  leitor de tela; só nas `ativa`, numa `ol` com o nome acessível "Últimos 7 dias"), a adesão de 30 dias ("Últimos 30 dias:
+  cumpriu em {a} de {b} dias registrados" / "Nenhum registro nos últimos 30 dias.") e a situação ("Ativa · desde {data}" e
+  "Termina em {data}", "Terminou em {data}", "Alcançada em {data}", "Encerrada em {data}"). Encerradas e alcançadas ficam
+  em "Mostrar metas encerradas". Avisos: arquivado (sem "Nova meta"), bloqueado ou anonimizado ("Paciente bloqueado: só
+  consulta.", sem botões) e paciente sem conta ("Este paciente não usa o app: ele não vê as metas nem pode registrar o
+  dia.").
+- **Atalho dos lembretes (RN-549, QP-D21):** com `lembrete_sugerido` e sem `lembretes_rotina` **ligado** desse tipo, a
+  meta ativa mostra "Criar lembrete de água" (refeições, suplemento; o livre, só "Criar lembrete"), link para
+  `#lembretes-app-titulo`. Nada é gravado em `lembretes_rotina` e as metas não têm push próprio.
+- **Registro da meta** (`plano-alimentar/metas/[metaId]`, `detalheDaMeta`): `<title>` "Registro da meta", "Voltar para
+  Plano alimentar", o título em **h2** (o h1 da ficha é o nome do paciente; ruling da T7b), "Últimos 30 dias" em `ol`, a
+  adesão, "Encerrar" e o cartão "Editar meta" na meta ativa. Meta de outro paciente → 404.
+
+#### Registro do dia pelo paciente (RN-547, QP-D33, QP-D34, QP-D56)
+
+`registrarMeta(ctx, metaId, quando, cumprida, { hojeDaTela })`: `quando` fora de `hoje`/`ontem`, `cumprida` não booleano
+ou `hojeDaTela` presente e fora de `AAAA-MM-DD` → `pedido`, id inválido → `nao_encontrada`, todos **antes** do banco. Na transação: o titular `FOR KEY SHARE` (serializa com o "Editar" e
+o "Encerrar" da equipe, que travam o paciente `FOR UPDATE`), a meta lida **sem trava** (a sessão de paciente não tem
+`update` em `metas_paciente`, QP-D34) e conferida (`META_VISIVEL` e `inicio <= app_hoje_do_tenant() - {0|1}`), o titular
+`ativo` e não anonimizado; então `INSERT … dia = app_hoje_do_tenant() - {0|1} … ON CONFLICT (tenant_id, meta_id, dia) DO
+UPDATE SET cumprida = excluded.cumprida`, num SAVEPOINT. O `{0|1}` sai de um mapa fixo (`DIAS_ANTES`, `sql.raw`), nunca da
+requisição; o dia gravado é o do banco, com o mesmo `now()` do gatilho. O 42501 do gatilho (meta encerrada entre a leitura
+e o INSERT, ou dia que virou) vira `nao_ativa`. Meta terminada, futura, encerrada ou alcançada, ontem antes do início e
+titular não ativo → `nao_ativa`; meta de outro paciente → `nao_encontrada`. **Guarda da virada do dia** (T8d, revisão
+final do PR 3): `hojeDaTela` é o dia que a tela leu (o `hoje` de `minhasMetas` ou o do card de Hoje); na mesma consulta da
+meta, `app_hoje_do_tenant()::text = hojeDaTela` (o mesmo `now()` do INSERT) e, se o dia virou com a tela aberta, `dia_virou`
+sem gravar — senão "Ontem" gravaria no dia que a tela mostrava como "Hoje". O dia gravado continua vindo do banco (QP-D56);
+ausente (o cenário de carga), sem a guarda. A rota e as telas estão em
+[§5.5.17](05-agenda-portal-conteudo.md#5517-metas-no-app-plano-27-pr-3).
+
+#### Seção do Início e "No app" (RN-555, RN-556)
+
+`secaoMetas` (`src/modules/ficha/secoes/metas.ts`), hoje logo depois de Questionários, no fim de `SECOES_DA_FICHA`: rótulo
+genérico "Meta" (nunca o título: "Perder 5 kg" diz uma condição), a data do início e a situação ("Ativa", "Terminou",
+"Alcançada", "Encerrada"), sem `auditRead`; o item abre o registro da meta (que audita); "Ver todos" vai a
+`plano-alimentar#metas-titulo`. O Adicionar ganha "Meta" em Prescrições (`plano-alimentar#nova-meta`); `podeAdicionar`
+só com o paciente `ativo` e não anonimizado. O `noApp` conta as metas com `META_VISIVEL`, o mesmo filtro do card de Hoje
+e de `/p/metas` (paridade em `src/modules/ficha/no-app.test.ts` com `metasDeHoje`: a vigente e a sem fim contam; a futura,
+a terminada e a encerrada, não).
+
+#### Auditoria (RN-548, QP-D57)
+
+As escritas viram `audit_log` pelos gatilhos: `metas_paciente` (entidade `metas`, "Metas") e `metas_registros` (entidade
+`metas_registro`; o `criar` e o `alterar` aparecem como "Registrou meta", com o paciente como ator). A biblioteca não tem
+auditoria. As leituras:
+
+| Leitura | Função | `auditRead` |
+|---|---|---|
+| Seção Metas da aba Plano alimentar | `metasDoPaciente` (`equipe.ts:311`) | **Um**, de lista (`entidadeId` nulo), só quando devolve alguma meta (mesmo sem registro) |
+| Registro da meta | `detalheDaMeta` (`equipe.ts:332`) | Um, com o id da meta |
+| Card "Metas de hoje" | `metasDeHojeNaTransacao` (`paciente.ts:64`, na transação de `faixaDeHoje`) | Um, de lista, só com metas |
+| "Minhas metas" | `minhasMetas` (`paciente.ts:88`) | Um, de lista, só com metas |
+| Seção do Início, "No app", biblioteca | `secaoMetas`, `noAppDoPaciente`, `listarModelosMeta` | Nenhum (rótulo genérico, contagem; a biblioteca não tem paciente) |
+
+O upsert do registro não tem `setWhere`: repetir o mesmo valor pela API grava um `alterar` sem mudança no `audit_log` (a
+tela não manda o toque no botão já marcado; Minor no backlog).
+
+#### LGPD (RN-550, RN-553)
+
+- **Pedido de exclusão atendido:** um `UPDATE` próprio em `atenderPedidoExclusao` (`lgpd.ts:218-221`) leva as metas
+  `ativa` (também as terminadas) a `encerrada`, com o SET **só** de `situacao` (o gatilho grava `encerrada_em` e, com o
+  titular já `bloqueado`, só aceita `ativa` → `encerrada` sem outra coluna), logo depois do UPDATE dos envios de
+  questionário: ordem paciente → consultas futuras → tenant → envios → metas, sem trava de linha nas metas (o registro do
+  paciente espera a trava do titular). A escrita é auditada com a nutricionista como autora. Os registros e as metas já
+  fechadas ficam (conduta e acompanhamento, prontuário); [§4.2.8](#428-lgpd-arquivar-pedido-de-exclusão-e-anonimização-us-018-rnf-08).
+- **Anonimização:** não toca metas nem registros (teste em `lgpd.test.ts`).
+- **Exportação:** `metas` no fim do `dados.json`, nos dois escopos, todas as situações (`metasParaExportacao`,
+  `exportacao-job.ts:470`): título, "Como fazer", categoria e lembrete sugerido (os códigos do banco), início, fim,
+  situação, `encerradaEm` (ISO) e `diaDoEncerramento` (no fuso), e os registros `{ dia, cumprida }`; `criadoPor` **só** no
+  escopo da equipe. O `prontuario.pdf` ganha a seção "Metas" antes de "Pedidos do titular (LGPD)": "{título} · {categoria}",
+  a situação como no painel (a terminada derivada na data de emissão), "Como fazer: …", "Adesão: cumpriu em {a} de {b} dias
+  registrados" sobre **todos** os registros (não só 30 dias) ou "Nenhum registro.", e "Registros: {dd/mm/aaaa} Cumpriu ·
+  …"; sem metas, "Nenhuma." ([§4.2.9](#429-exportação-zip-us-018-us-046)).
+
+#### IA (RN-552)
+
+As metas **nunca** vão à IA: `src/modules/ia/campos-enviados.test.ts` ganhou os casos de `equipe.ts` e das leituras de
+`metas_paciente`/`metas_registros` (nenhum arquivo de `src/modules/ia/**` importa `src/modules/metas` nem lê as tabelas).
+As "metas" do rascunho de plano pela IA (kcal e percentuais, [§10.13](10-ia.md#1013-ia-nutri--resumo-e-rascunho-plano-14b-2))
+são outra coisa, sem relação com estas tabelas.
+
+**Testes.** `src/modules/metas/`: `constantes.test.ts` (ordem das listas igual à do schema, `diasDaMeta`, `META_VISIVEL`
+com o banco), `modelos.test.ts` (sugestões uma vez com cliques simultâneos, título repetido com 3 "Salvar" ao mesmo
+tempo, guarda de fonte sem `23505`/`23514`/`onConflict`), `equipe.test.ts` (limite sob corrida, reativação, início fixo,
+bloqueado, virada do dia, atalho dos lembretes, `auditRead`), `paciente.test.ts` (hoje e ontem pelo dia do banco num fuso
+distante, troca do valor, recusas antes do banco, meta encerrada pela nutricionista com a tela antiga, `auditRead` só com
+metas), `logs.test.ts`; `src/modules/ficha/secoes/metas.test.ts`, `no-app.test.ts`; `src/modules/pacientes/lgpd.test.ts`,
+`exportacao.test.ts`, `prontuario-pdf.test.ts`; `src/modules/portal/hoje.test.ts` (a faixa de Hoje continua numa
+transação); os testes de página, de action e de rota (`src/app/api/p/metas/[metaId]/route.test.ts`); E2E
+`e2e/metas.spec.ts`, o caso de metas de `ficha.spec.ts` e os dois de acessibilidade
 ([§7.5](07-testes-qualidade-e-processo.md#75-e2e-com-playwright)).
 
 ## 4.3 Alimentos
@@ -1825,7 +2019,7 @@ stateDiagram-v2
 Consequência de D10: corrigir um "Meu alimento" não muda plano publicado; "Editar" cria o rascunho com os valores atuais.
 
 **Rascunho com IA e selo (Plano 14B-2, US-121, RN-117, RN-122; detalhe na [§10.13](10-ia.md#1013-ia-nutri--resumo-e-rascunho-plano-14b-2)).**
-Na página do plano do paciente (`src/app/painel/pacientes/[id]/plano-alimentar/page.tsx:28`), "Gerar rascunho com IA"
+Na página do plano do paciente (`src/app/painel/pacientes/[id]/plano-alimentar/page.tsx:29`), "Gerar rascunho com IA"
 aparece ao lado de "Criar plano" e "Criar a partir de modelo" quando a IA permite (`iaDoAssistente` com o uso
 `rascunho_plano`); sem permitir, o motivo aparece abaixo dos botões. A tela `/painel/pacientes/[id]/plano-alimentar/rascunho-ia`
 recebe as metas, acompanha a tarefa e mostra a prévia com os totais do mesmo `PainelTotais` do editor (`calculo.ts`;
@@ -1909,12 +2103,13 @@ Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a de
 5. **§7 `exams.arquivo_path`.** A spec trata como campo livre; o código tem FK para `stored_files.caminho` com `ON DELETE SET NULL` e CHECK `exams_arquivo_do_tenant` (desvio do Plano 03 não refletido na §7).
 6. **US-021, cenário "Alimento em uso".** O cenário diz "Este alimento está em um plano e não pode ser excluído."; o código diz "Este alimento está em um plano ou receita e não pode ser excluído." (`alimentos-constantes.ts`, `MSG_ALIMENTO.emUso`; Plano 07, D12). A nota do Plano 07 (`…-historias.md:1367`) já traz o texto novo; o cenário original não foi corrigido.
 7. **US-018, cenário "Exportar": "dados.json (todas as tabelas de P)".** O código exclui as tabelas `staff_only` (notas privadas, etiquetas) e o motivo de cancelamento escrito pela nutricionista (comentários de `montarDados` e do tipo `DadosExportacao`, `exportacao-job.ts`). É decisão do Plano 03 ("Conteúdo da exportação") e está na US-046, mas o texto da US-018 não diz.
-8. **US-018 "anonimizar_apos = última consulta + prazo".** **Resolvida (JUR-01, 09/10/2026):** o prazo passou a contar da data do bloqueio, o último registro do prontuário (`lgpd.ts:134-136`; migration `0110`), e a US-018 foi corrigida. Antes, o código contava da última data de atendimento registrado (`max(consultations.data)`).
+8. **US-018 "anonimizar_apos = última consulta + prazo".** **Resolvida (JUR-01, 09/10/2026):** o prazo passou a contar da data do bloqueio, o último registro do prontuário (`lgpd.ts:135-137`; migration `0110`), e a US-018 foi corrigida. Antes, o código contava da última data de atendimento registrado (`max(consultations.data)`).
 
 Plano × código:
 
 9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:404`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
 9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:395`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
+9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:423`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
 10. **DPA e termo do paciente.** **Resolvida (P08-06, 15/10/2026):** `DPA_VERSAO` e `TERMO_PACIENTE_VERSAO = '1.0'` (`dpa.ts:16`, `termo-paciente.ts:7`; o DPA está na 1.1 desde o Plano 20), como previa o Plano 08, D14, mas com o texto publicado pelo dono sem o advogado (na linha da A-D27). Antes, `'0.1-provisorio'` (Tarefa 8 bloqueada no E-09).
 
 Plano 18, PR 1 (ficha: Início, Perfil, cabeçalho e registro de seções; conferido no branch `plano-18-ficha-cadastro` em
@@ -1933,6 +2128,7 @@ Plano 18, PR 1 (ficha: Início, Perfil, cabeçalho e registro de seções; confe
 14. **Resolvida no PR 2 (Tarefa 9): o guia `inicio-paciente` foi à v2 com a frase do selo e o passo `no-app-cartao`.**
     Registro original — **Spec §8.3: o passo `secoes-inicio` do guia `inicio-paciente` termina com "O selo No app marca o que o paciente vê
     no app."** A v1 sai sem essa frase (o passo hoje em `src/modules/ajuda/conteudo.ts:183`), porque o selo só existe a partir da
+    no app."** A v1 sai sem essa frase (`src/modules/ajuda/conteudo.ts:172`), porque o selo só existe a partir da
     Tarefa 9 (PR 2), que leva o guia à v2. O teste "Plano 18 (§8.3)…" de `conteudo.test.ts` garante que nenhum texto do
     guia cite "No app". Pendência do PR 2, não erro.
 15. **Resolvida no PR 2 (Tarefas 7b e 9; [§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2)).**
@@ -1954,10 +2150,11 @@ Plano 18, PR 2 (cadastro complementar, lista, "No app", LGPD e IA; conferido no 
 18. **RN-283: a rede idempotente roda "no fim" da varredura diária.** O código a roda no **início** de cada tenant, antes
     da listagem dos vencidos (`lgpd.ts:508`, `apagarCadastrosDosAnonimizados` em `:646`): no fim, um tenant cuja
     tipo `CadastroExportado` (`exportacao-job.ts:72`) e no comentário de `DadosExportacao.paciente.cadastro`. Mesma
+    tipo `CadastroExportado` (`exportacao-job.ts:77`) e no comentário de `DadosExportacao.paciente.cadastro`. Mesma
     situação que o Plano 20 registrou para a seção `financeiro` (revisão de normas, M-4). Criar o LEIA-ME é decisão à
     parte (texto ao titular: passa pelo `normas-cfn-lgpd`), não deste PR.
 18. **RN-283: a rede idempotente roda "no fim" da varredura diária.** O código a roda no **início** de cada tenant, antes
-    da listagem dos vencidos (`lgpd.ts:526`, `apagarCadastrosDosAnonimizados` em `:666`): no fim, um tenant cuja
+    da listagem dos vencidos (`lgpd.ts:538`, `apagarCadastrosDosAnonimizados` em `:678`): no fim, um tenant cuja
     listagem falha (`continue`) ficaria sem a rede. O efeito pedido (a linha de titular anonimizado some na varredura
     seguinte) é o mesmo; a spec deve trocar "no fim" por "no início de cada tenant".
 19. **Plano, "Estrutura de arquivos".** Há dois arquivos de textos que a tabela não lista: `src/modules/pacientes/cadastro-textos.ts`
@@ -2027,7 +2224,7 @@ revisão final; spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionar
 
 31. **RN-559: "ordem de travas: paciente → (tenant) → envio ou meta → consulta".** Não é a ordem real da exclusão
     atendida, que trava paciente → consultas futuras (`cancelarFuturasPelaExclusao`, `FOR UPDATE`, Plano 05) → tenant
-    (`cancelarTarefas`) → envios (UPDATE único, `lgpd.ts:206`). A correção não depende da ordem: a manutenção do worker
+    (`cancelarTarefas`) → envios (UPDATE único, `lgpd.ts:207`). A correção não depende da ordem: a manutenção do worker
     pega envio → consulta com `SKIP LOCKED` (`pegarEnvio`, `automatico-job.ts:226`) e nunca espera linha alheia
     ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)). A spec deve descrever as duas ordens.
 32. **§6.2, lista fechada dos textos.** Textos novos à espera da aprovação da Debby (T10): "Respostas grandes demais para
@@ -2048,3 +2245,45 @@ revisão final; spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionar
     `TIPOS_FORA_DA_RECEPCAO` (`src/modules/notificacoes/tipos.ts`) ainda não existem na `main`; quem entrar depois põe o
     tipo em `TIPOS_FORA_DA_RECEPCAO` (o bloco da consulta não aparece à recepção) e confere as funções que olham o papel
     ([cap. 2, #18](02-banco-de-dados.md#divergências-encontradas)).
+
+Plano 27, PR 3 (metas; conferido no branch `plano-27-metas` em `82254eb`, 24/11/2026, antes da revisão final; mesma spec):
+
+37. **§6.2, detalhe da meta: "h1 = título da meta (dentro da ficha)".** O título é `h2` (o `h1` da ficha, no layout, é o
+    nome do paciente; ruling da T7b, como a tela do envio de questionário). **Resolvida na spec neste fechamento** (v0.5).
+38. **US-528, cenário "Limite": "'Adicionar meta' fica indisponível com" o texto do limite.** **Resolvida na T8d**
+    (decisão #165 da orquestradora, com a autonomia do dono): com 8 vigentes, "Nova meta" aberto mostra "Adicionar meta" à
+    vista e indisponível (`aria-disabled`, não `disabled`, para o foco ficar nele; `type="button"`, nada é enviado) com o
+    texto da spec ao lado e no `aria-describedby` ("Limite de 8 metas ativas. Encerre uma para incluir outra.",
+    `nova-meta.tsx`), no lugar do formulário. O questionário (#23) continua com o formulário trocado pelo texto.
+39. **§6.2, lista fechada dos textos.** Textos derivados à espera da aprovação da Debby (T10): na biblioteca, "Nenhum
+    modelo de meta. Toque em Novo modelo." (tudo arquivado), os títulos "Novo modelo"/"Editar modelo", "Salvar modelo",
+    "Modelo não encontrado.", "Escolha a categoria" (opção vazia), a confirmação "Arquivar este modelo? As metas já dadas aos
+    pacientes não mudam." (e a frase como nota do editor) e "1 dia registrado"; na ficha, "Editar meta", "Salvar meta",
+    "Últimos 7 dias" (nome da lista), "Termina em {data}", "O início não muda depois do primeiro registro.", "Escolha uma
+    opção da lista" (encerrar sem opção) e "Esta meta não está mais ativa." no editar e no encerrar; no PDF, "Adesão: cumpriu
+    em…", "Nenhum registro.", "Registros" e "Nenhuma."; no app, "Dias anteriores" e o mesmo "Esta meta não está mais
+    ativa." para a meta de outro paciente (404); e, provisório da T8d, "O dia virou. Confira as metas de hoje." (409
+    `dia_virou`, a tela aberta na virada do dia).
+40. **RN-555: Questionários, Recordatórios e Metas no fim de `SECOES_DA_FICHA`, nessa ordem.** Hoje Metas vem logo
+    depois de Questionários; o recordatório (T9, PR 4) terá de entrar **antes** de Metas, não no fim (ruling da T7b).
+41. **RNF-525 / QP-D41: manual guiado.** O guia `metas-modelos` (v1) cobre a biblioteca; a seção Metas e o registro da
+    meta caem no guia `plano-alimentar`, que **não** subiu de versão nem ganhou passo (o cartão já tem `data-guia="metas"`;
+    comentário no arquivo: passo e versão na T10), e o guia do portal não cita o card "Metas de hoje" nem "Minhas metas".
+    Nenhuma tela nova sem guia: `conteudo.test.ts` confere as quatro rotas.
+42. **RNF-521 / CS-523: carga com as metas.** O cenário (`/p/metas` e `POST /api/p/metas/:id` em `ROTAS`; `/p/inicio` e
+    `/p/metas` p95 < 800 ms, a API < 300 ms) e a semente (3 metas, registros de hoje e de ontem e 1 questionário aberto nos
+    6 pacientes de sessão de cada consultório) estão escritos; a medição exige o OK do dono a cada passo, de madrugada, com a
+    imagem da `main` (`docs/operacao/carga.md`) e ficou para antes do merge (runbook, seção 3).
+43. **RN-546: "até 8 metas `ativa`" e "estender o `fim` a reativa".** O código conta as **vigentes** (`ativa` e não
+    terminadas, como a QP-D55 manda) e também recusa com o texto do limite a reativação de uma terminada quando o paciente
+    já tem 8 vigentes (senão a edição furaria o limite; ruling da T7b). A spec deve dizer as duas coisas.
+44. **RN-550 × volta atrás da imagem.** Bloqueio feito com a imagem anterior ao PR 3 deixa as metas `ativa`, e não há
+    caminho pela tela para encerrá-las depois: paciente bloqueado é só consulta (a seção não mostra "Encerrar" e
+    `encerrarMeta` recusa em `carregarPacienteParaEscrita`), embora o gatilho aceite o `ativa` → `encerrada` da sessão
+    `nutri`. Efeito: a meta segue "Ativa" na ficha (seção Metas e Início) e na exportação (o "No app" do bloqueado não
+    conta nada); o paciente bloqueado não registra (o
+    gatilho exige titular `ativo`). O runbook dizia que a Debby podia encerrar pela ficha (corrigido neste fechamento).
+    Decidir com o dono se basta anotar os pacientes bloqueados no período ou se vale um caminho de correção.
+45. **Spec §7, "Componentes": "nada de `bg-destaque text-white` à mão".** Os botões "Cumpri"/"Não cumpri" marcados usam
+    a classe à mão (`MARCADO`, `src/app/p/(portal)/metas/registro-do-dia.tsx:92`), fora de `Botao`; o `cores.test.ts` passa.
+    Minor da revisão da T8, no backlog.

@@ -275,6 +275,11 @@ describe('Plano 27 (RN-552, QP-D24): nada do questionário, do recordatório nem
   it('as regras pegam o que deveriam', () => {
     expect(MODULO.test('@/modules/questionarios/envios')).toBe(true);
     expect(MODULO.test('../metas/registro')).toBe(true);
+    // T7b: as metas da equipe (equipe.ts) e a seção do Início (ficha/secoes/metas.ts) leem metas_paciente e metas_registros
+    expect(MODULO.test('@/modules/metas/equipe')).toBe(true);
+    expect(LEITURA.test('tx.select(COLUNAS).from(metasPaciente)')).toBe(true);
+    expect(LEITURA.test('.from(metasRegistros)')).toBe(true);
+    expect(LEITURA.test('// a meta (metas_paciente) é dado de saúde')).toBe(false);
     expect(MODULO.test('./questionarios-de-outra-coisa')).toBe(false);
     expect(TABELAS.test('select * from questionario_envios')).toBe(true);
     expect(TABELAS.test('tx.select().from(metasRegistros)')).toBe(true);

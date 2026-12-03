@@ -9,7 +9,7 @@ export const SECOES_DO_PORTAL: readonly SecaoPortal[] = [
   // Plano 25 (CH-D15, CH-D48): a conversa (/p/mensagens) é tela de detalhe de Hoje, o destino do "Voltar"
   { href: '/p/inicio', rotulo: 'Hoje', tambem: ['/p/diario', '/p/mensagens'] },
   { href: '/p/jornada', rotulo: 'Jornada', tambem: ['/p/evolucao', '/p/agenda', '/p/questionarios'] },
-  { href: '/p/plano', rotulo: 'Plano', tambem: ['/p/compras', '/p/conteudos'] },
+  { href: '/p/plano', rotulo: 'Plano', tambem: ['/p/compras', '/p/conteudos', '/p/metas'] },
   { href: '/p/exames', rotulo: 'Exames', tambem: [] },
   { href: '/p/perfil', rotulo: 'Eu', tambem: ['/p/documentos', '/p/meus-dados', '/p/ajuda'] },
 ];

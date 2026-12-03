@@ -9,6 +9,7 @@ import { GUIA_PORTAL } from '@/modules/ajuda/portal';
 import { configIA } from '@/modules/ia/modo';
 import { entradaDoPaciente } from '@/modules/ia/nutri-paciente/estado';
 import { temLembretes } from '@/modules/lembretes/paciente';
+import { chaveDoRegistro } from '@/modules/metas/constantes';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { lerGuia } from '@/modules/plataforma/preferencias';
 import { dataDaFaixa } from '@/modules/portal/datas-portal';
@@ -17,6 +18,7 @@ import { muralDoPaciente } from '@/modules/portal/mural';
 import { MSG_MURAL } from '@/modules/portal/mural-regras';
 import { mensagensDaFaixa, molduraComExames } from '../../moldura';
 import { AtualizarAoVoltar } from './atualizar-ao-voltar';
+import { CardMetas } from './card-metas';
 import { CardQuestionario } from './card-questionario';
 import { CartoesDoAparelho } from './cartoes-do-aparelho';
 import { ConviteIaNutri } from './convite-ia-nutri';
@@ -33,13 +35,18 @@ export const dynamic = 'force-dynamic';
  * Plano 15 (§7.8): o convite da IA Nutri, só com a entrada `decidir` (liberado pela nutricionista e ainda sem decisão).
  * Plano 17 (Tarefa 6): com lembretes ligados (`temLembretes`), o cartão de notificações fala dos lembretes.
  * Plano 27 (§4.7, QP-D41): o card "Questionário para responder" no topo do `main`, lido na transação da faixa (sem auditRead).
+ * Plano 27 (T8, US-529): o card "Metas de hoje" depois dos cartões do aparelho, lido na mesma transação (um auditRead de
+ * `metas` só com metas, RN-548). A chave é o que o servidor leu, o dia e os registros (`chaveDoRegistro`, T8d): o
+ * `router.refresh` da volta ao app (AtualizarAoVoltar) remonta o card quando os registros ou o dia mudam — também com os
+ * mesmos valores num dia novo —; o toque, não (estado local, o foco fica no botão). O `hoje` vai em cada pedido (a guarda
+ * da virada no servidor, com o card visível à meia-noite).
  */
 export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
   const acesso = await requirePaciente('/p/inicio');
   const { ctx, tenant, vinculo, data } = acesso;
   const agora = new Date();
   const hoje = hojeNoFuso(tenant.fuso, agora);
-  const [mural, { mini, jaUsava, exames, questionarios }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }] = await Promise.all([
+  const [mural, { mini, jaUsava, exames, questionarios, metas }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }] = await Promise.all([
     muralDoPaciente(ctx, tenant, agora),
     faixaDeHoje(ctx, tenant, agora, hoje),
     lerGuia(data.user.id),
@@ -59,6 +66,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
         <GuiaDoPortal progresso={progresso} abrir={tour === GUIA_PORTAL.id} jaUsava={jaUsava} />
         {entradaIaNutri === 'decidir' && <ConviteIaNutri dono={vinculo.patientId} />}
         <CartoesDoAparelho conta={data.user.id} dono={vinculo.patientId} chavePublica={getEnv().VAPID_PUBLIC_KEY ?? null} comLembretes={comLembretes} />
+        <CardMetas key={chaveDoRegistro(hoje, metas)} metas={metas} hoje={hoje} />
         <p>
           <Link id="ver-todo-diario" href="/p/diario" className="inline-flex min-h-11 items-center font-semibold text-link underline">{MSG_MURAL.verTodoDiario}</Link>
         </p>

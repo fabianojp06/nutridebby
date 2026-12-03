@@ -12,6 +12,7 @@ import {
   iaTarefas,
   lembretesRotina,
   mealPlans,
+  metasPaciente,
   notifications,
   patientCadastro,
   patients,
@@ -104,7 +105,7 @@ const nomeParaConferir = (s: string) =>
 /**
  * US-018 "Pedido de exclusão durante o prazo de guarda": o prontuário clínico fica identificado e só
  * para consulta (status `bloqueado`); saem na hora os dados não obrigatórios (opt-ins, convites, inscrições de push, lembretes de rotina),
- * os questionários pré-consulta ainda aguardando resposta (cancelados, Plano 27) e as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
+ * os questionários pré-consulta ainda aguardando resposta (cancelados, Plano 27), as metas ativas (encerradas, Plano 27) e as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
  * `anonimizar_apos` = data do bloqueio (hoje no fuso do consultório) + PRAZO_GUARDA_ANOS — JUR-01 (decisão do dono,
  * 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"): o prazo conta do último registro do prontuário, e no pedido de
  * exclusão o último registro é o próprio bloqueio (a 0110 recalculou quem já estava bloqueado). Tudo numa transação, com o job
@@ -208,6 +209,17 @@ export async function atenderPedidoExclusao(
         .update(questionarioEnvios)
         .set({ situacao: 'cancelado', canceladoEm: now, canceladoPor: ctx.actorUserId ?? null, canceladoMotivo: 'paciente_bloqueado', updatedAt: now })
         .where(and(eq(questionarioEnvios.patientId, p.id), eq(questionarioEnvios.situacao, 'enviado')));
+      // Plano 27 (RN-550): as metas `ativa` (também as terminadas, QP-D55: `ativa` com o fim no passado) passam a
+      // `encerrada` — saem do app —, num UPDATE próprio logo depois do dos envios, com a nutricionista como autora (gatilho de
+      // auditoria). O SET leva **só** `situacao`: com o titular já bloqueado (UPDATE acima), o gatilho metas_paciente_regras
+      // só aceita `ativa` → `encerrada` sem outra coluna (`encerrada_em` vem do relógio do banco, pelo próprio gatilho).
+      // Ordem de travas (QP-D33, RN-559): paciente → consultas futuras → tenant → envios → metas; nenhuma trava de linha
+      // em metas_paciente na sessão de paciente (QP-D34): o registro do dia espera a trava do titular, tomada acima.
+      // Os registros do paciente (metas_registros) e as metas encerradas ficam: conduta e acompanhamento, prontuário.
+      await tx
+        .update(metasPaciente)
+        .set({ situacao: 'encerrada' })
+        .where(and(eq(metasPaciente.patientId, p.id), eq(metasPaciente.situacao, 'ativa')));
       // Plano 17 (§5.5): a configuração dos lembretes é ajuste do app, não prontuário. A conduta (plano alimentar, receita do
       // suplemento) fica nos registros próprios (Res. CFN 594/2017; Res. CFN 656/2020, art. 3º, XI e XII). Por isso a equipe
       // apaga de fato, e a exclusão atendida apaga na hora, como as notificações no aparelho e as conversas da IA Nutri (termo

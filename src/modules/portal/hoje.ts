@@ -2,6 +2,7 @@ import { getDb, type Db } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import type { TenantAgenda } from '@/modules/agenda/consultas';
+import { metasDeHojeNaTransacao, type MetaDeHoje } from '@/modules/metas/paciente';
 import { questionariosAbertosNaTransacao, type QuestionarioAberto } from '@/modules/questionarios/paciente';
 import { jaUsavaOAppNaTransacao } from './acesso';
 import { examesVisiveis, temEnvioVisivelNaTransacao } from './exames-enviados';
@@ -16,7 +17,8 @@ import { pacienteDaSessao } from './sessao';
  * recebimento de exames desligado, se há envio visível (a seção "Exames", RN-192) ou, sem ele, exame liberado pela
  * nutricionista (Plano 22, RN-386). `hoje` no fuso do tenant.
  * Plano 27 (§4.7, QP-D41): no fim, os questionários abertos do card "Questionário para responder" — só id, data da consulta
- * e prazo, **sem** `auditRead` (RN-530).
+ * e prazo, **sem** `auditRead` (RN-530). Plano 27 (T8, RNF-521): depois, as metas do card "Metas de hoje" (`metasDeHoje`,
+ * uma consulta indexada, com **um** `auditRead` de `metas` só quando há metas, RN-548) — Hoje continua em duas transações.
  */
 export async function faixaDeHoje(
   ctx: TenantContext,
@@ -24,7 +26,7 @@ export async function faixaDeHoje(
   agora: Date,
   hoje: string,
   db: Db = getDb(),
-): Promise<{ mini: MiniJornada; jaUsava: boolean; exames: boolean; questionarios: QuestionarioAberto[] }> {
+): Promise<{ mini: MiniJornada; jaUsava: boolean; exames: boolean; questionarios: QuestionarioAberto[]; metas: MetaDeHoje[] }> {
   const patientId = pacienteDaSessao(ctx, 'faixaDeHoje');
   return withTenant(
     ctx,
@@ -37,6 +39,7 @@ export async function faixaDeHoje(
         () => temExameLiberadoNaTransacao(tx, patientId),
       ),
       questionarios: await questionariosAbertosNaTransacao(tx, patientId, agora),
+      metas: await metasDeHojeNaTransacao(tx, patientId),
     }),
     db,
   );

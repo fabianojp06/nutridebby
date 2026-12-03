@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -13,12 +13,13 @@ import { makeDb } from '../../../test/db';
 import { tarefaNoBanco } from '../../../test/ia';
 import { iaNutriPronta, liberarNoBanco, mensagemNoBanco } from '../../../test/ia-nutri';
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
+import { metaNoBanco, registroNoBanco } from '../../../test/metas';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
 import { envioDireto, RESPOSTAS_OK } from '../../../test/questionarios';
 import { closeDb } from '@/db/client';
 import { logger } from '@/lib/logger';
-import { accessEvents, account, aniversarioAutorizacoes, appointments, auditLog, patientCadastro, consents, diaryEntries, examInterpretacoes, exams, examVersoes, finLancamentos, iaAutorizacoes, iaNutriConsentimentos, iaTarefas, iaUso, invites, lembretesRotina, lembretesRotinaEnvios, notifications, patients, privacyRequests, pushSubscriptions, questionarioEnvios, session, storedFiles, user } from '@/db/schema';
+import { accessEvents, account, aniversarioAutorizacoes, appointments, auditLog, patientCadastro, consents, diaryEntries, examInterpretacoes, exams, examVersoes, finLancamentos, iaAutorizacoes, iaNutriConsentimentos, iaTarefas, iaUso, invites, lembretesRotina, lembretesRotinaEnvios, notifications, patients, privacyRequests, metasPaciente, metasRegistros, pushSubscriptions, questionarioEnvios, session, storedFiles, user } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { sealSecret } from '@/lib/crypto';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
@@ -42,6 +43,7 @@ import { criarExame } from './exames';
 import { anexosDoPaciente, anonimizarVencidos, apagarFotosDoDiario, arquivarPaciente, atenderPedidoExclusao, concluirExclusaoAtendida, desarquivarPaciente, LgpdError, MSG_LGPD, pedidosDoTitularAbertos, PRAZO_GUARDA_ANOS } from './lgpd';
 import { gravarCadastro } from './cadastro';
 import { criarPaciente } from './pacientes';
+import { hojeNoFuso, somarDias } from './datas';
 
 // Rodada 2 da T13: a varredura da anonimização (listarTenantsParaVarredura) só passa pelos tenants deste arquivo — os
 // arquivos de teste rodam em paralelo no mesmo banco, cada um com o seu dataDir (implementação real por baixo)
@@ -1326,5 +1328,83 @@ describe('Plano 27 — o questionário pré-consulta na LGPD (RN-536, Res. CFN 5
     await anonimizarSo(T);
     expect((await ler(T.ctx, p.id)).anonimizadoEm).not.toBeNull();
     expect(await enviosDe(p.id)).toEqual(antes);
+  });
+});
+
+describe('Plano 27 — as metas na LGPD (RN-550; Res. CFN 594/2017, art. 3º, VI, "b", e art. 5º)', () => {
+  const dono = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => dono.pool.end());
+  const metasDe = (patientId: string) => dono.db.select().from(metasPaciente).where(eq(metasPaciente.patientId, patientId)).orderBy(asc(metasPaciente.createdAt), asc(metasPaciente.id));
+  const registrosDe = (patientId: string) => dono.db.select().from(metasRegistros).where(eq(metasRegistros.patientId, patientId)).orderBy(asc(metasRegistros.dia));
+  /** Uma vigente, uma terminada (QP-D55), uma futura, uma alcançada e uma encerrada, com registros. */
+  async function metas(T: TenantDeTeste, patientId: string) {
+    const hoje = hojeNoFuso(T.tenant.fuso);
+    const vigente = await metaNoBanco(dono.db, T, patientId, { inicio: somarDias(hoje, -5) });
+    const terminada = await metaNoBanco(dono.db, T, patientId, { inicio: somarDias(hoje, -20), fim: somarDias(hoje, -2) });
+    const futura = await metaNoBanco(dono.db, T, patientId, { inicio: somarDias(hoje, 3) });
+    const alcancada = await metaNoBanco(dono.db, T, patientId, { inicio: somarDias(hoje, -30), situacao: 'alcancada' });
+    const encerrada = await metaNoBanco(dono.db, T, patientId, { inicio: somarDias(hoje, -30), situacao: 'encerrada' });
+    await registroNoBanco(dono.db, T, patientId, vigente, somarDias(hoje, -1), true);
+    await registroNoBanco(dono.db, T, patientId, terminada, somarDias(hoje, -3), false);
+    await registroNoBanco(dono.db, T, patientId, alcancada, somarDias(hoje, -29), true);
+    return { vigente, terminada, futura, alcancada, encerrada };
+  }
+
+  it('o pedido de exclusão atendido encerra as metas ativas (também a terminada e a futura) só pela situação; as fechadas, os registros e as de outro paciente ficam', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const m = await metas(T, p.id);
+    const doOutro = await metaNoBanco(dono.db, T, outro.id, { inicio: hojeNoFuso(T.tenant.fuso) });
+    const antes = await metasDe(p.id);
+    const registros = await registrosDe(p.id);
+    const antesDoOutro = await metasDe(outro.id);
+    const inicio = new Date();
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const depois = await metasDe(p.id);
+    for (const id of [m.vigente, m.terminada, m.futura]) {
+      const a = antes.find((x) => x.id === id)!;
+      const d = depois.find((x) => x.id === id)!;
+      // só `situacao` muda (e `encerrada_em`, do relógio do banco, pelo gatilho): o UPDATE não manda `updated_at` nem outra coluna
+      expect(d, id).toEqual({ ...a, situacao: 'encerrada', encerradaEm: expect.any(Date) });
+      expect(d.encerradaEm!.getTime()).toBeGreaterThanOrEqual(inicio.getTime() - 5_000);
+    }
+    for (const id of [m.alcancada, m.encerrada]) expect(depois.find((x) => x.id === id), id).toEqual(antes.find((x) => x.id === id));
+    expect(await registrosDe(p.id)).toEqual(registros);
+    expect(await metasDe(outro.id)).toEqual(antesDoOutro);
+    expect(antesDoOutro.map((x) => x.id)).toEqual([doOutro]);
+    // o encerramento é escrita auditada pelo gatilho ("alterar" da meta, com a nutricionista)
+    const log = await withTenant(T.ctx, (tx) => tx.select({ entidadeId: auditLog.entidadeId, ator: auditLog.actorUserId }).from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.entidade, 'metas'), eq(auditLog.acao, 'alterar'))), app.db);
+    expect(log).toEqual(expect.arrayContaining([m.vigente, m.terminada, m.futura].map((entidadeId) => ({ entidadeId, ator: T.nutriId }))));
+    // (as outras linhas "alterar" são as da semente, que encerrou a alcançada e a encerrada pelo dono, sem ator)
+    expect(log.filter((l) => l.ator === T.nutriId)).toHaveLength(3);
+  });
+
+  it('fonte: o UPDATE das metas no bloqueio manda só `situacao`, logo depois do dos envios (RN-550)', () => {
+    const fonte = readFileSync(path.resolve('src/modules/pacientes/lgpd.ts'), 'utf8');
+    const corpo = fonte.slice(fonte.indexOf('export async function atenderPedidoExclusao'), fonte.indexOf('async function fotosDoDiario'));
+    expect(corpo).toMatch(/\.update\(metasPaciente\)\s*\.set\(\{ situacao: 'encerrada' \}\)/);
+    expect(corpo.indexOf('.update(metasPaciente)')).toBeGreaterThan(corpo.indexOf('.update(questionarioEnvios)'));
+    expect(corpo.indexOf('.update(metasPaciente)')).toBeGreaterThan(corpo.indexOf('cancelarTarefas('));
+    expect(corpo).not.toMatch(/metasPaciente[^;]*\.for\(/);
+  });
+
+  it('a anonimização não toca nas metas nem nos registros (conduta e acompanhamento, prontuário)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await metas(T, p.id);
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const antes = await metasDe(p.id);
+    const registros = await registrosDe(p.id);
+    expect(antes).toHaveLength(5);
+    expect(registros).toHaveLength(3);
+    await dono.db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.update(patients).set({ anonimizarApos: '2026-09-01' }).where(eq(patients.id, p.id));
+    });
+    await anonimizarSo(T);
+    expect((await ler(T.ctx, p.id)).anonimizadoEm).not.toBeNull();
+    expect(await metasDe(p.id)).toEqual(antes);
+    expect(await registrosDe(p.id)).toEqual(registros);
   });
 });

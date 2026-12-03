@@ -18,6 +18,7 @@ import { makeDb } from '../../../test/db';
 import { caminhoAte, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
+import { metaNoBanco, registroNoBanco } from '../../../test/metas';
 import { envioDireto, NOME_MARCADOR, PERGUNTAS, RESPOSTAS_OK, SNAPSHOT } from '../../../test/questionarios';
 import { textoDoPdf } from '../../../test/pdf';
 import { varreduraSo } from '../../../test/varredura';
@@ -671,6 +672,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         questionarios: [],
+        metas: [],
       },
       'Debby Silva',
     );
@@ -1182,6 +1184,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         questionarios: [],
+        metas: [],
       },
       'Debby Silva',
     );
@@ -1797,5 +1800,80 @@ describe('Plano 27 (US-531, RN-531, RN-553) — o questionário pré-consulta no
     expect(secao).toContain(plano('Qual é o principal motivo da consulta?: Emagrecer com saúde'));
     // o aguardando e o cancelado não entram (só respondidos, RN-553): um questionário só na seção
     expect(secao.split(plano(NOME_MARCADOR)).length - 1).toBe(1);
+  });
+});
+
+describe('Plano 27 (US-531, RN-553) — as metas no dados.json e no prontuario.pdf', () => {
+  /** Uma alcançada (com registros) e uma ativa sem fim, do titular; uma de outro paciente. */
+  async function comMetas() {
+    const T = await novoTenant(app.db, 'Debby Silva');
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const alcancada = await metaNoBanco(dono.db, T, p.id, { inicio: '2026-09-01', fim: '2026-12-01', titulo: 'Beber 2 L de água por dia', comoFazer: 'Leve uma garrafa.', lembreteSugerido: 'agua' });
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-02', false);
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-01', true);
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-03', true);
+    await dono.db.execute(sql`update metas_paciente set situacao = 'alcancada' where id = ${alcancada}`);
+    await metaNoBanco(dono.db, T, p.id, { inicio: '2026-09-20', titulo: 'Dormir pelo menos 7 horas', categoria: 'sono' });
+    await metaNoBanco(dono.db, T, outro.id, { inicio: '2026-09-01', titulo: 'Meta de outra paciente' });
+    const [a] = await dono.db.select().from(schema.metasPaciente).where(eq(schema.metasPaciente.id, alcancada));
+    return { T, p, a };
+  }
+
+  it('dados.json (titular e equipe): título, "Como fazer", categoria, lembrete, período, situação e os registros por dia; criado_por só na equipe', async () => {
+    const { T, p, a } = await comMetas();
+    const dia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const daEquipe = escopo === 'equipe' ? { criadoPor: T.nutriId } : {};
+      expect(dados.metas, escopo).toEqual([
+        {
+          titulo: 'Beber 2 L de água por dia',
+          comoFazer: 'Leve uma garrafa.',
+          categoria: 'agua',
+          lembreteSugerido: 'agua',
+          inicio: '2026-09-01',
+          fim: '2026-12-01',
+          situacao: 'alcancada',
+          encerradaEm: a.encerradaEm!.toISOString(),
+          diaDoEncerramento: dia(a.encerradaEm!),
+          registros: [
+            { dia: '2026-09-01', cumprida: true },
+            { dia: '2026-09-02', cumprida: false },
+            { dia: '2026-09-03', cumprida: true },
+          ],
+          ...daEquipe,
+        },
+        { titulo: 'Dormir pelo menos 7 horas', comoFazer: null, categoria: 'sono', lembreteSugerido: null, inicio: '2026-09-20', fim: null, situacao: 'ativa', encerradaEm: null, diaDoEncerramento: null, registros: [], ...daEquipe },
+      ]);
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain('Meta de outra paciente');
+      if (escopo === 'titular') for (const interno of ['criadoPor', T.nutriId]) expect(json, interno).not.toContain(interno);
+    }
+    const semNada = await prontuarioCompleto();
+    const vazio = await withTenant(semNada.T.ctx, (tx) => montarDados(tx, semNada.p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(vazio.dados.metas).toEqual([]);
+  });
+
+  it('prontuario.pdf: a seção "Metas" com a situação, o "Como fazer", a adesão e os registros por dia', async () => {
+    const { T, p, a } = await comMetas();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    const plano = (t: string) => t.replace(/\s+/g, '');
+    const texto = plano(textoDoPdf(await renderizarProntuario(dados, 'Debby Silva')));
+    const secao = texto.slice(texto.indexOf(plano('Pedidos do titular')) - 2000, texto.indexOf(plano('Pedidos do titular')));
+    const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(a.encerradaEm!);
+    expect(texto).toContain(plano('Metas'));
+    for (const t of [
+      'Beber 2 L de água por dia · Água',
+      `Alcançada em ${data}`,
+      'Como fazer: Leve uma garrafa.',
+      'Adesão: cumpriu em 2 de 3 dias registrados',
+      'Registros: 01/09/2026 Cumpriu · 02/09/2026 Não cumpriu · 03/09/2026 Cumpriu',
+      'Dormir pelo menos 7 horas · Sono',
+      'Ativa · desde 20/09/2026',
+      'Nenhum registro.',
+    ])
+      expect(secao, t).toContain(plano(t).replace(/·/g, '\xb7'));
+    expect(texto).not.toContain(plano('Meta de outra paciente'));
   });
 });

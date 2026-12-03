@@ -278,6 +278,31 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     lancamento: lancamento![1],
     modeloQuestionario: await idDoLink(nutri, '/painel/questionarios', new RegExp(`/painel/questionarios/(${UUID})$`)),
     envioQuestionario: await idDoLink(nutri, `${p}/anamnese/questionarios`, new RegExp(`/anamnese/questionarios/(${UUID})$`)),
+    // Plano 27 (US-527): "Incluir sugestões" só aparece enquanto o consultório nunca teve modelo de meta (a primeira execução
+    // depois do seed); nas outras, a lista já tem os modelos
+    modeloMeta: await (async () => {
+      await nutri.goto('/painel/metas');
+      const incluir = nutri.getByRole('button', { name: 'Incluir sugestões' });
+      if (await incluir.count()) {
+        await incluir.click();
+        await expect(incluir).toHaveCount(0);
+      }
+      return idDoLink(nutri, '/painel/metas', new RegExp(`/painel/metas/(${UUID})$`));
+    })(),
+    // Plano 27 (US-528): a meta pelo caminho real — "Nova meta" (o details da seção Metas), a partir do primeiro modelo da
+    // biblioteca (criado acima), "Adicionar meta"; o paciente é novo a cada execução (sem o limite de 8)
+    metaPaciente: await (async () => {
+      await nutri.goto(`${p}/plano-alimentar#nova-meta`);
+      await expect(nutri.locator('#nova-meta')).toBeFocused();
+      const modelo = nutri.getByLabel('A partir de um modelo');
+      await modelo.selectOption({ index: 1 });
+      await nutri.getByRole('button', { name: 'Adicionar meta' }).click();
+      await expect(nutri.getByRole('status').filter({ hasText: 'Meta adicionada.' })).toBeVisible();
+      const href = await nutri.getByRole('link', { name: 'Ver registro' }).first().getAttribute('href');
+      const id = new RegExp(`/plano-alimentar/metas/(${UUID})$`).exec(href ?? '');
+      expect(id, `link "Ver registro" da meta: ${href}`).not.toBeNull();
+      return id![1];
+    })(),
     duvida: await duvidaDiretaDaSegunda(browser, nutri, ipIaNutri),
     envio: await (async () => {
       await expect

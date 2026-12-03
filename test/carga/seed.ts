@@ -10,20 +10,25 @@
  * seções do Início leem (`semearRegistros`). Rodar de novo na mesma pilha (consultórios já semeados) refaz o cadastro, por
  * upsert, grava o registro clínico só no consultório que ainda não tem (pilha semeada antes da P18-12b) e mantém o
  * `.sessoes.json`; o resto da semente é de uma vez por pilha (recriada com `down -v`, roteiro passo 10).
+ * Plano 27 (T8, RNF-521, R-530): os 6 pacientes de sessão de cada consultório ganham 3 metas ativas (com o registro de hoje
+ * e de ontem, pela sessão do paciente) e 1 questionário aberto (`semearMetasEQuestionario`) — os dois cards de Hoje leem na
+ * transação da faixa. Uma vez por consultório (na segunda rodada, só onde ainda não há meta; o `.sessoes.json` antigo fica
+ * sem os ids das metas e o k6 pula o registro).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/db/schema';
-import { account, accessEvents, anamneses, anamnesisTemplates, anthropometry, consents, consultations, energyCalcs, exams, patients, pushSubscriptions, tenants, user } from '@/db/schema';
+import { account, accessEvents, anamneses, anamnesisTemplates, anthropometry, consents, consultations, energyCalcs, exams, metasPaciente, patients, pushSubscriptions, tenants, user } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
 import { createAuth } from '@/lib/auth';
 import { hashPassword } from '@/lib/password.server';
 import { listarCategorias, salvarConfiguracoes } from '@/modules/financeiro/configuracoes';
 import { agendarLembretes } from '@/modules/notificacoes/agendar';
+import { registrarMeta } from '@/modules/metas/paciente';
 import { garantirModeloPadrao } from '@/modules/pacientes/anamnese';
 import { gravarCadastro, type CadastroComplementar } from '@/modules/pacientes/cadastro';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
@@ -38,6 +43,7 @@ import { novaEtiqueta, novoConteudo } from '../conteudos';
 import { documentoNoBanco } from '../documentos';
 import { envioNoBanco } from '../exames-enviados';
 import type { TenantDeTeste } from '../pacientes';
+import { envioDireto } from '../questionarios';
 import { entrar, SENHA_TESTE } from '../sessao';
 
 const DA_PILHA = 'http://localhost:3200'; // APP_URL que só o gerar-env.sh escreve
@@ -62,7 +68,7 @@ const hash = await hashPassword(SENHA_TESTE); // um hash para todas as contas (a
 const fuso = 'America/Sao_Paulo';
 const agora = new Date();
 type Inscricao = { endpoint: string; keys: { p256dh: string; auth: string } };
-const sessoes: { pacientes: { cookie: string; conteudo: string; inscricao: Inscricao }[]; nutris: { cookie: string; pacientes: string[]; planos: { id: string; paciente: string }[] }[]; slugs: string[] } = { pacientes: [], nutris: [], slugs: [] };
+const sessoes: { pacientes: { cookie: string; conteudo: string; inscricao: Inscricao; metas: string[] }[]; nutris: { cookie: string; pacientes: string[]; planos: { id: string; paciente: string }[] }[]; slugs: string[] } = { pacientes: [], nutris: [], slugs: [] };
 const tenantIds: string[] = [];
 let alimentos: string[] = []; // TACO (tenant_id nulo), lida na sessão do primeiro consultório (RLS de foods)
 const slugDo = (t: number) => `carga-${String(t).padStart(2, '0')}`;
@@ -305,6 +311,49 @@ async function semearRelatorios(ctx: TenantContext, pacientes: string[]): Promis
   return consultas + lancamentos;
 }
 
+// Plano 27 (T8, RNF-521, R-530): Hoje com os dois cards novos — 3 metas ativas (uma terminando daqui a 10 dias, duas sem
+// fim; o registro de hoje e o de ontem pela sessão do paciente, como o "Cumpri" do app) e 1 questionário aberto (avulso,
+// vence em 7 dias). As metas pela sessão da nutricionista (o gatilho metas_paciente_regras grava a autora); o início vem do
+// banco (`app_hoje_do_tenant() - n`). Uma vez por consultório: com alguma meta já gravada, não grava nada e devolve {}.
+// Devolve os ids das metas por paciente (o k6 registra o dia em uma delas).
+const TITULOS_DE_CARGA = ['Beber 2 L de água por dia', 'Caminhar 30 minutos', 'Comer uma fruta no lanche'] as const;
+async function semearMetasEQuestionario(T: TenantDeTeste, pacientes: { id: string; userId: string }[]): Promise<Record<string, string[]>> {
+  const ja = await withTenant(T.ctx, async (tx) => (await tx.select({ id: metasPaciente.id }).from(metasPaciente).limit(1)).length > 0, db);
+  if (ja) return {};
+  const porPaciente: Record<string, string[]> = {};
+  for (const [i, x] of pacientes.entries()) {
+    const ids = await withTenant(
+      T.ctx,
+      async (tx) =>
+        (
+          await tx
+            .insert(metasPaciente)
+            .values(
+              TITULOS_DE_CARGA.map((titulo, k) => ({
+                tenantId: T.tenantId,
+                patientId: x.id,
+                titulo,
+                categoria: k === 0 ? ('agua' as const) : k === 1 ? ('atividade' as const) : ('alimentacao' as const),
+                inicio: sql`app_hoje_do_tenant() - ${sql.raw(String(10 + k))}`,
+                fim: k === 0 ? sql`app_hoje_do_tenant() + 10` : null,
+                criadoPor: T.nutriId,
+              })),
+            )
+            .returning({ id: metasPaciente.id })
+        ).map((m) => m.id),
+      db,
+    );
+    const ctxPaciente: TenantContext = { tenantId: T.tenantId, role: 'paciente', patientId: x.id, actorUserId: x.userId, ip: '127.0.0.1' };
+    for (const [k, metaId] of ids.entries()) {
+      await registrarMeta(ctxPaciente, metaId, 'ontem', (i + k) % 2 === 0, { db });
+      if (k < 2) await registrarMeta(ctxPaciente, metaId, 'hoje', true, { db });
+    }
+    await envioDireto(db, T, x.id);
+    porPaciente[x.id] = ids;
+  }
+  return porPaciente;
+}
+
 // D20 do Plano 10A e D18 do Plano 12: documentos liberados e recebimento de exames ligado, para as 8 seções do Início
 // serem consultadas (como num consultório que usa tudo); só a admin muda, então fora de withTenant, como o insert do tenant
 const TUDO_LIGADO = { documentosLiberados: true, examesPacienteAtivadoEm: agora } as const;
@@ -330,6 +379,11 @@ if (jaSemeado) {
     const comCadastro = await semearCadastro(ctx, t, pacientes);
     console.log(`${slug}: cadastro de ${comCadastro} pacientes (upsert), ${await semearRegistros(ctx, pacientes)} registros clínicos novos`);
     console.log(`${slug}: ${await semearRelatorios(ctx, pacientes)} consultas e lançamentos novos do cenário relatórios (Plano 26)`);
+    // Plano 27 (T8): as metas e o questionário dos 6 pacientes de sessão, se o consultório ainda não tiver meta
+    const deSessao = await withTenant(ctx, (tx) => tx.select({ id: patients.id, userId: patients.userId }).from(patients).where(inArray(patients.id, pacientes.slice(0, SESSOES_POR_TENANT))), db);
+    const T: TenantDeTeste = { tenantId: tn.id, nutriId: nutri.id, ctx, tenant: { fuso, nomeExibicao: slug } };
+    const novas = await semearMetasEQuestionario(T, deSessao.map((x) => ({ id: x.id, userId: x.userId! })));
+    console.log(`${slug}: metas e questionário em ${Object.keys(novas).length} pacientes de sessão (0 = já tinha)`);
   }
   await stopBoss();
   await pool.end();
@@ -397,6 +451,8 @@ for (let t = 0; t < TENANTS; t++) {
     if (c < 70) conteudos.push(row.id);
   }
 
+  // Plano 27 (T8, RNF-521): 3 metas e 1 questionário aberto nos pacientes que o k6 usa (os cards de Hoje)
+  const metasDe = await semearMetasEQuestionario(T, ids.slice(0, SESSOES_POR_TENANT));
   // planos publicados e sessões só para os pacientes que o k6 usa
   const planos: { id: string; paciente: string }[] = []; // a revisão do plano de paciente pede ?paciente= (D7)
   for (const x of ids.slice(0, SESSOES_POR_TENANT)) {
@@ -417,7 +473,7 @@ for (let t = 0; t < TENANTS; t++) {
     };
     const ctxPaciente: TenantContext = { tenantId: tn.id, role: 'paciente', patientId: x.id, actorUserId: x.userId, ip: '127.0.0.1' };
     await withTenant(ctxPaciente, (tx) => tx.insert(pushSubscriptions).values({ tenantId: tn.id, patientId: x.id, endpoint: inscricao.endpoint, p256dh: inscricao.keys.p256dh, auth: inscricao.keys.auth, userAgent: 'k6' }), db);
-    sessoes.pacientes.push({ cookie: await entrar(auth, x.email), conteudo: conteudos[sessoes.pacientes.length % conteudos.length], inscricao });
+    sessoes.pacientes.push({ cookie: await entrar(auth, x.email), conteudo: conteudos[sessoes.pacientes.length % conteudos.length], inscricao, metas: metasDe[x.id] ?? [] });
   }
   sessoes.nutris.push({ cookie: await entrar(auth, emailNutri), pacientes: ids.slice(0, 50).map((x) => x.id), planos });
   sessoes.slugs.push(slug);
