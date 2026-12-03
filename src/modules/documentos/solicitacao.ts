@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ExameDaLista } from '@/db/schema/exames-catalogo';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { normalizarNome } from '@/modules/ia/correspondencia';
 import { LISTA_DE_EXAMES_MAX, MSG_EXAMES, NOME_MAX } from '@/modules/exames/constantes';
 import { DocumentoError } from './erros';
@@ -31,6 +32,13 @@ export const MSG_SOLICITACAO = {
   orientacoes: 'Orientações ao paciente (opcional)',
   ajudaOrientacoes: 'Preparo, jejum, horário. Aparecem no pedido.',
   avisoPlanos: 'Planos de saúde podem recusar pedido de exame feito por nutricionista.',
+  /**
+   * Textos novos da T8 (não estão na spec §6.2; rascunho para a Debby e o `revisor-interface`): a confirmação de "Remover
+   * todos" (§7 pede a confirmação com rótulos próprios) e os nomes acessíveis dos botões de cada modelo em "Carregar modelo".
+   */
+  confirmarRemoverTodos: 'Remover todos os exames da solicitação? Nada muda até você salvar.',
+  acrescentarRotulo: (modelo: string) => `Acrescentar ${modelo}`,
+  substituirRotulo: (modelo: string) => `Substituir por ${modelo}`,
   lancarResultados: 'Lançar resultados',
   examesSolicitadosEm: (data: string) => `Exames solicitados em ${data}`,
   erros: {
@@ -61,9 +69,9 @@ export type ConteudoSolicitacao = {
 };
 
 /** Espaços repetidos viram um (o nome do exame é uma linha). */
-const umaLinha = (s: string) => s.replace(/\u0000/g, '').trim().replace(/\s+/g, ' ');
-/** Texto de várias linhas: sem NUL (o Postgres recusa), `\r\n` → `\n`, sem espaços nas pontas; as quebras ficam (marcação). */
-export const textoLivre = (s: string) => s.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim();
+const umaLinha = (s: string) => semInvalidosNoBanco(s).trim().replace(/\s+/g, ' ');
+/** Texto de várias linhas: sem NUL nem surrogate sem par (o Postgres recusa, SUS-109), `\r\n` → `\n`, sem espaços nas pontas; as quebras ficam (marcação). */
+export const textoLivre = (s: string) => semInvalidosNoBanco(s).replace(/\r\n?/g, '\n').trim();
 
 /**
  * A lista de exames da solicitação (RN-388) e do modelo de solicitação (RN-391): cada um com o nome (1 a 80, uma linha) e

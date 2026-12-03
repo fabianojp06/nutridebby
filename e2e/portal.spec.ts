@@ -1,14 +1,27 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { corDaFaixa } from '@/lib/tema/marca-tema';
-import { entrarComo, painelNoComputador } from './helpers';
+import { emitirReceita, entrarComoDocs } from './documentos';
+import { entrarComo, ESPERA_DO_SERVIDOR, painelNoComputador } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
+import { criarPacientePeloFormulario } from './pacientes-form';
 import { avaliar, entradasDoPlano, marcarParaPaciente, mostrarPercGordura, pacienteNoPortal, publicarPlanoSimples } from './portal';
 
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const MULTI = { email: 'multi-e2e@nutridebby.test', senha: 'Multi2026segura' }; // scripts/e2e-seed.ts: 3 consultórios
 test.describe.configure({ mode: 'serial' });
 let nutri: Page;
+
+// SUS-125: os testes do plano guardado no aparelho (offline, sessão vencida e acesso que acaba) estouraram os 30 s por teste
+// e os 5 s do `expect.poll` na medição do SUS-97 (steal de 37% a 50%). Não é a sessão curta: o SESSAO_TESTE_MS do
+// playwright.config.ts só vale para a sessão da equipe com o cookie nd_sessao_teste (src/lib/sessao-prazos.ts, só no
+// sessao-equipe.spec); a do paciente e a da nutricionista daqui são as de 30 dias e 30 min, e a "sessão vencida" do teste
+// é o clearCookies. O que demora é o servidor: cadastrar e publicar o plano antes, e o service worker buscar e guardar a
+// página. Por isso: prazo de 90 s só nesses três testes e a espera pelo cache com ESPERA_DO_SERVIDOR (a condição, por
+// polling, nunca um tempo fixo).
+const PRAZO_DO_PLANO_GUARDADO = 90_000;
+const noCache = { timeout: ESPERA_DO_SERVIDOR };
 
 test.beforeAll(async ({ browser }) => {
   // O limite de login é por IP: cada spec usa o seu bloco (R6: portal.spec = 10.9.10.x — nutri em 10.9.10.1 e cada
@@ -126,6 +139,7 @@ test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre 
 });
 
 test('offline: "Plano" aberto pelo menu fica guardado; sem rede aparece com o selo; outra página do portal cai no plano; "Sair" apaga o cache (US-040, D6)', async ({ browser }) => {
+  test.setTimeout(PRAZO_DO_PLANO_GUARDADO);
   const p = await pacienteNoPortal(browser, nutri, '10.9.10.4');
   await publicarPlanoSimples(nutri, p.prontuario);
   await p.page.goto('/p/inicio');
@@ -134,7 +148,7 @@ test('offline: "Plano" aberto pelo menu fica guardado; sem rede aparece com o se
   await p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Plano' }).click();
   await expect(p.page).toHaveURL(/\/p\/plano$/);
   await expect(p.page.getByRole('heading', { name: /Almoço · 12:00/ })).toBeVisible();
-  await expect.poll(() => entradasDoPlano(p.page)).toBe(1);
+  await expect.poll(() => entradasDoPlano(p.page), noCache).toBe(1);
   await p.page.context().setOffline(true);
   await p.page.goto('/p/plano');
   await expect(p.page.getByRole('heading', { name: /Almoço · 12:00/ })).toBeVisible();
@@ -167,29 +181,31 @@ test('selo offline com "lie-fi" (rede que não responde): o ping estoura em 5 s 
 });
 
 test('plano guardado é da conta: sessão vencida (sem "Sair") leva ao /entrar, que apaga a cópia antes de outra pessoa entrar (Review Focus 4)', async ({ browser }) => {
+  test.setTimeout(PRAZO_DO_PLANO_GUARDADO);
   const a = await pacienteNoPortal(browser, nutri, '10.9.10.5');
   await publicarPlanoSimples(nutri, a.prontuario);
   await a.page.goto('/p/plano');
-  await expect.poll(() => entradasDoPlano(a.page)).toBe(1);
+  await expect.poll(() => entradasDoPlano(a.page), noCache).toBe(1);
   await a.page.context().clearCookies(); // a sessão de A "vence" no aparelho
   await a.page.goto('/p/inicio');
   await expect(a.page).toHaveURL(/\/entrar/);
-  await expect.poll(() => entradasDoPlano(a.page)).toBe(0);
+  await expect.poll(() => entradasDoPlano(a.page), noCache).toBe(0);
   await a.page.context().close();
 });
 
 test('acesso acaba com a sessão ainda válida (arquivado → /p/sem-acesso): o plano guardado sai do aparelho (RN-08, LGPD)', async ({ browser }) => {
+  test.setTimeout(PRAZO_DO_PLANO_GUARDADO);
   const p = await pacienteNoPortal(browser, nutri, '10.9.10.10');
   await publicarPlanoSimples(nutri, p.prontuario);
   await p.page.goto('/p/plano');
-  await expect.poll(() => entradasDoPlano(p.page)).toBe(1);
+  await expect.poll(() => entradasDoPlano(p.page), noCache).toBe(1);
   await nutri.goto(`${p.prontuario}/privacidade`);
   nutri.once('dialog', (d) => d.accept());
   await nutri.getByRole('button', { name: 'Arquivar paciente' }).click();
-  await expect(nutri.getByRole('button', { name: 'Desarquivar paciente' })).toBeVisible();
+  await expect(nutri.getByRole('button', { name: 'Desarquivar paciente' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   await p.page.goto('/p/plano');
   await expect(p.page).toHaveURL(/\/p\/sem-acesso$/);
-  await expect.poll(() => entradasDoPlano(p.page)).toBe(0);
+  await expect.poll(() => entradasDoPlano(p.page), noCache).toBe(0);
   await p.page.context().close();
 });
 
@@ -455,5 +471,84 @@ test('cor do consultório no portal: a faixa e a seção atual, no claro e com o
     }
   } finally {
     await salvar(original);
+  }
+});
+
+// Plano 22 (T11, US-380, RN-396): "Compartilhar" o PDF assinado em dois passos. O Chromium do Playwright no Linux não
+// compartilha arquivo (e o `canShare` é tirado no começo da página, para valer também no Windows e no macOS): o caminho é o
+// download, com a mensagem da spec. Assinar exige o 2FA (a conta E2E_DOCS). IPs (faixa do Plano 22, EP-D58): nutricionista
+// 10.9.22.50, paciente 10.9.22.51.
+test('"Compartilhar" o PDF assinado (US-380): Preparar → foco no Compartilhar → sem compartilhar de arquivo, baixa o PDF e explica', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const docs = await entrarComoDocs(browser, '10.9.22.50');
+  const p = await pacienteNoPortal(browser, docs, '10.9.22.51');
+  try {
+    await emitirReceita(docs, p.prontuario);
+    const page = p.page;
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: undefined }));
+    await page.goto('/p/documentos');
+    await expect(page.getByText('Envie à farmácia que você escolher. O PDF tem dados da sua saúde. Envie só a quem você quiser que veja.')).toBeVisible();
+    await page.getByRole('button', { name: /^Preparar para compartilhar a receita de \d{2}\/\d{2}\/\d{4}$/ }).click();
+    const compartilhar = page.getByRole('button', { name: /^Compartilhar a receita de \d{2}\/\d{2}\/\d{4}$/ });
+    await expect(compartilhar).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: 'PDF pronto. Toque em Compartilhar.' })).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), compartilhar.click()]);
+    expect(download.suggestedFilename()).toMatch(/^receita-\d{2}-\d{2}-\d{4}\.pdf$/);
+    expect(readFileSync(await download.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Este aparelho não consegue compartilhar o arquivo. O PDF foi baixado; envie pelo aplicativo que preferir.' }),
+    ).toBeVisible();
+    await expect(page.getByText('Não foi possível preparar o PDF. Tente de novo.')).toHaveCount(0);
+    await expect(compartilhar).toBeVisible(); // o PDF segue em memória: baixar de novo não lê a rota outra vez
+  } finally {
+    await p.page.context().close();
+    await docs.context().close();
+  }
+});
+
+// Revisão da P22-11 (US-380, cenário "Página do link com o acesso vencido"): a sessão de 15 min do link vence com a página
+// aberta (o cookie sai). "Preparar para compartilhar" mostra a mensagem da spec com a ação "Digitar o código" ao lado (a
+// página aberta não tem campo de código); a ação recarrega a página do link, que pede o código. IPs: nutricionista
+// 10.9.22.52, visitante do link 10.9.22.53.
+test('página do link com o acesso vencido (US-380): "O acesso venceu. Digite o código de novo." com "Digitar o código", que volta ao pedido do código', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const docs = await entrarComoDocs(browser, '10.9.22.52');
+  const visitante = await (await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.22.53' } })).newPage();
+  try {
+    // paciente sem o app: a receita assinada chega por um link no e-mail (RN-158)
+    const email = `link-vencido-${Date.now().toString(36)}@nutridebby.test`;
+    await emitirReceita(docs, await criarPacientePeloFormulario(docs, { nome: 'Lia Link Vencido', email, nascimento: '1990-05-20' }));
+    const aviso = await esperarEmail(email, { assunto: 'Você tem um novo documento' });
+    const token = /\/documento\/([\w-]{92})/.exec(aviso.html)?.[1];
+    expect(token, 'link do documento no e-mail').toBeTruthy();
+
+    await visitante.goto(`/documento/${token}`);
+    // Turnstile com a site key de teste da Cloudflare (sempre passa): espera o token chegar
+    const enviarCodigo = visitante.getByRole('button', { name: 'Enviar código' });
+    await expect(enviarCodigo).toBeEnabled({ timeout: 20_000 });
+    const antes = new Date();
+    await enviarCodigo.click();
+    await expect(visitante.getByText('Código enviado. Confira seu e-mail.')).toBeVisible();
+    const m = await esperarEmail(email, { assuntoComeca: 'Código para abrir seu documento:', depoisDe: antes });
+    const codigo = /\b(\d{6})\b/.exec(m.assunto)![1]!;
+    await visitante.getByLabel('Código').fill(codigo);
+    await visitante.getByRole('button', { name: 'Abrir' }).click();
+    await expect(visitante.getByRole('heading', { name: /^Receita · / })).toBeVisible();
+
+    await visitante.context().clearCookies(); // a sessão de 15 min do link "vence" com a página aberta
+    await visitante.getByRole('button', { name: /^Preparar para compartilhar a receita de \d{2}\/\d{2}\/\d{4}$/ }).click();
+    const alerta = visitante.getByRole('alert').filter({ hasText: 'O acesso venceu. Digite o código de novo.' });
+    await expect(alerta).toBeVisible();
+    await expect(visitante.getByRole('button', { name: /^Compartilhar a receita/ })).toHaveCount(0); // nada é compartilhado
+    const digitar = alerta.getByRole('link', { name: 'Digitar o código' });
+    await expect(digitar).toHaveAttribute('href', `/documento/${token}`);
+    expect((await digitar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await digitar.click();
+    await expect(visitante.getByRole('heading', { name: /^Receita · / })).toHaveCount(0);
+    await expect(visitante.getByLabel('Código')).toBeVisible();
+    await expect(visitante.getByRole('button', { name: 'Enviar código' })).toBeVisible();
+  } finally {
+    await visitante.context().close();
+    await docs.context().close();
   }
 });

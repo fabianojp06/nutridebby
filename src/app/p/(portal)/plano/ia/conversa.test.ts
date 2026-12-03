@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { redirect } from 'next/navigation';
 import { CONSULTA_LENTA_MS, CONSULTA_RAPIDA_MS, MAX_PERGUNTA, MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
+import { MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 import type { MensagemDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
 
 // (Os testes do projeto são `.ts`, sem JSX: createElement. Sem DOM: a lógica pura da tela e o HTML do servidor.)
@@ -178,6 +179,23 @@ describe('a conversa no app (US-172, RNF-160, RNF-167)', () => {
     expect(html).toMatch(/role="status"[^>]*>Pensando…<\/p>/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Perguntar<\/button>/);
     for (const b of html.match(/<button[^>]*>/g) ?? []) expect(b).toMatch(/\bmin-h-11\b/);
+  });
+
+  it('Plano 25, T9 (RN-461, US-447): sob a dúvida respondida pela conversa, "Sua nutricionista respondeu em Mensagens." com o link "Abrir Mensagens" (/p/mensagens, sem prefetch); sem o "Pronto!…" nem o "vista"', () => {
+    const P = MSG_PORTAL_MENSAGENS.iaNutri;
+    const h = tela({ mensagens: [msg({ texto: 'Posso trocar o arroz?', status: 'respondida', duvida: 'respondida' })] });
+    expect(h).toContain(P.respondeuEmMensagens);
+    expect(h).toMatch(new RegExp(`<a [^>]*href="/p/mensagens"[^>]*>${P.abrirMensagens}</a>`));
+    expect(h).not.toContain(MSG_IA_NUTRI.encaminhada);
+    expect(h).not.toContain(MSG_IA_NUTRI.duvidaVista);
+    // também na pergunta com sinal de risco respondida pela conversa
+    expect(tela({ mensagens: [msg({ texto: 'x', status: 'respondida', risco: true, duvida: 'respondida' })] })).toContain(P.respondeuEmMensagens);
+    // rodada da T9 (revisão CFN): a de risco respondida pela conversa continua aberta até "Marcar como vista" — nunca "respondeu"
+    expect(tela({ mensagens: [msg({ texto: 'x', status: 'respondida', risco: true, duvida: 'aberta' })] })).not.toContain(P.respondeuEmMensagens);
+    const fonte = readFileSync(path.join(process.cwd(), 'src/app/p/(portal)/plano/ia/conversa.tsx'), 'utf8');
+    const links = fonte.match(/<Link\b[^>]*\/p\/mensagens[^>]*>/g) ?? [];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('prefetch={false}');
   });
 
   it('/code-review do PR #37: conversa.tsx tem exatamente UM router.refresh() — o da consulta automática, quando a resposta chega — e a consulta manda o cabeçalho de consulta automática', () => {

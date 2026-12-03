@@ -21,7 +21,7 @@ Fonte de verdade: o código. Cada afirmação cita arquivo e linha (ou função)
 | Erros por campo | Cada módulo tem uma classe `XxxError` com `erros: Record<campo, mensagem>` e textos em pt-BR da spec | ex.: `PacienteError` (`pacientes/base.ts:18`), `PlanoError` (`plano-alimentar/erros.ts:28`) |
 | Datas "do dia" no fuso do tenant | `hojeNoFuso(fuso, agora)`, `idadeEm(nascimento, data)` | `src/modules/pacientes/datas.ts:16,23`; RN-06 |
 | Arredondamento | `arredondar(v, casas)` por notação exponencial (meio para cima, sem erro de ponto flutuante); `formatarDecimal` com vírgula e sem separador de milhar | `src/lib/numero.ts:33,39`; RNF-12 |
-| Ordem de travas | paciente → tenant (cota) → registro do arquivo/plano. Toda função que mexe em arquivo de paciente ou em plano respeita essa ordem para evitar deadlock | comentários em `armazenamento.ts:61`, `rascunho.ts:168`, `plano-pdf-job.ts:30` |
+| Ordem de travas | paciente → tenant (cota) → registro do arquivo/plano. Toda função que mexe em arquivo de paciente ou em plano respeita essa ordem para evitar deadlock | comentários em `armazenamento.ts:62`, `rascunho.ts:168`, `plano-pdf-job.ts:30` |
 
 Entidades de auditoria das tabelas deste capítulo (gatilho instalado por `app_enable_audit` nas migrations):
 
@@ -40,6 +40,7 @@ Entidades de auditoria das tabelas deste capítulo (gatilho instalado por `app_e
 | `exam_interpretacoes` | `exames_nota` (Plano 22, EP-D61) | `drizzle/0128_rls_exames_catalogo.sql` |
 | `exam_versoes` | `exames_versoes` (Plano 22) | `drizzle/0128_rls_exames_catalogo.sql` |
 
+Tabelas sem `patient_id` (`anamnesis_templates`, `patient_tags`, `foods`, `food_measures` e, do Plano 27, `metas_modelos`) não têm gatilho.
 Tabelas sem `patient_id` (`anamnesis_templates`, `patient_tags`, `foods`, `food_measures`) não têm gatilho.
 Plano 22: `exames_catalogo` e `exames_modelos_solicitacao` também não (bibliotecas do consultório, sem paciente).
 
@@ -49,9 +50,9 @@ Plano 22: `exames_catalogo` e `exames_modelos_solicitacao` também não (bibliot
 
 ### 4.1.1 Contas de nutricionista e convites (US-001, US-002, US-004)
 
-**Arquivos:** `src/modules/plataforma/contas.ts`, `convites.ts`, `dpa.ts`, `suspensao.ts`, `tenant-status.ts`, `admin-bootstrap.ts`.
+**Arquivos:** `src/modules/plataforma/contas.ts`, `convites.ts`, `dpa.ts`, `suspensao.ts`, `tenant-status.ts`, `admin-bootstrap.ts`; desde o Plano 26 (PR 2), `equipe.ts`, `equipe-textos.ts`, `membro-da-equipe.ts` e o termo em `textos-versionados.ts`.
 
-**Tabelas:** `tenants` (sem RLS, sem `tenant_id`), `user`/`account`/`session` (Better Auth, exceção de RLS), `invites` e `consents` (com `tenant_id`, mas em `RLS_EXCEPTIONS`).
+**Tabelas:** `tenants` (sem RLS, sem `tenant_id`), `user`/`account`/`session` (Better Auth, exceção de RLS), `invites` e `consents` (com `tenant_id`, mas em `RLS_EXCEPTIONS`); desde o Plano 26, `equipe_membros` (RLS, `staff_only`; [§2.5.14](02-banco-de-dados.md#2514-equipe-do-consultório-equipets-plano-26)).
 
 | Função | O que faz | Onde |
 |---|---|---|
@@ -60,25 +61,81 @@ Plano 22: `exames_catalogo` e `exames_modelos_solicitacao` também não (bibliot
 | `listarContas(db?, now?, { busca, depois, antes, limite })` | Lista do admin: só `tenants`, `user`, `account`, `invites`. Calcula o estado do convite (`aceito`/`pendente`/`expirado`/`sem_convite`). **P09-07 (Plano 13, T11):** devolve `PaginaDeContas` (`contas`, `anterior`, `proxima`, `busca`), 50 por página (`CONTAS_POR_PAGINA`); cursor = id de um consultório (`?depois=`/`?antes=`, validado como uuid; inválido ou sem linhas = primeira página, mantendo a busca), comparação `(created_at, id)` com a linha do cursor **no banco** (sem perder os microssegundos), ordem `created_at desc, id desc`; busca (`trim`, até 100, `BUSCA_CONTAS_MAX`) por `position(lower(busca) in lower(nome · slug))` ou `exists` de **qualquer** nutricionista do consultório com o e-mail — `%` e `_` literais, parâmetro ligado; **uma linha por consultório** (`left join lateral … limit 1`: o e-mail mostrado é o da primeira nutricionista). As quatro métricas `admin_metricas_*` continuam calculadas para todos os consultórios (D-P5); a página `/admin` só desenha as linhas da página, com o formulário GET `role="search"` ("Buscar por nome, endereço ou e-mail", "Buscar", "Limpar busca", em `GET_PERMITIDOS`), "Nenhuma conta encontrada." e a navegação "Anterior"/"Próxima". Depois de uma ação, o redirecionamento volta à primeira página sem a busca (desvio 8 do Plano 13). **Plano 16 (T17):** a lista ficou enxuta — conta, situação, convite, pacientes ativos, "Consultas no mês" e "Abrir" (o armazenamento fica só na página da conta) (tabela a partir de 640 px; cartões no celular); cotas, liberações, métricas e ações de cada conta foram para a página da conta (`/admin/contas/<id>`), e as ações dela voltam a essa página | `contas.ts:164` |
 | `contaPorId(tenantId, db?, now?)` (Plano 16, T17) | A mesma consulta da lista (`LINHA_DA_CONTA`, só `tenants`/`user`/`account`/`invites`), por id, para a página da conta; id que não é uuid ou não existe → `null` (a página responde 404) | `contas.ts:230` |
 | `resumoDasContas(db?, now?)` (Plano 16, T17) | `{ ativas, suspensas, convitesPendentes }` de **todas** as contas (não só da página ou da busca), com a mesma regra de convite pendente da lista; a linha de resumo do topo de `/admin` | `contas.ts:244` |
+| `criarConvite(q, userId, now, alvo)` | Apaga convites pendentes do usuário e grava um novo; guarda só o SHA-256 do token; devolve o token em claro só para o e-mail. Desde o Plano 26, o alvo é obrigatório: `{ tipo: 'nutri' }` ou `{ tipo: 'recepcao', tenantId }` (72 h nos dois) | `convites.ts:37` |
+| `inspecionarConvite(q, token)` | Estado do token (`valido`/`expirado`/`invalido`); token fora do formato (`/^[A-Za-z0-9_-]{43}$/`) nem chega ao banco. Desde o Plano 26, aceita os tipos `nutri` e `recepcao`, devolve o `tipo` e o nome do consultório e só vale para a conta do papel do convite (a da recepção, do mesmo consultório) | `convites.ts:55` |
+| `aceitarConvite(input)` | Primeiro acesso: token conferido sem trava **antes** de tudo (desde o Plano 26: o tipo do convite decide o aceite), aceite obrigatório (o DPA ou, no convite da recepção, o termo de confidencialidade), política de senha, só então o argon2 (T6-R2a); depois a transação: trava o usuário (e confere que ainda é do papel do convite), consome o convite com `UPDATE … WHERE usado_em IS NULL`, grava a senha, marca e-mail verificado e registra o DPA — ou, na recepção, o `sigilo-equipe-<versão>` com o consultório e o IP, sem DPA | `convites.ts:98` |
+| `criarContaNutri(input)` | Valida (`novaContaSchema`), cria `tenants` + `user` (`appRole = 'nutri'`, sem senha) + convite de 72 h + e-mail, **na mesma transação**. Pré-checa slug e e-mail para mensagem amigável; em corrida, decide a `UNIQUE` (`tenants_slug_unique`, `user_email_unique`) | `contas.ts:87` |
+| `reenviarConvite(tenantId)` | Trava a nutricionista (`FOR UPDATE`), recusa se a conta está suspensa (`conta_suspensa`) ou se ela já tem senha (`ja_tem_senha`), gera convite novo | `contas.ts:117` |
+| `listarContas(db?, now?, { busca, depois, antes, limite })` | Lista do admin: só `tenants`, `user`, `account`, `invites`. Calcula o estado do convite (`aceito`/`pendente`/`expirado`/`sem_convite`). **P09-07 (Plano 13, T11):** devolve `PaginaDeContas` (`contas`, `anterior`, `proxima`, `busca`), 50 por página (`CONTAS_POR_PAGINA`); cursor = id de um consultório (`?depois=`/`?antes=`, validado como uuid; inválido ou sem linhas = primeira página, mantendo a busca), comparação `(created_at, id)` com a linha do cursor **no banco** (sem perder os microssegundos), ordem `created_at desc, id desc`; busca (`trim`, até 100, `BUSCA_CONTAS_MAX`) por `position(lower(busca) in lower(nome · slug))` ou `exists` de **qualquer** nutricionista do consultório com o e-mail — `%` e `_` literais, parâmetro ligado; **uma linha por consultório** (`left join lateral … limit 1`: o e-mail mostrado é o da primeira nutricionista). As quatro métricas `admin_metricas_*` continuam calculadas para todos os consultórios (D-P5); a página `/admin` só desenha as linhas da página, com o formulário GET `role="search"` ("Buscar por nome, endereço ou e-mail", "Buscar", "Limpar busca", em `GET_PERMITIDOS`), "Nenhuma conta encontrada." e a navegação "Anterior"/"Próxima". Depois de uma ação, o redirecionamento volta à primeira página sem a busca (desvio 8 do Plano 13). **Plano 16 (T17):** a lista ficou enxuta — conta, situação, convite, pacientes ativos, "Consultas no mês" e "Abrir" (o armazenamento fica só na página da conta) (tabela a partir de 640 px; cartões no celular); cotas, liberações, métricas e ações de cada conta foram para a página da conta (`/admin/contas/<id>`), e as ações dela voltam a essa página | `contas.ts:219` |
+| `contaPorId(tenantId, db?, now?)` (Plano 16, T17) | A mesma consulta da lista (`LINHA_DA_CONTA`, só `tenants`/`user`/`account`/`invites`), por id, para a página da conta; id que não é uuid ou não existe → `null` (a página responde 404) | `contas.ts:256` |
+| `resumoDasContas(db?, now?)` (Plano 16, T17) | `{ ativas, suspensas, convitesPendentes }` de **todas** as contas (não só da página ou da busca), com a mesma regra de convite pendente da lista; a linha de resumo do topo de `/admin` | `contas.ts:270` |
 | `criarConvite(q, userId)` | Apaga convites pendentes do usuário e grava um novo; guarda só o SHA-256 do token; devolve o token em claro só para o e-mail | `convites.ts:23` |
 | `inspecionarConvite(q, token)` | Estado do token (`valido`/`expirado`/`invalido`); token fora do formato (`/^[A-Za-z0-9_-]{43}$/`) nem chega ao banco | `convites.ts:35` |
 | `aceitarConvite(input)` | Primeiro acesso: aceite do DPA obrigatório, política de senha, checagem barata do token **antes** do argon2 (T6-R2a), depois transação: trava o usuário, consome o convite com `UPDATE … WHERE usado_em IS NULL`, grava a senha, marca e-mail verificado, registra o DPA | `convites.ts:66` |
 | `registrarAceiteDpa(q, …)` | `INSERT … ON CONFLICT DO NOTHING` em `consents`; só adianta `tenants.dpa_aceito_em` se a linha foi inserida (prova e marca nunca divergem); com a linha da versão já existente e o tenant noutra versão (volta atrás e novo avanço, #153), regrava `dpa_versao` com o `aceito_em` da prova | `dpa.ts:111` |
-| `definirIaLiberada(db, tenantId, liberar, adminId, { producao? })` (Plano 11) | Interruptor "IA" da admin (`tenants.ia_liberada`) com `liberar_ia`/`bloquear_ia` em `admin_actions`; em produção (`o.producao ?? emProducao(getEnv())`) recusa liberar (`IaProvisoriaError`) enquanto o aviso ou o aditivo forem `-provisorio` (D22). Só fora de `withTenant` (gatilho `tenants_interruptores_da_admin`) | `contas.ts:189` |
+| `definirIaLiberada(db, tenantId, liberar, adminId, { producao? })` (Plano 11) | Interruptor "IA" da admin (`tenants.ia_liberada`) com `liberar_ia`/`bloquear_ia` em `admin_actions`; em produção (`o.producao ?? emProducao(getEnv())`) recusa liberar (`IaProvisoriaError`) enquanto o aviso ou o aditivo forem `-provisorio` (D22). Só fora de `withTenant` (gatilho `tenants_interruptores_da_admin`) | `contas.ts:300` |
 | `registrarAceiteAditivoIa(…)` (Plano 11) | Aceite do aditivo de IA em `consents` (`ia-aditivo-<versão>`, com o `tenant_id`) e `tenants.ia_ativada_em` (a data da ativação em vigor: o `coalesce` só a mantém com a IA ativa — aceite de versão nova, clique repetido, `dpa.ts:150-155`; `desativarIa` a zera, `ativacao.ts:48`, e a reativação grava data nova; o primeiro aceite de cada versão fica em `consents.aceito_em`) e `ia_aditivo_versao`; devolve se a linha é nova. Chamada por `ativarIa` ([§10.2](10-ia.md#102-peças)) | `dpa.ts:144` |
 | `suspenderConta` / `reativarConta` | `tenants.status`, revoga as sessões das usuárias do tenant e envia `agenda-tenant` ao worker na mesma transação (o admin nunca toca tabela 🔒) | `suspensao.ts:19,33` |
 | `getTenantStatus`, `tenantIsActive`, `buscarTenant`, `buscarTenantPorSlug`, `listarTenantsParaVarredura` | Leituras de `tenants`. `aguardarSuspensao` usa `FOR SHARE` para esperar uma suspensão em curso | `tenant-status.ts:26,49,33,42,54` |
 
 Regras e constantes:
 
-- Convite da nutricionista vale 72 h (`CONVITE_NUTRI_VALIDADE_MS`, `convites.ts:11`). Um convite pendente por usuário (índice único parcial em `invites`; spec §7).
+- Convite da nutricionista vale 72 h (`CONVITE_NUTRI_VALIDADE_MS`, `convites.ts:13`). Um convite pendente por usuário (índice único parcial em `invites`; spec §7).
 - CRN: `/^CRN-?\d{1,2}\s?\d{3,6}$/i`, gravado em maiúsculas (`contas.ts:14,29`).
 - Slug: `^[a-z0-9-]{3,40}$` (`contas.ts:35`).
+- Ordem de travas usuário → convite em `aceitarConvite` e `reenviarConvite` (T6-R1) para evitar deadlock 40P01 (`convites.ts:94-97`).
+- Convite da nutricionista vale 72 h (`CONVITE_NUTRI_VALIDADE_MS`, `convites.ts:11`). Um convite pendente por usuário (índice único parcial em `invites`; spec §7).
+- CRN (SUS-118; Res. CFN 786/2024, arts. 23 e 24; CRN-1 a CRN-11): uma regra só, `normalizarCrn` (`contas.ts:27`), usada pelo `crnSchema` (`contas.ts:52`) na criação da conta pelo admin (`novaContaSchema`) e no perfil (`perfilSchema`, `marca.ts`). Aceita "CRN", "CRN-" ou "CRN " antes da região (1 a 11, sem diferenciar maiúsculas), um separador obrigatório (espaço, "/" ou "nº"/"n°"), o número de 1 a 7 dígitos e o sufixo opcional P (inscrição provisória) ou S (secundária) com hífen, espaço, "/" ou colado; grava sempre o canônico "CRN-3 12345" ou "CRN-3 12345-P". Sem separador ("CRN312345", "CRN-312345") é recusado, por ambíguo. Erro: "Informe o CRN no formato CRN-3 12345 (região de 1 a 11; inscrição provisória ou secundária: CRN-3 12345-P ou -S).". O valor já salvo não é revalidado nem reformatado na leitura: `atualizarPerfil` (`marca.ts:64`) só valida o CRN quando o campo chega diferente do gravado (o formulário manda sempre o campo). Receita, parecer, verificação pública (`emissor_crn`), PDF do plano e textos da IA mostram o valor gravado como está. Pendente: o formato exato do P/S e se há dígito verificador, a perguntar ao CRN-4 (backlog, "Antes do go-live").
+- Slug: `^[a-z0-9-]{3,40}$` (`contas.ts:63`).
 - Ordem de travas usuário → convite em `aceitarConvite` e `reenviarConvite` (T6-R1) para evitar deadlock 40P01 (`convites.ts:62-65`).
 - DPA: `DPA_VERSAO = '1.1'` (`dpa.ts:16`, Plano 20, US-309: as cláusulas 2 e 5 citam o Financeiro; a 1.0, de 15/10/2026, e a 0.1 provisória ficam em `DPA_TEXTOS`). Mudar a versão obriga novo aceite (`requireNutri`); detalhe em [§3.12](03-autenticacao-e-acesso.md#312-aceites-dpa-e-termo-do-paciente-consents) e [§12.9](12-financeiro.md#129-lgpd-us-307-us-309-f-d16-f-d17-f-d22-f-d23).
 - RN-15 (tenant suspenso): sessões revogadas na hora; o worker consulta `tenantIsActive` antes de gerar exportação e PDF (`exportacao-job.ts`, `plano-pdf-job.ts:38`).
 
 Decisão (Plano 02, "Suspensão"): status + revogação das sessões + bloqueio no login + checagem por requisição, em vez de só um status lido no login.
+
+#### Equipe do consultório (Plano 26, RN-499 a RN-503)
+
+A nutricionista convida até 3 pessoas para a recepção (PD-101). **No PR 2 a Equipe nasce desligada** (`EQUIPE_LIGADA = false`,
+`src/modules/plataforma/equipe-textos.ts:50`; RE-D52): `/painel/configuracoes/equipe` responde `notFound()` depois da
+sessão, o cartão "Equipe" não entra em `CARTOES` do hub de Configurações e toda action da Equipe recusa **antes** de ler a
+sessão (`sessaoDaEquipe`, `src/app/painel/configuracoes/equipe/actions.ts`: um POST direto não grava nada). O módulo não olha
+a constante (os testes o exercitam desligado). A T11b (PR 3) liga a constante junto com as telas de trabalho da recepção:
+no PR 2 os links do Início dela ainda levariam a "Sem permissão".
+
+**Módulo** `src/modules/plataforma/equipe.ts`: só a sessão `nutri` (`exigirNutri`, antes da transação; o gatilho
+`equipe_membros_regras` recusa as outras), tudo num `withTenant` da nutricionista com ator e IP. Acessa `equipe_membros` pela
+RLS e `user`, `account`, `session` e `invites` (exceções de RLS, CLAUDE.md regra 1) sempre pelo consultório da sessão. Cada
+ação grava `recordAudit` da entidade `equipe` ("Equipe" em `ENTIDADE_ROTULO`), **sem paciente**: fica fora do Histórico do
+paciente (registro das operações, DPA cl. 12). O log leva só ids, nunca nome nem e-mail (regra 3, RNF-482).
+
+| Função | O que faz | Onde |
+|---|---|---|
+| `convidarRecepcao(ctx, { nome, email, financeiro })` | Valida (nome de 3 a 80: "Informe o nome (3 a 80 caracteres)"; e-mail normalizado); na transação, trava o consultório (`pg_advisory_xact_lock(hashtext('equipe-tenant'), hashtext(tenantId))`), lê o consultório `FOR SHARE` (suspenso → "Conta suspensa: não é possível convidar agora."), conta as ativas (3 → "O consultório pode ter até 3 pessoas ativas na recepção."), toma a trava global do e-mail (`hashtext('user-email')`) e procura o e-mail em **todas** as contas (achou → "Este e-mail já tem uma conta no NutriDebby. Use outro e-mail para a recepção.", sem dizer de quem, RE-D34); cria a conta `recepcao` sem senha, a linha de `equipe_membros`, o convite de 72 h e o e-mail `convite_recepcao`, e grava `criar`. O `23505` de `user_email_unique` vira a mesma mensagem | `equipe.ts:112` |
+| `reenviarConviteRecepcao(ctx, membroId)` | Trava a linha e a conta (nesta ordem, como `reenviarConvite`, T6-R1); desativada → não encontrada; consultório suspenso → recusa; já tem senha → "A senha já foi criada. Se a pessoa esqueceu, use \"Esqueci minha senha\"."; convite novo (o anterior deixa de valer) e o e-mail; grava `alterar` | `equipe.ts:172` |
+| `definirPermissaoFinanceiro(ctx, membroId, financeiro)` | Grava `equipe_membros.financeiro` e `alterar`; vale na próxima requisição da pessoa (a sessão relê a linha, RN-502) | `equipe.ts:198` |
+| `desativarRecepcao(ctx, membroId)` | Na mesma transação: `desativada_em`/`desativada_por` (o gatilho usa o relógio do banco e a usuária da sessão), apaga as linhas de `session` da conta e o convite pendente; a linha e a conta nunca são apagadas (RE-D28); já desativada, nada muda; grava `alterar` | `equipe.ts:216` |
+| `reativarRecepcao(ctx, membroId)` | Sob a mesma trava do consultório, respeitando o limite de 3; a senha e o 2FA continuam; já ativa, nada muda; grava `alterar` | `equipe.ts:237` |
+| `listarEquipe(ctx)` | A tela Equipe: cada pessoa na ordem do convite, com a situação — "Acesso desativado em {data}", "Ativo" (senha criada), "Convite enviado (vale até {dd/mm/aaaa} às {hh:mm})" ou "Convite vencido" —, a permissão e o "Último acesso: {data} às {hora}" (`user.ultimo_acesso_em`, gravado no login da recepção) ou "Ainda não entrou"; `limiteAtingido` esconde "Convidar recepcionista". Sem `auditRead` (não é dado de paciente) | `equipe.ts:274` |
+
+`lerMembroDaEquipe(db, tenantId, userId)` (`src/modules/plataforma/membro-da-equipe.ts:22`) é a leitura que a sessão faz da
+própria linha, na sessão `recepcao` (a RLS só mostra a dela): ativa, `financeiro` (falso se desativada) e `termoAceito`
+(o `sigilo-equipe-<versão>` em vigor em `consents`, para esta conta e este consultório); sem linha → `null`, que a
+sessão trata como desativada ([§3.6](03-autenticacao-e-acesso.md#evaluatesession-linha-158)).
+
+**Tela** (`src/app/painel/configuracoes/equipe/{page.tsx,actions.ts,convidar-form.tsx,linha.tsx}`, `requireNutri`, nunca
+`requireEquipe`; textos de `MSG_EQUIPE`, `equipe-textos.ts:56-117`, neutros em gênero): título "Equipe", a explicação do
+que a recepção vê, o formulário "Convidar recepcionista" (Nome, E-mail, "Permitir acesso ao Controle Financeiro", "Enviar
+convite") ou, no limite, o aviso; a tabela (Nome, E-mail, Situação, Financeiro, Último acesso, Ações) numa região focável,
+com "Reenviar convite", "Salvar permissão", "Desativar" e "Reativar" (`aria-label` "{ação} {nome}") e as confirmações
+"Desativar {nome}? …"/"Reativar {nome}? …". Resultado por `?ok=` (`convidada`, `reenviado`, `permissao`, `desativada`,
+`reativada`) com o marcador `r` numa região `role="status"` e o foco na linha, no aviso do limite, no erro (`?erro=`) ou no
+título. Guia `equipe` v1 em `src/modules/ajuda/conteudo.ts` (antes do `configuracoes`, cuja regex engoliria a rota), com os
+passos `convidar` e `permissao-financeiro`. A rota está em `ROTAS_DO_PAINEL` (`e2e/painel-rotas.ts`): no PR 2 o axe vê o
+404; o axe de verdade é o da T11b. Convite e primeiro acesso da recepção: [§3.10](03-autenticacao-e-acesso.md#convite-da-recepção-plano-26-rn-499-rn-500);
+o termo: [§3.12](03-autenticacao-e-acesso.md#312-aceites-dpa-e-termo-do-paciente-consents). Testes:
+`src/modules/plataforma/equipe.test.ts` (convite, limite e corrida de dois convites, e-mail em uso, suspensão, reenvio,
+permissão, desativar e reativar, nada de nome ou e-mail no log), `src/app/painel/configuracoes/equipe/actions.test.ts`
+(com `EQUIPE_LIGADA = false`, cada action recusa e nada é gravado) e `page.test.ts`.
 
 ### 4.1.2 Perfil e marca (US-005)
 
@@ -86,20 +143,20 @@ Decisão (Plano 02, "Suspensão"): status + revogação das sessões + bloqueio 
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `atualizarPerfil(tenantId, input)` | Valida `perfilSchema` e grava em `tenants`. O `tenantId` vem sempre da sessão (`requireNutri`), nunca do formulário (`tenants` não tem RLS) | `marca.ts:64` |
-| `getTenantBrand(tenant)` | `{nome, cor, corNoEscuro, logoUrl}`; logo servido por `signFileUrl`. `server-only` | `marca.ts:73` |
+| `atualizarPerfil(tenantId, input)` | Valida `perfilSchema` e grava em `tenants`. O `tenantId` vem sempre da sessão (`requireNutri`), nunca do formulário (`tenants` não tem RLS) | `marca.ts:63` |
+| `getTenantBrand(tenant)` | `{nome, cor, corNoEscuro, logoUrl}`; logo servido por `signFileUrl`. `server-only` | `marca.ts:76` |
 | `processarLogo(conteudo)` | Tipo pelo conteúdo; PNG/JPEG redimensionados com `sharp` para ≤ 512 px, sem EXIF; SVG rasterizado num **processo filho** (`scripts/svg-raster.mjs`) morto por `SIGKILL` em 5 s ou com saída > 2 MB | `logo.ts:230`, `rasterizarSvg` |
 | `contemFiltroSvg(buf)` | Recusa SVG com `filter`/primitivas `<fe…>`, inclusive escondidos por referência numérica, escape CSS, comentário ou CDATA; recusa DOCTYPE fora da forma comum | `logo.ts:127` |
 | `trocarLogo(ctx, conteudo)` | `processarLogo` → `salvarArquivo(tipo 'logo', ['png'])` → `apontarLogo` (troca atômica de `tenants.logo_path` com `FOR UPDATE`) → apaga o logo antigo. Se o ponteiro falha, apaga o arquivo novo | `logo.ts:274`, `apontarLogo` `logo.ts:266` |
 
-Validações de `perfilSchema` (`marca.ts:31`):
+Validações de `perfilSchema` (`marca.ts:30`):
 
 | Campo | Regra |
 |---|---|
 | `corPrimaria` | `#RRGGBB` e contraste ≥ 4,5:1 com branco (`contrasteComBranco`) |
 | `antecedenciaMinH`, `cancelamentoMinH` | inteiro 0–72 |
-| `linkOnlinePadrao` | vazio ou `https://…`, até 500 caracteres |
-| `enderecoConsultorio` | até 200 caracteres |
+| `linkOnlinePadrao` | Fora do `perfilSchema` desde o Plano 23 (AG-D7; o zod descarta a chave): o Perfil não lê nem grava `tenants.link_online_padrao`, que fica para a imagem anterior e para o aviso de link divergente em Locais; a sala de cada local de videoconferência fica em Locais de atendimento ([§5.11.1](05-agenda-portal-conteudo.md#5111-locais-de-atendimento-us-400-rn-400-a-rn-405)) |
+| `enderecoConsultorio` | até 200 caracteres. Desde o Plano 23, rótulo "Endereço profissional (documentos)": vai no cabeçalho dos documentos assinados, é o endereço do "Consultório" criado por `garantirLocaisIniciais` e o das mensagens da consulta sem local (RN-407) |
 | `fuso` | só os 15 fusos de `FUSOS_BRASIL` (`marca-constantes.ts:15`) |
 
 Constantes: `COR_PADRAO = '#1d6b5a'` (Plano 08, D23; `marca-constantes.ts:8`), `LOGO_MAX_BYTES = 2 MB`, `LOGO_LADO_MAX = 512` (`marca-constantes.ts:10-11`).
@@ -120,14 +177,14 @@ sem paciente; `tenants` não tem gatilho). O CRN e o endereço continuam no form
 
 **Tabelas:** `stored_files` 🔒 (registro de cada arquivo) e `tenants.armazenamento_bytes` (contador da cota).
 
-Layout no disco: `DATA_DIR/<tenantId>/<tipo>/<uuid>.<ext>` (`armazenamento.ts:96`). O nome nunca vem do usuário. `resolverCaminho` recusa qualquer caminho que escape de `DATA_DIR` (`armazenamento.ts:49`).
+Layout no disco: `DATA_DIR/<tenantId>/<tipo>/<uuid>.<ext>` (`armazenamento.ts:97`). O nome nunca vem do usuário. `resolverCaminho` recusa qualquer caminho que escape de `DATA_DIR` (`armazenamento.ts:50`).
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarArquivo(ctx, input)` | Única porta de gravação. Ver fluxo abaixo | `armazenamento.ts:64` |
-| `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:160` |
-| `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:38` |
-| `limparTmpOrfaos(dataDir, agora)` | Apaga `*.<pid>.tmp` com mais de 24 h; fila diária `limpar-tmp` às 04h | `armazenamento.ts:210`; `src/worker/index.ts:211` |
+| `salvarArquivo(ctx, input)` | Única porta de gravação. Ver fluxo abaixo | `armazenamento.ts:65` |
+| `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:161` |
+| `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:39` |
+| `limparTmpOrfaos(dataDir, agora)` | Apaga `*.<pid>.tmp` com mais de 24 h; fila diária `limpar-tmp` às 04h | `armazenamento.ts:210`; `src/worker/index.ts:330` |
 | `signFileUrl(caminho)` | URL `/api/arquivos?c=…&e=…&s=…`, HMAC-SHA256 com `FILE_URL_SECRET`, validade 300 s | `src/lib/signed-url.ts:16` |
 | `verifyFileUrl(params)` | Confere formato do caminho, assinatura (comparação em tempo constante) e validade | `src/lib/signed-url.ts:27` |
 
@@ -136,8 +193,8 @@ Parâmetros de `salvarArquivo`:
 | Parâmetro | Uso |
 |---|---|
 | `tipo` | `logo`, `capa`, `exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `orientacao_pdf`, `exportacao` (`armazenamento.ts:16`) |
-| `permitidos` | Extensões aceitas para aquele uso; o tipo real vem dos *magic bytes* (`detectarTipo`); SVG nunca passa (`armazenamento.ts:92-94`) |
-| `patientId` | Obrigatório para `TIPOS_DO_PACIENTE` (`exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `exportacao`) e proibido para os demais (Plano 06, D4; `armazenamento.ts:20,89`). O banco repete a regra no CHECK `stored_files_dono` |
+| `permitidos` | Extensões aceitas para aquele uso; o tipo real vem dos *magic bytes* (`detectarTipo`); SVG nunca passa (`armazenamento.ts:93-95`) |
+| `patientId` | Obrigatório para `TIPOS_DO_PACIENTE` (`exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `exportacao`) e proibido para os demais (Plano 06, D4; `armazenamento.ts:21,89`). O banco repete a regra no CHECK `stored_files_dono` |
 | `antesDaReserva(tx)` | Roda antes da reserva da cota: é onde se trava o dono do arquivo (paciente) |
 | `registrar(tx, arquivo)` | Grava o registro que aponta para o arquivo (exame, exportação, PDF) na mesma transação |
 | `naoBarrarPelaCota` | Só a exportação LGPD: conta na cota, mas não é recusada por ela |
@@ -168,9 +225,9 @@ sequenceDiagram
 Regras:
 
 - Cota de 5 GB por tenant (`COTA_BYTES`, `armazenamento.ts:12`), aviso em 80% (`COTA_AVISO`). Mensagem: "Espaço de armazenamento esgotado. Fale com o suporte." (RN-18).
-- A reserva é um `UPDATE` condicional na linha de `tenants`: uploads simultâneos serializam nessa linha e nunca passam do limite (`armazenamento.ts:115-127`).
-- O arquivo vai para o disco **antes** da transação; dentro dela só acontece o `rename`. Assim a linha do tenant fica travada pelo tempo do `rename`, não da escrita (`armazenamento.ts:102-105`).
-- Falha no `rm` depois do commit só gera aviso de arquivo órfão; o log leva o código do erro (`motivoDoErro`), nunca o caminho (RNF-11; `armazenamento.ts:193-203`).
+- A reserva é um `UPDATE` condicional na linha de `tenants`: uploads simultâneos serializam nessa linha e nunca passam do limite (`armazenamento.ts:116-128`).
+- O arquivo vai para o disco **antes** da transação; dentro dela só acontece o `rename`. Assim a linha do tenant fica travada pelo tempo do `rename`, não da escrita (`armazenamento.ts:103-106`).
+- Falha no `rm` depois do commit só gera aviso de arquivo órfão; o log leva o código do erro (`motivoDoErro`), nunca o caminho (RNF-11; `armazenamento.ts:194-204`).
 
 Servir arquivos (`src/app/api/arquivos/route.ts:21`):
 
@@ -195,7 +252,7 @@ passa por `anonimizarDocumentosDoPaciente`, [§9.4.4](09-documentos-assinados.md
 
 ### 4.1.4 Monitoramento de backup e disco (RNF-05, RNF-13)
 
-**Arquivo:** `src/modules/plataforma/monitoramento.ts`. Jobs em `src/worker/index.ts:131-149`.
+**Arquivo:** `src/modules/plataforma/monitoramento.ts`. Jobs em `src/worker/index.ts:149-170`.
 
 O backup roda no host (systemd às 03h, `scripts/backup/nutri-backup.sh`), não no worker (Plano 02, decisão "Onde roda o backup"; regra 10 do CLAUDE.md). O script grava `backup_runs`; o app só lê.
 
@@ -246,12 +303,14 @@ Decisão (Plano 08, D15): denominador do CS-02 = ativos **com conta**, não todo
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `gravarTema(userId, tema)` | `user.tema` ∈ `sistema`/`claro`/`escuro` | `preferencias.ts:16` |
-| `lerGuia(userId)` | `user.guia` (`{id: {v, estado}}`) | `preferencias.ts:22` |
-| `marcarGuia(userId, id, versao, estado)` | Um `UPDATE` com `jsonb_set` atômico: duas abas não se apagam; versão menor nunca sobrescreve; "visto" não rebaixa um tour concluído ou dispensado da mesma versão | `preferencias.ts:32` |
+| `gravarTema(userId, tema)` | `user.tema` ∈ `sistema`/`claro`/`escuro` | `preferencias.ts:17` |
+| `lerGuia(userId)` | `user.guia` (`{id: {v, estado}}`) | `preferencias.ts:23` |
+| `marcarGuia(userId, id, versao, estado)` | Um `UPDATE` com `jsonb_set` atômico: duas abas não se apagam; versão menor nunca sobrescreve; "visto" não rebaixa um tour concluído ou dispensado da mesma versão | `preferencias.ts:33` |
 | `proximoTema(atual, aparelhoEscuro)` | O botão alterna o que a usuária vê | `preferencias-tipos.ts:7` |
 
-Decisão D17: colunas na `user` (não cookie, não `localStorage`, não tabela nova). O tema chega à sessão pelo `additionalFields` do Better Auth; o servidor desenha o tema sem piscar. O `userId` vem sempre de `requireNutri`.
+Decisão D17: colunas na `user` (não cookie, não `localStorage`, não tabela nova). O tema chega à sessão pelo `additionalFields` do Better Auth; o servidor desenha o tema sem piscar. O `userId` vem sempre da sessão: `requireNutri` nas Configurações e, desde o Plano 26, `requireEquipe` nas duas actions do cabeçalho (a nutricionista ou a recepção).
+
+**Plano 26 (T8, RE-D42): manual guiado por papel.** `Guia.papeis` (`src/modules/ajuda/conteudo.ts`) diz quem vê o guia — no tour, na gaveta e no manual completo; sem o campo, só a nutricionista (`PAPEIS_PADRAO = ['nutri']`, `papeisDoGuia`), e por isso guia novo de outro plano continua dela sem ninguém lembrar. `guiaDaRota(caminho, papel)` devolve o primeiro guia da lista que casa com o caminho **entre os do papel**; o padrão `'nutri'` do segundo parâmetro é só para os testes antigos — todo chamador fora dos testes passa o papel da sessão (guarda de fonte em `conteudo.test.ts`). `guiasDoPapel(papel)` é o manual completo de `/painel/ajuda` (`src/app/painel/ajuda/page.tsx`, com o papel de `requireEquipe`), sem o guia de tela desligada: o `equipe` fica fora do índice e das seções enquanto `EQUIPE_LIGADA` for falso (code review do PR 2; continua em `GUIAS` e em `guiaDaRota`). `ID_TOUR_DO_INICIO` decide o tour que abre sozinho no Início e o `?tour=` do "Rever o tour": `boas-vindas` para a nutricionista, `recepcao-inicio` para a recepção — o `GuiaDoPainel` (`src/app/painel/guia/guia-do-painel.tsx`) recebe o `papel` do layout pelo `CabecalhoPainel`, e o `MenuConta` da recepção leva a `/painel?tour=recepcao-inicio`. Os guias da recepção são próprios (`recepcao-*`, `papeis: ['recepcao']`), não variantes dos da nutricionista: progresso e versão separados, e nenhum cita Configurações, Realizada, Iniciar atendimento, Ver bloqueados, etiqueta nem arquivar (guarda em `conteudo.test.ts`). No PR 2 há o `recepcao-inicio` (v1, `padrao` `/^\/painel$/`, alvos `menu`, `agenda-hoje`, `presenca`, `tema`, `ajuda`, `conta`) e o `recepcao-seguranca` (abaixo), antes do `financeiro`, que continua o último da lista; os de pacientes, cadastro, agenda e financeiro chegam com as telas dela no PR 3. A Segurança tem dois guias com o mesmo `padrao` (`/^\/conta\/seguranca$/`): `seguranca` (v1, só da nutricionista, com o texto de produção; o admin vê este, como antes) e `recepcao-seguranca` (v1, `papeis: ['recepcao']`: o 2FA obrigatório, o código a cada login e os códigos de recuperação, sem a assinatura de documentos; sem o celular e sem códigos de recuperação, "fale com a nutricionista para pedir ao suporte que reinicie a verificação" — quem reinicia o 2FA é o admin, P09-02; texto RASCUNHO, vai à tabela de textos na T12); `AjudaSeguranca` (`src/app/conta/seguranca/ajuda-seguranca.tsx`) pede o guia do papel da sessão a `guiaDaRota`. `marcarGuiaAction` e `alternarTemaAction` usam `requireEquipe` (o `userId` é o da sessão, da nutricionista ou da recepção); `escolherTemaAction` (hub de Configurações) continua `requireNutri`.
 
 ---
 
@@ -269,10 +328,10 @@ Decisão D17: colunas na `user` (não cookie, não `localStorage`, não tabela n
 | `criarPaciente(ctx, tenant, input)` | Insere com `origem = 'nutri'`, autorização de WhatsApp de origem `nutri`, convite por e-mail de 7 dias na mesma transação e, se pedido, o aviso por WhatsApp (sem link). E-mail repetido decidido pela `UNIQUE`. Plano 18: o cadastro complementar na mesma transação (`gravarCadastro`, só os campos enviados) | `pacientes.ts:127` |
 | `atualizarPaciente(...)` | Trava o paciente; e-mail bloqueado depois que ele ativou o acesso; e-mail corrigido antes do aceite reenvia o convite. Plano 18: `gravarCadastro` depois da trava, na mesma transação; chave ausente mantém o gravado | `pacientes.ts:165` |
 | `buscarPaciente(ctx, id)` | Abre o prontuário e audita a leitura (`patients`). Plano 18 (D7, D20): devolve `PacienteDaFicha` (a linha de `patients` + `nomeSocial`, por projeção num `left join`; nada mais do cadastro complementar) | `pacientes.ts:217` |
-| `listarPacientes(ctx, filtro)` | Busca sem acento por nome, **nome social** ou e-mail (`unaccent … ilike`, curingas escapados), filtro por aba (`ativos`, `inativos`, `todos`, `bloqueados`) e etiqueta, até 500 linhas; ordem `nome`/`nome_desc` pelo nome exibido (`coalesce(nome_social, nome)` sem acento e sem maiúsculas), `recentes`/`antigos` por `created_at`, empate pelo id (Plano 18, RN-270–RN-272). Filtrar por etiqueta audita uma leitura de "etiquetas" por paciente devolvido | `pacientes.ts:291` |
-| `filtroDaUrl(searchParams)` | Plano 18: o filtro da lista a partir da URL; `?aba=` só aceita as três abas, `?situacao=bloqueados` (o "Ver bloqueados"), os links antigos `?status=arquivado` (→ `inativos`) e `?status=bloqueado`; valor desconhecido cai no padrão (`ativos`, `nome`) | `pacientes.ts:270` |
+| `listarPacientes(ctx, filtro)` | Busca sem acento por nome, **nome social** ou e-mail (`unaccent … ilike`, curingas escapados), filtro por aba (`ativos`, `inativos`, `todos`, `bloqueados`) e etiqueta, até 500 linhas; ordem `nome`/`nome_desc` pelo nome exibido (`coalesce(nome_social, nome)` sem acento e sem maiúsculas), `recentes`/`antigos` por `created_at`, empate pelo id (Plano 18, RN-270–RN-272). Filtrar por etiqueta audita uma leitura de "etiquetas" por paciente devolvido. Plano 23 (US-415): `localId` — quem tem consulta no local fora de `cancelada` e `solicitada`, sem `auditRead` ([§5.13.2](05-agenda-portal-conteudo.md#5132-lista-de-pacientes-us-415-rn-436-ag-d11)) | `pacientes.ts:303` |
+| `filtroDaUrl(searchParams)` | Plano 18: o filtro da lista a partir da URL; `?aba=` só aceita as três abas, `?situacao=bloqueados` (o "Ver bloqueados"), os links antigos `?status=arquivado` (→ `inativos`) e `?status=bloqueado`; valor desconhecido cai no padrão (`ativos`, `nome`). Plano 23: `?local=` só no formato de id | `pacientes.ts:276` |
 | `situacoesDoAcesso(ctx, pacientes)` | Plano 18 (§8.1): a coluna "Acesso ao app" da lista numa consulta só (convite mais recente de cada paciente sem conta, as regras de `situacaoDoAcesso`); só lê `invites`, filtrando pelo tenant | `convite-paciente.ts:105` |
-| `gravarCadastro(tx, …)` / `cadastroDoPaciente(ctx, id)` | Plano 18: grava o cadastro complementar (pré-checagem do CPF sob trava) / devolve os valores à aba Perfil com `auditRead` (entidade `patients`) — [§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2) | `cadastro.ts:287`, `:321` |
+| `gravarCadastro(tx, …)` / `cadastroDoPaciente(ctx, id)` | Plano 18: grava o cadastro complementar (pré-checagem do CPF sob trava) / devolve os valores à aba Perfil com `auditRead` (entidade `patients`) — [§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2) | `cadastro.ts:305`, `:339` |
 
 Autorização de WhatsApp (`autorizacaoWhatsapp`, `pacientes.ts:113`): o formulário da nutricionista nunca desfaz uma escolha do paciente. Marcar só grava se não há opt-in nem opt-out; desmarcar só apaga opt-in de origem `nutri`.
 
@@ -308,11 +367,11 @@ Decisão (Plano 03, "Notas privadas e etiquetas"): tabelas próprias com a polí
 
 **Arquivos:** `anamnese.ts`, `anamnese-tipos.ts` (puro, usado também no navegador), `anamnese-padrao.ts`.
 
-**Tabelas:** `anamnesis_templates` 🔒 (`nome`, `schema jsonb`, `padrao`, `arquivado_em`; índice único parcial de um padrão por tenant; Plano 14B-1: `ia_geracao_id`, `aprovado_em`, `aprovado_por`) e `anamneses` 🔒 (`template_snapshot`, `respostas`, `data`).
+**Tabelas:** `anamnesis_templates` 🔒 (`nome`, `schema jsonb`, `padrao`, `arquivado_em`; Plano 14B-1: `ia_geracao_id`, `aprovado_em`, `aprovado_por`; **`staff_only` desde o Plano 27**, QP-D25, e as colunas `finalidade` — `anamnese`/`questionario`, default permanente `'anamnese'` —, `envio_auto` e `envio_auto_dias`; índice único parcial de um padrão por tenant **e finalidade**, [§2.5.4](02-banco-de-dados.md#254-prontuário-pacientests)) e `anamneses` 🔒 (`template_snapshot`, `respostas`, `data`; desde o Plano 27, UNIQUE (`tenant_id`, `patient_id`, `id`), alvo da FK da cópia das respostas do questionário). No PR 1 do Plano 27 só o banco mudou: o módulo ainda não filtra nem grava `finalidade` (até o PR 2 todo modelo é de anamnese, pelo default) e nunca lê modelos em contexto de paciente, então o `staff_only` novo não o afeta.
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `garantirModeloPadrao(tx, tenantId)` | Cria "Anamnese geral" se o tenant nunca teve padrão; corrida decidida pelo índice único (`ON CONFLICT DO NOTHING`) | `anamnese.ts:36` |
+| `garantirModeloPadrao(tx, tenantId)` | Cria "Anamnese geral" se o tenant nunca teve padrão; corrida decidida pelo índice único (`ON CONFLICT DO NOTHING` sem alvo, que continua valendo com o índice por finalidade do Plano 27) | `anamnese.ts:36` |
 | `listarModelos(ctx)` | Garante o padrão e lista os não arquivados, com `sugestaoIa` e `aprovadoEm` (Plano 14B-1) | `anamnese.ts:42` |
 | `listarModelosUsaveis(ctx)`, `buscarModeloUsavel(ctx, id)` | Plano 14B-1 (RN-125): só os próprios e os sugeridos pela IA **aprovados** — as escolhas do paciente (lista, página "nova" e a action) | `anamnese.ts:47,75` |
 | `aprovarModeloAnamnese(ctx, id)` | Plano 14B-1: "Aprovar modelo" com o modelo travado; grava `aprovado_por` (= `actorUserId`) e `aprovado_em`; sem origem IA → "modelo não encontrado" | `anamnese.ts:93` |
@@ -387,11 +446,11 @@ Detalhes que mudam o resultado:
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `lerValores(bruto)` | Até 50 linhas; nome ≤ 80, unidade ≤ 20, referência ≤ 80; valor numérico finito < 10¹⁵. Passou do limite → recusa (não corta dado de saúde em silêncio). Desde o Plano 22 é o envoltório de `lerLinhasComErros` (`:56`), que dá o erro por campo e lê a faixa do laudo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)); erro → `null`, como antes, para `ia/conferencia.ts` | `exames.ts:105` |
-| `criarExame(ctx, tenant, patientId, input)` | Valida; confere o paciente (barato) antes de tocar arquivo; com laudo, chama `salvarArquivo(tipo 'exame', ['pdf','jpg','png'])` com `antesDaReserva` = trava do paciente e `registrar` = `INSERT exams`. Desde o Plano 22, os erros das linhas saem por campo (`lerValoresComErros`, `:99`) | `exames.ts:117` |
-| `excluirExame(ctx, patientId, id)` | Exame e laudo saem na mesma transação (`apagarArquivo` com `naMesmaTransacao`). Desde o Plano 11 (D20), antes do `DELETE` chama `cancelarTarefas(tx, { tenantId, patientId, examId })`: leitura da IA na fila é cancelada com estorno e a sugestão pronta é esvaziada; a tarefa fica, com `exam_id` nulo (`ON DELETE SET NULL`). Desde o Plano 22, a nota e as versões do exame saem pela FK em cascata, com um `excluir` por linha no `audit_log` | `exames.ts:169` |
-| `listarExames` | Leitura auditada (`exames`, um `ler` por abertura, `entidade_id` nulo) | `exames.ts:200` |
-| `agruparMarcadores(lista)` | Uma série por nome + unidade (sem diferenciar maiúsculas e espaços), pontos em ordem cronológica: mg/dL e mmol/L são séries diferentes. A chave (`chaveDoMarcador`, `:217`) é a mesma do comparativo do Plano 22 | `exames.ts:223` |
+| `lerValores(bruto)` | Até 50 linhas; nome ≤ 80, unidade ≤ 20, referência ≤ 80; valor numérico finito < 10¹⁵. Passou do limite → recusa (não corta dado de saúde em silêncio). Desde o Plano 22 é o envoltório de `lerLinhasComErros` (`:56`), que dá o erro por campo e lê a faixa do laudo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)); erro → `null`, como antes, para `ia/conferencia.ts` | `exames.ts:109` |
+| `criarExame(ctx, tenant, patientId, input)` | Valida; confere o paciente (barato) antes de tocar arquivo; com laudo, chama `salvarArquivo(tipo 'exame', ['pdf','jpg','png'])` com `antesDaReserva` = trava do paciente e `registrar` = `INSERT exams`. Desde o Plano 22, os erros das linhas saem por campo (`lerValoresComErros`, `:99`) | `exames.ts:121` |
+| `excluirExame(ctx, patientId, id)` | Exame e laudo saem na mesma transação (`apagarArquivo` com `naMesmaTransacao`). Desde o Plano 11 (D20), antes do `DELETE` chama `cancelarTarefas(tx, { tenantId, patientId, examId })`: leitura da IA na fila é cancelada com estorno e a sugestão pronta é esvaziada; a tarefa fica, com `exam_id` nulo (`ON DELETE SET NULL`). Desde o Plano 22, a nota e as versões do exame saem pela FK em cascata, com um `excluir` por linha no `audit_log` | `exames.ts:173` |
+| `listarExames` | Leitura auditada (`exames`, um `ler` por abertura, `entidade_id` nulo) | `exames.ts:204` |
+| `agruparMarcadores(lista)` | Uma série por nome + unidade (sem diferenciar maiúsculas e espaços), pontos em ordem cronológica: mg/dL e mmol/L são séries diferentes. A chave (`chaveDoMarcador`, `:217`) é a mesma do comparativo do Plano 22 | `exames.ts:227` |
 
 Limite: 20 MB por laudo (`EXAME_MAX_BYTES`, `exames-constantes.ts:2`), mensagem "Envie PDF, JPEG ou PNG de até 20 MB".
 
@@ -410,15 +469,15 @@ nota e as versões do exame fica **fora** deste arquivo (que `ia/conferencia.ts`
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `registrarAtendimento(ctx, tenant, patientId, input)` | Data não futura; textos normalizados (CRLF → LF). Com `appointmentId` (Plano 05, "Iniciar atendimento"): trava a consulta, aplica `motivoParaNaoIniciarAtendimento` e marca a consulta `realizada`. Grava a nota em `consultation_notes` (vazia = sem linha) | `atendimentos.ts:69` |
-| `atualizarAtendimento(...)` | Altera data e orientações; regrava ou apaga a nota | `atendimentos.ts:113` |
-| `listarAtendimentos` | Data e orientações, **sem** a nota; audita `atendimentos` | `atendimentos.ts:177` |
-| `buscarAtendimento` | Abre um atendimento com a nota (`LEFT JOIN`); audita `atendimentos` e, se houver nota, `notas_privadas` | `atendimentos.ts:182` |
-| `orientacoesDoPaciente(ctx)` | Para o portal: só orientações, só em sessão de paciente (recusa o contexto da nutricionista) | `atendimentos.ts:192` |
+| `registrarAtendimento(ctx, tenant, patientId, input)` | Data não futura; textos normalizados (CRLF → LF). Com `appointmentId` (Plano 05, "Iniciar atendimento"): trava a consulta, aplica `motivoParaNaoIniciarAtendimento` e marca a consulta `realizada`. Grava a nota em `consultation_notes` (vazia = sem linha) | `atendimentos.ts:101` |
+| `atualizarAtendimento(...)` | Altera data e orientações; regrava ou apaga a nota | `atendimentos.ts:145` |
+| `listarAtendimentos` | Data e orientações, **sem** a nota; audita `atendimentos` | `atendimentos.ts:220` |
+| `buscarAtendimento` | Abre um atendimento com a nota (`LEFT JOIN`); audita `atendimentos` e, se houver nota, `notas_privadas` | `atendimentos.ts:225` |
+| `orientacoesDoPaciente(ctx)` | Para o portal: só orientações, só em sessão de paciente (recusa o contexto da nutricionista) | `atendimentos.ts:235` |
 
 Garantias de privacidade da nota: a política `staff_only` (`drizzle/0028_rls_atendimentos.sql`) esconde a tabela de qualquer sessão de paciente, mesmo por SQL direto; a exportação nunca inclui notas (ver 4.2.9). Plano 14B-2: as notas dos 10 últimos atendimentos só vão ao resumo do histórico pela IA quando a nutricionista marca "Incluir notas privadas" (desmarcada por padrão), mascaradas; as orientações desses atendimentos vão sempre ([§10.13.1](10-ia.md#10131-o-que-sai-e-a-pseudonimização-d8d11-rn-115-rn-120)).
 
-Corrida "duas abas iniciando o mesmo atendimento": decidida pelo índice `consultations_consulta_idx`; o erro vira "Esta consulta já tem um atendimento registrado." (`atendimentos.ts:108`).
+Corrida "duas abas iniciando o mesmo atendimento": decidida pelo índice `consultations_consulta_idx`; o erro vira "Esta consulta já tem um atendimento registrado." (`atendimentos.ts:140`).
 
 Plano 20 (F-D13, RN-310): quando o atendimento leva a consulta ligada de outra situação a `realizada`, `registrarAtendimento`
 chama `cobrarConsultaRealizada` na mesma transação, depois das travas (paciente `FOR UPDATE` → consulta `FOR UPDATE`), e
@@ -474,7 +533,7 @@ stateDiagram-v2
 | `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:370` |
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:425` |
 | `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:445` |
-| `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`) | `lgpd.ts:502` |
+| `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`). Plano 22 (PR 1, RN-399): depois do `UPDATE` que grava `anonimizado_em`, `app_anonimizar_exames_textos(tenant, paciente)` (0128, `SECURITY DEFINER`, contexto `worker`) anula a `justificativa` de `exam_versoes` e o `texto` de `exam_interpretacoes` — os exames, as versões e as notas ficam como prontuário; cada linha anulada aparece no Histórico como "Sistema · Alterou" ([cap. 2, §2.5.13](02-banco-de-dados.md#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)). A solicitação de exames sai com os outros documentos (`app_anonimizar_documentos`, [cap. 9, §9.12.3](09-documentos-assinados.md#9123-solicitação-de-exames-laboratoriais-t8-us-376-us-377-rn-388-a-rn-391-ep-d1-a-ep-d7)) | `lgpd.ts:502` |
 | `contaSemOutroVinculo(tx, userId)` / `anonimizarContaSemVinculo(tx, userId, now)` | P06-08: a conta de login sem outro vínculo é anonimizada; sessões, senha, 2FA e `verification` ligados a ela saem; só conta `paciente` | `conta-titular.ts:10,29` |
 
 O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:114-219`):
@@ -495,7 +554,7 @@ O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:114-219`):
 
 Prazo de guarda: `PRAZO_GUARDA_ANOS = 20` (`lgpd.ts:45`), contado do **último registro do prontuário**, que no pedido de exclusão é o próprio bloqueio: `anonimizar_apos` = hoje no fuso do consultório + 20 anos (`lgpd.ts:133-135`), mesmo para quem tem atendimento antigo (JUR-01, decisão do dono em 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"). Até 09/10/2026 contava do último `consultations.data`; a migration de dados `0110_prazo_guarda_bloqueio` recalculou quem já estava bloqueado e não anonimizado — data do bloqueio (`bloqueado_em` no fuso do tenant; sem ela, o `concluido_em` do pedido de exclusão atendido) + 20 anos, só para mais (`GREATEST`), com o gatilho de auditoria ligado (`set_config` por tenant; um "alterar" de ator nulo por paciente que mudou). O 20 está repetido na migration. P-01 (o número) segue pendente com CRN/advogado.
 
-A anonimização de cada paciente (`lgpd.ts:502-643`):
+A anonimização de cada paciente (`lgpd.ts:502-645`):
 
 1. Apaga cada anexo com `removerAntesDoCommit` (se o `rm` falhar, o registro fica e o dia seguinte tenta de novo).
 2. Trava o paciente; `app_anonimizar_aceites(id)` tira IP e conta dos aceites (migration 0065). Plano 20: se o paciente tem
@@ -505,14 +564,14 @@ A anonimização de cada paciente (`lgpd.ts:502-643`):
 4. Se surgiu anexo novo nesse meio tempo, desfaz tudo (fica para o dia seguinte).
 5. Plano 18 (D18, RN-283): apaga a linha de `patient_cadastro` (CPF, endereço, observação…) inteira, **depois** do UPDATE do
    item 3, que grava `anonimizado_em` — o gatilho `patient_cadastro_sem_apagar` só deixa o `worker` apagar com o titular já
-   anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:596`). O gatilho de auditoria grava o
+   anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:598`). O gatilho de auditoria grava o
    "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:478`; Plano 05, D10).
 6. Anonimiza a conta de login sem outro vínculo (Plano 06, D18).
 7. `recordAudit('anonimizar')`.
 
 Um tenant com erro não para os outros; o log leva só o tenant e o código do erro (RNF-11).
 
-**Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:652`) roda no **início**
+**Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:654`) roda no **início**
 de cada tenant da varredura (`lgpd.ts:512`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
 vencidos: `delete from patient_cadastro c using patients p where … p.anonimizado_em is not null`. Serve à janela do
 deploy e a uma volta atrás para a imagem anterior ao Plano 18, cuja anonimização marca `anonimizado_em` sem apagar a
@@ -523,7 +582,7 @@ A spec (RN-283) diz "no fim" da varredura: divergência registrada (#18 abaixo).
 O pedido de exclusão atendido (`bloqueado`) **não** muda o cadastro complementar: ele fica guardado até a anonimização,
 como o resto do prontuário (teste em `lgpd.test.ts`).
 
-Jobs: `retencao-lgpd` às 04h (`src/worker/index.ts:153`), que também chama `expirarExportacoesVencidas`; `exclusao-atendida` com 5 novas tentativas (`src/jobs/queues.ts:20`).
+Jobs: `retencao-lgpd` às 04h (`src/worker/index.ts:172`), que também chama `expirarExportacoesVencidas`; `exclusao-atendida` com 5 novas tentativas (`src/jobs/queues.ts:20`).
 
 Plano 10A: na anonimização, os documentos assinados saem **antes** do laço de anexos, por
 `anonimizarDocumentosDoPaciente` (`src/modules/documentos/lgpd-documentos.ts`; função `app_anonimizar_documentos` no
@@ -575,11 +634,11 @@ sequenceDiagram
 | `estadoDaExportacao(...)` | Estado para a página do link; entregar o link pronto audita `exportacoes` | `exportacao.ts:129` |
 | `exportacoesRecentes(...)` | Últimos 5 pedidos, auditados | `exportacao.ts:171` |
 | `linkDaExportacao(appUrl, pedido)` | Titular: `/p/meus-dados/exportacoes/<id>` (com o consultório); equipe: `/painel/pacientes/<id>/exportacoes/<id>` | `exportacao.ts:37` |
-| `montarDados(tx, patientId, now, fuso, escopo)` | `dados.json` com paciente, anamneses, antropometria, gasto energético, exames, atendimentos (só orientações), planos (rascunho só no escopo `equipe`), pedidos LGPD, consultas, lembretes (mensagens das consultas), aceites, dispositivos push (sem endpoint), lembretes de rotina (`lembretesDeRotina`, Plano 17: configuração, texto, `ligado` e a escolha do titular, sem a marca de envio; e `paciente.lembretesPausadosEm`, nos dois escopos), diário e conteúdos; desde o Plano 18, `paciente.cadastro` (abaixo) | `exportacao-job.ts:429` |
-| `gerarExportacao(data, deps)` | Job idempotente: só age sobre `pendente`; cota esgotada, anonimização no meio ou última tentativa → `falhou` | `exportacao-job.ts:791` |
-| `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1032,943` |
+| `montarDados(tx, patientId, now, fuso, escopo)` | `dados.json` com paciente, anamneses, antropometria, gasto energético, exames, atendimentos (só orientações), planos (rascunho só no escopo `equipe`), pedidos LGPD, consultas, lembretes (mensagens das consultas), aceites, dispositivos push (sem endpoint), lembretes de rotina (`lembretesDeRotina`, Plano 17: configuração, texto, `ligado` e a escolha do titular, sem a marca de envio; e `paciente.lembretesPausadosEm`, nos dois escopos), diário e conteúdos; desde o Plano 18, `paciente.cadastro` (abaixo) | `exportacao-job.ts:472` |
+| `gerarExportacao(data, deps)` | Job idempotente: só age sobre `pendente`; cota esgotada, anonimização no meio ou última tentativa → `falhou` | `exportacao-job.ts:874` |
+| `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1115,1026` |
 
-Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:542,550,849-850`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:361`) o que não cabe fica fora com `laudosForaDoZip = true`.
+Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:615,623,932-933`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:404`) o que não cabe fica fora com `laudosForaDoZip = true`.
 
 Nunca exportados: `consultation_notes`, `patient_tags`/`patient_tag_links` (Plano 03, "Conteúdo da exportação"), motivo de cancelamento escrito pela nutricionista, texto e destino das mensagens.
 
@@ -601,7 +660,7 @@ revogação fica de fora. No escopo da equipe, a pergunta com risco de quem desa
 uma vez, pela fila "Dúvidas dos pacientes"; [§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)).
 
 Plano 18 (§10, D18, RN-262): o `dados.json` ganha `paciente.cadastro` nos **dois** escopos (`cadastroParaExportacao`,
-`exportacao-job.ts:101`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
+`exportacao-job.ts:105`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
 `identidadeDeGenero`, `estadoCivil` e `escolaridade` pelo **rótulo** que a tela mostra (LGPD, art. 18, II e V; art. 19,
 § 3º), `nomeSocial`, `ocupacao`, `nacionalidade`, `naturalidade`, `endereco` (`cep` com hífen, `rua`, `numero`,
 `complemento`, `bairro`, `cidade`, `uf`) e `observacao`; sem linha, `cadastro: null`. É o único lugar fora do
@@ -614,7 +673,7 @@ CPF (RN-262) e **sem** a observação (fica no `dados.json`). Campo vazio sai "-
 exportação, anonimização e IA (§2.11, passo 8).
 
 Plano 20: o `dados.json` ganha a chave `financeiro` (a última; `financeiroParaExportacao`, `src/modules/financeiro/titular.ts`,
-chamada em `exportacao-job.ts:526`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
+chamada em `exportacao-job.ts:593`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
 `ia_tarefas`; o comentário de `montarDados` cita as duas): vencimento, pagamento, valor (centavos e "R$ …"), forma, situação
 no dia da exportação (no fuso), categoria, descrição, início da consulta ligada, data e motivo do cancelamento; nunca quem
 lançou nem quem cancelou (F-D22: cópia integral do que é do titular, LGPD art. 19, § 3º). O `prontuario.pdf` não muda e
@@ -627,7 +686,7 @@ sem o autor) e `notaDeInterpretacao` (a em vigor, de `exam_interpretacoes`, `nul
 **dois** escopos — é a interpretação clínica do exame do titular, não nota privada, e a tela avisa: "Não aparece no app;
 entra na cópia dos dados que o paciente pedir."). Só no escopo da equipe, `notasAnteriores` (`versao`, `texto` — nulo =
 "Apagar nota" — e `criadoEm`, sem o autor). São duas consultas a mais, depois da de `exams` (`montarDados`,
-`exportacao-job.ts:475`, `:487`; montagem em `:664-666`; tipo em `:239-260`). A nota não vai ao `prontuario.pdf`. Depois da
+`exportacao-job.ts:494`, `:506`; montagem em `:694-696`; tipo em `:241-262`). A nota não vai ao `prontuario.pdf`. Depois da
 anonimização, a nota e a justificativa saem nulas ([§2.5.13](02-banco-de-dados.md#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)). Plano 22, PR 3
 (RN-385, RN-399): cada exame leva também `mostradoNoAppEm` — o instante da liberação no app em ISO, `null` quando o exame
 não aparece (nunca liberado ou retirado); quem ligou e quem retirou ficam no `audit_log` ([§4.2.13](#4213-mostrar-no-app-plano-22-pr-3)).
@@ -724,7 +783,8 @@ transação: `iaDoAssistente`, `secoesDoInicio` e `cartaoResumo`. A tela mostra,
    (`:53`).
 
 A página abre só com a leitura auditada do paciente, de `carregarProntuario`, e a da última antropometria, do layout.
-As seções e o cartão não gravam trilha (§2.8.3).
+O cartão e as 8 seções do Plano 18 não gravam trilha (§2.8.3); a seção "Financeiro" (Plano 20) declara `leitura`, e
+`secoesDoInicio` grava por ela um "Visualizou — Financeiro" por abertura, só quando há lançamento.
 
 - **Cartão Resumo** (RN-276), `cartaoResumo(ctx, fuso, paciente)` (`resumo.ts:25`), só da sessão `nutri`:
   - "Aniversário: {dia} de {mês}", sem o ano;
@@ -756,7 +816,7 @@ As seções e o cartão não gravam trilha (§2.8.3).
     Antropometria, Gasto energético, Exame, Atendimento); seção de outro plano vem depois, na ordem do registro.
   - Ordem dos grupos: "Avaliações", "Prescrições" e "Outros", cada um só quando tem item.
   - Item `href` relativo vira `/painel/pacientes/{id}/…`; absoluto em `/painel/` fica como está (`caminhoNaFicha`,
-    `:19`).
+    `:19`). Item `hrefDoPaciente` (Plano 20) é chamado com o id do paciente e passa pelo mesmo `caminhoNaFicha`.
   - Item `acao` vira `<form action>` com a mesma Server Action dos botões da aba Documentos (`criarReceitaAction`,
     `criarParecerAction`). `acoesDoAdicionar` (`inicio/acoes.ts:11`) faz o `bind` ao paciente só das chaves presentes.
 - **Foco no destino.** `FocoNaAncora` (`src/components/foco-na-ancora.tsx:10`, cliente) põe o foco no elemento da
@@ -767,18 +827,18 @@ As seções e o cartão não gravam trilha (§2.8.3).
 
 #### Registro de seções (D14, RN-277, spec §11)
 
-`SECOES_DA_FICHA` (`secoes/index.ts:15`) é a lista ordenada das seções do Início. Cada seção é uma `SecaoDaFicha`
+`SECOES_DA_FICHA` (`secoes/index.ts:16`) é a lista ordenada das seções do Início. Cada seção é uma `SecaoDaFicha`
 (`tipos.ts:38`):
 
 | Campo | Contrato |
 |---|---|
-| `id`, `titulo` | Únicos (guarda `registro.test.ts`); títulos em `MSG_FICHA.titulos` |
+| `id`, `titulo` | Únicos (guarda `registro.test.ts`); títulos das 8 do Plano 18 em `MSG_FICHA.titulos` (o do Financeiro, em `MSG_FINANCEIRO.menu`) |
 | `aba` | Segmento da aba do "Ver todos" (`''` = Início), quando não há `verTodos` |
 | `verTodos?(patientId)` | "Ver todos" fora da ficha: caminho absoluto em `/painel/` (ex.: o Financeiro do Plano 20). Resolvido por `verTodosDa` (`inicio.ts:22`) |
-| `disponivel(tenant, paciente, total)` | Se a seção aparece. **Monótona no total**: com o total maior, nunca passa de `true` a `false` (`tipos.ts:45-50`). `secoesDoInicio` chama primeiro com `Number.POSITIVE_INFINITY` e pula sem consultar a seção que não apareceria com total nenhum (`inicio.ts:50`); depois confere com o total real (`:52`). O `total` só serve à RN-192 (envios) |
+| `disponivel(tenant, paciente, total)` | Se a seção aparece. **Monótona no total**: com o total maior, nunca passa de `true` a `false` (`tipos.ts:48-53`). `secoesDoInicio` chama primeiro com `Number.POSITIVE_INFINITY` e pula sem consultar a seção que não apareceria com total nenhum (`inicio.ts:50`); depois confere com o total real (`:52`). O `total` só serve à RN-192 (envios) |
 | `resumo(tx, patientId, fuso)` | Contador e os 3 últimos numa consulta (`count(*) over ()` + `limit 3`: `totalJunto` e `LIMITE_DA_SECAO`, `secoes/comum.ts:8,11`); o fuso converte instantes no dia do tenant (`diaNoFuso`, `:14`). Pode devolver `podeAdicionar: false` para esconder o `adicionar` da seção (padrão `true`) |
-| `leitura?: { entidade }` | Seção que devolve dado auditado (o Financeiro do Plano 20). `inicio.ts` grava **um** `auditRead` dessa entidade, com `entidadeId: null`, na mesma transação e só quando a seção devolve itens (`inicio.ts:53`). O arquivo da seção nunca chama `auditRead`. Nenhuma das 8 seções do Plano 18 declara `leitura` |
-| `adicionar?` | Lista de `{ grupo, rotulo, destino }`: grupo `'avaliacoes' \| 'prescricoes' \| 'outros'` (`tipos.ts:31`; "Outros" só aparece quando alguma seção o usa); destino `{ href }` (relativo à ficha, sem `/` inicial, ou absoluto em `/painel/`) ou `{ acao: ChaveDeAcao }` (`'criar-receita' \| 'criar-parecer'`, `tipos.ts:25,28`) |
+| `leitura?: { entidade }` | Seção que devolve dado auditado (o Financeiro do Plano 20). `inicio.ts` grava **um** `auditRead` dessa entidade, com `entidadeId: null`, na mesma transação e só quando a seção devolve itens (`inicio.ts:53`). O arquivo da seção nunca chama `auditRead`. Nenhuma das 8 seções do Plano 18 declara `leitura`; só o Financeiro (`{ entidade: 'financeiro' }`) |
+| `adicionar?` | Lista de `{ grupo, rotulo, destino }`: grupo `'avaliacoes' \| 'prescricoes' \| 'outros'` (`tipos.ts:34`; "Outros" só aparece quando alguma seção o usa); destino `{ href }` (relativo à ficha, sem `/` inicial, ou absoluto em `/painel/`), `{ hrefDoPaciente(patientId) }` (absoluto em `/painel/` com o paciente, Plano 20: a `{ href }` absoluta é fixa e não leva o paciente) ou `{ acao: ChaveDeAcao }` (`'criar-receita' \| 'criar-parecer'`, `tipos.ts:25,31`) |
 | `noApp?` | `contar` e `visiveis` sobre `TxDePaciente` (`tipos.ts:22`, tipo marcado que só `no-app.ts` cria). Implementam (PR 2): `plano-alimentar`, `antropometria`, `atendimentos`, `exames-enviados` e `documentos` |
 
 `secoesDoInicio(ctx, tenant, paciente)` (`inicio.ts:35`):
@@ -809,7 +869,15 @@ As 8 seções do Plano 18, na ordem do registro:
 | `exames-enviados` | "Exames enviados pelo paciente" | "Envio do paciente" · dia do envio no fuso · Processando/Aguardando revisão/Aceito/Recusado/Expirado/Falhou; fora o cancelado e nada do titular bloqueado ou anonimizado | `/painel/exames-recebidos/{id}` em recebido, aceito e recusado; a aba Exames nas outras (`ABRE_A_REVISAO`, `exames-enviados.ts:14`) | aba Exames | titular nem bloqueado nem anonimizado (como a fila de exames recebidos) e recebimento ligado (`examesPacienteAtivadoEm`) ou algum envio (RN-192) | — |
 | `documentos` | "Documentos" | `TIPO_DOCUMENTO_ROTULO` ("Receita"/"Parecer nutricional") · dia da criação no fuso · `ROTULO_STATUS` | `documentos/{id}` | aba Documentos | só com `documentosLiberados` (D20 do 10A) | Prescrições: "Receita" (`criar-receita`) e "Parecer nutricional" (`criar-parecer`) |
 
-**Pendurar uma seção nova** (spec §11; o Financeiro do Plano 20 é o primeiro uso previsto):
+Depois delas, no fim do registro, a do **Plano 20**:
+
+| `id` (arquivo em `secoes/`) | Título | Item: rótulo · data · situação | Item abre | "Ver todos" | Aparece | Adicionar |
+|---|---|---|---|---|---|---|
+| `financeiro` | "Financeiro" | "Entrada — {categoria}" · data de referência (pagamento ou vencimento) · Previsto/Em atraso/Recebido/Cancelado; nunca valor nem descrição. Lida por `resumoFinanceiroDoPaciente` (módulo do Financeiro), com `leitura: { entidade: 'financeiro' }` | `/painel/financeiro/lancamentos/{id}` | `/painel/financeiro/lancamentos?paciente={id}` (`verTodos`) | sempre (sem configuração, "Financeiro (0)") | Outros: "Nova entrada" → `/painel/financeiro/lancamentos/novo?tipo=entrada&paciente={id}` (`hrefDoPaciente`); fora com o paciente bloqueado ou anonimizado (`podeAdicionar: false`) |
+
+Detalhe no [§12.4.4](12-financeiro.md#1244-seção-financeiro-no-início-da-ficha-us-308-rn-329).
+
+**Pendurar uma seção nova** (spec §11; o Financeiro do Plano 20 foi o primeiro uso):
 
 1. Crie `src/modules/ficha/secoes/<id>.ts` exportando uma `SecaoDaFicha`, com rótulos genéricos e sem conteúdo clínico.
    O arquivo só importa o que está em `IMPORTS_PERMITIDOS` (`registro.test.ts`). Import novo entra na lista de propósito,
@@ -831,13 +899,14 @@ Testes: `src/modules/ficha/secoes.test.ts` (Testcontainers) cobre:
 - chaves exatas;
 - contador e 3 últimos, com os desempates;
 - conteúdo clínico ausente;
-- nenhum `audit_log` gravado pelas 8 seções;
+- nenhum `audit_log` gravado pelas 8 seções do Plano 18;
 - a `leitura` de uma seção de teste;
 - Documentos desligados;
 - a RN-192;
 - outro tenant e papel.
 
-`cabecalho.test.ts` e `resumo.test.ts` cobrem o cabeçalho e o cartão. A guarda de fonte `registro.test.ts` cobre a
+A seção do Financeiro tem os próprios testes em `secoes/financeiro.test.ts` (§12.4.4). `cabecalho.test.ts` e
+`resumo.test.ts` cobrem o cabeçalho e o cartão. A guarda de fonte `registro.test.ts` cobre a
 ordem, os ids, um arquivo por seção, nenhum `auditRead`, a lista fechada de imports e os destinos (§7.4.3).
 
 ### 4.2.11 Cadastro complementar, lista e "No app do paciente" (Plano 18, PR 2)
@@ -856,17 +925,17 @@ pode receber na cópia dos dados), ficam numa tabela filha, uma linha por pacien
 
 | Peça | O que faz | Onde |
 |---|---|---|
-| `CAMPOS_DO_CADASTRO`, `CadastroComplementar` | Os 17 campos, na ordem do formulário (`telefoneFixo` ↔ `telefone_fixo_e164`) | `cadastro.ts:42`, `:67` |
-| `validarCadastro` / `formaDoCadastro` | As regras dos CHECKs da tabela, numa fonte só: o `pacienteSchema` usa `formaDoCadastro` (zod) e `gravarCadastro` passa os valores de novo por `validarCadastro` antes de gravar — o 23514 levaria a linha inteira ao log do Postgres. Listas fechadas e rótulos em `cadastro-textos.ts` (sem banco: o formulário cliente importa de lá) | `cadastro.ts:181`, `:210`; `cadastro-textos.ts:19` |
+| `CAMPOS_DO_CADASTRO`, `CadastroComplementar` | Os 17 campos, na ordem do formulário (`telefoneFixo` ↔ `telefone_fixo_e164`) | `cadastro.ts:43`, `:68` |
+| `validarCadastro` / `formaDoCadastro` | As regras dos CHECKs da tabela, numa fonte só: o `pacienteSchema` usa `formaDoCadastro` (zod) e `gravarCadastro` passa os valores de novo por `validarCadastro` antes de gravar — o 23514 levaria a linha inteira ao log do Postgres. Listas fechadas e rótulos em `cadastro-textos.ts` (sem banco: o formulário cliente importa de lá) | `cadastro.ts:185`, `:214`; `cadastro-textos.ts:19` |
 | `normalizarCpf`, `cpfValido`, `formatarCpf` | Só os 11 dígitos; dígitos verificadores (rejeita os 11 iguais); "000.000.000-00" | `cpf.ts:8`, `:21`, `:27` |
-| `gravarCadastro(tx, …)` | Na transação de `criarPaciente`/`atualizarPaciente` (o paciente já travado ou recém-criado). Só os campos **enviados** mudam: chave ausente mantém o gravado; `''`/`null` esvazia. A linha só nasce com algum campo preenchido (*upsert* em `(tenant_id, patient_id)`); depois, esvaziar tudo grava nulo | `cadastro.ts:287` |
-| `conferirCpf` (D23, RN-261) | Antes do INSERT, `pg_advisory_xact_lock(hashtext('patient_cadastro_cpf'), hashtext(tenant_id || ':' || cpf))` e a busca do outro paciente do consultório com o mesmo CPF: dois cadastros iguais ao mesmo tempo se enfileiram e o segundo acha o primeiro. Repetido → `CpfRepetidoError` com `outroId` (nulo quando o outro está bloqueado ou anonimizado: sem link). O índice único `patient_cadastro_cpf_unico` é só a última defesa (o 23505 levaria o CPF ao log) | `cadastro.ts:269-278`, `:214` |
-| `cadastroDoPaciente(ctx, id)` | **O único lugar que lê os valores** (D20): a aba Perfil. Grava `auditRead` (entidade `patients`, `entidade_id` = id da linha de `patient_cadastro`, "Cadastro do paciente"); sem linha, `null` sem auditar | `cadastro.ts:321` |
+| `gravarCadastro(tx, …)` | Na transação de `criarPaciente`/`atualizarPaciente` (o paciente já travado ou recém-criado). Só os campos **enviados** mudam: chave ausente mantém o gravado; `''`/`null` esvazia. A linha só nasce com algum campo preenchido (*upsert* em `(tenant_id, patient_id)`); depois, esvaziar tudo grava nulo | `cadastro.ts:305` |
+| `conferirCpf` (D23, RN-261) | Antes do INSERT, `pg_advisory_xact_lock(hashtext('patient_cadastro_cpf'), hashtext(tenant_id || ':' || cpf))` e a busca do outro paciente do consultório com o mesmo CPF: dois cadastros iguais ao mesmo tempo se enfileiram e o segundo acha o primeiro. Repetido → `CpfRepetidoError` com `outroId` (nulo quando o outro está bloqueado ou anonimizado: sem link). Plano 26 (RE-D71): na sessão da recepção, que não vê o cadastro do paciente bloqueado nem do anonimizado (RLS), sob a mesma trava ela também pergunta a `app_cpf_em_uso` (`SECURITY DEFINER`, só sim/não, qualquer paciente do consultório; o papel vem de `app_current_role()` da própria transação): sim **ou nulo** (falha fechada) vira `CpfRepetidoError(null)`, sem o link. O índice único `patient_cadastro_cpf_unico` é só a última defesa (o 23505 levaria o CPF ao log) | `cadastro.ts:268-297`, `:218` |
+| `cadastroDoPaciente(ctx, id)` | **O único lugar que lê os valores** (D20): a aba Perfil. Grava `auditRead` (entidade `patients`, `entidade_id` = id da linha de `patient_cadastro`, "Cadastro do paciente"); sem linha, `null` sem auditar | `cadastro.ts:339` |
 
 Regras de exibição (D4, RN-262): o CPF só aparece no campo do Perfil/Novo paciente e no `dados.json`. Nunca na lista, no
 cabeçalho, no Início, no "No app", no `prontuario.pdf`, em URL, em log (da aplicação e do Postgres), no Sentry, em
 mensagem, e-mail, push ou WhatsApp; nenhuma mensagem de erro repete o valor digitado (`MSG_CADASTRO`). Teste "nada do
-cadastro em log nem no Sentry (RNF-262)" em `cadastro.test.ts:437` (logger espiado; `filtrarEvento` e
+cadastro em log nem no Sentry (RNF-262)" em `cadastro.test.ts:419` (logger espiado; `filtrarEvento` e
 `filtrarBreadcrumb` de `src/lib/sentry-filtro.ts`, sem mudança no filtro).
 
 Trilha (regra 8): o gatilho grava as escritas como entidade `patients`. Como o `entidade_id` é o id da linha do
@@ -1030,7 +1099,7 @@ criados pela UI em `e2e/painel.ts`.
 |---|---|---|
 | `listarCatalogo`, `abrirExameDoCatalogo` | Ordem `lower(nome)`; id inválido → `null` | `catalogo.ts:38`, `:43` |
 | `catalogoParaLancamentoNaTransacao(tx)`, `catalogoParaDetalheNaTransacao(tx)` | O catálogo na transação de quem chama, uma leitura por tela (RNF-371); o do detalhe também com os modelos de nota | `:51`, `:68` |
-| `salvarExameDoCatalogo(ctx, tenant, id, input)` | Cria (`id` nulo) ou altera, sob a trava `pg_advisory_xact_lock(hashtextextended('exames_catalogo:<tenant>', 0))` (`travarCatalogo`, `:34`), a mesma de `adicionarNomesParaComecar`. Valida por `validarExameDoCatalogo` (`catalogo-regras.ts:150`) e recusa: o 501º exame ("O catálogo chegou ao limite de 500 exames."); o nome ou outro nome que já é nome ou outro nome de outro exame, normalizado por `normalizarNome` ("Já existe um exame com este nome ou com um destes outros nomes: {nome}."); a troca da unidade com faixas gravadas, também ao apagá-la ("Remova as faixas antes de trocar a unidade.", RN-374). `atualizadaEm` = hoje no fuso do consultório só na faixa nova ou mudada. O 23505 do índice do nome vira a mesma mensagem. A mensagem técnica do nome repetido é fixa (`CatalogoError(erros, tecnica)`): o nome fica só no campo da tela, nunca na mensagem nem na pilha | `:112` |
+| `salvarExameDoCatalogo(ctx, tenant, id, input)` | Cria (`id` nulo) ou altera, sob a trava `pg_advisory_xact_lock(hashtextextended('exames_catalogo:<tenant>', 0))` (`travarCatalogo`, `:34`), a mesma de `adicionarNomesParaComecar`. Valida por `validarExameDoCatalogo` (`catalogo-regras.ts:152`) e recusa: o 501º exame ("O catálogo chegou ao limite de 500 exames."); o nome ou outro nome que já é nome ou outro nome de outro exame, normalizado por `normalizarNome` ("Já existe um exame com este nome ou com um destes outros nomes: {nome}."); a troca da unidade com faixas gravadas, também ao apagá-la ("Remova as faixas antes de trocar a unidade.", RN-374). `atualizadaEm` = hoje no fuso do consultório só na faixa nova ou mudada. O 23505 do índice do nome vira a mesma mensagem. A mensagem técnica do nome repetido é fixa (`CatalogoError(erros, tecnica)`): o nome fica só no campo da tela, nunca na mensagem nem na pilha | `:112` |
 | `excluirExameDoCatalogo` | `DELETE` simples: exames, modelos e documentos guardam cópia do nome, sem FK, e não mudam (RN-371) | `:179` |
 | `nomesParaComecarFaltando`, `adicionarNomesParaComecar(ctx, nomes)` | RN-372: só os nomes de `NOMES_PARA_COMECAR` e `PAINEIS_PARA_COMECAR` (`constantes.ts`), sem unidade, faixa nem nota; texto que não é da lista é ignorado; nome já presente é pulado, e o outro nome em uso sai do exame novo; passando de 500, nada é gravado. Retorno "1 exame adicionado ao catálogo." / "{n} exames adicionados ao catálogo." | `:194`, `:207` |
 
@@ -1045,14 +1114,14 @@ A plataforma não traz faixa pronta: o catálogo nasce vazio ("Seu catálogo ain
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarModeloSolicitacao(ctx, id, input)` | Nome em uma linha, 1–80; exames por `validarListaDeExames(…, { max: 40, para: 'modelo' })` (`src/modules/documentos/solicitacao.ts`, PR 1); orientações ≤ 1000 por `textoLivre`. Qualquer outra chave (a indicação clínica) é ignorada; o 23505 do índice vira "Já existe um modelo com este nome." | `modelos-solicitacao.ts:91` |
+| `salvarModeloSolicitacao(ctx, id, input)` | Nome em uma linha, 1–80; exames por `validarListaDeExames(…, { max: 40, para: 'modelo' })` (`src/modules/documentos/solicitacao.ts`, PR 1); orientações ≤ 1000 por `textoLivre`. Qualquer outra chave (a indicação clínica) é ignorada; o 23505 do índice vira "Já existe um modelo com este nome." | `modelos-solicitacao.ts:92` |
 | `bibliotecasParaExames(ctx)` | Catálogo e modelos numa transação (aba Exames; editor da solicitação no PR 4) | `:70` |
-| `exameDosModelos(ctx, modeloId)` | Os exames como estão (o painel conta como um, para a solicitação) e as `linhas` para a análise por `expandirParaAnalise` (`catalogo-regras.ts:190`: o painel vira uma linha por componente, com a unidade do exame do catálogo que casar; um nível só, RN-373) | `:131` |
+| `exameDosModelos(ctx, modeloId)` | Os exames como estão (o painel conta como um, para a solicitação) e as `linhas` para a análise por `expandirParaAnalise` (`catalogo-regras.ts:192`: o painel vira uma linha por componente, com a unidade do exame do catálogo que casar; um nível só, RN-373) | `:131` |
 | `listarModelosSolicitacao`, `abrirModeloSolicitacao`, `excluirModeloSolicitacao` | Ordem `lower(nome)`; excluir não muda solicitação já feita ("Excluir o modelo {nome}? As solicitações já feitas não mudam.") | `:56`, `:83`, `:119` |
 
 #### Lançar do catálogo (US-371, RN-376, RN-377)
 
-`lerLinhasComErros(bruto)` (`src/modules/pacientes/exames.ts:56`) é a leitura das linhas no lançamento e na edição:
+`lerLinhasComErros(bruto)` (`src/modules/pacientes/exames.ts:60`) é a leitura das linhas no lançamento e na edição:
 
 - erro por campo (`valores.{i}.nome`, `.valor`, `.unidade`, `.referencia`, `.refMin`, `.refMax`; `valores` para a lista
   inteira); a linha só é ignorada sem nome, valor, "de" e "até" (uma linha só com faixa vira erro, nunca some);
@@ -1075,7 +1144,7 @@ já antes de salvar. O catálogo e os modelos chegam ao formulário só com nome
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `exameParaEditar(ctx, patientId, exameId)` | O exame pelos dois ids e o catálogo numa transação, com `auditRead` (`exames`) | `edicao.ts:44` |
+| `exameParaEditar(ctx, patientId, exameId)` | O exame pelos dois ids e o catálogo numa transação, com `auditRead` (`exames`) | `edicao.ts:45` |
 | `editarExame(ctx, tenant, patientId, exameId, input)` | Valida antes da transação: título, data (não futura), linhas (`lerLinhasComErros`) e justificativa (5–500 *code points*, como o `char_length` do CHECK, sem NUL). Travas na ordem da conferência da IA e de `excluirExame`: paciente (`carregarPacienteParaEscrita`) → exame `FOR NO KEY UPDATE` pelos dois ids. Concorrência otimista: `lidoEm` (o `updated_at` lido, em `toISOString()`) comparado em TypeScript, porque o banco guarda microssegundos ("O exame mudou desde que você abriu. Recarregue a página."); sem mudança, "Nada foi alterado."; sem justificativa, "Informe a justificativa da alteração (de 5 a 500 caracteres).", salvo quando a edição só acrescenta linhas. **Origem da IA:** o formulário manda só `origem` (o índice da linha gravada); sob a trava, o módulo copia `iaTarefaId` de `e.valores[origem]` e mantém nome, valor e unidade da original (só faixa e referência mudam; a tela diz "Marcador, valor e unidade vieram do laudo e não mudam. Para corrigir, remova a linha e lance outra." e mantém "IA · conferido em {data}"). Na mesma transação: `INSERT` em `exam_versoes` com o estado de antes (`versao` = maior + 1; autor e hora pelo gatilho) e `UPDATE` de `exams` com `updated_at` estritamente depois do lido (`:162`). O laudo não muda (EP-D44) | `:88` |
 | `versoesDoExame(ctx, patientId, exameId)` | O exame e as versões pelos dois ids, da mais nova para a mais antiga; `auditRead` (`exames_versoes`, `entidade_id` = id do exame) sempre que o exame é achado (o título e a data saem mesmo sem versão; code review do PR 2); o nome do autor por `nomesDosAtores` (`src/modules/plataforma/audit.ts:228`), **fora** da transação, como o Histórico de acessos ("Usuário removido" sem conta) | `:176` |
 
@@ -1120,7 +1189,7 @@ exame".
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarNota(ctx, patientId, exameId, texto)` | Texto sem NUL, de 1 a 2000 *code points* ("Escreva a nota antes de salvar.", "A nota tem no máximo 2000 caracteres."). Travas: paciente (`carregarPacienteParaEscrita`, recusa bloqueado e anonimizado) → exame `FOR NO KEY UPDATE` pelos dois ids (sem linha, "Exame não encontrado.", em vez do 23503 cru com um `excluirExame` concorrente) → `INSERT` com `versao` = maior + 1. Nunca `UPDATE` | `interpretacao.ts:75` |
+| `salvarNota(ctx, patientId, exameId, texto)` | Texto sem NUL, de 1 a 2000 *code points* ("Escreva a nota antes de salvar.", "A nota tem no máximo 2000 caracteres."). Travas: paciente (`carregarPacienteParaEscrita`, recusa bloqueado e anonimizado) → exame `FOR NO KEY UPDATE` pelos dois ids (sem linha, "Exame não encontrado.", em vez do 23503 cru com um `excluirExame` concorrente) → `INSERT` com `versao` = maior + 1. Nunca `UPDATE` | `interpretacao.ts:76` |
 | `apagarNota(ctx, patientId, exameId)` | As mesmas travas; com nota em vigor, uma versão nova com `texto` nulo **e** `recordAudit({ acao: 'excluir', entidade: 'exames_nota', entidadeId: exameId })` na mesma transação; sem nota em vigor, nada é gravado | `:94` |
 | `notasAnteriores(ctx, patientId, exameId)` | As versões antes da em vigor, da mais nova para a mais antiga (`texto` nulo = um "Apagar nota", "A nota foi apagada nesta versão."), com o autor por `nomesDosAtores`; `auditRead` (`exames_nota`) só quando há | `:117` |
 
@@ -1137,7 +1206,7 @@ PDF, à IA nem ao comparativo; sai só no `dados.json` ([§4.2.9](#429-exportaç
 - `comparativo(ctx, patientId, ids)` (`comparativo.ts:32`): só ids válidos e únicos; mais de 30 na URL nem vão ao banco
   (`IDS_MAX_NA_URL`, `:30`); a consulta filtra por `patient_id`, então id de outro paciente é ignorado e não conta para o
   mínimo; fora de 2 a 6 → `{ erro: 'quantidade' }`, sem `ler`. Ordem por data, criação e id (a mais antiga à esquerda);
-  linhas por `agruparMarcadores` (`pacientes/exames.ts:223`, chave `chaveDoMarcador`, `:217`: nome normalizado + unidade,
+  linhas por `agruparMarcadores` (`pacientes/exames.ts:227`, chave `chaveDoMarcador`, `:217`: nome normalizado + unidade,
   então mg/dL e mmol/L ficam em linhas separadas e `unidadesSeparadas` liga a nota); célula = valor, unidade e neutra da
   linha daquele exame; **sem** categoria e **sem** nota. Um `auditRead` (`exames`) por exame mostrado, na mesma transação.
 - Aba Exames, a partir de 2 exames: a caixa "Comparar" (nome acessível "Comparar {título} de {data}") em cada exame e o botão
@@ -1151,6 +1220,71 @@ PDF, à IA nem ao comparativo; sai só no `dados.json` ([§4.2.9](#429-exportaç
 `src/modules/pacientes/exames.test.ts` e `exames-leitores.test.ts`, `src/app/painel/exames/{catalogo,modelos}/actions.test.ts`,
 `src/app/painel/pacientes/[id]/exames/{linhas-do-exame,tabela-classificada}.test.ts` e os E2E `e2e/exames.spec.ts` e
 `e2e/acessibilidade-exames.spec.ts` ([§7.5](07-testes-qualidade-e-processo.md#75-e2e-com-playwright)).
+
+### 4.2.13 Mensagens na ficha e no titular (Plano 25, PR 2)
+
+A conversa por mensagens ([§5.14](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2)) é prontuário
+(CH-D2): entra na ficha como seção do Início, vai na exportação nos dois escopos, fica no pedido de exclusão e só sai na
+anonimização.
+
+**Seção "Mensagens" do Início** (`secaoMensagens`, `src/modules/ficha/secoes/mensagens.ts`; a nona de
+`SECOES_DA_FICHA`, no fim da lista, `src/modules/ficha/secoes/index.ts:25`; US-451, RN-468): uma consulta (o titular, a
+contagem e os 3 últimos, `LATERAL` pelo índice da conversa). O total são as mensagens do paciente **não lidas** pelo
+consultório (depois do marcador `consultorio`), e o título mostra "Mensagens (2 não lidas)" / "Mensagens (1 não lida)"
+pelo campo novo do contrato, `rotuloDoTotal?: (total) => string` (`src/modules/ficha/tipos.ts:67`; resolvido em
+`inicio.ts:70`); sem ele, as outras seções seguem com "{Título} ({n})". Como o total já não é o número de registros, a
+seção abre quando há itens (`temItens`, `src/app/painel/pacientes/[id]/inicio/secao.tsx:18`), também com 0 não lidas.
+Cada item tem só o rótulo genérico ("Mensagem do paciente", "Mensagem enviada" ou "Recado"), a data no fuso e a situação
+"Sinal de risco" — nunca o texto nem o nome do anexo, e **sem `auditRead`** (abrir a conversa é que lê). "Ver todos" e
+cada item levam a `/painel/mensagens/{id}`; o Adicionar ganha "Enviar mensagem" no grupo Outros, só com o titular ativo e
+não anonimizado (`podeAdicionar`). Sempre disponível.
+
+**`caminhoNaFicha` com `{id}`** (`src/modules/ficha/adicionar.ts:22`, CH-D44): no `href` absoluto em `/painel/`, `{id}`
+vira o id do paciente (`/painel/mensagens/{id}` → `/painel/mensagens/<paciente>`); o relativo continua dentro da ficha.
+Teste em `src/modules/ficha/adicionar.test.ts`.
+
+**Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts:586`, `:766-767`; RN-467, CH-D74): o `dados.json`
+ganha, nos escopos `titular` e `equipe`, as chaves `conversa` e `mensagens`, montadas por `mensagensParaExportacao`
+(`src/modules/mensagens/lgpd.ts`; leitura incluída explicitamente, sem `auditRead` — o registro é o "exportar" da própria
+exportação). `conversa`: `liberadaEm`, `formaDoTcle` (o rótulo de `OPCOES_FORMA_TCLE`), `liberadaPor` e `pausadaPor` como
+`{ nome, crn, profissao: 'Nutricionista' }` (o carimbo gravado na linha, Res. CFN 594/2017, art. 8º, II) e `pausadaEm`;
+`null` sem conversa, e campos da liberação nulos na conversa que só recebeu recados. `mensagens`, em ordem: `criadaEm`,
+`autor` (`paciente`/`nutricionista`), `autorNome`/`autorCrn` só nas da nutricionista, `texto`, `recado`,
+`respostaADuvidaDe` (só na resposta a dúvida da IA Nutri) e `risco` pelo rótulo de `ROTULO_RISCO_EXPORTACAO` ("Sinal de
+risco detectado automaticamente pelo app (emergência | sintoma agudo | alimentação)").
+Desde o PR 3 (T8b), cada mensagem com anexo leva `anexo: { nome, tipo, arquivo }` (`nome` só o da nutricionista; o da
+foto do paciente é nulo; `tipo` pelo rótulo da tela, "Imagem" ou "Arquivo PDF", e sem `situacao`, que não tem rótulo
+para `pronto` nem `removido` — /code-review do PR 3, nit 3, como a RN-467) e os anexos **`pronto`** — nunca o original — vão ao ZIP em
+`mensagens/<data no fuso>-<id da mensagem>.<ext>` (nome gerado, nunca o `anexo_nome`; o id completo, para dois anexos
+do mesmo dia não colidirem), com o caminho marcado em `anexo.arquivo` por `lerAnexos` (o tipo `mensagem` de
+`AnexoParaZip`, no mesmo teto dos laudos; nulo fora do ZIP). `mensagensParaExportacao` recebe o `fuso` do consultório
+e devolve `anexos`; o tamanho é o do arquivo em disco, não o `anexo_bytes`. A dúvida respondida pela conversa aparece
+na seção da IA Nutri com `situacaoDaDuvida` "Respondida em Mensagens" e a resposta, com `respostaADuvidaDe`, em
+`mensagens` ([§5.14.14](05-agenda-portal-conteudo.md#51414-responder-na-conversa-plano-25-pr-3-us-447-rn-460-rn-461-ch-d13-ch-d82)).
+Teste do ZIP em `src/modules/pacientes/exportacao.test.ts` ("Plano 25, T8b (RN-467)").
+
+**Pedido de exclusão atendido** (CH-D25): a conversa **fica**, só para consulta ("Pedido de exclusão atendido: a
+conversa fica só para consulta."); os avisos pendentes do chat saem como `ignorada` pelo caminho de sempre do motor
+(titular inativo).
+
+**Anonimização** (`anonimizarVencidos`, `src/modules/pacientes/lgpd.ts`; RN-466, CH-D41, CH-D59):
+
+1. **Rede de limpeza** no início de cada tenant (`apagarConversasDosAnonimizados`, `lgpd.ts:515`, molde
+   `apagarCadastrosDosAnonimizados`): apaga a conversa de quem já tem `anonimizado_em` — o que a imagem anterior ao PR 2
+   deixaria numa volta atrás (spec §9.9). Erro só no log, com nome e SQLSTATE.
+2. **Por titular vencido** (`apagarConversaDoTitular`, `lgpd.ts:551`; só contexto `worker`): (1) numa transação, o
+   paciente `FOR UPDATE`, a conferência de que ele está na anonimização (bloqueado com `anonimizar_apos` antes de hoje no
+   fuso do consultório, ou já anonimizado — o papel `worker` também roda no processo web, e `bloqueado` dura todo o prazo
+   de guarda) e o anexo em `processando` levado a `falhou`; (2) em duas voltas, primeiro cada original e depois cada
+   anexo convertido, cada um no seu `apagarArquivo` (com o `rm` antes do commit), soltando o ponteiro por
+   `app_chat_soltar_anexo` no `naMesmaTransacao` depois de reler o caminho com a mensagem travada (mudou → desiste sem
+   erro); (3) `app_chat_apagar_do_titular`: marcadores, mensagens (as cópias de recado inclusive; a linha de `recados`
+   fica) e a conversa. Idempotente.
+3. **Reconferência** na transação final, com o paciente travado (`anexosDeChatRestantes`, `lgpd.ts:598`): sobrou
+   mensagem com anexo apontado ou em processamento → nada é anonimizado e o dia seguinte tenta de novo.
+
+Testes em `src/modules/mensagens/lgpd.test.ts`, `src/modules/pacientes/lgpd.test.ts` e
+`src/modules/pacientes/exportacao.test.ts`.
 
 ---
 
@@ -1394,7 +1528,7 @@ Modelo não se publica: `publicarPlano` filtra por `patient_id` e devolve "não 
 5. Grava com `salvarArquivo(tipo 'plano_pdf', ['pdf'])`: `antesDaReserva` trava o paciente e desiste se ele foi bloqueado ou anonimizado; `registrar` grava `pdf_path` e `pronto`.
 6. Cota esgotada ou última tentativa → `falhou`; outros erros → nova tentativa do pg-boss.
 
-Rede de segurança: `expirarPdfsPendentes` a cada 15 min marca `falhou` o pendente há mais de 1 h, medido por `pdf_pedido_em` (`plano-pdf-job.ts:114,125`; `src/worker/index.ts:207`). Fila `plano-pdf`: 2 novas tentativas, 30 s com backoff, 120 s cada (`src/jobs/queues.ts:25`).
+Rede de segurança: `expirarPdfsPendentes` a cada 15 min marca `falhou` o pendente há mais de 1 h, medido por `pdf_pedido_em` (`plano-pdf-job.ts:114,125`; `src/worker/index.ts:226`). Fila `plano-pdf`: 2 novas tentativas, 30 s com backoff, 120 s cada (`src/jobs/queues.ts:25`).
 
 Download: o painel chama `signFileUrl(pdf_path)` (`src/app/painel/pacientes/[id]/plano-alimentar/[planId]/pdf-do-plano.tsx`); o portal, `src/app/api/p/plano/pdf/route.ts`.
 
@@ -1441,7 +1575,7 @@ Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a de
 
 Plano × código:
 
-9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:361`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
+9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:404`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
 10. **DPA e termo do paciente.** **Resolvida (P08-06, 15/10/2026):** `DPA_VERSAO` e `TERMO_PACIENTE_VERSAO = '1.0'` (`dpa.ts:16`, `termo-paciente.ts:7`; o DPA está na 1.1 desde o Plano 20), como previa o Plano 08, D14, mas com o texto publicado pelo dono sem o advogado (na linha da A-D27). Antes, `'0.1-provisorio'` (Tarefa 8 bloqueada no E-09).
 
 Plano 18, PR 1 (ficha: Início, Perfil, cabeçalho e registro de seções; conferido no branch `plano-18-ficha-cadastro` em
@@ -1459,7 +1593,7 @@ Plano 18, PR 1 (ficha: Início, Perfil, cabeçalho e registro de seções; confe
     o fuso do tenant converte os instantes no dia (`diaNoFuso`, `secoes/comum.ts:14`, RN-06).
 14. **Resolvida no PR 2 (Tarefa 9): o guia `inicio-paciente` foi à v2 com a frase do selo e o passo `no-app-cartao`.**
     Registro original — **Spec §8.3: o passo `secoes-inicio` do guia `inicio-paciente` termina com "O selo No app marca o que o paciente vê
-    no app."** A v1 sai sem essa frase (`src/modules/ajuda/conteudo.ts:170`), porque o selo só existe a partir da
+    no app."** A v1 sai sem essa frase (o passo hoje em `src/modules/ajuda/conteudo.ts:183`), porque o selo só existe a partir da
     Tarefa 9 (PR 2), que leva o guia à v2. O teste "Plano 18 (§8.3)…" de `conteudo.test.ts` garante que nenhum texto do
     guia cite "No app". Pendência do PR 2, não erro.
 15. **Resolvida no PR 2 (Tarefas 7b e 9; [§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2)).**
@@ -1475,11 +1609,11 @@ Plano 18, PR 2 (cadastro complementar, lista, "No app", LGPD e IA; conferido no 
 
 17. **Spec §10: "O LEIA-ME da exportação cita o bloco novo."** O ZIP não tem LEIA-ME (`dados.json`, `prontuario.pdf`,
     `laudos/`, `diario/`, `documentos/`, `autorizacao-ia/`; §4.2.9); o bloco `paciente.cadastro` fica descrito só no
-    tipo `CadastroExportado` (`exportacao-job.ts:69`) e no comentário de `DadosExportacao.paciente.cadastro`. Mesma
+    tipo `CadastroExportado` (`exportacao-job.ts:75`) e no comentário de `DadosExportacao.paciente.cadastro`. Mesma
     situação que o Plano 20 registrou para a seção `financeiro` (revisão de normas, M-4). Criar o LEIA-ME é decisão à
     parte (texto ao titular: passa pelo `normas-cfn-lgpd`), não deste PR.
 18. **RN-283: a rede idempotente roda "no fim" da varredura diária.** O código a roda no **início** de cada tenant, antes
-    da listagem dos vencidos (`lgpd.ts:508`, `apagarCadastrosDosAnonimizados` em `:644`): no fim, um tenant cuja
+    da listagem dos vencidos (`lgpd.ts:508`, `apagarCadastrosDosAnonimizados` em `:646`): no fim, um tenant cuja
     listagem falha (`continue`) ficaria sem a rede. O efeito pedido (a linha de titular anonimizado some na varredura
     seguinte) é o mesmo; a spec deve trocar "no fim" por "no início de cada tenant".
 19. **Plano, "Estrutura de arquivos".** Há dois arquivos de textos que a tabela não lista: `src/modules/pacientes/cadastro-textos.ts`
@@ -1508,7 +1642,7 @@ Plano 22, PR 2 (catálogo, edição com versão, detalhe, nota, comparativo e ex
     já existem. Pendência, não erro. *(Resolvida no PR 3, [§4.2.13](#4213-mostrar-no-app-plano-22-pr-3).)*
 23. **EP-D61: "Apagar nota" no Histórico de acessos.** Uma ação deixa duas linhas: "Criou · Nota de interpretação do
     exame" (o gatilho, pela linha de texto nulo, `entidade_id` = id da linha) e "Excluiu · Nota de interpretação do exame"
-    (`recordAudit` de `apagarNota`, `interpretacao.ts:94`, `entidade_id` = id do exame). O `criar` fica porque é a
+    (`recordAudit` de `apagarNota`, `interpretacao.ts:95`, `entidade_id` = id do exame). O `criar` fica porque é a
     inclusão que aconteceu; nenhum filtro novo em `visivelNoHistorico`. Registro pedido pelo plano (Tarefa 5a), não erro.
 24. **Spec do Plano 22, §4.1: "Título (h1)" do detalhe, da edição, das versões e do comparativo.** As quatro telas usam
     h2 (`[exameId]/page.tsx:56`, `editar/page.tsx:35`, `versoes/page.tsx:34`, `comparativo/page.tsx:28`): o h1 do prontuário
@@ -1530,3 +1664,17 @@ Plano 22, PR 3 ("Mostrar no app", Tarefa 6; [§4.2.13](#4213-mostrar-no-app-plan
     chama direto `examesLiberadosDoPaciente`, que já só grava o `auditRead` com itens (uma consulta a menos, mesmo
     efeito). `temExameLiberado` fica com a moldura.
 30. **EP-D59.** A solicitação de exames (Tarefa 8) ainda não está na `main`: o cenário dela em `no-app.test.ts` entra na T8.
+
+Plano 26, PR 2 (Equipe; conferido no branch `plano-26-relatorios-recepcionista` em 24/11/2026, T4 a T8 prontas, `02c82ea7..bfe38520`):
+
+31. **Spec do Plano 26, §4.2: `membroAtivo(tx, userId)` em `equipe.ts`.** O código usa `lerMembroDaEquipe(db, tenantId,
+    userId)` em `src/modules/plataforma/membro-da-equipe.ts` (a sessão importa sem o módulo da Equipe), que também devolve
+    `termoAceito`.
+32. **Spec do Plano 26, RN-499: a busca do e-mail sob a trava do consultório.** O código toma também uma trava global do
+    e-mail (`hashtext('user-email')`, `equipe.ts:137`), depois da do consultório: dois consultórios convidando o mesmo
+    e-mail ao mesmo tempo não chegam ao `23505`, cujo texto levaria o e-mail ao log (revisão da P26-07).
+33. **Spec do Plano 26, §6.2: lista fechada dos textos.** Textos novos sem fonte na spec, marcados RASCUNHO no código:
+    `MSG_RECEPCAO.acessoDesativado.termoPendente` e `MSG_EQUIPE.convite.expirado` (`equipe-textos.ts:21-25`, `:114-115`),
+    `MSG_RECEPCAO.emailDaConta` ("E-mail da conta: {e-mail}.", `:36-37`), `MSG_INICIO_RECEPCAO`
+    (`src/modules/agenda/inicio.ts:39`) e o guia `recepcao-seguranca` (`src/modules/ajuda/conteudo.ts:559`); entram na
+    tabela de textos do plano na T12.

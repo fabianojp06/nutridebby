@@ -1,14 +1,25 @@
 'use client';
 import { useActionState } from 'react';
 import { MSG_ENVIO } from '@/modules/pacientes/exames-enviados-constantes';
-import { cancelarEnvioAction, type CancelarState } from './actions';
+import type { CancelarState } from './actions';
 
 /**
  * US-161: "Cancelar envio" — no "recebido" pede a confirmação da spec; no "processando" não pede e a ação só confere
  * (nunca cancela): "Aguarde…" ou, se já terminou, a lista refeita com o botão que confirma.
  */
-export function CancelarEnvio({ id, processando, rotulo }: { id: string; processando: boolean; rotulo: string }) {
-  const [state, action, pendente] = useActionState<CancelarState, FormData>(cancelarEnvioAction.bind(null, id, processando), {});
+export function CancelarEnvio({
+  id,
+  acao,
+  processando,
+  rotulo,
+}: {
+  id: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: CancelarState, dados: FormData) => Promise<CancelarState>;
+  processando: boolean;
+  rotulo: string;
+}) {
+  const [state, action, pendente] = useActionState<CancelarState, FormData>(acao, {});
   const idErro = `cancelar-erro-${id}`;
   return (
     <form action={action} className="space-y-1">

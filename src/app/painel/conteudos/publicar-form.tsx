@@ -1,6 +1,6 @@
 'use client';
 import { useActionState } from 'react';
-import { despublicarConteudoAction, publicarConteudoAction, type ConteudoState } from './actions';
+import { despublicarConteudoAction, type ConteudoState } from './actions';
 
 /**
  * D17 / US-053: "Publicar" (com "Avisar pacientes") no rascunho; "Despublicar" no publicado.
@@ -9,8 +9,17 @@ import { despublicarConteudoAction, publicarConteudoAction, type ConteudoState }
  * senão "Conteúdo publicado. Aviso enviado para N pacientes." (D5) nunca aparece. Só mostra o `ok` no ramo publicado:
  * depois de "Despublicar", o "Conteúdo publicado." antigo não volta no ramo do rascunho.
  */
-export function PublicarForm({ id, publicado }: { id: string; publicado: boolean }) {
-  const [s, publicar, enviando] = useActionState<ConteudoState, FormData>(publicarConteudoAction.bind(null, id), {});
+export function PublicarForm({
+  id,
+  acao,
+  publicado,
+}: {
+  id: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: ConteudoState, dados: FormData) => Promise<ConteudoState>;
+  publicado: boolean;
+}) {
+  const [s, publicar, enviando] = useActionState<ConteudoState, FormData>(acao, {});
   const erro = s.erros?.geral ?? s.erros?.visibilidade;
   return (
     <div className="space-y-2">

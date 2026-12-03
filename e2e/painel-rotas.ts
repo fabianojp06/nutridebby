@@ -13,6 +13,9 @@ export type IdsDoPainel = {
   exame: string;
   /** Plano 22 (T5b): um segundo exame do mesmo paciente, lançado pela UI (o comparativo com dois exames). */
   exameComparar: string;
+  /** Plano 22 (T10b): um item salvo (Novo item salvo) e um modelo de prescrição (Salvar como modelo, na receita), pela UI. */
+  itemSalvo: string;
+  modeloPrescricao: string;
 };
 
 /**
@@ -96,4 +99,34 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/exames/[exameId]': (i) => `/painel/pacientes/${i.paciente}/exames/${i.exame}`,
   // Plano 22 (T5b): o comparativo com os dois exames do paciente (a tabela marcador × datas)
   '/painel/pacientes/[id]/exames/comparativo': (i) => `/painel/pacientes/${i.paciente}/exames/comparativo?ids=${i.exame}&ids=${i.exameComparar}`,
+  // Plano 22 (T10b): itens salvos e modelos de prescrição (hub Configurações; o consultório do E2E tem os documentos liberados)
+  '/painel/prescricao/itens': () => '/painel/prescricao/itens?tipo=suplementos',
+  '/painel/prescricao/itens/novo': () => '/painel/prescricao/itens/novo?tipo=fitoterapicos',
+  '/painel/prescricao/itens/[id]': (i) => `/painel/prescricao/itens/${i.itemSalvo}`,
+  '/painel/prescricao/modelos': () => '/painel/prescricao/modelos',
+  '/painel/prescricao/modelos/[id]': (i) => `/painel/prescricao/modelos/${i.modeloPrescricao}`,
+  '/painel/relatorios': () => '/painel/relatorios', // Plano 26 (US-480 a US-487): as seis seções e a impressão
+  '/painel/relatorios/atendimentos': () => '/painel/relatorios/atendimentos',
+  '/painel/relatorios/planos': () => '/painel/relatorios/planos',
+  '/painel/relatorios/agenda': () => '/painel/relatorios/agenda',
+  '/painel/relatorios/financeiro': () => '/painel/relatorios/financeiro',
+  '/painel/relatorios/ranking': () => '/painel/relatorios/ranking',
+  '/painel/relatorios/imprimir': () => '/painel/relatorios/imprimir?secao=agenda',
+  // Plano 26 (T6, RE-D47, RN-501): telas de aviso da recepção; com a nutricionista, vão ao Início (o axe com a conta da
+  // recepção é o da T8)
+  '/painel/sem-permissao': () => '/painel/sem-permissao?motivo=nutri',
+  '/painel/contrato-pendente': () => '/painel/contrato-pendente',
+  // Plano 26 (T7, RE-D52): a Equipe nasce desligada — no PR 2 o axe vê o 404 (sem violação esperada); o axe de verdade, com a
+  // constante ligada, é o da T11b
+  '/painel/configuracoes/equipe': () => '/painel/configuracoes/equipe',
+  '/painel/mensagens': () => '/painel/mensagens', // Plano 25 (T6a): a caixa
+  '/painel/mensagens/nova': () => '/painel/mensagens/nova',
+  '/painel/mensagens/[patientId]': (i) => `/painel/mensagens/${i.paciente}`, // Plano 25 (T6b): a conversa (não liberada no consultório principal)
+  '/painel/configuracoes/mensagens': () => '/painel/configuracoes/mensagens', // Plano 25 (T6c): o horário e o aviso por e-mail
+  '/painel/agenda/locais': () => '/painel/agenda/locais', // Plano 23 (US-400)
+  '/painel/agenda/imprimir': () => '/painel/agenda/imprimir', // Plano 23 (US-406)
+  '/painel/agenda/solicitacoes': () => '/painel/agenda/solicitacoes', // Plano 23 (US-409)
+  '/painel/agenda/aniversariantes': () => '/painel/agenda/aniversariantes', // Plano 23 (US-412)
+  '/painel/mensagens/recados': () => '/painel/mensagens/recados', // Plano 25 (T10): o histórico dos recados
+  '/painel/mensagens/recados/novo': () => '/painel/mensagens/recados/novo',
 };

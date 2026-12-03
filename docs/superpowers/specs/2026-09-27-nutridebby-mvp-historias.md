@@ -39,7 +39,7 @@ Complementa [`2026-09-27-nutridebby-mvp-design.md`](2026-09-27-nutridebby-mvp-de
 |---|---|---|---|---|
 | `nome_exibicao` | texto | Sim | 3–80 caracteres | "Informe o nome (3 a 80 caracteres)" |
 | `email` | e-mail | Sim | formato válido; único em `users` | "Informe um e-mail válido" (formato); "E-mail já cadastrado" (duplicado) |
-| `crn` | texto | Sim | `^CRN-?\d{1,2}\s?\d{3,6}$` (sem diferenciar maiúsc./minúsc.) | "CRN inválido. Ex.: CRN-3 12345" |
+| `crn` | texto | Sim | SUS-118: "CRN" ou "CRN-" + região de 1 a 11 + separador obrigatório (espaço, "/" ou "nº") + número de 1 a 7 dígitos + sufixo opcional P (provisória) ou S (secundária), sem diferenciar maiúsc./minúsc.; grava o canônico "CRN-3 12345" ou "CRN-3 12345-P" (`normalizarCrn`). O CRN já salvo não é revalidado enquanto o campo não muda | "Informe o CRN no formato CRN-3 12345 (região de 1 a 11; inscrição provisória ou secundária: CRN-3 12345-P ou -S)." |
 | `slug` | texto | Sim | `^[a-z0-9-]{3,40}$`; único | "Use de 3 a 40 letras minúsculas, números ou hífen" (formato); "Endereço já em uso" (duplicado) |
 
 Na tela, o campo `slug` tem o rótulo "Endereço da página" e a dica "Vai compor o link da página pública de agendamento, quando ela estiver disponível: `<APP_URL>/n/seu-endereco`. Não é o endereço do consultório." (v1.5: o rótulo "Endereço" sozinho era confundido com o endereço do consultório).
@@ -126,9 +126,9 @@ Cenário: Tela que se atualiza sozinha não mantém a sessão (Plano 12, P12-14)
 
 Cenário: Aviso de inatividade (Plano 12, P12-14)
   Dado que estou no painel (ou no admin) sem usar a tela há 28 min, em qualquer aba
-  Então vejo o aviso "Sua sessão vai encerrar em 2 minutos por falta de uso." com o botão "Continuar conectada"
+  Então vejo o aviso "Sua sessão vai encerrar em 2 minutos por falta de uso." com o botão "Continuar na sessão"
   E Esc não fecha o aviso sem eu decidir
-  Quando clico em "Continuar conectada", a sessão é renovada e o aviso fecha em todas as abas
+  Quando clico em "Continuar na sessão", a sessão é renovada e o aviso fecha em todas as abas
   Quando não faço nada, a sessão é encerrada e vou para /entrar com "Sua sessão foi encerrada por falta de uso. Entre de novo."
 
 Cenário: Limite de 8 horas (Plano 12, P12-14)

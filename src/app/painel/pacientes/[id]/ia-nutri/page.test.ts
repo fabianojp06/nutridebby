@@ -9,6 +9,7 @@ import { closeDb, getDb } from '@/db/client';
 import { patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
+import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
 
 // Plano 15 (US-170, US-175 "Ver a conversa", DP-17): a aba "IA Nutri" da ficha, com o banco de verdade; a sessão (o
@@ -83,6 +84,15 @@ describe('/painel/pacientes/[id]/ia-nutri (US-170, DP-17)', () => {
     for (const t of ['Paciente', MSG_IA_NUTRI.autorIa, MSG_IA_NUTRI.autorSistema, 'Posso trocar o arroz?', 'Dúvida sobre o plano', MSG_IA_NUTRI.naoAjudouSelo, MSG_IA_NUTRI.seloRisco, TEXTOS_FIXOS.risco_emergencia])
       expect(lista, t).toContain(t);
     expect(lista).toContain('Na fila');
+  });
+
+  it('Plano 25, T9 (RN-461): a dúvida respondida pela conversa aparece como "Respondida em Mensagens"', async () => {
+    const { T, paciente } = await cenario({ aceite: true });
+    await mensagemNoBanco(db, T.tenantId, paciente.id, { status: 'respondida', texto: 'Posso trocar o arroz?', encaminhadaEm: new Date(), resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'respondida' });
+    const h = await pagina(T, paciente);
+    const lista = h.slice(h.indexOf('<ol'), h.indexOf('</ol>'));
+    expect(lista).toContain(`>${MSG_MENSAGENS.duvida.respondidaEmMensagens}<`);
+    expect(lista).not.toContain('Na fila');
   });
 
   it('revisão final (US-175): a resposta marcada "Ajudou" também ganha o selo; a sem avaliação, nenhum', async () => {

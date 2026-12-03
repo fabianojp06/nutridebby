@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db/client';
+import { paraJsonbSeguro } from '@/db/jsonb-seguro';
 import { signedDocuments, type TenantRow } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import type { TipoAssinatura, TipoDocumento } from './constantes';
@@ -7,6 +8,7 @@ import { entregarDocumento } from './entrega';
 import { RecusaAssinaturaError, TransicaoInvalidaError } from './erros';
 import type { CopiaProfissional } from './perfil-profissional';
 import type { ConteudoDocumento } from './parecer';
+import { assertNever, exigeHabilitacao, type ConteudoAnonimizado } from './tipos-de-documento';
 import { mudarSituacao, registrarVerificacao } from './verificacao';
 
 /**
@@ -40,17 +42,28 @@ export type AssinaturaAceita = {
 };
 
 /** As fotos do envio que o worker leu, na mesma ordem (jsonb: igualdade exata do array). */
-export const fotosLidas = (fotos: readonly string[]) => sql`${signedDocuments.digitalizacao} = ${JSON.stringify(fotos)}::jsonb`;
+export const fotosLidas = (fotos: readonly string[]) => sql`${signedDocuments.digitalizacao} = ${paraJsonbSeguro(fotos)}::jsonb`;
 
 /**
  * Minor 9 da revisão de segurança: a habilitação em Fitoterapia é conferida ao salvar e ao preparar (T5) e de novo AO
  * ASSINAR — retirada entre o preparo e o envio, o fitoterápico formulado não é assinado. Quem chama passa o tenant lido
  * na sessão do envio (a digitalizada no envio das fotos; o 10B no envio do PDF assinado). Plano 13: só a receita tem
- * itens; o parecer (e o conteúdo '{}' de um anonimizado) passa direto.
+ * itens; o parecer (e o conteúdo '{}' de um anonimizado) passa direto. Plano 22 (RN-392, DEP-E7): por `switch`, com a
+ * regra única `exigeHabilitacao` em cada item da receita (fitoterápico e fórmula magistral fitoterápica); a solicitação
+ * passa por caso explícito, nunca por "não é receita".
  */
-export function exigirHabilitacaoAtual(tenant: Pick<TenantRow, 'fitoterapiaRegistro'>, conteudo: ConteudoDocumento): void {
-  if (conteudo.tipo !== 'receita') return;
-  if (!tenant.fitoterapiaRegistro && conteudo.itens.some((i) => i.tipo === 'fitoterapico')) throw new RecusaAssinaturaError('sem_habilitacao', 'habilitacao_retirada');
+export function exigirHabilitacaoAtual(tenant: Pick<TenantRow, 'fitoterapiaRegistro'>, conteudo: ConteudoDocumento | ConteudoAnonimizado): void {
+  switch (conteudo.tipo) {
+    case 'receita':
+      if (!tenant.fitoterapiaRegistro && conteudo.itens.some((i) => exigeHabilitacao(i.tipo))) throw new RecusaAssinaturaError('sem_habilitacao', 'habilitacao_retirada');
+      return;
+    case 'parecer':
+    case 'solicitacao_exames':
+    case undefined: // anonimizado: '{}'
+      return;
+    default:
+      return assertNever(conteudo);
+  }
 }
 
 /**

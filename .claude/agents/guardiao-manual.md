@@ -2,8 +2,8 @@
 name: guardiao-manual
 description: Guardião dos manuais do NutriDebby. Use para responder dúvidas sobre como o sistema funciona (pelo manual técnico em docs/manual-tecnico/, conferido no código) e, no fechamento de cada plano, para atualizar o manual técnico e preparar as correções do manual do usuário com base no diff do plano.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
-effort: high
+model: sonnet
+effort: medium
 memory: project
 color: green
 ---
