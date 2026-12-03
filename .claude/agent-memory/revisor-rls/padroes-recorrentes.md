@@ -465,6 +465,7 @@ Plano 23, re-revisão do /code-review do PR #59 (17/11/2026): os 5 itens resolvi
   bloqueios; borda `<=` × `<` entre validade SQL e TS. Cruzar sempre com o EXCLUDE, o leitor TS e a borda do TS.
 - Junção de linhas desdobradas por chave de horário (juntarPares) vale só enquanto o par não pode nascer: quando a tarefa
   seguinte liberar regras por local na mesma faixa, a junção e o "apaga a outra metade" passam a apagar regra legítima.
+
 Plano 20, T12 (seção Financeiro no Início, 17/11/2026):
 - Lista fechada de imports (ex.: `IMPORTS_PERMITIDOS` de `ficha/secoes`) liberando um módulo inteiro que também exporta
   funções que auditam ou abrem withTenant próprio (ex.: `financeiro/resumo` com `pendenciasDoPaciente`): a guarda de texto
@@ -544,6 +545,10 @@ Plano 27, T8d (guarda da virada do dia no registro de metas, 24/11/2026): limpa 
 mesmo now() do INSERT, recusa antes de gravar e depois do nao_encontrada; runbook só leitura, superusuário, só ids).
 - "Dia que a tela leu" vindo de fonte diferente da leitura dos dados (TS `hojeNoFuso` antes da transação × registros por
   `app_hoje_do_tenant()`): na virada, recusa espúria por ms. Pedir que a página use o dia devolvido pela própria leitura.
+
+SUS-115 (24/11/2026): escape de curinga do LIKE feito ANTES do `unaccent`/`app_unaccent` — os de largura cheia
+(U+FF05/FF3F/FF3C) viram `%`/`_`/`\` depois. Escapar no SQL depois da normalização (`regexp_replace`). Mesmo padrão
+ainda em `src/modules/alimentos/busca.ts` (`literal` antes de `app_unaccent`). Não quebra isolamento (RLS segura), só a busca.
 Plano 23, T3 (local na consulta e nos horários, 23/11/2026): sem Critical; travas locais → regras → local FOR SHARE ok.
 - Formulário de edição com `<select defaultValue>` de um id fora das opções (local arquivado some do seletor): o navegador e o
   React marcam a 1ª opção habilitada, e "Salvar" grava o registro no outro local/tipo sem escolha explícita. Conferir o
