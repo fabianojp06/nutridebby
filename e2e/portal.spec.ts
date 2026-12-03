@@ -138,7 +138,10 @@ test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre 
   await p.page.context().close();
 });
 
-test('offline: "Plano" aberto pelo menu fica guardado; sem rede aparece com o selo; outra página do portal cai no plano; "Sair" apaga o cache (US-040, D6)', async ({ browser }) => {
+test('offline: "Plano" aberto pelo menu fica guardado; sem rede aparece com o selo; outra página do portal cai no plano; "Sair" apaga o cache (US-040, D6)', async ({ browser, browserName }) => {
+  // SUS-117: limite do WebKit do Playwright, não do app
+  test.skip(browserName === 'webkit',
+    'no WebKit do Playwright, navegar com setOffline(true) dá "WebKit encountered an internal error" mesmo com o service worker servindo a cópia: a volta sem rede vale só no Chromium; o Safari do iPhone real fica no runbook (docs/operacao/go-live.md)');
   test.setTimeout(PRAZO_DO_PLANO_GUARDADO);
   const p = await pacienteNoPortal(browser, nutri, '10.9.10.4');
   await publicarPlanoSimples(nutri, p.prontuario);

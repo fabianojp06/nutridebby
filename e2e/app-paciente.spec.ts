@@ -105,7 +105,10 @@ test('"Não mostrar peso no app" (US-195, CS-194): nenhuma resposta do servidor 
   await p.page.context().close();
 });
 
-test('offline (US-193, RN-208): o endereço de uma refeição cai na cópia do plano com a refeição aberta; os botões que gravam ficam desabilitados', async ({ browser }) => {
+test('offline (US-193, RN-208): o endereço de uma refeição cai na cópia do plano com a refeição aberta; os botões que gravam ficam desabilitados', async ({ browser, browserName }) => {
+  // SUS-117: limite do WebKit do Playwright, não do app
+  test.skip(browserName === 'webkit',
+    'no WebKit do Playwright, navegar com setOffline(true) dá "WebKit encountered an internal error" mesmo com o service worker servindo a cópia: a volta sem rede vale só no Chromium; o Safari do iPhone real fica no runbook (docs/operacao/go-live.md)');
   const p = await pacienteNoPortal(browser, nutri, '10.9.19.80');
   const horario = await publicarPlanoDoDia(nutri, p.prontuario);
   await p.page.goto('/p/inicio');

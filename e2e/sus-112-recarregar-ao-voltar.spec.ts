@@ -58,7 +58,10 @@ test('diário: o paciente digita, a rede cai e volta, e o texto continua no camp
   await p.page.context().close();
 });
 
-test('cópia do plano: servida sem rede em /p/inicio (com a marca e o selo) e recarregada quando a rede volta', async ({ browser }) => {
+test('cópia do plano: servida sem rede em /p/inicio (com a marca e o selo) e recarregada quando a rede volta', async ({ browser, browserName }) => {
+  // SUS-117: limite do WebKit do Playwright, não do app
+  test.skip(browserName === 'webkit',
+    'no WebKit do Playwright, navegar com setOffline(true) dá "WebKit encountered an internal error" mesmo com o service worker servindo a cópia: a volta sem rede vale só no Chromium; o Safari do iPhone real fica no runbook (docs/operacao/go-live.md)');
   const p = await pacienteNoPortal(browser, nutri, '10.9.112.3');
   await publicarPlanoSimples(nutri, p.prontuario);
   await abrirControlada(p.page, '/p/inicio');

@@ -558,7 +558,10 @@ Ficam de fora os do painel e os mistos em que o lado do paciente não se separa 
   sem afrouxar asserção: `fontes-portal.spec.ts` (desliga o cache pelo CDP, que só existe no Chromium) e, no
   `portal.spec.ts`, "sem as chaves do VAPID…" (no iPhone fora da tela de início o portal manda instalar antes, e o
   Playwright não emula o app instalado, `display-mode: standalone`). Os testes de offline e do service worker não usam
-  `context.serviceWorkers()` nem o evento `serviceworker` (só Chromium): rodam no WebKit.
+  `context.serviceWorkers()` nem o evento `serviceworker` (só Chromium), mas três deles pulam no WebKit (medido no CI de 03/12/2026):
+  navegar com `context.setOffline(true)` dá `page.goto: WebKit encountered an internal error` mesmo com o service worker servindo a cópia
+  (`app-paciente.spec.ts` "offline (US-193…)", `portal.spec.ts` "offline: Plano aberto pelo menu…" e `sus-112-recarregar-ao-voltar.spec.ts`
+  "cópia do plano…"); a volta sem rede no Safari do iPhone fica no runbook (`go-live.md`). Os demais rodam no WebKit.
 - **Quando o `e2e-webkit` roda** (pedido da orquestradora, 24/11/2026: um runner só, e 7 a 10 min a mais em todo PR
   atrasariam o trem): no PR que toca o que o portal usa (saída `portal` do job `mudancas`: telas, API e módulo do portal,
   avisos, service worker e manifesto, login e convite, layout raiz e CSS, `src/components/`, `src/lib/`, `src/proxy.ts`,
