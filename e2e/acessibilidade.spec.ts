@@ -684,6 +684,29 @@ test('paciente não alcança o painel nem a API da nutricionista (403 ou vai ao 
   }
 });
 
+// Plano 26 (T7, RN-500): a cópia pública do Termo de confidencialidade da equipe, sem login (o convite da recepção, com o
+// termo na página, tem o axe no equipe-primeiro-acesso.spec)
+test('axe sem violações em /termos/sigilo-equipe (sem login), claro e escuro, sem rolagem horizontal no celular', async ({ browser }) => {
+  const anonimo = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.41' } })).newPage();
+  try {
+    for (const modo of ['light', 'dark'] as const) {
+      await anonimo.emulateMedia({ colorScheme: modo });
+      await semViolacoes(anonimo, '/termos/sigilo-equipe');
+      await expect(anonimo.getByRole('heading', { level: 1, name: 'Termo de confidencialidade da equipe' })).toBeVisible();
+      expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), modo).toBe(true);
+    }
+    // revisão da P26-07: também a 360 x 800 (o menor Android da R16)
+    await anonimo.setViewportSize({ width: 360, height: 800 });
+    for (const modo of ['light', 'dark'] as const) {
+      await anonimo.emulateMedia({ colorScheme: modo });
+      await semViolacoes(anonimo, '/termos/sigilo-equipe');
+      expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `360 px ${modo}`).toBe(true);
+    }
+  } finally {
+    await anonimo.context().close();
+  }
+});
+
 // Plano 23 (US-403, RNF-403): com mais de um local com agendamento (a semente tem três, AG-D59), o agendamento do portal e a
 // página pública mostram "Onde você quer ser atendido?" — rádios de bloco com alvo ≥ 44 px; axe no claro e com o aparelho
 // escuro, a 360 px, sem rolagem lateral. IP da página pública: 10.9.23.5 (bloco do Plano 23, AG-D56).

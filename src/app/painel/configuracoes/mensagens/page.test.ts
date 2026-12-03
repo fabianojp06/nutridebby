@@ -152,7 +152,7 @@ describe('/painel/configuracoes/mensagens (US-446)', () => {
   it('o hub: o cartão "Atendimento por mensagens" no fim de CARTOES (antes só do "Locais de atendimento", do Plano 23); page e action com requireNutri', () => {
     const hub = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\];/.exec(hub)?.[1] ?? '';
-    const linhas = cartoes.split('\n').filter((l) => l.includes('href:'));
+    const linhas = cartoes.split('\n').filter((l) => l.includes('href:') && !l.includes('EQUIPE_LIGADA'));
     // o "Prescrição" (Plano 22, T10b) vem depois do "Locais de atendimento": o das mensagens é o antepenúltimo
     const [mensagens] = linhas.slice(-3);
     expect(mensagens).toContain("'/painel/configuracoes/mensagens'");

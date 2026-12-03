@@ -119,6 +119,29 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     expect(itemAtual('/painel/exames-recebidos')).toBe('/painel/exames-recebidos');
     expect(itemAtual('/painel/exames-recebidos/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b')).toBe('/painel/exames-recebidos');
   });
+
+  it('Plano 26 (RN-514, US-490): o menu da recepção é só Início, Pacientes, Agenda e Relatórios; com a permissão, + Financeiro', () => {
+    const rotulos = (o: Parameters<typeof itensDoMenu>[0]) => itensDoMenu(o).map((i) => i.rotulo);
+    expect(rotulos({ exames: false, papel: 'recepcao', financeiro: false })).toEqual(['Início', 'Pacientes', 'Agenda', 'Relatórios']);
+    expect(rotulos({ exames: false, papel: 'recepcao', financeiro: true })).toEqual(['Início', 'Pacientes', 'Agenda', 'Financeiro', 'Relatórios']);
+    // os itens clínicos e as Configurações nunca entram no dela, nem com o contador ligado (o layout nem lê os contadores)
+    for (const exames of [false, true])
+      for (const mensagens of [false, true])
+        for (const financeiro of [false, true])
+          expect(rotulos({ exames, mensagens, papel: 'recepcao', financeiro }).filter((r) => /^(Diários|Exames recebidos|Dúvidas dos pacientes|Mensagens|Conteúdos|Configurações)$/.test(r)), `${exames}/${mensagens}/${financeiro}`).toEqual([]);
+  });
+  it('Plano 26: o menu da nutricionista não muda com o papel explícito (a permissão do Financeiro não se aplica a ela)', () => {
+    for (const exames of [false, true])
+      for (const mensagens of [false, true])
+        for (const financeiro of [false, true])
+          expect(itensDoMenu({ exames, mensagens, papel: 'nutri', financeiro }), `${exames}/${mensagens}/${financeiro}`).toEqual(itensDoMenu({ exames, mensagens }));
+  });
+  it('Plano 26 (§4.1): o cadastro da recepção (/painel/cadastro/{id}) marca "Pacientes"', () => {
+    for (const caminho of ['/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b', '/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b/consultas'])
+      expect(itemAtual(caminho), caminho).toBe('/painel/pacientes');
+    expect(itemAtual('/painel/cadastrox')).toBeNull();
+  });
+
   it('Plano 22 (T10b, EP-D51): as telas de /painel/prescricao moram no hub e marcam "Configurações"', () => {
     expect(itemAtual('/painel/prescricao/itens')).toBe('/painel/configuracoes');
     expect(itemAtual('/painel/prescricao/itens/novo')).toBe('/painel/configuracoes');

@@ -88,6 +88,11 @@ export type EmailMessage =
    */
   | { tipo: 'risco_ia_nutri'; para: string; link: string }
   /**
+   * Plano 26 (RN-499, §6.2): o convite da recepção — `link` = /convite/<token> (72 h, uso único). `nome` = o nome da pessoa
+   * convidada; `nutricionista` = o nome de quem convidou; `consultorio` = o nome de exibição. Sem dado de paciente.
+   */
+  | { tipo: 'convite_recepcao'; para: string; nome: string; nutricionista: string; consultorio: string; link: string }
+  /**
    * Plano 25 (RN-457, CS-440): mensagem nova da nutricionista no app, 30 min depois do push (agrupado). `nome` = primeiro
    * nome do paciente; `nutri` = nome profissional do consultório; `link` = /p/mensagens do consultório. Nunca o texto nem o anexo.
    */

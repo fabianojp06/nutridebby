@@ -96,6 +96,9 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   // Plano 22 (T6, RN-385, EP-D45): "Mostrar no app" (recordAudit do módulo); a ação sai na coluna Ação (rotuloDaAcao)
   exame_no_app_liberado: 'Exames',
   exame_no_app_retirado: 'Exames',
+  // Plano 26 (RN-499, RN-502, RN-503, RN-516): as ações da Equipe (convidar, reenviar, permissão, desativar, reativar), sem
+  // paciente — fora do Histórico do paciente (registro das operações, DPA cl. 12)
+  equipe: 'Equipe',
   // Plano 25 (RN-453, CH-D39): `chat` = escritas de chat_mensagens (gatilho) e leituras da conversa; `chat_conversa` = gatilho
   // da linha da conversa (fora da tela, visivelNoHistorico); os atos de liberar, pausar e retomar vêm do recordAudit do módulo
   chat: 'Mensagens (conversa com o paciente)',

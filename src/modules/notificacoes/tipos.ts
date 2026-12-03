@@ -98,3 +98,47 @@ export function situacaoDaNotificacao(n: Pick<NotificationRow, 'status' | 'motiv
  */
 export const TIPOS_DO_CHAT = ['chat_mensagem', 'recado'] as const satisfies readonly TipoNotificacao[];
 export const ehAvisoDoChat = (t: string): t is (typeof TIPOS_DO_CHAT)[number] => (TIPOS_DO_CHAT as readonly string[]).includes(t);
+
+/** Plano 26 (RN-507): os tipos do CHECK `notifications_tipo_valido` (todos já estão em TipoNotificacao desde os Planos 23 e 25). */
+type TipoDoCheck = TipoNotificacao | 'questionario_novo'; // Plano 27 (0136): o aviso do questionário ainda não tem rótulo nem envio (PR 4)
+
+/**
+ * Plano 26 (RN-507, RE-D57): os tipos que a sessão `recepcao` lê e grava — os da agenda —, iguais à lista da condição
+ * `recepcao_cond_notificacoes_da_agenda` (custom rls_recepcao). Sem `convite_paciente`: a recepção não envia o convite do app
+ * (RE-D37). Todo tipo do CHECK `notifications_tipo_valido` está aqui ou em TIPOS_FORA_DA_RECEPCAO (tipos.test.ts): tipo novo
+ * de outro plano entra com a decisão; o que entra aqui entra também na política (ALTER POLICY, ou DROP/CREATE, da condição).
+ * Plano 23 (0130): `pedido_nao_confirmado` (recusa ou vencimento do pedido de consulta do paciente cadastrado, RN-428) entra.
+ */
+export const TIPOS_DA_AGENDA = [
+  'lembrete_24h',
+  'lembrete_2h',
+  'consulta_marcada',
+  'consulta_cancelada',
+  'resposta_confirmacao',
+  'resposta_remarcar',
+  'pedido_nao_confirmado',
+] as const satisfies readonly TipoDoCheck[];
+
+/**
+ * Plano 26 (RN-507): os tipos que a recepção não lê nem grava — convite do app (RE-D37), avisos clínicos e do portal.
+ * Plano 23 (0130): `aniversario` fica fora (RN-432: mensagem da nutricionista, com a autorização de `aniversario_autorizacoes`,
+ * negada à recepção; não é aviso da consulta).
+ * Plano 27 (0136): `questionario_novo` (aviso do questionário pré-consulta ao paciente) fica fora: aviso do portal.
+ * Plano 25 (0132): `chat_mensagem` e `recado` ficam fora (spec do 25, §13 e CH-D33: a recepção não vê conversa nem recado).
+ */
+export const TIPOS_FORA_DA_RECEPCAO = [
+  'convite_paciente',
+  'push_teste',
+  'comentario_diario',
+  'plano_novo',
+  'conteudo_novo',
+  'documento_novo',
+  'documento_atualizado',
+  'exame_revisado',
+  'exame_expirado',
+  'duvida_vista',
+  'aniversario',
+  'chat_mensagem',
+  'recado',
+  'questionario_novo',
+] as const satisfies readonly TipoDoCheck[];

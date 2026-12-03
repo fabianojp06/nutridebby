@@ -17,4 +17,5 @@ export * from './questionarios-metas';
 export * from './exames-catalogo';
 export * from './exames-filhas';
 export * from './mensagens';
+export * from './equipe';
 export * from './prescricao-modelos';

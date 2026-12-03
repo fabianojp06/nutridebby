@@ -25,7 +25,19 @@ export const ITEM_EXAMES = { href: '/painel/exames-recebidos', rotulo: 'Exames r
  */
 export const ITEM_MENSAGENS = { href: '/painel/mensagens', rotulo: 'Mensagens' } as const;
 
-export function itensDoMenu(o: { exames: boolean; mensagens: boolean }): { href: string; rotulo: string }[] {
+/**
+ * Plano 26 (RN-514, §4.1): o menu da recepção — Início, Pacientes, Agenda, Financeiro (só com a permissão) e Relatórios, na
+ * ordem do menu da nutricionista. Nunca Diários, Exames recebidos, Dúvidas dos pacientes, Conteúdos e Configurações; os
+ * contadores clínicos nem são lidos para ela (layout.tsx). Item novo de outro plano fica fora do menu dela por padrão.
+ */
+export const ITENS_DA_RECEPCAO: readonly string[] = ['/painel', '/painel/pacientes', '/painel/agenda', '/painel/financeiro', '/painel/relatorios'];
+
+/**
+ * `papel` e `financeiro` (Plano 26; `mensagens` é do Plano 25): sem o papel, o menu da nutricionista, como antes (a permissão do Financeiro não se
+ * aplica a ela). Na recepção, `exames` e `mensagens` são ignorados.
+ */
+export function itensDoMenu(o: { exames: boolean; mensagens?: boolean; papel?: 'nutri' | 'recepcao'; financeiro?: boolean }): { href: string; rotulo: string }[] {
+  if (o.papel === 'recepcao') return ITENS_DO_MENU.filter((i) => ITENS_DA_RECEPCAO.includes(i.href) && (i.href !== '/painel/financeiro' || o.financeiro === true));
   const base = o.exames ? [...ITENS_DO_MENU.slice(0, 4), ITEM_EXAMES, ...ITENS_DO_MENU.slice(4)] : [...ITENS_DO_MENU];
   if (!o.mensagens) return base;
   const i = base.findIndex((x) => x.href === '/painel/conteudos');
@@ -43,6 +55,8 @@ const dentro = (caminho: string, base: string) => caminho === base || caminho.st
 
 export function itemAtual(caminho: string): string | null {
   if (caminho === '/painel') return '/painel';
+  // Plano 26 (§4.1): o cadastro do paciente pela recepção (/painel/cadastro/{id}) é da lista de pacientes
+  if (caminho.startsWith('/painel/cadastro/')) return '/painel/pacientes';
   if (DO_HUB.some((b) => dentro(caminho, b))) return '/painel/configuracoes';
   // Plano 25 (CH-D14): a fila "Dúvidas da IA Nutri" é uma aba de Mensagens
   if (dentro(caminho, '/painel/duvidas')) return ITEM_MENSAGENS.href;

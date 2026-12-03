@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
+import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { ExamesSecao } from './exames-secao';
@@ -23,6 +24,8 @@ const CARTOES = [
   { href: '/painel/agenda/locais', titulo: 'Locais de atendimento', texto: 'Consultórios, salas de videoconferência e onde cada um aceita agendamento.' }, // Plano 23 (US-400)
   // Plano 22 (T10b, EP-D33, RN-398): no fim; só com os documentos liberados (o filtro abaixo)
   { href: '/painel/prescricao/itens', titulo: 'Prescrição', texto: 'Suplementos, fitoterápicos e modelos de prescrição.', soComDocumentos: true },
+  // Plano 26 (§7.2, RE-D52): a Equipe, no fim, só com a constante ligada (T11b)
+  ...(EQUIPE_LIGADA ? [{ href: '/painel/configuracoes/equipe', titulo: MSG_EQUIPE.cartao.titulo, texto: MSG_EQUIPE.cartao.texto }] : []),
 ];
 
 /** D20: hub de Configurações. */

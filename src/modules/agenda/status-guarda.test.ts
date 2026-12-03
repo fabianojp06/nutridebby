@@ -44,6 +44,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/agenda/status.ts': { n: 7, motivo: 'selos da consulta (§4.3 "Selos e rótulos"), a situação do pedido no portal (leitura preguiçosa do vencido, RN-427) e o `realizada` do sqlEhRetorno (RN-416)' },
   'src/modules/agenda/consultas.ts': { n: 4, motivo: 'EXCLUDE e horários livres (`status <> cancelada`: o pedido ocupa, §4.3), o motivo da nutricionista (só cancelada) e moverConsulta só em STATUS_ATIVOS (o pedido não se altera)' },
   'src/modules/agenda/presenca.ts': { n: 10, motivo: 'presença recusa pedido; atendimento → "pedido"; pendências com STATUS_ATIVOS; métricas (`= faltou`, `not in (cancelada, solicitada)`) e novidades sem o pedido (§4.3, critério do #59)' },
+  'src/modules/agenda/inicio-recepcao.ts': { n: 2, motivo: 'Plano 26: o Início da recepção lê a agenda de hoje com a lista literal de status (RE-D63), como o inicio.ts' },
   'src/modules/agenda/inicio.ts': { n: 5, motivo: 'agenda de hoje: o pedido aparece com o selo e não conta no número nem é a próxima (STATUS_ATIVOS); nº da consulta pela lista literal (§4.3)' },
   'src/modules/agenda/cancelamento.ts': { n: 3, motivo: 'exclusão LGPD cancela também o pedido (STATUS_OCUPA, §4.3); cancelar, remarcar e confirmar só em STATUS_ATIVOS (AG-D70)' },
   'src/modules/agenda/agendamento-paciente.ts': { n: 2, motivo: 'teto de 3 futuras do portal conta o pedido (STATUS_OCUPA, §4.3); o status do RETURNING decide lembretes e avisos (AG-D53)' },
