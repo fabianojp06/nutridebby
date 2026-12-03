@@ -10,8 +10,8 @@ import {
   index,
   check,
   customType,
-  jsonb,
 } from "drizzle-orm/pg-core";
+import { jsonbSeguro } from "../jsonb-seguro";
 import { tenants } from "./platform";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
@@ -37,14 +37,18 @@ export const user = pgTable(
     /** D17 (Plano 08): tema do painel — 'sistema' segue o aparelho. Lido na sessão (additionalFields). */
     tema: text("tema").default("sistema").notNull(),
     /** D17/D27: progresso do manual guiado — { "<id do tour>": { v, estado } }; só preferencias.ts grava. */
-    guia: jsonb("guia")
+    guia: jsonbSeguro("guia")
       .$type<Record<string, { v: number; estado: "concluido" | "dispensado" | "visto" }>>()
       .default(sql`'{}'::jsonb`)
       .notNull(),
+    /** RN-516 / RE-D43 (Plano 26): último login da conta `recepcao` (tela Equipe); gravado no login por src/lib/auth.ts. */
+    ultimoAcessoEm: timestamp("ultimo_acesso_em", { withTimezone: true }),
   },
   (t) => [
-    check("user_app_role_valido", sql`${t.appRole} in ('admin','nutri','paciente')`),
+    // Plano 26 (RN-498): `recepcao` — a pessoa da recepção de um consultório (linha em equipe_membros)
+    check("user_app_role_valido", sql`${t.appRole} in ('admin','nutri','paciente','recepcao')`),
     check("user_tema_valido", sql`${t.tema} in ('sistema','claro','escuro')`),
+    check("user_recepcao_com_tenant", sql`${t.appRole} <> 'recepcao' or ${t.tenantId} is not null`),
   ],
 );
 

@@ -20,7 +20,9 @@ export const RISCOS = [...GRUPOS_RISCO, 'modelo'] as const;
 export const PRAZO_CONVERSA_MS = 45_000; // RN-180
 export const MOTIVOS_TECNICOS = ['invalida_fonte', 'invalida_tipo', 'invalida_termo', 'invalida_formato', 'recusa', 'interrompida', 'cota', 'teto_plataforma', 'provedor_indisponivel', 'resultado_incerto', 'limite_custo', 'indisponivel', 'condicao'] as const;
 export type MotivoTecnico = (typeof MOTIVOS_TECNICOS)[number];
-export const RESOLUCOES = ['vista', 'encerrada'] as const;
+/** As resoluções da dúvida (CHECK ia_nutri_mensagens_resolucao). Plano 25 (RN-461): `respondida`, pela conversa. */
+export const RESOLUCOES = ['vista', 'encerrada', 'respondida'] as const;
+export type Resolucao = (typeof RESOLUCOES)[number];
 export const AVALIACOES = ['ajudou', 'nao_ajudou'] as const;
 export const LIMITE_DIA = 10;
 export const LIMITE_MES = 100;
@@ -104,7 +106,7 @@ export const MSG_IA_NUTRI = {
   ativar: 'Ativar a IA Nutri para pacientes',
   avisoAtivar: 'A IA Nutri responde dúvidas dos pacientes sobre o plano publicado e as suas orientações. Ela não faz diagnóstico, não muda o plano e não indica suplementos ou remédios. Libere paciente por paciente.',
   // novo (US-170, D7, D11): o que a ativação liga e o que se espera da nutricionista — mostrado antes do botão de ativar
-  avisoAtivacaoFila: 'Ao ativar: a ficha de cada paciente liberado ganha a aba "IA Nutri", onde você lê as conversas dele; as dúvidas que os pacientes enviarem e as mensagens com sinal de risco chegam à fila "Dúvidas dos pacientes", com as de risco no topo e um e-mail de aviso; o consultório não precisa responder em tempo real, mas deve abrir a fila com frequência e seguir o protocolo do "Sinal de risco".',
+  avisoAtivacaoFila: 'Ao ativar: a ficha de cada paciente liberado ganha a aba "IA Nutri", onde você lê as conversas dele; as dúvidas que os pacientes enviarem e as mensagens com sinal de risco chegam à fila "Dúvidas da IA Nutri", com as de risco no topo e um e-mail de aviso; o consultório não precisa responder em tempo real, mas deve abrir a fila com frequência e seguir o protocolo do "Sinal de risco".',
   // novo — texto FINAL a partir da D11, publicado pelo dono sem a psicóloga (DP-18, ★ DO-2 trocada, D37); quando ela
   // reescrever, um PR curto troca as linhas (texto da equipe: não muda a versão do consentimento)
   protocoloRisco: [
@@ -141,7 +143,7 @@ export const MSG_IA_NUTRI = {
   liberadaAguardando: 'IA Nutri: liberada — aguardando o aceite do paciente',
   liberadaEmUso: 'IA Nutri: liberada e em uso', // novo
   bloqueada: 'IA Nutri: bloqueada', // novo
-  fila: 'Dúvidas dos pacientes',
+  fila: 'Dúvidas da IA Nutri', // Plano 25 (CH-D45): um nome só para a fila (era "Dúvidas dos pacientes")
   seloRisco: 'Sinal de risco',
   seloRiscoRevogado: 'Sinal de risco — o paciente desativou a IA Nutri',
   avisoMinimoRisco: 'Aviso: houve sinal de risco', // novo (D22 b)
@@ -151,6 +153,9 @@ export const MSG_IA_NUTRI = {
   ajudouSelo: 'O paciente marcou: ajudou', // novo (US-175: a nutricionista vê as duas avaliações; revisão final)
   filaVazia: 'Nenhuma dúvida aguardando.', // novo
   vista: 'Dúvida marcada como vista.', // novo
+  // Plano 25 (RN-461): a situação da dúvida respondida pela conversa, na exportação (a IA não importa o módulo de Mensagens,
+  // RN-469: o mesmo texto de MSG_MENSAGENS.duvida.respondidaEmMensagens, conferido no teste das constantes de Mensagens)
+  respondidaEmMensagens: 'Respondida em Mensagens',
 } as const;
 
 /** §13.1 (projeção) e §7.6 (exportação): o rótulo legível da categoria (novo, vai à Debby). */

@@ -11,7 +11,7 @@ Google), o estado "Indisponível", a suspensão do consultório e a saída da nu
 ## PR 1 (banco, Tarefas e Notas) — Volta atrás
 
 **O que muda no banco.** Duas migrations do PR 1 (os números saem do `db:generate` sobre a `main` na vez do trem, §5 de
-`sessoes-paralelas.md`; na branch, 0132 e 0133), só de **expansão**: cinco tabelas novas (`tarefas`, `notas`,
+`sessoes-paralelas.md`; refeitas em 03/12/2026 sobre a main: 0140 e 0141), só de **expansão**: cinco tabelas novas (`tarefas`, `notas`,
 `formularios_impressao`, `google_agenda_conexoes`, `google_agenda_eventos`), as políticas, os gatilhos e a auditoria delas,
 e os dois CHECKs de `stored_files` (`stored_files_tipo_valido` e `stored_files_dono`) refeitos com o tipo novo
 `formulario_pdf` (C-605: nenhuma coluna nova em tabela existente). Nenhuma função `SECURITY DEFINER` (TN-D41).

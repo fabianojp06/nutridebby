@@ -90,11 +90,6 @@ CREATE TABLE "tarefas" (
 	CONSTRAINT "tarefas_conclusao" CHECK (("tarefas"."concluida_em" is null) = ("tarefas"."concluida_por" is null))
 );
 --> statement-breakpoint
--- Plano 29 (edição à mão, pedida pela orquestradora em 24/11/2026; reaplicar no §5): os dois CHECKs de stored_files só
--- acrescentam o tipo formulario_pdf (superconjunto dos de antes), então toda linha antiga já os cumpre. NOT VALID evita a
--- varredura da tabela no boot: o migrador do drizzle roda todas as migrations numa transação só, e o ACCESS EXCLUSIVE do
--- DROP/ADD fica preso até o commit — um VALIDATE na mesma transação varreria com ele preso. As linhas novas são conferidas
--- desde já; o VALIDATE CONSTRAINT (SHARE UPDATE EXCLUSIVE) pode ir numa migration de um deploy seguinte.
 ALTER TABLE "stored_files" DROP CONSTRAINT "stored_files_tipo_valido";--> statement-breakpoint
 ALTER TABLE "stored_files" DROP CONSTRAINT "stored_files_dono";--> statement-breakpoint
 ALTER TABLE "formularios_impressao" ADD CONSTRAINT "formularios_impressao_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -110,5 +105,10 @@ CREATE INDEX "notas_lista_idx" ON "notas" USING btree ("tenant_id","fixada" DESC
 CREATE INDEX "tarefas_abertas_idx" ON "tarefas" USING btree ("tenant_id","prazo") WHERE "tarefas"."concluida_em" is null;--> statement-breakpoint
 CREATE INDEX "tarefas_concluidas_idx" ON "tarefas" USING btree ("tenant_id","concluida_em" DESC NULLS LAST) WHERE "tarefas"."concluida_em" is not null;--> statement-breakpoint
 CREATE INDEX "tarefas_paciente_idx" ON "tarefas" USING btree ("tenant_id","patient_id") WHERE "tarefas"."patient_id" is not null;--> statement-breakpoint
-ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_tipo_valido" CHECK ("stored_files"."tipo" in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','formulario_pdf')) NOT VALID;--> statement-breakpoint
+-- Plano 29 (edição à mão, pedida pela orquestradora em 24/11/2026; reaplicar no §5): os dois CHECKs de stored_files só
+-- acrescentam o tipo formulario_pdf (superconjunto dos de antes), então toda linha antiga já os cumpre. NOT VALID evita a
+-- varredura da tabela no boot: o migrador do drizzle roda todas as migrations numa transação só, e o ACCESS EXCLUSIVE do
+-- DROP/ADD fica preso até o commit — um VALIDATE na mesma transação varreria com ele preso. As linhas novas são conferidas
+-- desde já; o VALIDATE CONSTRAINT (SHARE UPDATE EXCLUSIVE) pode ir numa migration de um deploy seguinte.
+ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_tipo_valido" CHECK ("stored_files"."tipo" in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf')) NOT VALID;--> statement-breakpoint
 ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_dono" CHECK (("stored_files"."tipo" in ('logo','capa','orientacao_pdf','formulario_pdf')) = ("stored_files"."patient_id" is null)) NOT VALID;

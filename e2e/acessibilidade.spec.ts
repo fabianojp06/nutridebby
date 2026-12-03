@@ -11,7 +11,8 @@ import { avaliar, entradasDoPlano, marcarParaPaciente, pacienteNoPortal, publica
 // Bloco de IP deste spec (o limite de login é por IP): 10.9.10.21 a 10.9.10.30; Plano 10A (T16): 10.9.14.79 (a nutricionista
 // dos documentos, E2E_DOCS, com 2FA) e 10.9.14.80 (as páginas sem login do documento); Plano 15 (T13): 10.9.29.64 (a paciente
 // liberada para a IA Nutri e sem o consentimento, da tela "Antes de usar a IA Nutri"); Plano 17 (P17-08): 10.9.10.25 (a
-// paciente sem lembretes, de Eu › Lembretes vazia).
+// paciente sem lembretes, de Eu › Lembretes vazia); Plano 22 (revisão da P22-06): 10.9.10.26 (a conta MULTI no "Consultório
+// E2E 2", com o exame liberado da semente, em /p/exames).
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const MULTI = { email: 'multi-e2e@nutridebby.test', senha: 'Multi2026segura' }; // scripts/e2e-seed.ts: 3 consultórios, o "3" sem o termo
 test.describe.configure({ mode: 'serial' });
@@ -134,7 +135,9 @@ async function semViolacoes(page: Page, url: string) {
 
 // Plano 15: /p/plano/ia com a conversa (resposta montada, texto fixo de risco e dúvidas vistas); "Antes de usar a IA Nutri"
 // (/p/plano/ia/autorizar) só abre sem o consentimento — teste próprio, com outra paciente, abaixo
-const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda'];
+// Plano 25 (T7): /p/mensagens entra no laço (sem conversa: o texto de "só recados", sem campo); o axe com mensagens, risco
+// e recado na tela fica em e2e/mensagens.spec.ts
+const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda', '/p/mensagens'];
 for (const url of ROTAS) {
   test(`axe sem violações (WCAG 2.1 AA) em ${url}`, async () => {
     await semViolacoes(paciente.page, url);
@@ -571,6 +574,38 @@ test('conta com três consultórios: axe em /p/escolher e /p/termo; trocar de nu
   await page.context().close();
 });
 
+// Plano 22 (T6, US-375, RN-386; revisão da P22-06): /p/exames com um exame liberado. A paciente das ROTAS não tem exame
+// liberado, então a seção "Resultados liberados" (h2, cartão com h3, <dl> com dois <dd> por marcador, o Selo "Fora da
+// referência" sobre o cartão e o Aviso) só é varrida aqui: a conta MULTI no "Consultório E2E 2" (scripts/e2e-seed.ts: o
+// exame "Exames de rotina da semente", liberado, com uma linha fora da referência e uma referência longa). Aparelho claro e
+// escuro, a 360 px e a 320 px com o texto a 200% (nada rola na horizontal).
+test('Plano 22: axe em /p/exames com exame liberado (conta MULTI no Consultório E2E 2), claro e escuro, a 360 px e a 320 px com o texto a 200%', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await entrarComo(browser, MULTI.email, MULTI.senha, '10.9.10.26');
+  try {
+    await expect(page).toHaveURL(/\/p\/escolher/);
+    await page.getByRole('button', { name: 'Consultório E2E 2', exact: true }).click();
+    await expect(page).toHaveURL(/\/p\/inicio$/);
+    const cartao = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: 'Exames de rotina da semente' }) });
+    for (const modo of ['light', 'dark'] as const) {
+      for (const largura of [360, 320]) {
+        await page.emulateMedia({ colorScheme: modo });
+        await page.setViewportSize({ width: largura, height: 780 });
+        await page.goto('/p/exames');
+        await expect(page.getByRole('heading', { level: 2, name: 'Resultados liberados' })).toBeVisible();
+        await expect(page.getByText('Não é diagnóstico. Converse com sua nutricionista.')).toBeVisible();
+        await expect(cartao.getByText('Fora da referência', { exact: true })).toBeVisible(); // o Selo está mesmo na página
+        await page.waitForLoadState('networkidle');
+        expect(await violacoes(page), `/p/exames com exame liberado: ${modo}, ${largura} px`).toEqual([]);
+        if (largura === 320) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${modo}, ${largura} px`).toBe(true);
+      }
+    }
+  } finally {
+    await page.context().close();
+  }
+});
+
 // Plano 10A (T16, RNF-144): as telas novas fora do painel (o painel entra pelo ROTAS_DO_PAINEL, e /p/documentos, com a
 // receita emitida no beforeAll, pelas listas acima). O portal segue o aparelho (data-tema="sistema") e as páginas sem login
 // ficam no claro: os "três modos" aqui são o aparelho claro e o escuro, e a 360 px.
@@ -647,4 +682,143 @@ test('paciente não alcança o painel nem a API da nutricionista (403 ou vai ao 
     expect(r.status(), `${metodo} ${url}`).toBe(403);
     expect(await r.json(), `${metodo} ${url}`).toEqual({ erro: 'Acesso negado' });
   }
+});
+
+// Plano 26 (T7, RN-500): a cópia pública do Termo de confidencialidade da equipe, sem login (o convite da recepção, com o
+// termo na página, tem o axe no equipe-primeiro-acesso.spec)
+test('axe sem violações em /termos/sigilo-equipe (sem login), claro e escuro, sem rolagem horizontal no celular', async ({ browser }) => {
+  const anonimo = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.41' } })).newPage();
+  try {
+    for (const modo of ['light', 'dark'] as const) {
+      await anonimo.emulateMedia({ colorScheme: modo });
+      await semViolacoes(anonimo, '/termos/sigilo-equipe');
+      await expect(anonimo.getByRole('heading', { level: 1, name: 'Termo de confidencialidade da equipe' })).toBeVisible();
+      expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), modo).toBe(true);
+    }
+    // revisão da P26-07: também a 360 x 800 (o menor Android da R16)
+    await anonimo.setViewportSize({ width: 360, height: 800 });
+    for (const modo of ['light', 'dark'] as const) {
+      await anonimo.emulateMedia({ colorScheme: modo });
+      await semViolacoes(anonimo, '/termos/sigilo-equipe');
+      expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `360 px ${modo}`).toBe(true);
+    }
+  } finally {
+    await anonimo.context().close();
+  }
+});
+
+// Plano 23 (US-403, RNF-403): com mais de um local com agendamento (a semente tem três, AG-D59), o agendamento do portal e a
+// página pública mostram "Onde você quer ser atendido?" — rádios de bloco com alvo ≥ 44 px; axe no claro e com o aparelho
+// escuro, a 360 px, sem rolagem lateral. IP da página pública: 10.9.23.5 (bloco do Plano 23, AG-D56).
+test('Plano 23: escolha do local no agendamento do portal e na página pública, claro e escuro, a 360 px', async ({ browser }) => {
+  test.setTimeout(90_000); // duas páginas × dois modos com o axe, como os vizinhos (estourou os 30 s padrão sob carga)
+  const anonimo = await (await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.23.5' } })).newPage();
+  const antes = paciente.page.viewportSize();
+  const falhas: string[] = [];
+  try {
+    for (const [page, url] of [[paciente.page, '/p/agenda/nova'], [anonimo, '/n/e2e-consultorio']] as const) {
+      await page.setViewportSize({ width: 360, height: 780 });
+      for (const modo of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: modo });
+        await page.goto(url);
+        // 'load', não 'networkidle': a página pública mantém conexões abertas (o widget anti-robô) e a rede nunca fica ociosa
+        await page.waitForLoadState('load');
+        const grupo = page.getByRole('group', { name: 'Onde você quer ser atendido?' });
+        await expect(grupo, url).toBeVisible();
+        await expect(grupo.getByRole('radio')).toHaveCount(3);
+        for (const rotulo of await grupo.locator('label').all()) expect((await rotulo.boundingBox())?.height ?? 0, url).toBeGreaterThanOrEqual(44);
+        for (const v of await violacoes(page)) falhas.push(`${modo} ${url} — ${v}`);
+        if (!(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} ${url} — rola na horizontal`);
+      }
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
+  } finally {
+    if (antes) await paciente.page.setViewportSize(antes);
+    await anonimo.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 23 (T8, US-408, RNF-401): "Minhas consultas" com o pedido aguardando, a tela do pedido com a confirmação "Desistir
+// deste pedido?" aberta e a página do link da pessoa nova (`/n/<slug>/pedido/[token]`: abrir não grava) — claro e escuro, a
+// 360 px, sem rolagem lateral. Consultório próprio da semente (`e2e-pedidos-axe`, a chave ligada; só leitura: a confirmação
+// é fechada com Esc). IPs: 10.9.23.21 (a paciente), 10.9.23.22 (o link, sem login) — bloco do Plano 23 (AG-D56).
+test('Plano 23: portal com pedido, a desistência aberta e o link da pessoa nova, claro e escuro, a 360 px', async ({ browser }) => {
+  test.setTimeout(120_000);
+  // copiados da semente (importar scripts/e2e-seed.ts roda o seed)
+  const PIA = { email: 'pedidos-axe-paciente-e2e@nutridebby.test', senha: 'Paciente2026segura' };
+  const LINK = '/n/e2e-pedidos-axe/pedido/e2ePedidoAxeTokenFixoDoLinkDeDesistencia012';
+  const pia = await entrarComo(browser, PIA.email, PIA.senha, '10.9.23.21');
+  await expect(pia).toHaveURL(/\/p\/inicio$/);
+  const anonimo = await (await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.23.22' } })).newPage();
+  const falhas: string[] = [];
+  const medir = async (page: Page, rotulo: string) => {
+    for (const v of await violacoes(page)) falhas.push(`${rotulo} — ${v}`);
+    if (!(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${rotulo} — rola na horizontal`);
+  };
+  try {
+    for (const page of [pia, anonimo]) await page.setViewportSize({ width: 360, height: 780 });
+    for (const modo of ['light', 'dark'] as const) {
+      for (const page of [pia, anonimo]) await page.emulateMedia({ colorScheme: modo });
+      await pia.goto('/p/agenda');
+      await pia.waitForLoadState('networkidle');
+      const pedido = pia.getByRole('region', { name: 'Próximas' }).getByRole('link', { name: /Aguardando confirmação da nutricionista/ });
+      await expect(pedido).toHaveCount(1);
+      await medir(pia, `${modo} /p/agenda`);
+      await pedido.click();
+      await expect(pia.getByRole('button', { name: 'Desistir do pedido' })).toBeVisible();
+      expect((await pia.getByRole('button', { name: 'Desistir do pedido' }).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await medir(pia, `${modo} pedido`);
+      await pia.getByRole('button', { name: 'Desistir do pedido' }).click();
+      const dialogo = pia.getByRole('dialog', { name: 'Desistir deste pedido?' });
+      await expect(dialogo).toBeVisible();
+      await medir(pia, `${modo} pedido com a confirmação aberta`);
+      await pia.keyboard.press('Escape');
+      await expect(dialogo).toBeHidden();
+      await anonimo.goto(LINK);
+      await anonimo.waitForLoadState('load');
+      await expect(anonimo.getByRole('heading', { level: 1, name: 'Seu pedido de consulta' })).toBeVisible();
+      await expect(anonimo.getByRole('button', { name: 'Desistir do pedido' })).toBeVisible(); // a abertura não grava
+      await medir(anonimo, `${modo} ${LINK.replace(/[^/]+$/, '[token]')}`);
+    }
+  } finally {
+    await pia.context().close();
+    await anonimo.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 23 (T10, RN-434, RNF-401): a página de saída das mensagens de aniversário (`/aniversario/sair/[token]`, sem login;
+// abrir não grava), com o link do e-mail que o worker mandou à "Lara Saída Semente" (a semente agenda a mensagem do ano dela
+// para agora, no consultório `e2e-aniversario-axe`), e a do link inválido — claro e escuro, a 360 px, sem rolagem lateral.
+// Depois das 21h (São Paulo) o worker não manda (horário silencioso): a parte do link válido fica para a próxima execução.
+// IP: 10.9.23.34 (bloco do Plano 23, AG-D56).
+test('Plano 23: página de saída das mensagens de aniversário (link do e-mail e link inválido), claro e escuro, a 360 px', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const LARA = 'aniversario-saida-axe-e2e@nutridebby.test'; // copiado da semente
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  const link = h < 21 ? primeiroLink((await esperarEmail(LARA, { assunto: 'Uma mensagem da sua nutricionista', timeoutMs: 150_000 })).texto, '/aniversario/sair/') : null;
+  const anonimo = await (await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.23.34' } })).newPage();
+  const falhas: string[] = [];
+  try {
+    await anonimo.setViewportSize({ width: 360, height: 780 });
+    for (const modo of ['light', 'dark'] as const) {
+      await anonimo.emulateMedia({ colorScheme: modo });
+      for (const [url, esperado] of [
+        ...(link ? [[new URL(link).pathname, 'Confirmar'] as const] : []),
+        [`/aniversario/sair/${'x'.repeat(66)}`, null] as const,
+      ]) {
+        await anonimo.goto(url);
+        await anonimo.waitForLoadState('load');
+        await expect(anonimo.getByRole('heading', { level: 1, name: 'Mensagens de aniversário' })).toBeVisible();
+        if (esperado) await expect(anonimo.getByRole('button', { name: esperado })).toBeVisible(); // a abertura não grava
+        else await expect(anonimo.getByRole('alert').filter({ hasText: 'Este link não é válido.' })).toBeVisible();
+        for (const v of await violacoes(anonimo)) falhas.push(`${modo} ${url.replace(/[^/]+$/, '[token]')} — ${v}`);
+        if (!(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} ${url} — rola na horizontal`);
+      }
+    }
+  } finally {
+    await anonimo.context().close();
+  }
+  expect(falhas).toEqual([]);
 });

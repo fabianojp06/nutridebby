@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import { useOnline } from '@/components/portal/online';
@@ -6,6 +7,7 @@ import { CONSULTA_AUTOMATICA } from '@/lib/consulta-automatica';
 import { CONSULTA_LENTA_MS, CONSULTA_RAPIDA_MS, MAX_PERGUNTA, MSG_IA_NUTRI, SESSAO_MS } from '@/modules/ia/nutri-paciente/constantes';
 import type { MensagemDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
 import type { CodigoTextoFixo } from '@/modules/ia/nutri-paciente/textos';
+import { MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 import { avaliarAction, encaminharAction, enviarANutriAction, perguntarAction, type RetornoConversa } from './actions';
 import { TextoFixo } from './texto-fixo';
 
@@ -80,6 +82,12 @@ export function textoDoStatus(o: { online: boolean; emAndamento: boolean; envian
   return o.emAndamento || o.enviando ? MSG_IA_NUTRI.pensando : o.aviso;
 }
 
+/**
+ * SUS-112: o aviso guardado quando a rede volta. "Sem conexão…" (a pergunta que falhou sem rede, `chamar`) sai: antes o
+ * reload do portal ao reconectar o limpava, e agora a página viva fica. Os outros avisos ficam.
+ */
+export const avisoAoVoltarARede = (aviso: string): string => (aviso === MSG_IA_NUTRI.semConexao ? '' : aviso);
+
 const CAIXA = 'rounded-xl border border-borda p-3 text-sm';
 const BOTAO = 'min-h-11 rounded-xl border border-borda bg-cartao px-4 disabled:opacity-60';
 
@@ -117,6 +125,13 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
   const foco = useRef<Foco | null>(null);
   const [todas, setTodas] = useState(false);
   const emAndamento = mensagens.some((m) => m.autor === 'paciente' && (m.status === 'na_fila' || m.status === 'processando'));
+
+  // SUS-112: a rede voltou (comparação na renderização, como "A resposta chegou."): o "Sem conexão…" guardado sai
+  const [onlineAntes, setOnlineAntes] = useState(online);
+  if (onlineAntes !== online) {
+    setOnlineAntes(online);
+    if (online && aviso !== avisoAoVoltarARede(aviso)) setAviso(avisoAoVoltarARede(aviso));
+  }
 
   const [andavaAntes, setAndavaAntes] = useState(emAndamento);
   if (andavaAntes !== emAndamento) {
@@ -243,6 +258,16 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
                   fila e o texto fixo de risco fala do consultório: sem o "Pronto!…" sob ela (D11) */}
               {m.autor === 'paciente' && !m.risco && (m.duvida === 'aberta' || (m.duvida === null && encaminhadas.has(m.id))) && <p id={idDe('encaminhada', m.id)} tabIndex={-1} className={CAIXA}>{MSG_IA_NUTRI.encaminhada}</p>}
               {m.autor === 'paciente' && m.duvida === 'vista' && <p className={CAIXA}>{MSG_IA_NUTRI.duvidaVista}</p>}
+              {/* Plano 25 (RN-461, US-447): a nutricionista respondeu pela conversa — o link para Mensagens, sem prefetch (abrir a
+                  conversa marca a leitura e audita) */}
+              {m.autor === 'paciente' && m.duvida === 'respondida' && (
+                <p className={CAIXA}>
+                  {MSG_PORTAL_MENSAGENS.iaNutri.respondeuEmMensagens}{' '}
+                  <Link href="/p/mensagens" prefetch={false} className="inline-flex min-h-11 items-center font-semibold text-link underline">
+                    {MSG_PORTAL_MENSAGENS.iaNutri.abrirMensagens}
+                  </Link>
+                </p>
+              )}
               {encaminharId && !encaminhadas.has(encaminharId) && <Encaminhar tenantId={tenantId} perguntaId={encaminharId} aoConcluir={(r) => concluir(r, { encaminhada: encaminharId })} />}
             </li>
           );

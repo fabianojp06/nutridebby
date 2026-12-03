@@ -1,8 +1,22 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ID_GUIA } from '@/modules/plataforma/preferencias-tipos';
-import { GUIAS, guiaDaRota, ID_BOAS_VINDAS, precisaDoGuia } from './conteudo';
+import { EQUIPE_LIGADA } from '@/modules/plataforma/equipe-textos';
+import { GUIAS, guiaDaRota, guiasDoPapel, ID_BOAS_VINDAS, ID_TOUR_DO_INICIO, papeisDoGuia, precisaDoGuia } from './conteudo';
+
+// code review do PR 2 do Plano 26: o valor real de EQUIPE_LIGADA, salvo quando um teste liga (`equipe.ligada`)
+const equipe = vi.hoisted(() => ({ ligada: null as boolean | null }));
+vi.mock('@/modules/plataforma/equipe-textos', async (orig) => {
+  const real = await orig<typeof import('@/modules/plataforma/equipe-textos')>();
+  return {
+    ...real,
+    get EQUIPE_LIGADA() {
+      return equipe.ligada ?? real.EQUIPE_LIGADA;
+    },
+  };
+});
+import { MSG_RECADOS } from '@/modules/mensagens/constantes';
 
 const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.tsx')).map((d) => path.join(d.parentPath, d.name)))
@@ -10,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/relatorios', 'src/modules/mensagens']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -22,8 +36,15 @@ const SEM_AJUDA: Record<string, string> = {
   '/painel/dpa': 'aceite do contrato: a nutricionista ainda não usa o painel',
   '/painel/ajuda': 'é o próprio manual',
   '/conta/outro-papel': 'aviso de aparelho conectado com outro papel (P09-03): uma frase e o botão Sair, sem fluxo para ensinar',
+  '/painel/relatorios/imprimir': 'Plano 26 (RN-495): página de impressão, sem menu; o guia é o dos Relatórios, de onde se chega a ela',
+  '/painel/sem-permissao': 'Plano 26 (RE-D47): tela de aviso, sem tarefa — uma frase e o "Voltar ao início"',
+  '/painel/contrato-pendente': 'Plano 26 (RN-501): tela de aviso, sem tarefa — a recepção espera a nutricionista aceitar o contrato',
+  '/conta/acesso-desativado':
+    'Plano 26 (RN-503): tela de aviso, sem tarefa — uma frase e o "Sair"; com o termo de confidencialidade pendente (code review do PR 2, RN-500), o próprio termo, a caixa e o botão',
+  '/painel/agenda/imprimir': 'Plano 23 (US-406): página de impressão, sem fluxo para ensinar',
 };
 const UUID = '0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b';
+const textosDoGuia = (g: (typeof GUIAS)[number]) => [g.titulo, g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => [s.titulo, ...s.itens]), ...g.passos.flatMap((p) => [p.titulo, p.texto])];
 // D18 (Plano 10A): as páginas de /conta (Segurança) também têm guia, mostrado na própria tela (fora do layout do painel)
 const PAGINAS = ['painel', 'conta'].flatMap((raiz) =>
   readdirSync(path.resolve('src/app', raiz), { recursive: true, withFileTypes: true })
@@ -62,6 +83,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota(`/painel/pacientes/${UUID}/plano-alimentar/${UUID}`)?.id).toBe('plano-alimentar');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/exames`)?.id).toBe('prontuario');
     expect(guiaDaRota('/painel/agenda/horarios')?.id).toBe('horarios');
+    expect(guiaDaRota('/painel/agenda/aniversariantes')?.id).toBe('agenda'); // Plano 23 (T10, PL-06)
     expect(guiaDaRota(`/painel/pacientes/${UUID}/documentos`)?.id).toBe('documentos');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/documentos/${UUID}`)?.id).toBe('documentos');
   });
@@ -78,9 +100,19 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota('/painel/exames-recebidos')?.id).toBe('exames-recebidos');
     expect(guiaDaRota(`/painel/exames-recebidos/${UUID}`)?.id).toBe('exames-recebidos');
   });
+  it('Plano 23: o guia da agenda cita o Mês e o de horários pede o local da regra, com a versão nova (quem já viu o tour, vê de novo)', () => {
+    const agenda = GUIAS.find((x) => x.id === 'agenda')!;
+    expect(agenda.versao).toBeGreaterThanOrEqual(3); // 4 desde a T12 do Plano 23 (abaixo)
+    expect(agenda.passos.find((p) => p.alvo === 'periodo-agenda')?.titulo).toBe('Dia, semana, mês ou lista');
+    const horarios = GUIAS.find((x) => x.id === 'horarios')!;
+    expect(horarios.versao).toBeGreaterThanOrEqual(2); // 3 desde a T12 do Plano 23 (abaixo)
+    const textos = horarios.ajuda.secoes.flatMap((s) => s.itens).join(' ');
+    expect(textos).toContain('Escolha o local e crie uma regra por dia da semana');
+    expect(textos).not.toContain('modalidade');
+  });
   it('Plano 13: o guia de documentos cita o parecer e a retificação e subiu de versão (quem já viu o tour, vê de novo)', () => {
     const g = GUIAS.find((x) => x.id === 'documentos')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 22 (a solicitação de exames, abaixo)
     expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['novo-parecer', 'editor-parecer', 'retificar-documento']));
     expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Novo parecer nutricional"');
   });
@@ -120,20 +152,19 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 15: o aditivo 1.2 e a IA Nutri em Configurações (versão 8, com o passo da subseção); a 1.2 não invalida autorização nenhuma', () => {
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBeGreaterThanOrEqual(8); // 9 desde o Plano 22 (o cartão "Exames", abaixo)
+    expect(config.versao).toBeGreaterThanOrEqual(8); // 9 desde o Plano 22 (o cartão "Exames"), 10 desde o Plano 25 (abaixo)
     const ia = config.ajuda.secoes.find((s) => s.titulo === 'Inteligência artificial (IA)')!.itens;
     expect(ia).toContain(
       'O aditivo está na versão 1.2, que inclui o resumo do histórico, o rascunho de plano alimentar e a IA Nutri para pacientes. Quem aceitou a versão 1.1 continua usando a leitura de laudos, o resumo, o rascunho e os modelos; só a IA Nutri pede o aceite da 1.2 ("Aceitar a versão atual").',
     );
-    expect(ia).toContain('IA Nutri para pacientes: ative em Configurações, libere paciente por paciente na ficha e acompanhe a fila "Dúvidas dos pacientes".');
+    expect(ia).toContain('IA Nutri para pacientes: ative em Configurações, libere paciente por paciente na ficha e acompanhe a fila "Dúvidas da IA Nutri".'); // Plano 25 (CH-D45): o nome novo da fila
     expect(ia.join(' ')).not.toContain('A autorização que o paciente deu na versão anterior também não vale mais');
     expect(ia.join(' ')).not.toContain('versão 1.1, que inclui');
     expect(config.passos.map((p) => p.alvo)).toContain('ia-nutri-secao');
   });
-  it('Plano 15 (★ DO-6): o passo do menu do boas-vindas cita "Dúvidas dos pacientes" e a versão sobe para 3 neste PR', () => {
+  it('Plano 15 (★ DO-6): a versão do boas-vindas subiu para 3 com o item das dúvidas no menu (o Plano 25 troca o item por "Mensagens", abaixo)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBeGreaterThanOrEqual(3); // 4 desde o Plano 20 (abaixo)
-    expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('"Dúvidas dos pacientes" aparece também, com o número das abertas.');
+    expect(g.versao).toBeGreaterThanOrEqual(3); // 4 desde o Plano 20, 5 desde o Plano 26, 6 desde o Plano 25 (abaixo)
   });
   it('Plano 15: a fila "Dúvidas dos pacientes" e a aba "IA Nutri" da ficha têm guia próprio (a aba antes do guia do prontuário)', () => {
     expect(guiaDaRota('/painel/duvidas')?.id).toBe('duvidas');
@@ -157,12 +188,12 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 20: o passo do menu do boas-vindas cita "Financeiro" e a versão sobe para 4 (quem já viu o tour, vê de novo)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBeGreaterThanOrEqual(4); // 5 desde o Plano 29 (abaixo)
+    expect(g.versao).toBeGreaterThanOrEqual(4); // 5 desde o Plano 26, 6 desde o Plano 25 (abaixo)
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Financeiro');
   });
-  it('Plano 29 (T3): o passo do menu do boas-vindas cita "Tarefas", sem passo novo, e a versão sobe para 5 (+1 sobre a main)', () => {
+  it('Plano 29 (T3): o passo do menu do boas-vindas cita "Tarefas", sem passo novo, e a versão sobe para 7 (+1 sobre a main)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBeGreaterThanOrEqual(5);
+    expect(g.versao).toBeGreaterThanOrEqual(7);
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
     expect(g.passos).toHaveLength(7); // e2e/manual.spec.ts conta 6 cliques em "Próximo"
   });
@@ -183,9 +214,9 @@ describe('conteúdo do manual (P08-10)', () => {
     // o guia avisa para não pôr dado de saúde no título nem nos detalhes (RN-601, ajudas dos campos)
     expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/dados de saúde/);
   });
-  it('Plano 20 (T7): o guia da Agenda cita a cobrança criada ao marcar "Realizada" e a versão sobe para 2', () => {
+  it('Plano 20 (T7): o guia da Agenda cita a cobrança criada ao marcar "Realizada" e a versão sobe para 2 (3 desde o Plano 23, a visão Mês)', () => {
     const g = GUIAS.find((x) => x.id === 'agenda')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 23 (acima)
     const passos = g.ajuda.secoes.find((s) => s.titulo === 'Passo a passo')!.itens.join(' ');
     expect(passos).toContain('Realizada');
     expect(passos).toContain('cobrança');
@@ -193,7 +224,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 20: o Financeiro tem guia próprio (versão 1, último da lista), com os alvos do Resumo, das Configurações, dos Lançamentos, dos Pagamentos pendentes e dos Relatórios', () => {
     const g = GUIAS.find((x) => x.id === 'financeiro')!;
-    expect(g.versao).toBe(1);
+    expect(g.versao).toBeGreaterThanOrEqual(1); // 2 desde o Plano 23 (o filtro de local, abaixo)
     expect(GUIAS.at(-1)?.id).toBe('financeiro');
     for (const rota of ['/painel/financeiro', '/painel/financeiro/configuracoes', '/painel/financeiro/lancamentos/novo', `/painel/financeiro/lancamentos/${UUID}`, `/painel/financeiro/pendencias/${UUID}`, '/painel/financeiro/pendencias', '/painel/financeiro/relatorios'])
       expect(guiaDaRota(rota)?.id, rota).toBe('financeiro');
@@ -230,10 +261,11 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 18 (§8.1): o guia de Pacientes na versão 2 — busca com as abas, o passo novo "Ações" e as ajudas que ficariam falsas', () => {
     const g = GUIAS.find((x) => x.id === 'pacientes')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 23 (o filtro "Local", abaixo)
     expect(g.passos.map((p) => p.alvo)).toEqual(['novo-paciente', 'busca-pacientes', 'acoes-paciente', 'cadastro-paciente']);
+    // Plano 23 (T12): o passo da busca ganhou o local das consultas; as abas e o "Ver bloqueados" continuam
     expect(g.passos.find((p) => p.alvo === 'busca-pacientes')?.texto).toBe(
-      'Ache um paciente pelo nome ou pelo e-mail. As abas separam ativos e arquivados; os bloqueados ficam em Ver bloqueados.',
+      'Ache um paciente pelo nome ou pelo e-mail, ou pelo local das consultas. As abas separam ativos e arquivados; os bloqueados ficam em Ver bloqueados.',
     );
     expect(g.passos.find((p) => p.alvo === 'acoes-paciente')?.texto).toBe('Em Ações você abre a ficha, edita o cadastro, arquiva ou reativa o paciente sem sair da lista.');
     const itens = g.ajuda.secoes.flatMap((s) => s.itens);
@@ -247,7 +279,7 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 18 (§8.3): o guia "Início do paciente" casa só o Início da ficha, vem antes do prontuário e traz os passos da spec', () => {
     const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
     expect(g.titulo).toBe('Início do paciente');
-    expect(g.versao).toBeGreaterThanOrEqual(2); // 2 no PR 2 do Plano 18: o cartão No app e o selo; 3 desde o Plano 29 (abaixo)
+    expect(g.versao).toBe(4); // 4 no Plano 29: a seção Tarefas; 2 no PR 2 do Plano 18: o cartão No app e o selo; 3 no PR 2 do Plano 25: a seção "Mensagens"; o Plano 20 só acrescenta à gaveta (sem subir versão)
     expect(guiaDaRota(`/painel/pacientes/${UUID}`)?.id).toBe('inicio-paciente');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/perfil`)?.id).toBe('perfil-paciente'); // guia próprio desde a Tarefa 7a
     expect(guiaDaRota(`/painel/pacientes/${UUID}/app`)?.id).toBe('prontuario');
@@ -258,17 +290,24 @@ describe('conteúdo do manual (P08-10)', () => {
     // Plano 29 (RN-608): o passo do Adicionar cita as tarefas (abaixo)
     expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toMatch(/^Um botão só para registrar anamnese, medidas, exames, atendimentos/);
     // Tarefa 9 (PR 2, versao 2): a frase do selo volta ao passo das seções, e o passo do cartão entra (spec §8.3)
-    // Plano 29 (revisão da T5b, versão 3): "os três primeiros", não "mais recentes" — a seção Tarefas ordena pelo prazo
-    expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe('Cada seção mostra quantos registros há e os três primeiros. O selo No app marca o que o paciente vê no app.');
+    // Plano 25, PR 2 (versao 3): a seção "Mensagens" conta as não lidas e põe "Enviar mensagem" em "Outros", no Adicionar (§4.4)
+    expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe(
+      'Cada seção mostra quantos registros há e os três mais recentes; a seção "Mensagens" mostra as não lidas, e "Enviar mensagem" fica em "Outros", no "Adicionar". O selo No app marca o que o paciente vê no app.',
+    );
     expect(g.passos.find((p) => p.alvo === 'no-app-cartao')?.texto).toBe('O que o paciente enxerga no app, contado com as mesmas regras do app.');
     // a explicação da página "No app do paciente" fica nas ajudas deste guia (a página cai no guia `prontuario`)
     expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContainEqual(expect.stringContaining('"No app do paciente"'));
     // os documentos só aparecem com a liberação no consultório (a linha some sem ela, §8.5); só a gaveta: sem subir versão
     expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContainEqual(expect.stringContaining('os documentos (só quando liberados no consultório)'));
+    // Plano 20 (US-308): a seção Financeiro só na gaveta, nas perguntas comuns (os passos do tour não mudam; versão 3, +1 sobre a main)
+    expect(g.ajuda.secoes.find((s) => s.titulo === 'Perguntas comuns')!.itens).toContain(
+      'A seção Financeiro mostra os lançamentos do paciente, sem valores: "Ver todos" abre os lançamentos dele no Financeiro, e "Nova entrada", no "Adicionar", abre o formulário com o paciente já escolhido (se o Financeiro ainda não foi configurado, abre as Configurações, para informar o saldo do caixa). Abrir o Início de um paciente com lançamentos fica registrado no Histórico de acessos.',
+    );
+    expect(JSON.stringify(g.passos)).not.toContain('Financeiro');
   });
   it('Plano 29 (RN-608, TN-D63): "Início do paciente" sobe para 3 — o passo do Adicionar cita as tarefas e a gaveta explica a seção Tarefas e o "Tarefa" do Adicionar', () => {
     const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
-    expect(g.versao).toBe(3);
+    expect(g.versao).toBe(4);
     expect(g.passos.map((p) => p.alvo)).toEqual(['cabecalho-paciente', 'abas-prontuario', 'adicionar-prontuario', 'secoes-inicio', 'no-app-cartao']);
     expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toBe('Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.');
     const itens = g.ajuda.secoes.flatMap((s) => s.itens).join(' ');
@@ -292,11 +331,141 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota('/painel/pacientes/novo')?.id).toBe('pacientes');
     expect(pacientes.passos).toContainEqual(passo);
   });
+  it('Plano 25 (CH-D55): o passo do menu do boas-vindas cita "Mensagens" (no lugar de "Dúvidas dos pacientes") e a versão sobe para 6 (+1 sobre a 5 do Plano 26); 7 no Plano 29 ("Tarefas")', () => {
+    const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
+    expect(g.versao).toBe(7);
+    const menu = g.passos.find((p) => p.alvo === 'menu')!.texto;
+    expect(menu).toContain('Mensagens');
+    expect(menu).toContain('Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações'); // a ordem do menu (navegacao.ts)
+    expect(menu).not.toContain('Dúvidas dos pacientes');
+    expect(menu).toContain('"Exames recebidos" aparece também'); // o do Plano 12 continua
+  });
+  it('Plano 25 (T6a): o guia "mensagens" vale para a caixa, a nova conversa e a conversa; passos da caixa e da nova conversa com alvo (a T6b acrescenta os da conversa, mesma versão)', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.titulo).toBe('Mensagens');
+    for (const r of ['/painel/mensagens', '/painel/mensagens/nova', `/painel/mensagens/${UUID}`]) expect(guiaDaRota(r)?.id, r).toBe('mensagens');
+    expect(guiaDaRota('/painel/mensagensx')?.id).not.toBe('mensagens');
+    expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['mensagens-abas', 'mensagens-filtro', 'mensagens-caixa', 'nova-conversa', 'busca-nova-conversa']));
+  });
+  it('Plano 25 (T6b, CH-D55): o guia "mensagens" ganha a conversa, a liberação e a pausa; "Escolher o paciente" por último, dizendo a tela', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    const alvos = g.passos.map((p) => p.alvo);
+    expect(alvos).toEqual(expect.arrayContaining(['conversa-mensagens', 'liberar-conversa', 'conversa-campo', 'pausar-conversa']));
+    const ultimo = g.passos.at(-1)!;
+    expect(ultimo.alvo).toBe('busca-nova-conversa');
+    expect(ultimo.texto).toContain('Na tela "Nova conversa"');
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).toContain('TCLE de telenutrição');
+    expect(textos).not.toMatch(/CRN CRN/);
+  });
+  it('Plano 25 (T10, CH-D55): o guia "mensagens" sobe para a versão 2 com Recados e Novo recado (o aviso do consultório, sem campanha — CH-D18) e vale para as telas de recados', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    for (const r of ['/painel/mensagens/recados', '/painel/mensagens/recados/novo']) expect(guiaDaRota(r)?.id, r).toBe('mensagens');
+    expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['recados-lista', 'novo-recado', 'recado-para-quem', 'recado-revisar']));
+    expect(g.passos.at(-1)!.alvo).toBe('busca-nova-conversa');
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).toContain('"Lido por"');
+    expect(textos).toContain('"Revisar"');
+    expect(textos).toMatch(/não pode ser apagado/);
+    expect(textos).toMatch(/promoç/);
+  });
+  it('rodada da T10 (revisão CFN M1/M3; revisor-interface I4/M1): "orientação de alimentação"; o recado não libera a conversa; a faixa da dúvida (com CH-D82) antes de "Escrever"; "Recados" nas abas; a versão continua 2 (o guia não está na main)', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).not.toContain('orientação de dieta');
+    expect(textos).toContain('orientação de alimentação');
+    expect(textos).toContain('O recado não libera a conversa: para conversar com o paciente, libere com o TCLE.');
+    const alvos = g.passos.map((p) => p.alvo);
+    expect(alvos.indexOf('conversa-duvida')).toBeGreaterThan(-1);
+    expect(alvos.indexOf('conversa-duvida')).toBe(alvos.indexOf('conversa-campo') - 1);
+    const faixa = g.passos.find((p) => p.alvo === 'conversa-duvida')!.texto;
+    expect(faixa).toContain('entre aspas');
+    expect(faixa).toMatch(/sinal de risco[^.]*continua na fila/);
+    expect(g.passos.find((p) => p.alvo === 'mensagens-abas')!.texto).toContain('"Recados"');
+    expect(g.passos.find((p) => p.alvo === 'recado-para-quem')!.texto).toContain('(aparece quando o consultório tem etiquetas)');
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).some((i) => i.includes('"Respondendo à dúvida de'))).toBe(true);
+    expect(MSG_RECADOS.novo.ajuda).toContain('nem orientação de alimentação');
+    expect(MSG_RECADOS.novo.ajuda).not.toContain('dieta');
+  });
+  it('onda final do PR 3 (revisor-interface I1): o guia "mensagens" fala do anexo com os rótulos da tela e de Documentos; a versão continua 2', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    for (const rotulo of ['"Anexar arquivo"', '"Remover anexo"', '"Imagem em processamento…"', '"Abrir"', 'JPG, PNG, HEIC ou PDF', 'até 10 MB']) expect(textos).toContain(rotulo);
+    expect(textos).toMatch(/[Rr]eceita, parecer e plano alimentar vão por Documentos/);
+  });
+  it('Plano 25 (T6c): o guia "configuracoes-mensagens" (versão 1) casa com a tela antes do genérico; "configuracoes" 9 → 10 cita o cartão e as mensagens', () => {
+    const g = GUIAS.find((x) => x.id === 'configuracoes-mensagens')!;
+    expect(g.versao).toBe(1);
+    expect(g.titulo).toBe('Atendimento por mensagens');
+    expect(guiaDaRota('/painel/configuracoes/mensagens')?.id).toBe('configuracoes-mensagens');
+    expect(guiaDaRota('/painel/configuracoes')?.id).toBe('configuracoes');
+    expect(guiaDaRota('/painel/configuracoes/perfil')?.id).toBe('configuracoes');
+    expect(GUIAS.findIndex((x) => x.id === 'configuracoes-mensagens')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'configuracoes'));
+    // rodada da T6c: na ordem da tela (horário, aviso por e-mail, faixas); o "24:00" junto do passo das faixas
+    expect(g.passos.map((p) => p.alvo)).toEqual(['mensagens-horario', 'mensagens-aviso-email', 'mensagens-faixas']);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).toContain('24:00');
+    expect(textos).toContain('2 horas');
+    expect(textos).not.toMatch(/próximo horário|em até \d/); // CH-D73: sem prometer prazo de leitura
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.versao).toBeGreaterThanOrEqual(11); // 12 desde a T10b do Plano 22 (abaixo); 9 no Plano 22 (o cartão "Exames"); 10 = Plano 23 ("Locais de atendimento"); 11 = Plano 25 (+1 sobre a main)
+    expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Atendimento por mensagens"');
+    expect(config.ajuda.resumo).toContain('mensagens');
+    expect(config.ajuda.resumo).toContain('"Dúvidas da IA Nutri"');
+  });
+  it('Plano 25 (CH-D45): nenhum guia nem o aviso de ativação da IA Nutri chamam a fila de "Dúvidas dos pacientes"', () => {
+    const textos = GUIAS.flatMap((g) => [g.titulo, g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.flatMap((p) => [p.titulo, p.texto])]);
+    expect(textos.filter((t) => t.includes('Dúvidas dos pacientes'))).toEqual([]);
+    expect(readFileSync('src/modules/ia/nutri-paciente/constantes.ts', 'utf8')).not.toMatch(/fila "Dúvidas dos pacientes"/);
+  });
+  it('Plano 25 (CH-D45): o guia da fila de dúvidas com o nome "Dúvidas da IA Nutri"', () => {
+    const g = GUIAS.find((x) => x.id === 'duvidas')!;
+    expect(g.titulo).toBe('Dúvidas da IA Nutri');
+    expect(g.passos.map((p) => p.titulo)).toEqual(['Dúvidas da IA Nutri']);
+  });
+  it('Plano 25, T9 (CH-D55, US-447): o guia da fila oferece "Responder na conversa" ao lado de "Marcar como vista" e sobe para a versão 2; some "A resposta você dá na consulta ou pelo canal que já usa"', () => {
+    const g = GUIAS.find((x) => x.id === 'duvidas')!;
+    expect(g.versao).toBeGreaterThanOrEqual(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((x) => x.itens), ...g.passos.map((p) => p.texto)].join('\n');
+    expect(textos).toContain('"Responder na conversa"');
+    expect(textos).toContain('"Marcar como vista"');
+    expect(textos).not.toContain('canal que já usa');
+  });
+  it('rodada da T9 (revisão CFN, DP-18): o guia da fila diz que, com risco, a resposta não tira a dúvida da fila — "Marcar como vista" e o registro no prontuário; a dica "entre aspas"; versão 2 (CH-D55)', () => {
+    const g = GUIAS.find((x) => x.id === 'duvidas')!;
+    expect(g.versao).toBe(2); // CH-D55: main (1) + 1 no PR 3
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((x) => x.itens), ...g.passos.map((p) => p.texto)].join('\n');
+    expect(textos).toContain('toque em "Marcar como vista" e registre no prontuário o que foi combinado.');
+    expect(textos).toContain('entre aspas');
+  });
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);
   });
   it('D18 (Plano 10A): /conta/seguranca tem guia (o 2FA é exigido para assinar documentos)', () => {
     expect(guiaDaRota('/conta/seguranca')?.id).toBe('seguranca');
+  });
+  it('Plano 26 (PR 1): o passo do menu do boas-vindas cita "Relatórios" e a versão sobe para 5 (quem já viu o tour, vê de novo)', () => {
+    const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
+    expect(g.versao).toBeGreaterThanOrEqual(5); // 6 desde o Plano 25 (acima)
+    expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Financeiro, Relatórios e Configurações');
+  });
+  it('Plano 26 (PR 1): os Relatórios têm guia próprio (versão 1) nas seis seções, com os passos da spec §6.2; a impressão fica em SEM_AJUDA', () => {
+    const g = GUIAS.find((x) => x.id === 'relatorios')!;
+    expect(g.versao).toBe(1);
+    expect(g.titulo).toBe('Relatórios');
+    for (const rota of ['/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda', '/painel/relatorios/financeiro', '/painel/relatorios/ranking'])
+      expect(guiaDaRota(rota)?.id, rota).toBe('relatorios');
+    for (const rota of ['/painel/relatorios/imprimir', '/painel/relatorios/outra', '/painel/relatoriosx']) expect(guiaDaRota(rota), rota).toBeNull();
+    expect(g.passos).toEqual([
+      { alvo: 'abas-relatorios', titulo: 'Seções dos relatórios', texto: 'Cada aba mostra um assunto. Os números são do consultório inteiro, sem abrir nenhum prontuário.' },
+      // v1 sem o local (a frase do local entra na v2, com o Plano 23 — T11a)
+      { alvo: 'filtro-periodo', titulo: 'Período', texto: 'Escolha até 12 meses.' },
+      { alvo: 'exportar', titulo: 'Baixar ou imprimir', texto: 'Baixe em CSV para planilha ou imprima e salve em PDF.' },
+    ]);
+    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).not.toMatch(/local/i);
   });
   it('precisaDoGuia: versão nova volta a pedir; concluído/dispensado na versão atual, não', () => {
     const g = GUIAS[0];
@@ -313,17 +482,199 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota('/painel/exames-recebidos')?.id).toBe('exames-recebidos');
     expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-exames', 'nomes-para-comecar', 'novo-exame-catalogo', 'faixas-consultorio', 'modelos-nota']);
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(9); // Plano 22: o cartão "Exames" (+1 sobre a main)
+    expect(config.versao).toBeGreaterThanOrEqual(9); // 9 desde o Plano 22 (o cartão "Exames"); 10 desde o Plano 23; 11 desde o Plano 25; 12 desde a T10b do Plano 22 (abaixo)
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Exames"');
   });
 
   it('Plano 22 (T4, EP-D52): o guia do prontuário cita "Adicionar do catálogo" e "Editar" na aba Exames e sobe para a versão 4; editar e versões ficam no guia do prontuário', () => {
     const g = GUIAS.find((x) => x.id === 'prontuario')!;
-    expect(g.versao).toBe(4);
+    expect(g.versao).toBeGreaterThanOrEqual(4); // 5 desde o Plano 23 (o retorno previsto, abaixo)
     const passo = g.ajuda.secoes.find((s) => s.titulo === 'Passo a passo')!.itens.join(' ');
     expect(passo).toContain('"Adicionar do catálogo"');
     expect(passo).toContain('"Editar"');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/exames/${UUID}/editar`)?.id).toBe('prontuario');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/exames/${UUID}/versoes`)?.id).toBe('prontuario');
+  });
+
+  it('Plano 26 (RE-D20, revisão da P26-08): a recepção tem a Segurança dela (`recepcao-seguranca`, 2FA obrigatório); a da nutricionista fica como estava (v1, só dela)', () => {
+    const g = GUIAS.find((x) => x.id === 'recepcao-seguranca')!;
+    expect(g).toMatchObject({ versao: 1, papeis: ['recepcao'] });
+    expect(g.ajuda.resumo).toContain('o painel só abre depois de ativá-la');
+    expect(guiaDaRota('/conta/seguranca', 'recepcao')?.id).toBe('recepcao-seguranca');
+    expect(guiaDaRota('/conta/seguranca', 'nutri')?.id).toBe('seguranca');
+    const nutri = GUIAS.find((x) => x.id === 'seguranca')!;
+    expect(nutri.versao).toBe(1);
+    expect(papeisDoGuia(nutri)).toEqual(['nutri']);
+    expect(textosDoGuia(nutri).join(' ')).not.toMatch(/recepção/i);
+    expect(textosDoGuia(g).join(' ')).not.toMatch(/assin/i); // assinar documentos é da nutricionista
+  });
+  it('Plano 26 (T6): as telas de aviso da recepção ficam sem guia (SEM_AJUDA)', () => {
+    for (const rota of ['/painel/sem-permissao', '/painel/contrato-pendente', '/conta/acesso-desativado']) {
+      expect(guiaDaRota(rota), rota).toBeNull();
+      expect(rota in SEM_AJUDA, rota).toBe(true);
+    }
+  });
+
+  it('Plano 22 (T8, EP-D52): o guia de documentos cita "Nova solicitação de exames" e "Lançar resultados", tem o passo nova-solicitacao e sobe para a versão 3', () => {
+    const g = GUIAS.find((x) => x.id === 'documentos')!;
+    expect(g.versao).toBe(3);
+    expect(g.passos.map((p) => p.alvo)).toContain('nova-solicitacao');
+    expect(g.passos.map((p) => p.alvo)).toContain('editor-solicitacao');
+    const itens = g.ajuda.secoes.flatMap((s) => s.itens).join(' ');
+    expect(itens).toContain('"Nova solicitação de exames"');
+    expect(itens).toContain('"Lançar resultados"');
+    // o guia do prontuário continua sem a palavra "documento" (D20): a solicitação só aparece com os documentos liberados
+    const pront = GUIAS.find((x) => x.id === 'prontuario')!;
+    expect([pront.ajuda.resumo, ...pront.ajuda.secoes.flatMap((s) => s.itens), ...pront.passos.map((p) => p.texto)].filter((t) => /documento/i.test(t))).toEqual([]);
+  });
+  it('Plano 22 (T10b, EP-D52): o guia "prescricao" cobre as telas de /painel/prescricao; "configuracoes" sobe (+1) e o passo dos cartões cita "Prescrição"; o de documentos cita os diálogos da receita', () => {
+    const g = GUIAS.find((x) => x.id === 'prescricao')!;
+    expect(g.versao).toBe(1);
+    for (const r of ['/painel/prescricao/itens', '/painel/prescricao/itens/novo', `/painel/prescricao/itens/${UUID}`, '/painel/prescricao/modelos', `/painel/prescricao/modelos/${UUID}`]) {
+      expect(guiaDaRota(r)?.id, r).toBe('prescricao');
+    }
+    expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-prescricao', 'novo-item-salvo']);
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.versao).toBe(12); // Plano 22 (T10b): o cartão "Prescrição" (+1 sobre a 11 do Plano 25, no rebase)
+    expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Prescrição"');
+    const docs = GUIAS.find((x) => x.id === 'documentos')!.ajuda.secoes.flatMap((s) => s.itens).join(' ');
+    for (const b of ['"Salvar item"', '"Adicionar item salvo"', '"Salvar como modelo"', '"Carregar modelo"']) expect(docs, b).toContain(b);
+  });
+
+  // Plano 23 (T12): cada guia sobe UMA vez no PR, sobre a versão da main (58904ef): configuracoes 9→10 (AG-D55),
+  // financeiro 1→2, pacientes 2→3 (filtro de local, T11) e prontuario 4→5 (retorno previsto, T9); agenda e horarios sobem
+  // sobre as do PR 2 (#86: agenda 3, a visão Mês; horarios 2, o local da regra): agenda 3→4 e horarios 2→3. O boas-vindas
+  // (5, Plano 26: "Relatórios" no menu) e o guia dos Relatórios (1, Plano 26 PR 1) não mudam no Plano 23.
+  it('Plano 23: as versões sobem uma vez sobre a main (e sobre o PR 2), sem mexer nas do Plano 26', () => {
+    const versao = (id: string) => GUIAS.find((x) => x.id === id)!.versao;
+    expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
+      agenda: 4,
+      horarios: 3,
+      configuracoes: 12, // 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      financeiro: 2,
+      pacientes: 3,
+      prontuario: 5,
+      boasVindas: 7, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
+      relatorios: 1,
+    });
+  });
+  it('Plano 23: o guia da Agenda — local na Nova consulta, filtros, legenda, abas, Solicitações com a ressalva da chave, Aniversariantes e Locais', () => {
+    const g = GUIAS.find((x) => x.id === 'agenda')!;
+    for (const r of ['/painel/agenda', '/painel/agenda/nova', '/painel/agenda/locais', '/painel/agenda/solicitacoes', '/painel/agenda/aniversariantes', '/painel/agenda/pendencias', `/painel/agenda/consultas/${UUID}`]) {
+      expect(guiaDaRota(r)?.id, r).toBe('agenda');
+    }
+    expect(guiaDaRota('/painel/agenda/imprimir')).toBeNull(); // SEM_AJUDA
+    expect(g.passos.map((p) => p.alvo)).toEqual(['periodo-agenda', 'nova-consulta', 'filtros-agenda', 'legenda-agenda', 'abas-agenda', 'fila-solicitacoes', 'lista-aniversariantes', 'locais-agenda', undefined]);
+    expect(g.passos.find((p) => p.alvo === 'nova-consulta')?.texto).toContain('local');
+    expect(g.passos.find((p) => p.alvo === 'nova-consulta')?.texto).not.toMatch(/presencial ou online/);
+    // a aba "Solicitações" só aparece com a chave ligada (ou pedido pendente): todo texto que a cita traz a ressalva
+    const RESSALVA = 'Se você ligar "Confirmar os pedidos antes de marcar" em Horários';
+    for (const id of ['abas-agenda', 'fila-solicitacoes']) expect(g.passos.find((p) => p.alvo === id)?.texto, id).toContain(RESSALVA);
+    const passoAPasso = g.ajuda.secoes.find((s) => s.titulo === 'Passo a passo')!.itens;
+    expect(passoAPasso.find((i) => i.includes('"Solicitações"'))).toMatch(/^Se você ligar "Confirmar os pedidos antes de marcar" em Horários/);
+    expect(passoAPasso.join(' ')).toContain('"Imprimir ou salvar em PDF"');
+    expect(passoAPasso.join(' ')).toContain('"Aniversariantes"');
+  });
+  it('Plano 23: o guia de Horários fala do local (não mais da modalidade) e da chave dos pedidos, com o alvo novo', () => {
+    const g = GUIAS.find((x) => x.id === 'horarios')!;
+    expect(JSON.stringify(g)).not.toMatch(/modalidade/i);
+    expect(g.passos.map((p) => p.alvo)).toEqual(['regras-horario', 'pedidos-consulta', 'bloqueios-horario']);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Confirmar os pedidos antes de marcar"');
+  });
+  it('Plano 23: Configurações cita os locais de atendimento (resumo e cartões); Financeiro e Pacientes, o filtro de local; o prontuário, o retorno previsto', () => {
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.ajuda.resumo).toContain('locais de atendimento');
+    expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Locais de atendimento"');
+    const fin = GUIAS.find((x) => x.id === 'financeiro')!;
+    expect(fin.passos.find((p) => p.alvo === 'financeiro-filtros')?.texto).toContain('local');
+    expect(fin.passos.find((p) => p.alvo === 'financeiro-relatorios')?.texto).toContain('local');
+    expect(fin.passos.find((p) => p.alvo === 'financeiro-csv')?.texto).toContain('"Local dos lançamentos"');
+    expect(GUIAS.find((x) => x.id === 'pacientes')!.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Local"');
+    expect(GUIAS.find((x) => x.id === 'prontuario')!.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Retorno previsto (opcional)"');
+  });
+});
+
+describe('Plano 26 (T7): o guia da Equipe', () => {
+  it('a Equipe tem guia próprio (`equipe`, v1), antes do de Configurações, com os dois passos da spec', () => {
+    expect(guiaDaRota('/painel/configuracoes/equipe')?.id).toBe('equipe');
+    expect(guiaDaRota('/painel/configuracoes')?.id).toBe('configuracoes');
+    expect(guiaDaRota('/painel/configuracoes/perfil')?.id).toBe('configuracoes');
+    const ids = GUIAS.map((g) => g.id);
+    expect(ids.indexOf('equipe')).toBeLessThan(ids.indexOf('configuracoes'));
+    const g = GUIAS.find((x) => x.id === 'equipe')!;
+    expect(g.versao).toBe(1);
+    expect(g.passos.map((p) => [p.alvo, p.texto])).toEqual([
+      ['convidar', 'Convide a pessoa da recepção. Ela cuida da agenda e do cadastro e não vê dados de saúde.'],
+      ['permissao-financeiro', 'Marque se ela também cuida do Financeiro.'],
+    ]);
+  });
+});
+
+describe('code review do PR 2 do Plano 26 (RE-D52): o guia da Equipe fora do manual enquanto a tela estiver desligada', () => {
+  it('com EQUIPE_LIGADA = false (o valor do PR 2): fora de guiasDoPapel (o índice e as seções de /painel/ajuda), mas ainda em GUIAS', () => {
+    expect(EQUIPE_LIGADA).toBe(false);
+    expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('equipe');
+    expect(guiasDoPapel('recepcao').map((g) => g.id)).not.toContain('equipe');
+    expect(GUIAS.map((g) => g.id)).toContain('equipe');
+    // só a Equipe sai: o resto do manual da nutricionista continua inteiro, na ordem de GUIAS
+    expect(guiasDoPapel('nutri').map((g) => g.id)).toEqual(GUIAS.filter((g) => papeisDoGuia(g).includes('nutri') && g.id !== 'equipe').map((g) => g.id));
+  });
+  it('com a Equipe ligada, o guia volta ao manual da nutricionista, antes do de Configurações', () => {
+    equipe.ligada = true;
+    try {
+      const ids = guiasDoPapel('nutri').map((g) => g.id);
+      expect(ids).toContain('equipe');
+      expect(ids.indexOf('equipe')).toBeLessThan(ids.indexOf('configuracoes'));
+      expect(guiasDoPapel('recepcao').map((g) => g.id)).not.toContain('equipe');
+    } finally {
+      equipe.ligada = null;
+    }
+  });
+});
+
+describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
+  const PROIBIDAS_NA_RECEPCAO = [/Configura[çc][õo]es/i, /Realizada/i, /Iniciar atendimento/i, /Ver bloqueados/i, /etiqueta/i, /\barquivar\b/i];
+  const textosDe = (g: (typeof GUIAS)[number]) => [g.titulo, g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => [s.titulo, ...s.itens]), ...g.passos.flatMap((p) => [p.titulo, p.texto])];
+  const daRecepcao = GUIAS.filter((g) => papeisDoGuia(g).includes('recepcao'));
+
+  it('sem `papeis`, o guia é só da nutricionista; o boas-vindas é só dela e o Início da recepção tem o tour próprio', () => {
+    const boasVindas = GUIAS.find((g) => g.id === ID_BOAS_VINDAS)!;
+    expect(papeisDoGuia(boasVindas)).toEqual(['nutri']);
+    expect(guiaDaRota('/painel', 'nutri')?.id).toBe(ID_BOAS_VINDAS);
+    expect(guiaDaRota('/painel')?.id).toBe(ID_BOAS_VINDAS); // padrão: a nutricionista
+    expect(guiaDaRota('/painel', 'recepcao')?.id).toBe('recepcao-inicio');
+    expect(ID_TOUR_DO_INICIO).toEqual({ nutri: ID_BOAS_VINDAS, recepcao: 'recepcao-inicio' });
+    for (const g of GUIAS.filter((x) => !x.papeis)) expect(papeisDoGuia(g), g.id).toEqual(['nutri']);
+  });
+  it('o guia `recepcao-inicio` (v1, só da recepção, em /painel) aponta para alvos do Início dela e do cabeçalho', () => {
+    const g = GUIAS.find((x) => x.id === 'recepcao-inicio')!;
+    expect(g).toMatchObject({ versao: 1, papeis: ['recepcao'] });
+    expect(g.padrao.test('/painel')).toBe(true);
+    expect(g.padrao.test('/painel/agenda')).toBe(false);
+    const alvos = g.passos.flatMap((p) => (p.alvo ? [p.alvo] : []));
+    expect(alvos).toEqual(expect.arrayContaining(['menu', 'agenda-hoje', 'presenca']));
+    expect(alvos.filter((a) => !['menu', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
+    expect(GUIAS.at(-1)?.id).toBe('financeiro'); // o Financeiro continua o último
+  });
+  it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*`', () => {
+    const ids = guiasDoPapel('recepcao').map((g) => g.id);
+    expect(ids).toEqual(['recepcao-inicio', 'recepcao-seguranca']); // revisão final do PR 2: o índice do manual dela, exato
+    expect(ids.filter((id) => !id.startsWith('recepcao-'))).toEqual([]);
+    for (const rota of ['/painel/pacientes', `/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/agenda', '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
+      expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull();
+    expect(guiaDaRota('/conta/seguranca', 'recepcao')?.id).toBe('recepcao-seguranca');
+    expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('recepcao-inicio');
+  });
+  it.each(daRecepcao.map((g) => [g.id]))('o guia %s, que a recepção vê, não cita Configurações, Realizada, Iniciar atendimento, Ver bloqueados, Etiqueta nem Arquivar', (id) => {
+    const textos = textosDe(GUIAS.find((g) => g.id === id)!);
+    for (const p of PROIBIDAS_NA_RECEPCAO) expect(textos.filter((t) => p.test(t)), `${id}: ${p}`).toEqual([]);
+  });
+  it('todo chamador de guiaDaRota fora dos testes passa o papel da sessão (o padrão `nutri` é só para os testes antigos)', () => {
+    const fontes = ['src', 'scripts']
+      .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !/\.test\.tsx?$/.test(d.name)).map((d) => path.join(d.parentPath, d.name)))
+      .filter((f) => !f.endsWith(path.join('modules', 'ajuda', 'conteudo.ts')));
+    const chamadas = fontes.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\bguiaDaRota\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].map((m) => ({ f: path.relative(process.cwd(), f), args: m[1] })));
+    expect(chamadas.length).toBeGreaterThan(0);
+    expect(chamadas.filter((c) => !c.args.includes(',')).map((c) => `${c.f}: guiaDaRota(${c.args})`)).toEqual([]);
   });
 });

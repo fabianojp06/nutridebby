@@ -1,2 +1,11 @@
+---
+name: pendencia-acesso-anotacoes-equipe
+description: Anotações só da equipe (notas privadas, motivos de cancelamento/recusa) fora da exportação do titular — pergunta ao advogado (E-09), art. 19 § 3º
+metadata:
+  type: project
+---
 
-Atualização (24/11/2026, T5a do Plano 29): o precedente de fora da cópia do titular é RN-214 do Plano 16 (notas privadas, motivo de cancelamento da nutricionista, rascunho do plano), base prontuário (art. 11, II, "a" e "f"); com base em contrato (Financeiro, F-D22) vale a cópia integral (art. 19 § 3º). O autor nunca sai (Financeiro, lembretes, notas de interpretação, tarefas do Plano 29); se o E-09 disser que a "origem" do art. 19, II inclui o autor, todos esses blocos mudam juntos. Tarefas do Plano 29 saem inteiras nos dois escopos (fora do E-09); a guarda no bloqueio depende da P-T6 (conselho regional — a Debby é CRN-4/RJ): se a tarefa não for prontuário, sai no pedido de exclusão (o art. 16 não tem outro inciso). How to apply: em cada seção nova do dados.json, conferir se é anotação da equipe (E-09) ou dado do titular com cópia integral.
+As anotações só da equipe (notas privadas US-016, motivo de cancelamento da nutricionista do Plano 05, motivo da recusa do pedido RN-428/AG-D23, motivo de cancelamento de documento) ficam fora da exportação do titular por decisão do dono. A LGPD (art. 18, II; art. 19, II e § 3º) não traz exceção para anotação interna; a pergunta vai ao advogado (E-09). Levantado na revisão da T6 do Plano 23 (23/11/2026).
+
+**Why:** é um padrão que atravessa vários módulos; a correção, se houver, é uma só.
+**How to apply:** em revisões de exportação ou de textos "só você vê", apontar como pendência do E-09 e não como Critical/Important da tarefa; não reabrir a decisão sem o parecer. Ver [[fontes-lgpd-mascara-ia]], [[pendencias-consulta-crn3]].

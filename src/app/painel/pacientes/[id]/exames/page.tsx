@@ -9,6 +9,7 @@ import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { expandirParaAnalise } from '@/modules/exames/catalogo-regras';
 import { classificarLinha, indiceDoCatalogo } from '@/modules/exames/classificacao';
 import { MSG_EXAMES } from '@/modules/exames/constantes';
+import { examesParaLancar } from '@/modules/documentos/lancar-resultados';
 import { bibliotecasParaExames } from '@/modules/exames/modelos-solicitacao';
 import { motivoDoPaciente, situacaoIaDoPaciente } from '@/modules/ia/autorizacao';
 import { abrirSugestao } from '@/modules/ia/conferencia';
@@ -22,10 +23,12 @@ import { contarEnviosDoPaciente, examesEnviadosPeloPaciente } from '@/modules/pa
 import { MSG_REVISAO } from '@/modules/pacientes/exames-enviados-constantes';
 import { mensagemIaDaChave } from '@/modules/pacientes/exames-enviados-ia';
 import { carregarProntuario } from '../prontuario';
-import { descartarSugestaoAction, excluirExameAction } from './actions';
+import { aplicarSugestaoAction, descartarSugestaoAction, excluirExameAction } from './actions';
+import { ExcluirExame } from './[exameId]/excluir-exame';
 import { ConferenciaIa } from './conferencia-ia';
 import { ExameForm } from './exame-form';
 import { IaDoExame, iaNoExame } from './ia-exame';
+import { linhasParaLancar } from './lancar';
 import { BotaoComparar, CaixaComparar, SelecaoParaComparar } from './comparar-exames';
 import { AvisosDaClassificacao, TabelaClassificada, type LinhaClassificada } from './tabela-classificada';
 
@@ -45,6 +48,10 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
   const modelos = bloqueado ? [] : bibliotecas.modelos.map((m) => ({ id: m.id, nome: m.nome, linhas: expandirParaAnalise(m.exames, indice) }));
   const doPacienteParaCategoria = { sexo: paciente.sexo, dataNascimento: paciente.dataNascimento };
   const busca = await searchParams;
+  // Plano 22 (T8, RN-390, RN-398, EP-D50): "Lançar resultados" da solicitação assinada abre o "Novo exame" com o título e
+  // as linhas; só com os documentos liberados (desligado, o parâmetro é ignorado: sem linhas e sem auditRead)
+  const solicitacao = bloqueado ? null : linhasParaLancar(tenant, busca);
+  const lancar = solicitacao ? await examesParaLancar(ctx, paciente.id, solicitacao) : null;
   const ia = configIA(getEnv());
   const estadoIa = estadoIaComPaciente(tenant, ia);
   const agora = new Date();
@@ -109,8 +116,8 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <ConferenciaIa
               key={conferir.tarefaId}
-              patientId={paciente.id}
-              tarefaId={conferir.tarefaId}
+              // SUS-128: o `.bind` fica aqui (servidor), não no componente cliente
+              acao={aplicarSugestaoAction.bind(null, paciente.id, conferir.tarefaId)}
               descartadas={conferir.descartadas}
               dataColeta={conferir.dataColeta && conferir.dataColeta !== conferir.exame.data ? { iso: conferir.dataColeta, texto: formatarData(conferir.dataColeta) } : null}
               linhas={conferir.linhas.map((l) => ({
@@ -138,7 +145,7 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
       {!bloqueado && (
         <section aria-labelledby="novo-exame" className="max-w-6xl space-y-3">
           <h2 id="novo-exame" tabIndex={-1} className="text-lg font-semibold">Novo exame</h2>
-          <ExameForm patientId={paciente.id} hoje={hojeNoFuso(tenant.fuso)} catalogo={catalogo} modelos={modelos} />
+          <ExameForm key={lancar ? solicitacao : 'novo'} patientId={paciente.id} hoje={hojeNoFuso(tenant.fuso)} catalogo={catalogo} modelos={modelos} inicial={lancar ?? undefined} />
         </section>
       )}
       <section aria-labelledby="exames" className="space-y-4">
@@ -152,6 +159,7 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 id={`exame-${e.id}`} className="font-semibold">{`${e.titulo} · ${formatarData(e.data)}`}</h3>
                   {doPaciente.has(e.id) && <Selo>{MSG_REVISAO.selo}</Selo>}
+                  {e.mostrarNoAppEm && <Selo>{MSG_EXAMES.app.selo}</Selo>}
                 </div>
                 <div className="flex flex-wrap gap-4">
                   {lista.length >= 2 && <CaixaComparar exameId={e.id} rotulo={MSG_EXAMES.exame.compararRotulo(e.titulo, formatarData(e.data))} />}
@@ -169,7 +177,10 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
                       {MSG_EXAMES.exame.editar}
                     </Link>
                   )}
-                  {!bloqueado && (
+                  {/* Plano 22 (T6): o exame no app pede a confirmação com o aviso no DialogoConfirmar; os outros seguem com a
+                      confirmação de hoje (os E2E da conferência dependem dela) */}
+                  {!bloqueado && e.mostrarNoAppEm && <ExcluirExame patientId={paciente.id} exameId={e.id} rotulo={`Excluir o exame ${e.titulo} de ${formatarData(e.data)}`} noApp />}
+                  {!bloqueado && !e.mostrarNoAppEm && (
                     <form action={excluirExameAction.bind(null, paciente.id, e.id)}>
                       <ConfirmarBotao mensagem="Excluir este exame e o laudo?" rotulo={`Excluir o exame ${e.titulo} de ${formatarData(e.data)}`}>Excluir</ConfirmarBotao>
                     </form>

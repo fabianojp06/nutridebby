@@ -41,7 +41,7 @@ const leituras = (T: TenantDeTeste) => withTenant(T.ctx, (tx) => tx.select().fro
 
 describe('seção "Tarefas" no Início (RN-608)', () => {
   it('no registro: última linha, título "Tarefas", sempre disponível, sem leitura nem noApp; "Ver todos" na lista filtrada e "Tarefa" em "Outros" com o paciente', () => {
-    expect(SECOES_DA_FICHA.at(-1)).toBe(secaoTarefas);
+    expect(SECOES_DA_FICHA.at(-2)).toBe(secaoTarefas); // a última é a de Consultas (Plano 23)
     expect(secaoTarefas.id).toBe('tarefas');
     expect(secaoTarefas.titulo).toBe('Tarefas');
     expect(secaoTarefas.aba).toBe('');
@@ -103,7 +103,7 @@ describe('seção "Tarefas" no Início (RN-608)', () => {
     const p = await novoPaciente(app.db, T.ctx);
     const r = await secoesDoInicio(T.ctx, TENANT, comoPaciente(p), { db: app.db });
     expect(daSecao(r)!.resumo).toEqual({ total: 0, ultimos: [] });
-    expect(montarAdicionar(p.id, r).find((g) => g.grupo === 'outros')?.itens).toEqual([{ rotulo: 'Tarefa', href: `/painel/tarefas/nova?paciente=${p.id}` }]);
+    expect(montarAdicionar(p.id, r).find((g) => g.grupo === 'outros')?.itens).toContainEqual({ rotulo: 'Tarefa', href: `/painel/tarefas/nova?paciente=${p.id}` });
   });
 
   it('titular bloqueado (pedido de exclusão): a seção da Carla não lista nada (RN-604); as tarefas continuam no banco', async () => {

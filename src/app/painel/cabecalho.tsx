@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { BotaoSair } from '@/components/botao-sair';
+import type { PapelDoGuia } from '@/modules/ajuda/conteudo';
 import type { MarcaTenant } from '@/modules/plataforma/marca';
 import type { ProgressoGuia, Tema } from '@/modules/plataforma/preferencias-tipos';
 import { AlternarTema } from './alternar-tema';
@@ -10,12 +11,15 @@ import { MenuPainel, type ItemComContador } from './menu-painel';
 import { iniciais } from './navegacao';
 
 /**
- * D19/D20: marca do consultório à esquerda (US-005), menu de 6 itens (+ "Exames recebidos", Plano 12, D11, "Dúvidas dos
- * pacientes", Plano 15, US-175, e "Tarefas", Plano 29, RN-606), tema e conta à direita. Com o DPA pendente
- * (`completo = false`), só a marca, o tema e o "Sair" — a nutricionista só pode aceitar o contrato ou sair. O botão "Ajuda",
- * a gaveta e o tour (D26) só com o DPA em dia; o Suspense é do useSearchParams do GuiaDoPainel (?tour=).
+ * D19/D20: marca do consultório à esquerda (US-005), menu de 6 itens (+ "Exames recebidos", Plano 12, D11, "Mensagens", Plano 25, e "Tarefas", Plano 29, RN-606), tema e conta à direita. Com `completo = false`, só a marca, o tema e o "Sair": o DPA
+ * pendente (a nutricionista só pode aceitar o contrato ou sair; a recepção espera em "Contrato pendente"). O botão "Ajuda", a gaveta e o tour (D26) só com o DPA
+ * em dia; o Suspense é do useSearchParams do GuiaDoPainel (?tour=).
+ *
+ * Plano 26 (T8, RN-514): `papel` decide o menu (`itensDoMenu`, com `financeiro` na recepção), o menu da conta e o manual
+ * guiado (RE-D42). Com o DPA em dia, a recepção tem o cabeçalho completo dela; com o DPA pendente, o mínimo.
  */
-export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, duvidas, tarefas }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; duvidas?: ItemComContador; tarefas?: ItemComContador }) {
+
+export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, mensagens, tarefas, papel = 'nutri', financeiro = false }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; mensagens?: ItemComContador; tarefas?: ItemComContador; papel?: PapelDoGuia; financeiro?: boolean }) {
   return (
     <header className="border-b border-borda bg-cartao print:hidden">
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-3 px-4 py-3 md:px-6">
@@ -28,15 +32,15 @@ export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso,
           )}
           <span className="font-titulo text-lg font-semibold">{marca.nome}</span>
         </Link>
-        {completo && <MenuPainel exames={exames} duvidas={duvidas} tarefas={tarefas} />}
+        {completo && <MenuPainel exames={exames} mensagens={mensagens} tarefas={tarefas} papel={papel} financeiro={financeiro} />}
         <div className="ml-auto flex items-center gap-2">
           {completo && progresso && (
             <Suspense fallback={null}>
-              <GuiaDoPainel progresso={progresso} />
+              <GuiaDoPainel progresso={progresso} papel={papel} />
             </Suspense>
           )}
           <AlternarTema tema={tema} />
-          {completo ? <MenuConta nome={nome} email={email} /> : <BotaoSair className="inline-flex min-h-11 items-center rounded-full border border-campo px-4" />}
+          {completo ? <MenuConta nome={nome} email={email} papel={papel} /> : <BotaoSair className="inline-flex min-h-11 items-center rounded-full border border-campo px-4" />}
         </div>
       </div>
     </header>

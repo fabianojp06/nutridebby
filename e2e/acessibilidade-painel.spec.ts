@@ -1,10 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { Secret, TOTP } from 'otpauth';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
 import { entrarComo } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
-import { contrasteIncerto as incertosDoContraste, escolherTema, prepararTelasComId } from './painel';
+import { escolherTema, garantirTema, TAGS, violacoes } from './acessibilidade-painel';
+import { ESPERA_DO_SERVIDOR } from './helpers';
+import { prepararTelasComId } from './painel';
 import { ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
 import { avaliar, pacienteNoPortal } from './portal';
 
@@ -15,7 +18,9 @@ import { avaliar, pacienteNoPortal } from './portal';
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 // Plano 20: consultório novo a cada `pnpm e2e:seed`, nunca configurado (copiada: importar o seed roda o seed)
 const FIN_AXE = { email: 'fin-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+// SUS-125: os laços de todas as telas nos três modos e os estados abertos estão no acessibilidade-painel-base.spec, que
+// o outro worker roda ao mesmo tempo (o que os dois dividem — o axe, o tema garantido em cada tela, os IPs — está em
+// e2e/acessibilidade-painel.ts); aqui, do Plano 20 em diante, na ordem de sempre. Caso novo entra no fim deste arquivo.
 test.describe.configure({ mode: 'serial', timeout: 360_000 }); // cada teste visita todas as telas do painel (mais de 60 desde o Plano 22, que acrescentou o catálogo, os exames e a prescrição)
 let nutri: Page;
 let finAxe: Page | undefined;
@@ -26,116 +31,24 @@ let errosCsp: string[] = []; // D7: a CSP vale direto porque o E2E abre todas as
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(180_000); // o preparo cria uma linha de cada tela com id
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.13.84');
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   errosCsp = vigiarCsp(nutri);
-  ids = await prepararTelasComId(browser, nutri, '10.9.13.83', '10.9.29.51');
+  ids = await prepararTelasComId(browser, nutri, '10.9.13.83', '10.9.29.51', 1);
   // a Segurança da conta fica fora do /painel, mas segue o tema da conta (D17, achado 9 do /code-review do PR #12)
   rotas = [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca'];
 });
 test.afterAll(async () => {
-  await escolherTema(nutri, 'Igual ao aparelho'); // o seed e as outras specs esperam o padrão
-  await nutri?.context().close();
-  if (finAxe) await escolherTema(finAxe, 'Igual ao aparelho');
-  await finAxe?.context().close();
-});
-
-async function violacoes(page: Page, incluir?: string, opcoes: { ignorarForaDaTela?: boolean } = {}): Promise<string[]> {
-  const axe = new AxeBuilder({ page }).withTags(TAGS);
-  const r = await (incluir ? axe.include(incluir) : axe).analyze();
-  expect(r.passes.length, 'o axe rodou regras na página').toBeGreaterThan(0);
-  // fundos com transparência caem em "incomplete" no color-contrast: não podem passar calados
-  // Três filtros, nesta ordem (rebase do Plano 22 sobre o Plano 20): `contrasteIncerto` tira o texto de diálogo modal e de
-  // gráfico (svg role=img), conferidos à parte; a rolagem dos contêineres dá veredito ao que puder; do que continua sem
-  // veredito, com `ignorarForaDaTela`, sai só o que não cabe inteiro na tela.
-  let incertos = await incertosDoContraste(page, r.incomplete);
-  let doContraste: string[] = [];
-  if (incertos.length) ({ incertos, violacoes: doContraste } = await contrasteNasTabelasRolaveis(page, incertos, incluir));
-  if (opcoes.ignorarForaDaTela) {
-    // Plano 18: a 360 px a faixa de abas da ficha e a tabela da lista rolam na horizontal; o axe não calcula o contraste do
-    // que não cabe inteiro na largura da tela (fora dela ou cortado na borda do contêiner que rola: "incomplete"). Só esses
-    // saem; o que aparece inteiro na tela continua conferido, e a 1280 px (tudo cabe) nada sai.
-    const fora = await page.evaluate((alvos) => alvos.map((a) => {
-      const el = document.querySelector(a);
-      if (!el) return false;
-      const r = el.getBoundingClientRect();
-      return r.left < 0 || r.right > window.innerWidth;
-    }), incertos);
-    incertos = incertos.filter((_, i) => !fora[i]);
-  }
-  return [
-    ...r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
-    ...doContraste,
-    ...incertos.map((t) => `incompleto color-contrast: ${t}`),
-  ];
-}
-
-/**
- * Tabela larga num contêiner com rolagem própria (`role="region"` focável, padrão do repositório: a página não rola, a
- * tabela rola — o Fluxo de caixa do Plano 20 a 1280 px e as tabelas a 360 px): o axe não calcula o contraste da célula
- * cortada pela borda do contêiner ("partially obscured" → "incomplete"). Rola cada contêiner em passos de meia largura e
- * roda o color-contrast de novo: a célula incerta só sai da lista se, em algum passo, o axe der veredito (passou ou
- * violou — a violação entra nas falhas). O que nunca teve veredito continua "incompleto".
- */
-async function contrasteNasTabelasRolaveis(page: Page, incertos: string[], incluir?: string): Promise<{ incertos: string[]; violacoes: string[] }> {
-  const passos = await page.evaluate(() => {
-    const largas = [...document.querySelectorAll<HTMLElement>('[role="region"][tabindex="0"]')].filter((el) => el.scrollWidth > el.clientWidth);
-    return Math.max(0, ...largas.map((el) => Math.ceil((el.scrollWidth - el.clientWidth) / Math.max(1, Math.floor(el.clientWidth / 2)))));
-  });
-  if (!passos) return { incertos, violacoes: [] };
-  const resolvidos = new Set<string>();
-  const violacoes = new Set<string>();
-  for (let passo = 1; passo <= passos; passo++) {
-    await page.evaluate((k) => {
-      for (const el of document.querySelectorAll<HTMLElement>('[role="region"][tabindex="0"]')) {
-        if (el.scrollWidth > el.clientWidth) el.scrollLeft = Math.min(k * Math.floor(el.clientWidth / 2), el.scrollWidth - el.clientWidth);
-      }
-    }, passo);
-    const so = new AxeBuilder({ page }).withRules(['color-contrast']);
-    const r = await (incluir ? so.include(incluir) : so).analyze();
-    for (const n of r.passes.flatMap((p) => p.nodes)) resolvidos.add(n.target.join(' '));
-    for (const n of r.violations.flatMap((v) => v.nodes)) {
-      resolvidos.add(n.target.join(' '));
-      violacoes.add(`color-contrast (rolando a tabela): ${n.target.join(' ')}`);
+  // o seed e as outras specs esperam o padrão; cada página fecha mesmo se a volta do tema falhar
+  try {
+    if (nutri) await escolherTema(nutri, 'Igual ao aparelho');
+  } finally {
+    await nutri?.context().close();
+    try {
+      if (finAxe) await escolherTema(finAxe, 'Igual ao aparelho');
+    } finally {
+      await finAxe?.context().close();
     }
   }
-  await page.evaluate(() => {
-    for (const el of document.querySelectorAll<HTMLElement>('[role="region"][tabindex="0"]')) el.scrollLeft = 0;
-  });
-  return { incertos: incertos.filter((t) => !resolvidos.has(t)), violacoes: [...violacoes] };
-}
-
-for (const [modo, tema, aparelho] of [
-  ['claro', 'Claro', 'light'],
-  ['escuro', 'Escuro', 'light'],
-  ['igual ao aparelho (aparelho escuro)', 'Igual ao aparelho', 'dark'],
-] as const) {
-  test(`axe sem violações em todas as telas do painel — modo ${modo}`, async () => {
-    await escolherTema(nutri, tema);
-    await nutri.emulateMedia({ colorScheme: aparelho });
-    const falhas: string[] = [];
-    for (const url of rotas) {
-      await nutri.goto(url);
-      await nutri.waitForLoadState('networkidle');
-      for (const v of await violacoes(nutri)) falhas.push(`${url} — ${v}`);
-    }
-    await nutri.emulateMedia({ colorScheme: 'light' });
-    expect(falhas).toEqual([]);
-    expect(errosCsp, 'violação de CSP em alguma tela do painel (D7)').toEqual([]);
-  });
-}
-
-test('estados abertos também passam: menu da conta, aviso de erro de formulário', async () => {
-  await escolherTema(nutri, 'Escuro');
-  await nutri.goto('/painel');
-  await nutri.getByLabel(/^Conta de /).click();
-  // só o menu aberto: o resto da tela fica sob ele, e o axe não calcula contraste de texto coberto ("incomplete" por
-  // sobreposição parcial). A linha "Conectado como …" (text-suave sobre bg-cartao, os mesmos tokens que o axe confere
-  // em todas as telas acima) cai nesse caso: é a única tolerância.
-  const doMenu = (await violacoes(nutri, '[data-guia="conta"]')).filter((v) => v !== 'incompleto color-contrast: .py-2');
-  expect(doMenu).toEqual([]);
-  await nutri.goto('/painel/pacientes/novo');
-  await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click(); // vazio: erros por campo (role="alert")
-  expect(await violacoes(nutri)).toEqual([]);
 });
 
 /**
@@ -150,7 +63,7 @@ test('Plano 20: Financeiro não configurado, pagamentos pendentes vazios e lanç
   test.setTimeout(240_000);
   const fa = await entrarComo(browser, FIN_AXE.email, FIN_AXE.senha, '10.9.20.2');
   finAxe = fa; // o afterAll volta o tema desta conta também
-  await expect(fa).toHaveURL(/\/painel$/);
+  await expect(fa).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   const sufixo = Date.now().toString(36);
   const nome = `Paciente Fin Axe ${sufixo}`;
   const semCobranca = (await criarPacientePeloFormulario(fa, { nome, email: `fin-axe-${sufixo}@nutridebby.test` })).split('/').pop()!;
@@ -214,6 +127,7 @@ test('Plano 18: a faixa de abas da ficha cabe a 1280 px sem "incomplete"; o cada
     await expect(faixa.getByRole('link').last()).toHaveText('Histórico');
     await expect(faixa.getByRole('link').last()).toHaveAccessibleName('Histórico de acessos');
     expect(await faixa.locator('ul').evaluate((ul) => ul.scrollWidth <= ul.clientWidth), 'a faixa de abas rola a 1280 px').toBe(true);
+    await garantirTema(nutri, 'Claro');
     const r = await new AxeBuilder({ page: nutri }).withTags(TAGS).include('nav[aria-label="Seções do prontuário"]').analyze();
     expect(r.violations.map((v) => v.id)).toEqual([]);
     expect(r.incomplete.map((i) => `${i.id}: ${i.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
@@ -383,23 +297,55 @@ test('768 px: nenhuma tela do painel rola na horizontal', async () => {
   } finally {
     await nutri.setViewportSize({ width: 1280, height: 720 });
   }
+  expect(errosCsp, 'violação de CSP em alguma tela do painel (D7)').toEqual([]);
 });
 
+// SUS-125: com a conta E2E_FIN_AXE, a do Plano 20 (acima, em série com este teste). Com a nutri-e2e, o tema é trocado ao
+// mesmo tempo pelas specs do outro worker (cadastro, ficha, lembretes), e o recarregar daria o tema de outra spec.
 test('D17: o botão de tema alterna, persiste depois de recarregar e em outro aparelho (está na conta, não no navegador)', async ({ browser }) => {
-  await escolherTema(nutri, 'Claro');
-  await nutri.goto('/painel');
-  const botao = nutri.getByRole('button', { name: 'Modo escuro' });
+  if (!finAxe) {
+    // só sem o Plano 20 (--grep)
+    finAxe = await entrarComo(browser, FIN_AXE.email, FIN_AXE.senha, '10.9.20.2');
+    await expect(finAxe).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
+  }
+  const fa = finAxe;
+  await escolherTema(fa, 'Claro');
+  await fa.goto('/painel');
+  const botao = fa.getByRole('button', { name: 'Modo escuro' });
   await expect(botao).toHaveAttribute('aria-pressed', 'false');
   await botao.focus();
-  await nutri.keyboard.press('Enter');
-  await expect(nutri.locator('[data-tema="escuro"]')).toBeAttached();
-  await nutri.reload();
-  await expect(nutri.getByRole('button', { name: 'Modo escuro' })).toHaveAttribute('aria-pressed', 'true');
-  await nutri.goto('/conta/seguranca'); // fora do /painel, o mesmo tema da conta (D17)
-  await expect(nutri.locator('[data-tema="escuro"]')).toBeAttached();
-  const outro = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.13.85');
-  await expect(outro.locator('[data-tema="escuro"]')).toBeAttached();
+  await fa.keyboard.press('Enter');
+  await expect(fa.locator('[data-tema="escuro"]')).toBeAttached();
+  await fa.reload();
+  await expect(fa.getByRole('button', { name: 'Modo escuro' })).toHaveAttribute('aria-pressed', 'true');
+  await fa.goto('/conta/seguranca'); // fora do /painel, o mesmo tema da conta (D17)
+  await expect(fa.locator('[data-tema="escuro"]')).toBeAttached();
+  const outro = await entrarComo(browser, FIN_AXE.email, FIN_AXE.senha, '10.9.13.85');
+  await expect(outro.locator('[data-tema="escuro"]')).toBeAttached({ timeout: ESPERA_DO_SERVIDOR }); // logo depois do login
   await outro.context().close();
+});
+
+test('Plano 25 (revisão da T6a, I2): o pior caso do menu — 10 itens, com "Exames recebidos", "Mensagens" e "Relatórios" — quebra linha sem cobrir o conteúdo, a 1280 e a 360 px', async () => {
+  // o consultório principal da semente liga os exames (10 itens desde o Plano 26, que trouxe "Relatórios"); "Mensagens" com ou sem número
+  const menu = nutri.getByRole('navigation', { name: 'Menu do painel' });
+  for (const width of [1280, 360]) {
+    await nutri.setViewportSize({ width, height: 800 });
+    await nutri.goto('/painel/mensagens');
+    await expect(menu.getByRole('link')).toHaveCount(10);
+    await expect(menu.getByRole('link', { name: 'Relatórios', exact: true })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Exames recebidos', exact: false })).toBeVisible();
+    // com ou sem número (o contador depende do que as outras specs leram): o pior caso de largura é com número, e o rótulo
+    // visível "Mensagens (n)" só cabe a mais; a checagem de sobreposição vale nos dois
+    await expect(menu.getByRole('link', { name: /^Mensagens(, \d+ não lidas?)?$/ })).toBeVisible();
+    const caixa = async (sel: string) => (await nutri.locator(sel).first().boundingBox())!;
+    const cabecalho = await caixa('header');
+    const nav = await caixa('nav[aria-label="Menu do painel"]');
+    const conteudo = await caixa('main');
+    expect(cabecalho.y + cabecalho.height, `${width}px: o cabeçalho acima do <main>`).toBeLessThanOrEqual(conteudo.y + 0.5);
+    expect(nav.y + nav.height, `${width}px: o menu não sobrepõe o <main>`).toBeLessThanOrEqual(conteudo.y + 0.5);
+    expect(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: sem rolagem lateral`).toBe(true);
+  }
+  await nutri.setViewportSize({ width: 1280, height: 720 });
 });
 
 test('teclado: Tab chega aos itens do menu na ordem da tela, e o item atual é anunciado', async () => {
@@ -408,16 +354,16 @@ test('teclado: Tab chega aos itens do menu na ordem da tela, e o item atual é a
   await expect(menu.getByRole('link', { name: 'Agenda', exact: true })).toHaveAttribute('aria-current', 'page');
   const rotulos: string[] = [];
   await menu.getByRole('link', { name: 'Início' }).focus();
-  // Plano 12 (D11): o seed liga o recebimento de exames, então "Exames recebidos" é o 5º item; Plano 15 (US-175): e ativa a
-  // IA Nutri, então "Dúvidas dos pacientes" vem antes de "Conteúdos". Os contadores " (n)" dependem do que as outras specs
-  // deixaram no banco de dev e saem da comparação. Plano 20 (RN-327): "Financeiro" antes de "Configurações", sempre (não
-  // depende de configuração), e o menu chega a 9 itens (R-310). Plano 29 (RN-606): "Tarefas" logo depois de "Agenda", sempre
-  // (o contador sai da comparação), e o menu chega a 10 itens
-  for (let i = 0; i < 10; i++) {
+  // Plano 12 (D11): o seed liga o recebimento de exames, então "Exames recebidos" é o 5º item; Plano 25 (CH-D14):
+  // "Mensagens", sempre, no lugar de "Dúvidas dos pacientes" (Plano 15), antes de "Conteúdos". Os contadores " (n)"
+  // dependem do que as outras specs deixaram no banco de dev e saem da comparação. Plano 20 (RN-327): "Financeiro" antes de
+  // "Configurações", sempre (não depende de configuração), e o menu chega a 9 itens (R-310); Plano 26: "Relatórios" entre
+  // "Financeiro" e "Configurações" (10); Plano 29 (RN-606): "Tarefas" logo depois de "Agenda", sempre (o contador sai da comparação), e o menu chega a 11 itens
+  for (let i = 0; i < 11; i++) {
     rotulos.push((await nutri.evaluate(() => document.activeElement?.textContent ?? '')).trim().replace(/ \(\d+\)$/, ''));
     await nutri.keyboard.press('Tab');
   }
-  expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Dúvidas dos pacientes', 'Conteúdos', 'Financeiro', 'Configurações']);
+  expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Mensagens', 'Conteúdos', 'Financeiro', 'Relatórios', 'Configurações']);
 });
 
 /**
@@ -578,6 +524,446 @@ test('Plano 29: Tarefas e Notas — erro de formulário, 10 fixadas, ?ok=, Exclu
     await escolherTema(ax, 'Igual ao aparelho');
     await escolherTema(nutri, 'Igual ao aparelho');
     await ax.context().close();
+
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 26 (RNF-481): as sete telas dos Relatórios (as seis seções e a impressão) a 1280 e a 360 px, claro e escuro — a
+ * 1280 px elas já passam no laço de ROTAS_DO_PAINEL nos três modos; aqui, também a 360 px (sem rolagem lateral: a tabela
+ * por mês rola dentro da própria região) e o erro do período aberto (`aria-invalid` e o aviso com o foco). A impressão
+ * grava um `exportar` sem paciente a cada visita (agregado da Agenda), como no laço geral.
+ */
+test('Plano 26: Relatórios (seções, erro do período e impressão) a 1280 e 360 px, claro e escuro', async () => {
+  test.setTimeout(240_000);
+  const doRelatorio = rotas.filter((u) => u.startsWith('/painel/relatorios'));
+  expect(doRelatorio, 'as telas dos Relatórios em ROTAS_DO_PAINEL').toHaveLength(7);
+  const telas = [...doRelatorio, '/painel/relatorios/agenda?de=2026-06&ate=2026-01'];
+  const falhas: string[] = [];
+  try {
+    for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+      await nutri.setViewportSize({ width: largura, height: altura });
+      for (const tema of ['Claro', 'Escuro'] as const) {
+        await escolherTema(nutri, tema);
+        for (const url of telas) {
+          await nutri.goto(url);
+          await expect(nutri.getByRole('heading', { level: 1 })).toBeVisible();
+          await nutri.waitForLoadState('networkidle');
+          for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${largura} px ${tema} ${url} — ${v}`);
+          if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${url} — rola na horizontal`);
+        }
+      }
+    }
+    // o erro do período: o "De" inválido e descrito pelo aviso, que recebe o foco no carregamento
+    await nutri.goto('/painel/relatorios/agenda?de=2026-06&ate=2026-01');
+    await expect(nutri.getByLabel('De', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(nutri.getByText('O mês inicial não pode ser depois do final.')).toBeFocused();
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await escolherTema(nutri, 'Igual ao aparelho');
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 26 (RNF-481, T8): as telas da recepção com a conta DELA — o laço da nutricionista só veria o redirect. O Início da
+ * recepção e "Sem permissão" (os dois textos) com `E2E_RECEPCAO` (manual guiado todo visto pela semente: o tour não cobre a
+ * tela) e "Contrato do consultório pendente" com `E2E_RECEPCAO_CONTRATO` (consultório com o DPA antigo a cada execução), a
+ * 1280 e a 360 px, claro e escuro. A recepção não tem Configurações: o tema muda pelo botão do cabeçalho (`alternarTemaAction`),
+ * que só alterna entre claro e escuro — a conta fica no claro no fim. Contas copiadas da semente (importar o seed roda o
+ * seed); 2FA de teste com o segredo da E2E_DOCS (`Secret.fromUTF8`). IPs 10.9.36.15 e .16 (RE-D50).
+ */
+const RECEPCAO_AXE = { email: 'recepcao-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+const RECEPCAO_CONTRATO_AXE = { email: 'recepcao-contrato-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+
+async function entrarComoRecepcao(browser: Browser, cred: typeof RECEPCAO_AXE, ip: string, destino: RegExp): Promise<Page> {
+  const page = await entrarComo(browser, cred.email, cred.senha, ip, { viewport: { width: 1280, height: 720 } });
+  await expect(page).toHaveURL(/\/entrar\/2fa/);
+  await page.getByLabel('Código do app autenticador').fill(new TOTP({ secret: Secret.fromUTF8(cred.totp), digits: 6, period: 30 }).generate());
+  await page.getByRole('button', { name: 'Verificar' }).click();
+  await expect(page).toHaveURL(destino);
+  return page;
+}
+
+/** O botão "Modo escuro" do cabeçalho (aria-pressed): um clique alterna entre claro e escuro; espera o servidor gravar. */
+async function temaPeloCabecalho(page: Page, escuro: boolean): Promise<void> {
+  await page.goto(page.url());
+  const botao = page.getByRole('button', { name: 'Modo escuro' });
+  if ((await botao.getAttribute('aria-pressed')) === String(escuro)) return;
+  await botao.click();
+  await expect(botao).toHaveAttribute('aria-pressed', String(escuro));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Modo escuro' })).toHaveAttribute('aria-pressed', String(escuro));
+}
+
+test('Plano 26: Início da recepção, "Sem permissão" e "Contrato pendente" com a conta dela, claro e escuro, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(240_000);
+  // revisão da P26-08: o Início dela com conteúdo — a nutricionista marca uma consulta de hoje (no fuso do consultório) para
+  // um paciente desta execução; o horário varia por execução (o seed não apaga consultas: o mesmo horário daria conflito)
+  const sufixo = Date.now().toString(36);
+  const nomeHoje = `Paciente Recepção Axe ${sufixo}`;
+  await criarPacientePeloFormulario(nutri, { nome: nomeHoje, email: `rec-axe-${sufixo}@nutridebby.test` });
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const minutos = Math.floor(Date.now() / 60_000);
+  const hora = `${String(19 + (minutos % 4)).padStart(2, '0')}:${String((Math.floor(minutos / 4) % 4) * 15).padStart(2, '0')}`;
+  await nutri.goto(`/painel/agenda/nova?data=${hoje}`);
+  await nutri.getByLabel('Paciente').selectOption({ label: `${nomeHoje} (rec-axe-${sufixo}@nutridebby.test)` });
+  await nutri.getByLabel('Hora').fill(hora);
+  await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  const rec = await entrarComoRecepcao(browser, RECEPCAO_AXE, '10.9.36.15', /\/painel$/);
+  const contrato = await entrarComoRecepcao(browser, RECEPCAO_CONTRATO_AXE, '10.9.36.16', /\/painel\/contrato-pendente$/);
+  // teclado (RN-514): o Tab percorre o menu dela, na ordem da tela, sem os itens da nutricionista (sem a permissão do Financeiro)
+  const menu = rec.getByRole('navigation', { name: 'Menu do painel' });
+  await expect(menu.getByRole('link', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
+  await menu.getByRole('link', { name: 'Início', exact: true }).focus();
+  const rotulos: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    rotulos.push((await rec.evaluate(() => document.activeElement?.textContent ?? '')).trim());
+    await rec.keyboard.press('Tab');
+  }
+  expect(rotulos).toEqual(['Início', 'Pacientes', 'Agenda', 'Relatórios']);
+  expect(await rec.evaluate(() => !!document.activeElement?.closest('nav[aria-label="Menu do painel"]')), 'o 5º Tab já sai do menu').toBe(false);
+  const h1 = (nome: string | RegExp) => (p: Page) => expect(p.getByRole('heading', { level: 1, name: nome })).toBeVisible();
+  const estados: { page: Page; url: string; pronta: (p: Page) => Promise<void> }[] = [
+    { page: rec, url: '/painel', pronta: async (p) => {
+      await h1(/^Seu dia, /)(p);
+      await expect(p.locator('[data-guia="agenda-hoje"]').getByText(nomeHoje)).toBeVisible();
+    } },
+    { page: rec, url: '/painel/sem-permissao?motivo=nutri', pronta: h1('Sem permissão') },
+    { page: rec, url: '/painel/sem-permissao?motivo=financeiro', pronta: h1('Sem permissão') },
+    { page: contrato, url: '/painel/contrato-pendente', pronta: h1('Contrato do consultório pendente') },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [modo, escuro] of [['claro', false], ['escuro', true]] as const) {
+      for (const p of [rec, contrato]) await temaPeloCabecalho(p, escuro);
+      for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+        for (const t of estados) {
+          await t.page.setViewportSize({ width: largura, height: altura });
+          await t.page.goto(t.url);
+          await t.pronta(t.page);
+          await t.page.waitForLoadState('networkidle');
+          for (const v of await violacoes(t.page, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${modo} ${largura} px ${t.url} — ${v}`);
+          if (largura === 360 && !(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} 360 px ${t.url} — rola na horizontal`);
+        }
+      }
+      for (const p of [rec, contrato]) await p.setViewportSize({ width: 1280, height: 720 });
+    }
+  } finally {
+    for (const p of [rec, contrato]) {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      await temaPeloCabecalho(p, false);
+      await p.context().close();
+    }
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 23 (US-400, US-404 a US-406, RNF-403): a agenda em Mês, a Semana com "Mostrar 24 horas", filtro de local e
+ * aniversários, os Locais e a impressão — nos três modos, a 1280 e a 360 px (a 360 px a grade e o Mês viram lista por dia,
+ * sem rolagem lateral). O id do local vem do próprio filtro ("Clínica Centro E2E" da semente, AG-D59). T11: os filtros
+ * "Local" de Pacientes e de Lançamentos com o local de 60 caracteres da semente escolhido (sem rolagem a 360 px).
+ */
+test('Plano 23: agenda em Mês e em Semana com filtro e 24 horas, Locais e impressão, nos três modos, 1280 e 360 px', async () => {
+  test.setTimeout(240_000);
+  await nutri.goto('/painel/agenda');
+  const local = await nutri.getByLabel('Local', { exact: true }).locator('option', { hasText: 'Clínica Centro E2E' }).getAttribute('value');
+  expect(local).toMatch(/^[0-9a-f-]{36}$/);
+  // T11 (revisão da interface I-2): o local de 60 caracteres da semente nos filtros "Local" de Pacientes e de Lançamentos
+  const localLongo = await nutri.getByLabel('Local', { exact: true }).locator('option', { hasText: 'Centro Integrado de Nutrição Clínica e Esportiva Sala E2E 60' }).getAttribute('value');
+  expect(localLongo).toMatch(/^[0-9a-f-]{36}$/);
+  // M1 (revisão da T5): a semana do agenda-2.spec (segunda daqui a ~120 dias), com consulta, bloqueio e o aniversário da
+  // Lia — quando o agenda-2.spec roda antes (o comando do E2E o põe primeiro); sem ele, a semana vem vazia e o axe mede o resto
+  const d = new Date(Date.now() + 120 * 86_400_000);
+  d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7));
+  const semana = d.toISOString().slice(0, 10);
+  const urls = [
+    `/painel/agenda?visao=mes&data=${semana}&aniversario=1`,
+    `/painel/agenda?visao=semana&data=${semana}&horas=24&local=${local}&aniversario=1`,
+    `/painel/agenda?visao=semana&data=${semana}&aniversario=1`,
+    `/painel/agenda?visao=lista&data=${semana}`,
+    '/painel/agenda/locais',
+    `/painel/agenda/imprimir?visao=semana&data=${semana}`,
+    `/painel/pacientes?local=${localLongo}`,
+    `/painel/financeiro/lancamentos?local=${localLongo}`,
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [modo, tema, aparelho] of [
+      ['claro', 'Claro', 'light'],
+      ['escuro', 'Escuro', 'light'],
+      ['igual ao aparelho (aparelho escuro)', 'Igual ao aparelho', 'dark'],
+    ] as const) {
+      await escolherTema(nutri, tema);
+      await nutri.emulateMedia({ colorScheme: aparelho });
+      for (const [largura, altura] of [[1280, 720], [360, 780]] as const) {
+        await nutri.setViewportSize({ width: largura, height: altura });
+        for (const url of urls) {
+          await nutri.goto(url);
+          await nutri.waitForLoadState('networkidle');
+          for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${modo} ${largura} px ${url} — ${v}`);
+          if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} 360 px ${url} — rola na horizontal`);
+        }
+      }
+    }
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await nutri.emulateMedia({ colorScheme: 'light' });
+    await escolherTema(nutri, 'Igual ao aparelho');
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Revisão final do PR 2 do Plano 26 (RNF-481): o resto das telas da recepção, com a conta dela, a 1280 e a 360 px, claro e
+ * escuro — `/conta/seguranca` (o guia próprio, aberto e fechado, e o "Sair" de 44 px; a Segurança sem o 2FA, com o aviso,
+ * fica no equipe-primeiro-acesso.spec, a única conta da recepção sem o 2FA), `/painel/ajuda` (o índice só com os guias
+ * dela, nunca os clínicos), `/conta/outro-papel` vinda do portal (`/p/inicio`) e do admin (`/admin`) e
+ * `/conta/acesso-desativado` com os dois textos: `E2E_RECEPCAO_DESATIVADA` (linha desativada, RN-503) e
+ * `E2E_RECEPCAO_SEM_TERMO` (ativa, com o 2FA, sem o termo de confidencialidade, RN-500: desde o code review do PR 2, o termo
+ * inteiro, a caixa e o botão "Aceitar e continuar" — o axe não aceita). As duas não abrem o painel: o tema delas é o
+ * da semente ("Igual ao aparelho"), e o claro e o escuro vêm do aparelho (`emulateMedia`). IPs 10.9.36.17 a .19 (RE-D50).
+ */
+const RECEPCAO_DESATIVADA_AXE = { email: 'recepcao-desativada-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+const RECEPCAO_SEM_TERMO_AXE = { email: 'recepcao-sem-termo-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+
+test('Plano 26: Segurança, manual, "outra conta" e "Acesso desativado" com as contas da recepção, claro e escuro, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const rec = await entrarComoRecepcao(browser, RECEPCAO_AXE, '10.9.36.17', /\/painel$/);
+  const desativada = await entrarComoRecepcao(browser, RECEPCAO_DESATIVADA_AXE, '10.9.36.18', /\/conta\/acesso-desativado$/);
+  const semTermo = await entrarComoRecepcao(browser, RECEPCAO_SEM_TERMO_AXE, '10.9.36.19', /\/conta\/acesso-desativado$/);
+
+  // as contas sem acesso não abrem nenhuma outra tela: nem o painel, nem a Segurança (a página do aviso vence o 2FA)
+  for (const p of [desativada, semTermo]) {
+    for (const rota of ['/painel', '/painel/ajuda', '/conta/seguranca', '/p/inicio']) {
+      await p.goto(rota);
+      await expect(p, rota).toHaveURL(/\/conta\/acesso-desativado$/);
+    }
+  }
+  // o manual da recepção: o índice só com os guias dela (RN-513, RE-D42) — nenhum guia clínico nem da nutricionista
+  await rec.goto('/painel/ajuda');
+  const indice = rec.getByRole('navigation', { name: 'Nesta página' });
+  await expect(indice.getByRole('link')).toHaveText(['Início da recepção', 'Segurança da conta (recepção)']);
+  // e as seções do manual (cada uma rotulada pelo próprio título, `<id>-titulo`) são só essas duas
+  const secoesDoManual = await rec.evaluate(() =>
+    [...document.querySelectorAll('section[id][aria-labelledby]')].filter((s) => s.getAttribute('aria-labelledby') === `${s.id}-titulo`).map((s) => s.id),
+  );
+  expect(secoesDoManual).toEqual(['recepcao-inicio', 'recepcao-seguranca']);
+  // a tela de outra conta, vinda do portal e do admin (RE-D67): só os rótulos dos papéis
+  await rec.goto('/p/inicio');
+  await expect(rec).toHaveURL(/\/conta\/outro-papel\?esperado=paciente$/);
+  await expect(rec.getByRole('status')).toHaveText('Este aparelho está conectado como recepção. Saia e entre com a conta de paciente.');
+  await rec.goto('/admin');
+  await expect(rec).toHaveURL(/\/conta\/outro-papel\?esperado=admin$/);
+  await expect(rec.getByRole('status')).toHaveText('Este aparelho está conectado como recepção. Saia e entre com a conta de administrador.');
+  await expect(rec.getByRole('link', { name: 'Ir para o painel' })).toHaveAttribute('href', '/painel');
+
+  const h1 = (nome: string) => async (p: Page) => {
+    await expect(p.getByRole('heading', { level: 1, name: nome })).toBeVisible();
+  };
+  const sair44 = async (p: Page) => {
+    const caixa = await p.getByRole('button', { name: 'Sair' }).boundingBox();
+    expect(caixa?.height ?? 0, `${p.url()}: o "Sair" com 44 px`).toBeGreaterThanOrEqual(44);
+  };
+  const estados: { page: Page; url: string; pronta: (p: Page) => Promise<void> }[] = [
+    { page: rec, url: '/conta/seguranca', pronta: async (p) => {
+      await h1('Segurança da conta')(p);
+      await expect(p.getByText('A verificação em duas etapas está ativa.')).toBeVisible();
+      await sair44(p);
+    } },
+    { page: rec, url: '/conta/seguranca#guia-aberto', pronta: async (p) => {
+      await h1('Segurança da conta')(p);
+      await p.locator('summary', { hasText: 'Como funciona' }).click(); // o guia próprio da recepção, aberto
+      await expect(p.getByText('Na recepção ela é obrigatória: o painel só abre depois de ativá-la.')).toBeVisible();
+    } },
+    { page: rec, url: '/painel/ajuda', pronta: h1('Manual do NutriDebby') },
+    { page: rec, url: '/conta/outro-papel?esperado=paciente', pronta: async (p) => {
+      await h1('Conectado com outra conta')(p);
+      await sair44(p);
+    } },
+    { page: rec, url: '/conta/outro-papel?esperado=admin', pronta: h1('Conectado com outra conta') },
+    { page: desativada, url: '/conta/acesso-desativado', pronta: async (p) => {
+      await h1('Acesso desativado')(p);
+      await expect(p.getByText('Seu acesso a este consultório foi desativado. Fale com a nutricionista.')).toBeVisible();
+      await sair44(p);
+    } },
+    { page: semTermo, url: '/conta/acesso-desativado', pronta: async (p) => {
+      await h1('Aceite o termo para continuar')(p);
+      await expect(p.getByRole('heading', { level: 2, name: 'Termo de confidencialidade da equipe' })).toBeVisible();
+      await expect(p.getByLabel('Li e aceito o Termo de confidencialidade da equipe')).toBeVisible();
+      const aceitar = await p.getByRole('button', { name: 'Aceitar e continuar' }).boundingBox();
+      expect(aceitar?.height ?? 0, 'o "Aceitar e continuar" com 44 px').toBeGreaterThanOrEqual(44);
+      await sair44(p);
+    } },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [modo, escuro] of [['claro', false], ['escuro', true]] as const) {
+      // a recepção ativa muda o tema da conta pelo botão do cabeçalho do painel; as sem acesso seguem o aparelho
+      await rec.goto('/painel');
+      await temaPeloCabecalho(rec, escuro);
+      for (const p of [desativada, semTermo]) await p.emulateMedia({ colorScheme: escuro ? 'dark' : 'light' });
+      for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+        for (const t of estados) {
+          await t.page.setViewportSize({ width: largura, height: altura });
+          await t.page.goto(t.url);
+          await t.pronta(t.page);
+          await t.page.waitForLoadState('networkidle');
+          for (const v of await violacoes(t.page, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${modo} ${largura} px ${t.url} — ${v}`);
+          if (largura === 360 && !(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} 360 px ${t.url} — rola na horizontal`);
+        }
+      }
+      for (const p of [rec, desativada, semTermo]) await p.setViewportSize({ width: 1280, height: 720 });
+    }
+  } finally {
+    await rec.setViewportSize({ width: 1280, height: 720 });
+    await rec.goto('/painel');
+    await temaPeloCabecalho(rec, false);
+    for (const p of [rec, desativada, semTermo]) await p.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 23 (T8, US-409, RNF-401): num consultório próprio da semente (`e2e-pedidos-axe`: a chave ligada, o pedido da
+ * paciente "Pia Pedido Semente" daqui a 10 dias e a pessoa nova "Nina Nova Semente" aguardando; só leitura — as recusas são
+ * abertas e fechadas com Esc, nunca confirmadas), nos três modos, a 1280 e a 360 px: o Início com o cartão "Solicitações
+ * (2)", a fila (também com `?erro=ocupado` e `?ok=mudou` na região de status), a tela da consulta com o pedido (ações e o
+ * aviso do TCLE quando houver) e as duas recusas abertas — a da paciente com "Motivo (só você vê)" e a da pessoa nova sem
+ * o campo. IP: 10.9.23.20 (bloco do Plano 23, AG-D56).
+ */
+test('Plano 23: Início com "Solicitações (2)", a fila (com as voltas), a consulta com o pedido e as recusas abertas, nos três modos, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const AXE = { email: 'pedidos-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' }; // copiada da semente
+  const pagina = await entrarComo(browser, AXE.email, AXE.senha, '10.9.23.20');
+  await expect(pagina).toHaveURL(/\/painel$/);
+  // a tela da consulta do pedido da paciente: pela agenda do dia (a semente o põe daqui a 10 dias, às 10:00 de São Paulo)
+  const hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const dia10 = new Date(Date.parse(`${hojeSP}T12:00:00Z`) + 10 * 86_400_000).toISOString().slice(0, 10);
+  await pagina.goto(`/painel/agenda?visao=dia&data=${dia10}`);
+  await pagina.getByTestId('agenda-grade').getByRole('link', { name: /Pia Pedido Semente/ }).click();
+  await expect(pagina).toHaveURL(/\/painel\/agenda\/consultas\/[0-9a-f-]{36}$/);
+  const consulta = new URL(pagina.url()).pathname;
+  const telas = [
+    '/painel',
+    '/painel/agenda/solicitacoes',
+    '/painel/agenda/solicitacoes?erro=ocupado&envio=1',
+    '/painel/agenda/solicitacoes?ok=mudou&envio=2',
+    consulta,
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [modo, tema, aparelho] of [
+      ['claro', 'Claro', 'light'],
+      ['escuro', 'Escuro', 'light'],
+      ['igual ao aparelho (aparelho escuro)', 'Igual ao aparelho', 'dark'],
+    ] as const) {
+      await escolherTema(pagina, tema);
+      await pagina.emulateMedia({ colorScheme: aparelho });
+      for (const [largura, altura] of [[1280, 720], [360, 780]] as const) {
+        await pagina.setViewportSize({ width: largura, height: altura });
+        for (const url of telas) {
+          await pagina.goto(url);
+          await pagina.waitForLoadState('networkidle');
+          if (url === '/painel') await expect(pagina.getByRole('heading', { name: 'Solicitações (2)' })).toBeVisible();
+          if (url === consulta) await expect(pagina.getByRole('button', { name: 'Aceitar o pedido de Pia Pedido Semente' })).toBeVisible();
+          for (const v of await violacoes(pagina, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${modo} ${largura} px ${url} — ${v}`);
+          if (largura === 360 && !(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} 360 px ${url} — rola na horizontal`);
+        }
+        // as duas recusas abertas, na fila (a paciente: foco no motivo; a pessoa nova, sem motivo: foco em "Cancelar")
+        await pagina.goto('/painel/agenda/solicitacoes');
+        await expect(pagina.getByRole('article')).toHaveCount(2);
+        for (const [nome, foco] of [['Pia Pedido Semente', 'motivo'], ['Nina Nova Semente', 'cancelar']] as const) {
+          const recusar = pagina.getByRole('button', { name: `Recusar o pedido de ${nome}` });
+          await recusar.click();
+          const dialogo = pagina.getByRole('dialog', { name: `Recusar o pedido de ${nome}?` });
+          if (foco === 'motivo') await expect(dialogo.getByLabel('Motivo (só você vê)')).toBeFocused();
+          else {
+            await expect(dialogo.getByLabel('Motivo (só você vê)')).toHaveCount(0);
+            await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+          }
+          for (const v of await violacoes(pagina)) falhas.push(`${modo} ${largura} px recusa aberta (${nome}) — ${v}`);
+          await pagina.keyboard.press('Escape');
+          await expect(dialogo).toBeHidden();
+          await expect(recusar).toBeFocused(); // o foco volta ao "Recusar"
+        }
+      }
+    }
+  } finally {
+    await pagina.setViewportSize({ width: 1280, height: 720 });
+    await pagina.emulateMedia({ colorScheme: 'light' });
+    await escolherTema(pagina, 'Igual ao aparelho');
+    await pagina.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 23 (T10, US-412 a US-414, RNF-401): "Aniversariantes de {mês}" num consultório próprio da semente
+ * (`e2e-aniversario-axe`, só leitura: a prévia e o registro da autorização são abertos e fechados com Esc, nunca
+ * confirmados) — a lista com as situações (Já enviada, Pode receber com "Abrir no WhatsApp", Menor de idade com o botão
+ * desabilitado, Sem autorização), a prévia do envio aberta e o diálogo "Como o paciente autorizou?", nos três modos, a 1280
+ * e a 360 px. A prévia precisa de um "Pode receber" (o "Caio Prévia Semente" faz aniversário no último dia do mês): no
+ * último dia, depois das 21h, não há — essa parte fica para a próxima execução. IP: 10.9.23.33 (bloco do Plano 23, AG-D56).
+ */
+test('Plano 23: Aniversariantes com a prévia aberta e o registro da autorização, nos três modos, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const AXE = { email: 'aniversario-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' }; // copiada da semente
+  const pagina = await entrarComo(browser, AXE.email, AXE.senha, '10.9.23.33');
+  await expect(pagina).toHaveURL(/\/painel$/);
+  const falhas: string[] = [];
+  try {
+    for (const [modo, tema, aparelho] of [
+      ['claro', 'Claro', 'light'],
+      ['escuro', 'Escuro', 'light'],
+      ['igual ao aparelho (aparelho escuro)', 'Igual ao aparelho', 'dark'],
+    ] as const) {
+      await escolherTema(pagina, tema);
+      await pagina.emulateMedia({ colorScheme: aparelho });
+      for (const [largura, altura] of [[1280, 720], [360, 780]] as const) {
+        await pagina.setViewportSize({ width: largura, height: altura });
+        for (const url of ['/painel', '/painel/agenda/aniversariantes', '/painel/agenda/aniversariantes?ok=agendadas&n=2&envio=1']) {
+          await pagina.goto(url);
+          await pagina.waitForLoadState('networkidle');
+          if (url === '/painel') await expect(pagina.getByRole('heading', { name: /^Aniversariantes de hoje \(\d+\)$/ })).toBeVisible();
+          else await expect(pagina.getByRole('row', { name: /Duda Menor Semente/ }).getByText('Menor de idade').first()).toBeVisible();
+          for (const v of await violacoes(pagina, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${modo} ${largura} px ${url} — ${v}`);
+          if (largura === 360 && !(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${modo} 360 px ${url} — rola na horizontal`);
+        }
+        await pagina.goto('/painel/agenda/aniversariantes');
+        await pagina.waitForLoadState('networkidle');
+        // a prévia aberta (só com algum "Pode receber"); Esc fecha e o foco volta a "Enviar mensagem"
+        if (await pagina.getByRole('button', { name: 'Selecionar todos' }).isEnabled()) {
+          await pagina.getByRole('button', { name: 'Selecionar todos' }).click();
+          await pagina.getByRole('button', { name: 'Enviar mensagem' }).click();
+          const previa = pagina.getByRole('dialog', { name: 'Enviar mensagem' });
+          await expect(previa.getByText('Texto padrão do NutriDebby, enviado em seu nome')).toBeVisible();
+          await expect(previa.getByRole('button', { name: 'Enviar mensagem' })).toBeFocused();
+          for (const v of await violacoes(pagina)) falhas.push(`${modo} ${largura} px prévia aberta — ${v}`);
+          await pagina.keyboard.press('Escape');
+          await expect(previa).toBeHidden();
+          await expect(pagina.getByRole('button', { name: 'Enviar mensagem' })).toBeFocused();
+        }
+        // "Registrar autorização" aberto (a forma em rádios, a confirmação obrigatória); Esc fecha sem gravar
+        const registrar = pagina.getByRole('button', { name: 'Registrar autorização de Eva Sem Autorização Semente' });
+        await registrar.click();
+        const dialogo = pagina.getByRole('dialog', { name: 'Registrar autorização de Eva Sem Autorização Semente' });
+        await expect(dialogo.getByRole('group', { name: 'Como o paciente autorizou?' })).toBeVisible();
+        await expect(dialogo.getByRole('radio', { name: 'Por escrito' })).toBeFocused();
+        for (const v of await violacoes(pagina)) falhas.push(`${modo} ${largura} px registrar autorização aberto — ${v}`);
+        await pagina.keyboard.press('Escape');
+        await expect(dialogo).toBeHidden();
+        await expect(registrar).toBeFocused();
+      }
+    }
+  } finally {
+    await pagina.setViewportSize({ width: 1280, height: 720 });
+    await pagina.emulateMedia({ colorScheme: 'light' });
+    await escolherTema(pagina, 'Igual ao aparelho');
+    await pagina.context().close();
   }
   expect(falhas).toEqual([]);
 });

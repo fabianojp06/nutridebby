@@ -42,7 +42,7 @@ test('receita: depois do erro do "Preparar" e do "Rascunho salvo.", a tela mostr
   await nutri.getByRole('button', { name: 'Nova receita' }).click();
   await expect(nutri).toHaveURL(/\/documentos\/[0-9a-f-]{36}$/);
   await nutri.waitForLoadState('networkidle');
-  await nutri.getByRole('button', { name: 'Adicionar item' }).click();
+  await nutri.getByRole('button', { name: 'Adicionar item', exact: true }).click();
   await nutri.getByLabel('Categoria').selectOption('enzima');
   await nutri.getByLabel('Componente 1').fill('Lactase');
   await nutri.getByLabel('Quantidade').fill('9000');
