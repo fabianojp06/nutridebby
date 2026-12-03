@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, jsonb, numeric, pgTable, smallint, text, time, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, numeric, pgTable, smallint, text, time, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { REFEICOES_DO_DIARIO } from '../../modules/portal/diario-constantes'; // relativo: o drizzle-kit não resolve o alias @/
 import type { Pergunta, Resposta } from '@/modules/pacientes/anamnese-tipos';
 import { appointments } from './agenda';
@@ -45,14 +46,14 @@ export const questionarioEnvios = pgTable(
     appointmentId: uuid('appointment_id'),
     /** O modelo de origem (só informativo: arquivar não apaga; o que vale é o snapshot). */
     modeloId: uuid('modelo_id'),
-    modeloSnapshot: jsonb('modelo_snapshot').$type<SnapshotQuestionario>().notNull(),
+    modeloSnapshot: jsonbSeguro('modelo_snapshot').$type<SnapshotQuestionario>().notNull(),
     origem: text('origem').$type<OrigemEnvio>().notNull(),
     /** A usuária da sessão no envio manual; nulo no automático. Sem FK, como audit_log.actor_user_id. */
     enviadoPor: uuid('enviado_por'),
     enviadoEm: timestamp('enviado_em', { withTimezone: true }).notNull().defaultNow(),
     expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
     situacao: text('situacao').$type<SituacaoEnvio>().notNull().default('enviado'),
-    respostas: jsonb('respostas').$type<Record<string, Resposta>>(),
+    respostas: jsonbSeguro('respostas').$type<Record<string, Resposta>>(),
     /** Gravado pelo gatilho (clock_timestamp()), nunca pelo valor mandado. */
     respondidoEm: timestamp('respondido_em', { withTimezone: true }),
     respondidoVia: text('respondido_via').$type<ViaResposta>(),
@@ -149,9 +150,9 @@ export const recordatorioItens = pgTable(
     /** Cópia do nome do alimento ao salvar. */
     alimentoNome: text('alimento_nome'),
     quantidadeG: numeric('quantidade_g', { precision: 7, scale: 2, mode: 'number' }),
-    medida: jsonb('medida').$type<MedidaDoItem>(),
+    medida: jsonbSeguro('medida').$type<MedidaDoItem>(),
     medidaCaseiraTxt: text('medida_caseira_txt'),
-    nutrientes: jsonb('nutrientes').$type<NutrientesCongelados>(),
+    nutrientes: jsonbSeguro('nutrientes').$type<NutrientesCongelados>(),
     /** Item sem cadastro (o texto é o item) ou o preparo do item com alimento. */
     descricao: text('descricao'),
     ordem: smallint('ordem').notNull(),
