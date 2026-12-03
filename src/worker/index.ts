@@ -58,6 +58,8 @@ import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
 import { esperarVersaoDoSchema, versaoAplicada, versaoEsperada } from './versao-schema';
 import { urlDoApp } from '@/lib/url-do-app';
+import { converterAnexo, type DadosChatAnexo } from '@/modules/mensagens/anexo-job';
+import { varrerAnexosDoChat } from '@/modules/mensagens/varredura';
 
 export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<() => Promise<void>> {
   iniciarSentry({ dsn: env.SENTRY_DSN, ambiente: env.SENTRY_ENVIRONMENT ?? 'producao', papel: 'worker' });
@@ -331,6 +333,15 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await work('limpar-tmp', async () => {
     const n = await limparTmpOrfaos(env.DATA_DIR, new Date());
     if (n) logger.info({ apagados: n }, 'arquivos .tmp órfãos removidos');
+  });
+  // Plano 25 (RN-454): a imagem anexada à conversa vira JPEG sem metadados e o original sai (um por vez)
+  await work('chat-anexo', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosChatAnexo>[]) => {
+    await converterAnexo(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
+  });
+  // Plano 25 (RN-474): a varredura dos anexos do chat, de 15 em 15 min
+  await boss.schedule('expirar-chat-anexo', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('expirar-chat-anexo', async () => {
+    await varrerAnexosDoChat({ db: getDb(), dataDir: env.DATA_DIR, boss }, new Date());
   });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir

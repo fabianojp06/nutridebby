@@ -20,7 +20,9 @@ export const RISCOS = [...GRUPOS_RISCO, 'modelo'] as const;
 export const PRAZO_CONVERSA_MS = 45_000; // RN-180
 export const MOTIVOS_TECNICOS = ['invalida_fonte', 'invalida_tipo', 'invalida_termo', 'invalida_formato', 'recusa', 'interrompida', 'cota', 'teto_plataforma', 'provedor_indisponivel', 'resultado_incerto', 'limite_custo', 'indisponivel', 'condicao'] as const;
 export type MotivoTecnico = (typeof MOTIVOS_TECNICOS)[number];
-export const RESOLUCOES = ['vista', 'encerrada'] as const;
+/** As resoluções da dúvida (CHECK ia_nutri_mensagens_resolucao). Plano 25 (RN-461): `respondida`, pela conversa. */
+export const RESOLUCOES = ['vista', 'encerrada', 'respondida'] as const;
+export type Resolucao = (typeof RESOLUCOES)[number];
 export const AVALIACOES = ['ajudou', 'nao_ajudou'] as const;
 export const LIMITE_DIA = 10;
 export const LIMITE_MES = 100;
@@ -151,6 +153,9 @@ export const MSG_IA_NUTRI = {
   ajudouSelo: 'O paciente marcou: ajudou', // novo (US-175: a nutricionista vê as duas avaliações; revisão final)
   filaVazia: 'Nenhuma dúvida aguardando.', // novo
   vista: 'Dúvida marcada como vista.', // novo
+  // Plano 25 (RN-461): a situação da dúvida respondida pela conversa, na exportação (a IA não importa o módulo de Mensagens,
+  // RN-469: o mesmo texto de MSG_MENSAGENS.duvida.respondidaEmMensagens, conferido no teste das constantes de Mensagens)
+  respondidaEmMensagens: 'Respondida em Mensagens',
 } as const;
 
 /** §13.1 (projeção) e §7.6 (exportação): o rótulo legível da categoria (novo, vai à Debby). */

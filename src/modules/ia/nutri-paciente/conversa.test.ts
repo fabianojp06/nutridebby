@@ -369,6 +369,13 @@ describe('conversaDoPaciente (projeção fechada, RN-183)', () => {
     expect(JSON.stringify(c)).not.toMatch(/"emergencia"|"transtorno_alimentar"|"modelo"|invalida_|claude-|#I1/);
   });
 
+  it('Plano 25, T9 (RN-461): a dúvida respondida pela conversa da nutricionista vem como `respondida`', async () => {
+    const { T, p, ctxP } = await pronto();
+    const q = await mensagemNoBanco(app.db, T.tenantId, p.id, { status: 'respondida', encaminhadaEm: new Date() });
+    await withTenant(T.ctx, (tx) => tx.update(iaNutriMensagens).set({ resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'respondida' }).where(eq(iaNutriMensagens.id, q)), app.db);
+    expect((await conversaDoPaciente(ctxP, app.db)).map((m) => [m.id, m.duvida])).toEqual([[q, 'respondida']]);
+  });
+
   it('fora da sessão de paciente → erro', async () => {
     const { T } = await pronto();
     await expect(conversaDoPaciente(T.ctx, app.db)).rejects.toThrow(/sessão de paciente/);

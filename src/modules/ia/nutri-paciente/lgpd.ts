@@ -5,6 +5,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { DESTINO_ROTULO, type DestinoIA } from '../constantes';
 import { estornar, marcarIncerto } from '../cota';
 import { MSG_IA_NUTRI, RISCO_REVOGADO_MAX_DIAS, ROTULO_CATEGORIA, type CategoriaConversa } from './constantes';
+import { situacaoDaDuvida, type SituacaoDaDuvida } from './duvidas';
 import { registrarSaida } from './saida';
 import { TEXTOS_FIXOS, type CodigoTextoFixo } from './textos';
 
@@ -84,7 +85,13 @@ const RISCO_ROTULO = { emergencia: 'Sinal de risco (emergência)', transtorno_al
 
 /** Rótulos legíveis da exportação (a avaliação com os textos dos botões do app). */
 const AVALIACAO_ROTULO = { ajudou: MSG_IA_NUTRI.ajudou, nao_ajudou: MSG_IA_NUTRI.naoAjudou } as const;
-const SITUACAO_DA_DUVIDA = { aberta: 'Aguardando a nutricionista', vista: 'Vista pela nutricionista', encerrada: 'Encerrada' } as const;
+// Plano 25 (RN-461): `respondida` — a nutricionista respondeu pela conversa (o texto da resposta vai na seção `mensagens`)
+const SITUACAO_DA_DUVIDA: Record<SituacaoDaDuvida, string> = {
+  aberta: 'Aguardando a nutricionista',
+  vista: 'Vista pela nutricionista',
+  encerrada: 'Encerrada',
+  respondida: MSG_IA_NUTRI.respondidaEmMensagens,
+};
 
 export type IaNutriExportado = {
   consentimentos: { evento: string; versao: string | null; destino: string | null; data: string; ip: string | null; userAgent: string | null }[];
@@ -152,7 +159,7 @@ export async function iaNutriParaExportacao(tx: Tx, patientId: string, escopo: '
     ...(m.avaliacao ? { avaliacao: AVALIACAO_ROTULO[m.avaliacao as keyof typeof AVALIACAO_ROTULO] } : {}),
     ...(m.saiuEm ? { enviadaEm: m.saiuEm.toISOString(), destino: m.destino ? DESTINO_ROTULO[m.destino as DestinoIA] : null } : {}),
     ...(m.encaminhadaEm
-      ? { enviadaANutricionistaEm: m.encaminhadaEm.toISOString(), situacaoDaDuvida: SITUACAO_DA_DUVIDA[(m.resolucao as 'vista' | 'encerrada' | null) ?? 'aberta'] }
+      ? { enviadaANutricionistaEm: m.encaminhadaEm.toISOString(), situacaoDaDuvida: SITUACAO_DA_DUVIDA[situacaoDaDuvida(m) ?? 'aberta'] }
       : {}),
     ...(daEquipe && m.revogadaComTexto ? { aviso: MSG_IA_NUTRI.riscoRevogadoNaFicha } : {}),
   }));

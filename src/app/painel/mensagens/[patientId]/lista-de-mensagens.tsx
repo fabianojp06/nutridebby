@@ -28,12 +28,24 @@ function tamanho(bytes: number | null): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** O que aparece do anexo (o download é da T8): processando, falhou, PDF com nome e tamanho, imagem. */
-function Anexo({ anexo }: { anexo: NonNullable<MensagemNaTela['anexo']> }) {
+/**
+ * O que aparece do anexo: processando, falhou, PDF com nome e tamanho, imagem — e, pronto, "Abrir" (T8a, RN-454): um `<a>`
+ * comum para a rota que audita a leitura e redireciona para a URL assinada (5 min) no clique; nunca a URL assinada no HTML,
+ * nunca prefetch. O link fica no mesmo parágrafo do rótulo do anexo (o propósito vem do contexto, WCAG 2.4.4).
+ */
+function Anexo({ anexo, href }: { anexo: NonNullable<MensagemNaTela['anexo']>; href: string }) {
   if (anexo.status === 'processando') return <p className="text-sm text-suave">{C.imagemProcessando}</p>;
   if (anexo.status === 'falhou') return <p className="text-sm text-erro">{C.imagemFalhou}</p>;
   if (anexo.status !== 'pronto') return null;
-  return <p className="text-sm">{anexo.tipo === 'pdf' ? C.arquivoPdf(anexo.nome ?? '', tamanho(anexo.bytes)) : CAIXA.tipos.imagem}</p>;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 text-sm">
+      <span className="wrap-anywhere">{anexo.tipo === 'pdf' ? C.arquivoPdf(anexo.nome, tamanho(anexo.bytes)) : CAIXA.tipos.imagem}</span>
+      <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
+        {C.abrirAnexo}
+        <span className="sr-only"> ({MSG_MENSAGENS.duvida.abreEmNovaAba})</span>
+      </a>
+    </p>
+  );
 }
 
 /** Mensagens seguidas do mesmo autor (no mesmo dia) formam um bloco: o autor no começo e, na equipe, o carimbo no fim. */
@@ -47,7 +59,7 @@ const chaveDoBloco = (m: MensagemNaTela) => (m.recado ? `recado:${m.id}` : m.aut
  * recado com borda e o rótulo "Recado", "Enviada"/"Lida" nas próprias. Texto como texto (sem HTML nem link automático,
  * RNF-444). Cada mensagem recebe o foco (`tabIndex=-1`) depois de "Mostrar novas mensagens".
  */
-export function ListaDeMensagens({ mensagens, fuso, primeiroNome }: { mensagens: MensagemNaTela[]; fuso: string; primeiroNome: string }) {
+export function ListaDeMensagens({ patientId, mensagens, fuso, primeiroNome }: { patientId: string; mensagens: MensagemNaTela[]; fuso: string; primeiroNome: string }) {
   const hoje = hojeNoFuso(fuso);
   const itens: ReactNode[] = [];
   mensagens.forEach((m, i) => {
@@ -66,8 +78,9 @@ export function ListaDeMensagens({ mensagens, fuso, primeiroNome }: { mensagens:
         data-mensagem={m.id}
         data-recado={m.recado ? '' : undefined}
         tabIndex={-1}
-        // a margem de rolagem do tamanho do rodapé sticky: o foco da primeira nova não fica embaixo dele (WCAG 2.4.11)
-        className={`flex scroll-mt-4 scroll-mb-64 flex-col ${daEquipe ? 'items-end' : 'items-start'} ${inicio ? 'mt-3' : 'mt-1'}`}
+        // a margem de rolagem do tamanho do rodapé sticky (`--rodape`, medido por MedidaDoRodape; onda final do PR 3, I2): o foco
+        // da primeira nova não fica embaixo dele (WCAG 2.4.11)
+        className={`flex scroll-mt-4 scroll-mb-(--rodape) flex-col ${daEquipe ? 'items-end' : 'items-start'} ${inicio ? 'mt-3' : 'mt-1'}`}
       >
         {/* o dia é o começo do primeiro item do dia (não um item da lista: a lista só conta mensagens) */}
         {p.data !== diaAnt && <p className="w-full py-2 text-center text-sm font-semibold text-suave">{rotuloDoDia(p.data, hoje)}</p>}
@@ -76,7 +89,7 @@ export function ListaDeMensagens({ mensagens, fuso, primeiroNome }: { mensagens:
           {m.recado && <Selo>{C.recado}</Selo>}
           {m.duvidaEm && <p className="text-sm text-suave">{C.respostaADuvida(formatarData(hojeNoFuso(fuso, m.duvidaEm)))}</p>}
           {m.texto !== null && <p className="wrap-break-word whitespace-pre-line">{m.texto}</p>}
-          {m.anexo && <Anexo anexo={m.anexo} />}
+          {m.anexo && <Anexo anexo={m.anexo} href={`/api/painel/mensagens/${patientId}/anexos/${m.id}`} />}
           <p className="flex flex-wrap items-center gap-2 text-xs text-suave">
             <time dateTime={m.criadaEm.toISOString()}>{p.hora}</time>
             {m.risco && <Selo variante="alerta">{C.seloRisco}</Selo>}

@@ -21,7 +21,7 @@ Fonte de verdade: o código. Cada afirmação cita arquivo e linha (ou função)
 | Erros por campo | Cada módulo tem uma classe `XxxError` com `erros: Record<campo, mensagem>` e textos em pt-BR da spec | ex.: `PacienteError` (`pacientes/base.ts:18`), `PlanoError` (`plano-alimentar/erros.ts:28`) |
 | Datas "do dia" no fuso do tenant | `hojeNoFuso(fuso, agora)`, `idadeEm(nascimento, data)` | `src/modules/pacientes/datas.ts:16,23`; RN-06 |
 | Arredondamento | `arredondar(v, casas)` por notação exponencial (meio para cima, sem erro de ponto flutuante); `formatarDecimal` com vírgula e sem separador de milhar | `src/lib/numero.ts:33,39`; RNF-12 |
-| Ordem de travas | paciente → tenant (cota) → registro do arquivo/plano. Toda função que mexe em arquivo de paciente ou em plano respeita essa ordem para evitar deadlock | comentários em `armazenamento.ts:61`, `rascunho.ts:168`, `plano-pdf-job.ts:30` |
+| Ordem de travas | paciente → tenant (cota) → registro do arquivo/plano. Toda função que mexe em arquivo de paciente ou em plano respeita essa ordem para evitar deadlock | comentários em `armazenamento.ts:62`, `rascunho.ts:168`, `plano-pdf-job.ts:30` |
 
 Entidades de auditoria das tabelas deste capítulo (gatilho instalado por `app_enable_audit` nas migrations):
 
@@ -120,13 +120,13 @@ sem paciente; `tenants` não tem gatilho). O CRN e o endereço continuam no form
 
 **Tabelas:** `stored_files` 🔒 (registro de cada arquivo) e `tenants.armazenamento_bytes` (contador da cota).
 
-Layout no disco: `DATA_DIR/<tenantId>/<tipo>/<uuid>.<ext>` (`armazenamento.ts:96`). O nome nunca vem do usuário. `resolverCaminho` recusa qualquer caminho que escape de `DATA_DIR` (`armazenamento.ts:49`).
+Layout no disco: `DATA_DIR/<tenantId>/<tipo>/<uuid>.<ext>` (`armazenamento.ts:97`). O nome nunca vem do usuário. `resolverCaminho` recusa qualquer caminho que escape de `DATA_DIR` (`armazenamento.ts:50`).
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarArquivo(ctx, input)` | Única porta de gravação. Ver fluxo abaixo | `armazenamento.ts:64` |
-| `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:160` |
-| `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:38` |
+| `salvarArquivo(ctx, input)` | Única porta de gravação. Ver fluxo abaixo | `armazenamento.ts:65` |
+| `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:161` |
+| `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:39` |
 | `limparTmpOrfaos(dataDir, agora)` | Apaga `*.<pid>.tmp` com mais de 24 h; fila diária `limpar-tmp` às 04h | `armazenamento.ts:210`; `src/worker/index.ts:330` |
 | `signFileUrl(caminho)` | URL `/api/arquivos?c=…&e=…&s=…`, HMAC-SHA256 com `FILE_URL_SECRET`, validade 300 s | `src/lib/signed-url.ts:16` |
 | `verifyFileUrl(params)` | Confere formato do caminho, assinatura (comparação em tempo constante) e validade | `src/lib/signed-url.ts:27` |
@@ -136,8 +136,8 @@ Parâmetros de `salvarArquivo`:
 | Parâmetro | Uso |
 |---|---|
 | `tipo` | `logo`, `capa`, `exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `orientacao_pdf`, `exportacao` (`armazenamento.ts:16`) |
-| `permitidos` | Extensões aceitas para aquele uso; o tipo real vem dos *magic bytes* (`detectarTipo`); SVG nunca passa (`armazenamento.ts:92-94`) |
-| `patientId` | Obrigatório para `TIPOS_DO_PACIENTE` (`exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `exportacao`) e proibido para os demais (Plano 06, D4; `armazenamento.ts:20,89`). O banco repete a regra no CHECK `stored_files_dono` |
+| `permitidos` | Extensões aceitas para aquele uso; o tipo real vem dos *magic bytes* (`detectarTipo`); SVG nunca passa (`armazenamento.ts:93-95`) |
+| `patientId` | Obrigatório para `TIPOS_DO_PACIENTE` (`exame`, `plano_pdf`, `diario_foto`, `diario_foto_original`, `exportacao`) e proibido para os demais (Plano 06, D4; `armazenamento.ts:21,89`). O banco repete a regra no CHECK `stored_files_dono` |
 | `antesDaReserva(tx)` | Roda antes da reserva da cota: é onde se trava o dono do arquivo (paciente) |
 | `registrar(tx, arquivo)` | Grava o registro que aponta para o arquivo (exame, exportação, PDF) na mesma transação |
 | `naoBarrarPelaCota` | Só a exportação LGPD: conta na cota, mas não é recusada por ela |
@@ -168,9 +168,9 @@ sequenceDiagram
 Regras:
 
 - Cota de 5 GB por tenant (`COTA_BYTES`, `armazenamento.ts:12`), aviso em 80% (`COTA_AVISO`). Mensagem: "Espaço de armazenamento esgotado. Fale com o suporte." (RN-18).
-- A reserva é um `UPDATE` condicional na linha de `tenants`: uploads simultâneos serializam nessa linha e nunca passam do limite (`armazenamento.ts:115-127`).
-- O arquivo vai para o disco **antes** da transação; dentro dela só acontece o `rename`. Assim a linha do tenant fica travada pelo tempo do `rename`, não da escrita (`armazenamento.ts:102-105`).
-- Falha no `rm` depois do commit só gera aviso de arquivo órfão; o log leva o código do erro (`motivoDoErro`), nunca o caminho (RNF-11; `armazenamento.ts:193-203`).
+- A reserva é um `UPDATE` condicional na linha de `tenants`: uploads simultâneos serializam nessa linha e nunca passam do limite (`armazenamento.ts:116-128`).
+- O arquivo vai para o disco **antes** da transação; dentro dela só acontece o `rename`. Assim a linha do tenant fica travada pelo tempo do `rename`, não da escrita (`armazenamento.ts:103-106`).
+- Falha no `rm` depois do commit só gera aviso de arquivo órfão; o log leva o código do erro (`motivoDoErro`), nunca o caminho (RNF-11; `armazenamento.ts:194-204`).
 
 Servir arquivos (`src/app/api/arquivos/route.ts:21`):
 
@@ -387,11 +387,11 @@ Detalhes que mudam o resultado:
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `lerValores(bruto)` | Até 50 linhas; nome ≤ 80, unidade ≤ 20, referência ≤ 80; valor numérico finito < 10¹⁵. Passou do limite → recusa (não corta dado de saúde em silêncio). Desde o Plano 22 é o envoltório de `lerLinhasComErros` (`:56`), que dá o erro por campo e lê a faixa do laudo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)); erro → `null`, como antes, para `ia/conferencia.ts` | `exames.ts:105` |
-| `criarExame(ctx, tenant, patientId, input)` | Valida; confere o paciente (barato) antes de tocar arquivo; com laudo, chama `salvarArquivo(tipo 'exame', ['pdf','jpg','png'])` com `antesDaReserva` = trava do paciente e `registrar` = `INSERT exams`. Desde o Plano 22, os erros das linhas saem por campo (`lerValoresComErros`, `:99`) | `exames.ts:117` |
-| `excluirExame(ctx, patientId, id)` | Exame e laudo saem na mesma transação (`apagarArquivo` com `naMesmaTransacao`). Desde o Plano 11 (D20), antes do `DELETE` chama `cancelarTarefas(tx, { tenantId, patientId, examId })`: leitura da IA na fila é cancelada com estorno e a sugestão pronta é esvaziada; a tarefa fica, com `exam_id` nulo (`ON DELETE SET NULL`). Desde o Plano 22, a nota e as versões do exame saem pela FK em cascata, com um `excluir` por linha no `audit_log` | `exames.ts:169` |
-| `listarExames` | Leitura auditada (`exames`, um `ler` por abertura, `entidade_id` nulo) | `exames.ts:200` |
-| `agruparMarcadores(lista)` | Uma série por nome + unidade (sem diferenciar maiúsculas e espaços), pontos em ordem cronológica: mg/dL e mmol/L são séries diferentes. A chave (`chaveDoMarcador`, `:217`) é a mesma do comparativo do Plano 22 | `exames.ts:223` |
+| `lerValores(bruto)` | Até 50 linhas; nome ≤ 80, unidade ≤ 20, referência ≤ 80; valor numérico finito < 10¹⁵. Passou do limite → recusa (não corta dado de saúde em silêncio). Desde o Plano 22 é o envoltório de `lerLinhasComErros` (`:56`), que dá o erro por campo e lê a faixa do laudo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)); erro → `null`, como antes, para `ia/conferencia.ts` | `exames.ts:109` |
+| `criarExame(ctx, tenant, patientId, input)` | Valida; confere o paciente (barato) antes de tocar arquivo; com laudo, chama `salvarArquivo(tipo 'exame', ['pdf','jpg','png'])` com `antesDaReserva` = trava do paciente e `registrar` = `INSERT exams`. Desde o Plano 22, os erros das linhas saem por campo (`lerValoresComErros`, `:99`) | `exames.ts:121` |
+| `excluirExame(ctx, patientId, id)` | Exame e laudo saem na mesma transação (`apagarArquivo` com `naMesmaTransacao`). Desde o Plano 11 (D20), antes do `DELETE` chama `cancelarTarefas(tx, { tenantId, patientId, examId })`: leitura da IA na fila é cancelada com estorno e a sugestão pronta é esvaziada; a tarefa fica, com `exam_id` nulo (`ON DELETE SET NULL`). Desde o Plano 22, a nota e as versões do exame saem pela FK em cascata, com um `excluir` por linha no `audit_log` | `exames.ts:173` |
+| `listarExames` | Leitura auditada (`exames`, um `ler` por abertura, `entidade_id` nulo) | `exames.ts:204` |
+| `agruparMarcadores(lista)` | Uma série por nome + unidade (sem diferenciar maiúsculas e espaços), pontos em ordem cronológica: mg/dL e mmol/L são séries diferentes. A chave (`chaveDoMarcador`, `:217`) é a mesma do comparativo do Plano 22 | `exames.ts:227` |
 
 Limite: 20 MB por laudo (`EXAME_MAX_BYTES`, `exames-constantes.ts:2`), mensagem "Envie PDF, JPEG ou PNG de até 20 MB".
 
@@ -876,7 +876,7 @@ pode receber na cópia dos dados), ficam numa tabela filha, uma linha por pacien
 Regras de exibição (D4, RN-262): o CPF só aparece no campo do Perfil/Novo paciente e no `dados.json`. Nunca na lista, no
 cabeçalho, no Início, no "No app", no `prontuario.pdf`, em URL, em log (da aplicação e do Postgres), no Sentry, em
 mensagem, e-mail, push ou WhatsApp; nenhuma mensagem de erro repete o valor digitado (`MSG_CADASTRO`). Teste "nada do
-cadastro em log nem no Sentry (RNF-262)" em `cadastro.test.ts:437` (logger espiado; `filtrarEvento` e
+cadastro em log nem no Sentry (RNF-262)" em `cadastro.test.ts:419` (logger espiado; `filtrarEvento` e
 `filtrarBreadcrumb` de `src/lib/sentry-filtro.ts`, sem mudança no filtro).
 
 Trilha (regra 8): o gatilho grava as escritas como entidade `patients`. Como o `entidade_id` é o id da linha do
@@ -1040,7 +1040,7 @@ criados pela UI em `e2e/painel.ts`.
 |---|---|---|
 | `listarCatalogo`, `abrirExameDoCatalogo` | Ordem `lower(nome)`; id inválido → `null` | `catalogo.ts:38`, `:43` |
 | `catalogoParaLancamentoNaTransacao(tx)`, `catalogoParaDetalheNaTransacao(tx)` | O catálogo na transação de quem chama, uma leitura por tela (RNF-371); o do detalhe também com os modelos de nota | `:51`, `:68` |
-| `salvarExameDoCatalogo(ctx, tenant, id, input)` | Cria (`id` nulo) ou altera, sob a trava `pg_advisory_xact_lock(hashtextextended('exames_catalogo:<tenant>', 0))` (`travarCatalogo`, `:34`), a mesma de `adicionarNomesParaComecar`. Valida por `validarExameDoCatalogo` (`catalogo-regras.ts:150`) e recusa: o 501º exame ("O catálogo chegou ao limite de 500 exames."); o nome ou outro nome que já é nome ou outro nome de outro exame, normalizado por `normalizarNome` ("Já existe um exame com este nome ou com um destes outros nomes: {nome}."); a troca da unidade com faixas gravadas, também ao apagá-la ("Remova as faixas antes de trocar a unidade.", RN-374). `atualizadaEm` = hoje no fuso do consultório só na faixa nova ou mudada. O 23505 do índice do nome vira a mesma mensagem. A mensagem técnica do nome repetido é fixa (`CatalogoError(erros, tecnica)`): o nome fica só no campo da tela, nunca na mensagem nem na pilha | `:112` |
+| `salvarExameDoCatalogo(ctx, tenant, id, input)` | Cria (`id` nulo) ou altera, sob a trava `pg_advisory_xact_lock(hashtextextended('exames_catalogo:<tenant>', 0))` (`travarCatalogo`, `:34`), a mesma de `adicionarNomesParaComecar`. Valida por `validarExameDoCatalogo` (`catalogo-regras.ts:152`) e recusa: o 501º exame ("O catálogo chegou ao limite de 500 exames."); o nome ou outro nome que já é nome ou outro nome de outro exame, normalizado por `normalizarNome` ("Já existe um exame com este nome ou com um destes outros nomes: {nome}."); a troca da unidade com faixas gravadas, também ao apagá-la ("Remova as faixas antes de trocar a unidade.", RN-374). `atualizadaEm` = hoje no fuso do consultório só na faixa nova ou mudada. O 23505 do índice do nome vira a mesma mensagem. A mensagem técnica do nome repetido é fixa (`CatalogoError(erros, tecnica)`): o nome fica só no campo da tela, nunca na mensagem nem na pilha | `:112` |
 | `excluirExameDoCatalogo` | `DELETE` simples: exames, modelos e documentos guardam cópia do nome, sem FK, e não mudam (RN-371) | `:179` |
 | `nomesParaComecarFaltando`, `adicionarNomesParaComecar(ctx, nomes)` | RN-372: só os nomes de `NOMES_PARA_COMECAR` e `PAINEIS_PARA_COMECAR` (`constantes.ts`), sem unidade, faixa nem nota; texto que não é da lista é ignorado; nome já presente é pulado, e o outro nome em uso sai do exame novo; passando de 500, nada é gravado. Retorno "1 exame adicionado ao catálogo." / "{n} exames adicionados ao catálogo." | `:194`, `:207` |
 
@@ -1055,14 +1055,14 @@ A plataforma não traz faixa pronta: o catálogo nasce vazio ("Seu catálogo ain
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarModeloSolicitacao(ctx, id, input)` | Nome em uma linha, 1–80; exames por `validarListaDeExames(…, { max: 40, para: 'modelo' })` (`src/modules/documentos/solicitacao.ts`, PR 1); orientações ≤ 1000 por `textoLivre`. Qualquer outra chave (a indicação clínica) é ignorada; o 23505 do índice vira "Já existe um modelo com este nome." | `modelos-solicitacao.ts:91` |
+| `salvarModeloSolicitacao(ctx, id, input)` | Nome em uma linha, 1–80; exames por `validarListaDeExames(…, { max: 40, para: 'modelo' })` (`src/modules/documentos/solicitacao.ts`, PR 1); orientações ≤ 1000 por `textoLivre`. Qualquer outra chave (a indicação clínica) é ignorada; o 23505 do índice vira "Já existe um modelo com este nome." | `modelos-solicitacao.ts:92` |
 | `bibliotecasParaExames(ctx)` | Catálogo e modelos numa transação (aba Exames; editor da solicitação no PR 4) | `:70` |
-| `exameDosModelos(ctx, modeloId)` | Os exames como estão (o painel conta como um, para a solicitação) e as `linhas` para a análise por `expandirParaAnalise` (`catalogo-regras.ts:190`: o painel vira uma linha por componente, com a unidade do exame do catálogo que casar; um nível só, RN-373) | `:131` |
+| `exameDosModelos(ctx, modeloId)` | Os exames como estão (o painel conta como um, para a solicitação) e as `linhas` para a análise por `expandirParaAnalise` (`catalogo-regras.ts:192`: o painel vira uma linha por componente, com a unidade do exame do catálogo que casar; um nível só, RN-373) | `:131` |
 | `listarModelosSolicitacao`, `abrirModeloSolicitacao`, `excluirModeloSolicitacao` | Ordem `lower(nome)`; excluir não muda solicitação já feita ("Excluir o modelo {nome}? As solicitações já feitas não mudam.") | `:56`, `:83`, `:119` |
 
 #### Lançar do catálogo (US-371, RN-376, RN-377)
 
-`lerLinhasComErros(bruto)` (`src/modules/pacientes/exames.ts:56`) é a leitura das linhas no lançamento e na edição:
+`lerLinhasComErros(bruto)` (`src/modules/pacientes/exames.ts:60`) é a leitura das linhas no lançamento e na edição:
 
 - erro por campo (`valores.{i}.nome`, `.valor`, `.unidade`, `.referencia`, `.refMin`, `.refMax`; `valores` para a lista
   inteira); a linha só é ignorada sem nome, valor, "de" e "até" (uma linha só com faixa vira erro, nunca some);
@@ -1085,7 +1085,7 @@ já antes de salvar. O catálogo e os modelos chegam ao formulário só com nome
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `exameParaEditar(ctx, patientId, exameId)` | O exame pelos dois ids e o catálogo numa transação, com `auditRead` (`exames`) | `edicao.ts:44` |
+| `exameParaEditar(ctx, patientId, exameId)` | O exame pelos dois ids e o catálogo numa transação, com `auditRead` (`exames`) | `edicao.ts:45` |
 | `editarExame(ctx, tenant, patientId, exameId, input)` | Valida antes da transação: título, data (não futura), linhas (`lerLinhasComErros`) e justificativa (5–500 *code points*, como o `char_length` do CHECK, sem NUL). Travas na ordem da conferência da IA e de `excluirExame`: paciente (`carregarPacienteParaEscrita`) → exame `FOR NO KEY UPDATE` pelos dois ids. Concorrência otimista: `lidoEm` (o `updated_at` lido, em `toISOString()`) comparado em TypeScript, porque o banco guarda microssegundos ("O exame mudou desde que você abriu. Recarregue a página."); sem mudança, "Nada foi alterado."; sem justificativa, "Informe a justificativa da alteração (de 5 a 500 caracteres).", salvo quando a edição só acrescenta linhas. **Origem da IA:** o formulário manda só `origem` (o índice da linha gravada); sob a trava, o módulo copia `iaTarefaId` de `e.valores[origem]` e mantém nome, valor e unidade da original (só faixa e referência mudam; a tela diz "Marcador, valor e unidade vieram do laudo e não mudam. Para corrigir, remova a linha e lance outra." e mantém "IA · conferido em {data}"). Na mesma transação: `INSERT` em `exam_versoes` com o estado de antes (`versao` = maior + 1; autor e hora pelo gatilho) e `UPDATE` de `exams` com `updated_at` estritamente depois do lido (`:162`). O laudo não muda (EP-D44) | `:88` |
 | `versoesDoExame(ctx, patientId, exameId)` | O exame e as versões pelos dois ids, da mais nova para a mais antiga; `auditRead` (`exames_versoes`, `entidade_id` = id do exame) sempre que o exame é achado (o título e a data saem mesmo sem versão; code review do PR 2); o nome do autor por `nomesDosAtores` (`src/modules/plataforma/audit.ts:228`), **fora** da transação, como o Histórico de acessos ("Usuário removido" sem conta) | `:176` |
 
@@ -1130,7 +1130,7 @@ exame".
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `salvarNota(ctx, patientId, exameId, texto)` | Texto sem NUL, de 1 a 2000 *code points* ("Escreva a nota antes de salvar.", "A nota tem no máximo 2000 caracteres."). Travas: paciente (`carregarPacienteParaEscrita`, recusa bloqueado e anonimizado) → exame `FOR NO KEY UPDATE` pelos dois ids (sem linha, "Exame não encontrado.", em vez do 23503 cru com um `excluirExame` concorrente) → `INSERT` com `versao` = maior + 1. Nunca `UPDATE` | `interpretacao.ts:75` |
+| `salvarNota(ctx, patientId, exameId, texto)` | Texto sem NUL, de 1 a 2000 *code points* ("Escreva a nota antes de salvar.", "A nota tem no máximo 2000 caracteres."). Travas: paciente (`carregarPacienteParaEscrita`, recusa bloqueado e anonimizado) → exame `FOR NO KEY UPDATE` pelos dois ids (sem linha, "Exame não encontrado.", em vez do 23503 cru com um `excluirExame` concorrente) → `INSERT` com `versao` = maior + 1. Nunca `UPDATE` | `interpretacao.ts:76` |
 | `apagarNota(ctx, patientId, exameId)` | As mesmas travas; com nota em vigor, uma versão nova com `texto` nulo **e** `recordAudit({ acao: 'excluir', entidade: 'exames_nota', entidadeId: exameId })` na mesma transação; sem nota em vigor, nada é gravado | `:94` |
 | `notasAnteriores(ctx, patientId, exameId)` | As versões antes da em vigor, da mais nova para a mais antiga (`texto` nulo = um "Apagar nota", "A nota foi apagada nesta versão."), com o autor por `nomesDosAtores`; `auditRead` (`exames_nota`) só quando há | `:117` |
 
@@ -1147,7 +1147,7 @@ PDF, à IA nem ao comparativo; sai só no `dados.json` ([§4.2.9](#429-exportaç
 - `comparativo(ctx, patientId, ids)` (`comparativo.ts:32`): só ids válidos e únicos; mais de 30 na URL nem vão ao banco
   (`IDS_MAX_NA_URL`, `:30`); a consulta filtra por `patient_id`, então id de outro paciente é ignorado e não conta para o
   mínimo; fora de 2 a 6 → `{ erro: 'quantidade' }`, sem `ler`. Ordem por data, criação e id (a mais antiga à esquerda);
-  linhas por `agruparMarcadores` (`pacientes/exames.ts:223`, chave `chaveDoMarcador`, `:217`: nome normalizado + unidade,
+  linhas por `agruparMarcadores` (`pacientes/exames.ts:227`, chave `chaveDoMarcador`, `:217`: nome normalizado + unidade,
   então mg/dL e mmol/L ficam em linhas separadas e `unidadesSeparadas` liga a nota); célula = valor, unidade e neutra da
   linha daquele exame; **sem** categoria e **sem** nota. Um `auditRead` (`exames`) por exame mostrado, na mesma transação.
 - Aba Exames, a partir de 2 exames: a caixa "Comparar" (nome acessível "Comparar {título} de {data}") em cada exame e o botão
@@ -1184,7 +1184,7 @@ não anonimizado (`podeAdicionar`). Sempre disponível.
 vira o id do paciente (`/painel/mensagens/{id}` → `/painel/mensagens/<paciente>`); o relativo continua dentro da ficha.
 Teste em `src/modules/ficha/adicionar.test.ts`.
 
-**Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts:533`, `:709-710`; RN-467, CH-D74): o `dados.json`
+**Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts:586`, `:766-767`; RN-467, CH-D74): o `dados.json`
 ganha, nos escopos `titular` e `equipe`, as chaves `conversa` e `mensagens`, montadas por `mensagensParaExportacao`
 (`src/modules/mensagens/lgpd.ts`; leitura incluída explicitamente, sem `auditRead` — o registro é o "exportar" da própria
 exportação). `conversa`: `liberadaEm`, `formaDoTcle` (o rótulo de `OPCOES_FORMA_TCLE`), `liberadaPor` e `pausadaPor` como
@@ -1192,7 +1192,17 @@ exportação). `conversa`: `liberadaEm`, `formaDoTcle` (o rótulo de `OPCOES_FOR
 `null` sem conversa, e campos da liberação nulos na conversa que só recebeu recados. `mensagens`, em ordem: `criadaEm`,
 `autor` (`paciente`/`nutricionista`), `autorNome`/`autorCrn` só nas da nutricionista, `texto`, `recado`,
 `respostaADuvidaDe` (só na resposta a dúvida da IA Nutri) e `risco` pelo rótulo de `ROTULO_RISCO_EXPORTACAO` ("Sinal de
-risco detectado automaticamente pelo app (emergência | sintoma agudo | alimentação)"). Os anexos no ZIP entram no PR 3.
+risco detectado automaticamente pelo app (emergência | sintoma agudo | alimentação)").
+Desde o PR 3 (T8b), cada mensagem com anexo leva `anexo: { nome, tipo, arquivo }` (`nome` só o da nutricionista; o da
+foto do paciente é nulo; `tipo` pelo rótulo da tela, "Imagem" ou "Arquivo PDF", e sem `situacao`, que não tem rótulo
+para `pronto` nem `removido` — /code-review do PR 3, nit 3, como a RN-467) e os anexos **`pronto`** — nunca o original — vão ao ZIP em
+`mensagens/<data no fuso>-<id da mensagem>.<ext>` (nome gerado, nunca o `anexo_nome`; o id completo, para dois anexos
+do mesmo dia não colidirem), com o caminho marcado em `anexo.arquivo` por `lerAnexos` (o tipo `mensagem` de
+`AnexoParaZip`, no mesmo teto dos laudos; nulo fora do ZIP). `mensagensParaExportacao` recebe o `fuso` do consultório
+e devolve `anexos`; o tamanho é o do arquivo em disco, não o `anexo_bytes`. A dúvida respondida pela conversa aparece
+na seção da IA Nutri com `situacaoDaDuvida` "Respondida em Mensagens" e a resposta, com `respostaADuvidaDe`, em
+`mensagens` ([§5.14.14](05-agenda-portal-conteudo.md#51414-responder-na-conversa-plano-25-pr-3-us-447-rn-460-rn-461-ch-d13-ch-d82)).
+Teste do ZIP em `src/modules/pacientes/exportacao.test.ts` ("Plano 25, T8b (RN-467)").
 
 **Pedido de exclusão atendido** (CH-D25): a conversa **fica**, só para consulta ("Pedido de exclusão atendido: a
 conversa fica só para consulta."); os avisos pendentes do chat saem como `ignorada` pelo caminho de sempre do motor
@@ -1573,7 +1583,7 @@ Plano 22, PR 2 (catálogo, edição com versão, detalhe, nota, comparativo e ex
     já existem. Pendência, não erro. *(Resolvida no PR 3, [§4.2.13](#4213-mostrar-no-app-plano-22-pr-3).)*
 23. **EP-D61: "Apagar nota" no Histórico de acessos.** Uma ação deixa duas linhas: "Criou · Nota de interpretação do
     exame" (o gatilho, pela linha de texto nulo, `entidade_id` = id da linha) e "Excluiu · Nota de interpretação do exame"
-    (`recordAudit` de `apagarNota`, `interpretacao.ts:94`, `entidade_id` = id do exame). O `criar` fica porque é a
+    (`recordAudit` de `apagarNota`, `interpretacao.ts:95`, `entidade_id` = id do exame). O `criar` fica porque é a
     inclusão que aconteceu; nenhum filtro novo em `visivelNoHistorico`. Registro pedido pelo plano (Tarefa 5a), não erro.
 24. **Spec do Plano 22, §4.1: "Título (h1)" do detalhe, da edição, das versões e do comparativo.** As quatro telas usam
     h2 (`[exameId]/page.tsx:56`, `editar/page.tsx:35`, `versoes/page.tsx:34`, `comparativo/page.tsx:28`): o h1 do prontuário

@@ -83,7 +83,7 @@ export type EmailMessage =
    */
   | { tipo: 'exames_recebidos'; para: string; link: string; pendentesAntigos: boolean }
   /**
-   * Plano 15 (D10 = a, DP-6, RNF-166): pergunta com sinal de risco na fila "Dúvidas dos pacientes", às nutricionistas do
+   * Plano 15 (D10 = a, DP-6, RNF-166): pergunta com sinal de risco na fila "Dúvidas da IA Nutri" (Plano 25), às nutricionistas do
    * tenant (no máximo 1 a cada 15 min); `link` = /painel/duvidas. Genérico: sem nome de paciente, texto nem categoria (C-05).
    */
   | { tipo: 'risco_ia_nutri'; para: string; link: string }

@@ -12,7 +12,7 @@ const refresh = vi.fn();
 const ambiente = vi.hoisted(() => ({ online: true, estado: null as unknown }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 vi.mock('@/components/portal/online', () => ({ useOnline: () => ambiente.online }));
-vi.mock('./actions', () => ({ enviarMensagemAction: vi.fn() }));
+vi.mock('./actions', () => ({ enviarMensagemAction: vi.fn(), revalidarConversaAction: vi.fn() }));
 vi.mock('react', async (original) => {
   const r = await original<typeof import('react')>();
   // o estado devolvido pela action (o rascunho de volta), sem precisar de um envio de verdade
@@ -94,6 +94,7 @@ describe('região viva e consulta "há novas?" do portal (RN-452, US-443)', () =
     ambiente.online = false;
     expect(regiao(situacao())).toBe(P.erros.semInternet);
     const fonte = readFileSync('src/app/p/(portal)/mensagens/conversa-portal.tsx', 'utf8');
+    // só o de "Mostrar novas mensagens" (rodada da T8a, I3: o envio com foto aguarda revalidarConversaAction)
     expect(fonte.match(/router\.refresh\(\)/g)).toHaveLength(1);
     expect(fonte).toMatch(/onClick=\{mostrarNovas\}/);
     expect(fonte).toMatch(/acompanharSituacao\(urlDaSituacaoDoPortal\(depois\)/);
@@ -187,7 +188,7 @@ describe('rodada da T7 — socorro na recusa (CH-D77, CFN I1 e M2)', () => {
   it('re-revisão da T7 (1): na recusa com risco, o socorro (com o 188/192) fica DENTRO do role="alert" do erro — o leitor de tela ouve os dois', () => {
     ambiente.estado = { marca: 'm5', erro: P.erros.pausadaNoEnvio, texto: 'não aguento mais, quero sumir', enviada: false, textoFixo: 'risco_emergencia' };
     const h = campo();
-    const alerta = /<div[^>]*role="alert"[^>]*>([\s\S]*?)<\/div><div class="flex justify-end">/.exec(h)?.[1] ?? '';
+    const alerta = /<div[^>]*role="alert"[^>]*>([\s\S]*?)<\/div><div class="flex flex-wrap justify-end gap-3">/.exec(h)?.[1] ?? '';
     expect(alerta).toContain(P.erros.pausadaNoEnvio);
     expect(alerta.replace(/<[^>]+>/g, '')).toContain(SOCORRO_NA_RECUSA.emergencia);
     expect(alerta).toMatch(/href="tel:188"/);
@@ -200,5 +201,74 @@ describe('rodada da T7 — socorro na recusa (CH-D77, CFN I1 e M2)', () => {
     const fonte = readFileSync('src/app/p/(portal)/mensagens/conversa-portal.tsx', 'utf8');
     expect(fonte).toMatch(/else if \(abrirNoFim\) rolarAteOFim\(\)/);
     expect(readFileSync('src/app/p/(portal)/mensagens/page.tsx', 'utf8')).toMatch(/abrirNoFim=\{antes === undefined\}/);
+  });
+});
+
+describe('Rodada da T8a (os mesmos pontos na foto do app, T8b)', () => {
+  const fonte = () => readFileSync('src/app/p/(portal)/mensagens/conversa-portal.tsx', 'utf8');
+
+  it('maxlength 2000 no campo; I7 (CH-D80): sem JS, o seletor é `required` e o CSS troca o "Enviar" (sem validar) pelo "Enviar foto" quando há foto; M5: botões com flex-wrap', () => {
+    const h = campo();
+    expect(h).toMatch(/<textarea(?=[^>]*id="texto-mensagem")(?=[^>]*maxLength="2000")[^>]*>/i);
+    const seletor = /<input id="foto-mensagem"[^>]*>/.exec(h)?.[0] ?? '';
+    expect(seletor).toContain('name="foto"');
+    expect(seletor).toMatch(/required=""/);
+    expect(/<form[^>]*>/.exec(h)?.[0]).toMatch(/class="[^"]*\bgroup\b/);
+    const enviarFoto = /<button[^>]*>Enviar foto<\/button>/.exec(h)?.[0] ?? '';
+    expect(enviarFoto).toMatch(/formAction="\/api\/p\/mensagens\/foto"/i);
+    expect(enviarFoto).toMatch(/class="[^"]*\bhidden\b[^"]*group-has-\[#foto-mensagem:valid\]:inline-flex/);
+    const enviar = /<button[^>]*>Enviar<\/button>/.exec(h)?.[0] ?? '';
+    expect(enviar).toMatch(/formNoValidate=""/i);
+    expect(enviar).toContain('group-has-[#foto-mensagem:valid]:hidden');
+    expect(enviar).not.toMatch(/formAction/i);
+    expect(h).toMatch(/<div class="flex flex-wrap justify-end gap-3">/);
+  });
+
+  it('M1 (app): o erro da foto descreve o seletor, não o campo de texto', () => {
+    const h = campo({ erroInicial: P.erros.formato });
+    expect(/<input id="foto-mensagem"[^>]*>/.exec(h)?.[0]).toMatch(/aria-describedby="[^"]*erro-mensagem/);
+    expect(/<textarea[^>]*>/.exec(h)?.[0]).not.toContain('erro-mensagem');
+  });
+
+  it('I8: "Enviando foto…" numa região de status durante o envio; "Remover foto" e o seletor desabilitados', () => {
+    const f = fonte();
+    expect(f).toMatch(/role="status"[^>]*>\s*\{enviando && foto \? P\.enviandoFoto : ''\}/);
+    expect(f).toMatch(/<button ref=\{removerRef\} type="button" disabled=\{desabilitado\}/);
+    expect(f).toMatch(/desabilitado=\{!online \|\| \(enviando && !!foto\)\}/);
+  });
+
+  it('I3, I5, I6, M5: a action aguarda a Server Action que refaz a conversa; arquivo do formulário; foco em "Remover foto"; miniatura num efeito; 10 MB conferidos antes', () => {
+    const f = fonte();
+    expect(f).toMatch(/await revalidarSemDerrubar\(revalidarConversaAction\)/); // onda final do PR 3 (M1)
+    expect(f).toMatch(/arquivoDoFormulario\(dados, 'foto'\)/);
+    expect(f).toMatch(/enviarArquivo\(/);
+    expect(f).toMatch(/role="group"/);
+    expect(f).toMatch(/removerRef\.current\?\.focus\(\)/);
+    expect(f).not.toMatch(/useMemo\(\(\) => \([^)]*createObjectURL/);
+  });
+});
+
+describe('Rodada da T9 (pendências da T8, interface M3, M4 e forma) — a foto no app', () => {
+  const f = () => readFileSync('src/app/p/(portal)/mensagens/conversa-portal.tsx', 'utf8');
+  it('M3: a foto recuperada na montagem passa por escolherComPrevia (com a miniatura); a miniatura é revogada quando a foto sai (Remover ou envio)', () => {
+    expect(f()).toMatch(/if \(comJs && recuperada\) escolherComPrevia\(recuperada\)/);
+    expect(f()).toMatch(/if \(!foto && urlDaPrevia\.current\) \{\s*URL\.revokeObjectURL\(urlDaPrevia\.current\);\s*urlDaPrevia\.current = null;/);
+  });
+  it('M4: "Remover foto" descrito pelo parágrafo com o nome e o tamanho da foto', () => {
+    expect(f()).toMatch(/<p id="foto-escolhida"/);
+    expect(f()).toMatch(/<button ref=\{removerRef\}[^>]*aria-describedby="foto-escolhida"/);
+  });
+  it('forma: a região de status vazia não soma margem (empty:m-0), sempre montada', () => {
+    expect(f()).toMatch(/<p role="status" className="[^"]*\bempty:m-0\b[^"]*">\s*\{enviando && foto \? P\.enviandoFoto : ''\}/);
+  });
+});
+
+describe('Revisão da T8b (I9): a tela refaz sozinha enquanto há anexo em processamento', () => {
+  it('as duas páginas montam o acompanhamento só com mensagem em processamento, pela rota leve de cada lado', () => {
+    const app = readFileSync('src/app/p/(portal)/mensagens/page.tsx', 'utf8');
+    expect(app).toMatch(/<AtualizarAoProcessar url=\{`\/api\/p\/mensagens\/processando\?ids=\$\{emProcessamento\.join\(','\)\}`\} total=\{emProcessamento\.length\} \/>/);
+    const painel = readFileSync('src/app/painel/mensagens/[patientId]/page.tsx', 'utf8');
+    expect(painel).toMatch(/<AtualizarAoProcessar url=\{`\/api\/painel\/mensagens\/\$\{patientId\}\/processando\?ids=\$\{emProcessamento\.join\(','\)\}`\} total=\{emProcessamento\.length\} \/>/);
+    for (const f of [app, painel]) expect(f).toMatch(/emProcessamento\.length > 0 &&/);
   });
 });

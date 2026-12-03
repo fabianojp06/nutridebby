@@ -22,10 +22,11 @@ import type { Guia } from './conteudo';
  * CH-D73).
  * Versão 7 (Plano 22, T11, EP-D52): "Compartilhar" o PDF assinado em Eu › Meus documentos (US-380), em "Perguntas comuns", com o
  * aviso de dado de saúde; o tour não muda.
+ * Versão 8 (Plano 25, PR 3; CH-D55: a do PR 2 + 1): "Enviar foto" e os recados do consultório em "Perguntas comuns"; o tour não muda.
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 7,
+  versao: 8,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -54,6 +55,9 @@ export const GUIA_PORTAL: Guia = {
           `Se o seu consultório usar IA, você pode receber dois pedidos separados: um para os exames (em Eu › Privacidade) e outro para a ${NOME_IA_NUTRI} (em Plano). Cada um é opcional. Recusar ou retirar não muda nada no seu atendimento.`,
           // Plano 17: depende da nutricionista ter configurado (o guia é o mesmo para todos os pacientes)
           'Se a sua nutricionista configurou lembretes, eles ficam em Eu › Lembretes, e você pode desligar qualquer um.',
+          // Plano 25, PR 3 (versão 6): a foto do paciente e os recados, com os rótulos da tela. PROVISÓRIO — texto sem revisão da
+          // Debby nem do guardião (o guardião não deixou texto pronto em .sessoes/plano25-ajuda-pr3.md).
+          `Quando a conversa estiver liberada, em Mensagens você pode tocar em "${MSG_PORTAL_MENSAGENS.enviarFoto}" para mandar uma foto à sua nutricionista. Os recados do consultório também chegam em Mensagens, marcados como "Recado do consultório".`,
           // Plano 25 (§6.2 "Portal: ajuda"): o canal não é para urgências e a conversa fica no prontuário
           `${MSG_PORTAL_MENSAGENS.ajuda.pergunta} ${MSG_PORTAL_MENSAGENS.ajuda.resposta}`,
           // Plano 23 (US-403, US-408): depende do consultório (a confirmação dos pedidos é uma chave da nutricionista)

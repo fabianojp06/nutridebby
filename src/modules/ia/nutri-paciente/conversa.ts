@@ -11,6 +11,7 @@ import { lerPausa } from '@/modules/plataforma/ia-nutri-pausa';
 import { IA_NUTRI_TERMO_VERSAO_MIN } from '../textos-legais';
 import { AVALIACOES, LIMITE_DUVIDAS_ABERTAS, MAX_PERGUNTA, MSG_IA_NUTRI, ROTULO_CATEGORIA, type Autor, type CategoriaConversa, type CodigoPergunta, type StatusPergunta } from './constantes';
 import type { DepsIaNutri } from './deps';
+import { situacaoDaDuvida, type SituacaoDaDuvida } from './duvidas';
 import { consentimentoVigente, estadoIaNutriDoTenant, liberadoNaTransacao, ultimoEvento } from './estado';
 import { IaNutriError } from './participacao';
 import { detectarRisco } from './sinais-risco';
@@ -205,7 +206,8 @@ export type MensagemDoPaciente = {
   textoFixo: CodigoTextoFixo | null;
   status: StatusPergunta | null;
   avaliacao: 'ajudou' | 'nao_ajudou' | null;
-  duvida: 'aberta' | 'vista' | 'encerrada' | null;
+  /** Plano 25 (RN-461): `respondida` = a nutricionista respondeu pela conversa (Mensagens). */
+  duvida: SituacaoDaDuvida | null;
   podeEncaminhar: boolean;
   rotuloCategoria: string | null;
   /** Só a marca de que a PRÓPRIA pergunta teve sinal de risco (nunca o grupo): a tela não mostra "Pronto! Sua pergunta foi enviada…" sob ela. */
@@ -250,7 +252,7 @@ export async function conversaDoPaciente(ctx: TenantContext, db: Db = getDb()): 
           textoFixo: (m.textoFixo as CodigoTextoFixo | null) ?? null,
           status: (m.status as StatusPergunta | null) ?? null,
           avaliacao: (m.avaliacao as 'ajudou' | 'nao_ajudou' | null) ?? null,
-          duvida: m.encaminhadaEm ? (m.resolucao === 'vista' ? 'vista' : m.resolucao === 'encerrada' ? 'encerrada' : 'aberta') : null,
+          duvida: situacaoDaDuvida(m),
           podeEncaminhar: m.autor === 'paciente' && !m.encaminhadaEm && !m.risco && !m.revogadaEm && !!m.texto && (m.status === 'respondida' || m.status === 'falhou'),
           rotuloCategoria: m.autor === 'ia' && m.categoria ? (ROTULO_CATEGORIA[m.categoria as CategoriaConversa] ?? null) : null,
           risco: m.autor === 'paciente' && !!m.risco,

@@ -369,11 +369,13 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'duvidas',
-    versao: 1, // Plano 25 (CH-D45): só o título virou "Dúvidas da IA Nutri"; a versão sobe na T9 (CH-D55)
+    // Plano 25 (CH-D45): o título virou "Dúvidas da IA Nutri"; 2 no PR 3 (CH-D55: main + 1, uma subida por PR): "Responder na
+    // conversa" (T9) e, da revisão CFN (CH-D82), com sinal de risco a resposta não tira a dúvida da fila; a dica "entre aspas"
+    versao: 2,
     padrao: /^\/painel\/duvidas(\/.*)?$/,
     titulo: 'Dúvidas da IA Nutri',
     ajuda: {
-      resumo: 'Aqui chegam as perguntas que os pacientes enviaram pela IA Nutri e as mensagens com sinal de risco, que ficam no topo. Abra a dúvida para ler, siga o protocolo nas de risco e toque em "Marcar como vista": o paciente vê no app que a dúvida foi vista. A resposta você dá na consulta ou pelo canal que já usa.',
+      resumo: 'Aqui chegam as perguntas que os pacientes enviaram pela IA Nutri e as mensagens com sinal de risco, que ficam no topo. Abra a dúvida para ler e siga o protocolo nas de risco. Para responder por escrito, toque em "Responder na conversa": a resposta vai pela conversa por mensagens, fica no prontuário e a dúvida sai da fila (a com sinal de risco continua na fila). Se tratou a dúvida na consulta ou por outro canal, toque em "Marcar como vista": o paciente vê no app que a dúvida foi vista.',
       secoes: [
         {
           titulo: 'Perguntas comuns',
@@ -381,15 +383,18 @@ export const GUIAS: readonly Guia[] = [
             'Abrir uma dúvida fica registrado no "Histórico de acessos" do paciente.',
             'A mensagem com sinal de risco de um paciente que desativou a IA Nutri é mostrada uma vez e apagada ao abrir: anote o que for preciso antes de sair da página.',
             'A conversa inteira do paciente com a IA fica na aba "IA Nutri" da ficha dele.',
+            '"Responder na conversa" aparece quando a conversa por mensagens com o paciente está liberada; sem ela, a dúvida mostra o link para liberar a conversa.',
+            'Na resposta, retome entre aspas o que o paciente perguntou: o texto da dúvida não vai para a conversa.',
+            'Na dúvida com sinal de risco, siga o protocolo: a resposta por mensagem não substitui o contato e não tira a dúvida da fila. Depois do contato, toque em "Marcar como vista" e registre no prontuário o que foi combinado.',
           ],
         },
       ],
     },
-    passos: [{ alvo: 'fila-duvidas', titulo: 'Dúvidas da IA Nutri', texto: 'As mensagens com sinal de risco ficam no topo, depois as mais antigas. Abra a dúvida para ler e, depois de tratar, toque em "Marcar como vista".' }],
+    passos: [{ alvo: 'fila-duvidas', titulo: 'Dúvidas da IA Nutri', texto: 'As mensagens com sinal de risco ficam no topo, depois as mais antigas. Abra a dúvida para ler e responda em "Responder na conversa" ou, depois de tratar de outro jeito, toque em "Marcar como vista".' }],
   },
   {
     id: 'mensagens',
-    versao: 1, // Plano 25 (T6a): a caixa e a nova conversa; a T6b acrescenta os passos da conversa sem subir a versão (CH-D55)
+    versao: 2, // Plano 25 (T6a): a caixa e a nova conversa; a T6b acrescenta os passos da conversa sem subir a versão; 2 na T10 (CH-D55): Recados; a rodada da T10 e a onda final do PR 3 (o anexo) não sobem (o guia ainda não está na main)
     padrao: /^\/painel\/mensagens(\/.*)?$/,
     titulo: 'Mensagens',
     ajuda: {
@@ -409,12 +414,18 @@ export const GUIAS: readonly Guia[] = [
             'A conversa com mensagem que pode indicar risco fica no topo, com o selo "Sinal de risco", até você abrir a conversa.',
             'O número ao lado de "Mensagens", no menu, soma as conversas com mensagem não lida e as dúvidas abertas da IA Nutri.',
             'As dúvidas que a IA Nutri encaminha ficam na aba "Dúvidas da IA Nutri", que aparece quando a IA Nutri está ativa ou quando há dúvida aberta.',
+            'Em "Recados", você manda o mesmo aviso do consultório (horários, feriados, mudanças) a todos os pacientes com app ou aos que têm certas etiquetas. Ele chega na conversa de cada um, com um aviso no celular, e a lista mostra quantos já leram ("Lido por").',
+            'O recado é aviso, não campanha: nada de dado de saúde, nome de paciente, orientação de alimentação, preço, desconto, promoção, sorteio ou marca de produto. Depois de enviado, ele não pode ser apagado.',
+            'O recado não libera a conversa: para conversar com o paciente, libere com o TCLE.',
+            'Ao responder uma dúvida da IA Nutri pela conversa, a faixa "Respondendo à dúvida de {data}" fica acima do campo. A mensagem leva só a data da dúvida, não a pergunta: retome na resposta, entre aspas, o que o paciente perguntou.',
+            // onda final do PR 3 (revisor-interface I1): o anexo, com os rótulos da tela (MSG_MENSAGENS.conversa.ajudaAnexo)
+            'Para mandar uma imagem ou um PDF, toque em "Anexar arquivo" (JPG, PNG, HEIC ou PDF, até 10 MB); para trocar, "Remover anexo". Na conversa, a imagem aparece como "Imagem em processamento…" até ficar pronta, e o arquivo abre em "Abrir". Receita, parecer e plano alimentar vão por Documentos, assinados, não por aqui.',
           ],
         },
       ],
     },
     passos: [
-      { alvo: 'mensagens-abas', titulo: 'Seções de Mensagens', texto: '"Conversas" reúne as conversas com os pacientes. "Dúvidas da IA Nutri" aparece quando a IA Nutri está ativa ou quando há dúvida aberta.' },
+      { alvo: 'mensagens-abas', titulo: 'Seções de Mensagens', texto: '"Conversas" reúne as conversas com os pacientes. "Dúvidas da IA Nutri" aparece quando a IA Nutri está ativa ou quando há dúvida aberta. Em "Recados", você manda o mesmo aviso do consultório a vários pacientes.' },
       { alvo: 'mensagens-filtro', titulo: 'Filtro e busca', texto: 'Escolha "Todas" ou "Não lidas" e busque o paciente pelo nome.' },
       { alvo: 'mensagens-caixa', titulo: 'Conversas', texto: 'Cada linha mostra o paciente, quando chegou a última mensagem, de que tipo ela é e quantas não foram lidas. O texto só aparece ao abrir a conversa.' },
       { alvo: 'nova-conversa', titulo: 'Nova conversa', texto: 'Escolha o paciente para abrir a conversa com ele.' },
@@ -422,8 +433,15 @@ export const GUIAS: readonly Guia[] = [
       // rodada da T6b (normas M2/M3, Res. CFN 760/2023, art. 9º, VI, X e parágrafo único)
       { alvo: 'liberar-conversa', titulo: 'Liberar a conversa', texto: 'A conversa por mensagens é atendimento a distância. Antes de liberar, explique as possibilidades, os limites e as fragilidades, colha o TCLE de telenutrição com o paciente (ou o responsável legal), envie a ele o comprovante e escolha como ele concordou: termo assinado ou aceite por escrito.' },
       { alvo: 'conversa-mensagens', titulo: 'A conversa', texto: 'As mensagens do paciente ficam à esquerda e as suas à direita, com a hora, o seu nome e o seu CRN. "Lida" aparece quando o paciente já viu; "Enviada", antes disso.' },
+      // rodada da T10 (revisor-interface I4; CH-D82): a faixa da dúvida da IA Nutri, antes do campo
+      { alvo: 'conversa-duvida', titulo: 'Responder a uma dúvida', texto: 'A faixa acima do campo mostra a data da dúvida, "Ver a pergunta" e "Cancelar resposta". Retome na resposta, entre aspas, o que o paciente perguntou. Ao enviar, a dúvida sai da fila; com sinal de risco, ela continua na fila até você tocar em "Marcar como vista".' },
       { alvo: 'conversa-campo', titulo: 'Escrever', texto: 'Escreva em "Mensagem" e toque em "Enviar". A tecla Enter só quebra a linha: nada é enviado sozinho. As mensagens ficam guardadas no prontuário.' },
       { alvo: 'pausar-conversa', titulo: 'Pausar', texto: 'Em "Pausar conversa", o paciente continua vendo as mensagens, mas não envia novas. Combine com o paciente como o acompanhamento continua. "Retomar conversa" volta ao normal, sem novo TCLE.' },
+      // T10 (versão 2): Recados e Novo recado
+      { alvo: 'recados-lista', titulo: 'Recados', texto: 'Na aba "Recados", cada recado enviado mostra a data, o começo do texto, para quem foi e "Lido por": quantos pacientes já abriram.' },
+      { alvo: 'novo-recado', titulo: 'Novo recado', texto: 'Toque em "Novo recado" para mandar o mesmo aviso do consultório a vários pacientes, no app.' },
+      { alvo: 'recado-para-quem', titulo: 'Para quem', texto: 'Escolha "Todos os pacientes com app" ou "Pacientes com as etiquetas" (aparece quando o consultório tem etiquetas) e marque as etiquetas (até 10). Quem não usa o app não recebe.' },
+      { alvo: 'recado-revisar', titulo: 'Revisar e enviar', texto: 'Toque em "Revisar" para ver para quantos pacientes vai e o texto como eles veem. Confira e toque em "Enviar recado", ou em "Voltar e editar". Depois de enviado, o recado não pode ser apagado. Nada de preço, promoção ou orientação de alimentação.' },
       // revisão da T6a (M2): o passo da busca da nova conversa por último, dizendo a tela (o campo não está na caixa)
       { alvo: 'busca-nova-conversa', titulo: 'Escolher o paciente', texto: 'Na tela "Nova conversa", busque o paciente pelo nome. Quem ainda não usa o app aparece com "Sem acesso ao app".' },
     ],

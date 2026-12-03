@@ -95,6 +95,15 @@ async function lerEstado(tx: Tx, patientId: string): Promise<{ patientId: string
 }
 
 /**
+ * T9 (US-447, RN-460): a conversa do paciente está liberada e não pausada — só o estado, sem trava e sem texto. A tela da
+ * dúvida a injeta em abrirDuvida (a IA não lê o chat, RN-469), que a chama na transação dela.
+ */
+export async function conversaLiberadaNaTransacao(tx: Tx, patientId: string): Promise<boolean> {
+  const [c] = await tx.select({ liberadaEm: chatConversas.liberadaEm, pausadaEm: chatConversas.pausadaEm }).from(chatConversas).where(eq(chatConversas.patientId, patientId));
+  return !!c?.liberadaEm && !c.pausadaEm;
+}
+
+/**
  * US-440 e RN-441: libera a conversa com o registro do TCLE de telenutrição (`termo_assinado` ou `aceite_escrito`; sem a
  * forma verbal, CH-D3). A conversa pode já existir sem liberação (nascida de um recado): aí é um UPDATE da mesma linha.
  * Conferências, nesta ordem: titular ativo e não anonimizado (`titular_inativo`), conversa já liberada (`ja_liberada`) e o

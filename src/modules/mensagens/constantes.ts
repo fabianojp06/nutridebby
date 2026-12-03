@@ -152,7 +152,8 @@ export const MSG_MENSAGENS = {
     enviada: 'Enviada',
     lida: 'Lida',
     recado: 'Recado',
-    respostaADuvida: (data: string) => `Resposta à dúvida enviada pela IA Nutri em ${data}`,
+    /** Revisão CFN da T9 (24/11, texto aprovado). */
+    respostaADuvida: (data: string) => `Resposta à dúvida de ${data}, encaminhada pela IA Nutri`,
     seloRisco: 'Sinal de risco',
     campo: 'Mensagem',
     anexarArquivo: 'Anexar arquivo',
@@ -163,7 +164,8 @@ export const MSG_MENSAGENS = {
     novaMensagemDe: (primeiroNome: string) => `Nova mensagem de ${primeiroNome}.`,
     mostrarNovas: 'Mostrar novas mensagens',
     abrirAnexo: 'Abrir',
-    arquivoPdf: (nome: string, tamanho: string) => `Arquivo PDF · ${nome} · ${tamanho}`,
+    /** /code-review do PR 3 (nit 2): sem o nome (vazio ou nulo), sem o segmento dele — nunca "Arquivo PDF ·  · 2 KB". */
+    arquivoPdf: (nome: string | null, tamanho: string) => (nome?.trim() ? `Arquivo PDF · ${nome} · ${tamanho}` : `Arquivo PDF · ${tamanho}`),
     imagemProcessando: 'Imagem em processamento…',
     imagemFalhou: 'Não foi possível processar a imagem.',
   },
@@ -229,9 +231,17 @@ export const MSG_MENSAGENS = {
     faixa: (data: string) => `Respondendo à dúvida de ${data}`,
     verAPergunta: 'Ver a pergunta',
     abreEmNovaAba: 'abre em nova aba',
-    dica: 'Para o prontuário, retome na resposta o que o paciente perguntou.',
+    /** Revisão CFN da T9 (24/11, texto aprovado): "entre aspas". */
+    dica: 'Para o prontuário, retome na resposta, entre aspas, o que o paciente perguntou.',
+    /** Revisão CFN da T9 (24/11, DP-18): na faixa da dúvida com o selo `risco`. PROVISÓRIO — a confirmar com a Debby. */
+    risco: 'Sinal de risco: siga o protocolo. A resposta por mensagem não substitui o contato.',
     cancelarResposta: 'Cancelar resposta',
     respostaEnviada: 'Resposta enviada. A dúvida saiu da fila.',
+    /**
+     * Revisão CFN da T9 (24/11, DP-18): `?ok=respondida_risco` — a dúvida com risco continua na fila até "Marcar como vista".
+     * PROVISÓRIO (proposta da rodada da T9) — a confirmar com a Debby.
+     */
+    respostaEnviadaComRisco: 'Resposta enviada. Com o sinal de risco, a dúvida continua na fila até você tocar em "Marcar como vista".',
     jaTratada: 'Esta dúvida já foi tratada.',
     indisponivel: 'Esta dúvida não está mais disponível.',
     respondidaEmMensagens: 'Respondida em Mensagens',
@@ -291,7 +301,7 @@ export const MSG_RECADOS = {
     local: 'Local',
     campo: 'Recado',
     ajuda:
-      'Use para avisos do consultório (horários, feriados, mudanças). O mesmo texto vai para todos, no app. Não escreva dado de saúde, nome de paciente nem orientação de dieta, e nada de preço, desconto, promoção, sorteio ou marca de produto.',
+      'Use para avisos do consultório (horários, feriados, mudanças). O mesmo texto vai para todos, no app. Não escreva dado de saúde, nome de paciente nem orientação de alimentação, e nada de preço, desconto, promoção, sorteio ou marca de produto.',
     contador: (n: number) => `${milhar(n)}/${milhar(RECADO_MAX)}`,
     revisar: 'Revisar',
     vaiPara: (n: number) => plural(n, 'Vai para 1 paciente no app.', `Vai para ${n} pacientes no app.`),
@@ -310,6 +320,11 @@ export const MSG_RECADOS = {
     destinatariosDemais: 'Este recado passa de 500 pacientes. Use etiquetas para dividir.',
     limiteDiario: 'Você chegou ao limite de 10 recados por dia. Tente de novo amanhã.',
     semCarimbo: SEM_CARIMBO_ENVIO,
+    /**
+     * Rodada da T10 (revisor-interface I2; CH-D83, PROVISÓRIO): a rede caiu (ou, onda final do PR 3, M5, o servidor falhou)
+     * no "Enviar recado" — não dá para saber se o recado foi gravado; a revisão volta sem "Enviar recado".
+     */
+    conferirEnvio: 'Não foi possível confirmar o envio. Confira em Recados se o recado saiu antes de tentar de novo.',
   },
 } as const;
 
@@ -337,7 +352,8 @@ export const MSG_PORTAL_MENSAGENS = {
   removerFoto: 'Remover foto',
   voce: 'Você',
   carimbo,
-  carimboRecado: (nome: string, crn: string) => `Recado do consultório · ${nome} · ${crn}`,
+  /** Rodada da T10 (revisão CFN, M2; CH-D83, provisório para a Debby): a profissão no rótulo. O CRN já vem com o prefixo. */
+  carimboRecado: (nome: string, crn: string) => `Recado do consultório · ${nome} · Nutricionista · ${crn}`,
   enviada: 'Enviada',
   lida: 'Lida',
   foto: 'Foto',
@@ -388,8 +404,13 @@ export const TEXTOS_AVISO = {
   },
 } as const;
 
-/** §6.2 v0.3: `?erro=` do upload sem JS no painel — códigos fechados. */
+/**
+ * §6.2 v0.3: `?erro=` do upload sem JS no painel — códigos fechados. CH-D78 (T8a): sem JS, o "Enviar" do painel manda o
+ * formulário inteiro (texto e anexo) à rota do anexo, então os erros do texto (`vazio`, `longo`) também voltam por aqui.
+ */
 export const ERROS_DO_UPLOAD_PAINEL = {
+  vazio: MSG_MENSAGENS.erros.semConteudo,
+  longo: TEXTO_LONGO,
   formato: FORMATO,
   tamanho: TAMANHO,
   cota: MSG_MENSAGENS.erros.cota,
@@ -398,8 +419,14 @@ export const ERROS_DO_UPLOAD_PAINEL = {
   carimbo: SEM_CARIMBO_ENVIO,
   falha: FALHA,
 } as const;
-/** §6.2 v0.3: `?erro=` do envio sem JS no portal — códigos fechados (`conversa` = o texto da pausa no envio). */
+/**
+ * §6.2 v0.3: `?erro=` do envio sem JS no portal — códigos fechados (`conversa` = o texto da pausa no envio). CH-D80 (T8b):
+ * sem JS, "Enviar foto" manda o formulário inteiro (texto e foto) à rota da foto, então os erros do texto (`vazio`,
+ * `longo`) também voltam por aqui.
+ */
 export const ERROS_DO_UPLOAD_PORTAL = {
+  vazio: MSG_PORTAL_MENSAGENS.erros.semConteudo,
+  longo: TEXTO_LONGO,
   formato: FORMATO,
   tamanho: TAMANHO,
   cota: MSG_PORTAL_MENSAGENS.erros.cota,

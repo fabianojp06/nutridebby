@@ -189,7 +189,7 @@ describe('rodada da T6b (revisão de interface)', () => {
     expect(textoDaRegiao({ novas: 0, primeiroNome: 'Ana', aviso: pausada, marcador: 'c3', visto: { aviso: pausada, marcador: 'a1' } })).toBe(pausada);
     const fonte = readFileSync('src/app/painel/mensagens/[patientId]/situacao.tsx', 'utf8');
     expect(fonte).toMatch(/focus\(\{ preventScroll: true \}\)/);
-    expect(fonte).toMatch(/\[focarAviso, aviso, marcador, abrirNoFim\]/);
+    expect(fonte).toMatch(/\[focarAviso, aviso, marcador, abrirNoFim(, rolarComAviso)?\]/);
     expect(fonte).not.toMatch(/setJaMostrou|jaMostrou/);
   });
 
@@ -226,8 +226,15 @@ describe('rodada da T6b (revisão de interface)', () => {
     expect(await ok(null, dados)).toEqual({ erro: null, texto: '' });
     const campo = readFileSync('src/app/painel/mensagens/[patientId]/campo.tsx', 'utf8');
     expect(campo).toMatch(/seguraFalhaDeRede\(/);
-    // sem JS, o formulário continua sendo a própria Server Action (RNF-443)
+    // sem JS (RNF-443), o formulário continua com a Server Action; só com o anexo escolhido o CSS troca o "Enviar" pelo da
+    // rota do anexo (T8a, CH-D78: a Server Action não recebe 10 MB; /code-review do PR 3, CR-3: o texto sozinho volta à
+    // Server Action, que devolve o texto no erro); T9: com a dúvida (só texto), só a Server Action
     expect(campo).toMatch(/action=\{comJs \? /);
+    expect(campo).toMatch(/required=\{!comJs\}/);
+    expect(campo).toMatch(/formNoValidate=\{!comJs \|\| undefined\}/);
+    expect(campo).toMatch(/group-has-\[#arquivo-mensagem:valid\]:hidden/);
+    expect(campo).toMatch(/!comJs && !duvidaId && \(\s*<span className="hidden group-has-\[#arquivo-mensagem:valid\]:contents">/);
+    expect(campo).toMatch(/formAction=\{rotaDoAnexo\(patientId\)\}/);
     expect(campo).toMatch(/<p key=\{estado\.marca\}[^>]*role="alert"/);
   });
 });

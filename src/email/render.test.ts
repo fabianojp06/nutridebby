@@ -271,12 +271,14 @@ describe('Plano 11 — e-mails da IA', () => {
     expect(r.text).toBe(
       [
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        'Abra as dúvidas dos pacientes no NutriDebby.',
-        'Abrir as dúvidas dos pacientes: https://x.dev/painel/duvidas',
+        'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.',
+        'Abrir as Dúvidas da IA Nutri: https://x.dev/painel/duvidas',
       ].join('\n\n'),
     );
     expect(r.html).toContain('href="https://x.dev/painel/duvidas"');
     expect(`${r.subject}${r.text}${r.html}`).not.toMatch(/risco|emerg|transtorno|sintoma|pergunt|paciente:/i);
+    // Plano 25 (T9, CH-D45): o nome atual da fila e do menu — nunca o antigo "Dúvidas dos pacientes"
+    expect(`${r.text}${r.html}`).not.toMatch(/dúvidas dos pacientes/i);
   });
   it('alerta_ia: credencial cita só o NOME da variável; teto não cita valores', () => {
     const c = renderEmail({ tipo: 'alerta_ia', para: 'a@x.dev', motivo: 'credencial', painelUrl: 'https://x.dev/admin' });

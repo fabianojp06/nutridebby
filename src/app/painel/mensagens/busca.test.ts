@@ -11,4 +11,8 @@ describe('Plano 25 — buscaDaUrl sem caractere que o Postgres recusa', () => {
     expect(buscaDaUrl({})).toBe('');
     expect(buscaDaUrl({ busca: 'a'.repeat(150) })).toHaveLength(100);
   });
+  it('re-revisão RLS da rodada da T9 (M2): corta em 100 pontos de código antes de sanear — o emoji na posição 100 fica inteiro, nunca metade', () => {
+    expect(buscaDaUrl({ busca: `${'a'.repeat(99)}😀b` })).toBe(`${'a'.repeat(99)}😀`);
+    expect([...buscaDaUrl({ busca: '😀'.repeat(150) })]).toHaveLength(100);
+  });
 });

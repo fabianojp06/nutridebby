@@ -1207,6 +1207,10 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     for (const proibido of [
       'src/modules/pacientes/exportacao-job.ts', 'src/modules/pacientes/prontuario-pdf.tsx', 'src/modules/plano-alimentar/plano-pdf.tsx', 'src/modules/plano-alimentar/plano-pdf-job.ts',
       'src/modules/documentos/documento-pdf.tsx', 'src/modules/documentos/documento-pdf-job.ts', 'src/modules/documentos/digitalizada-job.tsx',
+      // Plano 25 (T8a): a conversão do anexo do chat (sharp e HEIC) só no worker
+      'src/modules/mensagens/anexo-job.ts',
+      // Plano 25 (T8b): a varredura dos anexos do chat (importa o anexo-job) só no worker
+      'src/modules/mensagens/varredura.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }
@@ -1674,5 +1678,30 @@ describe('Plano 23 (T10, RN-438): a autorização de aniversário e as mensagens
     const sem = await novoPaciente(app.db, T.ctx);
     const { dados: d2 } = await withTenant(T.ctx, (tx) => montarDados(tx, sem.id, now, 'America/Sao_Paulo', 'titular'), app.db);
     expect(d2.aniversario).toEqual([]);
+  });
+});
+
+describe('Plano 25, T8b (RN-467) — os anexos da conversa no ZIP', () => {
+  it('anexo `pronto` em mensagens/<data>-<id da mensagem>.<ext> (nunca o anexo_nome) e marcado em `anexo.arquivo`; em processamento, fora do ZIP; o original nunca', async () => {
+    const T = await consultorioDoChat(app.db, dono.pool);
+    const c = await pacienteDoChat(app.db, T);
+    const { salvarAnexoDaNutri } = await import('@/modules/mensagens/anexos');
+    const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(700, 7)]);
+    const pdf = (await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: PDF, nome: 'C:\\exames\\exame_hiv.pdf', texto: 'Segue' }, { db: app.db, dataDir })) as { id: string };
+    await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: JPEG, nome: 'foto-segredo.jpg' }, { db: app.db, dataDir });
+    const id = await solicitarExportacao(c.P, c.p, { ...deps, escopo: 'titular' });
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, id);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    const nosDoChat = Object.keys(zip).filter((n) => n.startsWith('mensagens/'));
+    // V6 (revisor-rls da T8b): o id completo da mensagem — dois anexos no mesmo dia nunca colidem no ZIP
+    expect(nosDoChat).toEqual([expect.stringMatching(new RegExp(`^mensagens/\\d{4}-\\d{2}-\\d{2}-${pdf.id}\\.pdf$`))]);
+    expect(Buffer.from(zip[nosDoChat[0]]).equals(PDF)).toBe(true);
+    for (const n of Object.keys(zip)) expect(n).not.toMatch(/exame_hiv|segredo/);
+    const [doPdf, daImagem] = dados.mensagens;
+    // /code-review do PR 3 (nit 3): o `tipo` pelo rótulo da tela ("Arquivo PDF", "Imagem"), nunca o código interno; sem
+    // `situacao` (não há rótulo para `pronto`/`removido`, e a RN-467 lista só `nome`, `tipo` e `arquivo`)
+    expect(doPdf.anexo).toEqual({ nome: 'exame_hiv.pdf', tipo: 'Arquivo PDF', arquivo: nosDoChat[0] });
+    expect(daImagem.anexo).toEqual({ nome: 'foto-segredo.jpg', tipo: 'Imagem', arquivo: null });
   });
 });

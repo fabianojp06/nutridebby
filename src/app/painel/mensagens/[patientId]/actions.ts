@@ -8,7 +8,7 @@ import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
 import { requireNutri } from '@/lib/tenant-session';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { liberarConversa, pausarConversa, retomarConversa } from '@/modules/mensagens/conversa';
-import { enviarComoNutri } from '@/modules/mensagens/envio';
+import { enviarComoNutri, responderDuvidaPelaConversa } from '@/modules/mensagens/envio';
 
 const M = MSG_MENSAGENS;
 const caminho = (patientId: string) => `/painel/mensagens/${patientId}`;
@@ -19,7 +19,14 @@ const comRetorno = (patientId: string, q: string) => `${caminho(patientId)}?${q}
  * O estado do campo (useActionState): o texto volta sempre (o que foi escrito nunca se perde no erro; no sucesso, vazio) e
  * `marca` muda a cada resposta, para o campo remontar com o texto devolvido.
  */
-export type EstadoDoEnvio = { marca: string; erro: string | null; texto: string; enviada: boolean };
+export type EstadoDoEnvio = {
+  marca: string;
+  erro: string | null;
+  texto: string;
+  enviada: boolean;
+  /** T9: a resposta à dúvida gravada (com JS) — a tela vai para cá (`?ok=respondida`), e o foco vai à região viva, não ao campo. */
+  irPara?: string;
+};
 /** O estado do diálogo de liberação: a forma e a confirmação voltam marcadas; `semCarimbo` mostra o link ao Perfil. */
 export type EstadoDaLiberacao = { marca: string; erro: string | null; forma: string; confirmou: boolean; semCarimbo: boolean };
 /** O estado do diálogo de pausa (só o erro do carimbo, com o link ao Perfil, ou o genérico). */
@@ -35,19 +42,41 @@ function registrarFalha(acao: string, err: unknown, patientId: string) {
  * de volta; erro inesperado (paciente de outro consultório, o 42501 do gatilho quando o carimbo some entre a conferência e
  * o INSERT) → "Não foi possível enviar. Tente de novo.", nunca um 500 cru. Enviou → o menu e a conversa refazem
  * (revalidatePath do layout). Sem JS (RNF-443), o campo não manda `js=1`: a página volta pelo redirect (POST → GET).
+ * T9 (US-447, RN-460): com o campo `duvida` (a faixa de `?duvida=`), a mensagem responde à dúvida e a resolve
+ * (responderDuvidaPelaConversa, com o paciente da tela). Gravou → `?ok=respondida` ("Resposta enviada. A dúvida saiu da
+ * fila.", com o marcador `r`): sem JS pelo redirect; com JS pelo `irPara` do estado (o campo esvazia e a tela vai para lá).
+ * Já tratada → "Esta dúvida já foi tratada."; sumiu ou de outro paciente → "Esta dúvida não está mais disponível."; conversa
+ * fechada → o erro da conversa — sempre com o texto de volta e nada enviado.
+ * Rodada da T9: com JS, a resposta à dúvida NÃO refaz a página atual (I2: a página `?duvida=` refeita mostraria "Esta dúvida
+ * já foi tratada." por um instante) — o campo vai a `irPara` e refaz a árvore (router.replace + router.refresh). Sem JS, a
+ * dúvida já tratada ou indisponível volta só com o texto (M1: o aviso fica na região viva da página, uma vez só). Com o selo
+ * `risco` (revisão CFN, DP-18), a dúvida continua na fila: `?ok=respondida_risco`, que não diz "A dúvida saiu da fila.".
  */
 export async function enviarAction(patientId: string, _anterior: EstadoDoEnvio | null, dados: FormData): Promise<EstadoDoEnvio> {
   const { ctx } = await requireNutri('/painel/mensagens');
   const texto = typeof dados.get('texto') === 'string' ? (dados.get('texto') as string) : '';
+  const duvida = typeof dados.get('duvida') === 'string' ? (dados.get('duvida') as string) : '';
   const comJs = dados.get('js') === '1';
-  let r: Awaited<ReturnType<typeof enviarComoNutri>>;
+  const falhou = (erro: string): EstadoDoEnvio => ({ marca: randomUUID(), erro, texto, enviada: false });
+  let r: Awaited<ReturnType<typeof enviarComoNutri>> | Awaited<ReturnType<typeof responderDuvidaPelaConversa>>;
   try {
-    r = await enviarComoNutri(ctx, patientId, { texto });
+    r = duvida ? await responderDuvidaPelaConversa(ctx, duvida, { texto, patientId }) : await enviarComoNutri(ctx, patientId, { texto });
   } catch (err) {
-    registrarFalha('enviar', err, patientId);
-    return { marca: randomUUID(), erro: M.erros.falha, texto, enviada: false };
+    registrarFalha(duvida ? 'responder' : 'enviar', err, patientId);
+    return falhou(M.erros.falha);
   }
-  if ('erro' in r) return { marca: randomUUID(), erro: r.mensagem, texto, enviada: false };
+  if (r === 'ja_tratada' || r === 'indisponivel') {
+    // M1: sem JS, a página volta com o aviso na região viva (a dúvida da URL é relida) — o campo só recebe o texto de volta
+    return comJs ? falhou(r === 'ja_tratada' ? M.duvida.jaTratada : M.duvida.indisponivel) : { marca: randomUUID(), erro: null, texto, enviada: false };
+  }
+  if (r === 'nao_liberada') return falhou(M.erros.conversaFechada);
+  if ('erro' in r) return falhou(r.mensagem);
+  if ('risco' in r) {
+    const irPara = comRetorno(patientId, r.risco ? 'ok=respondida_risco' : 'ok=respondida');
+    if (comJs) return { marca: randomUUID(), erro: null, texto: '', enviada: true, irPara };
+    revalidatePath('/painel', 'layout');
+    redirect(irPara);
+  }
   revalidatePath('/painel', 'layout');
   if (!comJs) redirect(caminho(patientId));
   return { marca: randomUUID(), erro: null, texto: '', enviada: true };
@@ -108,4 +137,14 @@ export async function retomarAction(patientId: string): Promise<void> {
   }
   revalidatePath('/painel', 'layout');
   redirect(r === 'ok' ? comRetorno(patientId, 'ok=retomada') : r === 'falha' ? comRetorno(patientId, 'erro=retomar') : caminho(patientId));
+}
+
+/**
+ * Rodada da T8a (I3): o envio com anexo vai à rota do anexo por `fetch`; depois dele, o campo AGUARDA esta action, que refaz
+ * a conversa e o menu (revalidatePath do layout) na mesma transição — a lista chega com a mensagem nova antes do foco e da
+ * rolagem (um `router.refresh()` solto rolava antes de ela chegar). Não lê nem grava nada.
+ */
+export async function revalidarConversaAction(): Promise<void> {
+  await requireNutri('/painel/mensagens');
+  revalidatePath('/painel', 'layout');
 }

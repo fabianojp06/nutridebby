@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ID_GUIA } from '@/modules/plataforma/preferencias-tipos';
 import { GUIAS, guiaDaRota, ID_BOAS_VINDAS, precisaDoGuia } from './conteudo';
+import { MSG_RECADOS } from '@/modules/mensagens/constantes';
 
 const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.tsx')).map((d) => path.join(d.parentPath, d.name)))
@@ -285,17 +286,15 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(menu).not.toContain('Dúvidas dos pacientes');
     expect(menu).toContain('"Exames recebidos" aparece também'); // o do Plano 12 continua
   });
-  it('Plano 25 (T6a): o guia "mensagens" (versão 1) vale para a caixa, a nova conversa e a conversa; passos da caixa e da nova conversa com alvo (a T6b acrescenta os da conversa, mesma versão)', () => {
+  it('Plano 25 (T6a): o guia "mensagens" vale para a caixa, a nova conversa e a conversa; passos da caixa e da nova conversa com alvo (a T6b acrescenta os da conversa, mesma versão)', () => {
     const g = GUIAS.find((x) => x.id === 'mensagens')!;
-    expect(g.versao).toBe(1);
     expect(g.titulo).toBe('Mensagens');
     for (const r of ['/painel/mensagens', '/painel/mensagens/nova', `/painel/mensagens/${UUID}`]) expect(guiaDaRota(r)?.id, r).toBe('mensagens');
     expect(guiaDaRota('/painel/mensagensx')?.id).not.toBe('mensagens');
     expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['mensagens-abas', 'mensagens-filtro', 'mensagens-caixa', 'nova-conversa', 'busca-nova-conversa']));
   });
-  it('Plano 25 (T6b, CH-D55): o guia "mensagens" ganha a conversa, a liberação e a pausa, ainda na versão 1; "Escolher o paciente" por último, dizendo a tela', () => {
+  it('Plano 25 (T6b, CH-D55): o guia "mensagens" ganha a conversa, a liberação e a pausa; "Escolher o paciente" por último, dizendo a tela', () => {
     const g = GUIAS.find((x) => x.id === 'mensagens')!;
-    expect(g.versao).toBe(1);
     const alvos = g.passos.map((p) => p.alvo);
     expect(alvos).toEqual(expect.arrayContaining(['conversa-mensagens', 'liberar-conversa', 'conversa-campo', 'pausar-conversa']));
     const ultimo = g.passos.at(-1)!;
@@ -304,6 +303,44 @@ describe('conteúdo do manual (P08-10)', () => {
     const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
     expect(textos).toContain('TCLE de telenutrição');
     expect(textos).not.toMatch(/CRN CRN/);
+  });
+  it('Plano 25 (T10, CH-D55): o guia "mensagens" sobe para a versão 2 com Recados e Novo recado (o aviso do consultório, sem campanha — CH-D18) e vale para as telas de recados', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    for (const r of ['/painel/mensagens/recados', '/painel/mensagens/recados/novo']) expect(guiaDaRota(r)?.id, r).toBe('mensagens');
+    expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['recados-lista', 'novo-recado', 'recado-para-quem', 'recado-revisar']));
+    expect(g.passos.at(-1)!.alvo).toBe('busca-nova-conversa');
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).toContain('"Lido por"');
+    expect(textos).toContain('"Revisar"');
+    expect(textos).toMatch(/não pode ser apagado/);
+    expect(textos).toMatch(/promoç/);
+  });
+  it('rodada da T10 (revisão CFN M1/M3; revisor-interface I4/M1): "orientação de alimentação"; o recado não libera a conversa; a faixa da dúvida (com CH-D82) antes de "Escrever"; "Recados" nas abas; a versão continua 2 (o guia não está na main)', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    expect(textos).not.toContain('orientação de dieta');
+    expect(textos).toContain('orientação de alimentação');
+    expect(textos).toContain('O recado não libera a conversa: para conversar com o paciente, libere com o TCLE.');
+    const alvos = g.passos.map((p) => p.alvo);
+    expect(alvos.indexOf('conversa-duvida')).toBeGreaterThan(-1);
+    expect(alvos.indexOf('conversa-duvida')).toBe(alvos.indexOf('conversa-campo') - 1);
+    const faixa = g.passos.find((p) => p.alvo === 'conversa-duvida')!.texto;
+    expect(faixa).toContain('entre aspas');
+    expect(faixa).toMatch(/sinal de risco[^.]*continua na fila/);
+    expect(g.passos.find((p) => p.alvo === 'mensagens-abas')!.texto).toContain('"Recados"');
+    expect(g.passos.find((p) => p.alvo === 'recado-para-quem')!.texto).toContain('(aparece quando o consultório tem etiquetas)');
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).some((i) => i.includes('"Respondendo à dúvida de'))).toBe(true);
+    expect(MSG_RECADOS.novo.ajuda).toContain('nem orientação de alimentação');
+    expect(MSG_RECADOS.novo.ajuda).not.toContain('dieta');
+  });
+  it('onda final do PR 3 (revisor-interface I1): o guia "mensagens" fala do anexo com os rótulos da tela e de Documentos; a versão continua 2', () => {
+    const g = GUIAS.find((x) => x.id === 'mensagens')!;
+    expect(g.versao).toBe(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
+    for (const rotulo of ['"Anexar arquivo"', '"Remover anexo"', '"Imagem em processamento…"', '"Abrir"', 'JPG, PNG, HEIC ou PDF', 'até 10 MB']) expect(textos).toContain(rotulo);
+    expect(textos).toMatch(/[Rr]eceita, parecer e plano alimentar vão por Documentos/);
   });
   it('Plano 25 (T6c): o guia "configuracoes-mensagens" (versão 1) casa com a tela antes do genérico; "configuracoes" 9 → 10 cita o cartão e as mensagens', () => {
     const g = GUIAS.find((x) => x.id === 'configuracoes-mensagens')!;
@@ -330,11 +367,25 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(textos.filter((t) => t.includes('Dúvidas dos pacientes'))).toEqual([]);
     expect(readFileSync('src/modules/ia/nutri-paciente/constantes.ts', 'utf8')).not.toMatch(/fila "Dúvidas dos pacientes"/);
   });
-  it('Plano 25 (CH-D45): o guia da fila de dúvidas com o nome "Dúvidas da IA Nutri", sem subir a versão (sobe na T9, CH-D55)', () => {
+  it('Plano 25 (CH-D45): o guia da fila de dúvidas com o nome "Dúvidas da IA Nutri"', () => {
     const g = GUIAS.find((x) => x.id === 'duvidas')!;
     expect(g.titulo).toBe('Dúvidas da IA Nutri');
     expect(g.passos.map((p) => p.titulo)).toEqual(['Dúvidas da IA Nutri']);
-    expect(g.versao).toBe(1);
+  });
+  it('Plano 25, T9 (CH-D55, US-447): o guia da fila oferece "Responder na conversa" ao lado de "Marcar como vista" e sobe para a versão 2; some "A resposta você dá na consulta ou pelo canal que já usa"', () => {
+    const g = GUIAS.find((x) => x.id === 'duvidas')!;
+    expect(g.versao).toBeGreaterThanOrEqual(2);
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((x) => x.itens), ...g.passos.map((p) => p.texto)].join('\n');
+    expect(textos).toContain('"Responder na conversa"');
+    expect(textos).toContain('"Marcar como vista"');
+    expect(textos).not.toContain('canal que já usa');
+  });
+  it('rodada da T9 (revisão CFN, DP-18): o guia da fila diz que, com risco, a resposta não tira a dúvida da fila — "Marcar como vista" e o registro no prontuário; a dica "entre aspas"; versão 2 (CH-D55)', () => {
+    const g = GUIAS.find((x) => x.id === 'duvidas')!;
+    expect(g.versao).toBe(2); // CH-D55: main (1) + 1 no PR 3
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((x) => x.itens), ...g.passos.map((p) => p.texto)].join('\n');
+    expect(textos).toContain('toque em "Marcar como vista" e registre no prontuário o que foi combinado.');
+    expect(textos).toContain('entre aspas');
   });
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);

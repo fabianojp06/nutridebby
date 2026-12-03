@@ -5,6 +5,7 @@ import { ID_GUIA } from '@/modules/plataforma/preferencias-tipos';
 import { GUIAS } from './conteudo';
 import { MSG_MURAL } from '@/modules/portal/mural-regras';
 import { AVISO_PORTAL, avisoDoGuia, GUIA_PORTAL } from './portal';
+import { MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 
 const FONTES = ['src/app/p', 'src/components/portal']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.tsx')).map((d) => path.join(d.parentPath, d.name)))
@@ -16,7 +17,7 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     expect(GUIA_PORTAL.id).toBe('portal-novidades');
     expect(GUIA_PORTAL.id).toMatch(ID_GUIA);
     expect(GUIAS.map((g) => g.id)).not.toContain(GUIA_PORTAL.id);
-    expect(GUIA_PORTAL.versao).toBe(7);
+    expect(GUIA_PORTAL.versao).toBe(8); // 8 = Plano 25, PR 3: "Enviar foto" e os recados (CH-D55: a do PR 2 + 1); 7 = Plano 22 (Compartilhar); 6 = Plano 25 (Mensagens)
     expect(GUIA_PORTAL.passos).toHaveLength(5);
   });
   it('todo alvo do tour existe numa tela do portal (data-guia); a faixa, o mural, as respostas, as ações e a seção Eu', () => {
@@ -62,7 +63,8 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 2, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 17: a versão 2 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 3, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 22: a versão 3 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 4, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // a versão 4 já é anterior
-    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 7, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 7, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 25, PR 3: a versão 7 já é anterior
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 8, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
     expect(avisoDoGuia({ outro: { v: 1, estado: 'visto' } }, false)).toBe(AVISO_PORTAL.boasVindas); // o progresso de outro guia não conta
   });
 
@@ -106,5 +108,19 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     // os rótulos citados existem no portal (o texto vem das constantes da agenda, desenhadas nas telas do portal)
     for (const r of ['Aguardando confirmação da nutricionista', 'Desistir do pedido']) expect(readFileSync(path.resolve('src/modules/agenda/constantes.ts'), 'utf8')).toContain(r);
     expect(GUIA_PORTAL.passos.map((p) => p.alvo)).toEqual(['faixa', 'mural', 'respostas', 'acoes', 'secao-eu']);
+  });
+
+  it('Plano 25, PR 3 (versão 8, PROVISÓRIO): "Enviar foto" e os recados em "Perguntas comuns", com os rótulos da tela; a pergunta da urgência continua depois deles; o tour não muda', () => {
+    const itens = GUIA_PORTAL.ajuda.secoes.find((s) => s.titulo === 'Perguntas comuns')?.itens ?? [];
+    const item = itens.find((t) => t.includes(`"${MSG_PORTAL_MENSAGENS.enviarFoto}"`)) ?? '';
+    expect(item).toBe(
+      'Quando a conversa estiver liberada, em Mensagens você pode tocar em "Enviar foto" para mandar uma foto à sua nutricionista. Os recados do consultório também chegam em Mensagens, marcados como "Recado do consultório".',
+    );
+    // o rótulo do recado é o começo do carimbo que a conversa mostra
+    expect(MSG_PORTAL_MENSAGENS.carimboRecado('N', 'C')).toMatch(/^Recado do consultório · /);
+    // a urgência vem logo antes do "Compartilhar" do Plano 22 (versão 7), que ficou por último; a ordem das duas não muda
+    expect(itens.findIndex((t) => t.includes(MSG_PORTAL_MENSAGENS.ajuda.pergunta))).toBeGreaterThanOrEqual(itens.indexOf(item));
+    expect(item).not.toMatch(/em até \d|responde em|prazo|tempo real/i);
+    expect(GUIA_PORTAL.passos).toHaveLength(5);
   });
 });

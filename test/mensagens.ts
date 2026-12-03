@@ -118,3 +118,49 @@ export async function anexoDoDono(owner: Pool, dataDir: string, T: TenantDeTeste
 export async function bloqueadoVencido(owner: Pool, patientId: string): Promise<void> {
   await owner.query("update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = current_date - 2 where id = $1", [patientId]);
 }
+
+/** Plano 25 (T10): uma etiqueta do consultório, criada pela sessão `nutri` (patient_tags é staff_only). */
+export async function etiquetaDoConsultorio(db: Db, T: TenantDeTeste, nome: string): Promise<string> {
+  return withTenant(T.ctx, async (tx) => {
+    const r = await tx.execute<{ id: string }>(sql`insert into patient_tags (tenant_id, nome) values (${T.tenantId}, ${nome}) returning id`);
+    return r.rows[0].id;
+  }, db);
+}
+
+/** Plano 25 (T10): marca os pacientes com a etiqueta, pela sessão `nutri`. */
+export async function etiquetar(db: Db, T: TenantDeTeste, tagId: string, pacientes: string[]): Promise<void> {
+  await withTenant(T.ctx, async (tx) => {
+    for (const p of pacientes) await tx.execute(sql`insert into patient_tag_links (tenant_id, patient_id, tag_id) values (${T.tenantId}, ${p}, ${tagId})`);
+  }, db);
+}
+
+/**
+ * Plano 25 (T10, RN-462, RNF-442): `n` pacientes ativos com conta, gravados pelo dono numa transação (com o `app.tenant_id`
+ * do gatilho de auditoria) — o teto de 500 e o teste de tempo. Com `tagId`, todos marcados com a etiqueta.
+ */
+export async function pacientesComContaEmMassa(owner: Pool, T: TenantDeTeste, n: number, o: { tagId?: string } = {}): Promise<string[]> {
+  const c = await owner.connect();
+  try {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [T.tenantId]);
+    const r = await c.query<{ id: string }>(
+      `with u as (
+         insert into "user" (name, email, app_role)
+         select 'Paciente em massa ' || g, 'massa-' || pg_catalog.gen_random_uuid() || '@teste.dev', 'paciente' from generate_series(1, $2::int) g
+         returning id)
+       insert into patients (tenant_id, user_id, nome, data_nascimento, sexo, email)
+       select $1, u.id, 'Paciente em massa', '1990-01-01', 'F', 'massa-' || u.id || '@teste.dev' from u
+       returning id`,
+      [T.tenantId, n],
+    );
+    const ids = r.rows.map((x) => x.id);
+    if (o.tagId) await c.query('insert into patient_tag_links (tenant_id, patient_id, tag_id) select $1, unnest($2::uuid[]), $3', [T.tenantId, ids, o.tagId]);
+    await c.query('commit');
+    return ids;
+  } catch (e) {
+    await c.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}

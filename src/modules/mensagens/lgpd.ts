@@ -9,13 +9,15 @@
  * apagarFotosDoDiario); a conversa sai por app_chat_apagar_do_titular, que trava a conversa e depois as mensagens.
  * Nada daqui vai para log além de códigos e ids (RN-470).
  */
+import path from 'node:path';
 import { and, asc, eq, isNotNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { chatConversas, chatMensagens, patients, type FormaTcle, type RiscoChat } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
 import { apagarArquivo } from '@/modules/plataforma/armazenamento';
-import { OPCOES_FORMA_TCLE } from './constantes';
+import { hojeNoFuso } from '@/modules/pacientes/datas';
+import { MSG_MENSAGENS, OPCOES_FORMA_TCLE } from './constantes';
 
 /**
  * Nome e CRN gravados na própria linha da conversa (CH-D74); o `crn` já vem com o prefixo ("CRN-4 12345"). A profissão
@@ -36,7 +38,7 @@ export type ConversaExportada = {
 /**
  * RN-467: cada mensagem, na ordem da conversa. `autorNome`/`autorCrn` só nas da nutricionista (o carimbo da linha, RN-475);
  * `respostaADuvidaDe` só na resposta a uma dúvida da IA Nutri; `risco` só na do paciente com sinal de risco, pelo rótulo.
- * O anexo entra na T8 (PR 3).
+ * O anexo (T8b) com o nome mostrado, o tipo, a situação e o caminho no ZIP.
  */
 export type MensagemExportada = {
   criadaEm: string;
@@ -47,7 +49,21 @@ export type MensagemExportada = {
   recado: boolean;
   respostaADuvidaDe?: string;
   risco?: string;
+  /**
+   * RN-467 (T8b): o anexo — `nome` só o da nutricionista (o da foto do paciente é nulo), `tipo` e `arquivo`: o caminho no
+   * ZIP (`mensagens/<data>-<id da mensagem>.<ext>`, gerado, nunca o `anexo_nome`), marcado por lerAnexos quando o arquivo entra
+   * no ZIP; nulo fora do ZIP (em processamento, com falha, removido, ausente do disco ou acima do teto). /code-review do PR 3
+   * (nit 3): `tipo` pelo rótulo da tela (`MSG_MENSAGENS.caixa.tipos`: "Imagem", "Arquivo PDF"), nunca o código interno; sem
+   * `situacao` (não há rótulo de tela para `pronto` nem `removido`, e a RN-467 lista só `nome`, `tipo` e `arquivo`).
+   */
+  anexo?: { nome: string | null; tipo: string; arquivo: string | null };
 };
+
+/** T8b: um anexo `pronto` para o ZIP — a posição em `mensagens`, o caminho em /data e o nome gerado no ZIP. */
+export type AnexoDoChatParaZip = { indice: number; caminho: string; nome: string };
+
+/** Nit 3 do /code-review do PR 3: o tipo do anexo na exportação, pelo rótulo da tela (CHECK: só `imagem` e `pdf`). */
+const ROTULO_TIPO_ANEXO: Record<string, string> = { imagem: MSG_MENSAGENS.caixa.tipos.imagem, pdf: MSG_MENSAGENS.caixa.tipos.pdf };
 
 /**
  * O risco gravado na mensagem do paciente (RN-449), como o titular o lê na exportação. Revisão CFN da T5: o rótulo diz que
@@ -66,9 +82,13 @@ const doCarimbo = (nome: string | null, crn: string | null): CarimboExportado | 
  * explicitamente (o worker lê pela RLS do tenant); nada do Histórico de acessos — o registro é o "exportar" da própria
  * exportação.
  */
-export async function mensagensParaExportacao(tx: Tx, patientId: string): Promise<{ conversa: ConversaExportada | null; mensagens: MensagemExportada[] }> {
+export async function mensagensParaExportacao(
+  tx: Tx,
+  patientId: string,
+  o: { fuso?: string } = {},
+): Promise<{ conversa: ConversaExportada | null; mensagens: MensagemExportada[]; anexos: AnexoDoChatParaZip[] }> {
   const [c] = await tx.select().from(chatConversas).where(eq(chatConversas.patientId, patientId));
-  if (!c) return { conversa: null, mensagens: [] };
+  if (!c) return { conversa: null, mensagens: [], anexos: [] };
   const ms = await tx
     .select({
       criadaEm: chatMensagens.criadaEm,
@@ -79,11 +99,25 @@ export async function mensagensParaExportacao(tx: Tx, patientId: string): Promis
       recadoId: chatMensagens.recadoId,
       duvidaEm: chatMensagens.duvidaEm,
       risco: chatMensagens.risco,
+      id: chatMensagens.id,
+      anexoStatus: chatMensagens.anexoStatus,
+      anexoTipo: chatMensagens.anexoTipo,
+      anexoNome: chatMensagens.anexoNome,
+      anexoPath: chatMensagens.anexoPath,
     })
     .from(chatMensagens)
     .where(eq(chatMensagens.patientId, patientId))
     .orderBy(asc(chatMensagens.criadaEm), asc(chatMensagens.id));
+  // T8b (RN-467): só o anexo `pronto` vai ao ZIP (nunca o original), com nome gerado: a data no fuso do consultório e o id
+  // completo da mensagem (revisor-rls da T8b, V6: os 8 primeiros podiam colidir e sobrescrever) — sem texto do usuário (regra 9)
+  const fuso = o.fuso ?? 'America/Sao_Paulo';
+  const anexos: AnexoDoChatParaZip[] = ms.flatMap((m, indice) =>
+    m.anexoStatus === 'pronto' && m.anexoPath
+      ? [{ indice, caminho: m.anexoPath, nome: `mensagens/${hojeNoFuso(fuso, m.criadaEm)}-${m.id}${path.extname(m.anexoPath)}` }]
+      : [],
+  );
   return {
+    anexos,
     conversa: {
       liberadaEm: c.liberadaEm?.toISOString() ?? null,
       formaDoTcle: c.tcleForma ? OPCOES_FORMA_TCLE[c.tcleForma as FormaTcle] : null,
@@ -99,6 +133,7 @@ export async function mensagensParaExportacao(tx: Tx, patientId: string): Promis
       recado: m.recadoId !== null,
       ...(m.duvidaEm ? { respostaADuvidaDe: m.duvidaEm.toISOString() } : {}),
       ...(m.risco ? { risco: ROTULO_RISCO_EXPORTACAO[m.risco as RiscoChat] } : {}),
+      ...(m.anexoStatus !== 'sem_anexo' && m.anexoTipo ? { anexo: { nome: m.anexoNome, tipo: ROTULO_TIPO_ANEXO[m.anexoTipo] ?? m.anexoTipo, arquivo: null } } : {}),
     })),
   };
 }

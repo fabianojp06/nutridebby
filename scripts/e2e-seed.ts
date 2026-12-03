@@ -17,6 +17,8 @@ import {
   locaisAtendimento,
   mealPlans,
   patientCadastro,
+  patientTagLinks,
+  patientTags,
   patients,
   rateLimit,
   tenants,
@@ -662,7 +664,8 @@ export const E2E_CHAT_PACIENTE = { email: 'chat-paciente-e2e@nutridebby.test', p
 const CARIMBO_CHAT = { nomeProfissional: 'Nutri Chat E2E da Silva', crn: 'CRN-3 25025' };
 const [consultorioChat] = await db
   .insert(tenants)
-  .values({ slug: `e2e-chat-${sufixo}`, nomeExibicao: 'Consultório Chat E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...CARIMBO_CHAT })
+  // T9: a IA Nutri ativada (o consentimento cita a responsável: nome, CRN e o e-mail de contato) — a paciente da dúvida, abaixo
+  .values({ slug: `e2e-chat-${sufixo}`, nomeExibicao: 'Consultório Chat E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...CARIMBO_CHAT, ...IA, contatoEmail: 'contato-chat-e2e@nutridebby.test' })
   .returning({ id: tenants.id });
 await db.delete(user).where(eq(user.email, E2E_CHAT_NUTRI.email));
 const chatNutriId = randomUUID();
@@ -948,6 +951,107 @@ export const E2E_ANIVERSARIO_AXE_SAIDA = { email: 'aniversario-saida-axe-e2e@nut
   }
   for (let i = 30; i <= 39; i++) await liberarLimite(db, chaveDoLimite('ip', `10.9.23.${i}`));
 }
+// Plano 25 (T9, US-447; RLS Minor 10): a paciente da dúvida da IA Nutri, NOVA a cada execução no consultório novo do chat
+// (reaproveitar um consultório deixaria a conversa liberada para sempre: DELETE revogado, liberação imutável). Conta
+// reaproveitada (consents é só de inclusão; os vínculos das execuções anteriores vão para "arquivado", como os das outras).
+// Tudo pelas sessões de sempre: a `nutri` libera a conversa (com a forma do TCLE) e a IA Nutri; a da paciente aceita o termo
+// da IA Nutri; o `worker` grava as perguntas encaminhadas à nutricionista (como o job da IA Nutri e o mensagemNoBanco dos
+// testes) — uma para o fluxo com JS, outra para o sem JS e, desde a rodada da T9, uma com sinal de risco (CH-D82).
+export const E2E_CHAT_DUVIDA = { email: 'chat-duvida-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Dúvida E2E' };
+const senhaDuvida = await hashPassword(E2E_CHAT_DUVIDA.password);
+const [jaDuvida] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_DUVIDA.email));
+const duvidaUserId = jaDuvida?.id ?? randomUUID();
+if (jaDuvida) {
+  await db.update(account).set({ password: senhaDuvida }).where(eq(account.userId, duvidaUserId));
+} else {
+  await db.insert(user).values({ id: duvidaUserId, name: E2E_CHAT_DUVIDA.nome, email: E2E_CHAT_DUVIDA.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: duvidaUserId, accountId: duvidaUserId, providerId: 'credential', password: senhaDuvida });
+}
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, duvidaUserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: duvidaUserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+const duvidaPacienteId = await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const [p] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: duvidaUserId, nome: E2E_CHAT_DUVIDA.nome, dataNascimento: '1992-02-20', sexo: 'F', email: E2E_CHAT_DUVIDA.email })
+      .returning({ id: patients.id });
+    await tx.execute(sql`insert into chat_conversas (tenant_id, patient_id, liberada_em, liberada_por, tcle_forma)
+                         values (${consultorioChat.id}, ${p.id}, now(), ${chatNutriId}, 'termo_assinado')`);
+    await tx.insert(iaNutriParticipacoes).values({ tenantId: consultorioChat.id, patientId: p.id, liberadaEm: new Date(), liberadaPor: chatNutriId });
+    return p.id;
+  },
+  db,
+);
+await withTenant(
+  { tenantId: consultorioChat.id, role: 'paciente', patientId: duvidaPacienteId, actorUserId: duvidaUserId },
+  (tx) => tx.insert(iaNutriConsentimentos).values({ tenantId: consultorioChat.id, patientId: duvidaPacienteId, evento: 'aceite', versao: IA_NUTRI_TERMO_VERSAO, destino: destinoIa, canal: 'app', registradoPor: duvidaUserId }),
+  db,
+);
+await withTenant(
+  { tenantId: consultorioChat.id, role: 'worker' },
+  async (tx) => {
+    const agora = new Date();
+    // rodada da T9 (CH-D82): a terceira, com o selo "Sinal de risco" (a resposta pela conversa não a tira da fila)
+    const duvidas: { texto: string; risco?: 'transtorno_alimentar' }[] = [
+      { texto: 'Posso trocar o arroz do almoço por batata-doce?' },
+      { texto: 'Posso tomar café depois do jantar?' },
+      { texto: 'Tenho vomitado depois de comer.', risco: 'transtorno_alimentar' },
+    ];
+    await tx.insert(iaNutriMensagens).values(
+      duvidas.map(({ texto, risco }, k) => ({
+        tenantId: consultorioChat.id, patientId: duvidaPacienteId, sessaoInicio: agora, autor: 'paciente', texto, status: 'respondida', risco: risco ?? null,
+        encaminhadaEm: agora, contouNoLimite: true, expiraEm: new Date(agora.getTime() + RETENCAO_DIAS * 86_400_000), createdAt: new Date(agora.getTime() + k),
+      })),
+    );
+  },
+  db,
+);
+
+// Plano 25 (T10, US-448): a paciente do recado e um paciente sem app, os dois com a etiqueta "Avisos E2E", no consultório
+// novo do chat (a cada execução: um recado não se apaga, e o teto é de 10 por dia por consultório). Conta reaproveitada, com
+// os vínculos antigos arquivados, como as outras. O E2E manda o recado pela etiqueta: "Vai para 1 paciente no app." e
+// "1 paciente sem acesso ao app não recebe.".
+export const E2E_CHAT_RECADO = { email: 'chat-recado-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Recado E2E' };
+const senhaRecado = await hashPassword(E2E_CHAT_RECADO.password);
+const [jaRecado] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_RECADO.email));
+const recadoUserId = jaRecado?.id ?? randomUUID();
+if (jaRecado) {
+  await db.update(account).set({ password: senhaRecado }).where(eq(account.userId, recadoUserId));
+} else {
+  await db.insert(user).values({ id: recadoUserId, name: E2E_CHAT_RECADO.nome, email: E2E_CHAT_RECADO.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: recadoUserId, accountId: recadoUserId, providerId: 'credential', password: senhaRecado });
+}
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, recadoUserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: recadoUserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const [comApp] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: recadoUserId, nome: E2E_CHAT_RECADO.nome, dataNascimento: '1987-07-07', sexo: 'F', email: E2E_CHAT_RECADO.email })
+      .returning({ id: patients.id });
+    const [semApp] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, nome: 'Paciente Sem App E2E', dataNascimento: '1980-05-05', sexo: 'M', email: `sem-app-${sufixo}@nutridebby.test` })
+      .returning({ id: patients.id });
+    const [tag] = await tx.insert(patientTags).values({ tenantId: consultorioChat.id, nome: 'Avisos E2E' }).returning({ id: patientTags.id });
+    await tx.insert(patientTagLinks).values([comApp.id, semApp.id].map((patientId) => ({ tenantId: consultorioChat.id, patientId, tagId: tag.id })));
+  },
+  db,
+);
 
 await stopBoss(); // a publicação do plano enfileira o PDF
 await closeDb();
