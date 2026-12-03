@@ -146,6 +146,17 @@ describe('iaNutriParaExportacao (§7.6 "Exportação", US-018, US-046, RN-109)',
     for (const proibido of ['#S1', 'fontes', 'motivo', 'modelo', 'claude', 'reserva', 'Micro', 'prompt']) expect(json).not.toContain(proibido);
   });
 
+  it('Plano 25, T9 (RN-461): a dúvida respondida pela conversa sai com a situação "Respondida em Mensagens", nos dois escopos', async () => {
+    const { T, p, ctxP } = await pronto();
+    const pergunta = await perguntaRespondida(T, ctxP);
+    expect(await encaminhar(ctxP, pergunta, depsApp)).toBe('encaminhada');
+    await withTenant(T.ctx, (tx) => tx.update(iaNutriMensagens).set({ resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'respondida' }).where(eq(iaNutriMensagens.id, pergunta)), app.db);
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const d = await withTenant(T.ctx, (tx) => iaNutriParaExportacao(tx, p.id, escopo), app.db);
+      expect(d.mensagens[0], escopo).toMatchObject({ situacaoDaDuvida: 'Respondida em Mensagens' });
+    }
+  });
+
   it('a revogação aparece (com o canal); o esqueleto sem conteúdo fica de fora', async () => {
     const { T, p, ctxP } = await pronto();
     await perguntaRespondida(T, ctxP);

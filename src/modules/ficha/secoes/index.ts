@@ -2,10 +2,13 @@ import type { SecaoDaFicha } from '../tipos';
 import { secaoAnamneses } from './anamneses';
 import { secaoAntropometria } from './antropometria';
 import { secaoAtendimentos } from './atendimentos';
+import { secaoConsultas } from './consultas';
 import { secaoDocumentos } from './documentos';
 import { secaoExames } from './exames';
 import { secaoExamesEnviados } from './exames-enviados';
+import { secaoFinanceiro } from './financeiro';
 import { secaoGastoEnergetico } from './gasto-energetico';
+import { secaoMensagens } from './mensagens';
 import { secaoPlanoAlimentar } from './plano-alimentar';
 
 /**
@@ -21,4 +24,7 @@ export const SECOES_DA_FICHA: readonly SecaoDaFicha[] = [
   secaoExames,
   secaoExamesEnviados,
   secaoDocumentos,
+  secaoFinanceiro, // Plano 20 (US-308)
+  secaoMensagens, // Plano 25 (§4.4)
+  secaoConsultas,
 ];

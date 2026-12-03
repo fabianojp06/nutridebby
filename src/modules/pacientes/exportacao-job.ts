@@ -6,6 +6,7 @@ import { fromDrizzle, type PgBoss } from 'pg-boss';
 import type { Db, Tx } from '@/db/client';
 import {
   anamneses,
+  aniversarioAutorizacoes,
   anthropometry,
   appointments,
   consents,
@@ -32,6 +33,7 @@ import {
   pushSubscriptions,
   storedFiles,
   user,
+  locaisAtendimento,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -55,6 +57,7 @@ import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
 import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
 import { respostaParaCampo } from './anamnese-tipos';
 import { ESCOLARIDADES, ESTADOS_CIVIS, IDENTIDADES_DE_GENERO, type Opcao } from './cadastro-textos';
@@ -266,7 +269,8 @@ export type DadosExportacao = {
     mostradoNoAppEm: string | null;
   }[];
   /** Só as orientações: notas privadas (staff_only) nunca saem (US-016). */
-  atendimentos: { data: string; orientacoes: string | null }[];
+  /** Plano 23 (RN-438): a previsão de retorno do atendimento (a exportação lista as colunas de `consultations` à mão). */
+  atendimentos: { data: string; orientacoes: string | null; retornoPrevistoEm: string | null }[];
   /** Planos alimentares: todas as versões; o rascunho só no escopo da equipe. Publicado/arquivado com os valores congelados (D10). */
   planos: {
     versao: number;
@@ -289,7 +293,17 @@ export type DadosExportacao = {
    * Plano 05: consultas da agenda. O motivo do cancelamento só quando o paciente cancelou: o da nutricionista é
    * anotação dela ("Só você vê.", como as notas privadas — US-016).
    */
-  consultas: { inicio: string; fim: string; modalidade: string; status: string; origem: string; canceladoPor: string | null; motivoCancelamento: string | null }[];
+  consultas: {
+    inicio: string;
+    fim: string;
+    modalidade: string;
+    status: string;
+    origem: string;
+    canceladoPor: string | null;
+    motivoCancelamento: string | null;
+    /** Plano 23 (RN-438): o nome do local (null na consulta anterior ao Plano 23); nunca o endereço nem a sala. */
+    local: string | null;
+  }[];
   /** Plano 05: mensagens ao titular (tipo, canal, situação e datas) — sem texto, número de destino nem ids do provedor. */
   lembretes: { tipo: string; canal: string; status: string; agendadaPara: string; enviadaEm: string | null; motivoNaoEnviado: string | null }[];
   /**
@@ -321,7 +335,10 @@ export type DadosExportacao = {
   }[];
   /** Plano 07 (D15): conteúdos que o titular abriu e favoritou (título e data). */
   conteudos: ConteudosDoTitular;
-  /** Plano 10A (US-150 base): receitas; o titular recebe só as emitidas (D15 = (b): com a justificativa de uso). */
+  /**
+   * Plano 10A (US-150 base): receitas; o titular recebe só as emitidas (D15 = (b): com a justificativa de uso). Plano 13: os
+   * pareceres. Plano 22 (T8, RN-399): as solicitações de exames (exames, indicação clínica e orientações; sem justificativa).
+   */
   documentos: DocumentoExportado[];
   /**
    * Plano 11 (spec §5.3; LGPD art. 18, VII, e art. 37): pedidos à IA — id (liga com `exames[].valores[].iaTarefaId`), tipo,
@@ -368,6 +385,12 @@ export type DadosExportacao = {
    * Na equipe, a pergunta com risco de quem desativou a IA Nutri vem sem o texto (D22: lê-se uma vez, pela fila).
    */
   iaNutri: IaNutriExportado;
+  /**
+   * Plano 25 (RN-467, CH-D74): a conversa por mensagens com a nutricionista — a liberação (forma do TCLE, nome e CRN de quem
+   * liberou), a pausa e as mensagens (o carimbo só nas da nutricionista) — nos dois escopos: é prontuário (CH-D2).
+   */
+  conversa: ConversaExportada | null;
+  mensagens: MensagemExportada[];
   /** Os laudos, fotos do diário ou PDFs de documentos passaram do teto de memória da exportação e não foram no ZIP. */
   laudosForaDoZip: boolean;
   /**
@@ -376,6 +399,12 @@ export type DadosExportacao = {
    * cancelamento inclusive; nunca quem lançou nem quem cancelou (dado da equipe). fin_lancamentos é staff_only: inclusão explícita.
    */
   financeiro: FinanceiroExportado[];
+  /**
+   * Plano 23 (RN-438): a autorização de mensagens de aniversário — cada evento (autorizou, retirou), a origem (nutri, app,
+   * link), a forma (só na da nutricionista) e a data; nunca quem registrou. Nos dois escopos. No JSON, logo antes de
+   * `financeiro` (a última seção, Plano 20).
+   */
+  aniversario: { evento: string; origem: string; forma: string | null; data: string }[];
 };
 
 /**
@@ -384,7 +413,7 @@ export type DadosExportacao = {
  * `examesEnviados`, Plano 12) ou termo em papel da autorização de IA (`indice` em `paciente.autorizacoesIa`, Plano 14A);
  * `nome` sem texto do usuário (data + posição).
  */
-type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo'; indice: number; caminho: string; nome: string };
+type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem'; indice: number; caminho: string; nome: string };
 
 /** O ZIP é montado em memória no worker: acima disto, laudos e fotos ficam de fora (com aviso), não a exportação. */
 export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
@@ -509,7 +538,7 @@ export async function montarDados(
     notasPorExame.set(n.examId, lista);
   }
   const at = await tx
-    .select({ data: consultations.data, orientacoes: consultations.orientacoesPaciente })
+    .select({ data: consultations.data, orientacoes: consultations.orientacoesPaciente, retornoPrevistoEm: consultations.retornoPrevistoEm })
     .from(consultations)
     .where(eq(consultations.patientId, patientId))
     .orderBy(asc(consultations.data));
@@ -575,8 +604,16 @@ export async function montarDados(
     .orderBy(asc(iaAutorizacoes.registradoEm), asc(iaAutorizacoes.id));
   // Plano 15 (§7.6): a conversa com a IA Nutri e os consentimentos (os dois escopos; na equipe, sem o texto da D22)
   const iaNutri = await iaNutriParaExportacao(tx, patientId, escopo);
+  // Plano 25 (RN-467): a conversa por mensagens (os dois escopos)
+  const chat = await mensagensParaExportacao(tx, patientId, { fuso });
   // Plano 20 (US-307): a situação no dia da exportação, no fuso do consultório (RN-305)
   const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
+  // Plano 23 (RN-438): os eventos da autorização de aniversário, do mais antigo ao mais novo (sem `registrado_por`)
+  const aniv = await tx
+    .select({ evento: aniversarioAutorizacoes.evento, origem: aniversarioAutorizacoes.origem, forma: aniversarioAutorizacoes.forma, em: aniversarioAutorizacoes.registradoEm })
+    .from(aniversarioAutorizacoes)
+    .where(eq(aniversarioAutorizacoes.patientId, patientId))
+    .orderBy(asc(aniversarioAutorizacoes.registradoEm), asc(aniversarioAutorizacoes.id));
   // O termo em papel no ZIP: a data do ato (no fuso do consultório, como a escolhida no registro) e a ordem entre os
   // termos — sem texto do usuário (regra 9)
   let nTermo = 0;
@@ -608,6 +645,11 @@ export async function montarDados(
     e.status === 'recebido' && e.arquivoPath
       ? [{ tipo: 'envio' as const, indice: i, caminho: e.arquivoPath, nome: `envios/${e.dataColeta}-${String(i + 1).padStart(2, '0')}.pdf` }]
       : [],
+  );
+  // Plano 23 (RN-438): o nome de cada local das consultas (o worker lê a tabela; só o nome)
+  const idsDosLocais = [...new Set(cs.flatMap((c) => (c.localId ? [c.localId] : [])))];
+  const nomesDosLocais = new Map(
+    idsDosLocais.length ? (await tx.select({ id: locaisAtendimento.id, nome: locaisAtendimento.nome }).from(locaisAtendimento).where(inArray(locaisAtendimento.id, idsDosLocais))).map((l) => [l.id, l.nome]) : [],
   );
   const dados: DadosExportacao = {
     versao: 1,
@@ -697,6 +739,7 @@ export async function montarDados(
       origem: c.origem,
       canceladoPor: c.canceladoPor,
       motivoCancelamento: c.canceladoPor === 'paciente' ? c.motivoCancelamento : null,
+      local: c.localId ? (nomesDosLocais.get(c.localId) ?? null) : null,
     })),
     lembretes: ns.map((n) => ({
       tipo: n.tipo,
@@ -754,12 +797,17 @@ export async function montarDados(
       };
     }),
     iaNutri,
+    conversa: chat.conversa,
+    mensagens: chat.mensagens,
     laudosForaDoZip: false,
+    aniversario: aniv.map((a) => ({ evento: a.evento, origem: a.origem, forma: a.forma, data: a.em.toISOString() })),
     financeiro,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));
-  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos] };
+  // Plano 25 (RN-467, T8b): os anexos `pronto` da conversa em mensagens/, com nome gerado (nunca o anexo_nome)
+  const anexosDoChat: AnexoParaZip[] = chat.anexos.map((a) => ({ tipo: 'mensagem', ...a }));
+  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat] };
 }
 
 /**
@@ -806,6 +854,7 @@ async function lerAnexos(
     else if (l.tipo === 'documento') dados.documentos[l.indice].pdf = l.nome;
     else if (l.tipo === 'envio') dados.examesEnviados[l.indice].pdf = l.nome;
     else if (l.tipo === 'termo') dados.paciente.autorizacoesIa[l.indice].termo = l.nome;
+    else if (l.tipo === 'mensagem' && dados.mensagens[l.indice].anexo) dados.mensagens[l.indice].anexo!.arquivo = l.nome;
     total += conteudo.length;
   }
   if (ausentes)

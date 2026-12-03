@@ -14,7 +14,7 @@ import { FORA_DO_PAINEL, ROTAS_DA_RECEPCAO } from './rotas-da-recepcao';
  * lista; o que chama a guarda da nutricionista não envolve nenhuma (a recepção voltaria a "Sem permissão" sem fim); o que
  * não chama guarda nenhuma só desenha (não importa módulo, banco nem sessão).
  */
-const NUTRI = ['requireNutri', 'requireApiNutri', 'carregarProntuario'] as const;
+const NUTRI = ['requireNutri', 'requireApiNutri', 'carregarProntuario', 'acessoComDocumentos'] as const;
 const EQUIPE = ['requireEquipe', 'requireApiEquipe'] as const;
 const GUARDAS = [...NUTRI, ...EQUIPE];
 const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -43,7 +43,10 @@ const temNutri = (e: Entrada) => NUTRI.some((g) => e.guardas.has(g));
 /** As entradas do painel (páginas, handlers de rota, actions e layouts) com as guardas que cada uma alcança. */
 function entradas(arquivos: Arquivo[]): { todas: Entrada[]; naoLidas: string[] } {
   const naoLidas: string[] = [];
-  const todas = arquivos.flatMap(({ arquivo, fonte }): Entrada[] => {
+  const todas = arquivos.flatMap(({ arquivo, fonte: original }): Entrada[] => {
+    // `import { acessoComDocumentos as acesso }` (Plano 22, as actions de documentos): a chamada pelo apelido vale como a guarda
+    const apelido = /\bacessoComDocumentos as (\w+)/.exec(original)?.[1];
+    const fonte = apelido ? original.replace(new RegExp(`\\b${apelido}\\(`, 'g'), 'acessoComDocumentos(') : original;
     const chave = rotaDoArquivo(arquivo);
     if (/(^|\/)page\.tsx$/.test(arquivo)) return [{ tipo: 'pagina', chave, rotulo: chave, guardas: guardasDoArquivo(fonte, GUARDAS) }];
     if (/(^|\/)layout\.tsx$/.test(arquivo))

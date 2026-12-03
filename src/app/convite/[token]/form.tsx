@@ -1,17 +1,18 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { aceitarConviteAction, type AceiteState } from './actions';
+import type { AceiteState } from './actions';
 
 const ERRO_ID = 'erro-convite';
 
 /**
- * `rotulo` e `versao` vêm da página (servidor): o módulo do DPA importa o banco e não entra no bundle do navegador.
+ * `rotuloDpa` (o rótulo da caixa, do DPA ou do termo) e `versao` vêm da página (servidor): o módulo do DPA importa o banco e não entra no bundle do navegador.
+ * `acao` chega já ligada ao token, na página (SUS-128: ver `consulta/[token]/acoes.tsx`).
  * Plano 26 (RN-500, US-489): `aceite` = a caixa do texto aceito — `dpa` (convite da nutricionista) ou `sigilo` (o Termo de
  * confidencialidade da equipe, convite da recepção); o tipo do convite decide na página, e a action confere de novo.
  */
-export function ConviteForm({ token, rotulo, versao, aceite = 'dpa' }: { token: string; rotulo: string; versao: string; aceite?: 'dpa' | 'sigilo' }) {
-  const [state, action, pendente] = useActionState<AceiteState, FormData>(aceitarConviteAction.bind(null, token), {});
+export function ConviteForm({ acao, rotuloDpa, versao, aceite = 'dpa' }: { acao: (anterior: AceiteState, dados: FormData) => Promise<AceiteState>; rotuloDpa: string; versao: string; aceite?: 'dpa' | 'sigilo' }) {
+  const [state, action, pendente] = useActionState<AceiteState, FormData>(acao, {});
   const [senha, setSenha] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
   // T6-R2: "As senhas não conferem" afeta os dois campos; senha fraca afeta só a senha.
@@ -59,7 +60,7 @@ export function ConviteForm({ token, rotulo, versao, aceite = 'dpa' }: { token: 
           aria-invalid={aceiteInvalido ? true : undefined}
           aria-describedby={aceiteInvalido ? ERRO_ID : undefined}
         />
-        <label htmlFor={aceite}>{rotulo}</label>
+        <label htmlFor={aceite}>{rotuloDpa}</label>
       </div>
       {state.erro && (
         <p id={ERRO_ID} role="alert" className="text-erro">

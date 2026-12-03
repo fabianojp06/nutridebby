@@ -13,7 +13,17 @@ import { IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
 import { COTA_BYTES } from '@/modules/plataforma/armazenamento';
 import { contaPorId, MSG } from '@/modules/plataforma/contas';
 import { metricasDeExamesEnviadosPorTenant, metricasDeIaPorEscopo, metricasDeSucessoPorTenant, metricasPorTenant } from '@/modules/plataforma/metricas';
-import { definirDocumentosAction, definirIaAction, reativarAction, reenviarConviteAction, suspenderAction } from '../../actions';
+import {
+  ajustarCotaAction,
+  ajustarCotaIaAction,
+  ajustarCotaIaNutriAction,
+  definirDocumentosAction,
+  definirIaAction,
+  reativarAction,
+  reenviarConviteAction,
+  salvarMetricasAction,
+  suspenderAction,
+} from '../../actions';
 import { Convite } from '../../convite';
 import { CotaForm } from '../../cota-form';
 import { IaCotaForm } from '../../ia-cota-form';
@@ -141,14 +151,14 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
         </Cartao>
         <Cartao id="limites" titulo="Limites">
           <div className="space-y-4">
-            <CotaForm tenantId={c.tenantId} cota={c.waCotaMensal} conta={c.nomeExibicao} />
-            <IaCotaForm tenantId={c.tenantId} cota={c.iaCotaMensalUsd} conta={c.nomeExibicao} />
-            <IaNutriCotaForm tenantId={c.tenantId} cota={c.iaNutriCotaMensalUsd} conta={c.nomeExibicao} />
+            <CotaForm tenantId={c.tenantId} acao={ajustarCotaAction.bind(null, c.tenantId)} cota={c.waCotaMensal} conta={c.nomeExibicao} />
+            <IaCotaForm tenantId={c.tenantId} acao={ajustarCotaIaAction.bind(null, c.tenantId)} cota={c.iaCotaMensalUsd} conta={c.nomeExibicao} />
+            <IaNutriCotaForm tenantId={c.tenantId} acao={ajustarCotaIaNutriAction.bind(null, c.tenantId)} cota={c.iaNutriCotaMensalUsd} conta={c.nomeExibicao} />
           </div>
         </Cartao>
         {/* D15: base do CS-03 (P-15) e início do uso (CS-01) */}
         <Cartao id="metricas-de-sucesso" titulo="Métricas de sucesso">
-          <MetricasForm tenantId={c.tenantId} conta={c.nomeExibicao} taxaBase={c.taxaFaltasBase} goLiveEm={c.goLiveEm} />
+          <MetricasForm tenantId={c.tenantId} acao={salvarMetricasAction.bind(null, c.tenantId)} conta={c.nomeExibicao} taxaBase={c.taxaFaltasBase} goLiveEm={c.goLiveEm} />
         </Cartao>
         <Cartao id="conta" titulo="Conta">
           <div className="flex flex-wrap gap-3">

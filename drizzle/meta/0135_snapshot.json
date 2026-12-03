@@ -1,6 +1,6 @@
 {
-  "id": "8bddd631-1889-4255-a839-15cc0fb2946d",
-  "prevId": "a09a797a-624f-40d7-b551-fecb23f57e29",
+  "id": "6b282273-b341-4c20-a97a-99ff3c447cf0",
+  "prevId": "978d293a-ce7c-46ec-9de7-3c5bd61535d9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -286,11 +286,11 @@
       "checkConstraints": {
         "invites_tipo_valido": {
           "name": "invites_tipo_valido",
-          "value": "\"invites\".\"tipo\" in ('nutri', 'paciente', 'recepcao')"
+          "value": "\"invites\".\"tipo\" in ('nutri', 'paciente')"
         },
         "invites_alvo": {
           "name": "invites_alvo",
-          "value": "(\"invites\".\"tipo\" = 'nutri' and \"invites\".\"user_id\" is not null and \"invites\".\"patient_id\" is null)\n       or (\"invites\".\"tipo\" = 'recepcao' and \"invites\".\"user_id\" is not null and \"invites\".\"patient_id\" is null and \"invites\".\"tenant_id\" is not null)\n       or (\"invites\".\"tipo\" = 'paciente' and \"invites\".\"user_id\" is null and \"invites\".\"tenant_id\" is not null and \"invites\".\"patient_id\" is not null)"
+          "value": "(\"invites\".\"tipo\" = 'nutri' and \"invites\".\"user_id\" is not null and \"invites\".\"patient_id\" is null)\n       or (\"invites\".\"tipo\" = 'paciente' and \"invites\".\"user_id\" is null and \"invites\".\"tenant_id\" is not null and \"invites\".\"patient_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -2934,12 +2934,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
-        },
-        "ultimo_acesso_em": {
-          "name": "ultimo_acesso_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -2972,15 +2966,11 @@
       "checkConstraints": {
         "user_app_role_valido": {
           "name": "user_app_role_valido",
-          "value": "\"user\".\"app_role\" in ('admin','nutri','paciente','recepcao')"
+          "value": "\"user\".\"app_role\" in ('admin','nutri','paciente')"
         },
         "user_tema_valido": {
           "name": "user_tema_valido",
           "value": "\"user\".\"tema\" in ('sistema','claro','escuro')"
-        },
-        "user_recepcao_com_tenant": {
-          "name": "user_recepcao_com_tenant",
-          "value": "\"user\".\"app_role\" <> 'recepcao' or \"user\".\"tenant_id\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -4884,144 +4874,6 @@
         "signed_documents_versao_positiva": {
           "name": "signed_documents_versao_positiva",
           "value": "\"signed_documents\".\"versao\" >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.equipe_membros": {
-      "name": "equipe_membros",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "papel": {
-          "name": "papel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "financeiro": {
-          "name": "financeiro",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "convidada_por": {
-          "name": "convidada_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "desativada_em": {
-          "name": "desativada_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "desativada_por": {
-          "name": "desativada_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "equipe_membros_ativas_idx": {
-          "name": "equipe_membros_ativas_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "where": "\"equipe_membros\".\"desativada_em\" is null",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "equipe_membros_tenant_id_tenants_id_fk": {
-          "name": "equipe_membros_tenant_id_tenants_id_fk",
-          "tableFrom": "equipe_membros",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "tableTo": "tenants",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "equipe_membros_user_id_user_id_fk": {
-          "name": "equipe_membros_user_id_user_id_fk",
-          "tableFrom": "equipe_membros",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "equipe_membros_user_id_unique": {
-          "name": "equipe_membros_user_id_unique",
-          "columns": [
-            "user_id"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "equipe_membros_papel_valido": {
-          "name": "equipe_membros_papel_valido",
-          "value": "\"equipe_membros\".\"papel\" in ('recepcao')"
-        },
-        "equipe_membros_desativacao": {
-          "name": "equipe_membros_desativacao",
-          "value": "(\"equipe_membros\".\"desativada_em\" is null) = (\"equipe_membros\".\"desativada_por\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -13565,6 +13417,225 @@
         "recados_destinatarios_positivo": {
           "name": "recados_destinatarios_positivo",
           "value": "\"recados\".\"destinatarios\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prescricao_itens_salvos": {
+      "name": "prescricao_itens_salvos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item": {
+          "name": "item",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prescricao_itens_salvos_nome_unico": {
+          "name": "prescricao_itens_salvos_nome_unico",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"nome\")",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "prescricao_itens_salvos_tenant_id_tenants_id_fk": {
+          "name": "prescricao_itens_salvos_tenant_id_tenants_id_fk",
+          "tableFrom": "prescricao_itens_salvos",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "prescricao_itens_salvos_nome_tamanho": {
+          "name": "prescricao_itens_salvos_nome_tamanho",
+          "value": "char_length(\"prescricao_itens_salvos\".\"nome\") between 1 and 80"
+        },
+        "prescricao_itens_salvos_tipo_valido": {
+          "name": "prescricao_itens_salvos_tipo_valido",
+          "value": "\"prescricao_itens_salvos\".\"tipo\" in ('suplemento', 'planta_cha', 'derivado_vegetal', 'fitoterapico', 'formula_fitoterapica')"
+        },
+        "prescricao_itens_salvos_item_objeto": {
+          "name": "prescricao_itens_salvos_item_objeto",
+          "value": "jsonb_typeof(\"prescricao_itens_salvos\".\"item\") = 'object'"
+        },
+        "prescricao_itens_salvos_tipo_coerente": {
+          "name": "prescricao_itens_salvos_tipo_coerente",
+          "value": "(\"prescricao_itens_salvos\".\"item\"->>'tipo') is not distinct from \"prescricao_itens_salvos\".\"tipo\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prescricao_modelos": {
+      "name": "prescricao_modelos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "itens": {
+          "name": "itens",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "orientacoes": {
+          "name": "orientacoes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prescricao_modelos_nome_unico": {
+          "name": "prescricao_modelos_nome_unico",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"nome\")",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "prescricao_modelos_tenant_id_tenants_id_fk": {
+          "name": "prescricao_modelos_tenant_id_tenants_id_fk",
+          "tableFrom": "prescricao_modelos",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "prescricao_modelos_nome_tamanho": {
+          "name": "prescricao_modelos_nome_tamanho",
+          "value": "char_length(\"prescricao_modelos\".\"nome\") between 1 and 80"
+        },
+        "prescricao_modelos_itens": {
+          "name": "prescricao_modelos_itens",
+          "value": "case when jsonb_typeof(\"prescricao_modelos\".\"itens\") = 'array' then jsonb_array_length(\"prescricao_modelos\".\"itens\") between 1 and 20 else false end"
+        },
+        "prescricao_modelos_orientacoes_tamanho": {
+          "name": "prescricao_modelos_orientacoes_tamanho",
+          "value": "char_length(\"prescricao_modelos\".\"orientacoes\") <= 2000"
         }
       },
       "isRLSEnabled": false

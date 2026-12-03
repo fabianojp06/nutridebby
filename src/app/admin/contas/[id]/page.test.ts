@@ -22,7 +22,12 @@ vi.mock('@/modules/plataforma/metricas', () => ({
   metricasDeIaPorEscopo: async () =>
     new Map([[TENANT, { nutri: { custoMesMicroUsd: 2_500_000, tarefasMes: 4 }, paciente: { custoMesMicroUsd: 1_750_000, perguntasMes: 12 } }]]),
 }));
-vi.mock('../../actions', () => ({ definirDocumentosAction: vi.fn(), definirIaAction: vi.fn(), reativarAction: vi.fn(), reenviarConviteAction: vi.fn(), suspenderAction: vi.fn() }));
+vi.mock('../../actions', () => ({
+  ajustarCotaAction: vi.fn(),
+  ajustarCotaIaAction: vi.fn(),
+  ajustarCotaIaNutriAction: vi.fn(),
+  salvarMetricasAction: vi.fn(),
+  definirDocumentosAction: vi.fn(), definirIaAction: vi.fn(), reativarAction: vi.fn(), reenviarConviteAction: vi.fn(), suspenderAction: vi.fn() }));
 vi.mock('../../convite', () => ({ Convite: () => 'aceito' }));
 vi.mock('../../cota-form', () => ({ CotaForm: () => '[CotaForm]' }));
 vi.mock('../../ia-cota-form', () => ({ IaCotaForm: () => '[IaCotaForm]' }));

@@ -2,11 +2,24 @@
 
 import { useActionState } from 'react';
 import { classeDoBotao } from '@/components/ui/botao';
-import { salvarMetricasAction, type MetricasState } from './actions';
+import type { MetricasState } from './actions';
 
 /** D15: base do CS-03 (P-15, informada pela Debby no E-08) e início do uso (CS-01). */
-export function MetricasForm({ tenantId, conta, taxaBase, goLiveEm }: { tenantId: string; conta: string; taxaBase: number | null; goLiveEm: string | null }) {
-  const [state, action, pendente] = useActionState<MetricasState, FormData>(salvarMetricasAction.bind(null, tenantId), {});
+export function MetricasForm({
+  tenantId,
+  acao,
+  conta,
+  taxaBase,
+  goLiveEm,
+}: {
+  tenantId: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: MetricasState, dados: FormData) => Promise<MetricasState>;
+  conta: string;
+  taxaBase: number | null;
+  goLiveEm: string | null;
+}) {
+  const [state, action, pendente] = useActionState<MetricasState, FormData>(acao, {});
   const id = `metricas-${tenantId}`;
   const erroEm = (campo: MetricasState['campo']) =>
     state.erro && state.campo === campo ? { 'aria-invalid': true, 'aria-describedby': `${id}-erro` } : {};

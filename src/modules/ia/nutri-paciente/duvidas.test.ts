@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { mensagemNoBanco } from '../../../../test/ia-nutri';
@@ -7,9 +8,9 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/p
 import { iaNutriMensagens, notifications, patients } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { desativarNoApp } from './consentimento';
-import { ROTULO_CATEGORIA } from './constantes';
+import { RESOLUCOES, ROTULO_CATEGORIA } from './constantes';
 import { perguntar } from './conversa';
-import { abrirDuvida, contadorDeDuvidas, conversaNaFicha, filaDeDuvidas, marcarComoVista } from './duvidas';
+import { abrirDuvida, contadorDeDuvidas, conversaNaFicha, duvidaParaResponder, filaDeDuvidas, marcarComoVista, situacaoDaDuvida } from './duvidas';
 import { apagarIaNutriDoTitular } from './lgpd';
 
 // Plano 15 (P15-11): o lado da equipe — a fila "Dúvidas dos pacientes", abrir, marcar como vista, a conversa na ficha e o
@@ -85,7 +86,7 @@ describe('abrirDuvida (US-175, D22)', () => {
     expect(d).toEqual({
       id: q, patientId: bia.id, paciente: 'Bia Lima', criadaEm: expect.any(Date), texto: 'Posso trocar o arroz?',
       resposta: { texto: 'No seu plano está assim: arroz 100 g', textoFixo: null, categoria: ROTULO_CATEGORIA.plano },
-      selo: null, resolvida: false,
+      selo: null, resolvida: false, podeResponderNaConversa: true, conversaLiberada: false,
     });
     const aberta = (await linha(T, q))!.abertaPelaNutriEm;
     expect(aberta).not.toBeNull();
@@ -268,5 +269,78 @@ describe('conversaNaFicha (US-175 "Ver a conversa", D7 = a)', () => {
     const c = await consultorio();
     const minimo = await mensagemNoBanco(app.db, c.T.tenantId, c.bia.id, encaminhada({ risco: 'emergencia', revogadaEm: new Date(), texto: null }));
     expect((await conversaNaFicha(c.T.ctx, c.bia.id, app.db)).map((m) => [m.id, m.texto, m.seloRevogada])).toEqual([[minimo, null, 'aviso_minimo']]);
+  });
+});
+
+/**
+ * Plano 25, T9 (US-447; RN-460, RN-461): "Responder na conversa". A IA não lê a conversa (RN-469): quem diz se ela está
+ * liberada é a função que a tela injeta (`conversaLiberada`), chamada na transação de abrirDuvida.
+ */
+describe('Plano 25 — a dúvida respondida pela conversa (T9)', () => {
+  it('abrirDuvida: "Responder na conversa" só para a aberta sem o selo de quem desativou (risco_revogado, aviso_minimo) e com o titular ativo; `conversaLiberada` vem da função injetada, com o paciente da dúvida', async () => {
+    const { T, bia, caio } = await consultorio();
+    const aberta = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada());
+    const risco = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ risco: 'emergencia', texto: 'quero sumir' }));
+    const vista = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'vista' }));
+    const minima = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ risco: 'modelo', revogadaEm: new Date(), texto: null }));
+    const revogada = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ risco: 'transtorno_alimentar', revogadaEm: new Date(), texto: RISCO }));
+    const doCaio = await mensagemNoBanco(app.db, T.tenantId, caio.id, encaminhada());
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'arquivado' }).where(eq(patients.id, caio.id)), app.db);
+    const chamadas: string[] = [];
+    const conversaLiberada = async (_tx: unknown, patientId: string) => {
+      chamadas.push(patientId);
+      return true;
+    };
+    const ver = async (id: string) => {
+      const d = await abrirDuvida(T.ctx, id, app.db, { conversaLiberada });
+      return [d?.podeResponderNaConversa, d?.conversaLiberada];
+    };
+    expect(await ver(aberta)).toEqual([true, true]);
+    expect(await ver(risco)).toEqual([true, true]); // o sinal de risco de quem NÃO desativou pode ser respondido
+    expect(await ver(vista)).toEqual([false, true]);
+    expect(await ver(minima)).toEqual([false, true]);
+    expect(await ver(revogada)).toEqual([false, true]);
+    expect(await ver(doCaio)).toEqual([false, true]); // arquivado
+    expect(new Set(chamadas)).toEqual(new Set([bia.id, caio.id]));
+    // sem a função (a IA Nutri do paciente não sabe da conversa): não liberada
+    expect((await abrirDuvida(T.ctx, aberta, app.db))?.conversaLiberada).toBe(false);
+  });
+
+  it('duvidaParaResponder (a faixa da conversa): a aberta do paciente → id e data; resolvida → "tratada"; de outro paciente, de outro consultório, inexistente, inválida ou com o selo de quem desativou → null; sem auditRead e sem abrir', async () => {
+    const { T, bia, caio } = await consultorio();
+    const criadaEm = new Date('2026-11-15T13:00:00.123Z');
+    const aberta = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ createdAt: criadaEm }));
+    const vista = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'vista' }));
+    const minima = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ risco: 'modelo', revogadaEm: new Date(), texto: null }));
+    const naoEncaminhada = await mensagemNoBanco(app.db, T.tenantId, bia.id, { status: 'respondida' });
+    const doCaio = await mensagemNoBanco(app.db, T.tenantId, caio.id, encaminhada());
+    const outro = await consultorio();
+    const deFora = await mensagemNoBanco(app.db, outro.T.tenantId, outro.bia.id, encaminhada());
+    const comRisco = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ risco: 'emergencia', texto: 'quero sumir' }));
+    const antes = await contarAuditoria(T);
+    expect(await duvidaParaResponder(T.ctx, bia.id, aberta, app.db)).toEqual({ id: aberta, criadaEm, risco: false });
+    // rodada da T9 (revisão CFN): a faixa sabe do selo `risco` (o de quem NÃO desativou)
+    expect(await duvidaParaResponder(T.ctx, bia.id, comRisco, app.db)).toEqual({ id: comRisco, criadaEm: expect.any(Date), risco: true });
+    expect(await duvidaParaResponder(T.ctx, bia.id, vista, app.db)).toBe('tratada');
+    for (const id of [doCaio, deFora, minima, naoEncaminhada, randomUUID(), 'abc']) expect(await duvidaParaResponder(T.ctx, bia.id, id, app.db), id).toBeNull();
+    expect(await duvidaParaResponder(T.ctx, 'abc', aberta, app.db)).toBeNull();
+    expect(await contarAuditoria(T)).toBe(antes);
+    expect((await linha(T, aberta))!.abertaPelaNutriEm).toBeNull();
+  });
+
+  it('rodada da T9 (interface M7): RESOLUCOES é a lista do CHECK ia_nutri_mensagens_resolucao (com `respondida`) e a situação da dúvida sai dela', () => {
+    const check = /check\('ia_nutri_mensagens_resolucao', sql`[^`]*in \(([^)]*)\)/.exec(readFileSync('src/db/schema/ia-nutri.ts', 'utf8'))?.[1];
+    expect(check?.split(',').map((x) => x.trim().replaceAll("'", ''))).toEqual([...RESOLUCOES]);
+    for (const r of RESOLUCOES) expect(situacaoDaDuvida({ encaminhadaEm: new Date(), resolucao: r })).toBe(r);
+    expect(situacaoDaDuvida({ encaminhadaEm: new Date(), resolucao: null })).toBe('aberta');
+    expect(situacaoDaDuvida({ encaminhadaEm: null, resolucao: 'vista' })).toBeNull();
+  });
+
+  it('RN-461: a ficha mostra a dúvida respondida como `respondida` (e ela sai da fila e do contador)', async () => {
+    const { T, bia } = await consultorio();
+    const q = await mensagemNoBanco(app.db, T.tenantId, bia.id, encaminhada({ resolvidaEm: new Date(), resolvidaPor: T.nutriId, resolucao: 'respondida' }));
+    expect((await conversaNaFicha(T.ctx, bia.id, app.db)).map((m) => [m.id, m.duvida])).toEqual([[q, 'respondida']]);
+    expect(await filaDeDuvidas(T.ctx, app.db)).toEqual([]);
+    expect(await contadorDeDuvidas(T.ctx, app.db)).toBe(0);
   });
 });

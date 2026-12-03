@@ -9,6 +9,7 @@ import { requireEquipe } from '@/lib/tenant-session';
 import type { Consulta } from '@/modules/agenda/consultas';
 import { formatarQuando, partesNoFuso } from '@/modules/agenda/fuso';
 import { lerInicio, MSG_INICIO, textoSemProxima, TITULOS_DAS_NOVIDADES } from '@/modules/agenda/inicio';
+import { MSG_ANIVERSARIO, MSG_SOLICITACOES } from '@/modules/agenda/constantes';
 import { MSG_PRESENCA, textoTaxa } from '@/modules/agenda/presenca';
 import { provedorDoApp } from '@/modules/notificacoes/whatsapp/conexao';
 import { primeiroNome } from '@/modules/notificacoes/mensagens';
@@ -34,7 +35,7 @@ export default async function PainelHome() {
   if (papel === 'recepcao') return <InicioDaRecepcao nome={data.user.name} ctx={ctx} tenant={tenant} />;
   const agora = new Date();
   // tudo numa transação só: com leituras em paralelo, o Início de duas nutricionistas ocupava o pool (achado 3)
-  const { whatsapp, cota, indicadores: ind, pendentes, novidades: nov, pedidos, dia, naoVistos, metricas: cs, documentosAguardando } = await lerInicio(ctx, tenant, agora, { whatsappLigado: provedorDoApp() !== null });
+  const { whatsapp, cota, indicadores: ind, pendentes, novidades: nov, pedidos, dia, naoVistos, metricas: cs, documentosAguardando, solicitacoes, aniversariantesHoje } = await lerInicio(ctx, tenant, agora, { whatsappLigado: provedorDoApp() !== null });
   const hora = (d: Date) => partesNoFuso(d, tenant.fuso).hora;
   const novidades = (Object.keys(TITULOS_DAS_NOVIDADES) as (keyof typeof TITULOS_DAS_NOVIDADES)[]).map((k): [string, Consulta[]] => [TITULOS_DAS_NOVIDADES[k], nov[k]]);
   const uso = nivelDeUso(tenant.armazenamentoBytes);
@@ -153,6 +154,20 @@ export default async function PainelHome() {
             {cs.cs03.base !== null && <li>{`Taxa de faltas antes do sistema: ${formatarDecimal(cs.cs03.base, 1)}%`}</li>}
           </ul>
         </Cartao>
+
+        {/* Plano 23 (US-409, §4.1): só quando há pedido no prazo de resposta */}
+        {solicitacoes > 0 && (
+          <Cartao id="solicitacoes" titulo={MSG_SOLICITACOES.aba(solicitacoes)} className="border-aviso!">
+            <p><Link href="/painel/agenda/solicitacoes" className="inline-flex min-h-11 items-center underline">Responder em Solicitações</Link></p>
+          </Cartao>
+        )}
+
+        {/* Plano 23 (US-412, §4.1): só quando alguém faz aniversário hoje */}
+        {aniversariantesHoje > 0 && (
+          <Cartao id="aniversariantes" titulo={MSG_ANIVERSARIO.inicio(aniversariantesHoje)}>
+            <p><Link href="/painel/agenda/aniversariantes" className="inline-flex min-h-11 items-center underline">{MSG_ANIVERSARIO.abrir}</Link></p>
+          </Cartao>
+        )}
 
         {pedidos.length > 0 && (
           <Cartao id="pedidos-titular" titulo="Pedidos do titular" className="border-aviso!">

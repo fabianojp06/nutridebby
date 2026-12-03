@@ -19,7 +19,8 @@ import { iniciais } from './navegacao';
  * Plano 26 (T8, RN-514): `papel` decide o menu (`itensDoMenu`, com `financeiro` na recepção), o menu da conta e o manual
  * guiado (RE-D42). Com o DPA em dia, a recepção tem o cabeçalho completo dela; com o DPA pendente, o mínimo.
  */
-export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, duvidas, papel = 'nutri', financeiro = false }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; duvidas?: ItemComContador; papel?: PapelDoGuia; financeiro?: boolean }) {
+
+export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, mensagens, papel = 'nutri', financeiro = false }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; mensagens?: ItemComContador; papel?: PapelDoGuia; financeiro?: boolean }) {
   return (
     <header className="border-b border-borda bg-cartao print:hidden">
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-3 px-4 py-3 md:px-6">
@@ -32,7 +33,7 @@ export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso,
           )}
           <span className="font-titulo text-lg font-semibold">{marca.nome}</span>
         </Link>
-        {completo && <MenuPainel exames={exames} duvidas={duvidas} papel={papel} financeiro={financeiro} />}
+        {completo && <MenuPainel exames={exames} mensagens={mensagens} papel={papel} financeiro={financeiro} />}
         <div className="ml-auto flex items-center gap-2">
           {completo && progresso && (
             <Suspense fallback={null}>

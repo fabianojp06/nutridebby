@@ -8,6 +8,7 @@ import { ROTULO_DO_SELO } from '@/app/painel/duvidas/apresentacao';
 import { getEnv } from '@/env';
 import { configIA } from '@/modules/ia/modo';
 import { MSG_IA_NUTRI, type Autor } from '@/modules/ia/nutri-paciente/constantes';
+import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { conversaNaFicha, type MensagemNaFicha } from '@/modules/ia/nutri-paciente/duvidas';
 import { situacaoNaFicha, type SituacaoNaFicha } from '@/modules/ia/nutri-paciente/participacao';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
@@ -33,6 +34,7 @@ const DUVIDA: Record<NonNullable<MensagemNaFicha['duvida']>, string> = {
   aberta: `Na fila "${MSG_IA_NUTRI.fila}"`,
   vista: MSG_IA_NUTRI.vista,
   encerrada: 'Dúvida encerrada.',
+  respondida: MSG_MENSAGENS.duvida.respondidaEmMensagens, // Plano 25 (RN-461)
 };
 
 /**

@@ -81,4 +81,49 @@ describe('proxy', () => {
       delete process.env.CSP_MODO;
     }
   });
+  // CH-D84 (/code-review do PR 3, CR-1): o socorro da recusa sem JS — a rota da foto grava o cookie flash `nd-socorro` (só o
+  // código da lista fechada); o proxy o lê na navegação para /p/mensagens, repassa o código à página em `x-nd-socorro` e o
+  // apaga na resposta (primeira leitura). O `x-nd-socorro` do cliente nunca chega à página.
+  describe('CH-D84: cookie flash do socorro', () => {
+    const SESSAO = 'nd.session_token=abc.def';
+    const repassado = (r: Response) => r.headers.get('x-middleware-request-x-nd-socorro');
+    const apagou = (r: Response) => (r.headers.get('set-cookie') ?? '').match(/(^|,\s*)nd-socorro=;[^,]*/)?.[0] ?? null;
+
+    it('na navegação para /p/mensagens, repassa o código válido à página e apaga o cookie na resposta (Max-Age=0, mesmo Path)', () => {
+      const r = proxy(new NextRequest('http://localhost:3100/p/mensagens?erro=muitas', { headers: { cookie: `${SESSAO}; nd-socorro=sintoma_agudo` } }));
+      expect(repassado(r)).toBe('sintoma_agudo');
+      expect(apagou(r)).toMatch(/Path=\/p\/mensagens/i);
+      expect(apagou(r)).toMatch(/Max-Age=0/i);
+      expect(apagou(r)).toMatch(/HttpOnly/i);
+      expect(apagou(r)).toMatch(/SameSite=Strict/i);
+      // a segunda navegação (o navegador já não manda o cookie) não tem socorro nem apaga nada
+      const depois = proxy(new NextRequest('http://localhost:3100/p/mensagens?erro=muitas', { headers: { cookie: SESSAO } }));
+      expect(repassado(depois)).toBeNull();
+      expect(apagou(depois)).toBeNull();
+    });
+
+    it('código fora da lista fechada no cookie: nada repassado, e o cookie apagado mesmo assim', () => {
+      for (const valor of ['outro', 'toString', '__proto__', 'sintoma_agudo%0d%0a', '']) {
+        const r = proxy(new NextRequest('http://localhost:3100/p/mensagens?erro=muitas', { headers: { cookie: `${SESSAO}; nd-socorro=${valor}` } }));
+        expect(repassado(r), valor).toBeNull();
+        expect(apagou(r), valor).not.toBeNull();
+      }
+    });
+
+    it('cabeçalho `x-nd-socorro` forjado pelo cliente nunca chega à página (nem em /p/mensagens, nem fora dela); com o cookie, vale o do cookie', () => {
+      for (const url of ['http://localhost:3100/p/mensagens?erro=muitas', 'http://localhost:3100/p/inicio', 'http://localhost:3100/entrar']) {
+        const r = proxy(new NextRequest(url, { headers: { cookie: SESSAO, 'x-nd-socorro': 'risco_emergencia' } }));
+        expect(repassado(r), url).toBeNull();
+        expect(r.headers.get('x-middleware-override-headers') ?? '', url).not.toMatch(/(^|,)x-nd-socorro(,|$)/);
+      }
+      const comCookie = proxy(new NextRequest('http://localhost:3100/p/mensagens', { headers: { cookie: `${SESSAO}; nd-socorro=risco_transtorno`, 'x-nd-socorro': 'risco_emergencia' } }));
+      expect(repassado(comCookie)).toBe('risco_transtorno');
+    });
+
+    it('fora de /p/mensagens o cookie não é lido nem apagado (o Path dele é /p/mensagens)', () => {
+      const r = proxy(new NextRequest('http://localhost:3100/p/inicio', { headers: { cookie: `${SESSAO}; nd-socorro=sintoma_agudo` } }));
+      expect(repassado(r)).toBeNull();
+      expect(apagou(r)).toBeNull();
+    });
+  });
 });

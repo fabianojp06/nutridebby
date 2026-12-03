@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
+import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { ExamesSecao } from './exames-secao';
 import { IaSecao } from './ia-secao';
@@ -19,6 +20,10 @@ const CARTOES = [
   { href: '/conta/seguranca', titulo: 'Segurança', texto: 'Senha e verificação em duas etapas.' },
   // Plano 22 (T3, EP-D33): no fim
   { href: '/painel/exames/catalogo', titulo: 'Exames', texto: 'Catálogo de exames, faixas do consultório e modelos de solicitação.' },
+  { href: '/painel/configuracoes/mensagens', titulo: MSG_MENSAGENS.configuracao.hubTitulo, texto: MSG_MENSAGENS.configuracao.hubDescricao }, // Plano 25 (US-446)
+  { href: '/painel/agenda/locais', titulo: 'Locais de atendimento', texto: 'Consultórios, salas de videoconferência e onde cada um aceita agendamento.' }, // Plano 23 (US-400)
+  // Plano 22 (T10b, EP-D33, RN-398): no fim; só com os documentos liberados (o filtro abaixo)
+  { href: '/painel/prescricao/itens', titulo: 'Prescrição', texto: 'Suplementos, fitoterápicos e modelos de prescrição.', soComDocumentos: true },
   // Plano 26 (§7.2, RE-D52): a Equipe, no fim, só com a constante ligada (T11b)
   ...(EQUIPE_LIGADA ? [{ href: '/painel/configuracoes/equipe', titulo: MSG_EQUIPE.cartao.titulo, texto: MSG_EQUIPE.cartao.texto }] : []),
 ];
@@ -35,7 +40,7 @@ export default async function ConfiguracoesPage({ searchParams }: PageProps<'/pa
     <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
       <h1 className="font-titulo text-2xl font-semibold">Configurações</h1>
       <ul data-guia="cartoes-configuracoes" className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
-        {CARTOES.map((c) => (
+        {CARTOES.filter((c) => !c.soComDocumentos || tenant.documentosLiberados).map((c) => (
           <li key={c.href}>
             <Link href={c.href} className="block h-full rounded-3xl border border-borda bg-cartao p-5 hover:border-campo">
               <span className="block font-titulo text-lg font-semibold">{c.titulo}</span>

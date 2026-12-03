@@ -52,9 +52,9 @@ describe('cabeçalho do painel (D20)', () => {
     expect(s).not.toMatch(/from '(\.\.\/)+cabecalho'|from '\.\/cabecalho'/);
   });
   // Plano 26 (RN-513): requireEquipe só nas páginas de ROTAS_DA_RECEPCAO (a guarda completa, com as actions e as rotas da
-  // API, é a de rotas-da-recepcao.test.ts)
-  it.each(PAGINAS)('%s confere a sessão (requireNutri ou carregarProntuario; requireEquipe só em ROTAS_DA_RECEPCAO)', (f) => {
+  // API, é a de rotas-da-recepcao.test.ts). Plano 22 (R22-11): acessoComDocumentos é requireNutri + o interruptor de documentos.
+  it.each(PAGINAS)('%s confere a sessão (requireNutri, carregarProntuario ou acessoComDocumentos; requireEquipe só em ROTAS_DA_RECEPCAO)', (f) => {
     const rota = `/painel${f === 'page.tsx' ? '' : `/${f.replace(/\/page\.tsx$/, '')}`}`;
-    expect(ler(f)).toMatch(ROTAS_DA_RECEPCAO.includes(rota) ? /requireEquipe\(/ : /requireNutri\(|carregarProntuario\(/);
+    expect(ler(f)).toMatch(ROTAS_DA_RECEPCAO.includes(rota) ? /requireEquipe\(/ : /requireNutri\(|carregarProntuario\(|acessoComDocumentos\(/);
   });
 });

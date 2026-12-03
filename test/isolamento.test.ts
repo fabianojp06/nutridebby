@@ -185,6 +185,31 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
         select ${t}, 'entrada', c.id, 100, '2026-11-10', ${p}, coalesce(app_current_user(), gen_random_uuid()) from c`,
   // Plano 18: cpf nulo (com CPF fixo, a fábrica de P1 e P2 cairia em patient_cadastro_cpf_unico)
   patient_cadastro: (t, p) => sql`insert into patient_cadastro (tenant_id, patient_id, estado_civil) values (${t}, ${p}, 'casado')`,
+  // Plano 27 (spec §9.2–§9.4): as fábricas rodam como `nutri` (gatilhos da P27-01b), menos metas_registros (PAPEL_DA_FABRICA
+  // 'dono'). Envio legal da nutricionista, sem modelo e sem consulta (FKs anuláveis: fora de COM_MAE)
+  questionario_envios: (t, p) =>
+    sql`insert into questionario_envios (tenant_id, patient_id, modelo_snapshot, origem, enviado_por, expira_em)
+        values (${t}, ${p}, '{"nome":"Iso","perguntas":[]}', 'nutri', coalesce(app_current_user(), gen_random_uuid()), now() + interval '14 days')`,
+  recordatorios: (t, p) =>
+    sql`insert into recordatorios (tenant_id, patient_id, dia_relatado, criado_por) values (${t}, ${p}, '2026-01-01', coalesce(app_current_user(), gen_random_uuid()))`,
+  // a mãe no mesmo comando (COM_MAE): o item sem cadastro (só a descrição)
+  recordatorio_itens: (t, p) =>
+    sql`with r as (insert into recordatorios (tenant_id, patient_id, dia_relatado, criado_por)
+                   values (${t}, ${p}, '2026-01-01', coalesce(app_current_user(), gen_random_uuid())) returning id)
+        insert into recordatorio_itens (id, tenant_id, patient_id, recordatorio_id, refeicao, descricao, ordem)
+        select gen_random_uuid(), ${t}, ${p}, r.id, 'Almoço', 'Iso', 0 from r`,
+  // título único por consultório entre os não arquivados: um por chamada (a fábrica roda duas vezes por tenant)
+  metas_modelos: (t) => sql`insert into metas_modelos (tenant_id, titulo, categoria) values (${t}, 'Iso ' || gen_random_uuid()::text, 'agua')`,
+  metas_paciente: (t, p) =>
+    sql`insert into metas_paciente (tenant_id, patient_id, titulo, categoria, inicio, criado_por)
+        values (${t}, ${p}, 'Iso', 'agua', current_date - 1, coalesce(app_current_user(), gen_random_uuid()))`,
+  // a meta no mesmo comando (COM_MAE: o paciente não insere meta); um registro por meta e dia. Semeada pelo contexto vazio do
+  // dono (PAPEL_DA_FABRICA 'dono', P27-01b: metas_registros_regras recusa a equipe e o worker); o dia é o de hoje no fuso
+  // padrão dos tenants da fábrica (app_hoje_do_tenant() é nulo sem app.tenant_id)
+  metas_registros: (t, p) =>
+    sql`with m as (insert into metas_paciente (tenant_id, patient_id, titulo, categoria, inicio, criado_por)
+                   values (${t}, ${p}, 'Iso', 'agua', current_date - 1, coalesce(app_current_user(), gen_random_uuid())) returning id)
+        insert into metas_registros (tenant_id, patient_id, meta_id, dia, cumprida) select ${t}, ${p}, m.id, app_dia_no_fuso(now(), 'America/Sao_Paulo'), true from m`,
   // Plano 22 (spec §9.8): bibliotecas do consultório — nome único por consultório (sem diferença de maiúsculas): um por chamada
   exames_catalogo: (t) => sql`insert into exames_catalogo (tenant_id, nome) values (${t}, 'Iso ' || gen_random_uuid()::text)`,
   exames_modelos_solicitacao: (t) =>
@@ -236,9 +261,20 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
                    values ('Iso', 'iso-' || gen_random_uuid()::text || '@teste.dev', 'recepcao', ${t}) returning id)
         insert into equipe_membros (tenant_id, user_id, papel, convidada_por)
         select ${t}, u.id, 'recepcao', coalesce(app_current_user(), gen_random_uuid()) from u`,
+  // Plano 22 (T10a, spec §9.3, §9.4): itens salvos e modelos de prescrição — nome único por consultório: um por chamada; um
+  // suplemento válido (tipo = 'suplemento', o CHECK prescricao_itens_salvos_tipo_coerente)
+  prescricao_itens_salvos: (t) =>
+    sql`insert into prescricao_itens_salvos (tenant_id, nome, tipo, item) values (${t}, 'Iso ' || gen_random_uuid()::text, 'suplemento',
+        '{"tipo":"suplemento","categoria":"nutriente","composicao":[{"nome":"Iso","quantidade":1,"unidade":"mg"}],"forma":"Cápsula","via":"oral","posologia":"1 ao dia","duracao":"","manipulado":false}')`,
+  prescricao_modelos: (t) =>
+    sql`insert into prescricao_modelos (tenant_id, nome, itens) values (${t}, 'Iso ' || gen_random_uuid()::text,
+        '[{"tipo":"suplemento","categoria":"nutriente","composicao":[{"nome":"Iso","quantidade":1,"unidade":"mg"}],"forma":"Cápsula","via":"oral","posologia":"1 ao dia","duracao":"","manipulado":false}]')`,
 };
-/** Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). */
-const PAPEL_DA_FABRICA: Record<string, TenantRole> = { lembretes_rotina_envios: 'worker', chat_leituras: 'paciente' };
+/**
+ * Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). `'dono'`: o laço
+ * roda a fábrica pelo `owner.pool`, no contexto vazio (Plano 27: metas_registros_regras recusa nutri e worker).
+ */
+const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina_envios: 'worker', metas_registros: 'dono', chat_leituras: 'paciente' };
 /** Tabelas append-only: UPDATE/DELETE já são negados por permissão. */
 // Plano 22 (EP-D41): exam_interpretacoes e exam_versoes — UPDATE, DELETE e TRUNCATE revogados (rls_exames_catalogo)
 // Plano 25: recados (UPDATE, DELETE e TRUNCATE revogados) e chat_mensagens (UPDATE só das colunas do anexo, GRANT de colunas)
@@ -258,8 +294,9 @@ const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autoriza
 // ou pela cascata do lembrete (apagado depois, em ULTIMAS)
 // Plano 25: chat_conversas e chat_leituras — DELETE revogado (0133; só app_chat_apagar_do_titular apaga); chat_avisos_nutri
 // (CH-D70) — DELETE revogado (a linha do consultório)
+// Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros — DELETE revogado (prontuário: nada se apaga)
 // Plano 26: equipe_membros — a recepção é desativada, nunca apagada (RE-D28): DELETE e TRUNCATE revogados
-const SEM_DELETE = new Set(['ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'equipe_membros']);
+const SEM_DELETE = new Set(['equipe_membros', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * R4 do pre-flight (Plano 11): em ia_uso o DELETE é negado por permissão (REVOKE) antes da RLS, para qualquer contexto —
  * inclusive o publico, que não vê linha nenhuma. Em ia_tarefas o publico não vê linha: o gatilho (por linha) nem dispara.
@@ -267,8 +304,9 @@ const SEM_DELETE = new Set(['ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_gera
 // Plano 14B: ia_geracoes_modelos também tem DELETE/TRUNCATE revogados (0112).
 // Plano 20: fin_lancamentos e fin_configuracoes também (0123).
 // Plano 25: chat_conversas, chat_leituras e chat_avisos_nutri também (0133).
+// Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros também.
 // Plano 26: equipe_membros também (rls_recepcao).
-const DELETE_REVOGADO = new Set(['ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'equipe_membros']);
+const DELETE_REVOGADO = new Set(['equipe_membros', 'ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * D19 (Plano 10A): os gatilhos de imutabilidade (0091, T2) — app_documento_imutavel, o das notas e app_codigo_acesso_regras
  * (colunas do código do link, R1 do pre-flight) — recusam mudar tenant_id/patient_id com 42501 ANTES do WITH CHECK da RLS
@@ -295,6 +333,14 @@ const IMUTAVEIS = new Set([
   // Plano 20: fin_lancamentos_regras recusa mudar tenant_id/patient_id com 42501 antes da RLS
   'fin_lancamentos',
   'patient_cadastro',
+  // Plano 27: questionario_envios_regras, recordatorios_regras, recordatorio_itens_colunas_fixas, metas_paciente_regras e
+  // metas_registros_regras (0137) recusam colunas fixas com 42501; a recusa de mudar o tenant ou o titular para fora da sessão
+  // vem da RLS (QP-D35: RETURN NEW), e o `negado` aceita as duas
+  'questionario_envios',
+  'recordatorios',
+  'recordatorio_itens',
+  'metas_paciente',
+  'metas_registros',
   // Plano 25: chat_conversas_regras e chat_leituras_regras (T1b) recusam mudar tenant_id/patient_id (chaves fixas) com 42501
   'chat_conversas',
   'chat_leituras',
@@ -305,6 +351,8 @@ const IMUTAVEIS = new Set([
  * Em signed_documents, só o rascunho é apagado; os EMITIDOS de B ficam (gatilho), e os recibos também (SO_INSERE). Com a
  * FK composta signed_documents_paciente_fk (NO ACTION), o `delete from patients` de B falharia com 23503 nos pacientes
  * que ainda têm documento emitido ou recibo — então patients de B só apaga os pacientes sem eles (revisão do rascunho).
+ * Plano 27: o mesmo para os titulares com linha em questionario_envios, recordatorios, metas_paciente e metas_registros (DELETE
+ * revogado: as linhas ficam e seguram a FK).
  */
 const SO_APAGA: Record<string, SQL> = {
   signed_documents: sql`status = 'rascunho'`,
@@ -319,7 +367,11 @@ const SO_APAGA: Record<string, SQL> = {
                 and not exists (select 1 from fin_lancamentos f where f.tenant_id = patients.tenant_id and f.patient_id = patients.id)
                 and not exists (select 1 from patient_cadastro c where c.tenant_id = patients.tenant_id and c.patient_id = patients.id)
                 and not exists (select 1 from aniversario_autorizacoes a where a.tenant_id = patients.tenant_id and a.patient_id = patients.id)
-                and not exists (select 1 from chat_conversas x where x.tenant_id = patients.tenant_id and x.patient_id = patients.id)`,
+                and not exists (select 1 from chat_conversas x where x.tenant_id = patients.tenant_id and x.patient_id = patients.id)
+                and not exists (select 1 from questionario_envios q where q.tenant_id = patients.tenant_id and q.patient_id = patients.id)
+                and not exists (select 1 from recordatorios r where r.tenant_id = patients.tenant_id and r.patient_id = patients.id)
+                and not exists (select 1 from metas_paciente m where m.tenant_id = patients.tenant_id and m.patient_id = patients.id)
+                and not exists (select 1 from metas_registros m where m.tenant_id = patients.tenant_id and m.patient_id = patients.id)`,
   // Plano 20: a categoria com lançamento não se apaga (FK NO ACTION de fin_lancamentos, que está em SEM_DELETE) e "Consultas"
   // (chave preenchida) nunca (gatilho fin_categorias_fixas)
   fin_categorias: sql`chave is null and not exists (select 1 from fin_lancamentos f where f.tenant_id = fin_categorias.tenant_id and f.categoria_id = fin_categorias.id)`,
@@ -385,6 +437,10 @@ beforeAll(async () => {
     if (!FABRICAS[t]) continue;
     for (const tenantId of [A, B]) {
       const role = PAPEL_DA_FABRICA[t] ?? 'nutri';
+      if (role === 'dono') {
+        for (const p of PAC[tenantId]) await owner.db.execute(FABRICAS[t](tenantId, p));
+        continue;
+      }
       // Plano 25 (CH-D58): fábrica de paciente, com o próprio paciente e um ator (sessão com conta)
       const sessao = (p: string) =>
         role === 'paciente' ? { patientId: p, actorUserId: randomUUID() } : role === 'nutri' ? { actorUserId: randomUUID() } : {};
@@ -412,10 +468,13 @@ afterAll(async () => {
 
 /** Coluna do titular por tabela: em `patients` é o próprio `id` (app_enable_patient_rls('patients', 'id')). */
 const COLUNA_TITULAR: Record<string, string> = { patients: 'id' };
-/** O paciente nunca é apagado (arquiva, bloqueia, anonimiza), e as filhas `staff_only`, invisíveis para P2, seguram a FK. */
-// Plano 25 (CH-D58): chat_conversas e chat_leituras têm o DELETE revogado — o DELETE da P2 (sem savepoint) daria 42501 de
-// permissão antes da RLS; a prova está em src/modules/mensagens/banco.test.ts
-const SEM_DELETE_DO_PACIENTE = new Set(['patients', 'chat_conversas', 'chat_leituras']);
+/**
+ * O paciente nunca é apagado (arquiva, bloqueia, anonimiza), e as filhas `staff_only`, invisíveis para P2, seguram a FK.
+ * Plano 27: o paciente lê as tabelas novas e o DELETE dele dá "permission denied" (REVOKE) em vez de 0 linhas.
+ * Plano 25 (CH-D58): o mesmo em chat_conversas e chat_leituras (DELETE revogado, 42501 antes da RLS);
+ * a prova está em src/modules/mensagens/banco.test.ts
+ */
+const SEM_DELETE_DO_PACIENTE = new Set(['patients', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros', 'chat_conversas', 'chat_leituras']);
 
 const colunaTitular = async (t: string): Promise<string | null> => {
   if (COLUNA_TITULAR[t]) return COLUNA_TITULAR[t];
@@ -458,6 +517,10 @@ const COM_MAE = new Set([
   // Plano 20: escolha registrada na spec §9.5 — a recusa dos negativos de INSERT vem da política de fin_categorias; a prova
   // da política da própria fin_lancamentos está em src/modules/financeiro/banco.test.ts
   'fin_lancamentos',
+  // Plano 27: a mãe (recordatorios, metas_paciente) é obrigatória; a prova da política da própria tabela está em
+  // src/modules/{recordatorio,metas}/banco.test.ts
+  'recordatorio_itens',
+  'metas_registros',
   // Plano 22: a recusa dos negativos de INSERT vem de exams; prova própria em src/modules/exames/banco.test.ts
   'exam_interpretacoes',
   'exam_versoes',
@@ -485,12 +548,17 @@ const negado = (e: unknown) => (((e as { cause?: unknown }).cause ?? e) as { cod
  * Plano 12: exam_submissions — gatilho exam_submissions_regras (0102); o paciente só cancela o próprio recebido.
  * Plano 15: ia_nutri_mensagens — gatilho ia_nutri_mensagens_regras (0116); o paciente encaminha a própria pergunta respondida.
  * Plano 17: lembretes_rotina — gatilho lembretes_rotina_regras (0119); o paciente desliga o próprio lembrete.
+ * Plano 27: questionario_envios — gatilho questionario_envios_regras (0137); o paciente com login responde pelo app o próprio
+ * envio aberto. metas_registros — gatilho metas_registros_regras (0137); o UPDATE sem mudança passa (o registro de hoje e de
+ * ontem é provado em src/modules/metas/banco.test.ts).
  */
 const UPDATE_DO_PACIENTE: Record<string, SQL> = {
   data_exports: sql`status = 'falhou'`,
   exam_submissions: sql`status = 'cancelado'`,
   ia_nutri_mensagens: sql`encaminhada_em = now()`,
   lembretes_rotina: sql`desligado_pelo_paciente_em = now()`,
+  questionario_envios: sql`situacao = 'respondido', respostas = '{}'::jsonb, respondido_via = 'app'`,
+  metas_registros: sql`cumprida = cumprida`,
   // Plano 25: chat_leituras — a P2 avança o próprio marcador (paciente_leitura_propria_update; gatilho chat_leituras_regras, T1b)
   chat_leituras: sql`lida_ate = lida_ate`,
 };

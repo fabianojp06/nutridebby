@@ -5,6 +5,7 @@ import { DPA_PARAGRAFOS, DPA_ROTULO, DPA_TITULO, DPA_VERSAO } from '@/modules/pl
 import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { SIGILO_EQUIPE_TEXTO, SIGILO_EQUIPE_VERSAO } from '@/modules/plataforma/textos-versionados';
 import { TextoLegalView } from '@/components/texto-legal';
+import { aceitarConviteAction } from './actions';
 import { ConviteForm } from './form';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ export default async function ConvitePage({ params }: PageProps<'/convite/[token
         <section className="rounded border p-3 text-sm">
           <TextoLegalView texto={SIGILO_EQUIPE_TEXTO} id="sigilo-titulo" classeTitulo="font-semibold" />
         </section>
-        <ConviteForm token={token} rotulo={MSG_EQUIPE.convite.rotuloTermo} versao={SIGILO_EQUIPE_VERSAO} aceite="sigilo" />
+        <ConviteForm acao={aceitarConviteAction.bind(null, token)} rotuloDpa={MSG_EQUIPE.convite.rotuloTermo} versao={SIGILO_EQUIPE_VERSAO} aceite="sigilo" />
       </main>
     );
   }
@@ -45,7 +46,8 @@ export default async function ConvitePage({ params }: PageProps<'/convite/[token
         <h2 id="dpa-titulo" className="font-semibold">{DPA_TITULO}</h2>
         {DPA_PARAGRAFOS.map((p) => <p key={p}>{p}</p>)}
       </section>
-      <ConviteForm token={token} rotulo={DPA_ROTULO} versao={DPA_VERSAO} />
+      {/* SUS-128: o `.bind` fica aqui (servidor), não no componente cliente */}
+      <ConviteForm acao={aceitarConviteAction.bind(null, token)} rotuloDpa={DPA_ROTULO} versao={DPA_VERSAO} />
     </main>
   );
 }

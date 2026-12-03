@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { escolherTema, irPeloMenu } from './painel';
 
@@ -90,7 +90,7 @@ test('da consulta realizada ao recebido na mesma tela, sem digitar o valor; sai 
   await nutri.getByLabel('Paciente').selectOption({ label: `${paciente.nome} (${paciente.email})` });
   await nutri.getByLabel('Hora').fill(inicio.hora);
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   const consulta = new URL(nutri.url()).pathname;
 
   await nutri.getByRole('button', { name: 'Realizada' }).click();
@@ -122,7 +122,7 @@ test('da consulta realizada ao recebido na mesma tela, sem digitar o valor; sai 
   await nutri.getByLabel('Paciente').selectOption({ label: `${paciente.nome} (${paciente.email})` });
   await nutri.getByLabel('Hora').fill(segunda.hora);
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   const consultaAberta = new URL(nutri.url()).pathname;
   await nutri.getByRole('button', { name: 'Realizada' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Presença registrada. Cobrança de R$ 250,00 criada no Financeiro.' })).toBeVisible();
@@ -168,6 +168,28 @@ test('da consulta realizada ao recebido na mesma tela, sem digitar o valor; sai 
   await nutri.goto('/painel/financeiro');
   const ultimos = nutri.getByRole('region', { name: 'Últimos lançamentos' });
   await expect(ultimos.getByRole('listitem').filter({ hasText: paciente.nome }).filter({ hasText: 'Recebido' })).toContainText('R$ 250,00 · Recebido');
+});
+
+test('Plano 23 (US-416, RN-437): "Local" em Lançamentos e em Relatórios — a cobrança da consulta no "Consultório", não em "Sem local"; o fluxo diz "Local: Todos os locais"', async () => {
+  // a consulta do teste anterior foi marcada no local principal que o consultório novo ganhou ao abrir a Nova consulta
+  await nutri.goto('/painel/financeiro/lancamentos');
+  await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Consultório' });
+  await nutri.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(nutri).toHaveURL(/[?&]local=[0-9a-f-]{36}/);
+  await expect(nutri.getByRole('listitem').filter({ hasText: paciente.nome }).first()).toBeVisible();
+  await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Sem local' });
+  await nutri.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(nutri).toHaveURL(/[?&]local=sem_local/);
+  await expect(nutri.getByRole('listitem').filter({ hasText: paciente.nome })).toHaveCount(0);
+
+  await nutri.goto('/painel/financeiro/relatorios');
+  await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Consultório' });
+  await nutri.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(nutri).toHaveURL(/[?&]local=[0-9a-f-]{36}/);
+  await expect(nutri.getByRole('region', { name: /Fluxo de caixa de/ }).getByText('Local: Todos os locais', { exact: true })).toBeVisible();
+  await expect(nutri.getByRole('region', { name: 'Entradas e saídas nos últimos 12 meses' }).getByText('Local: Consultório', { exact: true })).toBeVisible();
+  // o CSV tem o seletor próprio ("Local dos lançamentos"), que começa no local escolhido
+  await expect(nutri.getByLabel('Local dos lançamentos', { exact: true }).locator('option:checked')).toHaveText('Consultório');
 });
 
 test('CSV dos lançamentos: 13 meses mostram o alerta sem baixar; 1 mês baixa o arquivo sem a coluna Paciente (US-306)', async () => {

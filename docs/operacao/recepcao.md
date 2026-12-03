@@ -8,7 +8,7 @@ completado na T11b (telas, `EQUIPE_LIGADA`, E2E). Spec: `docs/superpowers/specs/
 
 Duas migrations (números dados pelo `pnpm db:generate` sobre a `main` do momento; nada reservado, `sessoes-paralelas.md` §5).
 No rebase sobre a `main` `c5a4050` (Plano 25 PR 1, com a `0132_mensagens` e a `0133_rls_mensagens`, e Plano 22 PR 3) ficaram
-`0134_recepcao` e `0135_rls_recepcao` — numeração **provisória** (seção "Antes do merge", abaixo):
+`0134_recepcao` e `0135_rls_recepcao` — numeração definitiva (refeita em 03/12/2026 sobre a main com o #68) (seção "Antes do merge", abaixo):
 
 - **gerada `0134_recepcao`** — tabela `equipe_membros`; `user.ultimo_acesso_em` (anulável); CHECK `user_app_role_valido`
   com `recepcao` e o novo `user_recepcao_com_tenant`; `invites_tipo_valido` e `invites_alvo` com o convite `recepcao`.
