@@ -54,7 +54,7 @@ os valores marcados "10A" abaixo. **Atualização do Plano 11** (`2efa27b`, PR #
 | Arquivos de teste do Vitest | **219** (215 em `src/`, ao lado do código; 4 em `test/`); 10A: **244**; 11: **282** | `find src test -name "*.test.ts" \| wc -l` |
 | Casos do Vitest (execução) | **2024**; 10A: **2244**; 11: **2558** | "Resultado da entrega" do Plano 08 (`pnpm test` com 219 arquivos e 2024 testes); relatório das correções do `/code-review high` do PR #19 (244 arquivos, 2244 testes) e do PR #23 (282 arquivos, 2558 testes) |
 | Chamadas `it(`/`test(` no código | 1502 | Contagem estática; a diferença para 2024 vem de laços e `it.each` (21 arquivos usam `it.each`) |
-| Specs do Playwright | **17**; 10A: **18** (`documentos.spec.ts`); 11: **21** (`painel-pwa.spec.ts` do Plano 09, `ia-laudos.spec.ts` e `conferencia-ia.spec.ts`); em 17/11/2026, com o Plano 18, PR 2 (`cadastro.spec.ts`), e o Plano 20 (`financeiro.spec.ts`): **36** | `ls e2e/*.spec.ts` |
+| Specs do Playwright | **17**; 10A: **18** (`documentos.spec.ts`); 11: **21** (`painel-pwa.spec.ts` do Plano 09, `ia-laudos.spec.ts` e `conferencia-ia.spec.ts`); em 17/11/2026, com o Plano 18, PR 2 (`cadastro.spec.ts`), e o Plano 20 (`financeiro.spec.ts`): **36**; com o Plano 23, PR 2 (`agenda-2.spec.ts`, branch `plano-23-agenda-2`): **37**; na `main` `96d6f94` (Plano 22 e SUS-108): **39**; com o Plano 23 rebaseado sobre ela (24/11/2026): **40** | `ls e2e/*.spec.ts` |
 | Testes E2E (execução no CI) | **130**, em 10,6 min | "Resultado da entrega" do Plano 08; 120 chamadas `test(` estáticas, o resto vem de laços (ex.: um teste por rota do portal em `e2e/acessibilidade.spec.ts:138-139`) |
 | Migrations | **89** (`0000` a `0088`); 10A: **94** (`0000` a `0093`); 11: **101** (`0000` a `0100`) | `ls drizzle/*.sql`; 24 delas (10A: 25; 11: 26) se chamam `*rls_*` |
 | Fábricas na matriz de isolamento | 36 (34 tabelas do app + 2 tabelas-fixture do `global-setup`); 10A: 40 (38 + 2); 11: 42 (40 + 2) | `FABRICAS`, `test/isolamento.test.ts:24` |
@@ -75,7 +75,7 @@ os valores marcados "10A" abaixo. **Atualização do Plano 11** (`2efa27b`, PR #
 | Opção | Valor | Por quê |
 |---|---|---|
 | `include` | `src/**/*.test.ts`, `test/**/*.test.ts` | Testes ficam ao lado do código; `test/` guarda os transversais |
-| `exclude` | Com `CI`, também os `*.tempo.test.ts` | Os **testes que medem tempo** (p95 da busca, RNF-01, em `busca.tempo.test.ts`; tempo linear do SVG em `logo.tempo.test.ts`) rodam no CI depois da suíte, sozinhos: `pnpm test:tempo` (`VITEST_SO_TEMPO=1`, só esses arquivos, `fileParallelism: false`). Ao lado dos outros workers, a cota de 4 vCPU do runner pausa o grupo e o teste mede a pausa (CI do PR #34: p95 de 434 e 575 ms com o `acesso.test.ts` ao lado; 46–78 ms sozinho). Local: `pnpm test` roda tudo |
+| `exclude` | Com `CI`, também os `*.tempo.test.ts` | Os **testes que medem tempo** (p95 da busca, RNF-01, em `busca.tempo.test.ts`; tempo linear do SVG em `logo.tempo.test.ts`; desde o Plano 25, PR 3, um recado a 500 destinatários numa transação em menos de 5 s, RNF-442, em `src/modules/mensagens/recados.tempo.test.ts`) rodam no CI depois da suíte, sozinhos: `pnpm test:tempo` (`VITEST_SO_TEMPO=1`, só esses arquivos, `fileParallelism: false`). Ao lado dos outros workers, a cota de 4 vCPU do runner pausa o grupo e o teste mede a pausa (CI do PR #34: p95 de 434 e 575 ms com o `acesso.test.ts` ao lado; 46–78 ms sozinho). Local: `pnpm test` roda tudo |
 | `globalSetup` | `test/global-setup.ts` | Sobe **um** Postgres para a suíte inteira |
 | `setupFiles` | `test/setup.ts` | Variáveis de ambiente de teste em cada arquivo |
 | `hookTimeout` | 120 s | Subir o container e rodar todas as migrations leva tempo |
@@ -192,7 +192,7 @@ com a rede direta do runner próprio.
 - **Sem rede.** E-mail, WhatsApp e push entram por injeção de dependência (`depsDeEnvio`, `transporteFalso`,
   `whatsappFalso`). O `web-push` real é exercitado com o `https.request` trocado (`src/modules/notificacoes/push.test.ts`,
   casos "rodada 1" e "rodada 2").
-- **Corridas determinísticas.** `perdeCorridaNoBanco` e `perdeDeadlockNoBanco` (`test/agenda.ts:53` e `:100`) forçam o
+- **Corridas determinísticas.** `perdeCorridaNoBanco` e `perdeDeadlockNoBanco` (`test/agenda.ts:126` e `:178`) forçam o
   caminho em que o banco decide, em vez de torcer para a corrida acontecer.
 - **"A guarda funciona".** Toda guarda tem um teste negativo: cria uma tabela temporária ou remove uma política
   **dentro de uma transação**, confere que a guarda acusa e faz `rollback` (ex.: `audit-guard.test.ts`, caso
@@ -220,6 +220,14 @@ registro de meta pelo gatilho sob `FORCE RLS` (hoje e ontem no fuso de um tenant
 têm testes próprios em `src/modules/questionarios/banco.test.ts`, `src/modules/metas/banco.test.ts` e
 `src/modules/recordatorio/banco.test.ts` (93 chamadas `it(`; CHECKs provados pelo dono com os gatilhos desligados na
 transação, `session_replication_role`).
+cria tabela temporária (M5) e que a função `SECURITY DEFINER` das métricas do admin funciona sob `FORCE RLS`.
+Desde o Plano 25 (CH-D51), também o `describe('Plano 25: peças SECURITY DEFINER com dono NOBYPASSRLS')`
+(`src/db/migrate-owner.test.ts:593`): as três funções da `rls_mensagens` são `SECURITY DEFINER` do dono sem superusuário,
+com `search_path` fixo e sem `EXECUTE` do `PUBLIC`; `app_chat_aviso_nutri_devido` cria a linha, marca a janela de 2 h,
+respeita o horário e o aviso desligado, restaura o contexto e recusa (`42501`) as sessões `nutri`, `publico`, `worker` e
+de paciente sem conta; `app_chat_soltar_anexo` e `app_chat_apagar_do_titular` só no `worker`, com as recusas de cada
+ramo e o "hoje" no fuso do consultório (nem `current_date`, nem São Paulo fixo). É o único cluster com dono sem
+superusuário, como em produção.
 
 ### Fora do Vitest
 
@@ -251,8 +259,9 @@ o porquê.
 **Por que a guarda confere a expressão e não só o nome.** Uma política `paciente_sem_delete USING (true)` tem o nome
 e o comando certos e não nega nada. A guarda normaliza o texto que o Postgres guarda e compara com a negação
 esperada (`normalizarExpressao` e `NEGA_PACIENTE`, `rls-guard.ts:216-217`; débito B-5 do Plano 06). O mesmo vale para a audiência: uma
+esperada (`normalizarExpressao` e `NEGA_PACIENTE`, `rls-guard.ts:218-219`; débito B-5 do Plano 06). O mesmo vale para a audiência: uma
 `paciente_conteudo_visivel USING (true)` mostraria ao paciente todo conteúdo do tenant (`AUDIENCIA_EXIGE`,
-`HERDA_DE_CONTENTS`, R11 do Plano 07). Os testes "B-5" e "R11" de `src/db/rls-guard.test.ts` (`:170` e `:204`)
+`HERDA_DE_CONTENTS`, R11 do Plano 07). Os testes "B-5" e "R11" de `src/db/rls-guard.test.ts` (`:198` e `:232`)
 provam que essas armadilhas quebram o CI.
 
 **Por que "negar por padrão".** O `publico` (Plano 05, D11) e a escrita do paciente (Plano 06, D1) nascem negados
@@ -277,6 +286,7 @@ Outros testes de banco que funcionam como guarda:
 todas as tabelas 🔒". Nasceu no Plano 02, Tarefa 8, e cada plano acrescentou as suas tabelas.
 
 **Montagem (`beforeAll`, `:331`).** Cria dois tenants, A e B, cada um com dois pacientes (`PAC`). A tem os pacientes
+**Montagem (`beforeAll`, `:312`).** Cria dois tenants, A e B, cada um com dois pacientes (`PAC`). A tem os pacientes
 P1 e P2. Para cada tabela com `tenant_id` fora de `RLS_EXCEPTIONS`, roda a fábrica uma vez por paciente de cada
 tenant, como nutricionista (`withTenant`, papel `nutri`, conexão `nutri_app`), salvo o papel de `PAPEL_DA_FABRICA`. Semear os **dois** tenants faz o teste
 falhar tanto se uma política negar tudo quanto se liberar tudo (PF-F3).
@@ -286,7 +296,7 @@ falhar tanto se uma política negar tudo quanto se liberar tudo (PF-F3).
 | `FABRICAS` | `:24` | Tabela → função `(tenantId, patientId) => SQL` que grava uma linha. Fábrica que precisa de linha-mãe cria a mãe **no mesmo comando** (CTE), ex.: `consultation_notes`, `meal_items`, `recipe_ingredients` |
 | `PAPEL_DA_FABRICA` | `:215` | Plano 17: papel do `beforeAll` quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão); `lembretes_rotina_envios` é semeada como `worker` (o gatilho `lembretes_rotina_envios_do_worker` recusa a equipe). Plano 27: o valor `'dono'` roda a fábrica pelo `owner.pool`, no contexto vazio — `metas_registros`, que o gatilho `metas_registros_regras` recusa à equipe e ao `worker` |
 | `SO_INSERE` | `:217` | Tabelas append-only (`audit_log` e, desde o Plano 10A, `signed_document_receipts`; depois `ia_autorizacoes`, Plano 14A, e `ia_nutri_consentimentos`, Plano 15): UPDATE/DELETE já são negados por permissão |
-| `SEM_DELETE`, `DELETE_REVOGADO` | `:230`, `:238` | Plano 11 (D9): em `ia_tarefas` e `ia_uso` o DELETE da equipe é negado (gatilho `ia_tarefas_sem_apagar`; `REVOKE` em `ia_uso`): o teste do tenant B pula o DELETE e confere que nada sumiu; em `ia_uso` a recusa vem da permissão, antes da RLS, para qualquer contexto (inclusive `publico`; R4 do pre-flight). Plano 20: `fin_lancamentos` e `fin_configuracoes` nas duas listas (`REVOKE DELETE, TRUNCATE`, 0123). Plano 27: `questionario_envios`, `recordatorios`, `metas_paciente` e `metas_registros` nas duas (`REVOKE DELETE, TRUNCATE`, 0128) |
+| `SEM_DELETE`, `DELETE_REVOGADO` | `:230`, `:238` | Plano 11 (D9): em `ia_tarefas` e `ia_uso` o DELETE da equipe é negado (gatilho `ia_tarefas_sem_apagar`; `REVOKE` em `ia_uso`): o teste do tenant B pula o DELETE e confere que nada sumiu; em `ia_uso` a recusa vem da permissão, antes da RLS, para qualquer contexto (inclusive `publico`; R4 do pre-flight). Plano 20: `fin_lancamentos` e `fin_configuracoes` nas duas listas (`REVOKE DELETE, TRUNCATE`, 0123). Plano 27: `questionario_envios`, `recordatorios`, `metas_paciente` e `metas_registros` nas duas (`REVOKE DELETE, TRUNCATE`, 0137) |
 | `IMUTAVEIS` | `:252` | Plano 10A (D19): `signed_documents`, `signed_document_notes`, `document_access_codes`; Plano 11 (revisão final): `ia_tarefas`; depois `exam_submissions` (Plano 12), `ia_geracoes_modelos` (14B-1), `ia_nutri_mensagens` (15), `lembretes_rotina` e `lembretes_rotina_envios` (17), `fin_lancamentos` (20) — o gatilho recusa mudar `tenant_id`/`patient_id` com `42501` antes do `WITH CHECK` da RLS (mensagem própria, não "row-level security"). Plano 27: `questionario_envios`, `recordatorios`, `recordatorio_itens`, `metas_paciente` e `metas_registros` — os gatilhos recusam coluna fixa com `42501`, mas mudar o tenant ou o titular para fora da sessão cai na RLS (QP-D35: `RETURN NEW`); o `negado` aceita qualquer 42501 |
 | `SO_APAGA` | `:281` | Plano 10A: em `signed_documents` o DELETE de B só apaga rascunhos (os emitidos ficam, pelo gatilho); em `patients`, só os pacientes sem documento nem recibo (FK `NO ACTION`) — e, desde o Plano 20, sem lançamento do Financeiro; desde o Plano 27, sem envio de questionário, recordatório, meta nem registro de meta (DELETE revogado: as linhas ficam e seguram a FK). Um paciente a mais por tenant, sem documento, faz o filtro casar. Plano 20: `fin_categorias` só sem lançamento e sem `chave` ("Consultas" nunca sai) |
 | `ULTIMAS` | `:307` | Apagadas por último no teste de DELETE, porque as filhas têm FK `NO ACTION`/`RESTRICT` para elas (`foods`), ou cascata que zeraria linhas de B que o teste ainda conta (`contents`, `recipes`); desde o Plano 10A, `signed_documents` e `stored_files` (FKs `NO ACTION` dos PDFs); desde o Plano 17, `lembretes_rotina` (apagar antes zeraria em cascata as marcas de B); `patients` é sempre a última. `fin_categorias` (Plano 20) fica fora: a única filha está em `SEM_DELETE` e o `SO_APAGA` deixa de fora a categoria com lançamento |
@@ -307,12 +317,49 @@ falhar tanto se uma política negar tudo quanto se liberar tudo (PF-F3).
 | `conta` (`:548`) | Sem tenant, a conta do paciente não vê nem grava nada (só `patients` da própria conta) |
 | Leitura, alteração e exclusão de B (`:559`) | B só vê e só altera as próprias linhas; as de A ficam intactas (contagem feita com o dono) |
 | Leitura, alteração e exclusão de P2 (`:609`) | P2 só vê e altera as próprias linhas; as de P1 ficam intactas |
+| `PAPEL_DA_FABRICA` | `:207` | Plano 17: papel do `beforeAll` quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão); `lembretes_rotina_envios` é semeada como `worker` (o gatilho `lembretes_rotina_envios_do_worker` recusa a equipe) |
+| `SO_INSERE` | `:210` | Tabelas append-only (`audit_log` e, desde o Plano 10A, `signed_document_receipts`; depois `ia_autorizacoes`, Plano 14A, e `ia_nutri_consentimentos`, Plano 15; `exam_interpretacoes` e `exam_versoes`, Plano 22; `aniversario_autorizacoes`, Plano 23): UPDATE/DELETE já são negados por permissão |
+| `SEM_DELETE`, `DELETE_REVOGADO` | `:224`, `:231` | Plano 11 (D9): em `ia_tarefas` e `ia_uso` o DELETE da equipe é negado (gatilho `ia_tarefas_sem_apagar`; `REVOKE` em `ia_uso`): o teste do tenant B pula o DELETE e confere que nada sumiu; em `ia_uso` a recusa vem da permissão, antes da RLS, para qualquer contexto (inclusive `publico`; R4 do pre-flight). Plano 20: `fin_lancamentos` e `fin_configuracoes` nas duas listas (`REVOKE DELETE, TRUNCATE`, 0123). Limpeza dos Minor (TRI-17-20 #5): `lembretes_rotina_envios` em `SEM_DELETE` (gatilho `lembretes_rotina_envios_sem_apagar`, 0129; as marcas de B saem pela cascata de `lembretes_rotina`, em `ULTIMAS`) |
+| `IMUTAVEIS` | `:245` | Plano 10A (D19): `signed_documents`, `signed_document_notes`, `document_access_codes`; Plano 11 (revisão final): `ia_tarefas`; depois `exam_submissions` (Plano 12), `ia_geracoes_modelos` (14B-1), `ia_nutri_mensagens` (15), `lembretes_rotina` e `lembretes_rotina_envios` (17), `fin_lancamentos` (20) — o gatilho recusa mudar `tenant_id`/`patient_id` com `42501` antes do `WITH CHECK` da RLS (mensagem própria, não "row-level security") |
+| `SO_APAGA` | `:264` | Plano 10A: em `signed_documents` o DELETE de B só apaga rascunhos (os emitidos ficam, pelo gatilho); em `patients`, só os pacientes sem documento nem recibo (FK `NO ACTION`) — e, desde o Plano 20, sem lançamento do Financeiro. Um paciente a mais por tenant, sem documento, faz o filtro casar. Plano 20: `fin_categorias` só sem lançamento e sem `chave` ("Consultas" nunca sai) |
+| `ULTIMAS` | `:288` | Apagadas por último no teste de DELETE, porque as filhas têm FK `NO ACTION`/`RESTRICT` para elas (`foods`), ou cascata que zeraria linhas de B que o teste ainda conta (`contents`, `recipes`); desde o Plano 10A, `signed_documents` e `stored_files` (FKs `NO ACTION` dos PDFs); desde o Plano 17, `lembretes_rotina` (apagar antes zeraria em cascata as marcas de B); desde o Plano 23, `locais_atendimento`, logo depois de `appointments` (`appointments`, `availability_rules` e `public_booking_requests` apontam para ela com `NO ACTION`); `patients` é sempre a última. `fin_categorias` (Plano 20) fica fora: a única filha está em `SEM_DELETE` e o `SO_APAGA` deixa de fora a categoria com lançamento |
+| `COLUNA_TITULAR` | `:357` | Em `patients` o titular é a coluna `id` |
+| `SEM_DELETE_DO_PACIENTE` | `:359` | O paciente nunca é apagado (arquiva, bloqueia, anonimiza) |
+| `UPDATE_DO_PACIENTE` | `:420` | O único UPDATE que a sessão de paciente consegue na própria linha de `data_exports` (`pendente → falhou`); depois `exam_submissions` (Plano 12), `ia_nutri_mensagens` (15) e `lembretes_rotina` (`desligado_pelo_paciente_em = now()`, 17) |
+
+**O que cada caso prova (`describe` em `:433`):**
+
+| Caso | Prova |
+|---|---|
+| "toda tabela com tenant_id tem fábrica neste teste" (`:434`) | Tabela nova sem fábrica quebra o CI |
+| WITH CHECK do tenant (`:439`) | B não grava linha com o `tenant_id` de A nem move a própria linha para A |
+| WITH CHECK do paciente (`:452`) | P2 não grava linha de P1 nem move a própria para P1 |
+| D1 (`:473`) | Fora de `PACIENTE_ESCREVE`, P2 não cria nem a própria linha |
+| `staff_only` (`:482`) | A sessão de paciente não vê nem grava nada nessas tabelas |
+| `publico` (`:495`) | O visitante só lê e grava o que `PUBLICO_LIBERADO` declara |
+| `conta` (`:516`) | Sem tenant, a conta do paciente não vê nem grava nada (só `patients` da própria conta) |
+| Leitura, alteração e exclusão de B (`:527`) | B só vê e só altera as próprias linhas; as de A ficam intactas (contagem feita com o dono) |
+| Leitura, alteração e exclusão de P2 (`:577`) | P2 só vê e altera as próprias linhas; as de P1 ficam intactas |
 
 O teste distingue a recusa da RLS (`violaRls`: código `42501` e mensagem de *row-level security*) de outro erro
 qualquer. Uma FK quebrada não conta como isolamento. Desde o Plano 11 (revisão da T1), nos testes negativos de escrita a
 recusa tem de vir da política **da própria tabela** (`violaRlsDe`: a mensagem cita `for table "<tabela>"`); só as
 fábricas de `COM_MAE` (`:409`; desde o Plano 17, também `lembretes_rotina_envios`, que cria o lembrete-mãe no mesmo comando; desde o Plano 20, `fin_lancamentos`, que cria a categoria no mesmo comando — a prova da política da própria tabela no INSERT fica em `src/modules/financeiro/banco.test.ts`; desde o Plano 27, `recordatorio_itens` e `metas_registros`, com a mãe obrigatória criada no mesmo comando e a prova da própria política em `src/modules/{recordatorio,metas}/banco.test.ts`), que criam a mãe no mesmo comando, aceitam a recusa da mãe. Tabela nova não entra em
+fábricas de `COM_MAE` (`:383`; desde o Plano 17, também `lembretes_rotina_envios`, que cria o lembrete-mãe no mesmo comando; desde o Plano 20, `fin_lancamentos`, que cria a categoria no mesmo comando — a prova da política da própria tabela no INSERT fica em `src/modules/financeiro/banco.test.ts`), que criam a mãe no mesmo comando, aceitam a recusa da mãe. Tabela nova não entra em
 `COM_MAE`: a fábrica grava só a própria tabela, como a de `ia_tarefas` (`exam_id` nulo, status `falhou`).
+
+**Plano 25 (mensagens e recados; linhas em `fdeefa0`).** Fábricas das sete tabelas (`:190-210`), nenhuma em `COM_MAE`
+(a conversa nasce liberada e, pela ordem de `listTenantTables`, é semeada antes do marcador e das mensagens). O
+`beforeAll` (`:321`) grava o carimbo profissional (`CARIMBO`, `:14`) nos tenants A e B (`:332`), porque os gatilhos do
+chat e dos recados o exigem, e o **corpo** dele mudou (exceção avisada, CH-D58): a fábrica pode rodar como sessão de
+paciente, com o próprio paciente e um ator (`sessao`, `:350`) — `chat_leituras` entra em `PAPEL_DA_FABRICA` (`:213`) como
+`paciente`, porque o lado `paciente` do marcador só é gravado pela sessão dele. `recados` e `chat_mensagens` em
+`SO_INSERE` (`:216`); `chat_conversas`, `chat_leituras` e `chat_avisos_nutri` em `SEM_DELETE` e `DELETE_REVOGADO`
+(`:230`, `:238`); `chat_conversas` e `chat_leituras` em `IMUTAVEIS` e em `SEM_DELETE_DO_PACIENTE` (`:374`: o DELETE da P2
+daria o `42501` da permissão antes da RLS; a prova fica em `src/modules/mensagens/banco.test.ts`); `chat_leituras` em
+`UPDATE_DO_PACIENTE` (`:438`, `lida_ate = lida_ate`); e o filtro de `SO_APAGA.patients` ganhou a linha `and not exists
+(… chat_conversas …)` no fim (`:286`). No rebase, fica o corpo do `beforeAll` da `main` e se reaplica só a troca da
+fábrica de paciente.
 
 ### 7.4.3 Guardas de código (leitura do fonte)
 
@@ -323,7 +370,7 @@ fábricas de `COM_MAE` (`:409`; desde o Plano 17, também `lembretes_rotina_envi
 | Ações e APIs do painel fora da sessão certa | `src/app/painel/acoes-de-paciente.test.ts`, `src/app/api/painel/acesso-negado.test.ts` | Toda função exportada de todo arquivo `actions.ts` de `src/app/painel` e `src/app/admin` (`acoesDe`, `acoes-de-paciente.test.ts:31-35`), chamada por paciente, volta ao portal; por nutricionista, as do admin voltam ao painel; toda rota de `/api/painel` responde 403 a paciente e a admin. Ação `'use server'` fora de um `actions.ts` (em `page.tsx` ou outro arquivo) **não** é conferida |
 | Origem nas rotas de escrita com cookie (P09-01) | `src/app/api/mesma-origem-rotas.test.ts` | Toda rota de `src/app/api/{painel,p,documento}` (lista lida do disco) chamada em `POST`/`PUT`/`PATCH`/`DELETE` sem cookie e com `Origin: https://evil.example` responde 403: a origem é conferida antes da sessão (uma rota que lesse a sessão primeiro daria 401). Fora, de propósito: `/api/auth`, `/api/n`, `/api/webhooks`, `/api/csp-relatorio`, `/api/erro-cliente` |
 | Liberação das receitas do plano | `src/modules/portal/conteudos.test.ts`, caso "guarda: só 'Meu plano' e o detalhe pelo cartão…" (`:151`) | `liberarReceitasDoPlano` só em `planoDoPaciente` e `conteudoDoPaciente(…, { doPlano: true })` |
-| PDF e ZIP só no worker | `src/modules/pacientes/exportacao.test.ts:1125` | Nada do grafo do Next (`src/app`, `proxy`, `instrumentation`, `next.config`) alcança `exportacao-job`, os PDFs (inclusive `documento-pdf.tsx`, `documento-pdf-job.ts` e `digitalizada-job.tsx`, Plano 10A) ou o `@react-pdf` |
+| PDF e ZIP só no worker | `src/modules/pacientes/exportacao.test.ts:1134` | Nada do grafo do Next (`src/app`, `proxy`, `instrumentation`, `next.config`) alcança `exportacao-job`, os PDFs (inclusive `documento-pdf.tsx`, `documento-pdf-job.ts` e `digitalizada-job.tsx`, Plano 10A) ou o `@react-pdf` |
 | Assinatura sem sessão (Plano 10A, D23) | `src/modules/documentos/registrar-assinatura.test.ts`, caso "D23…" | `registrar-assinatura.ts` (importado pelo worker) não puxa o Better Auth, `confirmar-2fa` nem `tenant-session`, nem pelos imports dos imports |
 | Verificação pública por um arquivo só (Plano 10A) | `src/modules/documentos/verificacao.test.ts` | Nenhum arquivo de `src` além de `verificacao.ts` (e do schema) cita `document_verifications` (`RLS_EXCEPTIONS`) |
 | Listas sem conteúdo (Plano 10A, D17) | `src/modules/documentos/documentos.test.ts`, `portal.test.ts` | As listas do painel e do portal só devolvem tipo, data, situação, assinatura e recibos, nunca itens, orientações ou justificativa (não chamam `auditRead`) |
@@ -341,15 +388,26 @@ fábricas de `COM_MAE` (`:409`; desde o Plano 17, também `lembretes_rotina_envi
 | Colunas do paciente com destino decidido (Plano 18, §10) | `src/modules/pacientes/colunas-decididas.test.ts` (Testcontainers) | Toda coluna de `patients` e `patient_cadastro` (`information_schema.columns`) está no mapa `{ exportacao, anonimizacao, ia }`; coluna nova sem decisão quebra o teste de **todo** plano que a acrescentar |
 | Financeiro fora da IA (Plano 20, RN-323) | `src/modules/financeiro/guardas.test.ts` | Pelo grafo de imports: nenhum arquivo alcançável a partir de `src/modules/ia/**` é do módulo do Financeiro, e o schema `financeiro.ts` só é alcançado pelo barril `@/db/schema`; pelo texto: nenhum arquivo de `src/modules/ia/**` (testes incluídos) contém `fin_` nem cita as tabelas do Drizzle do Financeiro; `src/app/sw.ts` não cita o Financeiro (RNF-307); `constantes.ts` não alcança drizzle (componentes cliente importam `MSG_FINANCEIRO`) |
 | Financeiro: nada em log, Sentry ou mensagem (Plano 20, RNF-300) | `src/modules/financeiro/log.test.ts` | Erros forçados no módulo e nas actions com valor, descrição, motivo, categoria e nome conhecidos: nada disso chega ao logger, ao `beforeSend` do Sentry nem aos erros devolvidos; os formulários do Financeiro ficam fora dos breadcrumbs |
+| Contexto `publico` sem a sala (Plano 23, RN-406, CS-401) | `src/modules/agenda/publico-guarda.test.ts` | Por AST (API do `typescript`): em `src/modules/agenda/**`, cada função passada a `withTenant` com o papel `publico` (literal, constante do arquivo ou função que o devolve) e, por chamada direta pelo nome, o que ela chama no mesmo arquivo e nos imports de `./…`, `../…` e `@/modules/…` não fazem `.select()` sem colunas de `appointments`, `.returning()` sem colunas numa escrita de `appointments`, nem citam `locaisAtendimento` (também por alias ou namespace), `linkOnline`/`linkSala` ou SQL com `link_online`, `link_sala` ou `locais_atendimento`; controle positivo com um caso sintético por forma e três negativos; limites (chamada por referência, método de objeto, reexportação, imports de fora de `src/modules`, SQL concatenado) no comentário do arquivo ([§5.11.3](05-agenda-portal-conteudo.md#5113-local-fora-do-painel-us-402-us-403-rn-405-rn-406)) |
+| Formulários sem o reset do React 19 (SUS-108, `main` #71) | `src/app/formularios-reset.test.ts` | Todo `<form action>` de `src/app` e `src/components` com `<select value>`, rádio ou caixa `checked` controlados usa `semResetAutomatico` (`src/lib/form-sem-reset.ts`) ou `defaultValue`/`defaultChecked`; os já corrigidos em `CORRIGIDOS`, as exceções com o motivo em `EXCECOES`. Plano 23 (rebase): o rádio do local de `seletor-horarios.tsx` e o "Tipo" de `local-form.tsx` com `defaultChecked`; as caixas de `aniversariantes/selecao.tsx` em `EXCECOES` ([§5.13.5](05-agenda-portal-conteudo.md#5135-sus-108-nos-formulários-do-plano-23)) |
 | `web-push` só no worker | `src/modules/notificacoes/push.test.ts:434` | Nada do grafo do Next alcança `push.ts`, `enviar.ts`, `web-push` nem `heic-decode` |
 | Sentry | `src/lib/sentry-guarda.test.ts` | `Sentry.init` só em `src/lib/sentry.ts`; nenhum SDK de navegador, Replay ou tracing; `@sentry/node` fora de componente de cliente |
 | Erro de job sem detalhe | `src/worker/sem-detalhe.test.ts` | Todo job registra por `workSemDetalhe`; nenhum `boss.work(` direto em `src/worker/index.ts` |
 | Axe em toda tela | `src/app/painel/rotas-axe.test.ts:8` | `ROTAS_DO_PAINEL` tem exatamente um caminho por `page.tsx` de `src/app/painel` (Plano 08, D25) |
 | Imagem Docker | `src/app/painel/rotas-axe.test.ts:19` | Todo arquivo de `e2e/` importado por `src/` volta ao contexto do build no `.dockerignore` |
 | Visual V2 | `src/app/painel/cores.test.ts`, `cabecalho.test.ts`, `navegacao.test.ts` | Sem cor fixa nas telas da nutricionista (D24), foco visível, cabeçalho desenhado só pelo layout (D20); todo `page.tsx` do painel chama `requireNutri(` ou `carregarProntuario(` (`cabecalho.test.ts:49-51`, conferência de texto) |
-| Manual guiado | `src/modules/ajuda/conteudo.test.ts:51,54` | Todo nome de botão citado no manual existe numa tela (desde o Plano 10A, também em `src/app/conta`); toda página de `src/app/painel` e `src/app/conta` tem guia ou está em `SEM_AJUDA`; o guia `prontuario` não cita a aba Documentos (D20). Plano 18: `TSX_FORA` lê também `src/modules/ficha` (os textos do Início em `MSG_FICHA`), nenhum título de guia se repete e o `inicio-paciente` vem antes do `prontuario` |
+| Manual guiado | `src/modules/ajuda/conteudo.test.ts:52,55` | Todo nome de botão citado no manual existe numa tela (desde o Plano 10A, também em `src/app/conta`); toda página de `src/app/painel` e `src/app/conta` tem guia ou está em `SEM_AJUDA`; o guia `prontuario` não cita a aba Documentos (D20). Plano 18: `TSX_FORA` lê também `src/modules/ficha` (os textos do Início em `MSG_FICHA`), nenhum título de guia se repete e o `inicio-paciente` vem antes do `prontuario` |
 | Workflows no runner próprio (12/10/2026) | `test/runner-proprio.test.ts` | Nenhum workflow com `pull_request_target`, `workflow_run` ou `issue_comment`; todo `runs-on` é `ubuntu-latest` ou `[self-hosted, nutri-ci]`; os jobs `mudancas`, `quality`, `test`, `e2e` e `image` do `ci.yml` no runner próprio; nenhum job fora do `ubuntu-latest` com `secrets`, permissão de escrita ou `EASYPANEL` (texto bruto); `decidir` e `publish` hospedados, `publish` com `packages: write`; emergência só na `main` com `PUBLICAR-SEM-CI`, e o job `confirmar` falha no contrário. Alarme contra engano, não barreira ([§7.7](#77-pipeline-do-ci-e-deploy)) |
 | Variáveis | `src/env.test.ts` | Validação de cada variável por processo (chaves de teste do Turnstile recusadas em produção fora de `localhost`, `AUTH_SECRET` ≥ 32, `DATABASE_URL_MIGRATOR` nunca exposta ao app…) |
+| Exames fora da IA (Plano 22, RN-399) | `src/modules/exames/guardas.test.ts` | Pelo grafo de imports a partir de cada fonte de `src/modules/ia/**`: nenhum arquivo alcançado (fora de `src/db/schema/**`) contém `examInterpretacoes`, `examVersoes`, `exam_interpretacoes` ou `exam_versoes`, nem é `exames/interpretacao.ts`, `edicao.ts` ou `detalhe.ts` (com controle positivo); `src/modules/ia/nutri-paciente/**` não importa `exams` nem `@/modules/portal/exames-liberados`; `campos-enviados.ts` igual; `src/app/sw.ts` sem `/p/exames` ([§10.15](10-ia.md#1015-exames-do-consultório-fora-da-ia-plano-22-rn-399)) |
+| Exames sem dado em log (Plano 22, RNF-370) | `src/modules/exames/log.test.ts` | Erros forçados em `editarExame`, `salvarNota`, `salvarExameDoCatalogo` e `salvarModeloSolicitacao` com nome, valor, faixa, nota e justificativa marcadores: nada chega ao logger nem ao `beforeSend` de `src/lib/sentry-filtro.ts` |
+| Filas "-2" do PDF de documento (Plano 22, EP-D34, R-375) | `src/worker/filas-documento-pdf.test.ts` | As filas `documento-pdf-2` e `documento-digitalizado-2` com as opções das antigas e o app enfileirando só nelas; nenhum `send('documento-pdf'` nem `send('documento-digitalizado'` (aspas simples, duplas ou crase) em `src/` fora de `queues.ts` e dos testes; o worker registra as duas famílias num laço, com um handler cada (conferência de texto de `src/worker/index.ts`). O worker antigo, na janela do deploy, nunca recebe um tipo que não desenha |
+| Marcação nunca vira HTML (Plano 22, RN-395) | `src/components/marcacao-blocos.test.ts:30`; `src/modules/documentos/marcacao-documento.test.ts` | Nenhum arquivo de `src/app/painel/pacientes/[id]/documentos`, de `src/modules/documentos` (fora de `*.test.ts`) nem `src/components/marcacao-blocos.tsx` contém `dangerouslySetInnerHTML` (com controle positivo: mais de 20 arquivos e o `orientacoes-campo.tsx` no alcance); `marcacao-documento.test.ts` prova pelo PDF da receita e da solicitação que `<script>`, tags e links saem como texto. `solicitacao-form.test.ts` e `compartilhar-pdf.test.ts` repetem a conferência no próprio fonte |
+| Documentos liberados em toda página e action da prescrição (Plano 22, R22-11) | `src/app/painel/prescricao/itens/page.test.ts:89-100` | As cinco `page.tsx` e os dois `actions.ts` de `src/app/painel/prescricao`: um `await acessoComDocumentos(` por função exportada (`export async function`/`export default async function`) e nenhum `requireNutri` direto. O `notFound()` de um layout não protege as Server Actions |
+| Mensagens: nada em log, texto como texto, nada na IA (Plano 25, RN-470, RNF-444, RN-469) | `src/modules/mensagens/guardas.test.ts` | Nenhuma chamada de logger/Sentry em `src/modules/mensagens` e nas rotas e telas de mensagens leva texto, nome de anexo, recado ou caminho, e nenhum `new Error(` com template interpolado; nenhum `dangerouslySetInnerHTML` nem link automático; pelo grafo de imports, nada alcançável a partir de `src/modules/ia/**` é do módulo de Mensagens, nenhum arquivo da IA (testes incluídos) cita as tabelas do chat ou dos recados, e o módulo importa da IA só `nutri-paciente/sinais-risco.ts` e `duvidas.ts`; `constantes.ts` não alcança `drizzle-orm` nem o barril do schema (os componentes cliente o importam) |
+| Conversa fora do cache e sem prefetch (Plano 25, RN-473, CH-D46) | `src/app/sw-regras.test.ts`; os `page.test.ts` de `src/app/painel/mensagens/**` e de `src/app/p/(portal)/mensagens`, `src/components/portal/faixa.test.ts`, `src/app/painel/pacientes/[id]/inicio/secao.test.ts` e `adicionar.test.ts` | `/p/mensagens` nunca casa com a navegação do portal nem com "Meu plano", só com a regra da conversa (antes da do portal, em `sw.ts`), e sem rede responde a página do aviso; todo `Link` que abre a conversa tem `prefetch={false}` |
+| Anexos do chat só no worker (Plano 25, PR 3) | `src/modules/pacientes/exportacao.test.ts`, `src/modules/notificacoes/push.test.ts` | Nenhuma rota do Next alcança `src/modules/mensagens/anexo-job.ts` (sharp e HEIC) nem `varredura.ts` (guardas de grafo, com o `diario-foto-job`) |
+| Texto inválido no banco (SUS-109, regra 3) | `src/lib/texto-seguro.test.ts`; `texto-invalido.test.ts` de `src/modules/documentos` e `src/modules/exames`; `src/modules/mensagens/*.test.ts` | NUL e surrogate sem par não chegam ao INSERT (nem ao log); nas Mensagens, também o CRLF do formulário (`textoDoFormulario`) e a busca cortada por pontos de código |
 
 O grafo de imports (`test/grafo-de-imports.ts`) usa o parser do TypeScript, segue `import`, `export … from`,
 `import()` e `require`, ignora `import type` e resolve o alias `@/`. Por quê: um `grep` de texto não pega o import
@@ -377,10 +435,10 @@ que o CI cobra; "nenhuma" quer dizer que só a revisão pega o esquecimento.
 | 3 | Server Action só num arquivo `actions.ts`, e toda função exportada começa pela guarda (`requireNutri`; no admin, `requireUser(['admin'])`). Não declare `'use server'` dentro de `page.tsx` nem em outro arquivo | `actions.ts` | `acoes-de-paciente.test.ts` (só lê arquivos `actions.ts`) |
 | 4 | Rota em `/api/painel/*`: `requireApiNutri(req)` (`tenant-session.ts:46`); escrita: `mesmaOrigem(req)` antes da sessão (`src/lib/mesma-origem.ts:9`) | `route.ts` | `src/app/api/painel/acesso-negado.test.ts` (sessão), `src/app/api/mesma-origem-rotas.test.ts` (origem) |
 | 5 | Entrada em `ROTAS_DO_PAINEL` (`e2e/painel-rotas.ts:14`) | `e2e/painel-rotas.ts` | `rotas-axe.test.ts:8` |
-| 6 | Tela com `[id]`: campo novo em `IdsDoPainel` (`e2e/painel-rotas.ts:2`) e a criação do registro pela UI em `prepararTelasComId` (`e2e/painel.ts:74`) | `e2e/` | `pnpm typecheck` (o `tsconfig.json` inclui `e2e/`): campo usado em `ROTAS_DO_PAINEL` e não devolvido por `prepararTelasComId` não compila |
+| 6 | Tela com `[id]`: campo novo em `IdsDoPainel` (`e2e/painel-rotas.ts:2`) e a criação do registro pela UI em `prepararTelasComId` (`e2e/painel.ts:126`) | `e2e/` | `pnpm typecheck` (o `tsconfig.json` inclui `e2e/`): campo usado em `ROTAS_DO_PAINEL` e não devolvido por `prepararTelasComId` não compila |
 | 7 | Cores só por token (sem `bg-white`, `text-gray-…`); sem cabeçalho próprio (o layout desenha) | `.tsx` | `cores.test.ts`, `cabecalho.test.ts` |
-| 8 | Se a tela é um destino: item em `ITENS_DO_MENU` (7 itens fixos desde o Plano 20, `src/app/painel/navegacao.ts:5`) ou cartão no hub de Configurações (`DO_HUB`, `navegacao.ts:32`) | `navegacao.ts` | `navegacao.test.ts:10` fixa os 7 itens e o teste do teclado de `e2e/acessibilidade-painel.spec.ts` os 9 com os condicionais: item novo no menu exige decisão (P08 D20; o "Financeiro" foi decisão do dono, RN-327) |
-| 9 | Guia do manual, se couber: entrada em `GUIAS` (`src/modules/ajuda/conteudo.ts:17`) | `conteudo.ts` | `conteudo.test.ts:54` (nomes de botão) |
+| 8 | Se a tela é um destino: item em `ITENS_DO_MENU` (8 itens fixos desde o Plano 26 — 7 no Plano 20 —, `src/app/painel/navegacao.ts:6`) ou cartão no hub de Configurações (`DO_HUB`, `navegacao.ts:40`) | `navegacao.ts` | `navegacao.test.ts:10` fixa os 8 itens e o teste do teclado de `e2e/acessibilidade-painel.spec.ts` os 10 com os condicionais (`:327`): item novo no menu exige decisão (P08 D20; o "Financeiro" foi decisão do dono, RN-327; o "Relatórios", da spec do Plano 26, §4.1) |
+| 9 | Guia do manual, se couber: entrada em `GUIAS` (`src/modules/ajuda/conteudo.ts:17`) | `conteudo.ts` | `conteudo.test.ts:56` (nomes de botão) |
 | 10 | Dado de saúde devolvido: `auditRead(tx, …)` na mesma transação (`src/modules/plataforma/audit.ts:28`, regra 8) | módulo | nenhuma |
 
 **Portal do paciente (`src/app/p/…`, `src/app/api/p/…`)**
@@ -409,19 +467,31 @@ por tela (ex.: `src/app/p/(portal)/plano/page.test.ts`), não como varredura. O 
 | `retries` | 1 no CI, 0 local | Absorve uma oscilação de rede sem esconder falha repetida |
 | `workers` (`:12`) | 2 no CI; local, o padrão do Playwright | No runner próprio, o contêiner do job enxerga 8 núcleos numa cota de 4: o padrão (metade dos núcleos vistos) daria 4 workers e estouraria prazos. 2, como no runner hospedado de 4 vCPU |
 | `trace` | `retain-on-failure` | O CI sobe `playwright-report` quando falha (`ci.yml`, último passo do job `e2e`) |
+| `expect.timeout` e prazo por teste | Os padrões (5 s e 30 s) | SUS-125: sob carga a VPS perde de 20% a 50% da CPU para o hipervisor (SUS-97). Os `expect` que esperam o servidor (resposta de server action, gravação, navegação depois de salvar, o service worker guardando a página) usam `ESPERA_DO_SERVIDOR` (15 s, `e2e/helpers.ts`) só neles; os testes que estouraram os 30 s ganham `test.setTimeout` próprio. O padrão global não muda, para a espera da tela não esconder lentidão |
 | `webServer[0]` | `next start` na porta da `baseURL` | E2E roda o **build de produção**, não o `next dev` |
-| `webServer[1]` | `pnpm worker`, espera `worker iniciado` no stdout (`src/worker/index.ts:218`) | E-mails e lembretes são enviados pelo worker |
+| `webServer[1]` | `pnpm worker`, espera `worker iniciado` no stdout (`src/worker/index.ts:337`) | E-mails e lembretes são enviados pelo worker |
 
 **Projetos:**
 
 | Projeto | Dispositivo | Specs |
 |---|---|---|
-| `chromium` | Desktop Chrome | Todos, menos os dois de acessibilidade |
+| `chromium` | Desktop Chrome | Todos, menos os de acessibilidade do portal e do painel |
 | `celular` | Pixel 7 | `acessibilidade.spec.ts` (PWA no tamanho de Android; RNF-09, RNF-10) |
-| `painel` | Desktop Chrome | `acessibilidade-painel.spec.ts` (Plano 08, D25) |
+| `painel` | Desktop Chrome | `acessibilidade-painel-base.spec.ts` e `acessibilidade-painel.spec.ts` (Plano 08, D25; em duas partes desde o SUS-125, que os 2 workers rodam juntas) |
 
 O Safari do iOS fica no teste manual do runbook (comentário em `playwright.config.ts:16`; checklist
 `docs/operacao/go-live.md`, "Produto e acessibilidade").
+
+**Relógio do E2E (`E2E_AGORA`, SUS-119).** `agora()` (`src/lib/agora.ts`) é o "agora" do app: `new Date()`, salvo com `E2E_AGORA`
+(app e worker) — só um deslocamento do relógio real (`+36h`, `-2d`, `+90m`, `+45s`), que segue andando e é igual em todo
+processo. Para começar num instante, quem lança o app e o worker chama `deslocamentoAte('2026-12-01T08:00:00-03:00')` **uma
+vez** (ISO com fuso; devolve `+NNNs`) e passa o mesmo valor aos dois — um instante medido por processo daria relógios
+diferentes no app, no worker e nas camadas do Next. O banco não é deslocado: `now()`, `clock_timestamp()` e os gatilhos de
+prazo (ex.: `appointments_regras_pedido`, 0131, prazo do pedido) seguem no relógio real, e o spec escolhe deslocamentos
+coerentes com isso. No navegador `agora()` é sempre o relógio real: componente cliente não o chama no render, recebe o "agora"
+do servidor por prop. Por enquanto nada chama `agora()`: a adoção nos caminhos do aniversário e do "não confirmado" vem com o
+Plano 23 PR 3 (Sessão C), e o E2E (com o `playwright.config.ts`), na parte 2 do SUS-119. `src/env.ts` valida o formato e
+recusa a variável em produção (`emProducao`, o mesmo critério do `SESSAO_TESTE_MS`, [§3.6](03-autenticacao-e-acesso.md#36-sessão-inatividade-e-renovação)); testes em `src/lib/agora.test.ts` e `src/env.test.ts`.
 
 ### Dados do E2E: `scripts/e2e-seed.ts`
 
@@ -443,6 +513,18 @@ O Safari do iOS fica no teste manual do runbook (comentário em `playwright.conf
 - desde o Plano 27, a consulta com envio de questionário também fica na limpeza da agenda, cancelada pelo "sistema"
   (`comVinculo` no lugar de `comLancamento`, `scripts/e2e-seed.ts:119-120`: o envio aponta para a consulta com FK
   `NO ACTION` e não se apaga).
+  acesso fica repetível sem apagar a linha de `fin_configuracoes` ([§12.10](12-financeiro.md#1210-testes-e-e2e)).
+- desde o Plano 25 (T1c e T6; CH-D67, CH-D68), cria a cada execução um **consultório próprio do chat** (`e2e-chat-<sufixo>`)
+  com o carimbo profissional (nome profissional e CRN fictícios), a nutricionista `E2E_CHAT_NUTRI` e a paciente do chat
+  (conta reaproveitada; os vínculos com os consultórios do chat das execuções anteriores vão a `arquivado`), e, sempre por
+  `withTenant` com papel (o gatilho carimba, põe o relógio e confere o ator): a conversa liberada (`aceite_escrito`), uma
+  mensagem da nutricionista, a mensagem da paciente com sinal de risco (`sintoma_agudo`) e um recado com a cópia na
+  conversa; também a segunda paciente do chat, com conta e sem a conversa liberada. Os outros specs não veem essa conversa.
+  Desde o PR 3 (T9, T10; RLS Minor 10), o consultório do chat tem a IA Nutri ativada e a semente cria, a cada execução,
+  a paciente da dúvida (`chat-duvida-e2e@…`, conta reaproveitada, paciente **novo**, conversa liberada, IA Nutri liberada
+  e aceita) com três dúvidas encaminhadas pelo `worker` — uma com `transtorno_alimentar` —, a paciente do recado
+  (`chat-recado-e2e@…`, também paciente novo) e um paciente sem app, os dois com a etiqueta "Avisos E2E". O contador do
+  menu dos outros testes do chat sobe 3 (o teste da T6a usa `\d+`).
 
 As senhas dessas contas são fictícias e fixas no arquivo (o GitGuardian acusou; o backlog manda marcar como
 credencial de teste). Nunca reaproveite essas contas fora do E2E.
@@ -454,7 +536,7 @@ apontado para produção.
 
 - **Um bloco de IP por spec.** O login tem limite de 5 tentativas a cada 15 min por IP. Cada spec declara a sua
   faixa no topo (ex.: `e2e/acessibilidade.spec.ts:11`, `10.9.10.21` a `.30`) e o `entrarComo` manda o IP no
-  `x-forwarded-for` (`e2e/helpers.ts:7`). No CI, `TRUSTED_PROXIES` aponta para a TEST-NET-1, que satisfaz a
+  `x-forwarded-for` (`e2e/helpers.ts:16`). No CI, `TRUSTED_PROXIES` aponta para a TEST-NET-1, que satisfaz a
   validação de produção sem confiar em nenhum proxy real (comentário no job `e2e` do `ci.yml`).
 - **E-mail pelo Mailpit.** `esperarEmail` (`e2e/mailpit.ts`) consulta a API do Mailpit em laço, com prazo. Falha do
   Mailpit falha na hora com o status (M4). Com `CI` definida e sem `MAILPIT_URL`, o módulo lança erro em vez de cair no
@@ -470,8 +552,8 @@ apontado para produção.
   (`e2e/portal.ts`) já o usa. Spec novo (Planos 19, 20…) cadastra paciente só por ele. O `agenda.spec.ts` ainda preenche o
   formulário direto (`novoPaciente` e o teste do convite por WhatsApp); no PR 2 do Plano 18, que trocou os rótulos ("Nome"
   virou "Nome completo", ao lado de "Nome social (opcional)"; o telefone virou "Celular / WhatsApp (opcional)"), o
-  `novoPaciente` passou ao helper (`agenda.spec.ts:68`) e o teste do convite por WhatsApp, que precisa de outros campos,
-  usa os rótulos novos com `exact: true` (`:313`; o `getByLabel` casa por trecho e "Nome" pegaria "Nome social"). A
+  `novoPaciente` passou ao helper (`agenda.spec.ts:79`) e o teste do convite por WhatsApp, que precisa de outros campos,
+  usa os rótulos novos com `exact: true` (`:339`; o `getByLabel` casa por trecho e "Nome" pegaria "Nome social"). A
   semente do E2E (`scripts/e2e-seed.ts`) ganhou duas pacientes com cadastro (`SEMENTE_COMPLETA`, com nome social e CPF
   fixo, e `SEMENTE_INCOMPLETA`, `e2e/cadastro.ts`), por *upsert* em `(tenant_id, patient_id)`, sem DELETE.
 
@@ -480,7 +562,7 @@ apontado para produção.
 | Spec | Projeto | Tags do axe | Cobertura |
 |---|---|---|---|
 | `e2e/acessibilidade.spec.ts` | `celular` | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` | 10 rotas do portal, cada uma num teste; modo escuro do aparelho no portal e no painel; foco sobre a cor do consultório (contraste ≥ 3:1); 360 px e 320 px sem rolagem horizontal; alvo de toque ≥ 44 px; telas avulsas (consulta, exportação, sem acesso, escolher consultório, termo); paciente não alcança o painel |
-| `e2e/acessibilidade-painel.spec.ts` | `painel` | as mesmas + `wcag22aa` (alvo de toque) | **Todas** as telas do painel (`ROTAS_DO_PAINEL` + `/conta/seguranca`) nos modos **claro**, **escuro** e **"igual ao aparelho" com o aparelho escuro**; menu da conta aberto e erros de formulário; 768 px sem rolagem horizontal |
+| `e2e/acessibilidade-painel-base.spec.ts` e `e2e/acessibilidade-painel.spec.ts` | `painel` | as mesmas + `wcag22aa` (alvo de toque) | **Todas** as telas do painel (`ROTAS_DO_PAINEL` + `/conta/seguranca`) nos modos **claro**, **escuro** e **"igual ao aparelho" com o aparelho escuro**; menu da conta aberto e erros de formulário (os dois no `-base`); 768 px sem rolagem horizontal e os casos de cada plano (no `acessibilidade-painel.spec.ts`) |
 
 Detalhes que evitam falso verde:
 
@@ -488,7 +570,23 @@ Detalhes que evitam falso verde:
 - No painel, os `incomplete` de `color-contrast` contam como falha (fundo com transparência cai em "incompleto"). A
   única tolerância é a linha "Conectado como …" do menu aberto, documentada no próprio teste.
 - `prepararTelasComId` (`e2e/painel.ts`) cria pela interface real uma linha de cada tela com id (paciente, consulta,
-  plano, conteúdo…) antes do laço.
+  plano, conteúdo…) antes do laço. SUS-125: cada parte prepara as próprias linhas (`parte` 0 no `-base`, 1 no
+  `acessibilidade-painel.spec.ts`: outro paciente, a consulta noutro bloco de semanas) com os próprios IPs (lista no topo
+  de `e2e/acessibilidade-painel.ts`); a dúvida da
+  segunda paciente da IA Nutri é reaproveitada se a fila já tem uma dela (no máximo 3 abertas por paciente), e só a
+  parte 1 envia (a base espera até 90 s a dela; rodando sozinha, envia).
+- **Tema garantido em cada tela (SUS-125).** O tema é da conta (D17). As duas partes usam contas diferentes do
+  consultório do E2E — a base, a `E2E_NUTRI_BASE_AXE` (`scripts/e2e-seed.ts`); a outra, a `nutri-e2e` —, para não
+  regravarem o tema uma da outra; mas as specs do outro worker (cadastro, ficha, lembretes) trocam o tema da `nutri-e2e`. `garantirTema` (`e2e/acessibilidade-painel.ts`)
+  confere o `data-tema` da tela antes do axe e, se outra spec trocou o tema da conta no meio, escolhe de novo o tema do
+  modo do teste na conta e abre a tela de novo (o estado aberto, como o menu da conta ou os erros do formulário, é refeito
+  pelo `refazer` do `violacoes`), até 3 vezes; a tela nunca é mexida por fora, e um tema que não pega falha. Cada nova
+  escolha fica anotada no relatório do teste. O `escolherTema` de `e2e/acessibilidade-painel.ts` guarda o modo escolhido em cada página, e o
+  `violacoes` garante esse modo sem o teste repeti-lo. O D17 usa a conta `E2E_FIN_AXE`, que só o
+  `acessibilidade-painel.spec.ts` usa (o Plano 20, antes dele, em série).
+- **Divisão (SUS-125).** O `-base` é o começo do antigo arquivo único (os laços de todas as telas nos três modos e os
+  estados abertos); o `acessibilidade-painel.spec.ts` continua com o resto, na ordem de sempre, para os casos novos de cada
+  plano entrarem no fim dele sem conflito com os PRs abertos.
 
 ### Specs
 
@@ -501,16 +599,17 @@ Detalhes que evitam falso verde:
 | `plataforma.spec.ts` | 6 | Admin cria nutricionista, convite, DPA, marca |
 | `pacientes.spec.ts` | 9 | Cadastro, convite, prontuário (desde o Plano 18, os rótulos novos do formulário em seções) |
 | `plano-alimentar.spec.ts` | 18 | Criar, calcular e publicar plano |
-| `agenda.spec.ts` | 12 | Horários, consultas, lembretes, link da consulta, página pública, WhatsApp sandbox, presença |
-| `portal.spec.ts` | 20 | Portal do paciente |
+| `agenda.spec.ts` | 12 | Horários, consultas, lembretes, link da consulta, página pública, WhatsApp sandbox, presença. Roda uma vez por `pnpm e2e:seed` (a semente esvazia a agenda): com `--repeat-each`, as repetições são puladas (SUS-125; na medição do SUS-97 a segunda repetição esbarrava nas consultas da primeira, e o "Fora do seu horário de atendimento" virava conflito — não era a hora do dia) |
+| `portal.spec.ts` | 22 | Portal do paciente; desde o Plano 22 (PR 4, T11), o "Compartilhar" do PDF assinado (sem compartilhar de arquivo, baixa o PDF e explica) e a página do link com o acesso vencido ("Digitar o código") |
 | `conteudos.spec.ts` | 3 | Conteúdo visível só para a audiência certa (§9.7) |
 | `inicio.spec.ts` | 2 | Início em bento |
 | `menu-conta.spec.ts` | 1 | Menu da conta |
 | `manual.spec.ts` | 10 | Manual guiado |
 | `csp.spec.ts` | 3 | CSP e cabeçalhos |
 | `health.spec.ts` | 1 | `/api/health` (o que o monitor externo confere) |
-| `acessibilidade.spec.ts` | 11 (+ laço) | Portal |
-| `acessibilidade-painel.spec.ts` | 10 (+ laço) | Painel; desde o Plano 18, a faixa de 13 abas da ficha a 1280 px sem rolar e sem "incomplete", com o cadastro no Perfil, e (PR 2) Início, Perfil, lista e "No app do paciente" a 1280 e 360 px, claro e escuro; desde o Plano 20, o Financeiro não configurado (conta `E2E_FIN_AXE`, `10.9.20.2`), o detalhe de pendências vazio e o lançamento com erro, claro e escuro, 1280 e 360 px, as telas do Financeiro também a 360 px e o menu com 9 itens no teclado |
+| `acessibilidade.spec.ts` | 11 (+ laço) | Portal; desde o Plano 23, PR 2, a escolha do local em `/p/agenda/nova` e em `/n/e2e-consultorio` (claro e escuro, 360 px, rótulos de 44 px) |
+| `acessibilidade-painel-base.spec.ts` | 1 (+ laço de 3 modos) | Painel: todas as telas nos modos claro, escuro e "igual ao aparelho" (aparelho escuro) e os estados abertos (menu da conta e erros de formulário). SUS-125: o começo do antigo arquivo único (de 11 a 15 min em série), que o outro worker roda junto com o `acessibilidade-painel.spec.ts` |
+| `acessibilidade-painel.spec.ts` | 10 | Painel, do Plano 20 em diante (o começo foi para o `-base`, SUS-125); desde o Plano 18, a faixa de 13 abas da ficha a 1280 px sem rolar e sem "incomplete", com o cadastro no Perfil, e (PR 2) Início, Perfil, lista e "No app do paciente" a 1280 e 360 px, claro e escuro; desde o Plano 20, o Financeiro não configurado (conta `E2E_FIN_AXE`, `10.9.20.2`), o detalhe de pendências vazio e o lançamento com erro, claro e escuro, 1280 e 360 px, e as telas do Financeiro também a 360 px; os modelos sugeridos pela IA (Plano 14B-1) e o resumo e o rascunho da IA com a tarefa pronta (Plano 14B-2); 768 px; o D17 (tema na conta, com a `E2E_FIN_AXE`); o menu com 9 itens no teclado (10 desde o Plano 26, com "Relatórios"); os Relatórios a 1280 e 360 px (Plano 26); desde o Plano 23, PR 2, Mês, Semana com e sem filtro, 24 horas, Lista, Locais e a impressão nos três modos a 1280 e 360 px, sem rolagem lateral a 360 (a semana do `agenda-2.spec.ts`, que precisa rodar antes) |
 | `documentos.spec.ts` (Plano 10A) | 1 | Receita de ponta a ponta pela digitalizada (rascunho → preparar → fotos + 2FA → portal: abrir e confirmar → situação no painel → verificação pública sem dado do paciente), com axe nos cartões "Aguardando assinatura" e "Documento assinado"; `acessibilidade.spec.ts` ganhou o axe de `/p/documentos`, `/v/<código>` e `/documento/<token>` (claro, escuro, 360 px) |
 
 | `painel-pwa.spec.ts` (Plano 09) | 1 | Painel instalável: manifest próprio, nenhum service worker, HTML sem cache (P09-05) |
@@ -520,6 +619,11 @@ Detalhes que evitam falso verde:
 | `financeiro.spec.ts` (Plano 20) | 3 (`serial`) | Conta `E2E_FIN_NOVO` (`10.9.20.1`): primeiro acesso ("Comece por aqui" → Configurações → Resumo); CS-300 (consulta já começada → "Realizada" → cobrança de R$ 250,00 → "Marcar como recebido" com Pix → sai de "Pagamentos pendentes" → no Resumo), com axe da seção "Cobrança" nos dois temas a 1280 e 360 px; CSV (13 meses → alerta; 1 mês → download sem a coluna Paciente). Asserções só sobre o paciente da execução ([§12.10](12-financeiro.md#1210-testes-e-e2e)) |
 | `lembretes.spec.ts` (Plano 17) | 2 (+ laço de 3 modos) | A nutricionista salva a sugestão na seção "Lembretes no app" ("Previsto para hoje", aviso sem aparelho), o paciente desliga a água em Eu › Lembretes (interruptor otimista com a ação presa na rede, foco e região de status) e a nutricionista vê "Desligado pelo paciente em {data}" sem o "Apagar"; axe da seção com lembretes salvos e com o suplemento aberto com erro nos três modos do painel. IPs `10.9.31.71`–`.75`. O envio do push fica nos testes de `src/modules/lembretes` (o E2E não tem aparelho inscrito); `acessibilidade.spec.ts` ganhou `/p/perfil/lembretes` (com o lembrete livre de link longo, a 320 px com texto a 200%) e a tela vazia (`10.9.10.25`) |
 | `cadastro.spec.ts` (Plano 18, PR 2) | 10 (2 em laço de 2 temas) | Cadastro com CPF, estado civil e CEP (US-260; o CPF nunca na lista); CPF repetido com a mensagem, o link em nova aba e o digitado mantido, com axe claro e escuro; Perfil (o estado civil e a Observação não voltam atrás, foco no CEP inválido); lista (abas, "Mais recentes" com a busca, `?status=arquivado` → Inativos); menu da linha (Esc, clique fora, Tab depois do último item); arquivar pela lista duas vezes (região de status e foco no título, D26); Início (nota "Cadastro incompleto", selo e cartão "No app"); "No app do paciente" da paciente da semente; impressão com o nome civil antes de "Nome social"; axe do menu aberto e do diálogo Adicionar. IPs `10.9.18.20`–`.29`; repetível no banco de dev (CPF novo a cada execução, sufixo `c18…`) |
+| `exames.spec.ts` (Plano 22, PR 2) | 2 | CS-371: com o catálogo da semente (painel "Hemograma completo" de 20 componentes e "Ferritina", `scripts/e2e-seed.ts`), "Adicionar do catálogo" monta as 20 linhas, a faixa preenchida mostra "Acima da referência" antes de salvar, abrir o exame e salvar a nota; US-374: marcar 2 exames e abrir o comparativo (fora de 2 a 6, o botão fica `aria-disabled`). IP `10.9.22.20` |
+| `acessibilidade-exames.spec.ts` (Plano 22, PRs 2, 3 e 4) | 17 (5 em laço de 2 temas × 2 larguras) | axe no catálogo e no detalhe (com "Ver referência" e "Inserir modelo") a 1280 e 360 px, claro e escuro; foco do `Dialogo` (Esc, fechar pelo navegador, desmontado aberto), da busca no catálogo, de "Acrescentar faixa"/"Remover faixa", das linhas do exame ("Usar {a} a {b}", "Remover", "Remover todos") e da nota ("Nota salva." com o foco no título). PR 3: axe de "Mostrar no app do paciente" (confirmação aberta, exame liberado, selo na lista e o excluir do exame no app). PR 4 (T12): axe dos diálogos da receita ("Carregar modelo" com a confirmação "Substituir", "Salvar item", "Salvar como modelo", "Adicionar item salvo"), do editor da solicitação com um nome longo e sem rolagem lateral (e a confirmação "Substituir") e do "Compartilhar" pronto do portal (aparelho claro e escuro, 1280 e 360 px, num `test` só). IPs `10.9.22.10` a `.12` |
+| `solicitacao-exames.spec.ts` (Plano 22, PR 4) | 2 | CS-370 (T8): ficha → "Adicionar" → "Solicitação de exames" → "Carregar modelo" (o "Check-up E2E" da semente) → exame fora do catálogo → preparar com a declaração → digitalizada → o paciente vê o documento no app (só o PDF) → verificação pública só com o rótulo → "Lançar resultados" abre o "Novo exame" com as linhas; CS-372 (T12): receita de 5 itens do modelo "Rotina E2E" em 1 clique + revisão ("Acrescentar aos itens" grava pelo "Salvar rascunho", um item incompleto recusa tudo, "Substituir" pede a confirmação; a declaração com a frase da fórmula; o preparo na fila `documento-pdf-2`). IPs `10.9.22.40` a `.43` |
+| `mensagens.spec.ts` (Plano 25, PRs 2 e 3) | 47 (`serial`; eram 28 no fim do PR 2) | Bloco de IP **`10.9.25.x`** (CH-D50: o sufixo é o número do plano): T6a `.1`–`.5`, T6b `.6`–`.15`, T6c `.16`–`.19`, T7 `.20`–`.39`; PR 3: T8a/T8b `.40`–`.49`, T9 `.50`–`.59`, T10 `.60`–`.69`. Painel: menu "Mensagens" → caixa (risco no topo, sem o texto) → "Nova conversa" → conversa; menu que quebra linha a 1280 e 360 px; liberar (erro, forma e confirmação) → enviar → "Lida"; mensagem nova anunciada em 15 s e o foco na primeira nova; sem JavaScript; rascunho preservado; rede caída; pausar → retomar na região viva; "Atendimento por mensagens" (sobreposição, salvar, o resumo no app, rede caída); a seção "Mensagens" do Início. App: a faixa "Mensagens (1)", o cabeçalho e o aviso, "Você"/"Enviada"/"Lida"; socorro de sintoma agudo e de emergência; 400 px e alvos de 44 px; sem rede (o aviso, nunca o plano guardado); sem JavaScript; mensagem nova em 15 s. Axe da caixa, da conversa, da configuração e de `/p/mensagens` nos temas (`wcag22aa` no painel). PR 3: PDF com texto e "Abrir" nos dois lados; imagem e foto com "Imagem em processamento…"/"Enviando foto…" até o JPEG (esses dois **precisam do `pnpm worker`**); formato recusado pelo conteúdo (SVG com nome `.pdf`, PDF com nome `.jpg`) com o texto e o arquivo mantidos e "Remover anexo"/"Remover foto" devolvendo o foco; 11 MB recusado sem subir; sem JavaScript, o "Enviar" do painel e o "Enviar foto" do app pela rota (2 MB, nunca a página de erro; CH-D78, CH-D80); "Responder na conversa" (faixa, "Ver a pergunta" em nova aba, "Cancelar resposta" com o rascunho, `?ok=respondida`, a dúvida fora da fila e "Sua nutricionista respondeu em Mensagens." no app), sem JS, e a dúvida com sinal de risco (CH-D82: depois de "Marcar como vista", a faixa com o protocolo, `?ok=respondida_risco` e a dúvida ainda na fila); recado por etiqueta ("Revisar", "Voltar e editar", a paciente vê a cópia, "Lido por 1 de 1", a conversa fora da caixa), rede caída no "Revisar" e no "Enviar recado", sem JS até `?ok=enviado`; axe de Recados, Novo recado, da faixa e do erro do anexo nos três modos e a 400 px. Escritos nas tarefas; a execução fica com a orquestradora |
+| `agenda-2.spec.ts` (Plano 23, PRs 2 a 4) | 16 (`serial`, sem nova tentativa): 5 do PR 2 (com o de locais), 10 do PR 3 em dois `describe` ("Solicitações", 7, e "Aniversariantes", 3) e 1 do PR 4 ("Local" na lista de pacientes) | IP `10.9.23.1`; consultas pela Nova consulta daqui a ~120 dias, antes das 09h, sem regra nova (o `EXCLUDE` é do consultório inteiro): Semana em grade com filtro de local por GET, "Próximo" mantendo o filtro, 24 horas, "Ir para data", aniversário e legenda; Mês com "{n} consultas" e "mais {n}" e o dia abrindo a visão Dia, lista por dia a 360 px; impressão com os mesmos filtros, só os campos da RN-418, rodapé e `Cache-Control: no-store`, sem os botões no papel; PDF A4 de 50 consultas lido página a página com `@hyzyla/pdfium` (nenhuma linha some, rodapé em toda página); Locais: criar, arquivar, reativar. O `agenda.spec.ts` foi reescrito para o "Local" (Horários, Nova consulta, página pública) |
 
 Os números são de chamadas `test(` no arquivo; laços geram mais casos na execução.
 
@@ -553,7 +657,8 @@ O CI roda `lint` e `typecheck` (job `quality`, `ci.yml:74-75`). **Não** roda o 
 de 100 colunas. Formatação não bloqueia; o backlog do Plano 08 tem um item de Prettier nos arquivos do heartbeat.
 
 Comentários com `eslint-disable` existem e explicam o motivo na mesma linha (ex.: `useBoss` em
-`src/worker/index.ts:59`, que não é hook do React).
+`src/worker/index.ts:77`, que não é hook do React).
+`src/worker/index.ts:78`, que não é hook do React).
 
 ---
 
@@ -786,7 +891,7 @@ O desenvolvimento acontece na própria VPS (spec §9.4), ao lado da produção. 
 | 3000 | Painel do **Easypanel** (não usar) | `CLAUDE.md` do servidor |
 | 3100 | `pnpm dev` (`next dev -p 3100`) e o E2E local | `package.json`, script `dev`; `playwright.config.ts:4` |
 | 54329 | Postgres 16 de dev | `docker-compose.dev.yml` |
-| 8025 | Mailpit: interface **e** API HTTP usada pelo transporte (`/api/v1/send`, `src/email/transport.ts:43`) | `docker-compose.dev.yml` |
+| 8025 | Mailpit: interface **e** API HTTP usada pelo transporte (`/api/v1/send`, `src/email/transport.ts:45`) | `docker-compose.dev.yml` |
 | 1025 | Mailpit SMTP (exposta, mas o app não usa SMTP) | `docker-compose.dev.yml` |
 | 3200 / 54339 | App e banco da pilha de carga (só com OK do dono) | `docker-compose.carga.yml` |
 
@@ -828,7 +933,7 @@ real está no código e nas guardas; a regra diz onde.
 
 | # | Regra (resumo) | Por quê | Onde o código garante |
 |---|---|---|---|
-| 1 | Toda consulta a tabela com `tenant_id` passa por `withTenant(ctx, fn)`. O admin nunca consulta essas tabelas. `withConta` só em `vinculos.ts`. Exceções nominais para `user`, `consents`, `invites` e as tabelas sem tenant | A RLS só funciona se a transação tiver `app.tenant_id`, `app.role`, `app.patient_id`, `app.user_id` e `app.ip`. Fora de `withTenant` a conexão vê 0 linhas (Plano 01, Review Focus 1). A lista de exceções é nominal para que cada acesso fora da RLS seja auditável por leitura | `withTenant` (`src/db/tenant.ts:86`) com `set_config(..., true)`; `assertContext` recusa papel `admin` e exige `actorUserId` para nutricionista e paciente com login; guardas `sem-tabelas-tenant.test.ts` e `sem-conta-guarda.test.ts` |
+| 1 | Toda consulta a tabela com `tenant_id` passa por `withTenant(ctx, fn)`. O admin nunca consulta essas tabelas. `withConta` só em `vinculos.ts`. Exceções nominais para `user`, `consents`, `invites` e as tabelas sem tenant | A RLS só funciona se a transação tiver `app.tenant_id`, `app.role`, `app.patient_id`, `app.user_id` e `app.ip`. Fora de `withTenant` a conexão vê 0 linhas (Plano 01, Review Focus 1). A lista de exceções é nominal para que cada acesso fora da RLS seja auditável por leitura | `withTenant` (`src/db/tenant.ts:87`) com `set_config(..., true)`; `assertContext` recusa papel `admin` e exige `actorUserId` para nutricionista e paciente com login; guardas `sem-tabelas-tenant.test.ts` e `sem-conta-guarda.test.ts` |
 | 2 | Tabela nova com `tenant_id`: migration custom com `app_enable_tenant_rls` (+ `patient`, `staff_only`, `publico`, escrita do paciente, audiência) e a entrada na lista certa | Isolamento no banco, não na aplicação: um bug de consulta não vaza dado de outro consultório. Negar por padrão faz a tabela nova nascer fechada | `rls-guard.ts` e `rls-guard.test.ts` ([§2.7](02-banco-de-dados.md#27-guardas-no-ci), 7.4.1) |
 | 3 | Senhas, tokens, cookies e dados de saúde nunca vão para log, Sentry ou mensagens | LGPD e sigilo profissional: o log e o Sentry não são lugar de dado sensível, e o Sentry é um serviço de terceiro | `REDACT_KEYS` do pino (`src/lib/logger.ts:4`); `sanitizarErroDeBanco` no `withTenant`; filtro único `src/lib/sentry-filtro.ts`; `sem-detalhe.test.ts` |
 | 4 | Textos de interface em pt-BR, com o texto exato da spec | As histórias têm critérios BDD com o texto exato; o E2E procura por esse texto (`getByRole(..., { name })`) | Specs E2E; tabelas "Textos de interface" nas histórias |
@@ -836,7 +941,7 @@ real está no código e nas guardas; a regra diz onde.
 | 6 | Configuração só pelo Easypanel; confirmar com o dono antes de reiniciar serviço, mexer no banco de produção ou dar merge | O Easypanel sobrescreve no próximo deploy o que for mudado por fora; o merge reinicia app e worker | `deploy.yml` (merge → webhooks) |
 | 7 | Migrations sempre com `DATABASE_URL_MIGRATOR` | `ALTER DEFAULT PRIVILEGES` vale só para tabelas criadas pelo role que o emitiu. Migration rodada com outro role cria tabela sem permissão para `nutri_app` | `drizzle/0000_base_roles_e_rls.sql:17-19`; `scripts/migrate.ts` usa `getMigratorEnv()` |
 | 8 | Dado de saúde ganha `app_enable_audit`; leitura de dado de saúde chama `auditRead` na mesma transação; exceções em `AUDIT_EXCEPTIONS` | US-007/RNF-08: o "Histórico de acessos" do paciente mostra quem leu e quem alterou. O gatilho garante a escrita; a leitura precisa da chamada explícita | `audit-guard.ts`/`audit-guard.test.ts`; `auditRead` (`src/modules/plataforma/audit.ts:28`) |
-| 9 | Arquivos só por `salvarArquivo`/`apagarArquivo`, servidos por `signFileUrl` (5 min); nunca caminho com texto do usuário; tabela nova em `FABRICAS`; PDF e ZIP só no worker | Tipo pelo conteúdo, cota reservada na transação e registro no mesmo commit: sem arquivo órfão nem registro sem arquivo. URL assinada curta impede link permanente para laudo | `salvarArquivo` (`src/modules/plataforma/armazenamento.ts:64`, `registrar`), `apagarArquivo` (`:160`, `naMesmaTransacao`), `signFileUrl` (`src/lib/signed-url.ts:16`); guardas do grafo de imports |
+| 9 | Arquivos só por `salvarArquivo`/`apagarArquivo`, servidos por `signFileUrl` (5 min); nunca caminho com texto do usuário; tabela nova em `FABRICAS`; PDF e ZIP só no worker | Tipo pelo conteúdo, cota reservada na transação e registro no mesmo commit: sem arquivo órfão nem registro sem arquivo. URL assinada curta impede link permanente para laudo | `salvarArquivo` (`src/modules/plataforma/armazenamento.ts:65`, `registrar`), `apagarArquivo` (`:160`, `naMesmaTransacao`), `signFileUrl` (`src/lib/signed-url.ts:16`); guardas do grafo de imports |
 | 10 | Backup roda no host, não no worker; `nutri-backup.sh` só no `test/backup.test.ts`; restauração só no teste e no teste mensal com confirmação | Há bancos de produção no mesmo host: rodar o script por engano faria backup ou restauração de verdade | `backup.test.ts:247` ("nenhum outro arquivo de código cita o script"); ambiente montado à mão nos dois testes |
 
 ---
@@ -1000,7 +1105,7 @@ merge: merge é deploy e precisa do OK do dono.
 
 | # | Fonte | O que diz | O que o código faz |
 |---|---|---|---|
-| 1 | Spec §9.7, "Merge na `main`" | "no container do app, `migrate` roda antes do `start` (o worker espera a versão do schema)" | **Resolvida no Plano 09 (P09-02 a):** o worker espera a versão do schema (`esperarVersaoDoSchema`, §6.2.1). Antes dela: nenhuma espera. `startWorker` (`src/worker/index.ts:48`) sobe o pg-boss e registra os jobs direto; o modo `worker` do `docker-entrypoint.sh` não consulta migrations; `deploy.yml` chama os webhooks do app e do worker em seguida. A proteção real é o padrão expand/contract |
+| 1 | Spec §9.7, "Merge na `main`" | "no container do app, `migrate` roda antes do `start` (o worker espera a versão do schema)" | **Resolvida no Plano 09 (P09-02 a):** o worker espera a versão do schema (`esperarVersaoDoSchema`, §6.2.1). Antes dela: nenhuma espera. `startWorker` (`src/worker/index.ts:62`) sobe o pg-boss e registra os jobs direto; o modo `worker` do `docker-entrypoint.sh` não consulta migrations; `deploy.yml` chama os webhooks do app e do worker em seguida. A proteção real é o padrão expand/contract |
 | 2 | Spec §9.7, "Pull request" | Pipeline em sequência: lint → `tsc` → Vitest → testes de RLS/isolamento → build → Playwright | Jobs separados (`mudancas`, `quality`, `test`, `e2e`, `image`); no runner próprio (desde 12/10/2026), um por vez, na ordem em que o runner os pega. Os testes de RLS e isolamento estão dentro do `pnpm test`; o build está dentro do job `e2e`; o job `image` (orçamento de 265 MB) e o `mudancas` (Plano 12) não aparecem na spec |
 | 3 | Spec §9.7, "Merge na `main`" | Push para o GHCR "com tag = SHA do commit" | Também publica `:latest` e poda o pacote para as 2 versões mais recentes (`deploy.yml:103-121`) |
 | 4 | Spec RNF-10 (v1.11) | Axe em "42 rotas de `ROTAS_DO_PAINEL`" | 43 entradas em `ROTAS_DO_PAINEL`, uma por `page.tsx` de `src/app/painel` (43), mais `/conta/seguranca` = 44 telas. O Plano 08, D25, fala em "~43" |

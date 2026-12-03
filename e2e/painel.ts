@@ -1,8 +1,56 @@
+import type AxeBuilder from '@axe-core/playwright';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import type { IdsDoPainel } from './painel-rotas';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { avaliar, marcarParaPaciente, pacienteNoPortal, publicarPlanoSimples } from './portal';
+
+type IncompletoDoAxe = Awaited<ReturnType<AxeBuilder['analyze']>>['incomplete'][number];
+
+/**
+ * Plano 22: os "incomplete" do color-contrast que continuam valendo como falha (alvo do axe de cada um). Saem só dois
+ * casos que o axe não sabe resolver e que aqui são conferidos de outro jeito:
+ * - `elmPartiallyObscuring` dentro de `dialog[open]`: o axe não entende a camada de cima (top layer) do diálogo modal e
+ *   acha que a página por baixo encobre o texto. Sai só se `elementsFromPoint` achar o próprio elemento (ou um filho)
+ *   por cima perto dos quatro cantos e no centro.
+ * - `imgNode` em `text` de `svg[role="img"]` (gráfico da evolução, que aparece com os exames lançados na preparação):
+ *   o axe não mede texto dentro de imagem. Sai só se o texto pinta com a cor do texto em volta do gráfico (`fill`
+ *   calculado igual ao `color` do pai do svg, texto que o axe confere no mesmo fundo) e o svg não tem fundo próprio.
+ * Com `ignorarForaDaTela` (telas a menos de 1280 px, como no axe do painel do Plano 18): sai também o que não cabe inteiro
+ * na largura da tela (abas da ficha e tabelas que rolam na horizontal); o que aparece inteiro continua conferido.
+ */
+export async function contrasteIncerto(page: Page, incompletos: IncompletoDoAxe[], opcoes: { ignorarForaDaTela?: boolean } = {}): Promise<string[]> {
+  const nos = incompletos
+    .filter((i) => i.id === 'color-contrast')
+    .flatMap((i) => i.nodes.map((n) => ({ alvo: n.target.join(' '), motivo: String((n.any[0]?.data as { messageKey?: string } | undefined)?.messageKey ?? '') })));
+  const conferidos = await page.evaluate(({ lista, foraDaTela }) => lista.map(({ alvo, motivo }) => {
+    const el = document.querySelector(alvo);
+    if (!el) return false;
+    if (foraDaTela) {
+      const r = el.getBoundingClientRect();
+      if (r.left < 0 || r.right > window.innerWidth) return true;
+    }
+    if (motivo === 'elmPartiallyObscuring' && el.closest('dialog[open]')) {
+      // texto em linha que quebra de linha tem um retângulo por linha: o da caixa toda cobre o irmão da linha de cima
+      // (o nome do item salvo, no diálogo da receita); cada linha é conferida à parte
+      const linhas = [...el.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      return linhas.length > 0 && linhas.every((r) => {
+        // 8 px para dentro (ou até o meio): o canto exato de um aviso `rounded-2xl` fica fora da borda arredondada
+        const dx = Math.min(8, r.width / 2);
+        const dy = Math.min(8, r.height / 2);
+        const pontos = [[r.left + dx, r.top + dy], [r.right - dx, r.top + dy], [r.left + dx, r.bottom - dy], [r.right - dx, r.bottom - dy], [r.left + r.width / 2, r.top + r.height / 2]];
+        return pontos.every(([x, y]) => { const topo = document.elementFromPoint(x, y); return !!topo && (topo === el || el.contains(topo)); });
+      });
+    }
+    const svg = el.closest('svg[role="img"]');
+    if (motivo === 'imgNode' && el.tagName.toLowerCase() === 'text' && svg?.parentElement) {
+      const fundo = getComputedStyle(svg).backgroundColor;
+      return getComputedStyle(el).fill === getComputedStyle(svg.parentElement).color && (fundo === 'rgba(0, 0, 0, 0)' || fundo === 'transparent');
+    }
+    return false;
+  }), { lista: nos, foraDaTela: !!opcoes.ignorarForaDaTela });
+  return nos.filter((_, i) => !conferidos[i]).map((n) => n.alvo);
+}
 
 /** D17: grava o tema pela tela de Configurações (o caminho real da usuária). */
 export async function escolherTema(page: Page, rotulo: 'Claro' | 'Escuro' | 'Igual ao aparelho'): Promise<void> {
@@ -12,8 +60,8 @@ export async function escolherTema(page: Page, rotulo: 'Claro' | 'Escuro' | 'Igu
   await expect(page.getByRole('status').filter({ hasText: 'Tema salvo.' })).toBeVisible();
 }
 
-/** D20: os itens fixos do topo (Plano 20: com "Financeiro"). */
-export async function irPeloMenu(page: Page, item: 'Início' | 'Pacientes' | 'Agenda' | 'Diários' | 'Conteúdos' | 'Financeiro' | 'Configurações'): Promise<void> {
+/** D20: os itens fixos do topo (Plano 20: com "Financeiro"; Plano 26: com "Relatórios"). */
+export async function irPeloMenu(page: Page, item: 'Início' | 'Pacientes' | 'Agenda' | 'Diários' | 'Conteúdos' | 'Financeiro' | 'Relatórios' | 'Configurações'): Promise<void> {
   await page.getByRole('navigation', { name: 'Menu do painel' }).getByRole('link', { name: item, exact: true }).click();
 }
 
@@ -41,22 +89,46 @@ function idDaUrl(page: Page, padrao: RegExp): string {
  */
 export const IA_NUTRI_2 = { email: 'ia-nutri-2-e2e@nutridebby.test', senha: 'Nutri2026segura', nome: 'Paciente IA Nutri Dois' };
 
+/** SUS-125: a parte do acessibilidade-painel que está preparando (prepararTelasComId), para duvidaDiretaDaSegunda. */
+let parteDoPreparo: 0 | 1 = 1;
+
 /**
  * Plano 15 (US-175, DP-16): uma dúvida direta da segunda paciente — no portal, a pergunta e "Enviar direto para minha
  * nutricionista" (sem o worker) — e o id dela na fila do painel. A linha é localizada pelo NOME da paciente, nunca "a
  * primeira": a fila põe o risco no topo e o ia-nutri-paciente.spec deixa mensagens de risco da primeira paciente. Abrir essa
  * dúvida no axe grava `aberta_pela_nutri_em` e não apaga nada (dúvida direta, sem risco).
+ * SUS-125: se a fila já tem uma dúvida dela (a outra parte do acessibilidade-painel, a tentativa anterior do CI ou o
+ * ia-nutri-paciente.spec, que também só envia direto), usa essa: a paciente tem no máximo 3 dúvidas abertas
+ * (`LIMITE_DUVIDAS_ABERTAS`), e cada envio a mais gastaria uma. As duas partes preparam ao mesmo tempo (a fila é do
+ * consultório, as duas contas a veem): só a parte 1 envia; a base (parte 0) espera a dela e só envia se não vier (rodando
+ * sozinha). A parte vem de `parteDoPreparo` (gravada no começo de prepararTelasComId; a chamada fica como estava, ao
+ * lado das linhas que os PRs do Plano 27 acrescentam).
  */
 async function duvidaDiretaDaSegunda(browser: Browser, nutri: Page, ip: string): Promise<string> {
-  const p = await entrarComo(browser, IA_NUTRI_2.email, IA_NUTRI_2.senha, ip);
-  await expect(p).toHaveURL(/\/p\//);
-  await p.goto('/p/plano/ia');
-  await p.getByLabel('Sua dúvida').fill(`Posso trocar a banana do lanche? ${Date.now().toString(36)}`);
-  await p.getByRole('button', { name: 'Enviar direto para minha nutricionista' }).click();
-  await expect(p.getByRole('status').filter({ hasText: 'Pronto! Sua pergunta foi enviada ao consultório.' })).toBeVisible();
-  await p.context().close();
-  await nutri.goto('/painel/duvidas');
-  const href = await nutri.getByRole('row').filter({ hasText: IA_NUTRI_2.nome }).getByRole('link', { name: /^Abrir dúvida/ }).first().getAttribute('href');
+  const parte = parteDoPreparo;
+  const abrir = nutri.getByRole('row').filter({ hasText: IA_NUTRI_2.nome }).getByRole('link', { name: /^Abrir dúvida/ }).first();
+  const naFila = async () => {
+    await nutri.goto('/painel/duvidas');
+    return (await abrir.count()) > 0;
+  };
+  let tem = await naFila();
+  if (!tem && parte === 0) {
+    tem = await expect
+      .poll(naFila, { timeout: 90_000, intervals: [5_000] })
+      .toBe(true)
+      .then(() => true, () => false);
+  }
+  if (!tem) {
+    const p = await entrarComo(browser, IA_NUTRI_2.email, IA_NUTRI_2.senha, ip);
+    await expect(p).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR });
+    await p.goto('/p/plano/ia');
+    await p.getByLabel('Sua dúvida').fill(`Posso trocar a banana do lanche? ${Date.now().toString(36)}`);
+    await p.getByRole('button', { name: 'Enviar direto para minha nutricionista' }).click();
+    await expect(p.getByRole('status').filter({ hasText: 'Pronto! Sua pergunta foi enviada ao consultório.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+    await p.context().close();
+    await nutri.goto('/painel/duvidas');
+  }
+  const href = await abrir.getAttribute('href');
   const m = new RegExp(`^/painel/duvidas/(${UUID})$`).exec(href ?? '');
   expect(m, `link "Abrir dúvida" da ${IA_NUTRI_2.nome}: ${href}`).not.toBeNull();
   return m![1];
@@ -69,10 +141,12 @@ async function duvidaDiretaDaSegunda(browser: Browser, nutri: Page, ip: string):
  * Privacidade; a tela abre "em preparo" sem o worker), conteúdo (Plano 07), receita (Plano 10A, rascunho), lançamento do
  * paciente (Plano 20, "Nova entrada"), exame enviado pelo paciente (Plano 12, na fila depois do worker) e dúvida da IA Nutri
  * (Plano 15, a segunda paciente do seed) — e devolve os ids.
- * `ip`: o IP só do paciente (o limite de login é por IP); `ipIaNutri`: o da segunda paciente da IA Nutri.
+ * `ip`: o IP só do paciente (o limite de login é por IP); `ipIaNutri`: o da segunda paciente da IA Nutri; `parte`: a parte
+ * do acessibilidade-painel que prepara (SUS-125: as duas preparam ao mesmo tempo, cada uma com as suas linhas).
  */
-export async function prepararTelasComId(browser: Browser, nutri: Page, ip: string, ipIaNutri: string): Promise<IdsDoPainel> {
-  const sufixo = Date.now().toString(36);
+export async function prepararTelasComId(browser: Browser, nutri: Page, ip: string, ipIaNutri: string, parte: 0 | 1): Promise<IdsDoPainel> {
+  parteDoPreparo = parte;
+  const sufixo = `${Date.now().toString(36)}p${parte}`; // SUS-125: as duas partes preparam ao mesmo tempo (nomes únicos no consultório)
   const paciente = await pacienteNoPortal(browser, nutri, ip);
   const p = paciente.prontuario;
 
@@ -86,8 +160,10 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
 
   // semana ≥ 2 (portal.spec usa 0, acessibilidade.spec 1) e variável por execução: o seed não apaga consultas, e repetir o
-  // mesmo dia e hora da execução anterior dá "Conflito com a consulta de …"
-  await marcarParaPaciente(nutri, paciente.nome, paciente.email, 2 + (Math.floor(Date.now() / 60_000) % 50));
+  // mesmo dia e hora da execução anterior dá "Conflito com a consulta de …". SUS-125: cada parte do acessibilidade-painel
+  // no seu bloco de 50 semanas (parte 0: 2 a 51; parte 1: 52 a 101; a mesma semana só se repete depois de 50 min) — as duas
+  // começam no mesmo minuto, e a hora sai de um contador do módulo, que recomeça em cada worker
+  await marcarParaPaciente(nutri, paciente.nome, paciente.email, 2 + 50 * parte + (Math.floor(Date.now() / 60_000) % 50));
   const consulta = idDaUrl(nutri, new RegExp(`/painel/agenda/consultas/(${UUID})$`));
   await avaliar(nutri, p, '2026-08-01', '80');
 
@@ -171,6 +247,14 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   const hrefLancamento = await nutri.getByRole('link', { name: new RegExp(`^Editar Entrada, ${paciente.nome}, `) }).first().getAttribute('href');
   const lancamento = new RegExp(`^/painel/financeiro/lancamentos/(${UUID})$`).exec(hrefLancamento ?? '');
   expect(lancamento, `link "Editar" do lançamento de ${paciente.nome}: ${hrefLancamento}`).not.toBeNull();
+  // Plano 22 (T3): um exame do catálogo e um modelo de solicitação, pelo caminho real da UI
+  const { exameCatalogo, modeloSolicitacao } = await bibliotecasDeExames(nutri, sufixo);
+  // Plano 22 (T4): um exame lançado e editado pela aba Exames (a tela "Versões anteriores" com uma versão)
+  const exame = await exameEditado(nutri, p, sufixo);
+  // Plano 22 (T5b): um segundo exame, para o comparativo
+  const exameComparar = await exameLancado(nutri, p, `Retorno axe ${sufixo}`);
+  // Plano 22 (T10b): um item salvo e um modelo de prescrição, pelo caminho real da UI (o modelo nasce da receita)
+  const { itemSalvo, modeloPrescricao } = await bibliotecasDePrescricao(nutri, `${p}/documentos/${documento}`, sufixo);
 
   return {
     paciente: p.split('/').pop()!,
@@ -196,5 +280,141 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
         .toBeGreaterThan(0);
       return idDoLink(nutri, '/painel/exames-recebidos', new RegExp(`/painel/exames-recebidos/(${UUID})$`));
     })(),
+    exameCatalogo,
+    modeloSolicitacao,
+    exame,
+    exameComparar,
+    itemSalvo,
+    modeloPrescricao,
   };
+}
+
+/** O id do link com este nome na tela atual (a lista que acabou de abrir). */
+async function idPeloNome(page: Page, nome: string, padrao: RegExp): Promise<string> {
+  const href = (await page.getByRole('link', { name: nome, exact: true }).getAttribute('href')) ?? '';
+  const m = padrao.exec(href.split('?')[0]);
+  expect(m, `o link "${nome}" (${href}) não casa com ${padrao}`).not.toBeNull();
+  return m![1];
+}
+
+/**
+ * Plano 22 (T3): um exame do catálogo (com uma faixa) e um modelo de solicitação com ele, pelas telas de
+ * /painel/exames. Nomes com o sufixo da execução: o seed não apaga o catálogo, e o nome é único no consultório.
+ */
+export async function bibliotecasDeExames(nutri: Page, sufixo: string): Promise<{ exameCatalogo: string; modeloSolicitacao: string }> {
+  const nomeExame = `Ferritina axe ${sufixo}`;
+  await nutri.goto('/painel/exames/catalogo/novo');
+  await nutri.getByLabel('Nome', { exact: true }).fill(nomeExame);
+  await nutri.getByLabel('Unidade (opcional)').fill('ng/mL');
+  await nutri.getByRole('button', { name: 'Acrescentar faixa' }).click();
+  await nutri.getByLabel('Abaixo de').fill('15');
+  await nutri.getByLabel('Categoria').selectOption('Baixo');
+  await nutri.getByLabel('Fonte').fill('Laboratório X, 2026');
+  await nutri.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(nutri).toHaveURL(/\/painel\/exames\/catalogo\?ok=salvo/);
+  await expect(nutri.getByRole('status').filter({ hasText: 'Exame salvo.' })).toBeVisible();
+  const exameCatalogo = await idPeloNome(nutri, nomeExame, new RegExp(`/painel/exames/catalogo/(${UUID})$`));
+
+  await nutri.goto('/painel/exames/modelos/novo');
+  await nutri.getByLabel('Nome do modelo').fill(`Check-up axe ${sufixo}`);
+  await nutri.getByRole('button', { name: 'Adicionar do catálogo' }).click();
+  const dialogo = nutri.getByRole('dialog', { name: 'Buscar no catálogo' });
+  await dialogo.getByRole('searchbox', { name: 'Buscar no catálogo' }).fill(nomeExame);
+  await dialogo.getByLabel(nomeExame).check();
+  await dialogo.getByRole('button', { name: 'Adicionar 1 exame' }).click();
+  await expect(dialogo).toBeHidden();
+  await nutri.getByLabel('Adicionar exame fora do catálogo').fill('Ferro sérico');
+  await nutri.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await nutri.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(nutri).toHaveURL(/\/painel\/exames\/modelos\?ok=salvo/);
+  await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
+  const modeloSolicitacao = await idPeloNome(nutri, `Check-up axe ${sufixo}`, new RegExp(`/painel/exames/modelos/(${UUID})$`));
+  return { exameCatalogo, modeloSolicitacao };
+}
+
+/**
+ * Plano 22 (T4, US-371): lança um exame com uma linha (com a faixa do laudo) na aba Exames e o edita pela tela "Editar
+ * exame" (o valor muda, com a justificativa), pelo caminho real da UI; devolve o id do exame.
+ */
+export async function exameEditado(nutri: Page, prontuario: string, sufixo: string): Promise<string> {
+  const titulo = `Rotina axe ${sufixo}`;
+  await nutri.goto(`${prontuario}/exames`);
+  await nutri.getByLabel('Título do exame').fill(titulo);
+  await nutri.getByLabel('Marcador 1', { exact: true }).fill('Glicemia de jejum');
+  await nutri.getByLabel('Valor 1', { exact: true }).fill('105');
+  await nutri.getByLabel('Unidade 1', { exact: true }).fill('mg/dL');
+  await nutri.getByLabel('Faixa do laudo: de 1', { exact: true }).fill('70');
+  await nutri.getByLabel('até 1', { exact: true }).fill('99');
+  await expect(nutri.getByRole('group', { name: 'Linha 1: Glicemia de jejum' })).toContainText('Acima da referência');
+  await nutri.getByRole('button', { name: 'Salvar exame' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Exame salvo.' })).toBeVisible();
+  const exame = await idDoLink(nutri, `${prontuario}/exames`, new RegExp(`/exames/(${UUID})/editar$`));
+
+  await nutri.goto(`${prontuario}/exames/${exame}/editar`);
+  await nutri.getByLabel('Valor 1', { exact: true }).fill('98');
+  await nutri.getByLabel('Justificativa da alteração').fill('Valor digitado errado');
+  await nutri.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`/exames\\?editado=${exame}#exame-salvo$`));
+  // a confirmação fica no exame editado, recebe o foco (a âncora) e está à vista (revisão da T4)
+  const salvo = nutri.getByRole('article', { name: new RegExp(`^${titulo}`) }).getByRole('status').filter({ hasText: 'Exame salvo.' });
+  await expect(salvo).toBeFocused();
+  await expect(salvo).toBeInViewport();
+  return exame;
+}
+
+/**
+ * Plano 22 (T5b, US-374): lança um exame com uma linha de glicemia (com a faixa do laudo) na aba Exames, pelo caminho real
+ * da UI; devolve o id pelo link "Abrir {título} de {data}".
+ */
+export async function exameLancado(nutri: Page, prontuario: string, titulo: string): Promise<string> {
+  await nutri.goto(`${prontuario}/exames`);
+  await nutri.getByLabel('Título do exame').fill(titulo);
+  await nutri.getByLabel('Marcador 1', { exact: true }).fill('Glicemia de jejum');
+  await nutri.getByLabel('Valor 1', { exact: true }).fill('92');
+  await nutri.getByLabel('Unidade 1', { exact: true }).fill('mg/dL');
+  await nutri.getByLabel('Faixa do laudo: de 1', { exact: true }).fill('70');
+  await nutri.getByLabel('até 1', { exact: true }).fill('99');
+  await nutri.getByRole('button', { name: 'Salvar exame' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Exame salvo.' })).toBeVisible();
+  const href = (await nutri.getByRole('link', { name: new RegExp(`^Abrir ${titulo} de `) }).getAttribute('href')) ?? '';
+  const m = new RegExp(`/exames/(${UUID})$`).exec(href.split('?')[0]);
+  expect(m, `o link "Abrir ${titulo}" (${href})`).not.toBeNull();
+  return m![1];
+}
+
+/**
+ * Plano 22 (T10b, US-379): um item salvo, pela tela "Novo item salvo", e um modelo de prescrição, pela receita do axe —
+ * "Adicionar item salvo" copia o item para o rascunho e "Salvar como modelo" grava o modelo (sem salvar o rascunho).
+ * Nomes com o sufixo da execução: o seed não apaga as bibliotecas, e o nome é único no consultório.
+ */
+export async function bibliotecasDePrescricao(nutri: Page, receita: string, sufixo: string): Promise<{ itemSalvo: string; modeloPrescricao: string }> {
+  const nomeItem = `Vitamina D axe ${sufixo}`;
+  await nutri.goto('/painel/prescricao/itens/novo?tipo=suplementos');
+  await nutri.getByLabel('Nome do item salvo').fill(nomeItem);
+  await nutri.getByLabel('Componente 1').fill('Vitamina D3');
+  await nutri.getByLabel('Quantidade', { exact: true }).fill('2000');
+  await nutri.getByLabel('Unidade', { exact: true }).selectOption('UI');
+  await nutri.getByLabel('Forma de apresentação').fill('Cápsula');
+  await nutri.getByLabel('Posologia').fill('1 cápsula ao dia');
+  await nutri.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(nutri).toHaveURL(/\/painel\/prescricao\/itens\?tipo=suplementos&ok=salvo/);
+  await expect(nutri.getByRole('status').filter({ hasText: 'Item salvo.' })).toBeVisible();
+  const itemSalvo = await idPeloNome(nutri, nomeItem, new RegExp(`/painel/prescricao/itens/(${UUID})$`));
+
+  const nomeModelo = `Rotina axe ${sufixo}`;
+  await nutri.goto(receita);
+  await nutri.getByRole('button', { name: 'Adicionar item salvo' }).click();
+  const adicionar = nutri.getByRole('dialog', { name: 'Adicionar item salvo' });
+  await adicionar.getByRole('button', { name: `Adicionar ${nomeItem}` }).click();
+  await expect(adicionar).toBeHidden();
+  await nutri.getByRole('button', { name: 'Salvar como modelo' }).click();
+  const salvar = nutri.getByRole('dialog', { name: 'Salvar como modelo' });
+  await expect(salvar).toContainText('Retire dados do paciente antes de salvar. A justificativa de uso não vai para o modelo.');
+  await salvar.getByLabel('Nome do modelo').fill(nomeModelo);
+  await salvar.getByRole('button', { name: 'Salvar como modelo' }).click();
+  await expect(salvar).toBeHidden();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
+  await nutri.goto('/painel/prescricao/modelos');
+  const modeloPrescricao = await idPeloNome(nutri, nomeModelo, new RegExp(`/painel/prescricao/modelos/(${UUID})$`));
+  return { itemSalvo, modeloPrescricao };
 }

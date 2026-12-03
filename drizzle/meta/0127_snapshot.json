@@ -1,5 +1,5 @@
 {
-  "id": "0460e73f-b587-4b20-8486-3684e3204a25",
+  "id": "a1b4df31-e184-4a5c-b378-fece7785ee27",
   "prevId": "508bac0c-82e9-4a62-8760-891ba0bef949",
   "version": "7",
   "dialect": "postgresql",
@@ -1110,7 +1110,7 @@
         },
         "notifications_tipo_valido": {
           "name": "notifications_tipo_valido",
-          "value": "\"notifications\".\"tipo\" in ('lembrete_24h', 'lembrete_2h', 'consulta_marcada', 'consulta_cancelada', 'convite_paciente', 'resposta_confirmacao', 'resposta_remarcar', 'push_teste', 'comentario_diario', 'plano_novo', 'conteudo_novo', 'documento_novo', 'documento_atualizado', 'exame_revisado', 'exame_expirado', 'duvida_vista', 'questionario_novo')"
+          "value": "\"notifications\".\"tipo\" in ('lembrete_24h', 'lembrete_2h', 'consulta_marcada', 'consulta_cancelada', 'convite_paciente', 'resposta_confirmacao', 'resposta_remarcar', 'push_teste', 'comentario_diario', 'plano_novo', 'conteudo_novo', 'documento_novo', 'documento_atualizado', 'exame_revisado', 'exame_expirado', 'duvida_vista')"
         },
         "notifications_status_valido": {
           "name": "notifications_status_valido",
@@ -3681,7 +3681,7 @@
         },
         "document_verifications_tipo_valido": {
           "name": "document_verifications_tipo_valido",
-          "value": "\"document_verifications\".\"tipo\" in ('receita','parecer')"
+          "value": "\"document_verifications\".\"tipo\" in ('receita','parecer','solicitacao_exames')"
         }
       },
       "isRLSEnabled": false
@@ -4283,7 +4283,7 @@
       "checkConstraints": {
         "signed_documents_tipo_valido": {
           "name": "signed_documents_tipo_valido",
-          "value": "\"signed_documents\".\"tipo\" in ('receita','parecer')"
+          "value": "\"signed_documents\".\"tipo\" in ('receita','parecer','solicitacao_exames')"
         },
         "signed_documents_status_valido": {
           "name": "signed_documents_status_valido",
@@ -4328,6 +4328,272 @@
         "signed_documents_versao_positiva": {
           "name": "signed_documents_versao_positiva",
           "value": "\"signed_documents\".\"versao\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exames_catalogo": {
+      "name": "exames_catalogo",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unidade": {
+          "name": "unidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sinonimos": {
+          "name": "sinonimos",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "componentes": {
+          "name": "componentes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "faixas": {
+          "name": "faixas",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "modelo_nota_abaixo": {
+          "name": "modelo_nota_abaixo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "modelo_nota_acima": {
+          "name": "modelo_nota_acima",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "exames_catalogo_nome_unico": {
+          "name": "exames_catalogo_nome_unico",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"nome\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "exames_catalogo_tenant_id_tenants_id_fk": {
+          "name": "exames_catalogo_tenant_id_tenants_id_fk",
+          "tableFrom": "exames_catalogo",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "exames_catalogo_nome_tamanho": {
+          "name": "exames_catalogo_nome_tamanho",
+          "value": "char_length(\"exames_catalogo\".\"nome\") between 1 and 80"
+        },
+        "exames_catalogo_unidade_tamanho": {
+          "name": "exames_catalogo_unidade_tamanho",
+          "value": "\"exames_catalogo\".\"unidade\" is null or char_length(\"exames_catalogo\".\"unidade\") between 1 and 20"
+        },
+        "exames_catalogo_sinonimos": {
+          "name": "exames_catalogo_sinonimos",
+          "value": "case when jsonb_typeof(\"exames_catalogo\".\"sinonimos\") = 'array' then jsonb_array_length(\"exames_catalogo\".\"sinonimos\") <= 10 else false end"
+        },
+        "exames_catalogo_componentes": {
+          "name": "exames_catalogo_componentes",
+          "value": "case when jsonb_typeof(\"exames_catalogo\".\"componentes\") = 'array' then jsonb_array_length(\"exames_catalogo\".\"componentes\") <= 30 else false end"
+        },
+        "exames_catalogo_faixas": {
+          "name": "exames_catalogo_faixas",
+          "value": "case when jsonb_typeof(\"exames_catalogo\".\"faixas\") = 'array' then jsonb_array_length(\"exames_catalogo\".\"faixas\") <= 20 else false end"
+        },
+        "exames_catalogo_modelo_nota_abaixo_tamanho": {
+          "name": "exames_catalogo_modelo_nota_abaixo_tamanho",
+          "value": "\"exames_catalogo\".\"modelo_nota_abaixo\" is null or char_length(\"exames_catalogo\".\"modelo_nota_abaixo\") <= 1000"
+        },
+        "exames_catalogo_modelo_nota_acima_tamanho": {
+          "name": "exames_catalogo_modelo_nota_acima_tamanho",
+          "value": "\"exames_catalogo\".\"modelo_nota_acima\" is null or char_length(\"exames_catalogo\".\"modelo_nota_acima\") <= 1000"
+        },
+        "exames_catalogo_painel": {
+          "name": "exames_catalogo_painel",
+          "value": "\"exames_catalogo\".\"componentes\" = '[]'::jsonb or (\"exames_catalogo\".\"unidade\" is null and \"exames_catalogo\".\"faixas\" = '[]'::jsonb and \"exames_catalogo\".\"modelo_nota_abaixo\" is null and \"exames_catalogo\".\"modelo_nota_acima\" is null)"
+        },
+        "exames_catalogo_faixa_com_unidade": {
+          "name": "exames_catalogo_faixa_com_unidade",
+          "value": "\"exames_catalogo\".\"unidade\" is not null or \"exames_catalogo\".\"faixas\" = '[]'::jsonb"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exames_modelos_solicitacao": {
+      "name": "exames_modelos_solicitacao",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exames": {
+          "name": "exames",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "orientacoes": {
+          "name": "orientacoes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "exames_modelos_solicitacao_nome_unico": {
+          "name": "exames_modelos_solicitacao_nome_unico",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"nome\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "exames_modelos_solicitacao_tenant_id_tenants_id_fk": {
+          "name": "exames_modelos_solicitacao_tenant_id_tenants_id_fk",
+          "tableFrom": "exames_modelos_solicitacao",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "exames_modelos_solicitacao_nome_tamanho": {
+          "name": "exames_modelos_solicitacao_nome_tamanho",
+          "value": "char_length(\"exames_modelos_solicitacao\".\"nome\") between 1 and 80"
+        },
+        "exames_modelos_solicitacao_exames": {
+          "name": "exames_modelos_solicitacao_exames",
+          "value": "case when jsonb_typeof(\"exames_modelos_solicitacao\".\"exames\") = 'array' then jsonb_array_length(\"exames_modelos_solicitacao\".\"exames\") between 1 and 40 else false end"
+        },
+        "exames_modelos_solicitacao_orientacoes_tamanho": {
+          "name": "exames_modelos_solicitacao_orientacoes_tamanho",
+          "value": "char_length(\"exames_modelos_solicitacao\".\"orientacoes\") <= 1000"
         }
       },
       "isRLSEnabled": false
@@ -4764,6 +5030,230 @@
         "exam_submissions_falha": {
           "name": "exam_submissions_falha",
           "value": "(\"exam_submissions\".\"status\" = 'falhou') = (\"exam_submissions\".\"motivo_falha\" is not null) and (\"exam_submissions\".\"motivo_falha\" is null or \"exam_submissions\".\"motivo_falha\" in ('conversao', 'paginas', 'cota', 'interrompido'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exam_interpretacoes": {
+      "name": "exam_interpretacoes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "patient_id": {
+          "name": "patient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exam_id": {
+          "name": "exam_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "texto": {
+          "name": "texto",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "exam_interpretacoes_exame_fk": {
+          "name": "exam_interpretacoes_exame_fk",
+          "tableFrom": "exam_interpretacoes",
+          "tableTo": "exams",
+          "columnsFrom": [
+            "tenant_id",
+            "patient_id",
+            "exam_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "patient_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "exam_interpretacoes_versao_unique": {
+          "name": "exam_interpretacoes_versao_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "exam_id",
+            "versao"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "exam_interpretacoes_versao_valida": {
+          "name": "exam_interpretacoes_versao_valida",
+          "value": "\"exam_interpretacoes\".\"versao\" >= 1"
+        },
+        "exam_interpretacoes_texto_tamanho": {
+          "name": "exam_interpretacoes_texto_tamanho",
+          "value": "\"exam_interpretacoes\".\"texto\" is null or char_length(\"exam_interpretacoes\".\"texto\") between 1 and 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exam_versoes": {
+      "name": "exam_versoes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "patient_id": {
+          "name": "patient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exam_id": {
+          "name": "exam_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "titulo": {
+          "name": "titulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valores": {
+          "name": "valores",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "justificativa": {
+          "name": "justificativa",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alterado_por": {
+          "name": "alterado_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alterado_em": {
+          "name": "alterado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "exam_versoes_exame_fk": {
+          "name": "exam_versoes_exame_fk",
+          "tableFrom": "exam_versoes",
+          "tableTo": "exams",
+          "columnsFrom": [
+            "tenant_id",
+            "patient_id",
+            "exam_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "patient_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "exam_versoes_versao_unique": {
+          "name": "exam_versoes_versao_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "exam_id",
+            "versao"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "exam_versoes_versao_valida": {
+          "name": "exam_versoes_versao_valida",
+          "value": "\"exam_versoes\".\"versao\" >= 1"
+        },
+        "exam_versoes_justificativa_tamanho": {
+          "name": "exam_versoes_justificativa_tamanho",
+          "value": "\"exam_versoes\".\"justificativa\" is null or char_length(\"exam_versoes\".\"justificativa\") between 5 and 500"
+        },
+        "exam_versoes_titulo_tamanho": {
+          "name": "exam_versoes_titulo_tamanho",
+          "value": "char_length(\"exam_versoes\".\"titulo\") between 1 and 120"
+        },
+        "exam_versoes_valores": {
+          "name": "exam_versoes_valores",
+          "value": "case when jsonb_typeof(\"exam_versoes\".\"valores\") = 'array' then true else false end"
         }
       },
       "isRLSEnabled": false
@@ -8154,17 +8644,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "anamneses_tenant_paciente_id_unique": {
-          "name": "anamneses_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -8242,25 +8722,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "finalidade": {
-          "name": "finalidade",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'anamnese'"
-        },
-        "envio_auto": {
-          "name": "envio_auto",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "envio_auto_dias": {
-          "name": "envio_auto_dias",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -8272,32 +8733,10 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "finalidade",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
           "isUnique": true,
           "where": "\"anamnesis_templates\".\"padrao\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "anamnesis_templates_envio_auto_idx": {
-          "name": "anamnesis_templates_envio_auto_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"anamnesis_templates\".\"envio_auto\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8342,26 +8781,6 @@
         "anamnesis_templates_padrao_aprovado": {
           "name": "anamnesis_templates_padrao_aprovado",
           "value": "not \"anamnesis_templates\".\"padrao\" or \"anamnesis_templates\".\"ia_geracao_id\" is null or \"anamnesis_templates\".\"aprovado_em\" is not null"
-        },
-        "anamnesis_templates_finalidade_valida": {
-          "name": "anamnesis_templates_finalidade_valida",
-          "value": "\"anamnesis_templates\".\"finalidade\" in ('anamnese', 'questionario')"
-        },
-        "anamnesis_templates_envio_auto_valido": {
-          "name": "anamnesis_templates_envio_auto_valido",
-          "value": "\"anamnesis_templates\".\"envio_auto\" in ('primeira', 'todas')"
-        },
-        "anamnesis_templates_envio_auto_dias_faixa": {
-          "name": "anamnesis_templates_envio_auto_dias_faixa",
-          "value": "\"anamnesis_templates\".\"envio_auto_dias\" between 1 and 7"
-        },
-        "anamnesis_templates_envio_auto_coerente": {
-          "name": "anamnesis_templates_envio_auto_coerente",
-          "value": "(\"anamnesis_templates\".\"envio_auto\" is null) = (\"anamnesis_templates\".\"envio_auto_dias\" is null) and (\"anamnesis_templates\".\"envio_auto\" is null or (\"anamnesis_templates\".\"finalidade\" = 'questionario' and \"anamnesis_templates\".\"arquivado_em\" is null))"
-        },
-        "anamnesis_templates_questionario_sem_ia": {
-          "name": "anamnesis_templates_questionario_sem_ia",
-          "value": "\"anamnesis_templates\".\"finalidade\" = 'anamnese' or \"anamnesis_templates\".\"ia_geracao_id\" is null"
         }
       },
       "isRLSEnabled": false
@@ -9153,6 +9572,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "mostrar_no_app_em": {
+          "name": "mostrar_no_app_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -11492,1202 +11917,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.metas_modelos": {
-      "name": "metas_modelos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "titulo": {
-          "name": "titulo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "como_fazer": {
-          "name": "como_fazer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "categoria": {
-          "name": "categoria",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lembrete_sugerido": {
-          "name": "lembrete_sugerido",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "arquivado_em": {
-          "name": "arquivado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "metas_modelos_titulo_unico": {
-          "name": "metas_modelos_titulo_unico",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"titulo\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"metas_modelos\".\"arquivado_em\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "metas_modelos_tenant_id_tenants_id_fk": {
-          "name": "metas_modelos_tenant_id_tenants_id_fk",
-          "tableFrom": "metas_modelos",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "metas_modelos_tenant_id_unique": {
-          "name": "metas_modelos_tenant_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "metas_modelos_titulo_tamanho": {
-          "name": "metas_modelos_titulo_tamanho",
-          "value": "char_length(\"metas_modelos\".\"titulo\") between 3 and 80"
-        },
-        "metas_modelos_como_fazer_tamanho": {
-          "name": "metas_modelos_como_fazer_tamanho",
-          "value": "\"metas_modelos\".\"como_fazer\" is null or char_length(\"metas_modelos\".\"como_fazer\") between 1 and 300"
-        },
-        "metas_modelos_categoria_valida": {
-          "name": "metas_modelos_categoria_valida",
-          "value": "\"metas_modelos\".\"categoria\" in ('agua', 'alimentacao', 'atividade', 'sono', 'habitos', 'outra')"
-        },
-        "metas_modelos_lembrete_valido": {
-          "name": "metas_modelos_lembrete_valido",
-          "value": "\"metas_modelos\".\"lembrete_sugerido\" in ('agua', 'refeicoes', 'suplemento', 'livre')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.metas_paciente": {
-      "name": "metas_paciente",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "modelo_id": {
-          "name": "modelo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "titulo": {
-          "name": "titulo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "como_fazer": {
-          "name": "como_fazer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "categoria": {
-          "name": "categoria",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lembrete_sugerido": {
-          "name": "lembrete_sugerido",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inicio": {
-          "name": "inicio",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fim": {
-          "name": "fim",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "situacao": {
-          "name": "situacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'ativa'"
-        },
-        "encerrada_em": {
-          "name": "encerrada_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "criado_por": {
-          "name": "criado_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "metas_paciente_ativas_idx": {
-          "name": "metas_paciente_ativas_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "patient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"metas_paciente\".\"situacao\" = 'ativa'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "metas_paciente_tenant_id_tenants_id_fk": {
-          "name": "metas_paciente_tenant_id_tenants_id_fk",
-          "tableFrom": "metas_paciente",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "metas_paciente_paciente_fk": {
-          "name": "metas_paciente_paciente_fk",
-          "tableFrom": "metas_paciente",
-          "tableTo": "patients",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "metas_paciente_tenant_paciente_id_unique": {
-          "name": "metas_paciente_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "metas_paciente_titulo_tamanho": {
-          "name": "metas_paciente_titulo_tamanho",
-          "value": "char_length(\"metas_paciente\".\"titulo\") between 3 and 80"
-        },
-        "metas_paciente_como_fazer_tamanho": {
-          "name": "metas_paciente_como_fazer_tamanho",
-          "value": "\"metas_paciente\".\"como_fazer\" is null or char_length(\"metas_paciente\".\"como_fazer\") between 1 and 300"
-        },
-        "metas_paciente_categoria_valida": {
-          "name": "metas_paciente_categoria_valida",
-          "value": "\"metas_paciente\".\"categoria\" in ('agua', 'alimentacao', 'atividade', 'sono', 'habitos', 'outra')"
-        },
-        "metas_paciente_lembrete_valido": {
-          "name": "metas_paciente_lembrete_valido",
-          "value": "\"metas_paciente\".\"lembrete_sugerido\" in ('agua', 'refeicoes', 'suplemento', 'livre')"
-        },
-        "metas_paciente_fim_faixa": {
-          "name": "metas_paciente_fim_faixa",
-          "value": "\"metas_paciente\".\"fim\" is null or (\"metas_paciente\".\"fim\" >= \"metas_paciente\".\"inicio\" and \"metas_paciente\".\"fim\" <= \"metas_paciente\".\"inicio\" + 365)"
-        },
-        "metas_paciente_situacao_valida": {
-          "name": "metas_paciente_situacao_valida",
-          "value": "\"metas_paciente\".\"situacao\" in ('ativa', 'alcancada', 'encerrada')"
-        },
-        "metas_paciente_encerramento_coerente": {
-          "name": "metas_paciente_encerramento_coerente",
-          "value": "(\"metas_paciente\".\"situacao\" = 'ativa') = (\"metas_paciente\".\"encerrada_em\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.metas_registros": {
-      "name": "metas_registros",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meta_id": {
-          "name": "meta_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dia": {
-          "name": "dia",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cumprida": {
-          "name": "cumprida",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "registrado_em": {
-          "name": "registrado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "atualizado_em": {
-          "name": "atualizado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "metas_registros_um_por_dia": {
-          "name": "metas_registros_um_por_dia",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "meta_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dia",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "metas_registros_meta_idx": {
-          "name": "metas_registros_meta_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "meta_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dia",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "metas_registros_tenant_id_tenants_id_fk": {
-          "name": "metas_registros_tenant_id_tenants_id_fk",
-          "tableFrom": "metas_registros",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "metas_registros_meta_fk": {
-          "name": "metas_registros_meta_fk",
-          "tableFrom": "metas_registros",
-          "tableTo": "metas_paciente",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id",
-            "meta_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.questionario_envios": {
-      "name": "questionario_envios",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "appointment_id": {
-          "name": "appointment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "modelo_id": {
-          "name": "modelo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "modelo_snapshot": {
-          "name": "modelo_snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "origem": {
-          "name": "origem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enviado_por": {
-          "name": "enviado_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enviado_em": {
-          "name": "enviado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expira_em": {
-          "name": "expira_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "situacao": {
-          "name": "situacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'enviado'"
-        },
-        "respostas": {
-          "name": "respostas",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "respondido_em": {
-          "name": "respondido_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "respondido_via": {
-          "name": "respondido_via",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelado_em": {
-          "name": "cancelado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelado_por": {
-          "name": "cancelado_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelado_motivo": {
-          "name": "cancelado_motivo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "anamnese_id": {
-          "name": "anamnese_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "questionario_envios_uma_anamnese": {
-          "name": "questionario_envios_uma_anamnese",
-          "columns": [
-            {
-              "expression": "anamnese_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"questionario_envios\".\"anamnese_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "questionario_envios_um_por_consulta": {
-          "name": "questionario_envios_um_por_consulta",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "appointment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"questionario_envios\".\"appointment_id\" is not null and \"questionario_envios\".\"situacao\" in ('enviado', 'respondido')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "questionario_envios_paciente_idx": {
-          "name": "questionario_envios_paciente_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "patient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "enviado_em",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "questionario_envios_abertos_idx": {
-          "name": "questionario_envios_abertos_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expira_em",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"questionario_envios\".\"situacao\" = 'enviado'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "questionario_envios_tenant_id_tenants_id_fk": {
-          "name": "questionario_envios_tenant_id_tenants_id_fk",
-          "tableFrom": "questionario_envios",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "questionario_envios_paciente_fk": {
-          "name": "questionario_envios_paciente_fk",
-          "tableFrom": "questionario_envios",
-          "tableTo": "patients",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "questionario_envios_consulta_fk": {
-          "name": "questionario_envios_consulta_fk",
-          "tableFrom": "questionario_envios",
-          "tableTo": "appointments",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id",
-            "appointment_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "questionario_envios_modelo_fk": {
-          "name": "questionario_envios_modelo_fk",
-          "tableFrom": "questionario_envios",
-          "tableTo": "anamnesis_templates",
-          "columnsFrom": [
-            "tenant_id",
-            "modelo_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "questionario_envios_tenant_paciente_id_unique": {
-          "name": "questionario_envios_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "questionario_envios_snapshot_objeto": {
-          "name": "questionario_envios_snapshot_objeto",
-          "value": "jsonb_typeof(\"questionario_envios\".\"modelo_snapshot\") = 'object'"
-        },
-        "questionario_envios_origem_valida": {
-          "name": "questionario_envios_origem_valida",
-          "value": "\"questionario_envios\".\"origem\" in ('nutri', 'automatico')"
-        },
-        "questionario_envios_origem_coerente": {
-          "name": "questionario_envios_origem_coerente",
-          "value": "(\"questionario_envios\".\"origem\" = 'nutri') = (\"questionario_envios\".\"enviado_por\" is not null)"
-        },
-        "questionario_envios_prazo": {
-          "name": "questionario_envios_prazo",
-          "value": "\"questionario_envios\".\"expira_em\" > \"questionario_envios\".\"enviado_em\""
-        },
-        "questionario_envios_situacao_valida": {
-          "name": "questionario_envios_situacao_valida",
-          "value": "\"questionario_envios\".\"situacao\" in ('enviado', 'respondido', 'cancelado', 'expirado')"
-        },
-        "questionario_envios_respostas_tamanho": {
-          "name": "questionario_envios_respostas_tamanho",
-          "value": "\"questionario_envios\".\"respostas\" is null or (jsonb_typeof(\"questionario_envios\".\"respostas\") = 'object' and octet_length(\"questionario_envios\".\"respostas\"::text) <= 2000000)"
-        },
-        "questionario_envios_via_valida": {
-          "name": "questionario_envios_via_valida",
-          "value": "\"questionario_envios\".\"respondido_via\" in ('app', 'link')"
-        },
-        "questionario_envios_resposta_coerente": {
-          "name": "questionario_envios_resposta_coerente",
-          "value": "(\"questionario_envios\".\"situacao\" = 'respondido') = (\"questionario_envios\".\"respostas\" is not null and \"questionario_envios\".\"respondido_em\" is not null and \"questionario_envios\".\"respondido_via\" is not null)"
-        },
-        "questionario_envios_motivo_valido": {
-          "name": "questionario_envios_motivo_valido",
-          "value": "\"questionario_envios\".\"cancelado_motivo\" in ('nutri', 'consulta_cancelada', 'paciente_bloqueado')"
-        },
-        "questionario_envios_cancelamento_coerente": {
-          "name": "questionario_envios_cancelamento_coerente",
-          "value": "(\"questionario_envios\".\"situacao\" = 'cancelado') = (\"questionario_envios\".\"cancelado_em\" is not null and \"questionario_envios\".\"cancelado_motivo\" is not null)"
-        },
-        "questionario_envios_cancelado_pela_nutri": {
-          "name": "questionario_envios_cancelado_pela_nutri",
-          "value": "\"questionario_envios\".\"cancelado_motivo\" is distinct from 'nutri' or \"questionario_envios\".\"cancelado_por\" is not null"
-        },
-        "questionario_envios_anamnese_so_respondido": {
-          "name": "questionario_envios_anamnese_so_respondido",
-          "value": "\"questionario_envios\".\"anamnese_id\" is null or \"questionario_envios\".\"situacao\" = 'respondido'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.recordatorio_itens": {
-      "name": "recordatorio_itens",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recordatorio_id": {
-          "name": "recordatorio_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refeicao": {
-          "name": "refeicao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refeicao_nome": {
-          "name": "refeicao_nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "horario": {
-          "name": "horario",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "local": {
-          "name": "local",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "food_id": {
-          "name": "food_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "alimento_nome": {
-          "name": "alimento_nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantidade_g": {
-          "name": "quantidade_g",
-          "type": "numeric(7, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "medida": {
-          "name": "medida",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "medida_caseira_txt": {
-          "name": "medida_caseira_txt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nutrientes": {
-          "name": "nutrientes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "descricao": {
-          "name": "descricao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recordatorio_itens_recordatorio_idx": {
-          "name": "recordatorio_itens_recordatorio_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "recordatorio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "recordatorio_itens_alimento_idx": {
-          "name": "recordatorio_itens_alimento_idx",
-          "columns": [
-            {
-              "expression": "food_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "recordatorio_itens_food_id_foods_id_fk": {
-          "name": "recordatorio_itens_food_id_foods_id_fk",
-          "tableFrom": "recordatorio_itens",
-          "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "recordatorio_itens_recordatorio_fk": {
-          "name": "recordatorio_itens_recordatorio_fk",
-          "tableFrom": "recordatorio_itens",
-          "tableTo": "recordatorios",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id",
-            "recordatorio_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "recordatorio_itens_refeicao_valida": {
-          "name": "recordatorio_itens_refeicao_valida",
-          "value": "\"recordatorio_itens\".\"refeicao\" in ('Café da manhã', 'Lanche da manhã', 'Almoço', 'Lanche da tarde', 'Jantar', 'Ceia', 'Outro')"
-        },
-        "recordatorio_itens_refeicao_nome": {
-          "name": "recordatorio_itens_refeicao_nome",
-          "value": "(\"recordatorio_itens\".\"refeicao\" = 'Outro') = (\"recordatorio_itens\".\"refeicao_nome\" is not null) and (\"recordatorio_itens\".\"refeicao_nome\" is null or char_length(\"recordatorio_itens\".\"refeicao_nome\") between 2 and 40)"
-        },
-        "recordatorio_itens_local_tamanho": {
-          "name": "recordatorio_itens_local_tamanho",
-          "value": "\"recordatorio_itens\".\"local\" is null or char_length(\"recordatorio_itens\".\"local\") between 2 and 60"
-        },
-        "recordatorio_itens_alimento_nome_tamanho": {
-          "name": "recordatorio_itens_alimento_nome_tamanho",
-          "value": "\"recordatorio_itens\".\"alimento_nome\" is null or char_length(\"recordatorio_itens\".\"alimento_nome\") between 2 and 200"
-        },
-        "recordatorio_itens_quantidade_faixa": {
-          "name": "recordatorio_itens_quantidade_faixa",
-          "value": "\"recordatorio_itens\".\"quantidade_g\" is null or \"recordatorio_itens\".\"quantidade_g\" between 0.1 and 5000"
-        },
-        "recordatorio_itens_descricao_tamanho": {
-          "name": "recordatorio_itens_descricao_tamanho",
-          "value": "\"recordatorio_itens\".\"descricao\" is null or (char_length(\"recordatorio_itens\".\"descricao\") between 1 and 200 and (\"recordatorio_itens\".\"alimento_nome\" is not null or char_length(\"recordatorio_itens\".\"descricao\") between 2 and 120))"
-        },
-        "recordatorio_itens_tipo": {
-          "name": "recordatorio_itens_tipo",
-          "value": "(\"recordatorio_itens\".\"alimento_nome\" is not null and \"recordatorio_itens\".\"quantidade_g\" is not null) or (\"recordatorio_itens\".\"food_id\" is null and \"recordatorio_itens\".\"alimento_nome\" is null and \"recordatorio_itens\".\"quantidade_g\" is null and \"recordatorio_itens\".\"nutrientes\" is null and \"recordatorio_itens\".\"descricao\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.recordatorios": {
-      "name": "recordatorios",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dia_relatado": {
-          "name": "dia_relatado",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dia_atipico": {
-          "name": "dia_atipico",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "observacao": {
-          "name": "observacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "criado_por": {
-          "name": "criado_por",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recordatorios_paciente_idx": {
-          "name": "recordatorios_paciente_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "patient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dia_relatado",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "recordatorios_tenant_id_tenants_id_fk": {
-          "name": "recordatorios_tenant_id_tenants_id_fk",
-          "tableFrom": "recordatorios",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "recordatorios_paciente_fk": {
-          "name": "recordatorios_paciente_fk",
-          "tableFrom": "recordatorios",
-          "tableTo": "patients",
-          "columnsFrom": [
-            "tenant_id",
-            "patient_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "recordatorios_tenant_paciente_id_unique": {
-          "name": "recordatorios_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "patient_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "recordatorios_observacao_tamanho": {
-          "name": "recordatorios_observacao_tamanho",
-          "value": "\"recordatorios\".\"observacao\" is null or char_length(\"recordatorios\".\"observacao\") between 1 and 2000"
-        }
-      },
       "isRLSEnabled": false
     }
   },

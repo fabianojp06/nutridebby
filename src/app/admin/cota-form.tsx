@@ -2,10 +2,21 @@
 
 import { useActionState } from 'react';
 import { classeDoBotao } from '@/components/ui/botao';
-import { ajustarCotaAction, type CotaState } from './actions';
+import type { CotaState } from './actions';
 
-export function CotaForm({ tenantId, cota, conta }: { tenantId: string; cota: number; conta: string }) {
-  const [state, action, pendente] = useActionState<CotaState, FormData>(ajustarCotaAction.bind(null, tenantId), {});
+export function CotaForm({
+  tenantId,
+  acao,
+  cota,
+  conta,
+}: {
+  tenantId: string;
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: CotaState, dados: FormData) => Promise<CotaState>;
+  cota: number;
+  conta: string;
+}) {
+  const [state, action, pendente] = useActionState<CotaState, FormData>(acao, {});
   const id = `cota-${tenantId}`;
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">

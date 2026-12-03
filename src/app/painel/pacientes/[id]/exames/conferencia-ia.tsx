@@ -5,7 +5,7 @@ import { Aviso } from '@/components/ui/aviso';
 import { Botao } from '@/components/ui/botao';
 import { MSG_IA } from '@/modules/ia/constantes';
 import { lerValorLaudo } from '@/modules/ia/valor-laudo';
-import { aplicarSugestaoAction, type ConferenciaState } from './actions';
+import type { ConferenciaState } from './actions';
 
 export type LinhaDaTela = {
   indice: number;
@@ -32,13 +32,13 @@ type Campos = { nome: string; valor: string; unidade: string; referencia: string
  * Prova no navegador: e2e/conferencia-ia.spec.ts.
  */
 export function ConferenciaIa(p: {
-  patientId: string;
-  tarefaId: string;
+  /** Já ligada ao paciente e à tarefa, na página (SUS-128: ver `consulta/[token]/acoes.tsx`). */
+  acao: (anterior: ConferenciaState, dados: FormData) => Promise<ConferenciaState>;
   linhas: LinhaDaTela[];
   dataColeta: { iso: string; texto: string } | null;
   descartadas: number;
 }) {
-  const [state, action, pendente] = useActionState<ConferenciaState, FormData>(aplicarSugestaoAction.bind(null, p.patientId, p.tarefaId), {});
+  const [state, action, pendente] = useActionState<ConferenciaState, FormData>(p.acao, {});
   const [campos, setCampos] = useState<Record<number, Campos>>(() =>
     Object.fromEntries(p.linhas.map((l) => [l.indice, { nome: l.nomeSugerido, valor: l.valorInicial, unidade: l.unidade, referencia: l.referencia }])),
   );

@@ -58,6 +58,8 @@ export const tenants = pgTable(
     iaNutriAvisoMes: text('ia_nutri_aviso_mes'),
     /** D10 = (a): último e-mail de sinal de risco à nutricionista (no máximo 1 a cada 15 min). */
     iaNutriRiscoAvisoEm: timestamp('ia_nutri_risco_aviso_em', { withTimezone: true }),
+    /** Plano 23 (RN-420): pedidos do paciente e da página pública nascem `solicitada`. Só a sessão `nutri` muda (tenants_agenda_da_equipe). */
+    agendaConfirmarPedidos: boolean('agenda_confirmar_pedidos').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -131,7 +133,7 @@ export const storedFiles = pgTable(
   (t) => [
     check(
       'stored_files_tipo_valido',
-      sql`${t.tipo} in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo')`,
+      sql`${t.tipo} in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original')`,
     ),
     check('stored_files_bytes_positivo', sql`${t.bytes} > 0`),
     // logo/capa nunca têm dono; o resto sempre (orientacao_pdf é do Plano 07: do consultório).

@@ -1,6 +1,7 @@
 import { count, desc, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, type Db, type Tx } from '@/db/client';
+import { paraJsonbSeguro } from '@/db/jsonb-seguro';
 import { auditLog, iaTarefas, user } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 
@@ -14,14 +15,12 @@ export type AuditEntry = { acao: AuditAction; entidade: string; entidadeId: stri
 export async function recordAudit(tx: Tx, entries: AuditEntry | AuditEntry[]): Promise<void> {
   const lista = Array.isArray(entries) ? entries : [entries];
   if (!lista.length) return;
-  const json = JSON.stringify(
-    lista.map((e) => ({ acao: e.acao, entidade: e.entidade, entidade_id: e.entidadeId, patient_id: e.patientId })),
-  );
+  const linhas = lista.map((e) => ({ acao: e.acao, entidade: e.entidade, entidade_id: e.entidadeId, patient_id: e.patientId }));
   await tx.execute(sql`
     insert into public.audit_log (tenant_id, actor_user_id, acao, entidade, entidade_id, patient_id, ip, criado_em)
     select app_current_tenant(), app_current_user(), x.acao, x.entidade, x.entidade_id, x.patient_id,
            app_current_ip(), clock_timestamp()
-      from jsonb_to_recordset(${json}::jsonb) as x(acao text, entidade text, entidade_id text, patient_id uuid)`);
+      from jsonb_to_recordset(${paraJsonbSeguro(linhas)}::jsonb) as x(acao text, entidade text, entidade_id text, patient_id uuid)`);
 }
 
 /** Leitura de dado de saúde (US-007 "Leitura auditada"): chamar na transação que leu. */
@@ -87,6 +86,23 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   recordatorio: 'Recordatório alimentar',
   metas: 'Metas',
   metas_registro: 'Metas',
+  // Plano 22 (RN-378, RN-383, EP-D61): versões anteriores do exame e nota de interpretação (gatilhos das duas tabelas
+  // filhas do exame, migration rls_exames_catalogo); a nota tem entidade própria para não se confundir com o exame no
+  // Histórico. Sem o nome das tabelas aqui: este arquivo é alcançável pela IA (guarda da RN-399, exames/guardas.test.ts)
+  exames_versoes: 'Versões do exame',
+  exames_nota: 'Nota de interpretação do exame',
+  // Plano 26 (RN-493): o CSV e a impressão dos Relatórios (`exportar`; no Ranking, um por paciente da lista)
+  relatorios: 'Relatórios',
+  // Plano 22 (T6, RN-385, EP-D45): "Mostrar no app" (recordAudit do módulo); a ação sai na coluna Ação (rotuloDaAcao)
+  exame_no_app_liberado: 'Exames',
+  exame_no_app_retirado: 'Exames',
+  // Plano 25 (RN-453, CH-D39): `chat` = escritas de chat_mensagens (gatilho) e leituras da conversa; `chat_conversa` = gatilho
+  // da linha da conversa (fora da tela, visivelNoHistorico); os atos de liberar, pausar e retomar vêm do recordAudit do módulo
+  chat: 'Mensagens (conversa com o paciente)',
+  chat_conversa: 'Mensagens — conversa',
+  chat_liberacao: 'Mensagens (conversa com o paciente)',
+  chat_pausa: 'Mensagens (conversa com o paciente)',
+  chat_retomada: 'Mensagens (conversa com o paciente)',
 };
 
 export type AccessHistoryItem = {
@@ -140,6 +156,13 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   if (i.entidade === 'questionario' && i.acao === 'criar') return 'Enviou questionário';
   if (i.entidade === 'questionario_resposta' && i.acao === 'criar') return 'Respondeu questionário';
   if (i.entidade === 'metas_registro' && (i.acao === 'criar' || i.acao === 'alterar')) return 'Registrou meta';
+  // Plano 22 (T6, RN-385, EP-D45): liberar e retirar o exame do app (recordAudit do módulo, ao lado do "Alterou" do gatilho)
+  if (i.entidade === 'exame_no_app_liberado' && i.acao === 'alterar') return 'Liberou exame no app';
+  if (i.entidade === 'exame_no_app_retirado' && i.acao === 'alterar') return 'Retirou exame do app';
+  // Plano 25 (RN-441, RN-442, CH-D39): os atos sobre a conversa (recordAudit de src/modules/mensagens/conversa.ts)
+  if (i.entidade === 'chat_liberacao' && i.acao === 'criar') return 'Liberou a conversa por mensagens';
+  if (i.entidade === 'chat_pausa' && i.acao === 'criar') return 'Pausou a conversa por mensagens';
+  if (i.entidade === 'chat_retomada' && i.acao === 'criar') return 'Retomou a conversa por mensagens';
   return ACAO_ROTULO[i.acao];
 }
 
@@ -165,6 +188,9 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
  * e o mesmo `entidade_id` de um `criar` de `questionario_resposta` (a resposta pelo app, que o gatilho também grava). Há uma
  * resposta por envio (só enviado → respondido, uma vez), então o critério é exato, sem janela de tempo; o `alterar` da
  * nutricionista (cancelar, copiar para a anamnese) continua visível.
+ * Plano 25 (RN-453, CH-D39): o gatilho de chat_conversas grava a entidade neutra `chat_conversa` (o recado cria conversas
+ * sem liberação, e a pausa é um UPDATE como a liberação de uma conversa nascida de recado: o gatilho não distingue os
+ * atos); fica toda fora da tela, e o ato aparece pelo recordAudit do módulo (`chat_liberacao`, `chat_pausa`, `chat_retomada`).
  */
 const visivelNoHistorico = (patientId: string) =>
   sql`${auditLog.patientId} = ${patientId}
@@ -182,7 +208,8 @@ const visivelNoHistorico = (patientId: string) =>
       and not (${auditLog.entidade} = 'questionario' and ${auditLog.acao} = 'alterar' and exists (
         select 1 from audit_log r
          where r.patient_id = ${auditLog.patientId} and r.entidade = 'questionario_resposta' and r.acao = 'criar'
-           and r.entidade_id = ${auditLog.entidadeId} and r.actor_user_id is not distinct from ${auditLog.actorUserId}))`;
+           and r.entidade_id = ${auditLog.entidadeId} and r.actor_user_id is not distinct from ${auditLog.actorUserId}))
+      and not (${auditLog.entidade} = 'chat_conversa')`;
 
 export type AccessHistoryPage = { itens: AccessHistoryItem[]; pagina: number; totalPaginas: number; total: number };
 
@@ -237,4 +264,17 @@ export async function listAccessHistory(
       patientId,
     })),
   };
+}
+
+/**
+ * Plano 22 (T4, EP-D53) e Plano 21 (AF-D63): o nome e o papel de quem gravou ("Versões anteriores" do exame e da nota),
+ * pelo mesmo `select` de `listAccessHistory` (que não é tocada; unificar fica para o backlog). Chamada FORA de
+ * `withTenant`, como o Histórico de acessos (a tabela `user` é exceção de RLS, regra 1). Id que não é uuid é ignorado; id
+ * sem conta fica fora do mapa (quem chama mostra "Usuário removido").
+ */
+export async function nomesDosAtores(db: Db, ids: string[]): Promise<Map<string, { nome: string; papel: string }>> {
+  const unicos = [...new Set(ids)].filter((id) => z.guid().safeParse(id).success);
+  if (!unicos.length) return new Map();
+  const atores = await db.select({ id: user.id, nome: user.name, papel: user.appRole }).from(user).where(inArray(user.id, unicos));
+  return new Map(atores.map((a) => [a.id, { nome: a.nome, papel: a.papel }]));
 }

@@ -6,11 +6,13 @@ import { idValido } from '@/modules/pacientes/base';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { auditRead } from '@/modules/plataforma/audit';
 import { configuracaoNaTransacao, type Configuracao } from './configuracoes';
+import { MSG_FINANCEIRO } from './constantes';
 import { centavos } from './dinheiro';
 import { exigirNutri } from './erros';
-import { naTela, selecionarNaTela } from './lancamentos';
+import { filtroDeLocal, naTela, selecionarNaTela, situacaoDoPaciente } from './lancamentos';
 import { intervaloDoMes, mesDe, mesesDoAno, ultimos12Meses } from './meses';
 import { cadastroDoPaciente, nomeDeExibicao } from './nome';
+import { dataDeReferencia, ROTULO_SITUACAO, situacaoDoLancamento } from './situacao';
 import type { FluxoDoAno, LancamentoNaTela, LinhaFluxo } from './tipos';
 
 /**
@@ -33,7 +35,7 @@ export type ResumoDoMes = {
 };
 export type EntradasESaidasDoMes = { mes: string; entradas: number; saidas: number; resultado: number };
 export type PagamentoPendente = { paciente: { id: string; nome: string }; total: number; quantidade: number; maisAntiga: string; emAtraso: boolean };
-export type PendenciasDoPaciente = { paciente: { id: string; nome: string; bloqueado: boolean }; linhas: LancamentoNaTela[] };
+export type PendenciasDoPaciente = { paciente: NonNullable<LancamentoNaTela['paciente']>; linhas: LancamentoNaTela[] };
 
 /** "Últimos lançamentos" do Resumo. */
 export const ULTIMOS = 10;
@@ -206,22 +208,26 @@ export async function fluxoNaTransacao(tx: Tx, tenantId: string, ano: number, co
   };
 }
 
-/** US-306 "Entradas e saídas nos últimos 12 meses": recebidos e pagos, não cancelados, do mês de hoje e dos 11 anteriores. */
-export async function entradasESaidas12Meses(ctx: TenantContext, tenant: Tenant, deps: Deps = {}): Promise<EntradasESaidasDoMes[]> {
+/**
+ * US-306 "Entradas e saídas nos últimos 12 meses": recebidos e pagos, não cancelados, do mês de hoje e dos 11 anteriores.
+ * Plano 23 (US-416, RN-437): `filtro.localId` (um local ou `SEM_LOCAL`) recorta como a lista (`filtroDeLocal`) — o único
+ * agregado com o filtro de local; o Resumo, o saldo e o fluxo de caixa não o aceitam.
+ */
+export async function entradasESaidas12Meses(ctx: TenantContext, tenant: Tenant, deps: Deps = {}, filtro: { localId?: string } = {}): Promise<EntradasESaidasDoMes[]> {
   exigirNutri(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
-  return withTenant(ctx, (tx) => dozeMesesNaTransacao(tx, ctx.tenantId, hoje), deps.db ?? getDb());
+  return withTenant(ctx, (tx) => dozeMesesNaTransacao(tx, ctx.tenantId, hoje, filtro.localId), deps.db ?? getDb());
 }
 
 /** `entradasESaidas12Meses` na transação de quem chama (a tela de Relatórios, RNF-301). */
-export async function dozeMesesNaTransacao(tx: Tx, tenantId: string, hoje: string): Promise<EntradasESaidasDoMes[]> {
+export async function dozeMesesNaTransacao(tx: Tx, tenantId: string, hoje: string, localId?: string): Promise<EntradasESaidasDoMes[]> {
   const meses = ultimos12Meses(hoje);
   const de = `${meses[0]}-01`;
   const { ate } = intervaloDoMes(meses[11]);
   const porMes = await tx
     .select({ mes: mesDoPagamento, entradas: soma(entrada), saidas: soma(saida) })
     .from(L)
-    .where(and(eq(L.tenantId, tenantId), ativo, pago, entre(L.pagoEm, de, ate)))
+    .where(and(eq(L.tenantId, tenantId), ativo, pago, entre(L.pagoEm, de, ate), filtroDeLocal(localId)))
     .groupBy(mesDoPagamento);
   const doMes = new Map(porMes.map((m) => [m.mes, m]));
   return meses.map((mes) => {
@@ -276,7 +282,7 @@ export async function pendenciasDoPaciente(ctx: TenantContext, tenant: Tenant, p
     ctx,
     async (tx) => {
       const [p] = await tx
-        .select({ id: patients.id, nome: nomeDeExibicao, status: patients.status })
+        .select({ id: patients.id, nome: nomeDeExibicao, status: patients.status, anonimizadoEm: patients.anonimizadoEm })
         .from(patients)
         .leftJoin(patientCadastro, cadastroDoPaciente)
         .where(eq(patients.id, patientId));
@@ -285,8 +291,128 @@ export async function pendenciasDoPaciente(ctx: TenantContext, tenant: Tenant, p
         .where(and(eq(L.tenantId, ctx.tenantId), eq(L.patientId, patientId), pendenteDoPaciente))
         .orderBy(asc(L.vencimento), asc(L.createdAt), asc(L.id));
       if (linhas.length) await auditRead(tx, { entidade: 'financeiro', entidadeId: null, patientId });
-      return { paciente: { id: p.id, nome: p.nome ?? '', bloqueado: p.status === 'bloqueado' }, linhas: linhas.map((r) => naTela(r, hoje)) };
+      return { paciente: situacaoDoPaciente(p.id, p.nome, p.status, p.anonimizadoEm), linhas: linhas.map((r) => naTela(r, hoje)) };
     },
     deps.db ?? getDb(),
   );
+}
+
+/** Um item da seção "Financeiro" do Início da ficha: o formato do `ItemDaSecao` do Plano 18 (sem `noApp`). */
+export type ItemFinanceiroDaFicha = { id: string; rotulo: string; data: string; situacao: string; href: string };
+export type ResumoFinanceiroDoPaciente = { total: number; ultimos: ItemFinanceiroDaFicha[]; podeAdicionar: boolean };
+
+/** RN-277 do Plano 18: no máximo 3 itens por seção. */
+const NA_FICHA = 3;
+
+/**
+ * Seção "Financeiro" do Início da ficha (US-308, RN-329), na transação do Início (`secoesDoInicio`, sessão `nutri`), numa
+ * consulta: a partir do paciente (RLS), o total dos lançamentos dele — todas as situações, cancelados inclusive — e os 3
+ * mais recentes pela data de referência (RN-306), na ordem da lista filtrada por paciente. Cada item só com "Entrada —
+ * {categoria}", a data de referência e a situação (RN-305, "hoje" no fuso); nunca valor nem descrição. `podeAdicionar`:
+ * nem bloqueado nem anonimizado (RN-315; paciente fora do consultório também não). Sem `auditRead`: o "ler" (RN-318) é o de
+ * `inicio.ts`, pela `leitura` da seção. Recebe só `tx` e não confere o papel: só é chamada dentro de `secoesDoInicio`
+ * (`src/modules/ficha/inicio.ts`), que recusa a sessão que não é `nutri` antes da transação — como os outros `*NaTransacao`
+ * (regra 1 do CLAUDE.md: as tabelas `fin_*` são `staff_only`).
+ */
+export async function resumoFinanceiroDoPaciente(tx: Tx, patientId: string, fuso: string): Promise<ResumoFinanceiroDoPaciente> {
+  const hoje = hojeNoFuso(fuso);
+  const linhas = await tx
+    .select({
+      status: patients.status,
+      anonimizadoEm: patients.anonimizadoEm,
+      id: L.id,
+      tipo: L.tipo,
+      vencimento: L.vencimento,
+      pagoEm: L.pagoEm,
+      canceladoEm: L.canceladoEm,
+      categoria: finCategorias.nome,
+      // a janela conta antes do LIMIT; sem lançamento, a linha do paciente com L nulo conta 0
+      total: sql<number>`count(${L.id}) over ()`.mapWith(Number),
+    })
+    .from(patients)
+    // pelo fin_lancamentos_paciente_idx (tenant_id, patient_id, vencimento)
+    .leftJoin(L, and(eq(L.tenantId, patients.tenantId), eq(L.patientId, patients.id)))
+    .leftJoin(finCategorias, and(eq(finCategorias.tenantId, L.tenantId), eq(finCategorias.id, L.categoriaId)))
+    .where(eq(patients.id, patientId))
+    .orderBy(desc(sql`coalesce(${L.pagoEm}, ${L.vencimento})`), desc(L.createdAt), desc(L.id))
+    .limit(NA_FICHA);
+  const p = linhas[0];
+  if (!p) return { total: 0, ultimos: [], podeAdicionar: false };
+  const ultimos = linhas.flatMap((l) =>
+    l.id && l.tipo && l.vencimento && l.categoria !== null
+      ? [
+          {
+            id: l.id,
+            rotulo: `${MSG_FINANCEIRO.csv.tipos[l.tipo]} — ${l.categoria}`,
+            data: dataDeReferencia({ vencimento: l.vencimento, pagoEm: l.pagoEm }),
+            situacao: ROTULO_SITUACAO[situacaoDoLancamento({ tipo: l.tipo, vencimento: l.vencimento, pagoEm: l.pagoEm, canceladoEm: l.canceladoEm }, hoje)],
+            href: `/painel/financeiro/lancamentos/${l.id}`,
+          },
+        ]
+      : [],
+  );
+  return { total: p.total, ultimos, podeAdicionar: p.status !== 'bloqueado' && p.anonimizadoEm === null };
+}
+
+/**
+ * Plano 26 (RN-491, RE-D68): os agregados que os Relatórios leem do Financeiro — nenhuma consulta a `fin_*` fora deste
+ * módulo. Funções "na transação de quem chama" (como `dozeMesesNaTransacao`): quem chama já conferiu o papel e a seção
+ * (`exigirSecao` dos Relatórios) antes de abrir a transação. Período = meses inteiros 'AAAA-MM' (`de` a `ate`, `meses` na
+ * ordem). Só recebidos e pagos, não cancelados, pelo dia do pagamento (RN-305/RN-306), pelo `fin_lancamentos_pago_idx`;
+ * em aberto e previstos não entram (o Resumo mostra). Sem `auditRead`: agregado (RN-493). O filtro de local (US-416 do
+ * Plano 23) chega na T11a, com `localId`.
+ */
+export type PeriodoDeMeses = { de: string; ate: string; meses: readonly string[] };
+export type RecebidoEPagoDoMes = { mes: string; recebido: number; pago: number };
+export type ValorPorCategoria = { categoria: string; valor: number };
+export type ReceitaDoPaciente = { patientId: string; nomeExibido: string; nomeRegistro: string; valor: number };
+
+const recebidosEPagosNoPeriodo = (tenantId: string, p: PeriodoDeMeses) =>
+  and(eq(L.tenantId, tenantId), ativo, pago, entre(L.pagoEm, intervaloDoMes(p.de).de, intervaloDoMes(p.ate).ate));
+
+/** US-484: "Recebido" (entradas) e "Pago" (saídas) por mês do pagamento, uma linha por mês do período (zero sem movimento). */
+export async function recebidoEPagoPorMes(tx: Tx, tenantId: string, p: PeriodoDeMeses): Promise<RecebidoEPagoDoMes[]> {
+  const porMes = await tx
+    .select({ mes: mesDoPagamento, recebido: soma(entrada), pago: soma(saida) })
+    .from(L)
+    .where(recebidosEPagosNoPeriodo(tenantId, p))
+    .groupBy(mesDoPagamento);
+  const doMes = new Map(porMes.map((m) => [m.mes, m]));
+  return p.meses.map((mes) => ({ mes, recebido: centavos(doMes.get(mes)?.recebido), pago: centavos(doMes.get(mes)?.pago) }));
+}
+
+/**
+ * US-484 "Por categoria": soma por categoria no período, entradas e saídas em blocos separados, só as categorias com
+ * movimento (arquivadas também, se tiveram), na ordem das Configurações ("Consultas" primeiro, depois pelo nome).
+ */
+export async function porCategoriaNoPeriodo(tx: Tx, tenantId: string, p: PeriodoDeMeses): Promise<{ entradas: ValorPorCategoria[]; saidas: ValorPorCategoria[] }> {
+  const linhas = await tx
+    .select({ tipo: finCategorias.tipo, categoria: finCategorias.nome, valor: somaTudo })
+    .from(L)
+    .innerJoin(finCategorias, and(eq(finCategorias.tenantId, L.tenantId), eq(finCategorias.id, L.categoriaId)))
+    .where(recebidosEPagosNoPeriodo(tenantId, p))
+    .groupBy(finCategorias.id, finCategorias.tipo, finCategorias.nome, finCategorias.chave)
+    .orderBy(asc(finCategorias.tipo), sql`${finCategorias.chave} is null`, sql`lower(${finCategorias.nome})`, asc(finCategorias.id));
+  const doTipo = (tipo: TipoLancamento) => linhas.filter((l) => l.tipo === tipo).map((l) => ({ categoria: l.categoria, valor: centavos(l.valor) }));
+  return { entradas: doTipo('entrada'), saidas: doTipo('saida') };
+}
+
+/**
+ * US-485 "Maior receita" (RN-492): soma das entradas recebidas no período, não canceladas, com paciente `ativo` ou
+ * `arquivado` e não anonimizado; as `limite` maiores, empate pelo nome exibido sem diferença de acento e maiúsculas
+ * (`app_unaccent(lower(…))`, RE-D68), depois pelo id. Na tela, o nome exibido (nome social primeiro, RN-266 do Plano 18);
+ * no CSV e na impressão, o de registro. Sem `auditRead` (lista nominal na tela, RN-493; quem exporta grava o `exportar`).
+ */
+export async function receitaPorPaciente(tx: Tx, tenantId: string, p: PeriodoDeMeses, o: { limite: number }): Promise<ReceitaDoPaciente[]> {
+  const total = sql`sum(${L.valorCentavos}::bigint)`;
+  const linhas = await tx
+    .select({ patientId: patients.id, nomeExibido: nomeDeExibicao, nomeRegistro: patients.nome, valor: somaTudo })
+    .from(L)
+    .innerJoin(patients, and(eq(patients.tenantId, L.tenantId), eq(patients.id, L.patientId)))
+    .leftJoin(patientCadastro, cadastroDoPaciente)
+    .where(and(recebidosEPagosNoPeriodo(tenantId, p), entrada, sql`${patients.status} in ('ativo', 'arquivado')`, isNull(patients.anonimizadoEm)))
+    .groupBy(patients.id, patients.nome, patientCadastro.nomeSocial)
+    .orderBy(sql`${total} desc`, sql`app_unaccent(lower(${nomeDeExibicao}))`, asc(patients.id))
+    .limit(o.limite);
+  return linhas.map((l) => ({ patientId: l.patientId, nomeExibido: l.nomeExibido ?? l.nomeRegistro, nomeRegistro: l.nomeRegistro, valor: centavos(l.valor) }));
 }

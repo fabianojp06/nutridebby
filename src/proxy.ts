@@ -3,6 +3,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { montarCsp, novoNonce } from '@/lib/csp';
 import { CABECALHO_REQUEST_ID, novoRequestId } from '@/lib/request-id';
 import { CURRENT_PATH_HEADER } from '@/lib/safe-return';
+import { CABECALHO_SOCORRO, CAMINHO_SOCORRO, COOKIE_SOCORRO, codigoDoSocorro, cookieDoSocorroApagado } from '@/modules/mensagens/socorro-flash';
 
 const PROTECTED = ['/admin', '/painel', '/p', '/conta', '/inicio'];
 
@@ -27,10 +28,11 @@ export function proxy(req: NextRequest) {
   }
   // D7: o Next lê o nonce do cabeçalho de CSP da requisição e o aplica aos próprios scripts
   const nonce = novoNonce();
+  const https = (process.env.APP_URL ?? '').startsWith('https://');
   const csp = montarCsp({
     nonce,
     dev: process.env.NODE_ENV === 'development',
-    https: (process.env.APP_URL ?? '').startsWith('https://'),
+    https,
     modo: process.env.CSP_MODO === 'relatorio' ? 'relatorio' : 'valendo',
   });
   const headers = new Headers(req.headers);
@@ -42,9 +44,17 @@ export function proxy(req: NextRequest) {
   headers.delete('content-security-policy');
   headers.delete('content-security-policy-report-only');
   headers.set(csp.nome, csp.valor);
+  // CH-D84 (/code-review do PR 3, CR-1): o socorro da recusa sem JS. O `x-nd-socorro` do cliente nunca chega à página; na
+  // conversa do app, o código do cookie flash da rota da foto (só da lista fechada) vai à página nele, e o cookie é apagado
+  // na resposta (primeira leitura; um Server Component não grava cookie)
+  headers.delete(CABECALHO_SOCORRO);
+  const flash = pathname === CAMINHO_SOCORRO ? req.cookies.get(COOKIE_SOCORRO) : undefined;
+  const socorro = flash ? codigoDoSocorro(flash.value) : null;
+  if (socorro) headers.set(CABECALHO_SOCORRO, socorro);
   const res = NextResponse.next({ request: { headers } });
   res.headers.set(csp.nome, csp.valor);
   res.headers.set(CABECALHO_REQUEST_ID, requestId);
+  if (flash) res.headers.append('set-cookie', cookieDoSocorroApagado(https));
   return res;
 }
 

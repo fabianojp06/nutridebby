@@ -16,10 +16,12 @@ const ENTRADA = `
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConferenciaIa } from '@/app/painel/pacientes/[id]/exames/conferencia-ia';
+import { aplicarSugestaoAction } from './actions';
 window.__envios = [];
 const linhas = [0, 1].map((i) => ({ indice: i, nomeSugerido: 'Marcador ' + i, nomeAjustado: false, valorInicial: '92', valorTexto: '92', unidade: 'mg/dL', referencia: '70 a 99', pagina: 1, jaLancado: false }));
 createRoot(document.getElementById('raiz')).render(
-  createElement(ConferenciaIa, { patientId: 'p', tarefaId: 't', linhas, dataColeta: { iso: '2026-10-01', texto: '01/10/2026' }, descartadas: 0 }),
+  // SUS-128: a action chega já ligada (na página, no app); aqui a falsa (plugin) é ligada do mesmo jeito
+  createElement(ConferenciaIa, { acao: aplicarSugestaoAction.bind(null, 'p', 't'), linhas, dataColeta: { iso: '2026-10-01', texto: '01/10/2026' }, descartadas: 0 }),
 );`;
 
 async function pacote(): Promise<string> {

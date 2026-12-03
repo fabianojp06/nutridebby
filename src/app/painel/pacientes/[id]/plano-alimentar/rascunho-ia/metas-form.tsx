@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 import { Botao, classeDoBotao } from '@/components/ui/botao';
+import { maxLengthPorCaracteres } from '@/lib/text';
 import { MSG_RASCUNHO_IA } from '@/modules/ia/constantes';
 import { MAX_REFEICOES } from '@/modules/plano-alimentar/constantes';
 import type { MetasState } from './actions';
@@ -77,7 +78,7 @@ export function MetasForm({ acao, inicial }: { acao: Acao; inicial: { metaKcal: 
                   <input
                     id={`${r.chave}-nome`}
                     name="refeicaoNome"
-                    maxLength={60}
+                    maxLength={maxLengthPorCaracteres(60)}
                     value={r.nome}
                     onChange={(e) => mudar(r.chave, 'nome', e.target.value)}
                     ref={(el) => {
@@ -144,7 +145,8 @@ export function MetasForm({ acao, inicial }: { acao: Acao; inicial: { metaKcal: 
         {erro('restricoes') && <p id="restricoes-erro" role="alert" className="text-sm text-erro">{erro('restricoes')}</p>}
       </div>
       <div className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" id="considerarAnamnese" name="considerarAnamnese" checked={anamnese} onChange={(e) => setAnamnese(e.target.checked)} className="size-5" />
+        {/* SUS-108: `defaultChecked` do estado — o reset automático depois de um erro voltava a marcar a caixa desmarcada */}
+        <input type="checkbox" id="considerarAnamnese" name="considerarAnamnese" defaultChecked={anamnese} onChange={(e) => setAnamnese(e.target.checked)} className="size-5" />
         <label htmlFor="considerarAnamnese" className="inline-flex min-h-11 items-center">{MSG_RASCUNHO_IA.considerarAnamnese}</label>
       </div>
       <Botao disabled={enviando} aria-describedby={[comErroDeCampo && 'rascunho-campos', s.erro && 'rascunho-erro'].filter(Boolean).join(' ') || undefined}>{MSG_RASCUNHO_IA.gerar}</Botao>

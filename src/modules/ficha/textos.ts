@@ -15,6 +15,7 @@ export const MSG_FICHA = {
     exames: 'Exames',
     examesEnviados: 'Exames enviados pelo paciente',
     documentos: 'Documentos',
+    mensagens: 'Mensagens', // Plano 25 (§4.4)
   },
   /** Rótulos genéricos dos itens (D14: nunca o nome do modelo da anamnese nem o do exame). */
   rotulos: {
@@ -54,8 +55,11 @@ export const MSG_FICHA = {
     exame: 'Exame',
     atendimento: 'Atendimento',
     planoAlimentar: 'Plano alimentar',
+    // Plano 22 (grep da T7): o rótulo do item "Receita" do Adicionar, não um ramo que cai em "receita" por exclusão
     receita: TIPO_DOCUMENTO_ROTULO.receita,
     parecer: TIPO_DOCUMENTO_ROTULO.parecer,
+    // Plano 22 (T8, §6.2 "Ficha"): grupo "Avaliações"; o nome curto do item, não o rótulo do documento
+    solicitacao: 'Solicitação de exames',
   },
   dica: 'Antes do plano alimentar, registre a anamnese, a antropometria e o gasto energético.',
   fechar: 'Fechar',
@@ -179,4 +183,6 @@ export const MSG_NO_APP = {
   envios: (n: number) => plural(n, 'envio de exame', 'envios de exame'),
   diario: (n: number) => `${plural(n, 'registro', 'registros')} nos últimos 30 dias`,
   iaNutri: { ligada: 'Ligada para este paciente', desligada: 'Desligada' },
+  /** Plano 22 (T6, RN-387): os exames marcados "Mostrar no app" na linha Exames. Texto novo, rascunho para a Debby. */
+  examesLiberados: (n: number) => plural(n, 'exame liberado', 'exames liberados'),
 } as const;

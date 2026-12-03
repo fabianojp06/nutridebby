@@ -4,12 +4,14 @@ import { getDb, type Db } from '@/db/client';
 import { iaNutriMensagens, patients, tenants } from '@/db/schema';
 import { sessaoDePacienteComConta, withTenant, type TenantContext } from '@/db/tenant';
 import { getBoss } from '@/jobs/boss';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { idValido } from '@/modules/pacientes/base';
 import { auditRead, recordAudit } from '@/modules/plataforma/audit';
 import { lerPausa } from '@/modules/plataforma/ia-nutri-pausa';
 import { IA_NUTRI_TERMO_VERSAO_MIN } from '../textos-legais';
 import { AVALIACOES, LIMITE_DUVIDAS_ABERTAS, MAX_PERGUNTA, MSG_IA_NUTRI, ROTULO_CATEGORIA, type Autor, type CategoriaConversa, type CodigoPergunta, type StatusPergunta } from './constantes';
 import type { DepsIaNutri } from './deps';
+import { situacaoDaDuvida, type SituacaoDaDuvida } from './duvidas';
 import { consentimentoVigente, estadoIaNutriDoTenant, liberadoNaTransacao, ultimoEvento } from './estado';
 import { IaNutriError } from './participacao';
 import { detectarRisco } from './sinais-risco';
@@ -19,9 +21,13 @@ export type { DepsIaNutri } from './deps';
 export type ResultadoPergunta = { codigo: CodigoPergunta; mensagemId: string | null; textoFixo: CodigoTextoFixo | null };
 export type ResultadoEnvioDireto = { codigo: 'encaminhada' | 'limite' | 'indisponivel' | 'risco'; mensagemId: string | null; textoFixo: CodigoTextoFixo | null };
 
-/** O texto do cliente: sem espaços nas pontas; vazio ou acima de 500 caracteres (contados como o banco conta) → "Escreva sua dúvida em até 500 caracteres." */
+/**
+ * O texto do cliente: sem espaços nas pontas; vazio ou acima de 500 caracteres (contados como o banco conta) → "Escreva sua
+ * dúvida em até 500 caracteres." SUS-110 (regra 3): sem o NUL nem o surrogate sem par, antes de tudo — o parâmetro `text` da
+ * função recusaria o NUL (22021) com a pergunta, dado de saúde, no CONTEXT do erro (log do Postgres e do app).
+ */
 function textoDaPergunta(textoBruto: unknown): string {
-  const texto = typeof textoBruto === 'string' ? textoBruto.trim() : '';
+  const texto = typeof textoBruto === 'string' ? semInvalidosNoBanco(textoBruto).trim() : '';
   if (!texto || Array.from(texto).length > MAX_PERGUNTA) throw new IaNutriError(MSG_IA_NUTRI.longa);
   return texto;
 }
@@ -200,7 +206,8 @@ export type MensagemDoPaciente = {
   textoFixo: CodigoTextoFixo | null;
   status: StatusPergunta | null;
   avaliacao: 'ajudou' | 'nao_ajudou' | null;
-  duvida: 'aberta' | 'vista' | 'encerrada' | null;
+  /** Plano 25 (RN-461): `respondida` = a nutricionista respondeu pela conversa (Mensagens). */
+  duvida: SituacaoDaDuvida | null;
   podeEncaminhar: boolean;
   rotuloCategoria: string | null;
   /** Só a marca de que a PRÓPRIA pergunta teve sinal de risco (nunca o grupo): a tela não mostra "Pronto! Sua pergunta foi enviada…" sob ela. */
@@ -245,7 +252,7 @@ export async function conversaDoPaciente(ctx: TenantContext, db: Db = getDb()): 
           textoFixo: (m.textoFixo as CodigoTextoFixo | null) ?? null,
           status: (m.status as StatusPergunta | null) ?? null,
           avaliacao: (m.avaliacao as 'ajudou' | 'nao_ajudou' | null) ?? null,
-          duvida: m.encaminhadaEm ? (m.resolucao === 'vista' ? 'vista' : m.resolucao === 'encerrada' ? 'encerrada' : 'aberta') : null,
+          duvida: situacaoDaDuvida(m),
           podeEncaminhar: m.autor === 'paciente' && !m.encaminhadaEm && !m.risco && !m.revogadaEm && !!m.texto && (m.status === 'respondida' || m.status === 'falhou'),
           rotuloCategoria: m.autor === 'ia' && m.categoria ? (ROTULO_CATEGORIA[m.categoria as CategoriaConversa] ?? null) : null,
           risco: m.autor === 'paciente' && !!m.risco,

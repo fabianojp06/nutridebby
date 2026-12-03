@@ -271,12 +271,14 @@ describe('Plano 11 — e-mails da IA', () => {
     expect(r.text).toBe(
       [
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        'Abra as dúvidas dos pacientes no NutriDebby.',
-        'Abrir as dúvidas dos pacientes: https://x.dev/painel/duvidas',
+        'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.',
+        'Abrir as Dúvidas da IA Nutri: https://x.dev/painel/duvidas',
       ].join('\n\n'),
     );
     expect(r.html).toContain('href="https://x.dev/painel/duvidas"');
     expect(`${r.subject}${r.text}${r.html}`).not.toMatch(/risco|emerg|transtorno|sintoma|pergunt|paciente:/i);
+    // Plano 25 (T9, CH-D45): o nome atual da fila e do menu — nunca o antigo "Dúvidas dos pacientes"
+    expect(`${r.text}${r.html}`).not.toMatch(/dúvidas dos pacientes/i);
   });
   it('alerta_ia: credencial cita só o NOME da variável; teto não cita valores', () => {
     const c = renderEmail({ tipo: 'alerta_ia', para: 'a@x.dev', motivo: 'credencial', painelUrl: 'https://x.dev/admin' });
@@ -318,5 +320,105 @@ describe('Plano 14A — e-mails da autorização de IA', () => {
     expect(r.text).not.toContain('Destino dos dados'); // destino de teste: nada sai para fornecedor
     const so = renderEmail({ tipo: 'autorizacao_ia_confirmada', para: 'p@x.dev', consultorio: 'Consultório Debby', destino: 'Provedor de teste', versao: '1.0', usos: ['leitura_laudos'], link: 'https://app.test/autorizacao-ia/xyz' });
     expect(so.text).toContain('só para ler os laudos dos seus exames e sugerir os valores para o seu prontuário.');
+  });
+});
+
+describe('Plano 25 — avisos das mensagens (RN-457, RN-458; CS-440): corpo fixo, sem conteúdo', () => {
+  it('chat_mensagem: assunto e corpo da spec, com o primeiro nome, o nome profissional e o link no fim (clicável no HTML)', () => {
+    const link = 'https://app.test/p/mensagens?v=t1';
+    const r = renderEmail({ tipo: 'chat_mensagem', para: 'ana@x.dev', nome: 'Ana', nutri: 'Débora Nutricionista', link });
+    expect(r.subject).toBe('Você tem uma nova mensagem');
+    expect(r.text).toBe(`Olá, Ana! Você tem uma nova mensagem de Débora Nutricionista no app. Para ler, entre no app: ${link}`);
+    expect(r.html).toContain(`href="${link}"`);
+    expect(r.html).toContain('Olá, Ana! Você tem uma nova mensagem de Débora Nutricionista no app. Para ler, entre no app: ');
+  });
+
+  it('aviso_mensagens_nutri: assunto e corpo da spec, sem nome de paciente nem texto (o modelo nem recebe)', () => {
+    const link = 'https://app.test/painel/mensagens?filtro=nao-lidas';
+    const r = renderEmail({ tipo: 'aviso_mensagens_nutri', para: 'debby@x.dev', link });
+    expect(r.subject).toBe('Mensagens novas de pacientes');
+    expect(r.text).toBe(`Você tem mensagens novas de pacientes no NutriDebby. Para ler, entre no painel: ${link}`);
+    expect(r.html).toContain(`href="${link}"`);
+  });
+
+  it('o nome vindo de dados é escapado', () => {
+    const r = renderEmail({ tipo: 'chat_mensagem', para: 'a@x.dev', nome: '<b>Ana</b>', nutri: 'Débora <i>N</i>', link: 'https://app.test/p/mensagens' });
+    expect(r.html).not.toContain('<b>Ana</b>');
+    expect(r.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+  });
+});
+
+describe('Plano 23 (T6b, §6.2): pedidos de consulta', () => {
+  it('à nutricionista: "Novo pedido de consulta" (Responda em Solicitações) e "Pedido de consulta retirado"; o nome só no corpo', () => {
+    const quando = 'sex., 16/10/2026 às 09:00 (horário de Brasília)';
+    const novo = renderEmail({ tipo: 'aviso_agenda', para: 'd@x', evento: 'pedido', paciente: 'Ana Souza', quando, link: 'https://x.dev/painel/agenda/solicitacoes' });
+    expect(novo.subject).toBe('Novo pedido de consulta');
+    expect(novo.text).toBe(`Ana Souza pediu ${quando}.\n\nResponda em Solicitações: https://x.dev/painel/agenda/solicitacoes`);
+    const retirado = renderEmail({ tipo: 'aviso_agenda', para: 'd@x', evento: 'pedido_desistido', paciente: 'Ana', quando, link: 'https://x.dev/painel/agenda/consultas/1' });
+    expect(retirado.subject).toBe('Pedido de consulta retirado');
+    expect(retirado.text.split('\n\n')[0]).toBe(`Ana retirou o pedido de ${quando}.`);
+    for (const r of [novo, retirado]) expect(r.subject).not.toContain('Ana');
+  });
+  it('ao paciente: "Seu pedido de consulta não foi confirmado", com "Escolha outro horário" e o link; sem link, só a primeira frase', () => {
+    const quando = 'sex., 16/10/2026 às 09:00 (horário de Brasília)';
+    const com = renderEmail({ tipo: 'pedido_nao_confirmado', para: 'a@x', quando, link: 'https://x.dev/p/agenda/nova?v=1' });
+    expect(com.subject).toBe('Seu pedido de consulta não foi confirmado');
+    expect(com.text).toBe(`O horário de ${quando} não foi confirmado.\n\nEscolha outro horário: https://x.dev/p/agenda/nova?v=1`);
+    expect(com.html).toContain('href="https://x.dev/p/agenda/nova?v=1"');
+    const sem = renderEmail({ tipo: 'pedido_nao_confirmado', para: 'a@x', quando, link: null });
+    expect(sem.text).toBe(`O horário de ${quando} não foi confirmado.`);
+    expect(sem.html).not.toContain('href=');
+  });
+});
+
+describe('Plano 23 (T7, §6.2): pedido da página pública', () => {
+  const quando = 'sex., 16/10/2026 às 09:00 (horário de Brasília)';
+  it('"Recebemos seu pedido de consulta": a mesma frase para paciente e pessoa nova; só a pessoa nova leva "Desistir do pedido"', () => {
+    const nova = renderEmail({ tipo: 'pedido_recebido', para: 'a@x', quando, linkDesistir: 'https://x.dev/n/debby/pedido/tok' });
+    expect(nova.subject).toBe('Recebemos seu pedido de consulta');
+    expect(nova.text).toBe(`Seu pedido para ${quando} foi enviado. Você recebe outro e-mail quando a nutricionista responder.\n\nDesistir do pedido: https://x.dev/n/debby/pedido/tok`);
+    expect(nova.html).toContain('href="https://x.dev/n/debby/pedido/tok"');
+    const paciente = renderEmail({ tipo: 'pedido_recebido', para: 'a@x', quando, linkDesistir: null });
+    expect(paciente.subject).toBe(nova.subject);
+    expect(paciente.text).toBe(`Seu pedido para ${quando} foi enviado. Você recebe outro e-mail quando a nutricionista responder.`);
+    expect(paciente.html).not.toContain('href=');
+  });
+  it('"Seu pedido de consulta não foi confirmado" da pessoa nova: com o link da página ou só a primeira frase; nunca um motivo', () => {
+    const com = renderEmail({ tipo: 'pedido_nao_confirmado_publico', para: 'a@x', quando, link: 'https://x.dev/n/debby' });
+    expect(com.subject).toBe('Seu pedido de consulta não foi confirmado');
+    expect(com.text).toBe(`O horário de ${quando} não foi confirmado.\n\nEscolha outro horário: https://x.dev/n/debby`);
+    const sem = renderEmail({ tipo: 'pedido_nao_confirmado_publico', para: 'a@x', quando, link: null });
+    expect(sem.text).toBe(`O horário de ${quando} não foi confirmado.`);
+    expect(sem.html).not.toContain('href=');
+    for (const r of [com, sem]) expect(`${r.subject} ${r.text}`).not.toMatch(/motivo/i);
+  });
+});
+
+describe('Plano 23 (T10, RN-432, RN-434, §6.2): mensagem de aniversário', () => {
+  const msg = {
+    tipo: 'aniversario' as const,
+    para: 'ana@x',
+    nome: 'Ana',
+    nutricionista: 'Débora Silva',
+    link: 'https://x.dev/aniversario/sair/tok',
+    umClique: 'https://x.dev/api/aniversario/sair/tok',
+  };
+  it('assunto sem o nome; corpo, rodapé e o link de saída com o texto fixo; sem oferta nem dado de saúde', () => {
+    const r = renderEmail(msg);
+    expect(r.subject).toBe('Uma mensagem da sua nutricionista');
+    expect(r.text).toBe(
+      'Feliz aniversário, Ana! Débora Silva deseja a você um novo ano com muita saúde.\n\nMensagem enviada pelo NutriDebby a pedido de Débora Silva.\n\nNão quero mais receber mensagens de aniversário: https://x.dev/aniversario/sair/tok',
+    );
+    expect(r.html).toContain('Feliz aniversário, Ana! Débora Silva deseja a você um novo ano com muita saúde.');
+    expect(r.html).toContain('Mensagem enviada pelo NutriDebby a pedido de Débora Silva.');
+    expect(r.html).toMatch(/<a href="https:\/\/x\.dev\/aniversario\/sair\/tok"[^>]*>Não quero mais receber mensagens de aniversário<\/a>/);
+    expect(`${r.subject} ${r.text}`).not.toMatch(/desconto|promo|preço|sorteio|peso|consulta/i);
+  });
+  it('cabeçalhos RFC 8058: List-Unsubscribe com a URL da rota de um clique e List-Unsubscribe-Post; os outros e-mails sem cabeçalho', () => {
+    expect(renderEmail(msg).headers).toEqual({ 'List-Unsubscribe': '<https://x.dev/api/aniversario/sair/tok>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+    expect(renderEmail({ tipo: 'redefinir_senha', para: 'a@b.dev', link: 'https://x.dev/r/1' }).headers).toBeUndefined();
+  });
+  it('escapa o nome vindo do cadastro', () => {
+    expect(renderEmail({ ...msg, nome: 'Ana <b>x</b>' }).html).not.toContain('<b>x</b>');
   });
 });

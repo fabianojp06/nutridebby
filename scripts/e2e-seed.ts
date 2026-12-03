@@ -1,24 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import { symmetricEncrypt } from 'better-auth/crypto';
-import { and, eq, inArray, isNotNull, like, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, notInArray, sql } from 'drizzle-orm';
 import { closeDb, getDb } from '@/db/client';
 import {
   account,
   anthropometry,
   consents,
+  examesCatalogo,
+  examesModelosSolicitacao,
   finCategorias,
   finConfiguracoes,
   iaNutriConsentimentos,
   iaNutriMensagens,
   iaNutriParticipacoes,
   lembretesRotina,
+  locaisAtendimento,
   mealPlans,
   patientCadastro,
+  patientTagLinks,
+  patientTags,
   patients,
   rateLimit,
   tenants,
   twoFactor,
   user,
+  exams,
+  prescricaoItensSalvos,
+  prescricaoModelos,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
@@ -37,6 +45,8 @@ import { criarRascunho, salvarRascunho } from '@/modules/plano-alimentar/rascunh
 import { cpfValido } from '@/modules/pacientes/cpf';
 import { TERMO_PACIENTE } from '@/modules/pacientes/termo-paciente';
 import { DPA_VERSAO } from '@/modules/plataforma/dpa';
+import { TERMO_FITOTERAPIA } from '@/modules/documentos/perfil-profissional';
+import { validarItem, validarItensDoModelo } from '@/modules/documentos/prescricao';
 
 export const E2E_ADMIN = { email: 'admin-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_NUTRI = { email: 'nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -67,6 +77,12 @@ export const E2E_IA_NUTRI_2 = { email: 'ia-nutri-2-e2e@nutridebby.test', passwor
 export const E2E_FIN_NOVO = { email: 'fin-novo-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_FIN_AXE = { email: 'fin-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
 /**
+ * SUS-125 (re-revisão): a nutricionista da parte "base" do axe do painel (e2e/acessibilidade-painel-base.spec.ts), no
+ * consultório do E2E. O tema é da conta (D17): com a `E2E_NUTRI`, que o acessibilidade-painel.spec usa ao mesmo tempo, as
+ * duas partes regravariam o tema uma da outra a cada tela. A spec copia a credencial (importar este arquivo roda o seed).
+ */
+export const E2E_NUTRI_BASE_AXE = { email: 'nutri-base-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
+/**
  * Plano 18 (T12a): as duas pacientes do cadastro complementar (cadastro.spec e o axe do Início, do Perfil e do "No app" no
  * acessibilidade-painel.spec). A COMPLETA tem conta (o "No app" só conta com o acesso ativo), o cadastro inteiro com nome
  * social, o CPF fixo (o "CPF repetido" do cadastro.spec; válido pelo dígito verificador, fictício) e uma avaliação (o selo
@@ -88,7 +104,18 @@ const db = getDb();
 // Consultório das nutricionistas do E2E, já com o DPA aceito (US-002) e a página pública /n/e2e-consultorio ligada (Plano 05)
 const AGENDA_PUBLICA = { linkOnlinePadrao: 'https://meet.example.test/e2e', enderecoConsultorio: 'Rua E2E, 100', agendamentoPublicoAtivo: true };
 // Plano 10A: documentos assinados liberados pelo admin (D20) e o perfil profissional completo (carimbo da receita)
-const DOCUMENTOS = { documentosLiberados: true, crn: 'CRN-3 12345', nomeProfissional: 'Nutri E2E da Silva', contatoEmail: 'contato-e2e@nutridebby.test', contatoTelefoneE164: '+5511912345678' };
+const DOCUMENTOS = {
+  documentosLiberados: true,
+  crn: 'CRN-3 12345',
+  nomeProfissional: 'Nutri E2E da Silva',
+  contatoEmail: 'contato-e2e@nutridebby.test',
+  contatoTelefoneE164: '+5511912345678',
+  // Plano 22 (T12, CS-372): a habilitação em Fitoterapia autodeclarada (D6 do 10A), para o modelo de prescrição da semente
+  // com o fitoterápico e a fórmula magistral fitoterápica passar pelas conferências de novo ao carregar (RN-392, RN-394)
+  fitoterapiaRegistro: 'CRN-3 12345 (Fitoterapia)',
+  fitoterapiaDeclaradaEm: new Date('2026-11-01T12:00:00Z'),
+  fitoterapiaTermoVersao: TERMO_FITOTERAPIA.versao,
+};
 // Plano 11: a IA liberada pela admin e ativada com o aditivo no consultório do E2E (o CI roda com IA_PROVEDOR=sandbox).
 // Plano 14A: o aditivo atual (IA_ADITIVO_VERSAO, 1.2 desde o Plano 15) e o perfil de DOCUMENTOS, que o texto da autorização cita.
 // Plano 15 (T13): a IA Nutri do paciente ativada pela nutricionista (★ DO-1 = não: a linha de ia_nutri_pausa nasce não
@@ -96,12 +123,14 @@ const DOCUMENTOS = { documentosLiberados: true, crn: 'CRN-3 12345', nomeProfissi
 const IA = { iaLiberada: true, iaAtivadaEm: new Date(), iaAditivoVersao: IA_ADITIVO_VERSAO, iaCotaMensalUsd: 15, iaNutriAtivadaEm: new Date() };
 // Plano 12 (D18 = a): o recebimento de exames pelo app ligado no consultório do E2E (o axe passa por /p/exames com o formulário)
 const EXAMES_APP = { examesPacienteAtivadoEm: new Date(), examesAvisoEm: null };
+// Plano 23 (RN-420): a confirmação dos pedidos começa desligada a cada execução (a spec das solicitações liga e desliga)
+const PEDIDOS = { agendaConfirmarPedidos: false };
 const [consultorio] = await db
   .insert(tenants)
-  .values({ slug: 'e2e-consultorio', nomeExibicao: 'Consultório E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...AGENDA_PUBLICA, ...DOCUMENTOS, ...IA, ...EXAMES_APP })
+  .values({ slug: 'e2e-consultorio', nomeExibicao: 'Consultório E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...AGENDA_PUBLICA, ...DOCUMENTOS, ...IA, ...EXAMES_APP, ...PEDIDOS })
   .onConflictDoUpdate({
     target: tenants.slug,
-    set: { status: 'ativa', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), corPrimaria: null, logoPath: null, armazenamentoBytes: 0, ...AGENDA_PUBLICA, ...DOCUMENTOS, ...IA, ...EXAMES_APP },
+    set: { status: 'ativa', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), corPrimaria: null, logoPath: null, armazenamentoBytes: 0, ...AGENDA_PUBLICA, ...DOCUMENTOS, ...IA, ...EXAMES_APP, ...PEDIDOS },
   })
   .returning({ id: tenants.id });
 
@@ -137,6 +166,46 @@ await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
   // (portal.spec, US-043). Os antigos entram como vistos; o limite do feed não muda.
   await tx.execute(sql`update diary_entries set visto_pela_nutri_em = now() where visto_pela_nutri_em is null`);
 }, db);
+// Plano 23 (AG-D59): os três locais do consultório do E2E, achados pelo nome e reaproveitados — nunca apagados: as consultas com
+// lançamento (Plano 20) ficam no banco e prendem o local pela FK NO ACTION. A cada execução voltam ao estado de partida (ativos,
+// o "Consultório E2E" como principal, todos aceitando agendamento pelo paciente) e os locais que as specs criaram são
+// arquivados. A agenda começa vazia (acima), sem consulta da semente: as specs do Plano 23 marcam nos próprios horários.
+const LOCAIS_E2E = [
+  { nome: 'Consultório E2E', tipo: 'presencial', endereco: AGENDA_PUBLICA.enderecoConsultorio, cidade: 'São Paulo', mostrarEndereco: true, linkSala: null, principal: true },
+  { nome: 'Clínica Centro E2E', tipo: 'presencial', endereco: 'Avenida Central E2E, 500', cidade: 'Campinas', mostrarEndereco: true, linkSala: null, principal: false },
+  { nome: 'Videoconferência E2E', tipo: 'online', endereco: null, cidade: null, mostrarEndereco: false, linkSala: AGENDA_PUBLICA.linkOnlinePadrao, principal: false },
+];
+await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
+  const agora = new Date();
+  const nomes = LOCAIS_E2E.map((l) => l.nome);
+  await tx
+    .update(locaisAtendimento)
+    .set({ principal: false, agendamentoOnline: false, arquivadoEm: agora, updatedAt: agora })
+    .where(and(isNull(locaisAtendimento.arquivadoEm), notInArray(locaisAtendimento.nome, nomes)));
+  await tx.update(locaisAtendimento).set({ principal: false, updatedAt: agora }).where(eq(locaisAtendimento.principal, true));
+  for (const { tipo, ...l } of LOCAIS_E2E) {
+    const [existente] = await tx
+      .select({ id: locaisAtendimento.id })
+      .from(locaisAtendimento)
+      .where(eq(locaisAtendimento.nome, l.nome))
+      .orderBy(sql`${locaisAtendimento.arquivadoEm} is null desc`, locaisAtendimento.createdAt)
+      .limit(1);
+    const estado = { ...l, agendamentoOnline: true, arquivadoEm: null, updatedAt: agora };
+    if (existente) await tx.update(locaisAtendimento).set(estado).where(eq(locaisAtendimento.id, existente.id));
+    else await tx.insert(locaisAtendimento).values({ tenantId: consultorio.id, tipo, ...estado });
+  }
+}, db);
+// Plano 23 (T11, revisão da interface I-2): um local ativo com o nome no limite de 60 caracteres, para o axe e a rolagem a
+// 360 px dos filtros "Local" de Pacientes e de Lançamentos (acessibilidade-painel.spec). Sem agendamento pelo paciente (não
+// aparece no portal nem na página pública); achado pelo nome e reaproveitado, como os de cima.
+const LOCAL_LONGO_E2E = 'Centro Integrado de Nutrição Clínica e Esportiva Sala E2E 60';
+await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
+  const agora = new Date();
+  const [existente] = await tx.select({ id: locaisAtendimento.id }).from(locaisAtendimento).where(eq(locaisAtendimento.nome, LOCAL_LONGO_E2E)).limit(1);
+  const estado = { nome: LOCAL_LONGO_E2E, endereco: null, cidade: null, mostrarEndereco: false, linkSala: null, principal: false, agendamentoOnline: false, arquivadoEm: null, updatedAt: agora };
+  if (existente) await tx.update(locaisAtendimento).set(estado).where(eq(locaisAtendimento.id, existente.id));
+  else await tx.insert(locaisAtendimento).values({ tenantId: consultorio.id, tipo: 'presencial', ...estado });
+}, db);
 // RN-16: o visitante da página pública no E2E (agenda.spec, 10.9.8.50) começa cada execução com o limite por IP zerado
 await liberarLimite(db, chaveDoLimite('ip', '10.9.8.50'));
 // P09-04: o seed zera os limites de login do Better Auth dos IPs do E2E (chave "<ip>|<caminho>", só a faixa 10.9.x.x):
@@ -152,6 +221,11 @@ await db.delete(user).where(eq(user.email, E2E_NUTRI.email));
 const nutriId = randomUUID();
 await db.insert(user).values({ id: nutriId, name: 'Nutri E2E', email: E2E_NUTRI.email, emailVerified: true, appRole: 'nutri', tenantId: consultorio.id });
 await db.insert(account).values({ id: randomUUID(), userId: nutriId, accountId: nutriId, providerId: 'credential', password: await hashPassword(E2E_NUTRI.password) });
+
+await db.delete(user).where(eq(user.email, E2E_NUTRI_BASE_AXE.email));
+const nutriBaseAxeId = randomUUID();
+await db.insert(user).values({ id: nutriBaseAxeId, name: 'Nutri Base Axe E2E', email: E2E_NUTRI_BASE_AXE.email, emailVerified: true, appRole: 'nutri', tenantId: consultorio.id });
+await db.insert(account).values({ id: randomUUID(), userId: nutriBaseAxeId, accountId: nutriBaseAxeId, providerId: 'credential', password: await hashPassword(E2E_NUTRI_BASE_AXE.password) });
 
 await db.delete(user).where(eq(user.email, E2E_RECUPERA.email));
 const recuperaId = randomUUID();
@@ -178,7 +252,7 @@ for (const ip of ['10.9.14.77', '10.9.14.78', '10.9.14.79', '10.9.14.80', '10.9.
 
 // P08-10 (D27): as contas do E2E não esbarram no tour nem no aviso "Primeira vez aqui?"; a conta do manual.spec começa zerada
 const TUDO_VISTO = Object.fromEntries(GUIAS.map((g) => [g.id, { v: g.versao, estado: 'concluido' as const }]));
-await db.update(user).set({ guia: TUDO_VISTO, tema: 'sistema' }).where(inArray(user.email, [E2E_NUTRI.email, E2E_RECUPERA.email, E2E_DOCS.email]));
+await db.update(user).set({ guia: TUDO_VISTO, tema: 'sistema' }).where(inArray(user.email, [E2E_NUTRI.email, E2E_RECUPERA.email, E2E_DOCS.email, E2E_NUTRI_BASE_AXE.email]));
 await db.delete(user).where(eq(user.email, E2E_MANUAL.email));
 const manualId = randomUUID();
 await db.insert(user).values({ id: manualId, name: 'Manual E2E', email: E2E_MANUAL.email, emailVerified: true, appRole: 'nutri', tenantId: consultorio.id });
@@ -200,6 +274,109 @@ await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
   await tx
     .insert(finCategorias)
     .values(CATEGORIAS_INICIAIS.map((c) => ({ tenantId: consultorio.id, ...c })))
+    .onConflictDoNothing();
+}, db);
+
+// Plano 22 (T5b, CS-371): o catálogo de exames do consultório do E2E — o painel "Hemograma completo" com 20 componentes
+// (cada um também no catálogo, com a unidade: "Adicionar do catálogo" monta as 20 linhas com nome e unidade) e "Ferritina"
+// com uma faixa do consultório. Repetível: o nome é único no consultório (ON CONFLICT DO NOTHING)
+const COMPONENTES_DO_HEMOGRAMA: [string, string][] = [
+  ['Hemácias', 'milhões/µL'],
+  ['Hemoglobina', 'g/dL'],
+  ['Hematócrito', '%'],
+  ['VCM', 'fL'],
+  ['HCM', 'pg'],
+  ['CHCM', 'g/dL'],
+  ['RDW', '%'],
+  ['Leucócitos', '/µL'],
+  ['Promielócitos', '/µL'],
+  ['Mielócitos', '/µL'],
+  ['Metamielócitos', '/µL'],
+  ['Bastonetes', '/µL'],
+  ['Segmentados', '/µL'],
+  ['Neutrófilos', '/µL'],
+  ['Eosinófilos', '/µL'],
+  ['Basófilos', '/µL'],
+  ['Linfócitos', '/µL'],
+  ['Monócitos', '/µL'],
+  ['Plaquetas', '/µL'],
+  ['VPM', 'fL'],
+];
+await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
+  await tx
+    .insert(examesCatalogo)
+    .values([
+      { tenantId: consultorio.id, nome: 'Hemograma completo', unidade: null, componentes: COMPONENTES_DO_HEMOGRAMA.map(([nome]) => nome) },
+      ...COMPONENTES_DO_HEMOGRAMA.map(([nome, unidade]) => ({ tenantId: consultorio.id, nome, unidade })),
+      {
+        tenantId: consultorio.id,
+        nome: 'Ferritina',
+        unidade: 'ng/mL',
+        sinonimos: ['Ferritina sérica'],
+        faixas: [{ sexo: null, idadeMin: 18, idadeMax: null, aPartirDe: null, abaixoDe: 15, categoria: 'Baixo', fonte: 'Laboratório do E2E, 2026', atualizadaEm: '2026-11-01' }],
+      },
+    ])
+    .onConflictDoNothing();
+}, db);
+// Plano 22 (T8, CS-370): o modelo de solicitação que o e2e/solicitacao-exames.spec.ts carrega ("Carregar modelo"); o
+// painel conta como um exame na solicitação e vira uma linha por componente no "Lançar resultados"
+await withTenant({ tenantId: consultorio.id, role: 'worker' }, (tx) =>
+  tx
+    .insert(examesModelosSolicitacao)
+    .values({ tenantId: consultorio.id, nome: 'Check-up E2E', exames: [{ nome: 'Hemograma completo', painel: true }, { nome: 'Ferritina' }], orientacoes: 'Jejum de 8 horas.' })
+    .onConflictDoNothing(),
+db);
+// Plano 22 (T12, CS-372, US-379): o modelo de prescrição de 5 itens que o e2e/solicitacao-exames.spec.ts carrega em 1 clique
+// ("Carregar modelo" → "Acrescentar aos itens") — os cinco tipos de item, com o fitoterápico e a fórmula magistral
+// fitoterápica (exigem a habilitação de DOCUMENTOS) — e dois itens salvos ("Adicionar item salvo", o axe dos diálogos da
+// receita). Passam pelo mesmo Zod da receita (`validarItensDoModelo`, `validarItem`): a semente nunca grava um item que a
+// tela recusaria. Repetível: ON CONFLICT DO NOTHING pelo nome (único sem diferença de maiúsculas no consultório).
+const E2E_MODELO_PRESCRICAO = validarItensDoModelo(
+  {
+    itens: [
+      { tipo: 'suplemento', categoria: 'nutriente', composicao: [{ nome: 'Vitamina D3', quantidade: '2000', unidade: 'UI' }], forma: 'Cápsula', via: 'oral', posologia: '1 cápsula ao dia, no almoço' },
+      { tipo: 'suplemento', categoria: 'probiotico', composicao: [{ nome: 'Lactobacillus acidophilus', quantidade: '1.000.000.000', unidade: 'UFC' }], forma: 'Sachê', via: 'oral', posologia: '1 sachê ao dia, em jejum', duracao: '30 dias' },
+      { tipo: 'planta_cha', nomenclatura: 'Matricaria chamomilla L.', parte: 'Flores', modoPreparo: 'infusao', formaUso: '1 colher de sopa em 200 mL de água fervente, por 5 minutos', posologia: '1 xícara à noite', nomePopular: 'Camomila' },
+      { tipo: 'fitoterapico', nomenclatura: 'Curcuma longa L.', parte: 'Rizoma', extracao: 'Extrato seco', formaFarmaceutica: 'Cápsula', dose: '500 mg', via: 'oral', posologia: '1 cápsula 2 vezes ao dia', padronizacao: '95% de curcuminoides' },
+      {
+        tipo: 'formula_fitoterapica',
+        compostos: [
+          { nomenclatura: 'Passiflora incarnata L.', parte: 'Partes aéreas', extracao: 'Extrato seco', quantidade: '200', unidade: 'mg' },
+          { nomenclatura: 'Valeriana officinalis L.', parte: 'Raiz', extracao: 'Extrato seco', quantidade: '100', unidade: 'mg' },
+        ],
+        formaFarmaceutica: 'Cápsula',
+        via: 'oral',
+        posologia: '1 cápsula à noite',
+      },
+    ],
+    orientacoes: 'Tome os suplementos **junto das refeições**.',
+  },
+  { habilitada: true },
+);
+const E2E_ITENS_SALVOS = [
+  { nome: 'Magnésio E2E', item: validarItem({ tipo: 'suplemento', categoria: 'nutriente', composicao: [{ nome: 'Magnésio', quantidade: '300', unidade: 'mg' }], forma: 'Cápsula', via: 'oral', posologia: '1 cápsula ao dia' }, { habilitada: true }) },
+  {
+    nome: 'Fórmula calmante E2E',
+    item: validarItem(
+      {
+        tipo: 'formula_fitoterapica',
+        compostos: [
+          { nomenclatura: 'Melissa officinalis L.', parte: 'Folhas', extracao: 'Extrato seco', quantidade: '150', unidade: 'mg' },
+          { nomenclatura: 'Passiflora incarnata L.', parte: 'Partes aéreas', extracao: 'Extrato seco', quantidade: '150', unidade: 'mg' },
+        ],
+        formaFarmaceutica: 'Cápsula',
+        via: 'oral',
+        posologia: '1 cápsula à noite',
+      },
+      { habilitada: true },
+    ),
+  },
+];
+await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
+  await tx.insert(prescricaoModelos).values({ tenantId: consultorio.id, nome: 'Rotina E2E', itens: E2E_MODELO_PRESCRICAO.itens, orientacoes: E2E_MODELO_PRESCRICAO.orientacoes }).onConflictDoNothing();
+  await tx
+    .insert(prescricaoItensSalvos)
+    .values(E2E_ITENS_SALVOS.map(({ nome, item }) => ({ tenantId: consultorio.id, nome, tipo: item.tipo, item })))
     .onConflictDoNothing();
 }, db);
 
@@ -446,6 +623,438 @@ for (const p of pacientesDoCadastro) {
     );
   }
 }
+
+// Plano 22 (T6, US-375, PM-E14): um exame liberado no app ("Mostrar no app") da paciente MULTI no "Consultório E2E 2" —
+// consultório sem o recebimento de exames pelo app e sem envio dela, para o app-paciente.spec ver "Resultados liberados" e
+// o item "Exames" do menu só pelo exame liberado (RN-386). Uma linha fora da faixa do laudo ("Fora da referência") e uma
+// referência longa (quebra a linha a 360 px). Idempotente pelo título; a marca é religada a cada execução. O spec copia
+// o título (importar este arquivo roda o seed).
+const E2E_EXAME_LIBERADO = { titulo: 'Exames de rotina da semente' };
+const [consultorio2] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, 'e2e-consultorio-2'));
+await withTenant(
+  { tenantId: consultorio2.id, role: 'worker' },
+  async (tx) => {
+    const [multi] = await tx.select({ id: patients.id }).from(patients).where(and(eq(patients.tenantId, consultorio2.id), eq(patients.email, E2E_MULTI.email)));
+    const [ja] = await tx.select({ id: exams.id }).from(exams).where(and(eq(exams.patientId, multi.id), eq(exams.titulo, E2E_EXAME_LIBERADO.titulo)));
+    if (ja) {
+      await tx.update(exams).set({ mostrarNoAppEm: new Date() }).where(and(eq(exams.id, ja.id), sql`${exams.mostrarNoAppEm} is null`));
+      return;
+    }
+    await tx.insert(exams).values({
+      tenantId: consultorio2.id,
+      patientId: multi.id,
+      data: '2026-10-20',
+      titulo: E2E_EXAME_LIBERADO.titulo,
+      valores: [
+        { nome: 'Glicemia de jejum', valor: 105, unidade: 'mg/dL', referencia: '70 a 99 mg/dL', refMin: 70, refMax: 99 },
+        { nome: 'Ferritina', valor: 80, unidade: 'ng/mL', referencia: 'Mulheres adultas: de 15 a 150 ng/mL, conforme o método do laboratório' },
+      ],
+      mostrarNoAppEm: new Date(),
+    });
+  },
+  db,
+);
+
+// Plano 25 (T1c; T6, CH-D67, CH-D68): o consultório próprio do E2E do chat, NOVO a cada execução (os outros E2E não veem a
+// conversa nem os recados), com o carimbo profissional (RN-475) — sem ele o gatilho recusa liberar, enviar e o recado. Tudo
+// por withTenant com papel: a sessão `nutri` libera, escreve e manda o recado (o gatilho carimba, põe o relógio e confere o
+// ator) e a sessão do paciente, com a conta dele, escreve a mensagem com sinal de risco — nunca sem papel (o gatilho
+// devolveria NEW cedo e o carimbo ficaria por conta da semente). A conta do paciente é reaproveitada (consents é só de
+// inclusão) e os vínculos dela com os consultórios do chat das execuções anteriores vão para "arquivado", para o portal abrir
+// direto no consultório novo (RN-08: só o vínculo ativo dá acesso). Credenciais copiadas nas specs (importar o seed roda o seed).
+export const E2E_CHAT_NUTRI = { email: 'chat-nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_CHAT_PACIENTE = { email: 'chat-paciente-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Chat E2E' };
+const CARIMBO_CHAT = { nomeProfissional: 'Nutri Chat E2E da Silva', crn: 'CRN-3 25025' };
+const [consultorioChat] = await db
+  .insert(tenants)
+  // T9: a IA Nutri ativada (o consentimento cita a responsável: nome, CRN e o e-mail de contato) — a paciente da dúvida, abaixo
+  .values({ slug: `e2e-chat-${sufixo}`, nomeExibicao: 'Consultório Chat E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...CARIMBO_CHAT, ...IA, contatoEmail: 'contato-chat-e2e@nutridebby.test' })
+  .returning({ id: tenants.id });
+await db.delete(user).where(eq(user.email, E2E_CHAT_NUTRI.email));
+const chatNutriId = randomUUID();
+await db.insert(user).values({ id: chatNutriId, name: 'Nutri Chat E2E', email: E2E_CHAT_NUTRI.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioChat.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: chatNutriId, accountId: chatNutriId, providerId: 'credential', password: await hashPassword(E2E_CHAT_NUTRI.password) });
+// /code-review do PR 2 (I1): a segunda nutricionista do consultório do chat — o "Lida" de cada uma é o da própria mensagem
+export const E2E_CHAT_NUTRI_2 = { email: 'chat-nutri-2-e2e@nutridebby.test', password: 'Nutri2026segura' };
+await db.delete(user).where(eq(user.email, E2E_CHAT_NUTRI_2.email));
+const chatNutri2Id = randomUUID();
+await db.insert(user).values({ id: chatNutri2Id, name: 'Nutri Chat Dois E2E', email: E2E_CHAT_NUTRI_2.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioChat.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: chatNutri2Id, accountId: chatNutri2Id, providerId: 'credential', password: await hashPassword(E2E_CHAT_NUTRI_2.password) });
+const senhaChat = await hashPassword(E2E_CHAT_PACIENTE.password);
+const [jaChat] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_PACIENTE.email));
+const chatPacienteUserId = jaChat?.id ?? randomUUID();
+if (jaChat) {
+  await db.update(account).set({ password: senhaChat }).where(eq(account.userId, chatPacienteUserId));
+} else {
+  await db.insert(user).values({ id: chatPacienteUserId, name: E2E_CHAT_PACIENTE.nome, email: E2E_CHAT_PACIENTE.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: chatPacienteUserId, accountId: chatPacienteUserId, providerId: 'credential', password: senhaChat });
+}
+const chatsAntigos = await db.select({ id: tenants.id }).from(tenants).where(and(like(tenants.slug, 'e2e-chat-%'), sql`${tenants.id} <> ${consultorioChat.id}`));
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, chatPacienteUserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: chatPacienteUserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+const ctxChatNutri: TenantContext = { tenantId: consultorioChat.id, role: 'nutri', actorUserId: chatNutriId };
+const chatPacienteId = await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const [p] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: chatPacienteUserId, nome: E2E_CHAT_PACIENTE.nome, dataNascimento: '1990-04-12', sexo: 'F', email: E2E_CHAT_PACIENTE.email })
+      .returning({ id: patients.id });
+    // liberação com a forma do TCLE (CH-D3); o gatilho põe o relógio e confere a liberação em nome de quem libera
+    await tx.execute(sql`insert into chat_conversas (tenant_id, patient_id, liberada_em, liberada_por, tcle_forma)
+                         values (${consultorioChat.id}, ${p.id}, now(), ${chatNutriId}, 'aceite_escrito')`);
+    await tx.execute(sql`insert into chat_mensagens (tenant_id, patient_id, autor, autor_user_id, texto)
+                         values (${consultorioChat.id}, ${p.id}, 'nutri', ${chatNutriId}, 'Olá! A partir de hoje você pode falar comigo por aqui.')`);
+    return p.id;
+  },
+  db,
+);
+// a mensagem do paciente com o sinal de risco (o selo "Sinal de risco" na caixa e na conversa, para o axe)
+await withTenant(
+  { tenantId: consultorioChat.id, role: 'paciente', patientId: chatPacienteId, actorUserId: chatPacienteUserId },
+  (tx) =>
+    tx.execute(sql`insert into chat_mensagens (tenant_id, patient_id, autor, autor_user_id, texto, risco)
+                   values (${consultorioChat.id}, ${chatPacienteId}, 'paciente', ${chatPacienteUserId}, 'Estou com tontura e muita dor de cabeça desde ontem.', 'sintoma_agudo')`),
+  db,
+);
+// o recado com a cópia na conversa (CH-D68: a conversa mostra o rótulo "Recado" e o carimbo desde o PR 2)
+await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const r = await tx.execute(sql`insert into recados (tenant_id, texto, filtro, filtro_rotulo, destinatarios, autor_nome, autor_crn, criado_por)
+                                   values (${consultorioChat.id}, 'O consultório não atende no feriado de sexta-feira.', '{"tipo":"todos"}', 'Todos os pacientes com app', 1,
+                                           ${CARIMBO_CHAT.nomeProfissional}, ${CARIMBO_CHAT.crn}, ${chatNutriId}) returning id`);
+    await tx.execute(sql`insert into chat_mensagens (tenant_id, patient_id, autor, autor_user_id, texto, recado_id)
+                         values (${consultorioChat.id}, ${chatPacienteId}, 'nutri', ${chatNutriId}, 'O consultório não atende no feriado de sexta-feira.', ${r.rows[0].id as string})`);
+  },
+  db,
+);
+
+// Plano 25 (T6b): a segunda paciente do chat, com conta e SEM a conversa liberada — o E2E libera pela tela ("Liberar
+// conversa"), envia e vê o "Lida" depois que ela abre o app. Conta reaproveitada; os vínculos dos consultórios do chat das
+// execuções anteriores vão para "arquivado", como os da primeira.
+export const E2E_CHAT_PACIENTE_2 = { email: 'chat-paciente-2-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Chat Dois E2E' };
+const senhaChat2 = await hashPassword(E2E_CHAT_PACIENTE_2.password);
+const [jaChat2] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_PACIENTE_2.email));
+const chatPaciente2UserId = jaChat2?.id ?? randomUUID();
+if (jaChat2) {
+  await db.update(account).set({ password: senhaChat2 }).where(eq(account.userId, chatPaciente2UserId));
+} else {
+  await db.insert(user).values({ id: chatPaciente2UserId, name: E2E_CHAT_PACIENTE_2.nome, email: E2E_CHAT_PACIENTE_2.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: chatPaciente2UserId, accountId: chatPaciente2UserId, providerId: 'credential', password: senhaChat2 });
+}
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, chatPaciente2UserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: chatPaciente2UserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+await withTenant(
+  ctxChatNutri,
+  (tx) =>
+    tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: chatPaciente2UserId, nome: E2E_CHAT_PACIENTE_2.nome, dataNascimento: '1988-09-03', sexo: 'M', email: E2E_CHAT_PACIENTE_2.email }),
+  db,
+);
+
+// Plano 23 (T8, US-407 a US-409): os pedidos de consulta no E2E, em consultórios PRÓPRIOS — a chave "Confirmar os pedidos
+// antes de marcar" vale para o consultório inteiro, e ligá-la no "Consultório E2E" faria as specs que rodam ao mesmo tempo
+// (agenda.spec, portal.spec, acessibilidade) marcarem pedidos em vez de consultas. Dois consultórios, achados pelo slug e
+// reaproveitados: `e2e-pedidos` (o agenda-2.spec liga a chave, pede, aceita, recusa e desiste) começa a cada execução com a
+// chave DESLIGADA e sem pedido nem consulta; `e2e-pedidos-axe` (só leitura: o axe da fila, da recusa aberta, do portal com
+// pedido e do link da pessoa nova) começa com a chave LIGADA, um pedido da paciente com conta e uma pessoa nova aguardando
+// com o token fixo abaixo. Horários de domingo a sábado, 07:00–19:00, no "Consultório" de cada um. As specs copiam as
+// credenciais e o token (importar este arquivo roda o seed). IPs do bloco 10.9.23.10–.29 com os limites zerados.
+export const E2E_PEDIDOS = { email: 'pedidos-e2e@nutridebby.test', password: 'Nutri2026segura', slug: 'e2e-pedidos' };
+export const E2E_PEDIDOS_PACIENTE = { email: 'pedidos-paciente-e2e@nutridebby.test', password: 'Paciente2026segura', nome: 'Paula Pedidos Semente' };
+export const E2E_PEDIDOS_AXE = { email: 'pedidos-axe-e2e@nutridebby.test', password: 'Nutri2026segura', slug: 'e2e-pedidos-axe', token: 'e2ePedidoAxeTokenFixoDoLinkDeDesistencia012' };
+export const E2E_PEDIDOS_AXE_PACIENTE = { email: 'pedidos-axe-paciente-e2e@nutridebby.test', password: 'Paciente2026segura', nome: 'Pia Pedido Semente' };
+{
+  const { appointments, availabilityRules, publicBookingRequests } = await import('@/db/schema');
+  const { paraInstante } = await import('@/modules/agenda/fuso');
+  const { hojeNoFuso, somarDias } = await import('@/modules/pacientes/datas');
+  const { sha256 } = await import('@/lib/crypto');
+  const SP = 'America/Sao_Paulo';
+  for (const [cred, paciente, nomeExibicao, ligada] of [
+    [E2E_PEDIDOS, E2E_PEDIDOS_PACIENTE, 'Consultório Pedidos E2E', false],
+    [E2E_PEDIDOS_AXE, E2E_PEDIDOS_AXE_PACIENTE, 'Consultório Pedidos Axe E2E', true],
+  ] as const) {
+    const perfil = { dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), agendamentoPublicoAtivo: true, enderecoConsultorio: 'Rua dos Pedidos E2E, 23', crn: 'CRN-3 23023', nomeProfissional: `${nomeExibicao} Nutri`, antecedenciaMinH: 12, agendaConfirmarPedidos: false };
+    const [t] = await db
+      .insert(tenants)
+      .values({ slug: cred.slug, nomeExibicao, ...perfil })
+      .onConflictDoUpdate({ target: tenants.slug, set: { status: 'ativa', nomeExibicao, ...perfil } })
+      .returning({ id: tenants.id });
+    // a nutricionista, recriada como a E2E_NUTRI (manual visto, tema padrão)
+    await db.delete(user).where(eq(user.email, cred.email));
+    const nutriPedidosId = randomUUID();
+    await db.insert(user).values({ id: nutriPedidosId, name: `Nutri ${nomeExibicao}`, email: cred.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+    await db.insert(account).values({ id: randomUUID(), userId: nutriPedidosId, accountId: nutriPedidosId, providerId: 'credential', password: await hashPassword(cred.password) });
+    const ctxPedidos: TenantContext = { tenantId: t.id, role: 'nutri', actorUserId: nutriPedidosId };
+    // a agenda vazia e os pacientes das execuções anteriores arquivados (filhas antes das mães; sem Financeiro aqui)
+    await withTenant({ tenantId: t.id, role: 'worker' }, async (tx) => {
+      await tx.execute(sql`update consultations set appointment_id = null where appointment_id is not null`);
+      for (const tabela of ['public_booking_requests', 'notifications', 'appointments', 'availability_blocks', 'availability_rules']) await tx.execute(sql`delete from ${sql.identifier(tabela)}`);
+      await tx.execute(sql`update patients set status = 'arquivado', updated_at = now() where status = 'ativo'`);
+    }, db);
+    // o "Consultório" principal (o primeiro acesso o criaria, AG-D45) e os horários da semana inteira nele
+    const localId = await withTenant(ctxPedidos, async (tx) => {
+      const [ja] = await tx.select({ id: locaisAtendimento.id }).from(locaisAtendimento).where(eq(locaisAtendimento.nome, 'Consultório')).limit(1);
+      const estado = { nome: 'Consultório', endereco: perfil.enderecoConsultorio, cidade: 'Recife', mostrarEndereco: true, linkSala: null, principal: true, agendamentoOnline: true, arquivadoEm: null, updatedAt: new Date() };
+      if (ja) {
+        await tx.update(locaisAtendimento).set(estado).where(eq(locaisAtendimento.id, ja.id));
+        return ja.id;
+      }
+      const [novo] = await tx.insert(locaisAtendimento).values({ tenantId: t.id, tipo: 'presencial', ...estado }).returning({ id: locaisAtendimento.id });
+      return novo.id;
+    }, db);
+    await withTenant(ctxPedidos, (tx) =>
+      tx.insert(availabilityRules).values([0, 1, 2, 3, 4, 5, 6].map((diaSemana) => ({ tenantId: t.id, diaSemana, inicio: '07:00', fim: '19:00', duracaoMin: 60, modalidade: 'presencial', localId }))),
+    db);
+    // a paciente com conta (o termo do app aceito: `consents` é só de inclusão, a conta fica e só ganha a senha de novo)
+    const senha = await hashPassword(paciente.password);
+    const [existe] = await db.select({ id: user.id }).from(user).where(eq(user.email, paciente.email));
+    const pacienteUserId = existe?.id ?? randomUUID();
+    if (existe) await db.update(account).set({ password: senha }).where(eq(account.userId, pacienteUserId));
+    else {
+      await db.insert(user).values({ id: pacienteUserId, name: paciente.nome, email: paciente.email, emailVerified: true, appRole: 'paciente' });
+      await db.insert(account).values({ id: randomUUID(), userId: pacienteUserId, accountId: pacienteUserId, providerId: 'credential', password: senha });
+    }
+    const [linha] = await withTenant({ tenantId: t.id, role: 'worker' }, (tx) =>
+      tx
+        .insert(patients)
+        .values({ tenantId: t.id, userId: pacienteUserId, nome: paciente.nome, dataNascimento: '1990-03-15', sexo: 'F', email: paciente.email })
+        .onConflictDoUpdate({ target: [patients.tenantId, patients.email], set: { userId: pacienteUserId, nome: paciente.nome, status: 'ativo', updatedAt: new Date() } })
+        .returning({ id: patients.id }),
+    db);
+    await db.insert(consents).values({ userId: pacienteUserId, tenantId: t.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+    if (!ligada) continue;
+    // e2e-pedidos-axe: a chave ligada pela equipe (o gatilho só deixa a equipe e o contexto vazio), o pedido da paciente
+    // (o gatilho o grava `solicitada`, na sessão dela) e a pessoa nova aguardando com o token fixo — daqui a 10 e 11 dias
+    await withTenant(ctxPedidos, (tx) => tx.update(tenants).set({ agendaConfirmarPedidos: true }).where(eq(tenants.id, t.id)), db);
+    const dia = (n: number) => somarDias(hojeNoFuso(SP), n);
+    const inicioPedido = paraInstante(dia(10), '10:00', SP)!;
+    const [pedido] = await withTenant({ tenantId: t.id, role: 'paciente', patientId: linha.id, actorUserId: pacienteUserId }, (tx) =>
+      tx
+        .insert(appointments)
+        .values({ tenantId: t.id, patientId: linha.id, inicio: inicioPedido, fim: new Date(inicioPedido.getTime() + 3_600_000), modalidade: 'presencial', origem: 'paciente', localId })
+        .returning({ status: appointments.status }),
+    db);
+    if (pedido.status !== 'solicitada') throw new Error('semente do E2E: o pedido da paciente não nasceu solicitada');
+    const inicioNova = paraInstante(dia(11), '10:00', SP)!;
+    const agora = new Date();
+    await withTenant(ctxPedidos, (tx) =>
+      tx.insert(publicBookingRequests).values({
+        id: randomUUID(), tenantId: t.id, tokenHash: sha256(E2E_PEDIDOS_AXE.token), codigoHash: 'semente', email: 'nina-nova-axe-e2e@nutridebby.test', nome: 'Nina Nova Semente',
+        inicio: inicioNova, fim: new Date(inicioNova.getTime() + 3_600_000), modalidade: 'presencial', localId, termoVersao: TERMO_PACIENTE,
+        expiraEm: new Date(agora.getTime() + 10 * 60_000), verificadoEm: agora, aguardandoDesde: agora,
+      }),
+    db);
+  }
+  for (let i = 10; i <= 29; i++) {
+    await liberarLimite(db, chaveDoLimite('ip', `10.9.23.${i}`));
+    await liberarLimite(db, chaveDoLimite('pedido-link-ip', `10.9.23.${i}`));
+  }
+}
+
+// Plano 23 (T10, US-412 a US-414): os aniversariantes no E2E, em consultórios PRÓPRIOS (a lista e o Início contam todo o
+// consultório). `e2e-aniversario` (o agenda-2.spec: a paciente com conta autoriza no portal, a nutricionista manda, o e-mail
+// chega ao Mailpit e a paciente sai pelo link): "Ana Aniversário Semente", com conta, faz aniversário HOJE (no fuso de São
+// Paulo), sem mensagem do ano — a autorização fica como a execução anterior deixou (a tabela é só de inclusão; a spec
+// retira antes, se precisar). `e2e-aniversario-axe` (só leitura: o axe da lista com a prévia aberta e o da página de saída):
+// "Lara Saída Semente" (hoje, autorizada, com a mensagem do ano agendada para agora — o worker a manda e o axe abre o link do
+// e-mail), "Caio Prévia Semente" (último dia do mês, autorizado, com telefone: "Pode receber" e "Abrir no WhatsApp"), "Duda
+// Menor Semente" (hoje, 11 anos) e "Eva Sem Autorização Semente" (hoje). A cada execução: as mensagens apagadas e os
+// pacientes de antes arquivados. IPs do bloco 10.9.23.30–.39 com os limites zerados; o balde de saída dos tokens também.
+export const E2E_ANIVERSARIO = { email: 'aniversario-e2e@nutridebby.test', password: 'Nutri2026segura', slug: 'e2e-aniversario' };
+export const E2E_ANIVERSARIO_PACIENTE = { email: 'aniversario-paciente-e2e@nutridebby.test', password: 'Paciente2026segura', nome: 'Ana Aniversário Semente' };
+export const E2E_ANIVERSARIO_AXE = { email: 'aniversario-axe-e2e@nutridebby.test', password: 'Nutri2026segura', slug: 'e2e-aniversario-axe' };
+export const E2E_ANIVERSARIO_AXE_SAIDA = { email: 'aniversario-saida-axe-e2e@nutridebby.test', nome: 'Lara Saída Semente' };
+{
+  const { aniversarioAutorizacoes, notifications } = await import('@/db/schema');
+  const { assinarLinkDeSaida } = await import('@/modules/agenda/aniversario-link');
+  const { hojeNoFuso: hojeSP } = await import('@/modules/pacientes/datas');
+  const SP = 'America/Sao_Paulo';
+  const hoje = hojeSP(SP);
+  const md = hoje.slice(5);
+  const [ano, mes] = hoje.split('-').map(Number);
+  const fimDoMes = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+  // 29/02 só existe em ano bissexto: o nascimento de quem faz aniversário hoje (ou no último dia de fevereiro) também
+  const nascido = (anoBase: number, diaMes: string) => `${diaMes === '02-29' ? anoBase - (anoBase % 4) : anoBase}-${diaMes}`;
+  for (const [cred, nomeExibicao, axe] of [
+    [E2E_ANIVERSARIO, 'Consultório Aniversário E2E', false],
+    [E2E_ANIVERSARIO_AXE, 'Consultório Aniversário Axe E2E', true],
+  ] as const) {
+    const perfil = { dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), enderecoConsultorio: 'Rua dos Aniversários E2E, 23', crn: 'CRN-3 23010', nomeProfissional: `Débora ${axe ? 'Axe' : 'Aniversário'} E2E` };
+    const [t] = await db
+      .insert(tenants)
+      .values({ slug: cred.slug, nomeExibicao, ...perfil })
+      .onConflictDoUpdate({ target: tenants.slug, set: { status: 'ativa', nomeExibicao, ...perfil } })
+      .returning({ id: tenants.id });
+    await db.delete(user).where(eq(user.email, cred.email));
+    const nutriId = randomUUID();
+    await db.insert(user).values({ id: nutriId, name: `Nutri ${nomeExibicao}`, email: cred.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+    await db.insert(account).values({ id: randomUUID(), userId: nutriId, accountId: nutriId, providerId: 'credential', password: await hashPassword(cred.password) });
+    const ctxAniv: TenantContext = { tenantId: t.id, role: 'nutri', actorUserId: nutriId };
+    // as mensagens apagadas (o ano livre de novo) e os pacientes das execuções anteriores arquivados
+    await withTenant({ tenantId: t.id, role: 'worker' }, async (tx) => {
+      await tx.delete(notifications);
+      await tx.execute(sql`update patients set status = 'arquivado', updated_at = now() where status = 'ativo'`);
+    }, db);
+    const paciente = async (p: { nome: string; email: string; dataNascimento: string; telefoneE164?: string; userId?: string }) => {
+      const [linha] = await withTenant({ tenantId: t.id, role: 'worker' }, (tx) =>
+        tx
+          .insert(patients)
+          .values({ tenantId: t.id, sexo: 'F', ...p })
+          .onConflictDoUpdate({ target: [patients.tenantId, patients.email], set: { nome: p.nome, dataNascimento: p.dataNascimento, telefoneE164: p.telefoneE164 ?? null, userId: p.userId ?? null, status: 'ativo', updatedAt: new Date() } })
+          .returning({ id: patients.id }),
+      db);
+      return linha.id;
+    };
+    /** A autorização da nutricionista, se o último evento não for `autorizou` (a tabela é só de inclusão). */
+    const autorizar = async (patientId: string) =>
+      withTenant(ctxAniv, async (tx) => {
+        const [ultimo] = await tx.select({ evento: aniversarioAutorizacoes.evento }).from(aniversarioAutorizacoes).where(eq(aniversarioAutorizacoes.patientId, patientId)).orderBy(sql`${aniversarioAutorizacoes.registradoEm} desc`).limit(1);
+        if (ultimo?.evento !== 'autorizou') await tx.insert(aniversarioAutorizacoes).values({ tenantId: t.id, patientId, evento: 'autorizou', origem: 'nutri', forma: 'escrito', registradoPor: nutriId });
+      }, db);
+    const liberarSaida = (patientId: string) => liberarLimite(db, chaveDoLimite('aniversario-sair', assinarLinkDeSaida({ tenantId: t.id, patientId })));
+    if (!axe) {
+      // a paciente com conta (o termo do app aceito), como a dos pedidos
+      const paci = E2E_ANIVERSARIO_PACIENTE;
+      const senha = await hashPassword(paci.password);
+      const [existe] = await db.select({ id: user.id }).from(user).where(eq(user.email, paci.email));
+      const userId = existe?.id ?? randomUUID();
+      if (existe) await db.update(account).set({ password: senha }).where(eq(account.userId, userId));
+      else {
+        await db.insert(user).values({ id: userId, name: paci.nome, email: paci.email, emailVerified: true, appRole: 'paciente' });
+        await db.insert(account).values({ id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: senha });
+      }
+      const ana = await paciente({ nome: paci.nome, email: paci.email, dataNascimento: nascido(1990, md), userId });
+      await db.insert(consents).values({ userId, tenantId: t.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+      await liberarSaida(ana);
+      continue;
+    }
+    const lara = await paciente({ nome: E2E_ANIVERSARIO_AXE_SAIDA.nome, email: E2E_ANIVERSARIO_AXE_SAIDA.email, dataNascimento: nascido(1985, md) });
+    const caio = await paciente({ nome: 'Caio Prévia Semente', email: 'caio-previa-axe-e2e@nutridebby.test', dataNascimento: nascido(1988, fimDoMes.slice(5)), telefoneE164: '+5581988887777' });
+    await paciente({ nome: 'Duda Menor Semente', email: 'duda-menor-axe-e2e@nutridebby.test', dataNascimento: nascido(ano - 11, md) });
+    await paciente({ nome: 'Eva Sem Autorização Semente', email: 'eva-sem-axe-e2e@nutridebby.test', dataNascimento: nascido(1979, md) });
+    for (const id of [lara, caio]) await autorizar(id);
+    // a mensagem do ano da Lara, para agora: o worker a manda (RN-431 reconferida no envio) e o axe abre o link do e-mail
+    await withTenant(ctxAniv, (tx) => tx.insert(notifications).values({ tenantId: t.id, patientId: lara, tipo: 'aniversario', canal: 'email', agendadaPara: new Date() }), db);
+    await liberarSaida(lara);
+  }
+  for (let i = 30; i <= 39; i++) await liberarLimite(db, chaveDoLimite('ip', `10.9.23.${i}`));
+}
+// Plano 25 (T9, US-447; RLS Minor 10): a paciente da dúvida da IA Nutri, NOVA a cada execução no consultório novo do chat
+// (reaproveitar um consultório deixaria a conversa liberada para sempre: DELETE revogado, liberação imutável). Conta
+// reaproveitada (consents é só de inclusão; os vínculos das execuções anteriores vão para "arquivado", como os das outras).
+// Tudo pelas sessões de sempre: a `nutri` libera a conversa (com a forma do TCLE) e a IA Nutri; a da paciente aceita o termo
+// da IA Nutri; o `worker` grava as perguntas encaminhadas à nutricionista (como o job da IA Nutri e o mensagemNoBanco dos
+// testes) — uma para o fluxo com JS, outra para o sem JS e, desde a rodada da T9, uma com sinal de risco (CH-D82).
+export const E2E_CHAT_DUVIDA = { email: 'chat-duvida-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Dúvida E2E' };
+const senhaDuvida = await hashPassword(E2E_CHAT_DUVIDA.password);
+const [jaDuvida] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_DUVIDA.email));
+const duvidaUserId = jaDuvida?.id ?? randomUUID();
+if (jaDuvida) {
+  await db.update(account).set({ password: senhaDuvida }).where(eq(account.userId, duvidaUserId));
+} else {
+  await db.insert(user).values({ id: duvidaUserId, name: E2E_CHAT_DUVIDA.nome, email: E2E_CHAT_DUVIDA.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: duvidaUserId, accountId: duvidaUserId, providerId: 'credential', password: senhaDuvida });
+}
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, duvidaUserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: duvidaUserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+const duvidaPacienteId = await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const [p] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: duvidaUserId, nome: E2E_CHAT_DUVIDA.nome, dataNascimento: '1992-02-20', sexo: 'F', email: E2E_CHAT_DUVIDA.email })
+      .returning({ id: patients.id });
+    await tx.execute(sql`insert into chat_conversas (tenant_id, patient_id, liberada_em, liberada_por, tcle_forma)
+                         values (${consultorioChat.id}, ${p.id}, now(), ${chatNutriId}, 'termo_assinado')`);
+    await tx.insert(iaNutriParticipacoes).values({ tenantId: consultorioChat.id, patientId: p.id, liberadaEm: new Date(), liberadaPor: chatNutriId });
+    return p.id;
+  },
+  db,
+);
+await withTenant(
+  { tenantId: consultorioChat.id, role: 'paciente', patientId: duvidaPacienteId, actorUserId: duvidaUserId },
+  (tx) => tx.insert(iaNutriConsentimentos).values({ tenantId: consultorioChat.id, patientId: duvidaPacienteId, evento: 'aceite', versao: IA_NUTRI_TERMO_VERSAO, destino: destinoIa, canal: 'app', registradoPor: duvidaUserId }),
+  db,
+);
+await withTenant(
+  { tenantId: consultorioChat.id, role: 'worker' },
+  async (tx) => {
+    const agora = new Date();
+    // rodada da T9 (CH-D82): a terceira, com o selo "Sinal de risco" (a resposta pela conversa não a tira da fila)
+    const duvidas: { texto: string; risco?: 'transtorno_alimentar' }[] = [
+      { texto: 'Posso trocar o arroz do almoço por batata-doce?' },
+      { texto: 'Posso tomar café depois do jantar?' },
+      { texto: 'Tenho vomitado depois de comer.', risco: 'transtorno_alimentar' },
+    ];
+    await tx.insert(iaNutriMensagens).values(
+      duvidas.map(({ texto, risco }, k) => ({
+        tenantId: consultorioChat.id, patientId: duvidaPacienteId, sessaoInicio: agora, autor: 'paciente', texto, status: 'respondida', risco: risco ?? null,
+        encaminhadaEm: agora, contouNoLimite: true, expiraEm: new Date(agora.getTime() + RETENCAO_DIAS * 86_400_000), createdAt: new Date(agora.getTime() + k),
+      })),
+    );
+  },
+  db,
+);
+
+// Plano 25 (T10, US-448): a paciente do recado e um paciente sem app, os dois com a etiqueta "Avisos E2E", no consultório
+// novo do chat (a cada execução: um recado não se apaga, e o teto é de 10 por dia por consultório). Conta reaproveitada, com
+// os vínculos antigos arquivados, como as outras. O E2E manda o recado pela etiqueta: "Vai para 1 paciente no app." e
+// "1 paciente sem acesso ao app não recebe.".
+export const E2E_CHAT_RECADO = { email: 'chat-recado-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Recado E2E' };
+const senhaRecado = await hashPassword(E2E_CHAT_RECADO.password);
+const [jaRecado] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_CHAT_RECADO.email));
+const recadoUserId = jaRecado?.id ?? randomUUID();
+if (jaRecado) {
+  await db.update(account).set({ password: senhaRecado }).where(eq(account.userId, recadoUserId));
+} else {
+  await db.insert(user).values({ id: recadoUserId, name: E2E_CHAT_RECADO.nome, email: E2E_CHAT_RECADO.email, emailVerified: true, appRole: 'paciente' });
+  await db.insert(account).values({ id: randomUUID(), userId: recadoUserId, accountId: recadoUserId, providerId: 'credential', password: senhaRecado });
+}
+for (const { id: tenantId } of chatsAntigos) {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    (tx) => tx.update(patients).set({ status: 'arquivado', updatedAt: new Date() }).where(and(eq(patients.userId, recadoUserId), eq(patients.status, 'ativo'))),
+    db,
+  );
+}
+await db.insert(consents).values({ userId: recadoUserId, tenantId: consultorioChat.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+await withTenant(
+  ctxChatNutri,
+  async (tx) => {
+    const [comApp] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, userId: recadoUserId, nome: E2E_CHAT_RECADO.nome, dataNascimento: '1987-07-07', sexo: 'F', email: E2E_CHAT_RECADO.email })
+      .returning({ id: patients.id });
+    const [semApp] = await tx
+      .insert(patients)
+      .values({ tenantId: consultorioChat.id, nome: 'Paciente Sem App E2E', dataNascimento: '1980-05-05', sexo: 'M', email: `sem-app-${sufixo}@nutridebby.test` })
+      .returning({ id: patients.id });
+    const [tag] = await tx.insert(patientTags).values({ tenantId: consultorioChat.id, nome: 'Avisos E2E' }).returning({ id: patientTags.id });
+    await tx.insert(patientTagLinks).values([comApp.id, semApp.id].map((patientId) => ({ tenantId: consultorioChat.id, patientId, tagId: tag.id })));
+  },
+  db,
+);
 
 await stopBoss(); // a publicação do plano enfileira o PDF
 await closeDb();

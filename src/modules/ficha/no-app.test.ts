@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { count, eq, sql } from 'drizzle-orm';
+import { consultaDireta, pedidoDireto } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
 import { novaEtiqueta, novoConteudo } from '../../../test/conteudos';
 import { documentoNoBanco, liberarDocumentos } from '../../../test/documentos';
@@ -15,16 +16,20 @@ import { sha256 } from '@/lib/crypto';
 import { textoDoAcesso } from '@/app/painel/pacientes/valores';
 import { idTaco } from '@/modules/alimentos/taco';
 import { documentosDoPaciente } from '@/modules/documentos/portal';
+import { mostrarNoApp } from '@/modules/exames/edicao';
 import { lembretesDoPaciente } from '@/modules/lembretes/equipe';
 import { desligarMeuLembrete, pausarMeusLembretes } from '@/modules/lembretes/paciente';
 import { listarAntropometrias } from '@/modules/pacientes/antropometria';
 import { situacaoDoAcesso } from '@/modules/pacientes/convite-paciente';
+import { criarExame } from '@/modules/pacientes/exames';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
+import { consultasDoPaciente } from '@/modules/portal/agenda';
 import { feedDeConteudos } from '@/modules/portal/conteudos';
 import { diarioDoPaciente } from '@/modules/portal/diario';
 import { evolucaoParaPaciente } from '@/modules/portal/evolucao';
 import { meusEnvios } from '@/modules/portal/exames-enviados';
+import { examesLiberadosDoPaciente } from '@/modules/portal/exames-liberados';
 import { jornadaDoPaciente } from '@/modules/portal/jornada';
 import { listaDoPlano } from '@/modules/portal/lista-compras';
 import { planoDoPaciente } from '@/modules/portal/plano';
@@ -94,7 +99,7 @@ const inserir = <R>(ctx: TenantContext, fn: Parameters<typeof withTenant<R>>[1])
 /**
  * Cenário único (Review Focus 2): Ana com conta e sem a etiqueta "gestante"; conteúdo e receita só para "gestante";
  * plano arquivado e publicado (receita "gestante", receita para todos e receita despublicada); documento emitido, cancelado,
- * rascunho e um anonimizado; envio cancelado e recebido; peso oculto; diário dentro e fora dos 30 dias; lembretes (um ligado,
+ * rascunho e um anonimizado (Plano 22: e a solicitação de exames assinada e em rascunho); envio cancelado e recebido; peso oculto; diário dentro e fora dos 30 dias; lembretes (um ligado,
  * um desligado pelo paciente, a pausa); um aparelho; WhatsApp autorizado. Mais: Bia arquivada (com conta), Caio com o plano
  * publicado sem item principal e sem lembrete, e Duda com o convite pendente.
  */
@@ -125,6 +130,9 @@ async function montar() {
   const emitido = await documentoNoBanco(app.db, T.ctx, ana.id, { status: 'assinado' });
   const cancelado = await documentoNoBanco(app.db, T.ctx, ana.id, { status: 'cancelado', tipo: 'parecer' });
   const rascunho = await documentoNoBanco(app.db, T.ctx, ana.id, { status: 'rascunho' });
+  // Plano 22 (T8, EP-D59): a solicitação de exames assinada conta como os outros emitidos; a em rascunho, não
+  const solicitacao = await documentoNoBanco(app.db, T.ctx, ana.id, { status: 'assinado', tipo: 'solicitacao_exames' });
+  const solicitacaoRascunho = await documentoNoBanco(app.db, T.ctx, ana.id, { tipo: 'solicitacao_exames' });
   const anonimizado = await documentoNoBanco(app.db, T.ctx, ana.id, { status: 'assinado' });
   // a marca de anonimização só nasce com o titular bloqueado (app_anonimizar_documentos): aqui, direto, para exercitar o
   // filtro de `anonimizado_em` que o portal aplica em TypeScript
@@ -132,6 +140,14 @@ async function montar() {
     await tx.execute(sql`set local session_replication_role = replica`);
     await tx.execute(sql`update signed_documents set anonimizado_em = now() where id = ${anonimizado.id}`);
   });
+
+  // Plano 22 (T6, RN-387, EP-D22): um exame da nutricionista liberado no app e um não liberado (a política
+  // paciente_exame_liberado decide o que a sessão do paciente lê; nenhum filtro em TypeScript)
+  const exame = (titulo: string, data: string) =>
+    criarExame(T.ctx, { fuso: FUSO }, ana.id, { titulo, data, valores: [{ nome: 'Glicemia de jejum', valor: '95', unidade: 'mg/dL', referencia: '70 a 99' }], arquivo: null }, { db: app.db });
+  const exameLiberado = await exame('Liberado', '2026-10-01');
+  const exameNaoLiberado = await exame('Não liberado', '2026-11-01');
+  await mostrarNoApp(T.ctx, ana.id, exameLiberado, { db: app.db });
 
   const envioCancelado = await envioNoBanco(app.db, T.ctx, ana.id, { status: 'cancelado' });
   const envioRecebido = await envioNoBanco(app.db, T.ctx, ana.id, { status: 'recebido' });
@@ -155,6 +171,11 @@ async function montar() {
       .returning({ id: consultations.id }),
   );
   await definirPesoOculto(T.ctx, ana.id, true, { db: app.db });
+  // Plano 23 (seção "Consultas"): uma agendada e um pedido futuros ("Próximas" do portal), uma realizada e uma cancelada
+  const consultaFutura = await consultaDireta(app.db, T.ctx, ana.id, new Date(AGORA.getTime() + 5 * DIA), 60);
+  const pedidoFuturo = await pedidoDireto(app.db, T, ana.id, new Date(AGORA.getTime() + 6 * DIA), 60);
+  const consultaPassada = await consultaDireta(app.db, T.ctx, ana.id, new Date(AGORA.getTime() - 5 * DIA), 60, { status: 'realizada' });
+  const consultaCancelada = await consultaDireta(app.db, T.ctx, ana.id, new Date(AGORA.getTime() + 7 * DIA), 60, { status: 'cancelada', canceladoPor: 'nutri', canceladaEm: AGORA });
 
   await inserir(ctxAna, (tx) =>
     tx.insert(diaryEntries).values([
@@ -198,10 +219,12 @@ async function montar() {
     duda,
     ids: {
       planos: [arquivado, publicado],
-      documentos: [emitido.id, cancelado.id, rascunho.id, anonimizado.id],
+      documentos: [emitido.id, cancelado.id, solicitacao.id, rascunho.id, solicitacaoRascunho.id, anonimizado.id],
       envios: [envioCancelado, envioRecebido],
+      exames: [exameLiberado, exameNaoLiberado],
       avaliacoes: [av1.id, av2.id],
       atendimentos: [at1.id, at2.id],
+      consultas: [consultaFutura, pedidoFuturo, consultaPassada, consultaCancelada],
       paraTodos: paraTodos.id,
     },
   };
@@ -236,11 +259,27 @@ const CASOS: Record<string, Caso> = {
       return { total: j.marcos.filter((m) => m.tipo === 'atendimento').length, ids: ids.map((i) => i.id) };
     },
   },
+  // Plano 23 (§4.4): as "Próximas" de "Minhas consultas" (agendada, confirmada e o pedido que ainda não terminaram)
+  consultas: {
+    pedidos: (c) => c.ids.consultas,
+    portal: async (c) => {
+      const m = await consultasDoPaciente(c.ctxAna, c.tenant, AGORA, app.db);
+      return { total: m.proximas.length, ids: m.proximas.map((x) => x.id) };
+    },
+  },
   documentos: {
     pedidos: (c) => c.ids.documentos,
     portal: async (c) => {
       const d = await documentosDoPaciente(c.ctxAna, app.db);
       return { total: d.length, ids: d.map((x) => x.id) };
+    },
+  },
+  // Plano 22 (T6, RN-387, RN-279 v2): os exames da nutricionista marcados "Mostrar no app" = "Resultados liberados" do portal
+  exames: {
+    pedidos: (c) => c.ids.exames,
+    portal: async (c) => {
+      const e = await examesLiberadosDoPaciente(c.ctxAna, app.db);
+      return { total: e.length, ids: e.map((x) => x.id) };
     },
   },
   'exames-enviados': {
@@ -259,7 +298,7 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
   it('cobertura: toda seção de SECOES_DA_FICHA com `noApp` tem o caso no cenário de paridade (RNF-263 b)', () => {
     const comNoApp = SECOES_DA_FICHA.filter((s) => s.noApp).map((s) => s.id);
     expect(semOrdem(Object.keys(CASOS))).toEqual(semOrdem(comNoApp));
-    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados']));
+    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados', 'exames']));
   });
 
   it('paridade: cada contagem e cada selo = o que a função do portal devolve à Ana na sessão dela (Review Focus 2)', async () => {
@@ -274,9 +313,11 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
       expect(semOrdem(r.visiveis[id] ?? []), id).toEqual(semOrdem(pedidos.filter((i) => portal.ids.includes(i))));
     }
     // os casos do cenário, para o teste não passar com tudo zerado
-    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 2, 'exames-enviados': 1 });
+    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 3, 'exames-enviados': 1, exames: 1, consultas: 2 });
+    expect(r.visiveis.exames).toEqual([c.ids.exames[0]]); // Plano 22: só o liberado tem o selo
+    expect(semOrdem(r.visiveis.consultas)).toEqual(semOrdem(c.ids.consultas.slice(0, 2))); // sem a realizada e a cancelada
     expect(r.visiveis['plano-alimentar']).toEqual([c.ids.planos[1]]); // o arquivado (que a RLS entrega) fica sem selo
-    expect(semOrdem(r.visiveis.documentos)).toEqual(semOrdem(c.ids.documentos.slice(0, 2))); // sem o rascunho e o anonimizado
+    expect(semOrdem(r.visiveis.documentos)).toEqual(semOrdem(c.ids.documentos.slice(0, 3))); // sem os rascunhos e o anonimizado (Plano 22: com a solicitação assinada)
     expect(r.visiveis['exames-enviados']).toEqual([c.ids.envios[1]]); // sem o cancelado
 
     // conteúdos: o feed (a audiência pela RLS; a etiqueta "gestante" fica fora, a receita sugerida no plano também)

@@ -11,7 +11,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { provedorFake } from '@/modules/ia/provedor-fake';
 import { perguntar } from '@/modules/ia/nutri-paciente/conversa';
 import { processarPerguntaIaNutri } from '@/modules/ia/nutri-paciente/job';
-import { auditRead, ENTIDADE_ROTULO, HISTORICO_POR_PAGINA, listAccessHistory, recordAudit, rotuloDaAcao } from './audit';
+import { auditRead, ENTIDADE_ROTULO, HISTORICO_POR_PAGINA, listAccessHistory, nomesDosAtores, recordAudit, rotuloDaAcao } from './audit';
 
 const app = makeDb(inject('appDatabaseUrl'));
 let A: string;
@@ -337,5 +337,95 @@ describe('Plano 27 (QP-D36) — questionário, recordatório e metas no Históri
     // o audit_log guarda tudo
     const brutos = await withTenant(worker, (tx) => tx.execute(sql`select count(*)::int as n from audit_log where patient_id = ${p.id}`), app.db);
     expect(brutos.rows[0].n).toBe(13);
+  });
+});
+
+describe('Plano 22 (RN-378, RN-383, EP-D61) — versões e nota do exame no Histórico de acessos', () => {
+  it('ENTIDADE_ROTULO.exames_versoes é "Versões do exame" e ENTIDADE_ROTULO.exames_nota é "Nota de interpretação do exame"', () => {
+    expect(ENTIDADE_ROTULO.exames_versoes).toBe('Versões do exame');
+    expect(ENTIDADE_ROTULO.exames_nota).toBe('Nota de interpretação do exame');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'exames_nota' })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'exames_versoes' })).toBe('Criou');
+  });
+});
+
+describe('Plano 22 (T4, EP-D53) — nomesDosAtores', () => {
+  it('nomesDosAtores devolve nome e papel e ignora ids inexistentes', async () => {
+    const paciente = randomUUID();
+    await app.db.insert(user).values({ id: paciente, name: 'Ana Souza', email: `aud-p-${paciente.slice(0, 8)}@teste.dev`, appRole: 'paciente' });
+    const sumido = randomUUID();
+    const m = await nomesDosAtores(app.db, [nutriId, paciente, nutriId, sumido, 'nao-uuid']);
+    expect([...m.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(
+      [
+        [nutriId, { nome: 'Debby Silva', papel: 'nutri' }],
+        [paciente, { nome: 'Ana Souza', papel: 'paciente' }],
+      ].sort(([a], [b]) => (a as string).localeCompare(b as string)),
+    );
+    expect(m.has(sumido)).toBe(false);
+    expect(await nomesDosAtores(app.db, [])).toEqual(new Map());
+    expect(await nomesDosAtores(app.db, ['nao-uuid'])).toEqual(new Map());
+  });
+
+  it('listAccessHistory continua com ator.papel (sem mudança)', async () => {
+    const pac = randomUUID();
+    await withTenant(ctxA(), (tx) => auditRead(tx, { entidade: 'exames', entidadeId: null, patientId: pac }), app.db);
+    const h = await listAccessHistory(ctxA(), pac, 1, app.db);
+    expect(h.itens.map((i) => i.ator)).toEqual([{ nome: 'Debby Silva', papel: 'nutri' }]);
+  });
+});
+
+describe('Plano 26 (RN-493) — os Relatórios no Histórico de acessos', () => {
+  it('a entidade relatorios aparece como "Relatórios"; o download é "Exportou"', () => {
+    expect(ENTIDADE_ROTULO.relatorios).toBe('Relatórios');
+    expect(rotuloDaAcao({ acao: 'exportar', entidade: 'relatorios' })).toBe('Exportou');
+  });
+});
+
+describe('Plano 22 (T6, RN-385, EP-D45) — "Mostrar no app" no Histórico de acessos', () => {
+  it('a ação sai na coluna Ação ("Liberou exame no app"/"Retirou exame do app") e a entidade é "Exames"', () => {
+    expect(ENTIDADE_ROTULO.exame_no_app_liberado).toBe('Exames');
+    expect(ENTIDADE_ROTULO.exame_no_app_retirado).toBe('Exames');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exame_no_app_liberado' })).toBe('Liberou exame no app');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exame_no_app_retirado' })).toBe('Retirou exame do app');
+    // o `alterar` do gatilho de exams continua "Alterou — Exames"
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exames' })).toBe('Alterou');
+  });
+});
+
+describe('Plano 25 (RN-453, CH-D39) — Mensagens no Histórico de acessos', () => {
+  it('rótulos: as entidades do chat e os atos de liberar, pausar e retomar (recordAudit do módulo)', () => {
+    expect(ENTIDADE_ROTULO.chat).toBe('Mensagens (conversa com o paciente)');
+    expect(ENTIDADE_ROTULO.chat_conversa).toBe('Mensagens — conversa');
+    for (const e of ['chat_liberacao', 'chat_pausa', 'chat_retomada']) expect(ENTIDADE_ROTULO[e]).toBe('Mensagens (conversa com o paciente)');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_liberacao' })).toBe('Liberou a conversa por mensagens');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_pausa' })).toBe('Pausou a conversa por mensagens');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_retomada' })).toBe('Retomou a conversa por mensagens');
+    // a leitura e as escritas das mensagens ficam com os rótulos de sempre
+    expect(rotuloDaAcao({ acao: 'ler', entidade: 'chat' })).toBe('Visualizou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat' })).toBe('Criou');
+  });
+
+  it('a entidade neutra chat_conversa (gatilho da linha da conversa) fica no audit_log, fora da tela e da contagem', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const conversaId = randomUUID();
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        recordAudit(tx, [
+          { acao: 'criar', entidade: 'chat_conversa', entidadeId: conversaId, patientId: p.id },
+          { acao: 'alterar', entidade: 'chat_conversa', entidadeId: conversaId, patientId: p.id },
+          { acao: 'criar', entidade: 'chat_liberacao', entidadeId: conversaId, patientId: p.id },
+          { acao: 'ler', entidade: 'chat', entidadeId: null, patientId: p.id },
+        ]),
+      app.db,
+    );
+    const brutos = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.patientId, p.id)), app.db);
+    expect(brutos.filter((l) => l.entidade === 'chat_conversa')).toHaveLength(2);
+    const h = await listAccessHistory(T.ctx, p.id, 1, app.db);
+    const doChat = h.itens.filter((i) => i.entidade.startsWith('chat'));
+    expect(doChat.map((i) => i.entidade).sort()).toEqual(['chat', 'chat_liberacao']);
+    expect(h.total).toBe(h.itens.length);
+    expect(h.itens.some((i) => i.entidade === 'chat_conversa')).toBe(false);
   });
 });
