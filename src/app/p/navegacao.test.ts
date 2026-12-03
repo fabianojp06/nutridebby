@@ -45,6 +45,9 @@ describe('seções do portal (Plano 16, RN-190, §4.1)', () => {
       [`/p/meus-dados/exportacoes/${ID}`, '/p/perfil'],
       ['/p/ajuda', '/p/perfil'],
       ['/p/mensagens', '/p/inicio'], // Plano 25 (CH-D15, CH-D48): tela de detalhe; o "Voltar" leva a Hoje
+      // Plano 27 (§4.1): "Meus questionários" e o questionário no app marcam Jornada (é da consulta)
+      ['/p/questionarios', '/p/jornada'],
+      [`/p/questionarios/${ID}`, '/p/jornada'],
     ];
     for (const [rota, secao] of casos) expect(itemAtual(rota), rota).toBe(secao);
     expect(itemAtual('/p/iniciozinho')).toBeNull();

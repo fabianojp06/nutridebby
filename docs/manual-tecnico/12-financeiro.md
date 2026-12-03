@@ -170,7 +170,7 @@ nutri_app_role`.
   **desliga** o marcador no fim, para ele não valer até o fim da transação de `anonimizarVencidos`.
 - Valor, datas, categoria, forma, tipo e o vínculo com o paciente (agora anonimizado) ficam: os relatórios antigos não mudam.
 
-Chamada por `anonimizarVencidos` (`src/modules/pacientes/lgpd.ts:558`) **só quando o paciente tem lançamento** (uma
+Chamada por `anonimizarVencidos` (`src/modules/pacientes/lgpd.ts:572`) **só quando o paciente tem lançamento** (uma
 leitura `limit 1` antes), depois de `app_anonimizar_aceites` e antes do UPDATE de `patients` (a função exige o paciente
 ainda não anonimizado). O porquê de não chamar sempre: a função confere o prazo pelo relógio do banco, e o `now` do job
 pode ser outro (testes que avançam o relógio) — sem lançamento, não há nada a anonimizar e a recusa derrubaria a
@@ -482,6 +482,7 @@ cobrança (inclusive "Faltou"); h2 com `tabIndex={-1}` que recebe o foco depois 
 
 - **Exportação do titular** (`financeiroParaExportacao`, `titular.ts:36`, chamada por `montarDados` em
   `src/modules/pacientes/exportacao-job.ts:593`): chave `financeiro` (a última de `DadosExportacao`), **nos dois escopos**,
+  `src/modules/pacientes/exportacao-job.ts:600`; campo em `:357`): chave `financeiro` (seguida de `questionarios`, do Plano 27, PR 2), **nos dois escopos**,
   por inclusão explícita (`fin_lancamentos` é `staff_only`, como `ia_tarefas`), do vencimento mais antigo ao mais novo, com
   `vencimento`, `pagoEm`, `valorCentavos`, `valor` ("R$ 250,00"), `formaDePagamento` e o rótulo, `situacao` e o rótulo (no
   dia da exportação, no fuso), `categoria` (nome), `descricao`, `consultaInicio`, `canceladoEm` e `motivoCancelamento`.
@@ -491,14 +492,14 @@ cobrança (inclusive "Faltou"); h2 com `tabIndex={-1}` que recebe o foco depois 
   cobrança da pendência); a partir dele, só receber, desfazer, reduzir e cancelar (§12.4.2).
 - **Anonimização**: `app_anonimizar_financeiro` em `anonimizarVencidos`, junto com o prontuário (20 anos do bloqueio; F-D16;
   §12.3.3).
-- **Textos da exclusão** (transparência, art. 18, § 4º, II), todos em `MSG_FINANCEIRO.lgpd` (`constantes.ts:322`):
+- **Textos da exclusão** (transparência, art. 18, § 4º, II), todos em `MSG_FINANCEIRO.lgpd` (`constantes.ts:327`):
   aba Privacidade do painel (parágrafo próprio depois do texto do bloqueio,
   `src/app/painel/pacientes/[id]/privacidade/page.tsx`); confirmação do portal (`CONFIRMAR_EXCLUSAO`, agora exportado,
   `src/app/p/(portal)/perfil/privacidade.tsx`); e-mails `pedido_exclusao_registrado` (troca a frase do prontuário) e
   `exclusao_atendida` (frase nova antes de "Se tiver dúvidas…") em `src/email/templates.tsx`. Para o pacote do advogado
   (E-09, F-P1).
-- **DPA 1.1** (US-309, F-D17; `src/modules/plataforma/dpa.ts`): `DPA_VERSAO = '1.1'` (`:16`), `DPA_VERSAO_DATA = '2026-11-17'`
-  (`:21`, fixa no PR e conferida antes do merge, R-309); `DPA_1_1` (`:67`) muda só as cláusulas 2 (dados: "…registros de
+- **DPA 1.1** (US-309, F-D17; `src/modules/plataforma/dpa.ts`): `DPA_VERSAO = '1.1'` (`:16`), `DPA_VERSAO_DATA = '2026-11-23'`
+  (`:21`, a data do deploy, acertada no commit `fdb2009` antes do merge, R-309); `DPA_1_1` (`:67`) muda só as cláusulas 2 (dados: "…registros de
   acesso e registros financeiros do consultório, inclusive os pagamentos dos pacientes"; serviços: "…conteúdos, financeiro
   do consultório e as funções que a CONTROLADORA ativar") e 5 ("…o cadastro, os aceites, os documentos e os registros de
   pagamento são anonimizados") e a linha da versão; a numeração fica (o aditivo de IA remete à cláusula 8). A 1.0 ficou
@@ -587,7 +588,7 @@ Spec v0.2 (com a §18) e plano × código em `7a0e919` (a #11, do PR 3, no branc
 
 | # | Fonte | Diz | Código | Tipo |
 |---|---|---|---|---|
-| 1 | RN-316; plano, Tarefa 9 | `anonimizarVencidos` chama `app_anonimizar_financeiro(<paciente>)` | Só quando o paciente tem lançamento (`lgpd.ts:557-558`): a função confere o prazo pelo relógio do banco, e o `now` do job pode ser outro; sem lançamento, não há o que anonimizar | Reg. (execução, T9) |
+| 1 | RN-316; plano, Tarefa 9 | `anonimizarVencidos` chama `app_anonimizar_financeiro(<paciente>)` | Só quando o paciente tem lançamento (`lgpd.ts:571-572`): a função confere o prazo pelo relógio do banco, e o `now` do job pode ser outro; sem lançamento, não há o que anonimizar | Reg. (execução, T9) |
 | 2 | Spec §6.2 e plano, Tarefa 10 | `DPA_O_QUE_MUDOU` = `MSG_FINANCEIRO.lgpd.dpaOQueMudou` | Literal em `dpa.ts:34`, com teste de igualdade em `textos-legais.test.ts`: `dpa.ts` está no grafo da IA, e a guarda RN-323 proíbe a IA alcançar o módulo do Financeiro | Reg. (execução, T10) |
 | 3 | Plano, Tarefa 5 ("Files") | `layout.tsx` com o h1 por página e a `nav aria-label="Seções do Financeiro"` | `TopoDoFinanceiro` (`topo.tsx`) em cada página, com o h1, a navegação e a região de status; o layout é só o contêiner (o h1 depende de dados da página) | Reg. (execução, T5) |
 | 4 | Spec §4.2 | Módulo com `constantes`, `dinheiro`, `situacao`, `configuracoes`, `lancamentos`, `cobranca`, `resumo` (com `saldoAtual`), `csv`, `titular` | Também `telas.ts` (uma transação por tela), `tipos.ts`, `meses.ts`, `erros.ts` e `exportacao.ts`; sem `saldoAtual` (o saldo sai de `resumoDoMes`); funções a mais (`ajustarValor`, `pacienteDoFinanceiro`, `valorDaCobrancaDoAtendimento`) e `marcarRecebido` devolve também o `tipo` | Doc |

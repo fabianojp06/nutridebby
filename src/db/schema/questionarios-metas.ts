@@ -80,6 +80,8 @@ export const questionarioEnvios = pgTable(
     check('questionario_envios_origem_coerente', sql`(${t.origem} = 'nutri') = (${t.enviadoPor} is not null)`),
     check('questionario_envios_prazo', sql`${t.expiraEm} > ${t.enviadoEm}`),
     check('questionario_envios_situacao_valida', sql`${t.situacao} in (${lista(SITUACOES_ENVIO)})`),
+    // QP-D58: o módulo recusa antes, com LIMITE_BYTES_RESPOSTAS (1.900.000 por JSON.stringify, `questionarios/constantes.ts`):
+    // o jsonb::text daqui tem um espaço depois de cada ':' e ',' e mede mais; sem a margem, o 23514 levaria a linha ao log
     check('questionario_envios_respostas_tamanho', sql`${t.respostas} is null or (jsonb_typeof(${t.respostas}) = 'object' and octet_length(${t.respostas}::text) <= 2000000)`),
     check('questionario_envios_via_valida', sql`${t.respondidoVia} in (${lista(VIAS_RESPOSTA)})`),
     check('questionario_envios_resposta_coerente', sql`(${t.situacao} = 'respondido') = (${t.respostas} is not null and ${t.respondidoEm} is not null and ${t.respondidoVia} is not null)`),

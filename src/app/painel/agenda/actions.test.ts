@@ -14,6 +14,9 @@ const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant:
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+// Plano 27 (T3): o bloco "Questionário pré-consulta" é um componente async (o Next o renderiza; o renderToStaticMarkup não):
+// fora daqui — ele tem o próprio teste (consultas/[id]/questionario-da-consulta.test.ts)
+vi.mock('./consultas/[id]/questionario-da-consulta', () => ({ QuestionarioDaConsulta: () => null }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),
   redirect: (url: string) => {

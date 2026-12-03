@@ -7,6 +7,7 @@ Este capítulo descreve os três blocos de domínio que sustentam o consultório
 - **Alimentos e plano alimentar** (`src/modules/alimentos/`, `src/modules/plano-alimentar/`).
 - **Ficha do paciente** (`src/modules/ficha/`, Plano 18): abas Início e Perfil, cabeçalho com a última avaliação e o registro de seções do Início ([§4.2.10](#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1)); no PR 2, a nota "Cadastro incompleto" e o "No app do paciente" ([§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2)), ao lado do cadastro complementar (`patient_cadastro`, CPF) e da lista nova de `src/modules/pacientes/`.
 - **Exames do consultório** (`src/modules/exames/`, Plano 22, PR 2): catálogo de exames com faixas e modelos de nota, modelos de solicitação, lançar do catálogo, editar com versão, detalhe com classificação e "Ver referência", nota de interpretação e comparativo ([§4.2.12](#4212-exames-do-consultório-catálogo-edição-com-versão-nota-e-comparativo-plano-22-pr-2)).
+- **Questionário pré-consulta** (`src/modules/questionarios/`, Plano 27, PR 2): modelos e envio automático, envio ao paciente, link sem login, resposta no app, cópia para a anamnese e LGPD ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)).
 
 Fonte de verdade: o código. Cada afirmação cita arquivo e linha (ou função). Decisões citadas como "Plano NN, Dx" vêm de `docs/superpowers/plans/`. Regras "RN-xx", "RNF-xx", "US-xxx" e "CS-xx" vêm da spec (`docs/superpowers/specs/2026-09-27-nutridebby-mvp-design.md` e `…-historias.md`). "Regra n do CLAUDE.md" é a regra obrigatória n de `CLAUDE.md` do projeto.
 
@@ -185,6 +186,10 @@ Layout no disco: `DATA_DIR/<tenantId>/<tipo>/<uuid>.<ext>` (`armazenamento.ts:97
 | `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:161` |
 | `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:39` |
 | `limparTmpOrfaos(dataDir, agora)` | Apaga `*.<pid>.tmp` com mais de 24 h; fila diária `limpar-tmp` às 04h | `armazenamento.ts:210`; `src/worker/index.ts:330` |
+| `salvarArquivo(ctx, input)` | Única porta de gravação. Ver fluxo abaixo | `armazenamento.ts:64` |
+| `apagarArquivo(ctx, filtro, deps)` | Única porta de remoção: apaga `stored_files`, devolve os bytes à cota e remove do disco depois do commit (ou antes, com `removerAntesDoCommit`) | `armazenamento.ts:160` |
+| `nivelDeUso(bytes)` | `ok` / `aviso` (≥ 80%) / `esgotado` (≥ 100%) | `armazenamento.ts:38` |
+| `limparTmpOrfaos(dataDir, agora)` | Apaga `*.<pid>.tmp` com mais de 24 h; fila diária `limpar-tmp` às 04h | `armazenamento.ts:210`; `src/worker/index.ts:325` |
 | `signFileUrl(caminho)` | URL `/api/arquivos?c=…&e=…&s=…`, HMAC-SHA256 com `FILE_URL_SECRET`, validade 300 s | `src/lib/signed-url.ts:16` |
 | `verifyFileUrl(params)` | Confere formato do caminho, assinatura (comparação em tempo constante) e validade | `src/lib/signed-url.ts:27` |
 
@@ -240,7 +245,7 @@ Servir arquivos (`src/app/api/arquivos/route.ts:21`):
 
 Como estender com segurança:
 
-1. Tipo novo de arquivo: acrescentar em `TipoDeArquivo`, no CHECK `stored_files_tipo_valido` (migration), em `TIPOS_DO_PACIENTE` se tiver dono, e no `MIME`/`CAMINHO_ARQUIVO` se a extensão for nova. Se o tipo tiver dono (paciente), confira também: o CHECK `stored_files_dono` (`drizzle/0071_stored_files_paciente.sql:7`, validado em `0072`), que exige `patient_id` exatamente para os tipos de paciente; a política `paciente_arquivos` (`0072`, refeita em `0085`), que decide o que o paciente enxerga; `anexosDoPaciente` (`src/modules/pacientes/lgpd.ts:445`), que apaga os arquivos na exclusão e na anonimização (LGPD), e a exportação (`exportacao-job.ts`), se o arquivo faz parte dos dados do titular. Se o arquivo for temporário (como `exportacao`), acrescente o `--exclude` do `rclone sync` de `data/` em `scripts/backup/nutri-backup.sh:118` (hoje só `/*/exportacao/**`), para não ir ao R2.
+1. Tipo novo de arquivo: acrescentar em `TipoDeArquivo`, no CHECK `stored_files_tipo_valido` (migration), em `TIPOS_DO_PACIENTE` se tiver dono, e no `MIME`/`CAMINHO_ARQUIVO` se a extensão for nova. Se o tipo tiver dono (paciente), confira também: o CHECK `stored_files_dono` (`drizzle/0071_stored_files_paciente.sql:7`, validado em `0072`), que exige `patient_id` exatamente para os tipos de paciente; a política `paciente_arquivos` (`0072`, refeita em `0085`), que decide o que o paciente enxerga; `anexosDoPaciente` (`src/modules/pacientes/lgpd.ts:459`), que apaga os arquivos na exclusão e na anonimização (LGPD), e a exportação (`exportacao-job.ts`), se o arquivo faz parte dos dados do titular. Se o arquivo for temporário (como `exportacao`), acrescente o `--exclude` do `rclone sync` de `data/` em `scripts/backup/nutri-backup.sh:118` (hoje só `/*/exportacao/**`), para não ir ao R2.
 2. Registro que aponta para o arquivo: gravar no `registrar` de `salvarArquivo` e apagar no `naMesmaTransacao` de `apagarArquivo`. Nunca em transação separada (regra 9 do CLAUDE.md; Plano 03, decisão "Arquivo e registro juntos").
 3. Respeitar a ordem de travas: dono em `antesDaReserva`/`naMesmaTransacao`, depois cota. Os documentos (Plano 10A) travam o paciente e o documento antes da cota em todo `salvarArquivo` que grava nele (`travarDocumentoAntesDaCota`, `src/modules/documentos/arquivos-do-preparo.ts`; ordem paciente → original → versão nova → tenant, cap. 09 §9.11.5).
 
@@ -253,6 +258,7 @@ passa por `anonimizarDocumentosDoPaciente`, [§9.4.4](09-documentos-assinados.md
 ### 4.1.4 Monitoramento de backup e disco (RNF-05, RNF-13)
 
 **Arquivo:** `src/modules/plataforma/monitoramento.ts`. Jobs em `src/worker/index.ts:149-170`.
+**Arquivo:** `src/modules/plataforma/monitoramento.ts`. Jobs em `src/worker/index.ts:143-169`.
 
 O backup roda no host (systemd às 03h, `scripts/backup/nutri-backup.sh`), não no worker (Plano 02, decisão "Onde roda o backup"; regra 10 do CLAUDE.md). O script grava `backup_runs`; o app só lê.
 
@@ -367,23 +373,24 @@ Decisão (Plano 03, "Notas privadas e etiquetas"): tabelas próprias com a polí
 
 **Arquivos:** `anamnese.ts`, `anamnese-tipos.ts` (puro, usado também no navegador), `anamnese-padrao.ts`.
 
-**Tabelas:** `anamnesis_templates` 🔒 (`nome`, `schema jsonb`, `padrao`, `arquivado_em`; Plano 14B-1: `ia_geracao_id`, `aprovado_em`, `aprovado_por`; **`staff_only` desde o Plano 27**, QP-D25, e as colunas `finalidade` — `anamnese`/`questionario`, default permanente `'anamnese'` —, `envio_auto` e `envio_auto_dias`; índice único parcial de um padrão por tenant **e finalidade**, [§2.5.4](02-banco-de-dados.md#254-prontuário-pacientests)) e `anamneses` 🔒 (`template_snapshot`, `respostas`, `data`; desde o Plano 27, UNIQUE (`tenant_id`, `patient_id`, `id`), alvo da FK da cópia das respostas do questionário). No PR 1 do Plano 27 só o banco mudou: o módulo ainda não filtra nem grava `finalidade` (até o PR 2 todo modelo é de anamnese, pelo default) e nunca lê modelos em contexto de paciente, então o `staff_only` novo não o afeta.
+**Tabelas:** `anamnesis_templates` 🔒 (`nome`, `schema jsonb`, `padrao`, `arquivado_em`; Plano 14B-1: `ia_geracao_id`, `aprovado_em`, `aprovado_por`; **`staff_only` desde o Plano 27**, QP-D25, e as colunas `finalidade` — `anamnese`/`questionario`, default permanente `'anamnese'` —, `envio_auto` e `envio_auto_dias`; índice único parcial de um padrão por tenant **e finalidade**, [§2.5.4](02-banco-de-dados.md#254-prontuário-pacientests)) e `anamneses` 🔒 (`template_snapshot`, `respostas`, `data`; desde o Plano 27, UNIQUE (`tenant_id`, `patient_id`, `id`), alvo da FK da cópia das respostas do questionário). Desde o PR 2 do Plano 27, toda leitura e escrita de modelo daqui filtra `finalidade = 'anamnese'` (`DA_ANAMNESE`, `anamnese.ts:31`; RN-520): o modelo de questionário, na mesma tabela, nunca aparece no seletor, no editor nem no preenchimento da anamnese ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)). O módulo nunca lê modelos em contexto de paciente, então o `staff_only` não o afeta.
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `garantirModeloPadrao(tx, tenantId)` | Cria "Anamnese geral" se o tenant nunca teve padrão; corrida decidida pelo índice único (`ON CONFLICT DO NOTHING` sem alvo, que continua valendo com o índice por finalidade do Plano 27) | `anamnese.ts:36` |
-| `listarModelos(ctx)` | Garante o padrão e lista os não arquivados, com `sugestaoIa` e `aprovadoEm` (Plano 14B-1) | `anamnese.ts:42` |
-| `listarModelosUsaveis(ctx)`, `buscarModeloUsavel(ctx, id)` | Plano 14B-1 (RN-125): só os próprios e os sugeridos pela IA **aprovados** — as escolhas do paciente (lista, página "nova" e a action) | `anamnese.ts:47,75` |
-| `aprovarModeloAnamnese(ctx, id)` | Plano 14B-1: "Aprovar modelo" com o modelo travado; grava `aprovado_por` (= `actorUserId`) e `aprovado_em`; sem origem IA → "modelo não encontrado" | `anamnese.ts:93` |
-| `itensDescartadosDoModelo(ctx, m)` | Plano 14B-1 (desvio 12): os itens descartados do pacote de onde veio o modelo | `anamnese.ts:85` |
-| `salvarModelo(ctx, id, input)` | Cria ou altera; valida com `validarModelo` (até 100 perguntas; escolha precisa de ≥ 2 opções; até 30 opções de até 100 caracteres) | `anamnese.ts:114`; `anamnese-tipos.ts:43` |
-| `arquivarModelo(ctx, id)` | "Excluir" = arquivar | `anamnese.ts:138` |
-| `preencherAnamnese(ctx, tenant, patientId, templateId, respostas)` | Valida contra o modelo atual e grava **cópia do modelo** em `template_snapshot`; modelo sugerido pela IA sem aprovação → "Aprove o modelo antes de usá-lo com pacientes." (Plano 14B-1) | `anamnese.ts:144` |
-| `atualizarAnamnese(...)` | Valida contra o **snapshot**, nunca contra o modelo atual | `anamnese.ts:184` |
-| `listarAnamneses`, `buscarAnamnese` | Leituras auditadas (`anamnese`) | `anamnese.ts:199,226` |
-| `perguntasDaAnamnese(...)` | Só as perguntas do snapshot, sem auditar (não devolve resposta) | `anamnese.ts:216` |
+| `garantirModeloPadrao(tx, tenantId)` | Cria "Anamnese geral" se o tenant nunca teve padrão; corrida decidida pelo índice único (`ON CONFLICT DO NOTHING` sem alvo, que continua valendo com o índice por finalidade do Plano 27) | `anamnese.ts:46` |
+| `listarModelos(ctx)` | Garante o padrão e lista os não arquivados, com `sugestaoIa` e `aprovadoEm` (Plano 14B-1) | `anamnese.ts:52` |
+| `listarModelosUsaveis(ctx)`, `buscarModeloUsavel(ctx, id)` | Plano 14B-1 (RN-125): só os próprios e os sugeridos pela IA **aprovados** — as escolhas do paciente (lista, página "nova" e a action) | `anamnese.ts:57,84` |
+| `aprovarModeloAnamnese(ctx, id)` | Plano 14B-1: "Aprovar modelo" com o modelo travado; grava `aprovado_por` (= `actorUserId`) e `aprovado_em`; sem origem IA → "modelo não encontrado" | `anamnese.ts:102` |
+| `itensDescartadosDoModelo(ctx, m)` | Plano 14B-1 (desvio 12): os itens descartados do pacote de onde veio o modelo | `anamnese.ts:94` |
+| `salvarModelo(ctx, id, input)` | Cria ou altera; valida com `validarModelo(input, 'anamnese')` (até 100 perguntas; escolha precisa de ≥ 2 opções; até 30 opções de até 100 caracteres; texto de abertura recusado, Plano 27) | `anamnese.ts:123`; `anamnese-tipos.ts:52` |
+| `arquivarModelo(ctx, id)` | "Excluir" = arquivar | `anamnese.ts:155` |
+| `preencherAnamnese(ctx, tenant, patientId, templateId, respostas)` | Valida contra o modelo atual e grava **cópia do modelo** em `template_snapshot`; modelo sugerido pela IA sem aprovação → "Aprove o modelo antes de usá-lo com pacientes." (Plano 14B-1) | `anamnese.ts:161` |
+| `atualizarAnamnese(...)` | Valida contra o **snapshot**, nunca contra o modelo atual | `anamnese.ts:201` |
+| `listarAnamneses`, `buscarAnamnese` | Leituras auditadas (`anamnese`); desde o Plano 27, com `origemQuestionario` (a data da resposta do questionário de onde a anamnese foi copiada, pelo vínculo do envio) para a nota SIC | `anamnese.ts:222,258` |
+| `perguntasDaAnamnese(...)` | Só as perguntas do snapshot, sem auditar (não devolve resposta) | `anamnese.ts:248` |
+| `copiarDoQuestionario`, `perguntasDoQuestionario`, `preencherAnamneseDoQuestionario` | Plano 27 (RN-531): a cópia de um questionário respondido para uma anamnese nova, só pela sessão `nutri` ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)) | `anamnese.ts:331,352,377` |
 
-Tipos de pergunta (`TIPOS_PERGUNTA`, `anamnese-tipos.ts:6`): `texto_curto` (≤ 200), `texto_longo` (≤ 5000), `numero` (com unidade), `sim_nao`, `escolha_unica`, `multipla_escolha`, `data`. Obrigatória vazia: "Responda: {rótulo}"; valor inválido: "Resposta inválida: {rótulo}". Qualquer erro = nada salvo (`validarRespostas`, `anamnese-tipos.ts:81`).
+Tipos de pergunta (`TIPOS_PERGUNTA`, `anamnese-tipos.ts:8`): `texto_curto` (≤ 200), `texto_longo` (≤ 5000), `numero` (com unidade), `sim_nao`, `escolha_unica`, `multipla_escolha`, `data`. Obrigatória vazia: "Responda: {rótulo}"; valor inválido: "Resposta inválida: {rótulo}". Qualquer erro = nada salvo (`validarRespostas`, `anamnese-tipos.ts:95`).
 
 Modelo padrão (`modeloPadrao`, `anamnese-padrao.ts:6`): dez perguntas não obrigatórias com os nomes exatos da US-012.
 
@@ -393,7 +400,8 @@ Decisão (Plano 03, "Modelo padrão de anamnese"): criado na primeira listagem, 
 marcada, ao rascunho de plano, sempre por `respostasMascaradas` (`src/modules/ia/pseudonimizar.ts:141`: pergunta e
 resposta, na ordem do `template_snapshot`, mascaradas e cortadas em 2.000 caracteres; sem ids), nunca o modelo nem os ids
 das perguntas ([§10.13.1](10-ia.md#10131-o-que-sai-e-a-pseudonimização-d8d11-rn-115-rn-120)). O módulo de anamnese não
-mudou.
+mudou. Plano 27 (QP-D24, ajuste de 24/11/2026): a anamnese copiada de um questionário entra como qualquer anamnese, só
+com a autorização vigente; as respostas brutas do questionário nunca.
 
 **Modelos sugeridos pela IA (Plano 14B-1, US-123).** O pacote de uma área traz 1 modelo de anamnese, gravado pelo worker com `ia_geracao_id` e o nome prefixado pela área ("Diabetes: …"). Na lista (`/painel/anamnese/modelos`) aparece a marca "Sugestão da IA — revise" ou "Aprovado em {data}"; na página do modelo, a faixa, os itens descartados do pacote e "Aprovar modelo". O gatilho `app_modelo_ia_origem` segura a origem e a aprovação (só pelo `worker`, aprovação uma vez e pela usuária da sessão) e o CHECK `anamnesis_templates_padrao_aprovado` impede que um sugerido sem aprovação seja o padrão (não há ação "tornar padrão", desvio 9). Desenho completo no [§10.12](10-ia.md#1012-modelos-sugeridos-pela-ia-plano-14b-1).
 
@@ -534,9 +542,17 @@ stateDiagram-v2
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:425` |
 | `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:445` |
 | `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`). Plano 22 (PR 1, RN-399): depois do `UPDATE` que grava `anonimizado_em`, `app_anonimizar_exames_textos(tenant, paciente)` (0128, `SECURITY DEFINER`, contexto `worker`) anula a `justificativa` de `exam_versoes` e o `texto` de `exam_interpretacoes` — os exames, as versões e as notas ficam como prontuário; cada linha anulada aparece no Histórico como "Sistema · Alterou" ([cap. 2, §2.5.13](02-banco-de-dados.md#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)). A solicitação de exames sai com os outros documentos (`app_anonimizar_documentos`, [cap. 9, §9.12.3](09-documentos-assinados.md#9123-solicitação-de-exames-laboratoriais-t8-us-376-us-377-rn-388-a-rn-391-ep-d1-a-ep-d7)) | `lgpd.ts:502` |
+| `arquivarPaciente(ctx, id)` | `ativo` → `arquivado`; apaga convites pendentes. Prontuário mantido (RN-08) | `lgpd.ts:61` |
+| `desarquivarPaciente(ctx, id)` | `arquivado` → `ativo`; bloqueado lança erro | `lgpd.ts:81` |
+| `atenderPedidoExclusao(ctx, tenant, id, nomeDigitado)` | Confere o nome digitado; calcula `anonimizar_apos`; conclui (ou cria concluído) o `privacy_requests`; bloqueia; ver lista abaixo; enfileira `exclusao-atendida` na mesma transação | `lgpd.ts:115` |
+| `apagarFotosDoDiario(ctx, id)` | Remove fotos do diário (original e JPEG) com `removerAntesDoCommit`; o registro fica com `foto_status = 'removida'` | `lgpd.ts:250` |
+| `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:384` |
+| `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:439` |
+| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:459` |
+| `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`) | `lgpd.ts:516` |
 | `contaSemOutroVinculo(tx, userId)` / `anonimizarContaSemVinculo(tx, userId, now)` | P06-08: a conta de login sem outro vínculo é anonimizada; sessões, senha, 2FA e `verification` ligados a ela saem; só conta `paciente` | `conta-titular.ts:10,29` |
 
-O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:114-219`):
+O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:115-233`):
 
 1. `status = 'bloqueado'`, `bloqueado_em`, `anonimizar_apos`; desde o Plano 17, `lembretes_pausados_em` nulo no mesmo UPDATE
    (a única limpeza que o gatilho `patients_lembretes_do_paciente` deixa à sessão `nutri`).
@@ -547,14 +563,19 @@ O que `atenderPedidoExclusao` faz na transação (`lgpd.ts:114-219`):
 6. `push_subscriptions` do vínculo apagadas (Plano 05, D14).
 7. Uso de conteúdo apagado (`apagarUsoDeConteudo`; Plano 07, D15).
 8. `access_events` apagados (`apagarAcessosDoTitular`; Plano 08, D13).
-9. Plano 17: lembretes de rotina apagados (`lgpd.ts:205`; as marcas de envio em cascata), depois do UPDATE do item 1 e da
+9. Plano 27 (RN-536): os questionários pré-consulta ainda `enviado` viram `cancelado`, motivo `paciente_bloqueado`, num
+   UPDATE próprio (`lgpd.ts:206`), depois do item 1 e da trava do tenant de `cancelarTarefas`; os respondidos ficam. A ordem
+   real é paciente → consultas futuras (item 4, `FOR UPDATE`) → tenant → envios; o job `questionarios-automaticos` pega
+   envio e consulta com `SKIP LOCKED` e nunca fecha ciclo com ela ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)).
+10. Plano 17: lembretes de rotina apagados (`lgpd.ts:219`; as marcas de envio em cascata), depois do UPDATE do item 1 e da
    trava do tenant de `cancelarTarefas` — a configuração é ajuste do app, não prontuário
    ([§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17)).
-10. `recordAudit('bloquear')` e job `exclusao-atendida`.
+11. `recordAudit('bloquear')` e job `exclusao-atendida`.
 
-Prazo de guarda: `PRAZO_GUARDA_ANOS = 20` (`lgpd.ts:45`), contado do **último registro do prontuário**, que no pedido de exclusão é o próprio bloqueio: `anonimizar_apos` = hoje no fuso do consultório + 20 anos (`lgpd.ts:133-135`), mesmo para quem tem atendimento antigo (JUR-01, decisão do dono em 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"). Até 09/10/2026 contava do último `consultations.data`; a migration de dados `0110_prazo_guarda_bloqueio` recalculou quem já estava bloqueado e não anonimizado — data do bloqueio (`bloqueado_em` no fuso do tenant; sem ela, o `concluido_em` do pedido de exclusão atendido) + 20 anos, só para mais (`GREATEST`), com o gatilho de auditoria ligado (`set_config` por tenant; um "alterar" de ator nulo por paciente que mudou). O 20 está repetido na migration. P-01 (o número) segue pendente com CRN/advogado.
+Prazo de guarda: `PRAZO_GUARDA_ANOS = 20` (`lgpd.ts:46`), contado do **último registro do prontuário**, que no pedido de exclusão é o próprio bloqueio: `anonimizar_apos` = hoje no fuso do consultório + 20 anos (`lgpd.ts:134-136`), mesmo para quem tem atendimento antigo (JUR-01, decisão do dono em 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"). Até 09/10/2026 contava do último `consultations.data`; a migration de dados `0110_prazo_guarda_bloqueio` recalculou quem já estava bloqueado e não anonimizado — data do bloqueio (`bloqueado_em` no fuso do tenant; sem ela, o `concluido_em` do pedido de exclusão atendido) + 20 anos, só para mais (`GREATEST`), com o gatilho de auditoria ligado (`set_config` por tenant; um "alterar" de ator nulo por paciente que mudou). O 20 está repetido na migration. P-01 (o número) segue pendente com CRN/advogado.
 
 A anonimização de cada paciente (`lgpd.ts:502-645`):
+A anonimização de cada paciente (`lgpd.ts:516-657`):
 
 1. Apaga cada anexo com `removerAntesDoCommit` (se o `rm` falhar, o registro fica e o dia seguinte tenta de novo).
 2. Trava o paciente; `app_anonimizar_aceites(id)` tira IP e conta dos aceites (migration 0065). Plano 20: se o paciente tem
@@ -566,6 +587,8 @@ A anonimização de cada paciente (`lgpd.ts:502-645`):
    item 3, que grava `anonimizado_em` — o gatilho `patient_cadastro_sem_apagar` só deixa o `worker` apagar com o titular já
    anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:598`). O gatilho de auditoria grava o
    "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:478`; Plano 05, D10).
+   anonimizado, e o `patient_cadastro_titular_ativo` recusa gravar de novo (`lgpd.ts:610`). O gatilho de auditoria grava o
+   "Excluiu" de ator nulo. Apaga push, lembretes de rotina (Plano 17, com a pausa limpa no UPDATE do item 3), uso de conteúdo e acessos gravados depois do bloqueio; limpa textos livres e destinos da agenda (`anonimizarAgenda`, `lgpd.ts:492`; Plano 05, D10).
 6. Anonimiza a conta de login sem outro vínculo (Plano 06, D18).
 7. `recordAudit('anonimizar')`.
 
@@ -573,6 +596,8 @@ Um tenant com erro não para os outros; o log leva só o tenant e o código do e
 
 **Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:654`) roda no **início**
 de cada tenant da varredura (`lgpd.ts:512`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
+**Rede do cadastro complementar (Plano 18, RN-283).** `apagarCadastrosDosAnonimizados` (`lgpd.ts:666`) roda no **início**
+de cada tenant da varredura (`lgpd.ts:526`), num `withTenant` worker próprio, antes da rede das fotos e da listagem dos
 vencidos: `delete from patient_cadastro c using patients p where … p.anonimizado_em is not null`. Serve à janela do
 deploy e a uma volta atrás para a imagem anterior ao Plano 18, cuja anonimização marca `anonimizado_em` sem apagar a
 linha; num dia normal não acha nada. Fica antes da listagem porque a listagem que falha faz `continue` e pularia o
@@ -639,6 +664,11 @@ sequenceDiagram
 | `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1115,1026` |
 
 Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:615,623,932-933`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:404`) o que não cabe fica fora com `laudosForaDoZip = true`.
+| `montarDados(tx, patientId, now, fuso, escopo)` | `dados.json` com paciente, anamneses, antropometria, gasto energético, exames, atendimentos (só orientações), planos (rascunho só no escopo `equipe`), pedidos LGPD, consultas, lembretes (mensagens das consultas), aceites, dispositivos push (sem endpoint), lembretes de rotina (`lembretesDeRotina`, Plano 17: configuração, texto, `ligado` e a escolha do titular, sem a marca de envio; e `paciente.lembretesPausadosEm`, nos dois escopos), diário e conteúdos; desde o Plano 18, `paciente.cadastro` (abaixo) | `exportacao-job.ts:493` |
+| `gerarExportacao(data, deps)` | Job idempotente: só age sobre `pendente`; cota esgotada, anonimização no meio ou última tentativa → `falhou` | `exportacao-job.ts:865` |
+| `expirarExportacao` / `expirarExportacoesVencidas` | Apaga o ZIP e marca `expirada` na transação do arquivo; a varredura diária pega o que o job de +24 h não conseguiu | `exportacao-job.ts:1106,1017` |
+
+Conteúdo do ZIP: `dados.json`, `prontuario.pdf`, `laudos/<data>-<nn>.<ext>` e `diario/<data>-<n>.jpg` (nomes sem texto do usuário; `exportacao-job.ts:616,624,923-924`). Laudos e fotos guardados sem recompressão. Acima de `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:395`) o que não cabe fica fora com `laudosForaDoZip = true`.
 
 Nunca exportados: `consultation_notes`, `patient_tags`/`patient_tag_links` (Plano 03, "Conteúdo da exportação"), motivo de cancelamento escrito pela nutricionista, texto e destino das mensagens.
 
@@ -661,10 +691,11 @@ uma vez, pela fila "Dúvidas dos pacientes"; [§10.14.7](10-ia.md#10147-retenç�
 
 Plano 18 (§10, D18, RN-262): o `dados.json` ganha `paciente.cadastro` nos **dois** escopos (`cadastroParaExportacao`,
 `exportacao-job.ts:105`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
+`exportacao-job.ts:104`, por inclusão explícita de cada coluna): `cpf` e `telefoneFixo` formatados como a tela,
 `identidadeDeGenero`, `estadoCivil` e `escolaridade` pelo **rótulo** que a tela mostra (LGPD, art. 18, II e V; art. 19,
 § 3º), `nomeSocial`, `ocupacao`, `nacionalidade`, `naturalidade`, `endereco` (`cep` com hífen, `rua`, `numero`,
 `complemento`, `bairro`, `cidade`, `uf`) e `observacao`; sem linha, `cadastro: null`. É o único lugar fora do
-formulário com o CPF. O `prontuario.pdf` (`Identificacao`, `prontuario-pdf.tsx:68`) passa a trazer a identificação da Res.
+formulário com o CPF. O `prontuario.pdf` (`Identificacao`, `prontuario-pdf.tsx:69`) passa a trazer a identificação da Res.
 CFN 594/2017: "Nome: {nome civil}", logo depois "Nome social: …" (quando há; D7), nascimento, sexo, identidade de gênero,
 estado civil, nacionalidade, naturalidade, escolaridade, ocupação, endereço numa linha e os dois telefones; **sem** o
 CPF (RN-262) e **sem** a observação (fica no `dados.json`). Campo vazio sai "-". O ZIP não tem LEIA-ME: o que a spec
@@ -674,6 +705,7 @@ exportação, anonimização e IA (§2.11, passo 8).
 
 Plano 20: o `dados.json` ganha a chave `financeiro` (a última; `financeiroParaExportacao`, `src/modules/financeiro/titular.ts`,
 chamada em `exportacao-job.ts:593`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
+chamada em `exportacao-job.ts:600`), nos **dois escopos**, por inclusão explícita (`fin_lancamentos` é `staff_only`, como
 `ia_tarefas`; o comentário de `montarDados` cita as duas): vencimento, pagamento, valor (centavos e "R$ …"), forma, situação
 no dia da exportação (no fuso), categoria, descrição, início da consulta ligada, data e motivo do cancelamento; nunca quem
 lançou nem quem cancelou (F-D22: cópia integral do que é do titular, LGPD art. 19, § 3º). O `prontuario.pdf` não muda e
@@ -690,6 +722,13 @@ entra na cópia dos dados que o paciente pedir."). Só no escopo da equipe, `not
 anonimização, a nota e a justificativa saem nulas ([§2.5.13](02-banco-de-dados.md#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)). Plano 22, PR 3
 (RN-385, RN-399): cada exame leva também `mostradoNoAppEm` — o instante da liberação no app em ISO, `null` quando o exame
 não aparece (nunca liberado ou retirado); quem ligou e quem retirou ficam no `audit_log` ([§4.2.13](#4213-mostrar-no-app-plano-22-pr-3)).
+
+Plano 27 (RN-553): o `dados.json` ganha `questionarios` **depois** de `financeiro` (`questionariosParaExportacao`,
+`exportacao-job.ts:407`), nos dois escopos e em todas as situações, com `enviadoPor`/`canceladoPor` só no escopo da equipe;
+`anamneses[]` ganha `origemQuestionario` (`{ respondidoEm, diaDaResposta }` ou nulo). O `prontuario.pdf` leva a nota SIC na
+anamnese copiada e a seção "Questionários pré-consulta — informações dadas pelo paciente (SIC)" depois de Anamneses, só
+com os respondidos ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)). O teste do Plano 20 que exigia `financeiro`
+como a última chave aceita depois dela só as seções do Plano 27.
 
 Validade do link: 24 h (`EXPORTACAO_VALIDADE_MS`, `exportacao.ts:14`). O ZIP não vai para o backup de `/data` (Plano 03, decisão do dono).
 
@@ -960,7 +999,7 @@ os campos novos.
   art. 4º, § 1º, I). O mesmo vale para o `prontuario.pdf` (§4.2.9). Teste em `impressao.test.ts`.
 - Lista: só o nome exibido (o social, quando há); a busca procura nos dois; a ordem é pelo nome exibido.
 - Privacidade: com nome social, a confirmação do pedido de exclusão pede o **nome de registro** e o mostra
-  (`MSG_LGPD.confirmarNomeDeRegistro`, `lgpd.ts:51`; `privacidade/page.tsx:132`), porque a conferência é com
+  (`MSG_LGPD.confirmarNomeDeRegistro`, `lgpd.ts:52`; `privacidade/page.tsx:132`), porque a conferência é com
   `patients.nome`.
 - IA: entra só na máscara ([§10.13.1](10-ia.md#10131-o-que-sai-e-a-pseudonimização-d8d11-rn-115-rn-120)).
 
@@ -1323,6 +1362,305 @@ US-375, RN-385 a RN-387, EP-D22, EP-D45; o lado do portal está no [§5.5.15](05
 `src/modules/plataforma/audit.test.ts`, `src/app/painel/pacientes/[id]/app/page.test.ts` e
 `src/modules/pacientes/exportacao.test.ts`.
 
+### 4.2.14 Questionário pré-consulta (Plano 27, PR 2)
+
+O paciente responde, antes da consulta, um questionário que a nutricionista monta e envia (pela ficha, pela consulta ou
+sozinho, pelo worker). As respostas ficam no prontuário como relato do paciente e podem virar uma anamnese revisada.
+Spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionario-recordatorio-metas-design.md` (US-520 a US-525,
+US-530, US-531, RN-520 a RN-539, RN-551 a RN-559, decisões QP-Dn); tarefas P27-02 a P27-06b no branch
+`plano-27-questionario`. **Sem migration**: o banco é o do PR 1 (tabela `questionario_envios`, gatilho
+`questionario_envios_regras`, colunas novas de `anamnesis_templates`; [§2.5.14](02-banco-de-dados.md#2514-questionário-recordatório-e-metas-questionarios-metasts-plano-27-pr-1)).
+Runbook: `docs/operacao/questionario-metas.md`, seção 2.
+
+#### Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `src/modules/questionarios/constantes.ts` | Textos da §6.2 (`MSG_QUESTIONARIO`, `MSG_ENVIO`, `MSG_RESPOSTA`), limites (`INTRODUCAO_MAX` 600, `DIAS_ENVIO_AUTO` 1–7, `DIAS_SEM_CONSULTA` 14, `LIMITE_BYTES_RESPOSTAS` 1.900.000), `impedimentoDoPaciente` (`:163`) e `ENVIO_VISIVEL` (`:177`). Sem import de servidor: o editor e o formulário (componentes cliente) importam |
+| `questionario-padrao.ts` | O "Questionário pré-consulta" da §6.3: abertura e 12 perguntas, só a primeira obrigatória |
+| `modelos.ts` | Modelos de questionário e envio automático (só a sessão `nutri`) |
+| `envios.ts` | Envio, cancelamento, reenvio, lista e abertura no painel, bloco da consulta e os avisos (`avisarEnvio`) |
+| `link-token.ts` | Token do link do e-mail, sem estado (puro, sem banco) |
+| `link.ts` | Abertura e resposta pelo link, **sem login** (contexto `semConta`; o único arquivo do Plano 27 em `SEM_CONTA_PERMITIDOS`, `src/db/tenant.ts:48`) |
+| `paciente.ts` | O que o paciente vê e responde (app e, por `link.ts`, o link) |
+| `automatico-job.ts`* | Job `questionarios-automaticos`: cria os envios do automático e mantém os abertos |
+| `src/modules/pacientes/anamnese.ts` | Filtro de finalidade nos modelos de anamnese e a cópia do questionário para uma anamnese (RN-531) |
+| `src/modules/ficha/secoes/questionarios.ts` | Seção "Questionários" do Início da ficha e a contagem do "No app" |
+| `src/components/questionario/` | `formulario-questionario.tsx` (o mesmo formulário no app e no link), `aviso-do-questionario.tsx` (aviso, "Quem cuida…" e o termo num `details`), `texto-da-resposta.tsx` (respostas em leitura, também no painel) |
+| `src/app/api/questionario/[token]/route.ts`, `src/app/api/p/questionarios/[envioId]/route.ts` | POST da resposta (link e app), com o ajudante comum `src/app/api/questionario/resposta.ts` |
+
+\* Só roda no worker.
+
+Todas as funções da equipe conferem `ctx.role === 'nutri'` **antes** de abrir a transação
+(`Error('questionarios: só a sessão nutri')`; na cópia, `'anamnese: só a sessão nutri'`); as do paciente, `role
+'paciente'` com o `patientId` da sessão (`doPaciente`, `paciente.ts:23`). Nenhum texto que sai do app (e-mail, push,
+`<title>`, URL, log, `audit_log`) leva o nome do modelo, as perguntas ou as respostas (CS-521, RN-551; caso por caso em
+`src/modules/questionarios/logs.test.ts`).
+
+#### Modelos e envio automático (US-520, US-522, RN-520 a RN-522, RN-532)
+
+Os modelos de questionário moram em `anamnesis_templates`, com `finalidade = 'questionario'` (o resto da tabela, e a
+anamnese, ficam `'anamnese'`). **Separação pelo filtro (RN-520):** `modelos.ts` só lê e grava com `DO_QUESTIONARIO`
+(`:25`); `anamnese.ts` só com `DA_ANAMNESE` (`anamnese.ts:31`), em `listarModelos`, `listarModelosUsaveis`,
+`buscarModelo`, `buscarModeloUsavel`, `aprovarModeloAnamnese`, `salvarModelo` e `arquivarModelo` e em `preencherAnamnese`
+(modelo de questionário → "Modelo de anamnese não encontrado."). A guarda de fonte em `src/modules/questionarios/modelos.test.ts`
+exige o filtro em todo `.from`/`.update`/`.insert` da tabela fora de `ia/modelos-job.ts` e do schema, recusa SQL cru sobre
+ela e fixa os arquivos que a usam em `anamnese.ts` e `modelos.ts` (um terceiro quebra o teste). O job dos modelos
+sugeridos pela IA (Plano 14B-1) continua gravando só anamnese (`finalidade` pelo default; `validarModelo(…, 'anamnese')`).
+
+`validarModelo(input, finalidade)` (`anamnese-tipos.ts:52`) ganhou a finalidade obrigatória: escolhe a mensagem do nome
+("Informe o nome do questionário") e decide o **texto de abertura** (RN-521) — só no questionário, de 1 a 600 caracteres
+depois de normalizar CRLF e cortar as pontas (vazio = sem abertura; acima → "Use no máximo 600 caracteres"); na anamnese,
+"O texto de abertura é só do questionário." (só um corpo adulterado chega lá). A abertura vai em `schema.introducao` e no
+snapshot do envio.
+
+| Função (`modelos.ts`) | O que faz |
+|---|---|
+| `garantirQuestionarioPadrao(tx, tenantId)` (`:38`) | Cria o padrão (§6.3) só se o consultório **nunca** teve modelo de questionário, ativo ou arquivado (arquivar não o recria); corrida decidida pelo índice de um padrão por tenant e finalidade (`onConflictDoNothing`). Chamada por `listarQuestionarios`, por `salvarQuestionario` ao criar (quem chega a `/novo` por link direto também ganha o padrão; decisão da T2) e por `opcoesDeEnvio` (o primeiro envio não depende de abrir Configurações) |
+| `listarQuestionarios`, `buscarQuestionario` (`:69`, `:87`) | Ativos, o padrão primeiro; arquivado, de anamnese ou de outro consultório → null (404) |
+| `salvarQuestionario(ctx, id, input)` (`:99`) | Cria ou altera; os envios feitos não mudam (snapshot) |
+| `arquivarQuestionario(ctx, id)` (`:138`) | Arquiva e, se era o automático, desliga no **mesmo** `UPDATE` (`envio_auto` e `envio_auto_dias` nulos): o CHECK `anamnesis_templates_envio_auto_coerente` nunca vê o arquivado ligado |
+| `configurarEnvioAutomatico(ctx, entrada)` (`:202`) | Valida antes de gravar (modelo, `primeira`/`todas`, 1 a 7 dias; nenhum CHECK chega ao Postgres); `pg_advisory_xact_lock(hashtext('questionario-envio-auto'), hashtext(tenant))`, o modelo escolhido `FOR UPDATE` e conferido ativo, desliga os outros e só então liga o escolhido — sem a trava, duas configurações ao mesmo tempo davam 23505 no índice único parcial de um automático por consultório |
+| `envioAutomaticoAtual`, `modeloAutomaticoNaTransacao` (`:154`, `:172`) | A configuração ligada, para o cartão e (com as perguntas, sem trava) para o job |
+
+Telas: `/painel/questionarios` (lista com o selo "Padrão" e "{n} perguntas", "Novo questionário", "Arquivar" com a
+confirmação da RN-532 no automático e o cartão "Envio automático", que nasce desligado; o formulário do cartão é
+controlado e remonta pela `key` com o que está gravado, para não mostrar "Ligado" depois de um "Arquivar"),
+`/painel/questionarios/novo` e `/painel/questionarios/[modeloId]` (o editor de anamnese com a prop `finalidade`, com
+"Texto de abertura"). Entram em Configurações (cartão "Questionários pré-consulta", fim de `CARTOES`) e marcam o item
+Configurações do menu (`DO_HUB`, `src/app/painel/navegacao.ts`). Guia `questionarios` v1, antes de `prontuario`
+([§5.8.1](05-agenda-portal-conteudo.md#581-conteúdo)).
+
+#### Envio pela nutricionista (US-521, RN-523 a RN-526, RN-539)
+
+`enviarQuestionario(ctx, patientId, { modeloId, appointmentId? })` (`envios.ts:183`), numa transação:
+
+1. Trava o paciente (`carregarPacienteParaEscrita`, `FOR UPDATE`) e confere `impedimentoDoPaciente` (`constantes.ts:163`,
+   a mesma regra da ficha, do bloco da consulta e do `podeAdicionar`): bloqueado ou anonimizado → "Paciente bloqueado: só
+   consulta."; não ativo → "Paciente arquivado: …"; sem e-mail → "Cadastre o e-mail do paciente para enviar questionários.".
+2. O modelo ativo de questionário (`questionarioAtivoNaTransacao`); a consulta, se pedida, por `consultaQueServe`
+   (`:77`): deste paciente, `agendada`/`confirmada` (lista fechada: a `solicitada` do Plano 23 fica fora), futura, `FOR
+   KEY SHARE`, sem envio `enviado` ou `respondido` ("Esta consulta já tem questionário.").
+3. INSERT com o snapshot (`snapshotDoModelo`, `:131`: nome, abertura e perguntas), `origem 'nutri'`, `enviado_por` = a
+   usuária e `expira_em` = início da consulta ou agora + 14 dias (RN-524); `enviado_em` vem do relógio do banco (gatilho).
+   O 23505 do índice `questionario_envios_um_por_consulta` (corrida com o automático) vira "Esta consulta já tem
+   questionário.".
+4. `avisarEnvio` (`:109`) na **mesma transação**: o e-mail `questionario_link` pela fila `email` (payload cifrado com
+   `para`, primeiro nome, consultório, data e hora da consulta ou nulo, validade e o link; nunca o nome do modelo nem as
+   perguntas) e, só com conta no app, uma linha `notifications` de push `questionario_novo` (sem consulta) e
+   `dispararEnvio`. O push segue as regras do motor (inscrição, horário silencioso) e abre `/p/inicio`; o texto é fixo
+   ("Sua nutricionista enviou um questionário para você responder.", `AVISOS_DO_PORTAL`, `src/modules/notificacoes/mensagens.ts`).
+   O link é assinado com o e-mail **atual** (abaixo).
+
+`cancelarEnvio` (`:205`) trava o paciente e depois o envio (`FOR UPDATE`): só `enviado` ("Este envio já foi respondido."
+para o respondido, RN-559; "Este questionário não está mais aberto." para os outros), com `cancelado_motivo 'nutri'` e a
+autora. `reenviar` (`:229`) só de `cancelado`/`expirado`: envio **novo** pelo mesmo caminho, com o mesmo modelo e a mesma
+consulta se ela ainda serve (senão, sem consulta); nunca reabre o antigo.
+
+Telas: a aba Anamnese ganha a navegação "Anamneses · Questionários" (`nav-anamnese.tsx`, `nav aria-label="Seções da
+anamnese"`, `aria-current`; "Recordatórios" entra com o PR 4, para o PR 2 não ir à produção com um link 404);
+`/painel/pacientes/[id]/anamnese/questionarios` (formulário "Enviar questionário" com `#enviar`, a lista em tabela e
+cartões) e `…/questionarios/[envioId]` (respostas em `dl`, aviso de imutabilidade, "Cancelar envio", "Reenviar", "Copiar
+para uma anamnese" e a dica do e-mail corrigido). Os resultados voltam pela URL só como códigos curtos (`?ok=`, `?erro=`;
+na consulta, `?questionario=`), mapeados em `avisos.ts`: nenhum texto nem nome de modelo na URL. Os links para a tela do
+envio e o "Ver respostas" do bloco têm `prefetch={false}` (o destino grava `auditRead`).
+
+**Bloco da consulta (RN-539).** `questionarioDaConsulta(ctx, appointmentId)` (`:420`) alimenta o bloco "Questionário
+pré-consulta" da página da consulta (`src/app/painel/agenda/consultas/[id]/questionario-da-consulta.tsx`): só situação e
+datas, **sem** `auditRead`; o envio aberto ou respondido antes dos outros; na consulta nova de uma remarcação, o
+respondido da antiga ("Respondido para a consulta de {data}", RN-535). `podeEnviar` e `podeReenviar` exigem a consulta
+`agendada`/`confirmada` e futura (`consultaAberta`); na passada ou cancelada, sem "Reenviar" e com o link "Enviar
+questionário" para a ficha (correção da revisão da T3). Titular bloqueado ou anonimizado: só leitura, sem "Cancelar envio".
+
+#### O envio aberto: `ENVIO_VISIVEL` (RN-524, QP-D53)
+
+Uma expressão só (`constantes.ts:177`), usada no card de Hoje, na Jornada, em "Meus questionários", no "No app" da ficha,
+na abertura e na resposta (app e link) e na regra do automático: `situacao = 'enviado'`, `expira_em` no futuro e, com
+consulta, a consulta não `cancelada` e ainda não começada. Fecha a janela de até 30 min entre o cancelamento ou a troca de
+horário da consulta e a rodada do worker. Escrita sobre o nome da tabela, sem importar o schema (o arquivo vai ao
+cliente); o `exists` em `appointments` roda com a RLS de quem lê.
+
+#### O link do e-mail (RN-527, RN-528, QP-D6)
+
+**Token sem estado** (`link-token.ts`, molde de `ia/autorizacao-token.ts`): corpo de 53 bytes (versão 1, tenant,
+paciente, envio, emissão em segundos) + MAC de 16 bytes (HMAC-SHA256 truncado) = 69 bytes, 92 caracteres base64url sem
+preenchimento. A chave é derivada por HKDF de `ENCRYPTION_KEY` com o rótulo `nutridebby:link-questionario:v1`; o MAC cobre
+o corpo e o SHA-256 do **e-mail atual** normalizado (`normalizarEmailDoLink`): corrigido o e-mail, o link morre (a dica da
+tela do envio manda cancelar e reenviar). `lerLink` (`:49`) só aceita a forma canônica (o mesmo texto ao recodificar) e a
+versão 1, e devolve ids **ainda não autenticados**; `macDoLinkConfere` (`:63`) compara em tempo constante
+(`timingSafeEqual`); e-mail vazio nunca confere. Sem código de 6 dígitos (QP-D6). O uso único é a situação do envio.
+
+**Página e rota sem login** (`link.ts`): `abrirPeloLink` (`:38`) e `responderPeloLink` (`:62`), no contexto de paciente
+sem conta (`semConta: true`, ator nulo, IP da requisição):
+
+1. Limite de 30 aberturas ou respostas por IP em 10 minutos (`LIMITE_LINK`, `consumirLimite` com a chave `questionario`
+   de `src/modules/agenda/limite-ip.ts`, HMAC do IP, /64 no IPv6), contado **antes** de abrir o token; estourado →
+   "Muitas tentativas. Tente de novo em alguns minutos." (429 na rota).
+2. `lerLink`; forma errada → "Este link não é mais válido. Peça um novo à sua nutricionista.".
+3. `envioDoTitularNaTransacao` (`paciente.ts:117`): trava o titular `FOR KEY SHARE` e confere o MAC com o e-mail lido ali,
+   **antes** de qualquer outra leitura (anonimizado com o e-mail limpo → "link inválido"); depois o envio (respondido →
+   "Este questionário já foi respondido."), o consultório `ativa`, o titular `ativo` e não anonimizado e `ENVIO_VISIVEL`
+   (senão "Este questionário não está mais aberto."). Nunca 500 nem 42501.
+4. A abertura grava `auditRead` (entidade `questionario`, id do envio, ator nulo e IP). A página recebe só o nome e o fuso
+   do consultório, a data da consulta, a abertura e as perguntas — nunca o nome do paciente, o nome do modelo nem
+   resposta (teste das chaves em `link.test.ts`).
+
+A página `/questionario/[token]` fica fora do `/p` (como `/documento/[token]` e `/autorizacao-ia/[token]`): `<title>`
+fixo "Questionário pré-consulta", `robots` sem índice, `referrer: 'no-referrer'`, sempre no claro (`<main>` sem
+`data-tema`), h1 "Questionário de {consultório}" e, com consulta, "Para a sua consulta de {data} às {hora}". O
+`next.config.ts` (`:31-32`) manda `Referrer-Policy: no-referrer` e `Cache-Control: no-store` em `/questionario/*` e
+`/api/questionario/*` ([§6.3.1](06-worker-seguranca-operacao.md#631-cabeçalhos-globais)); o service worker trata as duas
+como só rede (`src/app/sw-regras.test.ts`).
+
+**Rotas da resposta.** `POST /api/questionario/[token]` (link) e `POST /api/p/questionarios/[envioId]` (app, depois de
+`requireApiPaciente`; o envio de outro paciente → 404), as duas com `mesmaOrigem` primeiro. O ajudante comum
+(`src/app/api/questionario/resposta.ts`) lê o corpo JSON `{ respostas }` com teto de `LIMITE_BYTES_RESPOSTAS` + 256 KiB
+(413) e prazo de 30 s (408), e traduz o resultado: 200 · 400 `{ erros }` · 409 fechado ou respondido · 410 link inválido
+· 429 limite; tudo com `Cache-Control: no-store`.
+
+#### A resposta (RN-529, RN-559, QP-D33, QP-D54, QP-D58)
+
+`responderQuestionario(ctx, envioId, bruto)` (`paciente.ts:230`), o mesmo para o app e o link (o canal sai do contexto:
+com `actorUserId`, `app`; sem, `link`):
+
+1. Limpa U+0000 e metades soltas de par substituto das strings: o Postgres recusaria o `jsonb` (22P05/22P02) com um trecho
+   da resposta no `CONTEXT` do log (regra 3).
+2. Trava o titular `FOR KEY SHARE` **antes** de tocar no envio (sem isso, resposta × bloqueio dava 40P01, QP-D33) e relê
+   tudo por `envioDoTitularNaTransacao` (no link, com o MAC).
+3. `validarRespostas` pelo snapshot (obrigatória vazia → "Responda: …") e o tamanho: acima de 1.900.000 bytes de
+   `JSON.stringify` → "Respostas grandes demais para enviar. …". O CHECK do banco mede 2.000.000 de `respostas::text`, que
+   põe um espaço depois de cada `:` e `,`; a margem impede o 23514, que levaria a linha ao log (QP-D58; comentário dos dois
+   lados).
+4. Num SAVEPOINT, `UPDATE … SET situacao = 'respondido', respostas, respondido_via WHERE situacao = 'enviado'`; o gatilho
+   grava `respondido_em`. 0 linhas, ou o 42501 do gatilho (o prazo passou entre a leitura e o UPDATE, pelo relógio do
+   banco), viram "fechado". Duas respostas ao mesmo tempo, ou resposta × cancelamento: quem trava primeiro ganha.
+5. `recordAudit` `criar` de `questionario_resposta` ("Respondeu questionário") na mesma transação; no link, ator nulo e IP.
+
+O formulário (`formulario-questionario.tsx`) é controlado (o digitado fica em erro de campo, falha de rede, sessão
+vencida ou servidor fora), envia por `fetch` com o botão desabilitado até a hidratação, põe o foco no resumo de erros e
+pede confirmação própria ("Sair sem enviar? …") nos links internos com resposta digitada, além do `beforeunload`; sem
+rascunho no aparelho (QP-D42). `estadoFinalDaResposta` (`:34`) fecha o formulário de vez no 409, no 410 e no 404 do app
+(o texto vem do estado, nunca do corpo da rota); o resto continua tentável.
+
+#### Envio automático pelo worker (RN-533 a RN-535, QP-D52, RN-559)
+
+`processarQuestionariosAutomaticos(db, agora, { appUrl })` (`automatico-job.ts:86`), fila `questionarios-automaticos` a
+cada 30 min ([§6.2.3](06-worker-seguranca-operacao.md#623-filas)). Para cada tenant de `listarTenantsParaVarredura`
+(também os suspensos), no contexto `worker`, **duas transações, nesta ordem**; um tenant com erro não para os outros, um
+envio com erro não para o resto do tenant.
+
+1. **Criar** (`criar`, `:114`), só com o consultório `ativa` (lido sem trava) e um modelo automático. Candidatas: consultas
+   `agendada`/`confirmada` com `agora < inicio ≤ agora + dias`, de paciente `ativo`, não anonimizado e com e-mail, **sem**
+   envio da consulta em qualquer situação (um cancelado pela nutricionista não volta sozinho) e pela regra do modo:
+   `primeira` → sem atendimento em `consultations`, sem respondido deste modelo e sem envio dele aberto (`ENVIO_VISIVEL`;
+   ajuste de 24/11/2026: com duas consultas na janela, o segundo não sai enquanto o primeiro está aberto); `todas` → sem
+   respondido deste modelo nos 7 dias anteriores nem aberto. Fica de fora o paciente com envio aberto de consulta cancelada
+   que a manutenção desta rodada vai levar para a consulta remarcada (RN-535 (1), QP-D10: sem isso, um segundo e-mail
+   mataria o link do primeiro). Um envio por paciente (a consulta mais próxima, `DISTINCT ON`), lote de 200 por tenant
+   (`LOTE_POR_TENANT`). Cada um no seu SAVEPOINT: `INSERT … ON CONFLICT DO NOTHING` no índice por consulta (duas rodadas
+   não duplicam), `expira_em` lido do banco (o gatilho compara `expira_em = inicio` exato), `origem 'automatico'` e
+   `enviado_por` nulo; só com a linha devolvida, relê titular e consulta e chama `avisarEnvio`. Recusa do gatilho (titular
+   bloqueado no meio da rodada: 42501) → ROLLBACK TO SAVEPOINT e `logger.warn` só com tenant, etapa, id e SQLSTATE.
+2. **Manter** (`manter`, `:265`), depois do COMMIT da primeira, em todo tenant: (d) remarcação — o envio `enviado` de
+   consulta `cancelada` vai para a consulta nova (`remarcada_de`), se ela serve; se a nova já tem envio, ou o UPDATE dá
+   23505 por um envio manual no meio da rodada, o antigo é cancelado (`consulta_cancelada`); (e) consulta movida — o
+   `expira_em` acompanha o início novo, se futuro; (b) expirar — `expira_em` passou ou a consulta começou; (c) cancelar —
+   consulta cancelada sem remarcação que sirva. O respondido fica com a consulta antiga.
+
+**Travas (RN-559, correções das revisões da T5 e da T6).** O job **nunca** trava `tenants` (o bloqueio trava paciente e
+depois tenant, e uma trava do job fecharia o ciclo) e nunca espera trava de linha alheia na manutenção: cada mudança, no
+seu SAVEPOINT, pega antes o envio (`FOR UPDATE SKIP LOCKED`) e depois a consulta que o UPDATE vai ler (`FOR KEY SHARE SKIP
+LOCKED`; o gatilho e a FK pedem a mesma trava e a encontram) — `pegarEnvio` (`:226`); sem uma das duas, o SAVEPOINT
+volta, solta o envio e a mudança fica para a próxima rodada (ou o bloqueio a faz). Motivo: a exclusão atendida trava
+paciente → consultas futuras (`cancelarFuturasPelaExclusao`, `FOR UPDATE`) → tenant → envios (UPDATE único), e pode estar
+com uma consulta e esperar um envio que a rodada segura. A guarda de fonte de `automatico-job.test.ts` aceita exatamente
+essas duas travas, nenhuma em `tenants` e sem junção. O log da rodada leva só as contagens (`criados`, `remarcados`,
+`realinhados`, `expirados`, `cancelados`, `falhas`).
+
+#### Copiar para uma anamnese (US-525, RN-531)
+
+"Copiar para uma anamnese" aparece na tela do envio só com o envio `respondido`, sem cópia e o titular não bloqueado nem
+anonimizado, e abre `anamnese/nova?questionario={envioId}`:
+
+- `copiarDoQuestionario(ctx, patientId, envioId)` (`anamnese.ts:331`) devolve o nome do snapshot, as perguntas e as
+  respostas como valores do formulário (`respostaParaCampo`), com **um** `auditRead` (entidade `questionario`, id do
+  envio); já copiado → `{ estado: 'copiado', anamneseId, anamneseData }`, sem respostas e sem trilha (a tela mostra o link
+  "Copiado para a anamnese de {data}"); não respondido, de outro paciente ou inexistente → 404. A tela mostra o h2 com o
+  nome + " (questionário)" e a faixa "Veio do questionário de {data}. Confira e complete antes de salvar.".
+- `preencherAnamneseDoQuestionario` (`:377`) trava o paciente (`FOR UPDATE`) e só então relê o envio `FOR UPDATE`
+  (respondido; já copiado → "Copiado para a anamnese de {data}"), valida as respostas do formulário pelo snapshot, grava a
+  anamnese com `template_id` nulo, o snapshot do envio (nome com " (questionário)", a abertura se houver) e as respostas
+  revisadas, e, **na mesma transação**, `questionario_envios.anamnese_id` por um `UPDATE … WHERE id` **sem** o filtro
+  `anamnese_id IS NULL`: se algo passasse pela releitura, o gatilho recusaria a segunda cópia com 42501 e desfaria a
+  anamnese; com o filtro, ficaria uma anamnese sem vínculo e sem a nota SIC. As respostas do envio ficam como o paciente
+  mandou (só a anamnese é editável).
+- **Nota SIC.** `listarAnamneses` e `buscarAnamnese` (`:222`, `:258`) devolvem `origemQuestionario: { respondidoEm }`
+  pelo vínculo do envio (LEFT JOIN em `questionario_envios.anamnese_id`, nunca por coluna da anamnese): a leitura mostra
+  "Contém respostas do questionário respondido pelo paciente em {data} (SIC — segundo informações coletadas)." mesmo
+  depois de editar (Res. CFN 594/2017, art. 3º, III; QP-D43). A nota cobre a anamnese inteira, também o que a
+  nutricionista completou.
+
+#### Seção do Início e "No app" (RN-555, RN-556)
+
+`secaoQuestionarios` (`src/modules/ficha/secoes/questionarios.ts`), no fim de `SECOES_DA_FICHA`: rótulo genérico
+"Questionário" (nunca o nome do modelo: "Questionário gestante" diria uma condição), o dia do envio e a situação, sem
+`auditRead`; o item abre a tela do envio. `podeAdicionar` segue `impedimentoDoPaciente`; o Adicionar leva a
+`anamnese/questionarios#enviar` (grupo Avaliações). O `noApp` conta os envios com `ENVIO_VISIVEL`, a mesma lista do card
+de Hoje (paridade em `src/modules/ficha/no-app.test.ts`, com aberto, avulso, cancelado, respondido e o de consulta
+cancelada antes da rodada).
+
+#### Auditoria (RN-530, QP-D36)
+
+As escritas viram `audit_log` pelo gatilho de `questionario_envios` (entidade `questionario`; o `criar` aparece como
+"Enviou questionário", com ator nulo no automático); a anamnese copiada pelo gatilho de `anamneses`. As leituras:
+
+| Leitura | Função | `auditRead` |
+|---|---|---|
+| Lista da aba Anamnese › Questionários | `listarEnvios` (`envios.ts:258`) | **Um**, de lista (`entidadeId` nulo), só quando há envios |
+| Tela do envio (respostas) | `abrirEnvio` (`:304`) | Um, com o id do envio |
+| Cópia para a anamnese | `copiarDoQuestionario` | Um, com o id do envio (só no estado `aberto`) |
+| Abertura do formulário no app; "Suas respostas" | `abrirParaResponder`, `suasRespostas` (`paciente.ts:157`, `:176`) | Um, com o id do envio |
+| Abertura pelo link | `abrirPeloLink` | Um, com o id do envio, ator nulo e IP |
+| Seletor do envio, bloco da consulta, seção do Início, "No app", card de Hoje, botão da Jornada, "Meus questionários", leitura das perguntas na cópia | `opcoesDeEnvio`, `questionarioDaConsulta`, `secaoQuestionarios`, `faixaDeHoje`, `contarQuestionariosDoPaciente`, `meusQuestionarios`, `perguntasDoQuestionario` | Nenhum: só situação, datas, ids ou perguntas |
+
+A resposta grava `recordAudit` `criar` de `questionario_resposta` ("Respondeu questionário"), nos dois canais.
+
+#### LGPD (RN-536, RN-553)
+
+- **Pedido de exclusão atendido:** um `UPDATE` próprio em `atenderPedidoExclusao` (`lgpd.ts:206`) leva os envios
+  `enviado` a `cancelado`, motivo `paciente_bloqueado`, com a nutricionista como autora — **depois** do UPDATE que leva o
+  titular a `bloqueado` (o gatilho só aceita esse motivo com o titular já bloqueado) e de `cancelarTarefas`, que trava o
+  tenant ([§4.2.8](#428-lgpd-arquivar-pedido-de-exclusão-e-anonimização-us-018-rnf-08)). Os respondidos ficam (prontuário).
+- **Anonimização:** nada muda nos envios, como em `anamneses` (registro clínico; teste em `lgpd.test.ts`).
+- **Exportação:** `questionarios` no fim do `dados.json`, nos dois escopos, todas as situações
+  (`questionariosParaExportacao`, `exportacao-job.ts:407`): modelo do snapshot, origem, situação, início da consulta,
+  datas (ISO, e `diaDaResposta` no fuso para o PDF), canal, cancelamento (data e motivo, como código) e cada pergunta com a
+  resposta em texto (`null` sem resposta); `enviadoPor`/`canceladoPor` **só** no escopo da equipe. `anamneses[]` ganha
+  `origemQuestionario`. O `prontuario.pdf` leva a nota SIC na anamnese copiada e a seção "Questionários pré-consulta —
+  informações dadas pelo paciente (SIC)" logo depois de Anamneses, só com os respondidos ("{data} · {nome} · pelo app" ou
+  "· pelo link do e-mail"; "Sem resposta" no branco; "Nenhum." sem respondido) ([§4.2.9](#429-exportação-zip-us-018-us-046)).
+
+#### IA (RN-552, QP-D24 ajustada em 24/11/2026)
+
+As respostas brutas (`questionario_envios.respostas`, `modelo_snapshot` e o resto da tabela) **nunca** vão à IA. A
+anamnese copiada é ato da nutricionista (revisada, marcada SIC) e segue a regra das anamneses: vai ao resumo do histórico e
+ao rascunho de plano só com a autorização do paciente (RN-107) vigente, conferida no pedido e de novo no portão do worker
+([§10.13](10-ia.md#1013-ia-nutri--resumo-e-rascunho-plano-14b-2)). O resumo não mostra a origem (SIC) de nenhuma
+anamnese. Guardas: `src/modules/ia/campos-enviados.test.ts` (nenhum arquivo de `src/modules/ia/**`, testes incluídos,
+importa os módulos do Plano 27 nem cita as tabelas novas; pelo grafo, a IA só alcança `questionarios/constantes.ts`, por
+`anamnese-tipos.ts`, e nenhum arquivo alcançado lê as tabelas) e `src/modules/questionarios/fora-da-ia.test.ts` (a
+resposta bruta fora do montado e do enviado no resumo e no rascunho; a anamnese copiada recusada sem a RN-107, no pedido
+e no portão, e aceita com ela). Nenhum módulo da IA mudou, salvo o argumento `'anamnese'` de `validarModelo` em
+`modelos-job.ts` e `avaliacao/avaliar-assistente.ts`.
+
+**Testes.** `src/modules/questionarios/`: `modelos.test.ts`, `envios.test.ts`, `secao-consulta.test.ts`,
+`link-token.test.ts`, `link.test.ts` (matriz de estados no link e no app, limite, chaves, link × bloqueio em duas
+conexões), `paciente.test.ts` (1.899.999 bytes gravam sem 23514; corridas), `automatico-job.test.ts` (janela e fuso,
+modos, lote, remarcação, consulta movida, concorrência com o bloqueio nas duas ordens, guarda de travas),
+`logs.test.ts`, `fora-da-ia.test.ts`; `src/modules/pacientes/anamnese.test.ts`, `lgpd.test.ts`, `exportacao.test.ts`,
+`prontuario-pdf.test.ts`; os testes de página e de rota; E2E `e2e/questionario.spec.ts` e os dois de acessibilidade
+([§7.5](07-testes-qualidade-e-processo.md#75-e2e-com-playwright)).
+
 ## 4.3 Alimentos
 
 ### 4.3.1 TACO 4ª ed. e seed (INT-04, US-020)
@@ -1537,8 +1875,8 @@ Download: o painel chama `signFileUrl(pdf_path)` (`src/app/painel/pacientes/[id]
 ## 4.5 Jobs do worker deste capítulo
 
 Filas usadas pelos módulos deste capítulo: `monitor-backup`, `monitor-disco`, `retencao-lgpd`, `exclusao-atendida`,
-`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `expirar-plano-pdf` e `limpar-tmp`
-(`src/jobs/queues.ts`, `src/worker/index.ts`). Gatilho, função, novas tentativas, expiração e payload de cada uma
+`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `expirar-plano-pdf`, `limpar-tmp` e, desde o Plano 27,
+`questionarios-automaticos` (`src/jobs/queues.ts`, `src/worker/index.ts`). Gatilho, função, novas tentativas, expiração e payload de cada uma
 estão na tabela única de [§6.2.3 Filas](06-worker-seguranca-operacao.md#623-filas). Todas as agendas em `America/Sao_Paulo`.
 
 ---
@@ -1567,15 +1905,16 @@ Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a de
 1. **Harris-Benedict, exemplo do Apêndice A e da US-014.** A spec diz mulher 60 kg/165 cm/35 anos = "1370,5 kcal (exibido como 1371)" e "Harris-Benedict 1371". A fórmula implementada (`formulas.ts:90`) dá 1370,47 → **1370** (RN-14, meio para cima). Desvio já registrado no Plano 03 ("Desvios conscientes", P-08 com a nutricionista), mas o Apêndice A e a US-014 (v1.11) não foram atualizados.
 2. **§7 `consultations.notas_privadas`.** A spec ainda lista a coluna. O código usa a tabela `consultation_notes` com `staff_only` (`src/db/schema/pacientes.ts`, `consultationNotes`; Plano 03, "Notas privadas e etiquetas"). A spec não cita `consultation_notes` em lugar nenhum.
 3. **§9.1 "UI … Recharts".** Não há Recharts no `package.json`; os gráficos são SVG de servidor (`ui/grafico-linha.tsx`; Plano 03, "Gráficos").
-4. **§7 `anamnesis_templates`.** A spec lista só `nome` e `schema`; o código tem também `padrao` (índice único parcial) e `arquivado_em`. A US-012 diz que o modelo padrão existe "ao criar a conta"; o código o cria na primeira listagem (`garantirModeloPadrao`, `anamnese.ts:36`) — efeito igual para a usuária, momento diferente.
+4. **§7 `anamnesis_templates`.** A spec lista só `nome` e `schema`; o código tem também `padrao` (índice único parcial) e `arquivado_em`. A US-012 diz que o modelo padrão existe "ao criar a conta"; o código o cria na primeira listagem (`garantirModeloPadrao`, `anamnese.ts:46`) — efeito igual para a usuária, momento diferente.
 5. **§7 `exams.arquivo_path`.** A spec trata como campo livre; o código tem FK para `stored_files.caminho` com `ON DELETE SET NULL` e CHECK `exams_arquivo_do_tenant` (desvio do Plano 03 não refletido na §7).
 6. **US-021, cenário "Alimento em uso".** O cenário diz "Este alimento está em um plano e não pode ser excluído."; o código diz "Este alimento está em um plano ou receita e não pode ser excluído." (`alimentos-constantes.ts`, `MSG_ALIMENTO.emUso`; Plano 07, D12). A nota do Plano 07 (`…-historias.md:1367`) já traz o texto novo; o cenário original não foi corrigido.
 7. **US-018, cenário "Exportar": "dados.json (todas as tabelas de P)".** O código exclui as tabelas `staff_only` (notas privadas, etiquetas) e o motivo de cancelamento escrito pela nutricionista (comentários de `montarDados` e do tipo `DadosExportacao`, `exportacao-job.ts`). É decisão do Plano 03 ("Conteúdo da exportação") e está na US-046, mas o texto da US-018 não diz.
-8. **US-018 "anonimizar_apos = última consulta + prazo".** **Resolvida (JUR-01, 09/10/2026):** o prazo passou a contar da data do bloqueio, o último registro do prontuário (`lgpd.ts:133-135`; migration `0110`), e a US-018 foi corrigida. Antes, o código contava da última data de atendimento registrado (`max(consultations.data)`).
+8. **US-018 "anonimizar_apos = última consulta + prazo".** **Resolvida (JUR-01, 09/10/2026):** o prazo passou a contar da data do bloqueio, o último registro do prontuário (`lgpd.ts:134-136`; migration `0110`), e a US-018 foi corrigida. Antes, o código contava da última data de atendimento registrado (`max(consultations.data)`).
 
 Plano × código:
 
 9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:404`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
+9. **Teto de laudos na exportação.** Decisão do dono no Plano 03: 200 MB. Código: `LIMITE_LAUDOS_BYTES = 100 MB` (`exportacao-job.ts:395`), valor do Plano 06, D16 (que passou a incluir as fotos do diário no mesmo teto). A tabela de decisões do Plano 03 ficou desatualizada.
 10. **DPA e termo do paciente.** **Resolvida (P08-06, 15/10/2026):** `DPA_VERSAO` e `TERMO_PACIENTE_VERSAO = '1.0'` (`dpa.ts:16`, `termo-paciente.ts:7`; o DPA está na 1.1 desde o Plano 20), como previa o Plano 08, D14, mas com o texto publicado pelo dono sem o advogado (na linha da A-D27). Antes, `'0.1-provisorio'` (Tarefa 8 bloqueada no E-09).
 
 Plano 18, PR 1 (ficha: Início, Perfil, cabeçalho e registro de seções; conferido no branch `plano-18-ficha-cadastro` em
@@ -1614,6 +1953,11 @@ Plano 18, PR 2 (cadastro complementar, lista, "No app", LGPD e IA; conferido no 
     parte (texto ao titular: passa pelo `normas-cfn-lgpd`), não deste PR.
 18. **RN-283: a rede idempotente roda "no fim" da varredura diária.** O código a roda no **início** de cada tenant, antes
     da listagem dos vencidos (`lgpd.ts:508`, `apagarCadastrosDosAnonimizados` em `:646`): no fim, um tenant cuja
+    tipo `CadastroExportado` (`exportacao-job.ts:72`) e no comentário de `DadosExportacao.paciente.cadastro`. Mesma
+    situação que o Plano 20 registrou para a seção `financeiro` (revisão de normas, M-4). Criar o LEIA-ME é decisão à
+    parte (texto ao titular: passa pelo `normas-cfn-lgpd`), não deste PR.
+18. **RN-283: a rede idempotente roda "no fim" da varredura diária.** O código a roda no **início** de cada tenant, antes
+    da listagem dos vencidos (`lgpd.ts:526`, `apagarCadastrosDosAnonimizados` em `:666`): no fim, um tenant cuja
     listagem falha (`continue`) ficaria sem a rede. O efeito pedido (a linha de titular anonimizado some na varredura
     seguinte) é o mesmo; a spec deve trocar "no fim" por "no início de cada tenant".
 19. **Plano, "Estrutura de arquivos".** Há dois arquivos de textos que a tabela não lista: `src/modules/pacientes/cadastro-textos.ts`
@@ -1678,3 +2022,29 @@ Plano 26, PR 2 (Equipe; conferido no branch `plano-26-relatorios-recepcionista` 
     `MSG_RECEPCAO.emailDaConta` ("E-mail da conta: {e-mail}.", `:36-37`), `MSG_INICIO_RECEPCAO`
     (`src/modules/agenda/inicio.ts:39`) e o guia `recepcao-seguranca` (`src/modules/ajuda/conteudo.ts:559`); entram na
     tabela de textos do plano na T12.
+Plano 27, PR 2 (questionário pré-consulta; conferido no branch `plano-27-questionario` em `8ebf7ba`, 24/11/2026, antes da
+revisão final; spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionario-recordatorio-metas-design.md`):
+
+31. **RN-559: "ordem de travas: paciente → (tenant) → envio ou meta → consulta".** Não é a ordem real da exclusão
+    atendida, que trava paciente → consultas futuras (`cancelarFuturasPelaExclusao`, `FOR UPDATE`, Plano 05) → tenant
+    (`cancelarTarefas`) → envios (UPDATE único, `lgpd.ts:206`). A correção não depende da ordem: a manutenção do worker
+    pega envio → consulta com `SKIP LOCKED` (`pegarEnvio`, `automatico-job.ts:226`) e nunca espera linha alheia
+    ([§4.2.14](#4214-questionário-pré-consulta-plano-27-pr-2)). A spec deve descrever as duas ordens.
+32. **§6.2, lista fechada dos textos.** Textos novos à espera da aprovação da Debby (T10): "Respostas grandes demais para
+    enviar. Encurte algum texto e tente de novo." (só um corpo montado à mão chega lá), "O texto de abertura é só do
+    questionário." (idem), a confirmação "Arquivar este questionário? Os envios já feitos continuam com as perguntas de
+    quando foram enviados." do modelo não automático (e a mesma frase como nota do editor) e "Este questionário não está
+    mais aberto." no cancelar e no reenviar da nutricionista (corrida rara; o texto é o da RN-527).
+33. **§4 e QP-D1: a navegação "Anamneses · Questionários · Recordatórios".** O PR 2 mostra só "Anamneses ·
+    Questionários" (`nav-anamnese.tsx`): "Recordatórios" entra com o recordatório 24 h (T9a, PR 4), para a produção não
+    ganhar um link 404.
+34. **Spec, telas (Anamnese › Questionários): o botão "desabilitado com o motivo para paciente não ativo".** Com o
+    paciente arquivado, bloqueado, anonimizado ou sem e-mail, o formulário não aparece e a tela mostra só o motivo em
+    texto (`impedimentoDoPaciente`); o mesmo no bloco da consulta. Decidir se a spec fica com o texto do código.
+35. **RNF-525 / QP-D41: manual guiado.** O guia `questionarios` (v1) cobre Configurações; a aba Anamnese › Questionários e a
+    tela do envio caem no guia `prontuario`, que **não** subiu de versão nem ganhou passo (fica para a T10), e o guia do
+    portal não cita "Meus questionários" ainda. Nenhuma tela nova sem guia: `conteudo.test.ts` confere as cinco rotas.
+36. **Plano 26 (RN-539, RN-554): o tipo `questionario_novo` na lista da recepção.** `TIPOS_DA_AGENDA` e
+    `TIPOS_FORA_DA_RECEPCAO` (`src/modules/notificacoes/tipos.ts`) ainda não existem na `main`; quem entrar depois põe o
+    tipo em `TIPOS_FORA_DA_RECEPCAO` (o bloco da consulta não aparece à recepção) e confere as funções que olham o papel
+    ([cap. 2, #18](02-banco-de-dados.md#divergências-encontradas)).

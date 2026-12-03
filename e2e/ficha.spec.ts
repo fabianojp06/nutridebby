@@ -72,6 +72,14 @@ test('Adicionar → Anamnese abre a aba com o foco no seletor de modelo (nunca a
   await expect(nutri.getByLabel('Modelo', { exact: true })).toBeFocused();
 });
 
+test('Plano 27 (US-530): Adicionar → "Questionário pré-consulta" em Avaliações abre Anamnese › Questionários com o foco em "Enviar questionário"', async () => {
+  await abrirAdicionar();
+  await dialogo().getByRole('region', { name: 'Avaliações' }).getByRole('link', { name: 'Questionário pré-consulta', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${prontuario}/anamnese/questionarios#enviar$`));
+  await expect(nutri.getByRole('heading', { name: 'Enviar questionário', level: 2 })).toBeFocused();
+  await expect(nutri.getByRole('navigation', { name: 'Seções da anamnese' }).getByRole('link', { name: 'Questionários' })).toHaveAttribute('aria-current', 'page');
+});
+
 test('Adicionar → Receita cria o rascunho, como "Nova receita" da aba Documentos', async () => {
   await abrirAdicionar();
   await dialogo().getByRole('button', { name: 'Receita', exact: true }).click();

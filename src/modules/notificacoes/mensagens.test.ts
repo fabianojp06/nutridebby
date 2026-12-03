@@ -135,6 +135,14 @@ describe('texto do push (D19: sem dado de saúde; fechamento: neutro, sem o nome
     for (const proibido of [/\bIA\b/, /d[úu]vida/i, /nutricionista/i, /nutri\b/i]) expect(JSON.stringify({ titulo: p.titulo, corpo: p.corpo }), String(proibido)).not.toMatch(proibido);
     for (const dado of ['Ana', 'Souza', 'Debby', 'Silva']) expect(p.corpo, dado).not.toContain(dado);
   });
+  it('Plano 27 (RN-526, CS-521): questionário novo — texto neutro da §6.2, sem o nome do questionário; o toque abre Hoje do consultório', () => {
+    const p = pushDaNotificacao({ ...ctx('questionario_novo'), consulta: null }, deps)!;
+    expect(p).toEqual({ titulo: 'NutriDebby', corpo: 'Sua nutricionista enviou um questionário para você responder.', url: `https://app.exemplo.com/p/inicio?v=${tenant.id}` });
+    for (const dado of ['Ana', 'Souza', 'Debby', 'Silva', 'pré-consulta', 'Questionário pré-consulta']) expect(p.corpo, dado).not.toContain(dado);
+    // nenhum e-mail sai pela linha de notifications (o e-mail do questionário vai pela fila `email`, com o link assinado)
+    expect(emailDaNotificacao({ ...ctx('questionario_novo'), consulta: null }, deps)).toBeNull();
+    expect(textoWhatsapp({ ...ctx('questionario_novo'), consulta: null })).toBeNull();
+  });
   it('nada do paciente, da nutricionista nem da consulta além do horário (nome, endereço, modalidade, link da chamada)', () => {
     for (const c of [ctx('lembrete_24h'), ctx('lembrete_2h'), ctx('consulta_marcada'), ctx('consulta_cancelada'), online(ctx('lembrete_24h'))]) {
       const p = pushDaNotificacao(c, deps)!;

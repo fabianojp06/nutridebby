@@ -17,6 +17,7 @@ import {
   patients,
   privacyRequests,
   pushSubscriptions,
+  questionarioEnvios,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -102,8 +103,8 @@ const nomeParaConferir = (s: string) =>
 
 /**
  * US-018 "Pedido de exclusão durante o prazo de guarda": o prontuário clínico fica identificado e só
- * para consulta (status `bloqueado`); saem na hora os dados não obrigatórios (opt-ins, convites, inscrições de push, lembretes de rotina) e
- * as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
+ * para consulta (status `bloqueado`); saem na hora os dados não obrigatórios (opt-ins, convites, inscrições de push, lembretes de rotina),
+ * os questionários pré-consulta ainda aguardando resposta (cancelados, Plano 27) e as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
  * `anonimizar_apos` = data do bloqueio (hoje no fuso do consultório) + PRAZO_GUARDA_ANOS — JUR-01 (decisão do dono,
  * 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"): o prazo conta do último registro do prontuário, e no pedido de
  * exclusão o último registro é o próprio bloqueio (a 0110 recalculou quem já estava bloqueado). Tudo numa transação, com o job
@@ -194,6 +195,19 @@ export async function atenderPedidoExclusao(
       // estão em processamento falham no worker (RN-100 de novo: paciente bloqueado). Ordem de travas da cota (cota.ts):
       // paciente (já travado acima) → tenant (travado por cancelarTarefas) → tarefas → ia_uso → plataforma
       await cancelarTarefas(tx, { tenantId: ctx.tenantId, patientId: p.id, agora: now, por: ctx.actorUserId ?? null });
+      // Plano 27 (RN-536): os questionários ainda aguardando resposta são cancelados — o link e o "Responder agora" deixam de
+      // valer —, num UPDATE próprio, com a nutricionista como autora. Duas condições de ordem: (1) depois do UPDATE que leva a
+      // `bloqueado` (o gatilho questionario_envios_regras só aceita o motivo `paciente_bloqueado` com o titular já bloqueado);
+      // (2) depois da trava do tenant (cancelarTarefas), RN-536. A ordem aqui é paciente → consultas futuras (FOR UPDATE, em
+      // cancelarFuturasPelaExclusao) → tenant → envios; a manutenção do worker (questionarios/automatico-job.ts) pega o envio
+      // e a consulta que o gatilho vai ler, nesta ordem, os dois com SKIP LOCKED (`pegarEnvio`): nunca espera a consulta
+      // travada acima nem um envio deste UPDATE, então este UPDATE pode esperar um envio dela sem ciclo (40P01). Os
+      // respondidos ficam (prontuário; a anonimização também não os toca).
+      // `cancelado_em` vem do relógio do banco (gatilho); o valor mandado só satisfaz o tipo.
+      await tx
+        .update(questionarioEnvios)
+        .set({ situacao: 'cancelado', canceladoEm: now, canceladoPor: ctx.actorUserId ?? null, canceladoMotivo: 'paciente_bloqueado', updatedAt: now })
+        .where(and(eq(questionarioEnvios.patientId, p.id), eq(questionarioEnvios.situacao, 'enviado')));
       // Plano 17 (§5.5): a configuração dos lembretes é ajuste do app, não prontuário. A conduta (plano alimentar, receita do
       // suplemento) fica nos registros próprios (Res. CFN 594/2017; Res. CFN 656/2020, art. 3º, XI e XII). Por isso a equipe
       // apaga de fato, e a exclusão atendida apaga na hora, como as notificações no aparelho e as conversas da IA Nutri (termo

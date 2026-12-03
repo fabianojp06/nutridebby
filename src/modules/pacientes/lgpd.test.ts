@@ -15,9 +15,10 @@ import { iaNutriPronta, liberarNoBanco, mensagemNoBanco } from '../../../test/ia
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
+import { envioDireto, RESPOSTAS_OK } from '../../../test/questionarios';
 import { closeDb } from '@/db/client';
 import { logger } from '@/lib/logger';
-import { accessEvents, account, aniversarioAutorizacoes, appointments, auditLog, patientCadastro, consents, diaryEntries, examInterpretacoes, exams, examVersoes, finLancamentos, iaAutorizacoes, iaNutriConsentimentos, iaTarefas, iaUso, invites, lembretesRotina, lembretesRotinaEnvios, notifications, patients, privacyRequests, pushSubscriptions, session, storedFiles, user } from '@/db/schema';
+import { accessEvents, account, aniversarioAutorizacoes, appointments, auditLog, patientCadastro, consents, diaryEntries, examInterpretacoes, exams, examVersoes, finLancamentos, iaAutorizacoes, iaNutriConsentimentos, iaTarefas, iaUso, invites, lembretesRotina, lembretesRotinaEnvios, notifications, patients, privacyRequests, pushSubscriptions, questionarioEnvios, session, storedFiles, user } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { sealSecret } from '@/lib/crypto';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
@@ -32,6 +33,8 @@ import { anonimizarDocumentosDoPaciente } from '@/modules/documentos/lgpd-docume
 import { apagarIaNutriDoTitular } from '@/modules/ia/nutri-paciente/lgpd';
 import { enviarComoNutri, enviarComoPaciente } from '@/modules/mensagens/envio';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
+import { cancelarEnvio } from '@/modules/questionarios/envios';
+import { responderQuestionario } from '@/modules/questionarios/paciente';
 import { entradaDoFormulario, registrarAntropometria } from './antropometria';
 import { registrarAtendimento } from './atendimentos';
 import { PacienteBloqueadoError } from './base';
@@ -1258,5 +1261,70 @@ describe('Plano 23 (T10, RN-438) — a autorização de aniversário na anonimiz
     ]);
     // a outra paciente (não anonimizada) fica como estava
     expect(await autores(outra.paciente.id)).toEqual([['autorizou', 'app', outra.userId]]);
+  });
+});
+
+describe('Plano 27 — o questionário pré-consulta na LGPD (RN-536, Res. CFN 594/2017, art. 3º, VI, "b")', () => {
+  const dono = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => dono.pool.end());
+  /** As linhas como estão no banco (dono, sem RLS), na ordem de criação. */
+  const enviosDe = (patientId: string) => dono.db.select().from(questionarioEnvios).where(eq(questionarioEnvios.patientId, patientId)).orderBy(asc(questionarioEnvios.createdAt), asc(questionarioEnvios.id));
+  /** Um aguardando, um respondido, um cancelado pela nutricionista e um vencido (o worker), do mesmo paciente. */
+  async function envios(T: TenantDeTeste, patientId: string) {
+    const aguardando = await envioDireto(app.db, T, patientId);
+    const respondido = await envioDireto(app.db, T, patientId);
+    expect(await responderQuestionario(ctxPaciente(T.tenantId, patientId), respondido, RESPOSTAS_OK, { db: app.db })).toEqual({ ok: true });
+    const cancelado = await envioDireto(app.db, T, patientId);
+    await cancelarEnvio(T.ctx, patientId, cancelado, { db: app.db, appUrl: deps.appUrl });
+    // o vencido como o worker deixaria (o prazo no passado só com os gatilhos desligados, como o banco.test.ts do Plano 27)
+    const vencido = await envioDireto(app.db, T, patientId);
+    await dono.db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(sql`update questionario_envios set situacao = 'expirado', enviado_em = now() - interval '2 days', expira_em = now() - interval '1 minute' where id = ${vencido}`);
+    });
+    return { aguardando, respondido, cancelado, vencido };
+  }
+
+  it('o pedido de exclusão atendido cancela os envios abertos (motivo paciente_bloqueado, com a nutricionista) e mantém respondidos, cancelados e vencidos; os de outro paciente ficam', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const e = await envios(T, p.id);
+    const segundoAberto = await envioDireto(app.db, T, p.id);
+    const doOutro = await envioDireto(app.db, T, outro.id);
+    const antes = await enviosDe(p.id);
+    const antesDoOutro = await enviosDe(outro.id);
+    const inicio = new Date();
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const depois = await enviosDe(p.id);
+    for (const id of [e.aguardando, segundoAberto]) {
+      const x = depois.find((d) => d.id === id)!;
+      expect(x, id).toMatchObject({ situacao: 'cancelado', canceladoMotivo: 'paciente_bloqueado', canceladoPor: T.nutriId, respostas: null });
+      // cancelado_em vem do relógio do banco (gatilho), na transação do bloqueio
+      expect(x.canceladoEm!.getTime()).toBeGreaterThanOrEqual(inicio.getTime() - 5_000);
+    }
+    for (const id of [e.respondido, e.cancelado, e.vencido]) expect(depois.find((d) => d.id === id), id).toEqual(antes.find((d) => d.id === id));
+    expect(await enviosDe(outro.id)).toEqual(antesDoOutro);
+    expect(antesDoOutro.map((x) => x.id)).toEqual([doOutro]);
+    // o cancelamento é escrita auditada pelo gatilho ("alterar" do envio, com a nutricionista)
+    const log = await withTenant(T.ctx, (tx) => tx.select({ entidadeId: auditLog.entidadeId, ator: auditLog.actorUserId }).from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.entidade, 'questionario'), eq(auditLog.acao, 'alterar'))), app.db);
+    expect(log).toEqual(expect.arrayContaining([{ entidadeId: e.aguardando, ator: T.nutriId }, { entidadeId: segundoAberto, ator: T.nutriId }]));
+  });
+
+  it('a anonimização não toca nos envios (respostas são registro clínico de guarda): nenhuma linha some nem muda', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await envios(T, p.id);
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const antes = await enviosDe(p.id);
+    expect(antes).toHaveLength(4);
+    // o prazo de guarda vencido (20 anos depois do bloqueio, JUR-01), sem passar pelos gatilhos
+    await dono.db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.update(patients).set({ anonimizarApos: '2026-09-01' }).where(eq(patients.id, p.id));
+    });
+    await anonimizarSo(T);
+    expect((await ler(T.ctx, p.id)).anonimizadoEm).not.toBeNull();
+    expect(await enviosDe(p.id)).toEqual(antes);
   });
 });

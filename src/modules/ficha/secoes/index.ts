@@ -10,6 +10,7 @@ import { secaoFinanceiro } from './financeiro';
 import { secaoGastoEnergetico } from './gasto-energetico';
 import { secaoMensagens } from './mensagens';
 import { secaoPlanoAlimentar } from './plano-alimentar';
+import { secaoQuestionarios } from './questionarios';
 
 /**
  * RN-277/RN-278: as seções do Início, na ordem da tela. Um plano novo pendura a sua com um arquivo em `secoes/` e UMA linha
@@ -26,5 +27,6 @@ export const SECOES_DA_FICHA: readonly SecaoDaFicha[] = [
   secaoDocumentos,
   secaoFinanceiro, // Plano 20 (US-308)
   secaoMensagens, // Plano 25 (§4.4)
+  secaoQuestionarios,
   secaoConsultas,
 ];

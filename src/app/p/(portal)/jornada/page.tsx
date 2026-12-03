@@ -3,6 +3,8 @@ import { Faixa } from '@/components/portal/faixa';
 import { requirePaciente } from '@/lib/paciente-session';
 import { GraficoLinha } from '@/modules/pacientes/ui/grafico-linha';
 import { jornadaDoPaciente } from '@/modules/portal/jornada';
+import { MSG_RESPOSTA } from '@/modules/questionarios/constantes';
+import { contarQuestionariosDoPaciente } from '@/modules/questionarios/paciente';
 import { MSG_JORNADA } from '@/modules/portal/jornada-regras';
 import { molduraDaSecao } from '../../moldura';
 import { LinhaDoTempo } from './linha-do-tempo';
@@ -14,12 +16,13 @@ const BOTAO = 'inline-flex min-h-11 items-center rounded-full border border-bord
 /**
  * Plano 16 (US-194, RN-190): a seção Jornada — o gráfico de peso nas consultas (ou de cintura, com o peso visível e menos
  * de 2 pesos; com o peso oculto, sem gráfico — G-D16 a; nenhuma mensagem sobre o peso faltar) e a linha do tempo. "Todas
- * as medidas" e "Minhas consultas" ficam a um toque (§4.10).
+ * as medidas" e "Minhas consultas" ficam a um toque (§4.10). Plano 27 (QP-D41): "Meus questionários" só com algum envio
+ * visível (aberto ou respondido; a contagem não grava leitura, RN-530).
  */
 export default async function Jornada() {
   const acesso = await requirePaciente('/p/jornada');
   const { ctx, tenant } = acesso;
-  const [moldura, j] = await Promise.all([molduraDaSecao(acesso), jornadaDoPaciente(ctx, tenant, new Date())]);
+  const [moldura, j, questionarios] = await Promise.all([molduraDaSecao(acesso), jornadaDoPaciente(ctx, tenant, new Date()), contarQuestionariosDoPaciente(ctx)]);
   return (
     <>
       <Faixa {...moldura} atual="/p/jornada" titulo={j.titulo} />
@@ -35,6 +38,7 @@ export default async function Jornada() {
           <Link href="/p/evolucao" className={BOTAO}>{MSG_JORNADA.todasAsMedidas}</Link>
           <Link href="/p/agenda" className={BOTAO}>{MSG_JORNADA.minhasConsultas}</Link>
           {j.podeAgendar && <Link href="/p/agenda/nova" className={BOTAO}>{MSG_JORNADA.agendar}</Link>}
+          {questionarios > 0 && <Link href="/p/questionarios" className={BOTAO}>{MSG_RESPOSTA.meus}</Link>}
         </p>
         {j.vazia ? <p>{MSG_JORNADA.comeca}</p> : <LinhaDoTempo marcos={j.marcos} fuso={tenant.fuso} />}
       </main>

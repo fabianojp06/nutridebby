@@ -159,6 +159,8 @@ const AVISOS_DO_PORTAL: Record<string, { corpo: string; tela: string }> = {
   // Plano 25 (RN-457, CS-440): neutros — nem o texto, nem o anexo, nem o recado
   chat_mensagem: { corpo: TEXTOS_AVISO.push.mensagem, tela: '/p/mensagens' },
   recado: { corpo: TEXTOS_AVISO.push.recado, tela: '/p/mensagens' },
+  // Plano 27 (RN-526, CS-521): neutro — nem o nome do questionário nem as perguntas; o toque abre Hoje, com o card
+  questionario_novo: { corpo: 'Sua nutricionista enviou um questionário para você responder.', tela: '/p/inicio' },
 };
 
 /**

@@ -180,7 +180,7 @@ function medirPacote(texto: string, cat: CatalogoDaTarefa): Pick<MetricasDaArea,
   return {
     resultado: lerPacote(texto, cat) ? 'valido' : 'invalido',
     planosValidos: planos.length,
-    anamneseValida: validarModelo({ nome: an.nome, perguntas: an.perguntas }).ok,
+    anamneseValida: validarModelo({ nome: an.nome, perguntas: an.perguntas }, 'anamnese').ok,
     itens: planos.reduce((n, p) => n + p!.descartados + p!.refeicoes.reduce((k, r) => k + r.itens.length, 0), 0),
     descartados: planos.reduce((n, p) => n + p!.descartados, 0),
     termosProibidos: contarTermos(brutos.flatMap(textosDoPlano)),

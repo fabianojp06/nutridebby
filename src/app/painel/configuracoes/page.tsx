@@ -3,6 +3,7 @@ import { requireNutri } from '@/lib/tenant-session';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
+import { MSG_QUESTIONARIO } from '@/modules/questionarios/constantes';
 import { ExamesSecao } from './exames-secao';
 import { IaSecao } from './ia-secao';
 import { RETORNOS_IA_NUTRI } from './ia-nutri-secao';
@@ -26,6 +27,8 @@ const CARTOES = [
   { href: '/painel/prescricao/itens', titulo: 'Prescrição', texto: 'Suplementos, fitoterápicos e modelos de prescrição.', soComDocumentos: true },
   // Plano 26 (§7.2, RE-D52): a Equipe, no fim, só com a constante ligada (T11b)
   ...(EQUIPE_LIGADA ? [{ href: '/painel/configuracoes/equipe', titulo: MSG_EQUIPE.cartao.titulo, texto: MSG_EQUIPE.cartao.texto }] : []),
+  // Plano 27 (spec §6.2); o cartão "Modelos de metas" só no PR 3 (QP-D63)
+  { href: '/painel/questionarios', titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes },
 ];
 
 /** D20: hub de Configurações. */

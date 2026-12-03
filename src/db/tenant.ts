@@ -50,6 +50,8 @@ export const SEM_CONTA_PERMITIDOS: readonly string[] = [
   'src/modules/pacientes/convite-paciente.ts',
   'src/modules/ficha/no-app.ts',
   'src/modules/agenda/aniversarios.ts',
+  // Plano 27 (RN-527): a abertura e a resposta do questionário pelo link do e-mail, sem login
+  'src/modules/questionarios/link.ts',
 ];
 
 export class TenantContextError extends Error {

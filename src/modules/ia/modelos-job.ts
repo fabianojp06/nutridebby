@@ -244,7 +244,7 @@ export function lerPacote(texto: string, cat: CatalogoDaTarefa): PacoteValido | 
         return { tipo: x.tipo, rotulo: limpo(x.rotulo), obrigatoria: x.obrigatoria, unidade: limpo(x.unidade), opcoes };
       })
     : an.perguntas;
-  const a = validarModelo({ nome: limpo(an.nome), perguntas });
+  const a = validarModelo({ nome: limpo(an.nome), perguntas }, 'anamnese');
   if (!a.ok) return null;
   return { planos, anamnese: { nome: a.nome, perguntas: a.perguntas }, descartados: planos.reduce((n, p) => n + p.descartados, 0) };
 }

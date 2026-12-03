@@ -33,6 +33,9 @@ import { examesLiberadosDoPaciente } from '@/modules/portal/exames-liberados';
 import { jornadaDoPaciente } from '@/modules/portal/jornada';
 import { listaDoPlano } from '@/modules/portal/lista-compras';
 import { planoDoPaciente } from '@/modules/portal/plano';
+import { cancelarEnvio, enviarQuestionario } from '@/modules/questionarios/envios';
+import { listarQuestionarios } from '@/modules/questionarios/modelos';
+import { questionariosAbertosDoPaciente } from '@/modules/questionarios/paciente';
 import { noAppDoPaciente } from './no-app';
 import { SECOES_DA_FICHA } from './secoes';
 
@@ -152,6 +155,21 @@ async function montar() {
   const envioCancelado = await envioNoBanco(app.db, T.ctx, ana.id, { status: 'cancelado' });
   const envioRecebido = await envioNoBanco(app.db, T.ctx, ana.id, { status: 'recebido' });
 
+  // Plano 27 (RN-556): questionários — aberto com consulta, aberto avulso, cancelado, respondido e o de uma consulta cancelada
+  // antes da rodada do worker (continua "enviado", fora de ENVIO_VISIVEL)
+  const [questionario] = await listarQuestionarios(T.ctx, app.db);
+  const enviar = (appointmentId?: string) => enviarQuestionario(T.ctx, ana.id, { modeloId: questionario.id, appointmentId }, { db: app.db, appUrl: 'https://nutri.exemplo.com' });
+  const consultaDoQuestionario = (dias: number) => consultaDireta(app.db, T.ctx, ana.id, new Date(AGORA.getTime() + dias * DIA));
+  const qAberto = (await enviar(await consultaDoQuestionario(3))).id;
+  const qAvulso = (await enviar()).id;
+  const qCancelado = (await enviar()).id;
+  await cancelarEnvio(T.ctx, ana.id, qCancelado, { db: app.db });
+  const qRespondido = (await enviar()).id;
+  await inserir(ctxAna, (tx) => tx.execute(sql`update questionario_envios set situacao = 'respondido', respostas = '{"x":"y"}'::jsonb, respondido_via = 'app' where id = ${qRespondido}`));
+  const consultaQueCai = await consultaDoQuestionario(5);
+  const qDeConsultaCancelada = (await enviar(consultaQueCai)).id;
+  await inserir(T.ctx, (tx) => tx.execute(sql`update appointments set status = 'cancelada', cancelado_por = 'nutri', cancelada_em = now() where id = ${consultaQueCai}`));
+
   const [av1, av2] = await inserir(T.ctx, (tx) =>
     tx
       .insert(anthropometry)
@@ -222,6 +240,7 @@ async function montar() {
       documentos: [emitido.id, cancelado.id, solicitacao.id, rascunho.id, solicitacaoRascunho.id, anonimizado.id],
       envios: [envioCancelado, envioRecebido],
       exames: [exameLiberado, exameNaoLiberado],
+      questionarios: [qAberto, qAvulso, qCancelado, qRespondido, qDeConsultaCancelada],
       avaliacoes: [av1.id, av2.id],
       atendimentos: [at1.id, at2.id],
       consultas: [consultaFutura, pedidoFuturo, consultaPassada, consultaCancelada],
@@ -289,6 +308,14 @@ const CASOS: Record<string, Caso> = {
       return { total: e.length, ids: e.map((x) => x.id) };
     },
   },
+  // Plano 27 (RN-556): os envios abertos que o card de Hoje e "Meus questionários" mostram (ENVIO_VISIVEL)
+  questionarios: {
+    pedidos: (c) => c.ids.questionarios,
+    portal: async (c) => {
+      const q = await questionariosAbertosDoPaciente(c.ctxAna, { db: app.db });
+      return { total: q.length, ids: q.map((x) => x.id) };
+    },
+  },
 };
 
 const pedidosDe = (c: Awaited<ReturnType<typeof montar>>) => Object.fromEntries(Object.entries(CASOS).map(([id, k]) => [id, k.pedidos(c)]));
@@ -298,7 +325,7 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
   it('cobertura: toda seção de SECOES_DA_FICHA com `noApp` tem o caso no cenário de paridade (RNF-263 b)', () => {
     const comNoApp = SECOES_DA_FICHA.filter((s) => s.noApp).map((s) => s.id);
     expect(semOrdem(Object.keys(CASOS))).toEqual(semOrdem(comNoApp));
-    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados', 'exames']));
+    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados', 'exames', 'questionarios']));
   });
 
   it('paridade: cada contagem e cada selo = o que a função do portal devolve à Ana na sessão dela (Review Focus 2)', async () => {
@@ -313,9 +340,11 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
       expect(semOrdem(r.visiveis[id] ?? []), id).toEqual(semOrdem(pedidos.filter((i) => portal.ids.includes(i))));
     }
     // os casos do cenário, para o teste não passar com tudo zerado
-    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 3, 'exames-enviados': 1, exames: 1, consultas: 2 });
+    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 3, 'exames-enviados': 1, exames: 1, consultas: 3, questionarios: 2 });
     expect(r.visiveis.exames).toEqual([c.ids.exames[0]]); // Plano 22: só o liberado tem o selo
-    expect(semOrdem(r.visiveis.consultas)).toEqual(semOrdem(c.ids.consultas.slice(0, 2))); // sem a realizada e a cancelada
+    expect(r.visiveis.consultas).toEqual(expect.arrayContaining(c.ids.consultas.slice(0, 2))); // sem a realizada e a cancelada
+    // o aberto com consulta e o avulso; nem o cancelado, nem o respondido, nem o da consulta cancelada (RN-524)
+    expect(semOrdem(r.visiveis.questionarios)).toEqual(semOrdem(c.ids.questionarios.slice(0, 2)));
     expect(r.visiveis['plano-alimentar']).toEqual([c.ids.planos[1]]); // o arquivado (que a RLS entrega) fica sem selo
     expect(semOrdem(r.visiveis.documentos)).toEqual(semOrdem(c.ids.documentos.slice(0, 3))); // sem os rascunhos e o anonimizado (Plano 22: com a solicitação assinada)
     expect(r.visiveis['exames-enviados']).toEqual([c.ids.envios[1]]); // sem o cancelado

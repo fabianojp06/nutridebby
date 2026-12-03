@@ -24,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/relatorios', 'src/modules/mensagens']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -404,6 +404,17 @@ describe('conteúdo do manual (P08-10)', () => {
     const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((x) => x.itens), ...g.passos.map((p) => p.texto)].join('\n');
     expect(textos).toContain('toque em "Marcar como vista" e registre no prontuário o que foi combinado.');
     expect(textos).toContain('entre aspas');
+  });
+  it('Plano 27 (RNF-525): o guia "Questionários pré-consulta" cobre as três rotas, vem antes do prontuário e aponta os dois alvos da tela', () => {
+    const g = GUIAS.find((x) => x.id === 'questionarios')!;
+    expect(g.versao).toBe(1);
+    for (const rota of ['/painel/questionarios', '/painel/questionarios/novo', `/painel/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('questionarios');
+    expect(guiaDaRota('/painel/questionariosx')).toBeNull();
+    expect(GUIAS.findIndex((x) => x.id === 'questionarios')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'prontuario'));
+    expect(g.passos.map((p) => p.alvo)).toEqual(['questionarios-novo', 'questionarios-automatico']);
+  });
+  it('Plano 27 (T3): Anamnese › Questionários e a tela do envio ficam no guia do prontuário', () => {
+    for (const rota of [`/painel/pacientes/${UUID}/anamnese/questionarios`, `/painel/pacientes/${UUID}/anamnese/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('prontuario');
   });
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);

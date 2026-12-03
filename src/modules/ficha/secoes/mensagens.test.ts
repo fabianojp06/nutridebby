@@ -38,7 +38,7 @@ const daMensagens = async (T: TenantDeTeste, id: string) => (await secoesDoInici
 
 describe('Plano 25 — seção "Mensagens" do Início (US-451)', () => {
   it('no fim do registro, com o título, sempre disponível, "Ver todos" para a conversa e "Enviar mensagem" em Outros', () => {
-    expect(SECOES_DA_FICHA.at(-2)).toBe(secaoMensagens); // a última é a de Consultas (Plano 23), que também entra no fim
+    expect(SECOES_DA_FICHA.at(-3)).toBe(secaoMensagens); // depois dela, Questionários (Plano 27) e Consultas (Plano 23)
     expect(secaoMensagens.id).toBe('mensagens');
     expect(secaoMensagens.titulo).toBe(F.secao);
     expect(secaoMensagens.aba).toBe('');

@@ -3,7 +3,9 @@
 import { useActionState, useRef, useState } from 'react';
 import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { maxLengthPorCaracteres } from '@/lib/text';
+import type { FinalidadeModelo } from '@/db/schema/pacientes';
 import { TIPOS_PERGUNTA, type Pergunta, type TipoPergunta } from '@/modules/pacientes/anamnese-tipos';
+import { INTRODUCAO_MAX, MSG_QUESTIONARIO } from '@/modules/questionarios/constantes';
 import type { ModeloState } from './actions';
 
 type Rascunho = { id: string; tipo: TipoPergunta; rotulo: string; obrigatoria: boolean; unidade: string; opcoes: string };
@@ -15,9 +17,17 @@ const paraRascunho = (p: Pergunta): Rascunho => ({ id: p.id, tipo: p.tipo, rotul
 const nova = (id: string): Rascunho => ({ id, tipo: 'texto_curto', rotulo: '', obrigatoria: false, unidade: '', opcoes: '' });
 const LIMITE_PERGUNTAS = 100;
 
+/** Plano 27 (spec §6.2, "Editor"): os rótulos por finalidade; a anamnese continua com os de antes. */
+const TEXTOS: Record<FinalidadeModelo, { nome: string; salvar: string }> = {
+  anamnese: { nome: 'Nome do modelo', salvar: 'Salvar modelo' },
+  questionario: { nome: MSG_QUESTIONARIO.nomeRotulo, salvar: MSG_QUESTIONARIO.salvar },
+};
+
 type Props = {
   acao: (prev: ModeloState, formData: FormData) => Promise<ModeloState>;
-  inicial: { nome: string; perguntas: Pergunta[] };
+  inicial: { nome: string; perguntas: Pergunta[]; introducao?: string };
+  /** Plano 27 (RN-520): o questionário pré-consulta usa o mesmo editor, com o "Texto de abertura" (RN-521). Padrão: anamnese. */
+  finalidade?: FinalidadeModelo;
 };
 
 /**
@@ -25,9 +35,12 @@ type Props = {
  * controlado, com o reset automático do React 19 cancelado (`semResetAutomatico`, SUS-108): depois de um erro, o reset
  * levava o "Tipo da pergunta" à primeira opção e a "obrigatória" ao estado da montagem, e o JSON salvava outra coisa.
  */
-export function ModeloEditor({ acao, inicial }: Props) {
+export function ModeloEditor({ acao, inicial, finalidade = 'anamnese' }: Props) {
   const [state, action, pendente] = useActionState<ModeloState, FormData>(acao, {});
   const [nome, setNome] = useState(inicial.nome);
+  const [introducao, setIntroducao] = useState(inicial.introducao ?? '');
+  const questionario = finalidade === 'questionario';
+  const textos = TEXTOS[finalidade];
   const seq = useRef(1);
   const [perguntas, setPerguntas] = useState<Rascunho[]>(inicial.perguntas.length ? inicial.perguntas.map(paraRascunho) : [nova('nova-0')]);
   const e = state.erros ?? {};
@@ -42,17 +55,27 @@ export function ModeloEditor({ acao, inicial }: Props) {
     });
   const json = JSON.stringify({
     nome,
+    ...(questionario ? { introducao } : {}),
     perguntas: perguntas.map((p) => ({ id: p.id, tipo: p.tipo, rotulo: p.rotulo, obrigatoria: p.obrigatoria, unidade: p.unidade, opcoes: p.opcoes.split('\n') })),
   });
   return (
     <form action={action} ref={semResetAutomatico} className="space-y-4">
       <input type="hidden" name="modelo" value={json} />
       <div className="space-y-1">
-        <label htmlFor="nome-modelo" className="block font-medium">Nome do modelo</label>
+        <label htmlFor="nome-modelo" className="block font-medium">{textos.nome}</label>
         <input id="nome-modelo" value={nome} onChange={(ev) => setNome(ev.target.value)} maxLength={maxLengthPorCaracteres(80)} className="w-full rounded-xl border border-campo bg-cartao p-2 text-texto"
           aria-invalid={e.nome ? true : undefined} aria-describedby={e.nome ? 'nome-modelo-erro' : undefined} />
         {e.nome && <p id="nome-modelo-erro" role="alert" className="text-sm text-erro">{e.nome}</p>}
       </div>
+      {questionario && (
+        <div className="space-y-1">
+          <label htmlFor="introducao-modelo" className="block font-medium">{MSG_QUESTIONARIO.introducaoRotulo}</label>
+          <p id="introducao-modelo-dica" className="text-sm text-suave">{MSG_QUESTIONARIO.introducaoDica}</p>
+          <textarea id="introducao-modelo" value={introducao} onChange={(ev) => setIntroducao(ev.target.value)} maxLength={INTRODUCAO_MAX} rows={3} className="w-full rounded-xl border border-campo bg-cartao p-2 text-texto"
+            aria-invalid={e.introducao ? true : undefined} aria-describedby={e.introducao ? 'introducao-modelo-dica introducao-modelo-erro' : 'introducao-modelo-dica'} />
+          {e.introducao && <p id="introducao-modelo-erro" role="alert" className="text-sm text-erro">{e.introducao}</p>}
+        </div>
+      )}
       <ol className="space-y-4">
         {perguntas.map((p, i) => {
           const n = i + 1;
@@ -102,7 +125,7 @@ export function ModeloEditor({ acao, inicial }: Props) {
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}
       <div className="flex gap-3">
         <button type="button" disabled={perguntas.length >= LIMITE_PERGUNTAS} onClick={() => setPerguntas((ps) => [...ps, nova(`nova-${seq.current++}`)])} className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-50">Adicionar pergunta</button>
-        <button disabled={pendente} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Salvar modelo</button>
+        <button disabled={pendente} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">{textos.salvar}</button>
       </div>
     </form>
   );

@@ -6,13 +6,15 @@ import { entrarComo } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { avaliar, entradasDoPlano, marcarParaPaciente, pacienteNoPortal, publicarPlanoDoDia } from './portal';
+import { enviarPelaFicha, enviarRespostas, linkDoEmail, responderPadrao } from './questionario';
 
 // RNF-10 / RNF-09 (P06-10): WCAG 2.1 AA em todas as telas do PWA, no tamanho de um Android (projeto "celular").
 // Bloco de IP deste spec (o limite de login é por IP): 10.9.10.21 a 10.9.10.30; Plano 10A (T16): 10.9.14.79 (a nutricionista
 // dos documentos, E2E_DOCS, com 2FA) e 10.9.14.80 (as páginas sem login do documento); Plano 15 (T13): 10.9.29.64 (a paciente
 // liberada para a IA Nutri e sem o consentimento, da tela "Antes de usar a IA Nutri"); Plano 17 (P17-08): 10.9.10.25 (a
 // paciente sem lembretes, de Eu › Lembretes vazia); Plano 22 (revisão da P22-06): 10.9.10.26 (a conta MULTI no "Consultório
-// E2E 2", com o exame liberado da semente, em /p/exames).
+// E2E 2", com o exame liberado da semente, em /p/exames); Plano 27 (T6): 10.9.127.20 (a paciente do questionário) e
+// 10.9.127.21 (o link do questionário sem login).
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const MULTI = { email: 'multi-e2e@nutridebby.test', senha: 'Multi2026segura' }; // scripts/e2e-seed.ts: 3 consultórios, o "3" sem o termo
 test.describe.configure({ mode: 'serial' });
@@ -652,6 +654,68 @@ test('documentos (Plano 10A): axe em /p/documentos, /v/<código> (válido e não
     await paciente.page.emulateMedia({ colorScheme: 'light' });
     await paciente.page.setViewportSize(devices['Pixel 7'].viewport);
     await anonimo.context().close();
+  }
+});
+
+// Plano 27 (T6, RNF-520): o questionário pré-consulta — "Meus questionários" (/p/questionarios), o formulário no app
+// (/p/questionarios/<id>), "Suas respostas" depois de enviar e a página do link sem login (/questionario/<token>, sempre no
+// claro, como /documento), com o aparelho claro e escuro e a 360 px. Paciente nova (QP-D61), para o card de Hoje das telas
+// acima não mudar; IPs 10.9.127.20 (a paciente) e 10.9.127.21 (o link sem login).
+test('questionário (Plano 27): axe em /p/questionarios, /p/questionarios/<id> (formulário e "Suas respostas") e /questionario/<token>, com o aparelho claro e escuro e a 360 px', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const comQuestionario = await pacienteNoPortal(browser, nutri, '10.9.127.20', undefined, devices['Pixel 7']);
+  const antes = new Date();
+  const envioId = await enviarPelaFicha(nutri, comQuestionario.prontuario);
+  const link = await linkDoEmail(comQuestionario.email, antes);
+  const page = comQuestionario.page;
+  const anonimo = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.127.21' } })).newPage();
+  const ociosa = (p: Page) => () => p.waitForLoadState('networkidle');
+  const formulario = (p: Page) => () => expect(p.getByRole('button', { name: 'Enviar respostas' })).toBeEnabled();
+  const abertas = [
+    { page, url: '/p/questionarios', espera: ociosa(page), estado: page.getByRole('link', { name: 'Responder agora' }) },
+    { page, url: `/p/questionarios/${envioId}`, espera: formulario(page), estado: page.getByLabel('Qual é o principal motivo da consulta? (obrigatória)') },
+    { page: anonimo, url: new URL(link).pathname, espera: formulario(anonimo), estado: anonimo.getByRole('heading', { level: 1, name: 'Questionário de Consultório E2E' }) },
+  ];
+  const respondidas = [
+    { page, url: '/p/questionarios', espera: ociosa(page), estado: page.getByRole('link', { name: 'Ver respostas' }) },
+    { page, url: `/p/questionarios/${envioId}`, espera: ociosa(page), estado: page.getByRole('heading', { name: 'Suas respostas' }) },
+    { page: anonimo, url: new URL(link).pathname, espera: ociosa(anonimo), estado: anonimo.getByText('Este questionário já foi respondido.') },
+  ];
+  const conferir = async (telas: typeof abertas) => {
+    for (const modo of ['light', 'dark'] as const) {
+      for (const t of telas) {
+        await t.page.emulateMedia({ colorScheme: modo });
+        await t.page.goto(t.url);
+        await t.espera();
+        await expect(t.estado, `${modo}: ${t.url}`).toBeVisible();
+        expect(await violacoes(t.page), `${modo}: ${t.url}`).toEqual([]);
+      }
+    }
+    for (const t of telas) {
+      await t.page.emulateMedia({ colorScheme: 'light' });
+      await t.page.setViewportSize({ width: 360, height: 780 });
+      await t.page.goto(t.url);
+      await t.espera();
+      await expect(t.estado, `360 px: ${t.url}`).toBeVisible();
+      expect(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `360 px: ${t.url}`).toBe(true);
+      expect(await violacoes(t.page), `360 px: ${t.url}`).toEqual([]);
+    }
+  };
+  try {
+    await conferir(abertas);
+    // o formulário com o erro da obrigatória (resumo no topo e o erro junto do campo) também passa
+    await page.goto(`/p/questionarios/${envioId}`);
+    await formulario(page)();
+    await page.getByRole('button', { name: 'Enviar respostas' }).click();
+    await expect(page.locator('[role="alert"][tabindex="-1"]')).toContainText('Corrija 1 resposta para enviar.');
+    expect(await violacoes(page), 'formulário com erro').toEqual([]);
+    await responderPadrao(page, `Emagrecer. Vi esta receita: ${LINK_LONGO}`);
+    await enviarRespostas(page);
+    expect(await violacoes(page), 'formulário enviado').toEqual([]);
+    await conferir(respondidas);
+  } finally {
+    await anonimo.context().close();
+    await page.context().close();
   }
 });
 

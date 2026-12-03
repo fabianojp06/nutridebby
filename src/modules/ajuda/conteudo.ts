@@ -242,6 +242,38 @@ export const GUIAS: readonly Guia[] = [
     passos: [{ alvo: 'cadastro-paciente', titulo: 'Cadastro do paciente', texto: 'O cadastro fica em seções. Só nome, nascimento, sexo e e-mail são obrigatórios; o resto completa o registro da primeira consulta.' }],
   },
   {
+    // Plano 27 (RNF-525): os modelos de questionário e o envio automático; antes do `prontuario` (a ordem decide)
+    id: 'questionarios',
+    versao: 1,
+    padrao: /^\/painel\/questionarios(\/.+)?$/,
+    titulo: 'Questionários pré-consulta',
+    ajuda: {
+      resumo: 'Perguntas que o paciente responde antes da consulta. Aqui ficam os seus questionários e o envio automático.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'O consultório já começa com o "Questionário pré-consulta", com 12 perguntas. Edite-o ou crie outro em "Novo questionário".',
+            'O "Texto de abertura" aparece para o paciente no topo, antes das perguntas.',
+            'Para o questionário sair sozinho antes das consultas, marque "Enviar sozinho" no cartão Envio automático, escolha o questionário, quando e a antecedência, e use "Salvar envio automático".',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Mudar ou arquivar um questionário não muda os envios já feitos: cada envio guarda as perguntas de quando saiu.',
+            'Arquivar o questionário do envio automático desliga o envio automático.',
+            'Os questionários não aparecem na escolha de modelo da aba Anamnese, e os modelos de anamnese não aparecem aqui.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'questionarios-novo', titulo: 'Novo questionário', texto: 'Crie um questionário com as perguntas que você quer ver antes da consulta. O "Texto de abertura" explica ao paciente por que você pede as respostas.' },
+      { alvo: 'questionarios-automatico', titulo: 'Envio automático', texto: 'Com "Enviar sozinho" marcado, o questionário escolhido sai sozinho antes da primeira consulta ou de toda consulta, com 1 a 7 dias de antecedência.' },
+    ],
+  },
+  {
     id: 'prontuario',
     // D20 (Plano 10A): sem "documentos" e sem subir a versão — a aba só aparece com o consultório liberado; ela fica descrita no guia `documentos`.
     // Plano 11: o item da IA entra nas perguntas comuns sem subir a versão, pelo mesmo motivo (a IA depende da liberação; os passos não mudam).
@@ -250,6 +282,8 @@ export const GUIAS: readonly Guia[] = [
     // acrescenta o "Comparar" no mesmo passo, sem subir de novo (um +1 por PR que muda a tela)
     // Plano 23 (T9, T12): 5 = "Retorno previsto (opcional)" no atendimento e a seção "Consultas" do Início (passo a passo)
     versao: 5, // 4 = Plano 22 (acima); Plano 14A: a autorização de IA na aba Privacidade (item novo nas perguntas comuns); 3 = Plano 18: abas Início e Perfil
+    // Plano 27 (T3): o padrão já cobre Anamnese › Questionários (`anamnese/questionarios`, `anamnese/questionarios/{envio}`);
+    // os passos novos e a versão + 1 entram na Tarefa 10
     padrao: new RegExp(`^/painel/pacientes/${ID}(/.*)?$`),
     titulo: 'Prontuário',
     ajuda: {

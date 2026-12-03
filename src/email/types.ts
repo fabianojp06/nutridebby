@@ -122,7 +122,13 @@ export type EmailMessage =
    * `nutricionista` = o nome profissional, ou o de exibição; `link` = a página de saída (/aniversario/sair/<token>) e
    * `umClique` = a rota do List-Unsubscribe (RFC 8058). Texto fixo, sem dado de saúde.
    */
-  | { tipo: 'aniversario'; para: string; nome: string; nutricionista: string; link: string; umClique: string };
+  | { tipo: 'aniversario'; para: string; nome: string; nutricionista: string; link: string; umClique: string }
+  /**
+   * Plano 27 (RN-526, §6.2): o questionário pré-consulta — `link` = /questionario/<token> (sem login, RN-527). `nome` = primeiro
+   * nome; `consulta` e `validoAte` = data e hora no fuso do consultório (consulta nula: envio sem consulta). Neutro: nem o nome do
+   * modelo, nem as perguntas (CS-521, RN-551).
+   */
+  | { tipo: 'questionario_link'; para: string; nome: string; consultorio: string; consulta: { data: string; hora: string } | null; validoAte: { data: string; hora: string }; link: string };
 
 /** Payload do job `email` no pg-boss: nada legível além do tenant (RN-15). */
 export type EmailJobData = { tenantId: string | null; selado: string };

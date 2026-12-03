@@ -181,6 +181,12 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   await nutri.getByRole('button', { name: 'Salvar anamnese' }).click();
   await expect(nutri.getByRole('heading', { name: new RegExp(`^${nomeModelo} · `) })).toBeVisible();
 
+  // questionário pré-consulta (Plano 27, US-521): pela ficha, sem consulta ligada; o padrão vem selecionado (RN-522)
+  await nutri.goto(`${p}/anamnese/questionarios`);
+  await nutri.getByLabel('Consulta', { exact: true }).selectOption({ label: 'Sem consulta ligada' });
+  await nutri.getByRole('button', { name: 'Enviar questionário' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Questionário enviado.' })).toBeVisible();
+
   // atendimento (a data inicial é hoje)
   await nutri.goto(`${p}/atendimentos`);
   await nutri.getByRole('button', { name: 'Registrar atendimento' }).click();
@@ -270,6 +276,8 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     conteudo,
     documento,
     lancamento: lancamento![1],
+    modeloQuestionario: await idDoLink(nutri, '/painel/questionarios', new RegExp(`/painel/questionarios/(${UUID})$`)),
+    envioQuestionario: await idDoLink(nutri, `${p}/anamnese/questionarios`, new RegExp(`/anamnese/questionarios/(${UUID})$`)),
     duvida: await duvidaDiretaDaSegunda(browser, nutri, ipIaNutri),
     envio: await (async () => {
       await expect

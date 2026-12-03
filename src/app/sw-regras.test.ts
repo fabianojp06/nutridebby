@@ -71,6 +71,18 @@ describe('regras do cache do PWA (D6, Review Focus 4)', () => {
     expect(ehPaginaDoPlano(new URL(`${O}/p/documentos`), 'navigate', O)).toBe(false);
     expect(podeGuardarPlano(resposta({ url: `${O}/p/documentos` }), O)).toBe(false);
   });
+  it('Plano 27 (§4.7): as rotas do questionário e as APIs são só rede — nunca a página guardada nem gravadas no cache do plano; offline, a navegação do portal cai no plano', () => {
+    const ID = '0b6f8f1e-3c1a-4f7e-9d2a-1a2b3c4d5e6f';
+    const TOKEN = 'A'.repeat(92);
+    for (const rota of ['/p/questionarios', `/p/questionarios/${ID}`, `/api/p/questionarios/${ID}`, `/questionario/${TOKEN}`, `/api/questionario/${TOKEN}`]) {
+      expect(ehPaginaDoPlano(new URL(`${O}${rota}`), 'navigate', O), rota).toBe(false);
+      expect(podeGuardarPlano(resposta({ url: `${O}${rota}` }), O), rota).toBe(false);
+    }
+    // a navegação do portal sem rede cai no plano guardado (o formulário perde a página, nunca recebe outra cópia)
+    expect(ehNavegacaoDoPortal(new URL(`${O}/p/questionarios/${ID}`), 'navigate', O)).toBe(true);
+    // fora do /p: a página do link (sem login) e as APIs nunca caem no plano
+    for (const rota of [`/questionario/${TOKEN}`, `/api/questionario/${TOKEN}`, `/api/p/questionarios/${ID}`]) expect(ehNavegacaoDoPortal(new URL(`${O}${rota}`), 'navigate', O), rota).toBe(false);
+  });
   it('Review Focus 4: o plano guardado é de uma conta + vínculo (dono) e de uma versão; outro dono → buscar de novo (e o velho sai)', () => {
     const DONO = '0b6f8f1e-3c1a-4f7e-9d2a-1a2b3c4d5e6f';
     const agora = Date.parse('2026-10-05T12:00:00Z');

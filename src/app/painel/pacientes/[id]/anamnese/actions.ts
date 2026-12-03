@@ -3,7 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
-import { AnamneseError, atualizarAnamnese, buscarModeloUsavel, perguntasDaAnamnese, preencherAnamnese } from '@/modules/pacientes/anamnese';
+import {
+  AnamneseError,
+  atualizarAnamnese,
+  buscarModeloUsavel,
+  perguntasDaAnamnese,
+  perguntasDoQuestionario,
+  preencherAnamnese,
+  preencherAnamneseDoQuestionario,
+} from '@/modules/pacientes/anamnese';
 import { respostasDoFormulario } from '@/modules/pacientes/anamnese-tipos';
 import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
@@ -27,6 +35,26 @@ export async function preencherAnamneseAction(patientId: string, modeloId: strin
   } catch (e) {
     return tratar(e, valores);
   }
+  redirect(`/painel/pacientes/${patientId}/anamnese/${id}`);
+}
+
+/**
+ * Plano 27 (RN-531): salva a anamnese copiada do questionário respondido. O módulo trava o paciente, relê o envio (já
+ * copiado → "Copiado para a anamnese de {data}") e grava a anamnese e o vínculo na mesma transação.
+ */
+export async function preencherDoQuestionarioAction(patientId: string, envioId: string, _prev: AnamneseState, formData: FormData): Promise<AnamneseState> {
+  const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/anamnese`);
+  const perguntas = await perguntasDoQuestionario(ctx, patientId, envioId); // sem resposta e sem trilha (como perguntasDaAnamnese)
+  if (!perguntas) notFound();
+  const valores = respostasDoFormulario(perguntas, formData);
+  let id: string;
+  try {
+    id = await preencherAnamneseDoQuestionario(ctx, tenant, patientId, envioId, valores);
+  } catch (e) {
+    return tratar(e, valores);
+  }
+  revalidatePath(`/painel/pacientes/${patientId}/anamnese/questionarios`);
+  revalidatePath(`/painel/pacientes/${patientId}/anamnese/questionarios/${envioId}`);
   redirect(`/painel/pacientes/${patientId}/anamnese/${id}`);
 }
 

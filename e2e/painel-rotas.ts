@@ -16,6 +16,10 @@ export type IdsDoPainel = {
   /** Plano 22 (T10b): um item salvo (Novo item salvo) e um modelo de prescrição (Salvar como modelo, na receita), pela UI. */
   itemSalvo: string;
   modeloPrescricao: string;
+  /** Plano 27 (US-520): o "Questionário pré-consulta" que a primeira leitura da lista cria. */
+  modeloQuestionario: string;
+  /** Plano 27 (US-521): o envio "Enviar questionário" pela ficha (Anamnese › Questionários). */
+  envioQuestionario: string;
 };
 
 /**
@@ -129,4 +133,9 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/agenda/aniversariantes': () => '/painel/agenda/aniversariantes', // Plano 23 (US-412)
   '/painel/mensagens/recados': () => '/painel/mensagens/recados', // Plano 25 (T10): o histórico dos recados
   '/painel/mensagens/recados/novo': () => '/painel/mensagens/recados/novo',
+  '/painel/questionarios': () => '/painel/questionarios', // Plano 27 (US-520, US-522)
+  '/painel/questionarios/novo': () => '/painel/questionarios/novo',
+  '/painel/questionarios/[modeloId]': (i) => `/painel/questionarios/${i.modeloQuestionario}`,
+  '/painel/pacientes/[id]/anamnese/questionarios': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios`, // Plano 27 (US-521)
+  '/painel/pacientes/[id]/anamnese/questionarios/[envioId]': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios/${i.envioQuestionario}`,
 };

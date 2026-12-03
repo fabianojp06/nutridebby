@@ -1,5 +1,6 @@
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
+import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import { CIRCUNFERENCIAS } from './antropometria-constantes';
 import { formatarData } from './datas';
 import type { DadosExportacao } from './exportacao-job';
@@ -87,6 +88,9 @@ function Identificacao({ p }: { p: DadosExportacao['paciente'] }) {
 }
 
 function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
+  const respondidos = d.questionarios.flatMap((q) =>
+    q.situacao === 'respondido' && q.diaDaResposta && q.respondidoVia ? [{ ...q, diaDaResposta: q.diaDaResposta, respondidoVia: q.respondidoVia }] : [],
+  );
   return (
     <Document title="Prontuário" author={nutri} creator="NutriDebby" producer="NutriDebby">
       <Page size="A4" style={s.pagina}>
@@ -101,8 +105,22 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
         {d.anamneses.map((a, i) => (
           <View key={i}>
             <Text style={s.rotulo} minPresenceAhead={28}>{`${br(a.data)} · ${a.modelo}`}</Text>
+            {/* Plano 27 (RN-531; Res. CFN 594/2017, art. 3º, III): o relato copiado do questionário fica marcado SIC */}
+            {a.origemQuestionario && <Text>{MSG_ENVIO.copia.notaSic(br(a.origemQuestionario.diaDaResposta))}</Text>}
             {a.respostas.map((r, j) => (
               <Text key={j}>{`${r.pergunta}: ${r.resposta}`}</Text>
+            ))}
+          </View>
+        ))}
+
+        {/* Plano 27 (RN-553): só os respondidos — o que o paciente informou, como enviou (cada pergunta, "Sem resposta" no branco) */}
+        <Text style={s.secao}>{MSG_ENVIO.pdf.secao}</Text>
+        {respondidos.length === 0 && <Text>{MSG_ENVIO.pdf.nenhum}</Text>}
+        {respondidos.map((q, i) => (
+          <View key={i}>
+            <Text style={s.rotulo} minPresenceAhead={28}>{`${br(q.diaDaResposta)} · ${q.modelo} · ${MSG_ENVIO.pdf.via[q.respondidoVia]}`}</Text>
+            {q.perguntas.map((r, j) => (
+              <Text key={j}>{`${r.pergunta}: ${r.resposta ?? MSG_ENVIO.respostas.semResposta}`}</Text>
             ))}
           </View>
         ))}

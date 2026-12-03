@@ -28,6 +28,7 @@ import { ALVOS_DA_COBRANCA, ID_TITULO_CONSULTA } from './ids';
 import { PresencaForm } from './presenca';
 import { aceitarAction, recusarAction } from '../../solicitacoes/actions';
 import { AcoesDoPedido } from '../../solicitacoes/recusar-dialogo';
+import { QuestionarioDaConsulta } from './questionario-da-consulta';
 import { Aviso } from '@/components/ui/aviso';
 
 export const dynamic = 'force-dynamic';
@@ -157,6 +158,7 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
             <CancelarForm acao={cancelarAction.bind(null, c.id)} />
           </section>
         )}
+        <QuestionarioDaConsulta ctx={ctx} fuso={tenant.fuso} consultaId={c.id} paciente={c.paciente} aviso={sp.questionario} />
         <section aria-labelledby="lembretes" className="space-y-2">
           <h2 id="lembretes" className="text-lg font-semibold">Lembretes</h2>
           {lembretes.length === 0 ? (

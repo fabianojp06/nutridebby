@@ -149,4 +149,19 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     expect(itemAtual('/painel/prescricao/modelos/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b')).toBe('/painel/configuracoes');
     expect(itemAtual('/painel/prescricaox')).toBeNull();
   });
+  it('Plano 27 (spec §4.1): "Questionários pré-consulta" mora no hub Configurações; o menu não ganha item', () => {
+    for (const caminho of ['/painel/questionarios', '/painel/questionarios/novo', '/painel/questionarios/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b'])
+      expect(itemAtual(caminho), caminho).toBe('/painel/configuracoes');
+    expect(itemAtual('/painel/questionariosx')).toBeNull();
+    expect(itensDoMenu({ exames: true, mensagens: true }).map((i) => i.href)).not.toContain('/painel/questionarios');
+  });
+  it('Plano 27 (QP-D63): o cartão "Questionários pré-consulta" no fim do hub; "Modelos de metas" e /painel/metas só no PR 3', () => {
+    const pagina = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
+    const cartoes = /const CARTOES = \[([\s\S]*?)\n\];/.exec(pagina)?.[1] ?? '';
+    const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
+    expect(hrefs.at(-1)).toBe('/painel/questionarios');
+    expect(cartoes).toContain('titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes');
+    expect(hrefs).not.toContain('/painel/metas');
+    expect(itemAtual('/painel/metas')).toBeNull();
+  });
 });

@@ -410,6 +410,7 @@ A conta de paciente não tem tenant. Para abrir o portal é preciso saber **qual
 
 `withConta(userId, fn)` (`src/db/tenant.ts:121`) abre a transação com `app.role = 'conta'`, `app.user_id = userId` e `app.tenant_id` vazio. No banco, a política `paciente_por_conta` (`drizzle/0073_conta_vinculos.sql`, linha 6) libera **só `SELECT`** em `patients` onde `user_id` é a própria conta. Toda outra tabela devolve 0 linhas, porque nenhuma `tenant_isolation` casa sem tenant. Nada é gravado.
 `withConta(userId, fn)` (`src/db/tenant.ts:115`) abre a transação com `app.role = 'conta'`, `app.user_id = userId` e `app.tenant_id` vazio. No banco, a política `paciente_por_conta` (`drizzle/0073_conta_vinculos.sql`, linha 6) libera **só `SELECT`** em `patients` onde `user_id` é a própria conta. Toda outra tabela devolve 0 linhas, porque nenhuma `tenant_isolation` casa sem tenant. Nada é gravado.
+`withConta(userId, fn)` (`src/db/tenant.ts:116`) abre a transação com `app.role = 'conta'`, `app.user_id = userId` e `app.tenant_id` vazio. No banco, a política `paciente_por_conta` (`drizzle/0073_conta_vinculos.sql`, linha 6) libera **só `SELECT`** em `patients` onde `user_id` é a própria conta. Toda outra tabela devolve 0 linhas, porque nenhuma `tenant_isolation` casa sem tenant. Nada é gravado.
 
 Uso restrito (CLAUDE.md, regra 1): `src/modules/portal/vinculos.ts` e a função `app_conta_sem_outro_vinculo` (`drizzle/0079_paciente_titular.sql`), usada na anonimização.
 
@@ -497,6 +498,7 @@ o app mostra **com a RLS do paciente**, em vez de reproduzir os filtros do porta
 conteúdo e a etiqueta, `paciente_so_emitidos`, `paciente_sem_rascunho`). Por isso `src/modules/ficha/no-app.ts` é o
 sétimo arquivo de `SEM_CONTA_PERMITIDOS` (`src/db/tenant.ts:44-52`). As travas:
 sétimo arquivo de `SEM_CONTA_PERMITIDOS` (`src/db/tenant.ts:39-48`). As travas:
+sétimo arquivo de `SEM_CONTA_PERMITIDOS` (`src/db/tenant.ts:39-49`). As travas:
 
 - `noAppDoPaciente` (`no-app.ts:84`) só aceita `ctx.role === 'nutri'` (`:90`) e, antes de abrir o contexto do paciente,
   confere na sessão `nutri` que o paciente é do consultório; arquivado, bloqueado ou anonimizado não abre o contexto
@@ -679,7 +681,7 @@ Tabela `consents` (`src/db/schema/access.ts`). É prova de aceite: sem `ON DELET
 
 | | DPA (nutricionista) | Termo do paciente |
 |---|---|---|
-| Constante de versão | `DPA_VERSAO = '1.1'` (`src/modules/plataforma/dpa.ts:16`), com `DPA_VERSAO_DATA = '2026-11-17'` (Plano 20, F-D17; a 1.0 valeu de 15/10/2026 até o deploy do PR 2 do Plano 20) | `TERMO_PACIENTE_VERSAO = '1.0'` (`src/modules/pacientes/termo-paciente.ts:7`), desde 15/10/2026 |
+| Constante de versão | `DPA_VERSAO = '1.1'` (`src/modules/plataforma/dpa.ts:16`), com `DPA_VERSAO_DATA = '2026-11-23'` (Plano 20, F-D17; a 1.0 valeu de 15/10/2026 até o deploy do PR 2 do Plano 20) | `TERMO_PACIENTE_VERSAO = '1.0'` (`src/modules/pacientes/termo-paciente.ts:7`), desde 15/10/2026 |
 | Valor gravado em `termo_versao` | `dpa-1.1` (`DPA_TERMO`); antes, `dpa-1.0` e `dpa-0.1-provisorio` | `termo-paciente-1.0` (`TERMO_PACIENTE`); antes, `termo-paciente-0.1-provisorio` |
 | Textos por versão | `DPA_TEXTOS` (a 0.1, a 1.0 congelada — chave pela constante `DPA_VERSAO_1_0` e data literal `'2026-10-15'` — e a 1.1, com a data); `DPA_PARAGRAFOS` é o da versão em vigor (`DPA_1_1`) | `TERMO_PACIENTE_TEXTOS` (idem); `TERMO_PACIENTE_PARAGRAFOS`. Ficam em `termo-paciente-textos.ts`, que só páginas importam: os formulários de cliente importam o rótulo de `termo-paciente.ts`, e o mapa não vai para o bundle (guarda em `textos-legais.test.ts`) |
 | Rótulo do aceite | `DPA_ROTULO`, "… (DPA), versão 1.1", passado pela página ao formulário (o módulo importa o banco) | `TERMO_PACIENTE_ROTULO`, "… (versão 1.0)" |

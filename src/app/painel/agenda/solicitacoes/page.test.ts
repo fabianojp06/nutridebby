@@ -13,6 +13,9 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../tes
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+// Plano 27: o bloco do questionário na tela da consulta é um componente assíncrono de servidor (lê o banco) — o renderToStaticMarkup
+// não o espera; a prova dele está em src/modules/questionarios
+vi.mock('../consultas/[id]/questionario-da-consulta', () => ({ QuestionarioDaConsulta: () => null }));
 
 const { default: SolicitacoesPage } = await import('./page');
 const { default: ConsultaPage } = await import('../consultas/[id]/page');
