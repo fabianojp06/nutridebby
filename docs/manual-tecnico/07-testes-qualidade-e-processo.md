@@ -569,9 +569,10 @@ Ficam de fora os do painel e os mistos em que o lado do paciente não se separa 
   Playwright e o `ci.yml`; os módulos só do painel ficam de fora; na dúvida, roda), toda noite na main (`schedule`, 09h UTC
   = 06h de Brasília, longe do backup das 03h) e à mão (`workflow_dispatch`). Nunca no deploy (`workflow_call`). No
   `schedule` e no `workflow_dispatch` os outros jobs (`quality`, `test`, `e2e`, `image`) ficam de fora pela condição
-  `github.event_name`. Falha do agendado abre (ou comenta) a issue fixa "E2E WebKit noturno falhou" (label `ci`) pelo job
-  `avisar-webkit`, no runner **hospedado** e só depois da falha: o runner próprio nunca recebe permissão de escrita nem o
-  token (guarda em `test/runner-proprio.test.ts`).
+  `github.event_name`. O aviso por issue da falha do agendado **ainda não existe**: o job `avisar-webkit` (`issues: write`) entrou no #77 e foi retirado em
+  03/12/2026, porque o `deploy.yml` chama o `ci.yml` só com `contents: read` e um job com escrita lá dentro derruba o deploy inteiro
+  (`startup_failure`, e o guarda `test/runner-proprio.test.ts` proíbe escrita no runner próprio). Volta num workflow à parte
+  (`workflow_run`, só no agendado). Até lá a falha noturna se vê na aba Actions.
 - **O projeto `webkit` só existe com `E2E_WEBKIT=1`** (o job `e2e-webkit` a define no passo do teste): o job `e2e` e o
   `pnpm test:e2e` local seguem sem lista de projetos.
 - **Job próprio no CI (`e2e-webkit`).** Estimativa do SUS-117: os 54 testes que rodam (55 com o pulado), pela média do
