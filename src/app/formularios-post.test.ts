@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
  */
 const RAIZES = ['src/app', 'src/components'];
 const GET_PERMITIDOS: Record<string, string> = {
+  'src/app/painel/busca-cabecalho.tsx': 'Plano 28 (T3): o campo "Buscar" do cabeçalho — só o termo vai à URL, como o ?busca= da lista de pacientes',
   'src/app/v/page.tsx': 'US-147: código impresso no documento, verificação pública sem JavaScript',
   'src/app/painel/pacientes/page.tsx': 'busca e filtros da lista de pacientes (link que se guarda e compartilha no painel)',
   'src/app/painel/pacientes/[id]/anamnese/page.tsx': 'escolha do modelo de anamnese (id do modelo)',
