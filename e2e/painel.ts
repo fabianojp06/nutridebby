@@ -175,7 +175,7 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   await nutri.getByRole('button', { name: 'Salvar modelo' }).click();
   await expect(nutri).toHaveURL(/\/painel\/anamnese\/modelos$/);
   await nutri.goto(`${p}/anamnese`);
-  await nutri.getByLabel('Modelo').selectOption({ label: nomeModelo });
+  await nutri.getByLabel('Modelo', { exact: true }).selectOption({ label: nomeModelo });
   await nutri.getByRole('button', { name: 'Preencher anamnese' }).click();
   await nutri.getByLabel('Alergias').fill('Lactose');
   await nutri.getByRole('button', { name: 'Salvar anamnese' }).click();
