@@ -85,7 +85,9 @@ describe('seção "Financeiro" no Início (US-308, RN-329)', () => {
       { id: ids.cancelada, rotulo: 'Entrada — Consultas', data: '2026-09-15', situacao: 'Cancelado', noApp: false, href: lancamentos(ids.cancelada) },
     ]);
     const json = JSON.stringify(s);
-    for (const texto of ['Pacote', 'Cobrança em dobro', 'Lançada duas vezes', '321', '180', '250', 'Bruno']) expect(json).not.toContain(texto);
+    // sem os UUIDs: um id aleatório pode conter '250', '321' ou '180' por acaso (flaky no #97)
+    const semIds = json.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '');
+    for (const texto of ['Pacote', 'Cobrança em dobro', 'Lançada duas vezes', '321', '180', '250', 'Bruno']) expect(semIds).not.toContain(texto);
   });
 
   it('recebido: a data de referência é a do recebimento (RN-306)', async () => {
