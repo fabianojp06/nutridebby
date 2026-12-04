@@ -26,7 +26,7 @@ describe('registro de cartões do Início (Plano 28, T1, RN-583)', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'proxima', 'hoje', 'diarios', 'agenda-dia', 'app-semana', 'agenda-resumo', 'criterios',
-      'solicitacoes', 'aniversariantes', 'pedidos-titular', 'documentos-aguardando', 'atalhos',
+      'solicitacoes', 'aniversariantes', 'opinioes-novas', 'pedidos-titular', 'documentos-aguardando', 'atalhos',
     ]);
     for (const c of CARTOES_DO_INICIO) expect(c.papeis, c.id).toEqual(['nutri']);
   });
