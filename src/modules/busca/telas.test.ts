@@ -1,0 +1,117 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { itensDoMenu } from '@/app/painel/navegacao';
+import { FORA_DA_BUSCA, hrefsSemDecisao, semAcento, TELAS_DO_PAINEL, telasDaBusca } from './telas';
+
+const TODAS = { exames: true, duvidas: true };
+const NENHUMA = { exames: false, duvidas: false };
+const achar = (termo: string, ligadas = TODAS, limite = 20) => telasDaBusca(termo, { papel: 'nutri', ligadas, limite });
+
+/** `/painel/x` → `src/app/painel/x/page.tsx` (o painel não tem grupos de rota; `/conta/seguranca` mora fora dele). */
+const pagina = (href: string) => `src/app${href}/page.tsx`;
+
+/**
+ * SP-D71: os destinos do menu, do hub (`DO_HUB`) e dos cartões de Configurações (`CARTOES`). `DO_HUB` não é exportado e
+ * `CARTOES` mora num arquivo de página (que não pode exportar constante): os dois são lidos do fonte, sem mexer nos
+ * arquivos disputados.
+ */
+function hrefsDoFonte(arquivo: string, constante: string, padrao: RegExp): string[] {
+  const fonte = readFileSync(arquivo, 'utf8');
+  const inicio = fonte.indexOf(`const ${constante} = [`);
+  expect(inicio, `${constante} em ${arquivo}`).toBeGreaterThanOrEqual(0);
+  const bloco = fonte.slice(inicio, fonte.indexOf('];', inicio));
+  return [...bloco.matchAll(padrao)].map((m) => m[1]);
+}
+const DO_HUB = () => hrefsDoFonte('src/app/painel/navegacao.ts', 'DO_HUB', /'(\/[^']*)'/g);
+const CARTOES = () => hrefsDoFonte('src/app/painel/configuracoes/page.tsx', 'CARTOES', /href:\s*'(\/[^']*)'/g);
+
+describe('TELAS_DO_PAINEL (RN-590, SP-D35)', () => {
+  it('todo href existe como page.tsx (sem link morto) e não leva query nem âncora', () => {
+    expect(TELAS_DO_PAINEL.length).toBeGreaterThan(15);
+    for (const t of TELAS_DO_PAINEL) {
+      expect(t.href, t.rotulo).toMatch(/^\/(painel|conta)(\/[a-z0-9-]+)*$/);
+      expect(existsSync(pagina(t.href)), `${t.href} (${t.rotulo})`).toBe(true);
+    }
+  });
+
+  it('rótulos e hrefs únicos; caminho e sinônimos preenchidos; só a nutricionista até a T10b', () => {
+    const rotulos = TELAS_DO_PAINEL.map((t) => semAcento(t.rotulo));
+    expect(new Set(rotulos).size).toBe(rotulos.length);
+    const hrefs = TELAS_DO_PAINEL.map((t) => t.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    for (const t of TELAS_DO_PAINEL) {
+      expect(t.caminho.trim().length, t.rotulo).toBeGreaterThan(0);
+      expect(t.sinonimos.length, t.rotulo).toBeGreaterThan(0);
+      expect(t.papeis).toEqual(['nutri']);
+    }
+  });
+
+  it('"horário" acha "Horários de atendimento" com "Configurações › Horários de atendimento"', () => {
+    expect(achar('horário')).toContainEqual({ rotulo: 'Horários de atendimento', detalhe: 'Configurações › Horários de atendimento', href: '/painel/agenda/horarios' });
+    expect(achar('HORARIO').map((i) => i.rotulo)).toContain('Horários de atendimento');
+  });
+
+  it('"logo" acha "Perfil e marca" pelo sinônimo; "crn" e "fuso" também', () => {
+    for (const termo of ['logo', 'crn', 'fuso', 'cor']) {
+      expect(achar(termo).map((i) => i.rotulo), termo).toContain('Perfil e marca');
+    }
+    expect(achar('logo')[0]).toEqual({ rotulo: 'Perfil e marca', detalhe: 'Configurações › Perfil e marca', href: '/painel/configuracoes/perfil' });
+  });
+
+  it('o Financeiro e as telas de exames do Plano 22 (já na main) estão no catálogo, com sinônimos', () => {
+    expect(achar('caixa').map((i) => i.href)).toContain('/painel/financeiro');
+    expect(achar('lançamentos').map((i) => i.href)).toContain('/painel/financeiro/lancamentos');
+    expect(achar('a receber').map((i) => i.href)).toContain('/painel/financeiro/pendencias');
+    expect(achar('valor da consulta').map((i) => i.href)).toContain('/painel/financeiro/configuracoes');
+    expect(achar('hemograma').map((i) => i.href)).toContain('/painel/exames/catalogo');
+    expect(achar('pedido de exames').map((i) => i.href)).toContain('/painel/exames/modelos');
+  });
+
+  it('o rótulo que começa com o termo vem antes do que contém, e este antes do sinônimo', () => {
+    const r = achar('modelos').map((i) => i.rotulo);
+    expect(r.slice(0, 3)).toEqual(['Modelos de plano', 'Modelos de anamnese', 'Modelos de solicitação']);
+    // "configurações": o rótulo exato primeiro; o hub inteiro não aparece só por estar no caminho
+    expect(achar('configurações')[0].rotulo).toBe('Configurações');
+  });
+
+  it('condições como itensDoMenu: "Exames recebidos" e "Dúvidas dos pacientes" só ligadas', () => {
+    expect(achar('exames recebidos', NENHUMA).map((i) => i.href)).not.toContain('/painel/exames-recebidos');
+    expect(achar('exames recebidos', { exames: true, duvidas: false }).map((i) => i.href)).toContain('/painel/exames-recebidos');
+    expect(achar('dúvidas', NENHUMA).map((i) => i.href)).not.toContain('/painel/duvidas');
+    expect(achar('dúvidas', { exames: false, duvidas: true }).map((i) => i.href)).toContain('/painel/duvidas');
+    const comCondicao = TELAS_DO_PAINEL.filter((t) => t.condicao).map((t) => [t.href, t.condicao]);
+    expect(comCondicao).toEqual([['/painel/exames-recebidos', 'exames'], ['/painel/duvidas', 'duvidas']]);
+  });
+
+  it('limite e termo sem nada', () => {
+    expect(achar('a', TODAS, 5)).toHaveLength(5);
+    expect(achar('xyz')).toEqual([]);
+    // cada item só com rótulo, detalhe e href (sem id: a tela não é linha do banco)
+    for (const i of achar('agenda')) expect(Object.keys(i).sort()).toEqual(['detalhe', 'href', 'rotulo']);
+  });
+});
+
+describe('guarda inversa do catálogo (SP-D71)', () => {
+  it('lê os destinos do menu, do DO_HUB e dos CARTOES', () => {
+    expect(itensDoMenu({ exames: true, mensagens: true, tarefas: true }).map((i) => i.href)).toEqual(expect.arrayContaining(['/painel/exames-recebidos', '/painel/mensagens', '/painel/tarefas', '/painel/financeiro']));
+    expect(DO_HUB()).toEqual(expect.arrayContaining(['/painel/configuracoes', '/painel/whatsapp', '/painel/exames']));
+    expect(CARTOES()).toEqual(expect.arrayContaining(['/painel/configuracoes/perfil', '/conta/seguranca', '/painel/exames/catalogo']));
+  });
+
+  it('todo href do menu (todas as condições ligadas), do DO_HUB e dos CARTOES está no catálogo ou em FORA_DA_BUSCA', () => {
+    const destinos = [...itensDoMenu({ exames: true, mensagens: true, tarefas: true }).map((i) => i.href), ...DO_HUB(), ...CARTOES()];
+    expect(hrefsSemDecisao(destinos)).toEqual([]);
+  });
+
+  it('FORA_DA_BUSCA: motivo não vazio e nada que também esteja no catálogo', () => {
+    const noCatalogo = new Set(TELAS_DO_PAINEL.map((t) => t.href));
+    for (const [href, motivo] of Object.entries(FORA_DA_BUSCA)) {
+      expect(motivo.trim().length, href).toBeGreaterThan(10);
+      expect(noCatalogo.has(href), href).toBe(false);
+    }
+  });
+
+  it('controle positivo: um destino novo, fora dos dois, quebra a guarda', () => {
+    expect(hrefsSemDecisao(['/painel/pacientes', '/painel/rascunho-de-tela-nova'])).toEqual(['/painel/rascunho-de-tela-nova']);
+  });
+});

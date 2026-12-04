@@ -1,0 +1,140 @@
+import type { ItemDaBusca } from './busca';
+
+/**
+ * Plano 28 (RN-590, SP-D35, SP-D71): o catálogo das telas do painel que a busca acha, em código (rótulos e sinônimos em
+ * pt-BR não saem da árvore de rotas). Puro. `telas.test.ts` garante que todo `href` existe como `page.tsx` e que todo
+ * destino do menu, do `DO_HUB` e dos `CARTOES` de Configurações está aqui ou em `FORA_DA_BUSCA`, com motivo.
+ *
+ * Ponto de extensão: o plano que criar tela nova no menu, no hub ou numa aba principal acrescenta a linha dela no fim do
+ * grupo (só acrescentar). A recepção (Plano 26) entra na T10b com `papeis` e o filtro de `ROTAS_DA_RECEPCAO`.
+ */
+export type PapelDaBusca = 'nutri';
+/** As condições do menu (`itensDoMenu`): a tela só aparece com o recurso ligado. */
+export type CondicaoDaTela = 'exames' | 'duvidas';
+export type TelasLigadas = Readonly<Record<CondicaoDaTela, boolean>>;
+
+export type TelaDoPainel = {
+  rotulo: string;
+  href: string;
+  /** O que aparece no detalhe ("Configurações › Perfil e marca"). */
+  caminho: string;
+  sinonimos: readonly string[];
+  papeis: readonly PapelDaBusca[];
+  condicao?: CondicaoDaTela;
+};
+
+const NUTRI: readonly PapelDaBusca[] = ['nutri'];
+const tela = (rotulo: string, href: string, caminho: string, sinonimos: readonly string[], condicao?: CondicaoDaTela): TelaDoPainel => ({
+  rotulo,
+  href,
+  caminho,
+  sinonimos,
+  papeis: NUTRI,
+  ...(condicao ? { condicao } : {}),
+});
+const HUB = 'Configurações';
+
+export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
+  // menu do painel (ITENS_DO_MENU, ITEM_EXAMES, ITEM_DUVIDAS) e as telas de ação mais procuradas
+  tela('Início', '/painel', 'Início', ['página inicial', 'painel', 'seu dia', 'hoje']),
+  tela('Pacientes', '/painel/pacientes', 'Pacientes', ['lista de pacientes', 'prontuário', 'prontuários', 'ficha', 'clientes']),
+  tela('Novo paciente', '/painel/pacientes/novo', 'Pacientes › Novo paciente', ['cadastrar paciente', 'adicionar paciente', 'convidar paciente']),
+  tela('Agenda', '/painel/agenda', 'Agenda', ['consultas', 'calendário', 'agendamentos']),
+  tela('Nova consulta', '/painel/agenda/nova', 'Agenda › Nova consulta', ['marcar consulta', 'agendar', 'agendar consulta', 'retorno']),
+  tela('Consultas sem registro de presença', '/painel/agenda/pendencias', 'Agenda › Consultas sem registro de presença', ['presença', 'falta', 'faltas', 'compareceu', 'pendências da agenda']),
+  tela('Diários', '/painel/diarios', 'Diários', ['diário alimentar', 'diário', 'refeições dos pacientes', 'fotos das refeições']),
+  tela('Exames recebidos', '/painel/exames-recebidos', 'Exames recebidos', ['exames enviados', 'exames dos pacientes', 'laudos recebidos'], 'exames'),
+  tela('Dúvidas dos pacientes', '/painel/duvidas', 'Dúvidas dos pacientes', ['IA Nutri', 'perguntas dos pacientes', 'dúvidas'], 'duvidas'),
+  tela('Conteúdos', '/painel/conteudos', 'Conteúdos', ['vídeos', 'receitas', 'orientações', 'biblioteca', 'materiais']),
+  // Plano 20 PR 2 (já na main): o Financeiro e as seções dele (desvio registrado: o plano deixava para a T10d)
+  tela('Financeiro', '/painel/financeiro', 'Financeiro', ['resumo financeiro', 'caixa', 'saldo', 'dinheiro', 'faturamento']),
+  tela('Lançamentos', '/painel/financeiro/lancamentos', 'Financeiro › Lançamentos', ['entradas', 'saídas', 'despesas', 'recebimentos', 'novo lançamento']),
+  tela('Pagamentos pendentes', '/painel/financeiro/pendencias', 'Financeiro › Pagamentos pendentes', ['a receber', 'cobrança', 'cobranças', 'inadimplência', 'pendências financeiras']),
+  tela('Relatórios do Financeiro', '/painel/financeiro/relatorios', 'Financeiro › Relatórios', ['relatório financeiro', 'fluxo de caixa', 'CSV', 'exportar lançamentos']),
+  tela('Configurações do Financeiro', '/painel/financeiro/configuracoes', 'Financeiro › Configurações', ['valor da consulta', 'saldo inicial', 'categorias', 'formas de pagamento']),
+  // hub "Configurações" (CARTOES) e as abas das telas dele
+  tela('Configurações', '/painel/configuracoes', HUB, ['ajustes', 'preferências', 'tema', 'modo escuro', 'aparência']),
+  tela('Perfil e marca', '/painel/configuracoes/perfil', `${HUB} › Perfil e marca`, ['logo', 'logotipo', 'cor', 'CRN', 'fuso', 'fuso horário', 'nome profissional', 'marca', 'dados para documentos', 'regras da agenda', 'endereço do consultório']),
+  tela('Horários de atendimento', '/painel/agenda/horarios', `${HUB} › Horários de atendimento`, ['bloqueio', 'bloqueios', 'férias', 'folga', 'expediente', 'dias de atendimento']),
+  tela('WhatsApp', '/painel/whatsapp', `${HUB} › WhatsApp`, ['zap', 'número do consultório', 'conectar WhatsApp', 'QR code']),
+  tela('Alimentos', '/painel/alimentos', `${HUB} › Alimentos`, ['TACO', 'tabela de alimentos', 'tabela nutricional', 'meus alimentos']),
+  tela('Modelos de plano', '/painel/planos/modelos', `${HUB} › Modelos de plano`, ['plano alimentar', 'modelo de dieta', 'dieta', 'cardápio']),
+  tela('Modelos de anamnese', '/painel/anamnese/modelos', `${HUB} › Modelos de anamnese`, ['anamnese', 'primeira consulta', 'perguntas da primeira consulta']),
+  tela('Segurança', '/conta/seguranca', `${HUB} › Segurança`, ['senha', 'trocar senha', 'verificação em duas etapas', '2FA', 'autenticação']),
+  // Plano 22 PR 1 e PR 2 (já na main): cartão "Exames" e as duas seções dele
+  tela('Catálogo de exames', '/painel/exames/catalogo', `${HUB} › Exames › Catálogo`, ['exames', 'faixas de referência', 'valores de referência', 'laboratório', 'hemograma']),
+  tela('Modelos de solicitação', '/painel/exames/modelos', `${HUB} › Exames › Modelos de solicitação`, ['solicitação de exames', 'pedido de exames', 'pedir exames']),
+  // Plano 29, 25, 26, 23, 22 e 27 (já na main quando o PR 1 do 28 entrou): as telas novas do menu e do hub (T10d antecipada: a
+  // guarda inversa de `telas.test.ts` exige uma decisão por destino)
+  tela('Tarefas', '/painel/tarefas', 'Tarefas', ['afazeres', 'lembretes', 'pendências', 'o que fazer hoje', 'tarefa']),
+  tela('Nova tarefa', '/painel/tarefas/nova', 'Tarefas › Nova tarefa', ['criar tarefa', 'adicionar tarefa', 'lembrar de']),
+  tela('Notas do consultório', '/painel/tarefas/notas', 'Tarefas › Notas', ['anotações', 'notas', 'bloco de notas', 'recados internos']),
+  tela('Mensagens', '/painel/mensagens', 'Mensagens', ['chat', 'conversas', 'conversa com paciente', 'mensagens dos pacientes', 'WhatsApp do app']),
+  tela('Recados', '/painel/mensagens/recados', 'Mensagens › Recados', ['aviso aos pacientes', 'comunicado', 'histórico de recados']),
+  tela('Novo recado', '/painel/mensagens/recados/novo', 'Mensagens › Novo recado', ['enviar recado', 'aviso para todos', 'comunicado aos pacientes']),
+  tela('Relatórios', '/painel/relatorios', 'Relatórios', ['indicadores', 'números do consultório', 'estatísticas', 'resultados', 'ranking']),
+  tela('Solicitações de consulta', '/painel/agenda/solicitacoes', 'Agenda › Solicitações', ['pedidos de consulta', 'aceitar pedido', 'recusar pedido', 'pedidos de agendamento']),
+  tela('Aniversariantes', '/painel/agenda/aniversariantes', 'Agenda › Aniversariantes', ['aniversário', 'parabéns', 'mensagem de aniversário']),
+  tela('Atendimento por mensagens', '/painel/configuracoes/mensagens', `${HUB} › Atendimento por mensagens`, ['horário do chat', 'liberar conversa', 'aviso por e-mail das mensagens', 'telenutrição']),
+  tela('Locais de atendimento', '/painel/agenda/locais', `${HUB} › Locais de atendimento`, ['consultório', 'sala', 'videoconferência', 'onde atendo', 'endereço']),
+  tela('Itens salvos de prescrição', '/painel/prescricao/itens', `${HUB} › Prescrição`, ['suplementos', 'fitoterápicos', 'manipulados', 'prescrição', 'receita']),
+  tela('Modelos de prescrição', '/painel/prescricao/modelos', `${HUB} › Prescrição › Modelos`, ['modelo de receita', 'receita pronta', 'fórmula']),
+  tela('Questionários pré-consulta', '/painel/questionarios', `${HUB} › Questionários pré-consulta`, ['questionário', 'formulário antes da consulta', 'envio automático do questionário', 'pré-consulta']),
+  tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
+  // menu da conta
+  tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
+];
+
+/**
+ * SP-D71: destinos do menu, do `DO_HUB` ou dos `CARTOES` que ficam fora do catálogo, com o motivo (a guarda inversa de
+ * `telas.test.ts` exige motivo).
+ */
+export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
+  '/painel/prescricao': 'Prefixo do DO_HUB (marca "Configurações" nas telas de prescrição), não é página: as telas são "Itens salvos de prescrição" e "Modelos de prescrição".',
+  '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
+  '/painel/exames':
+    'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
+};
+
+/** Sem acento e sem diferença de maiúsculas, como o `unaccent(…) ilike` do banco (aqui, para o catálogo em código). */
+export const semAcento = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Um espaço antes de cada palavra: `' ' + termo` dentro dele = alguma palavra começa com o termo. */
+const palavras = (s: string) => ` ${s.replace(/[^\p{L}\p{N}]+/gu, ' ')}`;
+
+/**
+ * 0: rótulo igual; 1: rótulo começa com o termo; 2: uma palavra do rótulo começa com ele; 3: uma palavra de um sinônimo
+ * começa com ele; 4 e 5: o termo no meio de uma palavra do rótulo ou de um sinônimo ("logo" em "Catálogo" fica depois do
+ * sinônimo "logo" de "Perfil e marca"); null: não acha.
+ */
+function pontos(t: TelaDoPainel, termo: string): number | null {
+  const r = semAcento(t.rotulo);
+  const s = t.sinonimos.map(semAcento);
+  const inicio = ` ${termo}`;
+  if (r === termo) return 0;
+  if (r.startsWith(termo)) return 1;
+  if (palavras(r).includes(inicio)) return 2;
+  if (s.some((x) => palavras(x).includes(inicio))) return 3;
+  if (r.includes(termo)) return 4;
+  return s.some((x) => x.includes(termo)) ? 5 : null;
+}
+
+/** As telas que casam com o termo (já normalizado), para o papel e com os recursos ligados; na ordem dos pontos e do catálogo. */
+export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: TelasLigadas; limite: number }): ItemDaBusca[] {
+  const t = semAcento(termo);
+  if (!t) return [];
+  return TELAS_DO_PAINEL.flatMap((tela, i) => {
+    if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao])) return [];
+    const p = pontos(tela, t);
+    return p === null ? [] : [{ p, i, tela }];
+  })
+    .sort((a, b) => a.p - b.p || a.i - b.i)
+    .slice(0, o.limite)
+    .map(({ tela }) => ({ rotulo: tela.rotulo, detalhe: tela.caminho, href: tela.href }));
+}
+
+/** SP-D71: os destinos que não estão no catálogo nem em `FORA_DA_BUSCA` (sem repetição). */
+export function hrefsSemDecisao(hrefs: Iterable<string>): string[] {
+  const decididos = new Set([...TELAS_DO_PAINEL.map((t) => t.href), ...Object.keys(FORA_DA_BUSCA)]);
+  return [...new Set(hrefs)].filter((h) => !decididos.has(h));
+}

@@ -57,8 +57,8 @@ test('rever pelo menu da conta: foco preso no diálogo, Próximo até Concluir; 
     // o fundo fica inerte: o foco está no diálogo (ou saiu para a interface do navegador), nunca na página por trás
     expect(await page.evaluate(() => { const a = document.activeElement; return !a || a === document.body || !!a.closest('dialog'); })).toBe(true);
   }
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Próximo' }).click();
-  await expect(page.getByText('7 de 7')).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo' }).click();
+  await expect(page.getByText('8 de 8')).toBeVisible();
   await page.getByRole('button', { name: 'Concluir' }).click();
   await expect(tour()).toBeHidden();
   // o link do menu da conta estava no <details> fechado: o foco não cai no <body>, vai para o "Ajuda" (risco 5)
@@ -74,7 +74,7 @@ test('rever pelo menu da conta: foco preso no diálogo, Próximo até Concluir; 
 // O progresso vem do layout, que NÃO é renderizado de novo na navegação pelo cliente: este caso não pode recarregar
 test('navegação pelo cliente: depois de concluir, ir a Pacientes e voltar ao Início pelo menu não reabre o tour', async () => {
   await page.goto('/painel?tour=boas-vindas');
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Próximo' }).click();
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo' }).click();
   await page.getByRole('button', { name: 'Concluir' }).click();
   await expect(tour()).toBeHidden();
   await irPeloMenu(page, 'Pacientes');
@@ -86,13 +86,14 @@ test('navegação pelo cliente: depois de concluir, ir a Pacientes e voltar ao I
 });
 
 test('axe com o tour aberto, em cada passo, nos modos claro e escuro', async () => {
+  test.setTimeout(120_000); // Plano 28 (T3): 8 passos × 2 modos × axe passaram dos 30 s do padrão (estourou no CI com o passo "Buscar")
   for (const tema of ['Claro', 'Escuro'] as const) {
     await escolherTema(page, tema);
     await page.goto('/painel?tour=boas-vindas');
-    for (let i = 0; i < 7; i++) {
-      await expect(page.getByText(`${i + 1} de 7`, { exact: true })).toBeVisible(); // não o "N de M pacientes abriram o app" do Início
+    for (let i = 0; i < 8; i++) {
+      await expect(page.getByText(`${i + 1} de 8`, { exact: true })).toBeVisible(); // não o "N de M pacientes abriram o app" do Início
       await semViolacoes();
-      if (i < 6) await page.getByRole('button', { name: 'Próximo' }).click();
+      if (i < 7) await page.getByRole('button', { name: 'Próximo' }).click();
     }
     // P09-04: o escolherTema a seguir navega; sem esperar a gravação e o router.replace que tira o ?tour= da URL, o goto
     // cortava as respostas em andamento ("The destination stream closed early." no servidor)

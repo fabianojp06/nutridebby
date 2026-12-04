@@ -100,7 +100,7 @@ jobs:
     needs: mudancas
     if: needs.mudancas.outputs.codigo == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: [self-hosted, nutri-ci]
-    timeout-minutes: 25
+    timeout-minutes: 40 # era 25: a suíte passou de 8,6 mil testes e o runner tem steal de CPU; o job test chegava ao limite e era cancelado
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       # Sem DAC_OVERRIDE/DAC_READ_SEARCH: o job roda como root no contêiner, e os testes de pasta ilegível (chmod 000)

@@ -5,6 +5,7 @@ import type { PapelDoGuia } from '@/modules/ajuda/conteudo';
 import type { MarcaTenant } from '@/modules/plataforma/marca';
 import type { ProgressoGuia, Tema } from '@/modules/plataforma/preferencias-tipos';
 import { AlternarTema } from './alternar-tema';
+import { BuscaCabecalho } from './busca-cabecalho';
 import { GuiaDoPainel } from './guia/guia-do-painel';
 import { MenuConta } from './menu-conta';
 import { MenuPainel, type ItemComContador } from './menu-painel';
@@ -15,11 +16,13 @@ import { iniciais } from './navegacao';
  * pendente (a nutricionista só pode aceitar o contrato ou sair; a recepção espera em "Contrato pendente"). O botão "Ajuda", a gaveta e o tour (D26) só com o DPA
  * em dia; o Suspense é do useSearchParams do GuiaDoPainel (?tour=).
  *
+ * Plano 28 (T3): `busca` liga o campo "Buscar" (só `nutri` até a T10b: a recepção não tem a rota).
+ *
  * Plano 26 (T8, RN-514): `papel` decide o menu (`itensDoMenu`, com `financeiro` na recepção), o menu da conta e o manual
  * guiado (RE-D42). Com o DPA em dia, a recepção tem o cabeçalho completo dela; com o DPA pendente, o mínimo.
  */
 
-export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, mensagens, tarefas, papel = 'nutri', financeiro = false }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; mensagens?: ItemComContador; tarefas?: ItemComContador; papel?: PapelDoGuia; financeiro?: boolean }) {
+export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso, exames, mensagens, tarefas, busca = false, papel = 'nutri', financeiro = false }: { marca: MarcaTenant; nome: string; email: string; tema: Tema; completo: boolean; progresso: ProgressoGuia | null; exames: ItemComContador; mensagens?: ItemComContador; tarefas?: ItemComContador; busca?: boolean; papel?: PapelDoGuia; financeiro?: boolean }) {
   return (
     <header className="border-b border-borda bg-cartao print:hidden">
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-3 px-4 py-3 md:px-6">
@@ -33,6 +36,8 @@ export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso,
           <span className="font-titulo text-lg font-semibold">{marca.nome}</span>
         </Link>
         {completo && <MenuPainel exames={exames} mensagens={mensagens} tarefas={tarefas} papel={papel} financeiro={financeiro} />}
+        {/* Plano 28 (T3): o campo "Buscar", entre o menu e a direita, só com o DPA em dia e na sessão da nutricionista (SP-D70) */}
+        {completo && busca && <BuscaCabecalho />}
         <div className="ml-auto flex items-center gap-2">
           {completo && progresso && (
             <Suspense fallback={null}>
