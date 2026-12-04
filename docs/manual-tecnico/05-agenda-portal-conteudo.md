@@ -2231,6 +2231,40 @@ falha), `e2e/relatorios.spec.ts` (IPs `10.9.36.1`–`.9`) e o laço do `e2e/aces
 
 ---
 
+## 5.15 Site profissional e opiniões dos pacientes (Plano 28, PR 2)
+
+Spec: `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-design.md`. Migrations `0143_site_opinioes` (tabelas) e `0144_rls_site_opinioes` (RLS, funções, gatilhos).
+
+**Tabelas.**
+- `site_profissional` (um por consultório): chamada, apresentação, áreas, formações, links, estilo (`claro`, `verde`, `areia`), foto e as chaves "Mostrar opiniões no site" e "Pedir opinião no portal". O paciente não lê esta tabela (`staff_only`).
+- `opinioes`, com `UNIQUE(tenant_id, patient_id)` (uma por paciente). Colunas principais: nota (1 a 5), comentário (até 600 caracteres), `autorizou_publicar_em` e `autorizacao_versao` (sempre os dois ou nenhum), `mostrar_como` (`iniciais` ou `anonimo`), `nome_no_site`, `situacao` (`nova`, `publicada`, `nao_publicada`), moderação, resposta (até 600 caracteres, completa ou ausente) e `versao` (controle otimista).
+- Os CHECKs do banco repetem as regras: `publicada` exige autorização; `nova` é a única situação sem `moderada_em`.
+- `stored_files` ganha o tipo `site_foto` (CHECKs `stored_files_tipo_valido` e `stored_files_dono` regerados).
+
+**RLS e funções (`0144`).**
+- A RLS de `opinioes` segue o padrão do repositório (`app_enable_tenant_rls`). A recepção é recusada no gatilho (`RECUSA_DA_RECEPCAO_NO_GATILHO`).
+- Funções `SECURITY DEFINER`, listadas em `FUNCOES_COM_PAPEL` (`src/db/rls-guard.ts`):
+  - `app_opinioes_config()`: o paciente lê só o necessário da configuração do site.
+  - `app_opinioes_publicadas(p_limite)`: o site público lê as opiniões só por aqui (publicadas, autorizadas, site publicado e opiniões ligadas).
+  - `app_opinioes_resumo()`: média (uma casa) e total de todas as opiniões, publicadas ou não.
+  - `app_opiniao_apagar_a_pedido(...)`: apaga a pedido do paciente por canal de lista fechada.
+- Gatilhos: `opinioes_regras` (regras de negócio no banco), `opinioes_eventos` e `opinioes_sem_apagar` (apagar só pelos caminhos previstos).
+
+**Módulo `src/modules/site/opinioes.ts`.**
+- Portal do paciente: `situacaoDoPortal`, `minhaOpiniao`, `enviarOpiniao`, `alterarOpiniao`, `retirarAutorizacao`, `apagarOpiniao`. Só sessão de paciente com conta; o convite aparece depois de uma consulta realizada (`conviteDaOpiniao`). Menor de idade ou sem data de nascimento nunca aparece no site (`maiorDeIdade`).
+- Nutricionista: `listarOpinioes`, `estatisticasDasOpinioes`, `carregarTelaDasOpinioes`, `publicarOpiniao`, `naoPublicarOpiniao`, `responderOpiniao`, `apagarResposta`, `salvarConfigDasOpinioes`, `apagarOpiniaoAPedido`. Cada alteração usa `FOR UPDATE` e confere a `versao`; perdeu a corrida, a ação devolve `conflito`. A nutricionista não edita nem apaga a opinião, só publica, despublica e responde.
+- Sem `auditRead`: ler opinião não entra no Histórico de acessos (RN-598). Erro de banco nunca leva texto de comentário a log ou mensagem (regra 3).
+- `contarOpinioesNovasNaTransacao` alimenta o cartão "Opiniões novas" do Início; `opinioesParaPrevia` alimenta a prévia do site. Prévia e site público projetam do mesmo conjunto (teste em `publico.test.ts`).
+
+**Telas e rotas.** Painel: `/painel/site` (editor, foto, publicar, prévia) e `/painel/site/opinioes` (lista, filtros por situação, estatísticas, responder). Portal: `/p/opiniao`. Site público: seção "Opiniões de pacientes" na página do consultório (`/n/<slug>`), com aviso de que opiniões não são promessa de resultado.
+
+**LGPD.**
+- A exclusão atendida e a anonimização apagam a opinião; a rede de segurança roda em `anonimizarVencidos`.
+- O `dados.json` da exportação ganhou a seção `opinioes`.
+- Guarda da IA: `src/modules/ia/guardas-site.test.ts` impede que o conteúdo das opiniões chegue à IA.
+
+**Testes.** `opinioes.test.ts`, `opinioes-corrida.test.ts` (duas conexões), `lgpd.test.ts`, `banco.test.ts`; E2E em `e2e/site-opinioes.spec.ts` (IPs 10.9.28.110 a .129, consultório `e2e-site`). Runbook: `docs/operacao/site-opinioes.md`.
+
 ## Divergências encontradas
 
 Spec × código (o código é a referência):
