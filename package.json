@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "pretypecheck": "next typegen",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:tempo": "VITEST_SO_TEMPO=1 vitest run",
