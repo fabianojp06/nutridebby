@@ -8,7 +8,6 @@ import type { SecaoNoInicio } from '@/modules/ficha/inicio';
 import { SECOES_DA_FICHA } from '@/modules/ficha/secoes';
 import { SECOES_DO_PLANO_18 } from '../../../../../../test/ficha';
 import type { SecaoDaFicha } from '@/modules/ficha/tipos';
-import { ehDoPlano18 } from '../../../../../../test/ficha';
 import { Adicionar } from './adicionar';
 
 // Plano 18 (US-263, RN-280): o diálogo "Adicionar ao prontuário" — grupos, itens, destinos e o que some. Só a estrutura
