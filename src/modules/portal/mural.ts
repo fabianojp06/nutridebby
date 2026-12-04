@@ -9,6 +9,7 @@ import { novosNoPortalNaTransacao } from '@/modules/documentos/portal';
 import { situacaoParaPaciente } from '@/modules/pacientes/exames-enviados-constantes';
 import { lerPlanoNaTransacao } from '@/modules/plano-alimentar/carregar';
 import { auditRead } from '@/modules/plataforma/audit';
+import { conviteDaOpiniao } from '@/modules/site/opinioes';
 import { conteudosNovosNaTransacao } from './conteudos';
 import { paraRegistro } from './diario';
 import { comporMural, JANELA_MURAL_DIAS, LIMITE_DIARIO_NO_MURAL, MAX_CONTEUDOS_NO_MURAL, type FontesDoMural, type Mural } from './mural-regras';
@@ -59,6 +60,8 @@ export async function muralDoPaciente(ctx: TenantContext, tenant: TenantAgenda, 
       );
       const conteudos = await conteudosNovosNaTransacao(tx, patientId, janela, MAX_CONTEUDOS_NO_MURAL);
       const documentosNovos = await novosNoPortalNaTransacao(tx, ctx);
+      // Plano 28 (RN-578, RN-598): o convite da opinião — configuração, elegibilidade e se há opinião, sem auditRead
+      const opiniao = await conviteDaOpiniao(tx, ctx, agora);
 
       return {
         primeiroNome: primeiroNome(p?.nome ?? ''),
@@ -85,6 +88,7 @@ export async function muralDoPaciente(ctx: TenantContext, tenant: TenantAgenda, 
           : null,
         conteudos,
         documentosNovos,
+        opiniao,
       };
     },
     db,

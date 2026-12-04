@@ -5,6 +5,7 @@ import { closeDb, getDb } from '@/db/client';
 import {
   account,
   anthropometry,
+  appointments,
   consents,
   examesCatalogo,
   equipeMembros,
@@ -18,12 +19,14 @@ import {
   locaisAtendimento,
   mealPlans,
   notas,
+  opinioes,
   patientCadastro,
   patientTagLinks,
   patientTags,
   patients,
   rateLimit,
   tarefas,
+  siteProfissional,
   tenants,
   twoFactor,
   user,
@@ -53,6 +56,8 @@ import { TERMO_PACIENTE } from '@/modules/pacientes/termo-paciente';
 import { DPA_VERSAO } from '@/modules/plataforma/dpa';
 import { TERMO_FITOTERAPIA } from '@/modules/documentos/perfil-profissional';
 import { validarItem, validarItensDoModelo } from '@/modules/documentos/prescricao';
+import { AUTORIZACAO_OPINIAO_VERSAO } from '@/modules/site/constantes';
+import { removerFotoDoSite } from '@/modules/site/foto';
 
 export const E2E_ADMIN = { email: 'admin-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_NUTRI = { email: 'nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -104,6 +109,25 @@ export const E2E_CADASTRO_COMPLETO = {
   cpf: '18018018006',
 };
 export const E2E_CADASTRO_INCOMPLETO = { email: 'cadastro-incompleto-e2e@nutridebby.test', nome: 'Iris Cadastro Incompleto' };
+/**
+ * Plano 28 (SP-D72, T4c): o consultório `e2e-site` (/n/e2e-site), com a nutricionista `E2E_SITE`, o site publicado mostrando
+ * opiniões e um paciente com conta por estado do portal da spec §7.4 (/p/opiniao): `formulario` (elegível, sem opinião),
+ * `publicada` (opinião publicada, sem resposta), `respondida` (publicada e com resposta) e os três não elegíveis
+ * (`semAtendimento`, `menor` — 16 anos —, `semNascimento`). Mais cinco pacientes com opinião (`E2E_SITE_MEDIA`, sem login),
+ * para a média do site aparecer (5 notas ou mais, RN-582). O estado "opiniões não abertas" usa um paciente do
+ * `e2e-consultorio`, que fica sem site. As specs copiam as credenciais (importar este arquivo roda o seed).
+ */
+export const E2E_SITE = { email: 'site-e2e@nutridebby.test', password: 'Nutri2026segura' };
+const pacienteDoSite = (chave: string, nome: string) => ({ email: `site-${chave}-e2e@nutridebby.test`, password: 'Nutri2026segura', nome });
+export const E2E_SITE_PACIENTES = {
+  formulario: pacienteDoSite('formulario', 'Paciente Site Formulário'),
+  publicada: pacienteDoSite('publicada', 'Paciente Site Publicada'),
+  respondida: pacienteDoSite('respondida', 'Paciente Site Respondida'),
+  semAtendimento: pacienteDoSite('sem-atendimento', 'Paciente Site Sem Atendimento'),
+  menor: pacienteDoSite('menor', 'Paciente Site Menor'),
+  semNascimento: pacienteDoSite('sem-nascimento', 'Paciente Site Sem Nascimento'),
+} as const;
+export const E2E_SITE_MEDIA = [1, 2, 3, 4, 5].map((n) => pacienteDoSite(`media-${n}`, `Paciente Site Média ${n}`));
 
 const db = getDb();
 
@@ -140,6 +164,12 @@ const [consultorio] = await db
   })
   .returning({ id: tenants.id });
 
+// Plano 28 (SP-D72, T5): a foto do site sai por removerFotoDoSite (regra 9), na sessão `nutri`, antes de a linha do site ser
+// apagada abaixo (a linha com foto não se apaga: gatilho site_profissional_sem_apagar_com_foto). O ator é um id avulso
+// (`actorUserId` sem FK): a limpeza não depende de a nutricionista da
+// execução anterior existir (revisão de banco da T5, M4). Sem linha ou sem foto, nada a remover.
+await removerFotoDoSite({ tenantId: consultorio.id, role: 'nutri', actorUserId: randomUUID() }, { db });
+
 // Plano 05: o consultório do E2E começa com a agenda vazia a cada execução (filhas antes das mães)
 const AGENDA_E2E = ['whatsapp_conexoes', 'public_booking_requests', 'notifications', 'appointments', 'availability_blocks', 'availability_rules'];
 await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
@@ -164,6 +194,10 @@ await withTenant({ tenantId: consultorio.id, role: 'worker' }, async (tx) => {
     );
     await tx.execute(sql`delete from appointments where not ${comVinculo}`);
   }
+  // Plano 28 (SP-D72): /n/e2e-consultorio fica sem site (o agenda.spec da mesma rodada vê a página de agendamento de hoje).
+  // A linha com foto não se apaga (gatilho site_profissional_sem_apagar_com_foto): a foto já saiu acima, por
+  // removerFotoDoSite (regra 9).
+  await tx.delete(siteProfissional).where(eq(siteProfissional.tenantId, consultorio.id));
   // Os pacientes ativos das execuções anteriores vão para "arquivado": a lista de pacientes da nova consulta tem teto
   // (LIMITE_LISTA, por nome) e, no banco de dev reaproveitado, o paciente criado agora ficava fora dela (portal.spec, agenda)
   await tx.execute(sql`update patients set status = 'arquivado', updated_at = now() where status = 'ativo'`);
@@ -1240,6 +1274,124 @@ await withTenant(
   },
   db,
 );
+// Plano 28 (SP-D72, T4c): o consultório `e2e-site`, semeado pelas sessões de cada papel — a nutricionista grava o site, os
+// pacientes, as consultas `realizada`, a publicação e a resposta; cada paciente dá a própria opinião (o gatilho
+// opinioes_regras recusa o `worker`, e a sessão da aplicação não tem o contexto vazio). Repetível no banco de dev
+// reaproveitado: o consultório e os pacientes são achados pelo slug e pelo e-mail; a linha do site volta ao estado de partida a
+// cada execução (a foto sai antes, por removerFotoDoSite, regra 9); a consulta e a opinião só entram se o
+// paciente ainda não tiver; a publicação e a resposta voltam ao estado de cada paciente.
+const AUTORIZACAO_DA_SEMENTE = AUTORIZACAO_OPINIAO_VERSAO; // T7: a versão vigente do texto do módulo (o que a tela mostra)
+const PERFIL_DO_SITE = { crn: 'CRN-3 28028', nomeProfissional: 'Nutri Site E2E da Silva', agendamentoPublicoAtivo: true, enderecoConsultorio: 'Rua do Site E2E, 28' };
+const [consultorioSite] = await db
+  .insert(tenants)
+  .values({ slug: 'e2e-site', nomeExibicao: 'Consultório Site E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...PERFIL_DO_SITE })
+  .onConflictDoUpdate({ target: tenants.slug, set: { status: 'ativa', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...PERFIL_DO_SITE } })
+  .returning({ id: tenants.id });
+await db.delete(user).where(eq(user.email, E2E_SITE.email));
+const siteNutriId = randomUUID();
+await db.insert(user).values({ id: siteNutriId, name: 'Nutri Site E2E', email: E2E_SITE.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioSite.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: siteNutriId, accountId: siteNutriId, providerId: 'credential', password: await hashPassword(E2E_SITE.password) });
+const ctxSite: TenantContext = { tenantId: consultorioSite.id, role: 'nutri', actorUserId: siteNutriId };
+// T5: a foto que o E2E da T9b trocar sai antes de a linha voltar ao estado de partida (regra 9; a partida é sem foto)
+await removerFotoDoSite(ctxSite, { db });
+const agoraDoSite = new Date();
+const SITE_DE_PARTIDA = {
+  publicadoEm: agoraDoSite,
+  indexavel: false,
+  estilo: 'claro' as const,
+  chamada: 'Nutrição sem complicação',
+  apresentacao: 'Atendimento de nutrição para a rotina de cada paciente, no consultório e on-line.',
+  areasAtuacao: ['Nutrição clínica', 'Reeducação alimentar'],
+  formacao: ['Graduação em Nutrição'],
+  linkInstagram: null, linkFacebook: null, linkTiktok: null, linkYoutube: null, linkLinkedin: null, linkSite: null,
+  mostrarEmail: false, mostrarTelefone: false, mostrarWhatsapp: false, mostrarLocais: true,
+  opinioesAtivas: true,
+  opinioesNoSite: true,
+  opinioesAvisoLidoEm: agoraDoSite,
+  updatedAt: agoraDoSite,
+};
+await withTenant(
+  ctxSite,
+  (tx) => tx.insert(siteProfissional).values({ tenantId: consultorioSite.id, ...SITE_DE_PARTIDA }).onConflictDoUpdate({ target: siteProfissional.tenantId, set: SITE_DE_PARTIDA }),
+  db,
+);
+type PacienteDoSite = { email: string; password: string; nome: string };
+type EstadoDoSite = { nascimento: 'adulto' | 'menor' | 'nenhum'; atendimento: boolean; opiniao?: { nota: number; comentario: string | null; publicar: boolean; resposta: string | null } };
+const PACIENTES_DO_SITE: [PacienteDoSite, EstadoDoSite][] = [
+  [E2E_SITE_PACIENTES.formulario, { nascimento: 'adulto', atendimento: true }],
+  [E2E_SITE_PACIENTES.publicada, { nascimento: 'adulto', atendimento: true, opiniao: { nota: 5, comentario: 'Atendimento atencioso e explicações claras.', publicar: true, resposta: null } }],
+  [E2E_SITE_PACIENTES.respondida, { nascimento: 'adulto', atendimento: true, opiniao: { nota: 4, comentario: 'Gostei das orientações para a semana.', publicar: true, resposta: 'Obrigada pela confiança!' } }],
+  [E2E_SITE_PACIENTES.semAtendimento, { nascimento: 'adulto', atendimento: false }],
+  [E2E_SITE_PACIENTES.menor, { nascimento: 'menor', atendimento: true }],
+  [E2E_SITE_PACIENTES.semNascimento, { nascimento: 'nenhum', atendimento: true }],
+  ...E2E_SITE_MEDIA.map((m, k): [PacienteDoSite, EstadoDoSite] => [m, { nascimento: 'adulto', atendimento: true, opiniao: { nota: [5, 4, 5, 3, 4][k], comentario: null, publicar: false, resposta: null } }]),
+];
+for (const [k, [cred, estado]] of PACIENTES_DO_SITE.entries()) {
+  const senha = await hashPassword(cred.password);
+  const [ja] = await db.select({ id: user.id }).from(user).where(eq(user.email, cred.email));
+  const userId = ja?.id ?? randomUUID();
+  if (ja) {
+    await db.update(account).set({ password: senha }).where(eq(account.userId, userId));
+  } else {
+    await db.insert(user).values({ id: userId, name: cred.nome, email: cred.email, emailVerified: true, appRole: 'paciente' });
+    await db.insert(account).values({ id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: senha });
+  }
+  await db.insert(consents).values({ userId, tenantId: consultorioSite.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+  // 16 anos no dia, no fuso do consultório (refeito a cada execução: o "menor" não fica maior com o banco reaproveitado)
+  const nascimento =
+    estado.nascimento === 'adulto'
+      ? '1990-01-01'
+      : estado.nascimento === 'menor'
+        ? sql<string>`((now() at time zone (select fuso from tenants where id = ${consultorioSite.id}))::date - interval '16 years')::date`
+        : null;
+  // sem data de nascimento só com origem `agendamento_publico` (CHECK patients_nascimento_e_sexo)
+  const origem = estado.nascimento === 'nenhum' ? 'agendamento_publico' : 'nutri';
+  const patientId = await withTenant(
+    ctxSite,
+    async (tx) => {
+      const [p] = await tx
+        .insert(patients)
+        .values({ tenantId: consultorioSite.id, userId, nome: cred.nome, dataNascimento: nascimento, sexo: 'F', email: cred.email, origem })
+        .onConflictDoUpdate({ target: [patients.tenantId, patients.email], set: { userId, nome: cred.nome, dataNascimento: nascimento, status: 'ativo', updatedAt: new Date() } })
+        .returning({ id: patients.id });
+      if (estado.atendimento) {
+        const [feita] = await tx.select({ id: appointments.id }).from(appointments).where(and(eq(appointments.patientId, p.id), eq(appointments.status, 'realizada'))).limit(1);
+        if (!feita) {
+          // um dia por paciente, no passado recente (o convite do mural vale 14 dias depois da consulta, RN-578)
+          const inicio = new Date(Date.UTC(agoraDoSite.getUTCFullYear(), agoraDoSite.getUTCMonth(), agoraDoSite.getUTCDate() - 2 - k, 13));
+          await tx.insert(appointments).values({ tenantId: consultorioSite.id, patientId: p.id, inicio, fim: new Date(inicio.getTime() + 3_600_000), modalidade: 'presencial', origem: 'nutri', status: 'realizada', presencaEm: inicio });
+        }
+      }
+      return p.id;
+    },
+    db,
+  );
+  if (!estado.opiniao) continue;
+  const { nota, comentario, publicar, resposta } = estado.opiniao;
+  const ctxPaciente: TenantContext = { tenantId: consultorioSite.id, role: 'paciente', patientId, actorUserId: userId };
+  await withTenant(
+    ctxPaciente,
+    async (tx) => {
+      const [tem] = await tx.select({ id: opinioes.id }).from(opinioes).where(eq(opinioes.patientId, patientId));
+      if (!tem) {
+        await tx.insert(opinioes).values({
+          tenantId: consultorioSite.id, patientId, nota, comentario, mostrarComo: 'iniciais', nomeNoSite: cred.nome.split(' ')[0] + ' ' + cred.nome.split(' ').at(-1)![0] + '.',
+          autorizacaoVersao: publicar ? AUTORIZACAO_DA_SEMENTE : null,
+        });
+      }
+    },
+    db,
+  );
+  await withTenant(
+    ctxSite,
+    async (tx) => {
+      const [o] = await tx.select({ id: opinioes.id, situacao: opinioes.situacao, autorizada: opinioes.autorizouPublicarEm, resposta: opinioes.resposta }).from(opinioes).where(eq(opinioes.patientId, patientId));
+      if (publicar && o.autorizada && o.situacao !== 'publicada') await tx.update(opinioes).set({ situacao: 'publicada' }).where(eq(opinioes.id, o.id));
+      if (o.resposta !== resposta) await tx.update(opinioes).set({ resposta }).where(eq(opinioes.id, o.id));
+    },
+    db,
+  );
+}
 
 await stopBoss(); // a publicação do plano enfileira o PDF
 await closeDb();

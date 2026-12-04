@@ -11,7 +11,7 @@ export const SECOES_DO_PORTAL: readonly SecaoPortal[] = [
   { href: '/p/jornada', rotulo: 'Jornada', tambem: ['/p/evolucao', '/p/agenda', '/p/questionarios'] },
   { href: '/p/plano', rotulo: 'Plano', tambem: ['/p/compras', '/p/conteudos', '/p/metas'] },
   { href: '/p/exames', rotulo: 'Exames', tambem: [] },
-  { href: '/p/perfil', rotulo: 'Eu', tambem: ['/p/documentos', '/p/meus-dados', '/p/ajuda'] },
+  { href: '/p/perfil', rotulo: 'Eu', tambem: ['/p/documentos', '/p/meus-dados', '/p/ajuda', '/p/opiniao'] },
 ];
 
 /** As seções que este paciente vê (RN-192): sem o recebimento e sem envio, "Exames" some (a rota continua abrindo pelo endereço). */

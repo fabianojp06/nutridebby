@@ -9,7 +9,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `publico` (Plano 05, D11): contexto de sistema das páginas sem login (/n/<slug>, link da consulta) e do
  * cálculo de horários livres. No banco, toda tabela com tenant_id nega o `publico` (RESTRICTIVE `publico_negado`),
  * menos as de `PUBLICO_LIBERADO` (src/db/rls-guard.ts), só nos comandos listados. A RLS não restringe colunas:
- * por isso o `publico` só é usado dentro de funções fechadas de src/modules/agenda que devolvem o mínimo (intervalos, ids).
+ * por isso o `publico` só é usado dentro de funções fechadas que devolvem o mínimo — as de src/modules/agenda (intervalos,
+ * ids) e, no Plano 28, a leitura do site publicado em src/modules/site (`site_profissional` pela RESTRICTIVE
+ * `site_so_publicado_ao_publico`, objeto de chaves fechadas; as opiniões só pelas funções de projeção do banco).
  */
 /**
  * `recepcao` (Plano 26, RN-498, RN-505): a pessoa da recepção do consultório, sempre com o ator (a conta dela), nunca com
