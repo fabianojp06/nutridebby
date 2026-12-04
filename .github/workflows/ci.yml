@@ -27,6 +27,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Heap do Node em todos os jobs: o tsc, o type check do `next build` e os workers do vitest chegam perto de 2 GB (o limite padrão
+# num container de 6 a 8 GB) e passam a falhar por falta de memória ou a rodar com o coletor de lixo no limite (04/12/2026).
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 permissions:
   contents: read
 
