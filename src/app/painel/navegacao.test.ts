@@ -7,6 +7,7 @@ import { classeDoItem, iniciais, ITEM_EXAMES, ITEM_MENSAGENS, ITEM_TAREFAS, ITEN
 const caminho = vi.hoisted(() => ({ atual: '/painel' }));
 vi.mock('next/navigation', () => ({ usePathname: () => caminho.atual }));
 const { MenuPainel } = await import('./menu-painel');
+import { MSG_METAS } from '@/modules/metas/constantes';
 
 describe('menu do painel (D20)', () => {
   it('iniciais: duas primeiras palavras, maiúsculas', () => {
@@ -155,14 +156,20 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     expect(itemAtual('/painel/questionariosx')).toBeNull();
     expect(itensDoMenu({ exames: true, mensagens: true }).map((i) => i.href)).not.toContain('/painel/questionarios');
   });
-  it('Plano 27 (QP-D63): o cartão "Questionários pré-consulta" no fim do hub; "Modelos de metas" e /painel/metas só no PR 3', () => {
+  it('Plano 27 (QP-D63): os cartões "Questionários pré-consulta" e "Modelos de metas" no fim do hub, nessa ordem', () => {
     const pagina = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\n\];/.exec(pagina)?.[1] ?? '';
     const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs.at(-1)).toBe('/painel/questionarios');
+    expect(hrefs.slice(-2)).toEqual(['/painel/questionarios', '/painel/metas']);
     expect(cartoes).toContain('titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes');
-    expect(hrefs).not.toContain('/painel/metas');
-    expect(itemAtual('/painel/metas')).toBeNull();
+    expect(cartoes).toContain("{ href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto }");
+    expect(MSG_METAS.configuracoes).toEqual({ titulo: 'Modelos de metas', texto: 'Metas prontas para dar aos pacientes.' });
+  });
+  it('Plano 27 (spec §4.1, T7a): "Modelos de metas" mora no hub Configurações; o menu não ganha item', () => {
+    for (const caminho of ['/painel/metas', '/painel/metas/novo', '/painel/metas/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b'])
+      expect(itemAtual(caminho), caminho).toBe('/painel/configuracoes');
+    expect(itemAtual('/painel/metasx')).toBeNull();
+    expect(itensDoMenu({ exames: true, mensagens: true }).map((i) => i.href)).not.toContain('/painel/metas');
   });
 });
 

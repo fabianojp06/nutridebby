@@ -6,6 +6,7 @@ import { makeDb } from '../../../test/db';
 import { novaEtiqueta, novoConteudo } from '../../../test/conteudos';
 import { documentoNoBanco, liberarDocumentos } from '../../../test/documentos';
 import { envioNoBanco } from '../../../test/exames-enviados';
+import { metaNoBanco } from '../../../test/metas';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
 import { closeDb } from '@/db/client';
@@ -22,7 +23,8 @@ import { desligarMeuLembrete, pausarMeusLembretes } from '@/modules/lembretes/pa
 import { listarAntropometrias } from '@/modules/pacientes/antropometria';
 import { situacaoDoAcesso } from '@/modules/pacientes/convite-paciente';
 import { criarExame } from '@/modules/pacientes/exames';
-import { hojeNoFuso } from '@/modules/pacientes/datas';
+import { metasDeHoje } from '@/modules/metas/paciente';
+import { hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
 import { consultasDoPaciente } from '@/modules/portal/agenda';
 import { feedDeConteudos } from '@/modules/portal/conteudos';
@@ -218,6 +220,16 @@ async function montar() {
   await desligarMeuLembrete(ctxAna, suplemento.id, true, { db: app.db });
   await pausarMeusLembretes(ctxAna, true, { db: app.db });
 
+  // Plano 27 (RN-556): a vigente e a sem fim aparecem no app; a futura, a terminada (QP-D55) e a encerrada, não
+  const hojeDb = hojeNoFuso(FUSO);
+  const metas = [
+    await metaNoBanco(dono.db, T, ana.id, { inicio: somarDias(hojeDb, -3), fim: somarDias(hojeDb, 3) }),
+    await metaNoBanco(dono.db, T, ana.id, { inicio: hojeDb }),
+    await metaNoBanco(dono.db, T, ana.id, { inicio: somarDias(hojeDb, 2) }),
+    await metaNoBanco(dono.db, T, ana.id, { inicio: somarDias(hojeDb, -9), fim: somarDias(hojeDb, -1) }),
+    await metaNoBanco(dono.db, T, ana.id, { inicio: somarDias(hojeDb, -9), situacao: 'encerrada' }),
+  ];
+
   const { paciente: bia, userId: biaUser } = await pacienteComConta(app.db, T, { status: 'arquivado' });
   const { paciente: caio, userId: caioUser } = await pacienteComConta(app.db, T);
   await plano(T, caio.id, { status: 'publicado', versao: 1, publicadoEm: new Date('2026-11-05T15:00:00Z'), refeicoes: [{ itens: [] }] });
@@ -241,6 +253,7 @@ async function montar() {
       envios: [envioCancelado, envioRecebido],
       exames: [exameLiberado, exameNaoLiberado],
       questionarios: [qAberto, qAvulso, qCancelado, qRespondido, qDeConsultaCancelada],
+      metas,
       avaliacoes: [av1.id, av2.id],
       atendimentos: [at1.id, at2.id],
       consultas: [consultaFutura, pedidoFuturo, consultaPassada, consultaCancelada],
@@ -316,6 +329,15 @@ const CASOS: Record<string, Caso> = {
       return { total: q.length, ids: q.map((x) => x.id) };
     },
   },
+  // Plano 27 (RN-556, T8): as metas do card "Metas de hoje" — a leitura real do portal (`metasDeHoje`, a mesma de /p/metas:
+  // META_VISIVEL), na sessão da Ana
+  metas: {
+    pedidos: (c) => c.ids.metas,
+    portal: async (c) => {
+      const m = await metasDeHoje(c.ctxAna, { db: app.db });
+      return { total: m.length, ids: m.map((x) => x.id) };
+    },
+  },
 };
 
 const pedidosDe = (c: Awaited<ReturnType<typeof montar>>) => Object.fromEntries(Object.entries(CASOS).map(([id, k]) => [id, k.pedidos(c)]));
@@ -325,7 +347,7 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
   it('cobertura: toda seção de SECOES_DA_FICHA com `noApp` tem o caso no cenário de paridade (RNF-263 b)', () => {
     const comNoApp = SECOES_DA_FICHA.filter((s) => s.noApp).map((s) => s.id);
     expect(semOrdem(Object.keys(CASOS))).toEqual(semOrdem(comNoApp));
-    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados', 'exames', 'questionarios']));
+    expect(comNoApp).toEqual(expect.arrayContaining(['plano-alimentar', 'antropometria', 'atendimentos', 'documentos', 'exames-enviados', 'exames', 'questionarios', 'metas']));
   });
 
   it('paridade: cada contagem e cada selo = o que a função do portal devolve à Ana na sessão dela (Review Focus 2)', async () => {
@@ -340,9 +362,11 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
       expect(semOrdem(r.visiveis[id] ?? []), id).toEqual(semOrdem(pedidos.filter((i) => portal.ids.includes(i))));
     }
     // os casos do cenário, para o teste não passar com tudo zerado
-    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 3, 'exames-enviados': 1, exames: 1, consultas: 3, questionarios: 2 });
+    expect(r.contagens).toMatchObject({ 'plano-alimentar': 1, antropometria: 2, atendimentos: 2, documentos: 3, 'exames-enviados': 1, exames: 1, consultas: 3, questionarios: 2, metas: 2 });
     expect(r.visiveis.exames).toEqual([c.ids.exames[0]]); // Plano 22: só o liberado tem o selo
     expect(r.visiveis.consultas).toEqual(expect.arrayContaining(c.ids.consultas.slice(0, 2))); // sem a realizada e a cancelada
+    // a vigente e a sem fim; nem a futura, nem a terminada, nem a encerrada (META_VISIVEL, QP-D55)
+    expect(semOrdem(r.visiveis.metas)).toEqual(semOrdem(c.ids.metas.slice(0, 2)));
     // o aberto com consulta e o avulso; nem o cancelado, nem o respondido, nem o da consulta cancelada (RN-524)
     expect(semOrdem(r.visiveis.questionarios)).toEqual(semOrdem(c.ids.questionarios.slice(0, 2)));
     expect(r.visiveis['plano-alimentar']).toEqual([c.ids.planos[1]]); // o arquivado (que a RLS entrega) fica sem selo

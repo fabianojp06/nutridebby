@@ -449,6 +449,27 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(GUIAS.findIndex((x) => x.id === 'questionarios')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'prontuario'));
     expect(g.passos.map((p) => p.alvo)).toEqual(['questionarios-novo', 'questionarios-automatico']);
   });
+  it('Plano 27 (T7a, RNF-525): o guia "Modelos de metas" cobre as três rotas, vem antes do prontuário e aponta os dois alvos da tela', () => {
+    const g = GUIAS.find((x) => x.id === 'metas-modelos')!;
+    expect(g.versao).toBe(1);
+    expect(g.titulo).toBe('Modelos de metas');
+    for (const rota of ['/painel/metas', '/painel/metas/novo', `/painel/metas/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('metas-modelos');
+    expect(guiaDaRota('/painel/metasx')).toBeNull();
+    expect(GUIAS.findIndex((x) => x.id === 'metas-modelos')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'prontuario'));
+    expect(g.passos.map((p) => p.alvo)).toEqual(['metas-novo', 'metas-incluir-sugestoes']);
+    // a dica fixa da tela (normas: sugestões gerais, ajustar ao paciente) também está no guia
+    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ')).toContain('ajuste cada meta ao paciente');
+  });
+  it('Plano 27 (T7b, RN-549): o guia de metas só promete o atalho dos lembretes com a condição (sem lembrete ligado desse tipo)', () => {
+    const g = GUIAS.find((x) => x.id === 'metas-modelos')!;
+    const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)];
+    const doAtalho = textos.filter((t) => /atalho/.test(t));
+    expect(doAtalho).toHaveLength(1);
+    expect(doAtalho[0]).toContain('quando o paciente ainda não tem um lembrete ligado desse tipo');
+  });
+  it('Plano 27 (T7b): a seção Metas e o registro da meta ficam no guia do Plano alimentar', () => {
+    for (const rota of [`/painel/pacientes/${UUID}/plano-alimentar`, `/painel/pacientes/${UUID}/plano-alimentar/metas/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('plano-alimentar');
+  });
   it('Plano 27 (T3): Anamnese › Questionários e a tela do envio ficam no guia do prontuário', () => {
     for (const rota of [`/painel/pacientes/${UUID}/anamnese/questionarios`, `/painel/pacientes/${UUID}/anamnese/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('prontuario');
   });

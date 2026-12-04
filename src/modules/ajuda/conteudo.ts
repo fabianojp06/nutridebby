@@ -72,6 +72,8 @@ export const GUIAS: readonly Guia[] = [
     id: 'plano-alimentar',
     // Plano 14B-2: item da IA sem subir a versão (depende da liberação, como no Plano 11)
     versao: 2, // Plano 17: a seção Lembretes no app
+    // Plano 27 (T7b): o padrão já cobre a seção Metas e o registro da meta (`plano-alimentar/metas/{id}`); o passo da seção
+    // Metas e a versão + 1 entram na Tarefa 10
     padrao: new RegExp(`^/painel/pacientes/${ID}/plano-alimentar(/.*)?$`),
     titulo: 'Plano alimentar',
     ajuda: {
@@ -275,6 +277,39 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { alvo: 'questionarios-novo', titulo: 'Novo questionário', texto: 'Crie um questionário com as perguntas que você quer ver antes da consulta. O "Texto de abertura" explica ao paciente por que você pede as respostas.' },
       { alvo: 'questionarios-automatico', titulo: 'Envio automático', texto: 'Com "Enviar sozinho" marcado, o questionário escolhido sai sozinho antes da primeira consulta ou de toda consulta, com 1 a 7 dias de antecedência.' },
+    ],
+  },
+  {
+    // Plano 27 (T7a, RNF-525): a biblioteca de metas e "Incluir sugestões"; antes do `prontuario` (a ordem decide)
+    id: 'metas-modelos',
+    versao: 1,
+    padrao: /^\/painel\/metas(\/.+)?$/,
+    titulo: 'Modelos de metas',
+    ajuda: {
+      resumo: 'Metas prontas do consultório para dar aos pacientes, como beber água ou dormir melhor.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Para começar rápido, use "Incluir sugestões": entram 6 metas prontas, que você pode editar ou arquivar. O botão some depois do primeiro modelo.',
+            'Para criar a sua, use "Novo modelo": escreva a meta, o "Como fazer" (opcional), a categoria e, se quiser, o lembrete do app que combina com ela ("Sugerir lembrete").',
+            'As sugestões são gerais: ajuste cada meta ao paciente antes de atribuir.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Mudar ou arquivar um modelo não muda as metas já dadas aos pacientes: cada meta é uma cópia do modelo.',
+            'O modelo arquivado sai desta lista e da escolha de "Nova meta" na aba Plano alimentar do paciente.',
+            'Não dá para ter dois modelos com o mesmo título (maiúsculas e minúsculas contam como iguais).',
+            'O lembrete sugerido não é criado sozinho: quando o paciente ainda não tem um lembrete ligado desse tipo, a meta dele mostra um atalho para a seção "Lembretes no app".',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'metas-novo', titulo: 'Novo modelo', texto: 'Crie uma meta pronta com a categoria e, se quiser, o lembrete do app que combina com ela. Depois é só escolhê-la ao dar uma meta ao paciente.' },
+      { alvo: 'metas-incluir-sugestoes', titulo: 'Incluir sugestões', texto: 'Inclui 6 metas prontas para começar. São sugestões gerais: ajuste cada meta ao paciente antes de atribuir. O botão some depois do primeiro modelo.' },
     ],
   },
   {

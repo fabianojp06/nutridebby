@@ -168,3 +168,79 @@ subagente consulta a produção.
   `ON CONFLICT DO NOTHING`: rodadas repetidas não duplicam envio).
 
 **Nunca** voltar para uma imagem anterior ao PR 1 (ver a seção 1).
+
+---
+
+## 3. PR 3 — metas (biblioteca, ficha e o registro diário no app)
+
+### O que muda
+
+**Sem migration** (as tabelas `metas_modelos`, `metas_paciente` e `metas_registros` e os gatilhos são do PR 1). Entram:
+
+- **Painel**: Configurações › Modelos de metas (biblioteca do consultório, "Incluir sugestões" enquanto o consultório nunca
+  teve modelo); na ficha, a seção **"Metas"** da aba Plano alimentar (atribuir a partir de um modelo ou à mão, até 8
+  vigentes; os 7 últimos dias e a adesão de 30; "Editar", "Encerrar" e o atalho "Criar lembrete de …" do Plano 17), o
+  registro da meta (30 dias) e a seção "Metas" do Início da ficha (com o "No app do paciente").
+- **Paciente**: o card **"Metas de hoje"** em Hoje (depois dos cartões do aparelho) com "Cumpri"/"Não cumpri" de hoje, e
+  a página **"Minhas metas"** (`/p/metas`, pelo link "Ver minhas metas"), com hoje e ontem graváveis e os 5 dias anteriores
+  em leitura. O dia gravado vem sempre do banco, no fuso do consultório (a tela só diz "hoje" ou "ontem").
+- **LGPD**: o pedido de exclusão atendido encerra as metas ativas (os registros ficam, são prontuário); a anonimização não
+  toca nas metas. O `dados.json` ganha `metas` e o `prontuario.pdf`, a seção "Metas" (adesão e registros).
+- O título da meta nunca vai a push, e-mail, log, URL nem ao título da aba (`<title>`): as telas do registro e de "Minhas
+  metas" têm título fixo ("Registro da meta", "Minhas metas").
+
+### Antes do merge
+
+1. CI verde e o E2E do PR (`metas.spec.ts`, os dois de acessibilidade e `ficha.spec.ts`) rodado pela orquestradora.
+2. Carga (RNF-521): o p95 de Hoje (`/p/inicio`, agora com os dois cards na transação da faixa), de "Minhas metas"
+   (`/p/metas`) e do Início da ficha dentro de 800 ms e o do registro do dia (`POST /api/p/metas/:id`) dentro de 300 ms
+   (thresholds de `test/carga/cenario.js`), com a semente de carga que dá 3 metas e 1 questionário aberto aos pacientes de
+   sessão (`docs/operacao/carga.md`, com OK do dono e na madrugada; anotar no PR).
+3. Conferir o backup da madrugada (`/var/log/backup.log`).
+4. OK explícito do dono no PR, fora das 03h às 07h30 BRT.
+
+### Depois do deploy
+
+- **Antes de a Debby usar "Incluir sugestões"** (e de dar a primeira meta), lembrá-la das duas pendências legais da spec
+  (§15) que são justamente sobre as metas — não travam a v1, mas ela decide sabendo: **P-Q1** (o registro diário de metas,
+  como o questionário, é telemonitoramento da Res. CFN 760/2023 e pede o TCLE antes? — CRN-3) e **P-Q5** (a meta de
+  atividade física cabe como orientação geral da nutricionista, Res. CFN 599/2018, art. 40, e 856/2026, art. 54? — CRN-3;
+  uma das 6 sugestões é de atividade física, e ela pode deixá-la de fora ou arquivá-la).
+- Abrir Configurações › Modelos de metas uma vez e, se a Debby quiser, "Incluir sugestões" (as 6 sugestões gerais; ela
+  ajusta cada meta ao paciente antes de atribuir).
+- Conferir num paciente de teste (ou com a Debby): atribuir uma meta, abrir o app desse paciente e tocar "Cumpri" em Hoje
+  — o botão fica marcado e aparece "Registrado: cumpriu hoje."; na seção "Metas" da ficha, o dia de hoje aparece como
+  "Cumpriu" na faixa dos 7 dias.
+- Nada no worker: as metas não têm job nem aviso (o atalho dos lembretes usa os lembretes do Plano 17, que já existem).
+
+### Volta atrás (imagem anterior ao PR 3, a do PR 2)
+
+**Nada a fazer antes de voltar.** A imagem anterior não conhece as metas: os cards somem (o "Metas de hoje" do app, a
+seção "Metas" da ficha e do Início, "Modelos de metas" em Configurações) e `/p/metas` dá 404. **Os registros ficam** no
+banco, intactos (sem DELETE; ninguém os grava enquanto a imagem antiga estiver no ar), e voltam a aparecer com a imagem
+nova.
+
+**Enquanto a imagem antiga estiver no ar**:
+
+- **Os bloqueios feitos nesse período não encerram as metas** (o encerramento no bloqueio é do PR 3), e a volta à imagem
+  nova **não refaz** o encerramento. É inofensivo: o gatilho `metas_registros_regras` exige o titular `ativo` (o paciente
+  bloqueado não registra), e a equipe não edita a meta de paciente bloqueado (o gatilho `metas_paciente_regras` só deixa
+  "encerrar"). A meta fica "Ativa" na ficha (seção Metas e Início) e na exportação, e **não dá para encerrá-la pela tela** depois
+  da volta: a ficha do paciente bloqueado é só consulta (a seção não mostra "Encerrar" e o servidor recusa a escrita).
+  Anote os pacientes bloqueados nesse período; acertar essas metas é mudança no banco de produção, só com o OK do dono
+  (manual técnico, cap. 4, divergência 44).
+  **De volta à imagem nova, para achá-los** (decisão #171: só anotar, sem caminho novo no app): no banco, **só pelo
+  dono**, com a confirmação de sempre (regra 3 do servidor; **só leitura**; nenhuma sessão nem subagente roda). Com a
+  imagem do PR 3 no ar, o bloqueio encerra as metas na mesma transação: todo paciente bloqueado com meta "Ativa" foi
+  bloqueado com a imagem antiga. A consulta devolve só ids, a data do bloqueio e a contagem — nunca o título da meta
+  (RN-551) nem o nome do paciente:
+  `docker exec -i $(docker ps -q -f name=nutri_db | head -n1) psql -U postgres -d nutri -c "select m.tenant_id,
+  m.patient_id, p.bloqueado_em, p.anonimizado_em is not null as anonimizado, count(*) as metas_ativas from metas_paciente
+  m join patients p on p.tenant_id = m.tenant_id and p.id = m.patient_id where p.status = 'bloqueado' and m.situacao =
+  'ativa' group by m.tenant_id, m.patient_id, p.bloqueado_em, p.anonimizado_em order by p.bloqueado_em"`.
+  Nenhuma linha: nada a acertar.
+- **A exportação sai sem as metas**: o `dados.json` sem `metas` e o `prontuario.pdf` sem a seção "Metas". **A cópia ao
+  titular (LGPD, art. 18, II; RN-553) pedida nesse período sai incompleta**: anotar os pedidos atendidos com a imagem
+  antiga e, de volta à imagem nova, gerar a exportação de novo para esses titulares.
+
+**Nunca** voltar para uma imagem anterior ao PR 1 (ver a seção 1); voltar para a do PR 1 segue também a seção 2.

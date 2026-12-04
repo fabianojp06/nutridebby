@@ -61,6 +61,7 @@ function dados(atendimentos: number, exames: number): DadosExportacao {
     laudosForaDoZip: false,
     tarefas: [],
     questionarios: [],
+    metas: [],
   };
 }
 

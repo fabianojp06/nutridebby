@@ -64,10 +64,10 @@ export function itensDoMenu(
 /** US-162: "Exames recebidos (3)"; Plano 25 (RN-459): "Mensagens (2)"; Plano 29: "Tarefas (2)"; sem pendentes, só o nome. */
 export const rotuloDoItem = (rotulo: string, contador: number): string => (contador > 0 ? `${rotulo} (${contador})` : rotulo);
 
-/** Telas que moram no hub "Configurações" (o item fica marcado nelas). Plano 27: os questionários pré-consulta. */
+/** Telas que moram no hub "Configurações" (o item fica marcado nelas). Plano 27: os questionários pré-consulta e os modelos de metas. */
 /** Plano 22 (EP-D51): `/painel/exames` (catálogo e modelos de solicitação) no fim; `/painel/exames-recebidos` não casa (`dentro`). */
 /** Plano 22 (T10b, EP-D51): `/painel/prescricao` (itens salvos e modelos de prescrição) no fim; Plano 27: `/painel/questionarios` (modelos de questionário pré-consulta). */
-const DO_HUB = ['/painel/configuracoes', '/painel/whatsapp', '/painel/alimentos', '/painel/planos/modelos', '/painel/anamnese/modelos', '/painel/exames', '/painel/prescricao', '/painel/questionarios'];
+const DO_HUB = ['/painel/configuracoes', '/painel/whatsapp', '/painel/alimentos', '/painel/planos/modelos', '/painel/anamnese/modelos', '/painel/exames', '/painel/prescricao', '/painel/questionarios', '/painel/metas'];
 const dentro = (caminho: string, base: string) => caminho === base || caminho.startsWith(`${base}/`);
 
 export function itemAtual(caminho: string): string | null {

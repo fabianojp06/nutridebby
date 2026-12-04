@@ -26,6 +26,8 @@ import {
   mealItems,
   mealPlans,
   meals,
+  metasPaciente,
+  metasRegistros,
   notifications,
   patientCadastro,
   patients,
@@ -35,7 +37,10 @@ import {
   storedFiles,
   user,
   locaisAtendimento,
+  type CategoriaMeta,
+  type LembreteSugerido,
   type SituacaoEnvio,
+  type SituacaoMeta,
   type ViaResposta,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -427,6 +432,29 @@ export type DadosExportacao = {
    * no escopo da equipe. O prontuario.pdf leva só os respondidos.
    */
   questionarios: QuestionarioExportado[];
+  /**
+   * Plano 27 (US-531, RN-553): as metas do titular — nos dois escopos, todas as situações: título, "Como fazer", categoria e
+   * lembrete sugerido (os códigos do banco), o período, a situação (`encerradaEm` em ISO; `diaDoEncerramento` no fuso do consultório) e os registros por dia (`dia` no fuso
+   * do consultório, `cumprida`). Quem deu a meta (`criadoPor`, id interno da equipe) só no escopo da equipe. O prontuario.pdf
+   * leva a lista com a adesão.
+   */
+  metas: MetaExportada[];
+};
+
+export type MetaExportada = {
+  titulo: string;
+  comoFazer: string | null;
+  categoria: CategoriaMeta;
+  lembreteSugerido: LembreteSugerido | null;
+  inicio: string;
+  fim: string | null;
+  situacao: SituacaoMeta;
+  encerradaEm: string | null;
+  /** O dia de `encerradaEm` no fuso do consultório (para o PDF). */
+  diaDoEncerramento: string | null;
+  registros: { dia: string; cumprida: boolean }[];
+  /** Só no escopo da equipe. */
+  criadoPor?: string;
 };
 
 export type QuestionarioExportado = {
@@ -500,6 +528,33 @@ const NOME_FORMULA = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]))
  * com os atuais. Mesma forma de antes, mais a sugestão de receita da refeição (o título, se ainda existir — D13; para o
  * titular, só se estiver publicada).
  */
+/**
+ * Plano 27 (US-531, RN-553): as metas do titular, da mais antiga à mais nova, com os registros por dia (do mais antigo).
+ * `metas_paciente` e `metas_registros` não são staff_only: o titular lê os próprios. Sem `criado_por` no escopo do titular.
+ */
+async function metasParaExportacao(tx: Tx, patientId: string, fuso: string, escopo: EscopoExportacao): Promise<MetaExportada[]> {
+  const metas = await tx.select().from(metasPaciente).where(eq(metasPaciente.patientId, patientId)).orderBy(asc(metasPaciente.inicio), asc(metasPaciente.createdAt), asc(metasPaciente.id));
+  if (!metas.length) return [];
+  const registros = await tx
+    .select({ metaId: metasRegistros.metaId, dia: metasRegistros.dia, cumprida: metasRegistros.cumprida })
+    .from(metasRegistros)
+    .where(eq(metasRegistros.patientId, patientId))
+    .orderBy(asc(metasRegistros.dia));
+  return metas.map((m) => ({
+    titulo: m.titulo,
+    comoFazer: m.comoFazer,
+    categoria: m.categoria,
+    lembreteSugerido: m.lembreteSugerido,
+    inicio: m.inicio,
+    fim: m.fim,
+    situacao: m.situacao,
+    encerradaEm: m.encerradaEm?.toISOString() ?? null,
+    diaDoEncerramento: m.encerradaEm ? hojeNoFuso(fuso, m.encerradaEm) : null,
+    registros: registros.filter((r) => r.metaId === m.id).map((r) => ({ dia: r.dia, cumprida: r.cumprida })),
+    ...(escopo === 'equipe' ? { criadoPor: m.criadoPor } : {}),
+  }));
+}
+
 async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExportacao): Promise<DadosExportacao['planos']> {
   if (!ids.length) return [];
   const ps = await tx.select().from(mealPlans).where(inArray(mealPlans.id, ids)).orderBy(asc(mealPlans.versao));
@@ -579,6 +634,7 @@ export async function montarDados(
     ).map((x) => [x.anamneseId, x.respondidoEm]),
   );
   const questionarios = await questionariosParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
+  const metas = await metasParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
   const an = await tx
     .select()
     .from(anthropometry)
@@ -886,6 +942,7 @@ export async function montarDados(
     financeiro,
     tarefas: tarefasDoTitular,
     questionarios,
+    metas,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));

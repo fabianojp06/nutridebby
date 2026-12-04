@@ -47,7 +47,7 @@ test('US-123: pacote de Diabetes → marca → aprovar → aparece em "Criar a p
   const prontuario = await criarPacientePeloFormulario(nutri, { nome: `Paciente Modelos IA ${sufixo}`, email: `modelos-ia-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   await expect(nutri.getByRole('heading', { level: 1, name: `Paciente Modelos IA ${sufixo}` })).toBeVisible();
   await nutri.goto(`${prontuario}/plano-alimentar`);
-  const escolha = nutri.getByLabel('Modelo');
+  const escolha = nutri.getByLabel('Modelo', { exact: true });
   await expect(escolha.locator(`option[value="${aprovado}"]`)).toHaveCount(1);
   await expect(escolha.locator('option', { hasText: 'Diabetes: Plano sugerido 2' })).toHaveCount(0);
   await escolha.selectOption(aprovado);

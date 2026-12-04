@@ -24,6 +24,10 @@ export type IdsDoPainel = {
   modeloQuestionario: string;
   /** Plano 27 (US-521): o envio "Enviar questionário" pela ficha (Anamnese › Questionários). */
   envioQuestionario: string;
+  /** Plano 27 (US-527): um modelo de meta da biblioteca ("Incluir sugestões" na primeira vez). */
+  modeloMeta: string;
+  /** Plano 27 (US-528): a meta dada ao paciente pela seção Metas do Plano alimentar ("Adicionar meta"). */
+  metaPaciente: string;
 };
 
 /**
@@ -150,4 +154,8 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/questionarios/[modeloId]': (i) => `/painel/questionarios/${i.modeloQuestionario}`,
   '/painel/pacientes/[id]/anamnese/questionarios': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios`, // Plano 27 (US-521)
   '/painel/pacientes/[id]/anamnese/questionarios/[envioId]': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios/${i.envioQuestionario}`,
+  '/painel/metas': () => '/painel/metas', // Plano 27 (US-527)
+  '/painel/metas/novo': () => '/painel/metas/novo',
+  '/painel/metas/[modeloId]': (i) => `/painel/metas/${i.modeloMeta}`,
+  '/painel/pacientes/[id]/plano-alimentar/metas/[metaId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/metas/${i.metaPaciente}`, // Plano 27 (US-528)
 };

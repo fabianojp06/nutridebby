@@ -6,6 +6,7 @@ import { entrarComo } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { avaliar, entradasDoPlano, marcarParaPaciente, pacienteNoPortal, publicarPlanoDoDia } from './portal';
+import { darMetaPeloPainel } from './metas';
 import { enviarPelaFicha, enviarRespostas, linkDoEmail, responderPadrao } from './questionario';
 
 // RNF-10 / RNF-09 (P06-10): WCAG 2.1 AA em todas as telas do PWA, no tamanho de um Android (projeto "celular").
@@ -14,7 +15,7 @@ import { enviarPelaFicha, enviarRespostas, linkDoEmail, responderPadrao } from '
 // liberada para a IA Nutri e sem o consentimento, da tela "Antes de usar a IA Nutri"); Plano 17 (P17-08): 10.9.10.25 (a
 // paciente sem lembretes, de Eu › Lembretes vazia); Plano 22 (revisão da P22-06): 10.9.10.26 (a conta MULTI no "Consultório
 // E2E 2", com o exame liberado da semente, em /p/exames); Plano 27 (T6): 10.9.127.20 (a paciente do questionário) e
-// 10.9.127.21 (o link do questionário sem login).
+// 10.9.127.21 (o link do questionário sem login); Plano 27 (T8): 10.9.127.22 (a paciente das metas).
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const MULTI = { email: 'multi-e2e@nutridebby.test', senha: 'Multi2026segura' }; // scripts/e2e-seed.ts: 3 consultórios, o "3" sem o termo
 test.describe.configure({ mode: 'serial' });
@@ -715,6 +716,53 @@ test('questionário (Plano 27): axe em /p/questionarios, /p/questionarios/<id> (
     await conferir(respondidas);
   } finally {
     await anonimo.context().close();
+    await page.context().close();
+  }
+});
+
+// Plano 27 (T8, RNF-520, US-529): Hoje com o card "Metas de hoje" (antes e depois do "Cumpri", com a região de status
+// preenchida) e "Minhas metas" (/p/metas), com o aparelho claro e escuro e a 360 px. Paciente nova (QP-D61), com uma meta
+// dada pela tela; IP 10.9.127.22.
+test('metas (Plano 27): axe em Hoje com o card "Metas de hoje" e em /p/metas, com o aparelho claro e escuro e a 360 px', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const comMeta = await pacienteNoPortal(browser, nutri, '10.9.127.22', undefined, devices['Pixel 7']);
+  const titulo = `Beber 2 L de água por dia ${Date.now().toString(36)}`;
+  await darMetaPeloPainel(nutri, comMeta.prontuario, titulo);
+  const page = comMeta.page;
+  const telas = [
+    { url: '/p/inicio', estado: page.getByRole('region', { name: 'Metas de hoje' }) },
+    { url: '/p/metas', estado: page.getByRole('group', { name: `${titulo} Hoje` }) },
+  ];
+  try {
+    for (const modo of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: modo });
+      for (const t of telas) {
+        await page.goto(t.url);
+        await page.waitForLoadState('networkidle');
+        await expect(t.estado, `${modo}: ${t.url}`).toBeVisible();
+        expect(await violacoes(page), `${modo}: ${t.url}`).toEqual([]);
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const t of telas) {
+      await page.goto(t.url);
+      await page.waitForLoadState('networkidle');
+      await expect(t.estado, `360 px: ${t.url}`).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `360 px: ${t.url}`).toBe(true);
+      expect(await violacoes(page), `360 px: ${t.url}`).toEqual([]);
+    }
+    // depois do toque: o botão marcado e o status preenchido, no claro e no escuro
+    await page.goto('/p/inicio');
+    await page.waitForLoadState('networkidle');
+    const card = page.getByRole('region', { name: 'Metas de hoje' });
+    await card.getByRole('group', { name: titulo }).getByRole('button', { name: 'Cumpri', exact: true }).click();
+    await expect(card.getByRole('status')).toHaveText('Registrado: cumpriu hoje.');
+    for (const modo of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: modo });
+      expect(await violacoes(page), `${modo}: Hoje com "Cumpri" marcado`).toEqual([]);
+    }
+  } finally {
     await page.context().close();
   }
 });

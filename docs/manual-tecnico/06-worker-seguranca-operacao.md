@@ -176,6 +176,8 @@ execução); **apaga** = `deleteAfterSeconds`.
 | `exclusao-atendida` | Produtor no atendimento do pedido (`src/modules/pacientes/lgpd.ts:213`) | Apaga as fotos do diário e só depois manda "pedido de exclusão atendido"; na última tentativa o aviso sai assim mesmo (`concluirExclusaoAtendida`) | 5 / 60↗ / 300 / 86 400 | `{ tenantId, patientId }` |
 | `expirar-exportacao` | Produtor com `startAfter` = 24 h (`exportacao-job.ts:975-976`) | Apaga o ZIP e marca "expirada" (`expirarExportacao`) | 3 / 300 / 120 / — | `{ tenantId, exportId }` |
 | `exclusao-atendida` | Produtor no atendimento do pedido (`src/modules/pacientes/lgpd.ts:227`) | Apaga as fotos do diário e só depois manda "pedido de exclusão atendido"; na última tentativa o aviso sai assim mesmo (`concluirExclusaoAtendida`) | 5 / 60↗ / 300 / 86 400 | `{ tenantId, patientId }` |
+| `expirar-exportacao` | Produtor com `startAfter` = 24 h (`exportacao-job.ts:1032-1033`) | Apaga o ZIP e marca "expirada" (`expirarExportacao`) | 3 / 300 / 120 / — | `{ tenantId, exportId }` |
+| `exclusao-atendida` | Produtor no atendimento do pedido (`src/modules/pacientes/lgpd.ts:239`) | Apaga as fotos do diário e só depois manda "pedido de exclusão atendido"; na última tentativa o aviso sai assim mesmo (`concluirExclusaoAtendida`) | 5 / 60↗ / 300 / 86 400 | `{ tenantId, patientId }` |
 | `plano-pdf` | Produtor na publicação (`src/modules/plano-alimentar/publicacao.ts:72,145`) | Gera o PDF do plano publicado (`gerarPdfDoPlano`) | 2 / 30↗ / 120 / 86 400 | `{ tenantId, planId }` |
 | `diario-foto` | Produtor no envio do diário (`src/modules/portal/diario.ts:102`) | Converte para JPEG ≤ 1600 px sem EXIF/GPS e apaga o original (`converterFotoDoDiario`, RN-07) | 2 / 30↗ / 120 / 86 400 | `{ tenantId, entryId }` |
 | `expirar-diario-foto` | cron `*/15 * * * *` (`index.ts:222`) | Foto "processando" há mais de 30 min sem job vivo → "falhou" e o original sai (`expirarFotosPendentes`) | 1 / 60 / 300 / — | `{}` |
@@ -850,6 +852,15 @@ rodar a semente duas vezes seguidas tem de terminar sem erro e com "0 registros 
 relatório está em `docs/operacao/carga.md`. **O p95 do CS-263 ainda não foi medido** (a pilha de carga não rodou com o
 PR 2; pendência para a próxima rodada, com OK do dono).
 
+**Plano 27, PR 3 (RNF-521, CS-523): Hoje com os cards e as metas.** `ROTAS` ganhou `/p/metas` e `/api/p/metas/:id`; o
+perfil do paciente abre "Minhas metas" e registra o dia (pula quando a sessão não tem `metas`), e os thresholds novos são
+`/p/inicio` e `/p/metas` p95 < 800 ms e `/api/p/metas/:id` p95 < 300 ms (`test/carga/cenario.js`). A semente
+(`semearMetasEQuestionario`, `test/carga/seed.ts`) dá aos 6 pacientes de sessão de cada consultório 3 metas (início 10 a
+12 dias antes, uma com fim), os registros de hoje e de ontem pela sessão do paciente (`registrarMeta`) e 1 questionário
+aberto, uma vez por consultório (com alguma meta já gravada, não grava nada; a segunda rodada da semente semeia só quem
+ainda não tem); o `.sessoes.json` ganha `metas`. **Não medido**:
+fica para antes do merge do PR 3, com o roteiro de sempre (runbook `questionario-metas.md`, seção 3).
+
 ---
 
 ## 6.7 Checklist do go-live
@@ -931,6 +942,7 @@ novo e não lê nem grava `patient_cadastro`. O que muda enquanto ela roda:
   complementar (CPF, endereço, observação). A linha fica até a imagem nova voltar: a primeira varredura dela apaga, no
   início de cada tenant, a linha de todo titular já anonimizado (`apagarCadastrosDosAnonimizados`, `lgpd.ts:654`;
   início de cada tenant, a linha de todo titular já anonimizado (`apagarCadastrosDosAnonimizados`, `lgpd.ts:666`;
+  início de cada tenant, a linha de todo titular já anonimizado (`apagarCadastrosDosAnonimizados`, `lgpd.ts:678`;
   [§4.2.8](04-modulos-clinicos.md#428-lgpd-arquivar-pedido-de-exclusão-e-anonimização-us-018-rnf-08)). Nenhuma ação
   manual; **nunca** apagar à mão no banco de produção. O gatilho `patient_cadastro_titular_ativo` impede que algo grave
   de novo o cadastro de quem já foi anonimizado.
@@ -1003,6 +1015,14 @@ para o `output` do job; o `boss.on('error')` (`src/worker/index.ts:74`) não dis
 pela tela (os envios "Aguardando resposta" criados na janela: "Cancelar envio" + "Reenviar") ou, pelo dono, nos jobs
 `email` em `failed` do `pgboss.job` no mesmo dia (a fila apaga em 1 dia). Runbook `docs/operacao/questionario-metas.md`,
 seção 2.
+
+**Voltar atrás depois do Plano 27, PR 3 (metas).** Sem migration e sem job: nada a fazer antes de voltar para a imagem do
+PR 2. Na imagem antiga somem o card "Metas de hoje", `/p/metas` (404), a seção "Metas" da ficha e do Início e "Modelos de
+metas"; os registros ficam no banco (sem DELETE) e voltam com a imagem nova. Enquanto ela estiver no ar: os bloqueios não
+encerram as metas e a volta à imagem nova não refaz — o paciente bloqueado não registra (o gatilho exige titular `ativo`),
+mas a meta fica "Ativa" na ficha e, como a ficha do bloqueado é só consulta, não há como encerrá-la pela tela (divergência
+#33 do [cap. 4](04-modulos-clinicos.md#divergências-encontradas)); e a exportação sai sem `metas` e sem a seção "Metas" do
+`prontuario.pdf` (refazer a do titular atendido no período). Runbook `docs/operacao/questionario-metas.md`, seção 3.
 
 ---
 

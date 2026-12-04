@@ -143,7 +143,7 @@ test('anamnese: modelo com "Alergias" obrigatória recusa salvar vazia e depois 
   await expect(nutri).toHaveURL(/\/painel\/anamnese\/modelos$/);
 
   await nutri.goto(`${prontuario}/anamnese`);
-  await nutri.getByLabel('Modelo').selectOption({ label: nomeModelo });
+  await nutri.getByLabel('Modelo', { exact: true }).selectOption({ label: nomeModelo });
   await nutri.getByRole('button', { name: 'Preencher anamnese' }).click();
   await nutri.getByLabel('Refeições por dia').fill('4');
   await nutri.getByRole('button', { name: 'Salvar anamnese' }).click();

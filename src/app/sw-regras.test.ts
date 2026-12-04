@@ -83,6 +83,17 @@ describe('regras do cache do PWA (D6, Review Focus 4)', () => {
     // fora do /p: a página do link (sem login) e as APIs nunca caem no plano
     for (const rota of [`/questionario/${TOKEN}`, `/api/questionario/${TOKEN}`, `/api/p/questionarios/${ID}`]) expect(ehNavegacaoDoPortal(new URL(`${O}${rota}`), 'navigate', O), rota).toBe(false);
   });
+  it('Plano 27 (T8, §4.7): /p/metas e a API do registro são só rede — nunca a página guardada nem gravadas no cache do plano; offline, a navegação cai no plano e o fetch do registro não', () => {
+    const ID = '0b6f8f1e-3c1a-4f7e-9d2a-1a2b3c4d5e6f';
+    for (const rota of ['/p/metas', `/api/p/metas/${ID}`]) {
+      expect(ehPaginaDoPlano(new URL(`${O}${rota}`), 'navigate', O), rota).toBe(false);
+      expect(podeGuardarPlano(resposta({ url: `${O}${rota}` }), O), rota).toBe(false);
+    }
+    expect(ehNavegacaoDoPortal(new URL(`${O}/p/metas`), 'navigate', O)).toBe(true);
+    // o botão manda um fetch (não é navegação): sem rede, a tela mostra a falha da §6.2 e o botão volta ao estado anterior
+    expect(ehNavegacaoDoPortal(new URL(`${O}/api/p/metas/${ID}`), 'navigate', O)).toBe(false);
+    expect(ehNavegacaoDoPortal(new URL(`${O}/api/p/metas/${ID}`), 'cors', O)).toBe(false);
+  });
   it('Review Focus 4: o plano guardado é de uma conta + vínculo (dono) e de uma versão; outro dono → buscar de novo (e o velho sai)', () => {
     const DONO = '0b6f8f1e-3c1a-4f7e-9d2a-1a2b3c4d5e6f';
     const agora = Date.parse('2026-10-05T12:00:00Z');

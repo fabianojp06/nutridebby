@@ -83,6 +83,10 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --cpus 4 --memory 6g -v nutri-ci-pnpm:/pnpm-store
+    # Heap do Node: o tsc a frio passa de 2 GB (o limite padrão num container de 6 a 8 GB) e estourava a memória (04/12/2026).
+    # Não vale para o job test: o teste das bombas de memória do preparo de PDF depende do limite padrão do heap.
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -156,6 +160,7 @@ jobs:
       mailpit:
         image: axllent/mailpit:v1.27
     env:
+      NODE_OPTIONS: --max-old-space-size=4096   # o type check do `next build` passa de 2 GB (04/12/2026)
       NODE_ENV: production
       APP_URL: http://localhost:3000   # localhost do contêiner do job (não o painel do Easypanel)
       # Serviços pelo nome, na rede do job (o runner próprio não publica portas)
@@ -218,6 +223,7 @@ jobs:
       mailpit:
         image: axllent/mailpit:v1.27
     env:
+      NODE_OPTIONS: --max-old-space-size=4096   # o type check do `next build` passa de 2 GB (04/12/2026)
       NODE_ENV: production
       APP_URL: http://localhost:3000   # localhost do contêiner do job (não o painel do Easypanel)
       # Serviços pelo nome, na rede do job (o runner próprio não publica portas)

@@ -51,7 +51,7 @@ async function quatroLancamentos(T: TenantDeTeste, patientId: string) {
 
 describe('seção "Financeiro" no Início (US-308, RN-329)', () => {
   it('no registro: última linha, título "Financeiro", sempre disponível, leitura auditada pela entidade financeiro, "Ver todos" e "Nova entrada" com o paciente', () => {
-    expect(SECOES_DA_FICHA.at(-5)).toBe(secaoFinanceiro); // depois dele, só as seções de outros planos: Mensagens (25), Tarefas (29), Questionários (27) e Consultas (23)
+    expect(SECOES_DA_FICHA.at(-6)).toBe(secaoFinanceiro); // depois dele, só as seções de outros planos: Mensagens (25), Tarefas (29), Questionários (27), Metas (27) e Consultas (23)
     expect(secaoFinanceiro.id).toBe('financeiro');
     expect(secaoFinanceiro.titulo).toBe('Financeiro');
     expect(secaoFinanceiro.leitura).toEqual({ entidade: 'financeiro' });
@@ -85,7 +85,9 @@ describe('seção "Financeiro" no Início (US-308, RN-329)', () => {
       { id: ids.cancelada, rotulo: 'Entrada — Consultas', data: '2026-09-15', situacao: 'Cancelado', noApp: false, href: lancamentos(ids.cancelada) },
     ]);
     const json = JSON.stringify(s);
-    for (const texto of ['Pacote', 'Cobrança em dobro', 'Lançada duas vezes', '321', '180', '250', 'Bruno']) expect(json).not.toContain(texto);
+    // sem os UUIDs: um id aleatório pode conter '250', '321' ou '180' por acaso (flaky no #97)
+    const semIds = json.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '');
+    for (const texto of ['Pacote', 'Cobrança em dobro', 'Lançada duas vezes', '321', '180', '250', 'Bruno']) expect(semIds).not.toContain(texto);
   });
 
   it('recebido: a data de referência é a do recebimento (RN-306)', async () => {

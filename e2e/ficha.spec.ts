@@ -80,6 +80,15 @@ test('Plano 27 (US-530): Adicionar → "Questionário pré-consulta" em Avaliaç
   await expect(nutri.getByRole('navigation', { name: 'Seções da anamnese' }).getByRole('link', { name: 'Questionários' })).toHaveAttribute('aria-current', 'page');
 });
 
+test('Plano 27 (US-530): Adicionar → "Meta" em Prescrições abre o Plano alimentar com "Nova meta" aberto e o foco no summary', async () => {
+  await abrirAdicionar();
+  await dialogo().getByRole('region', { name: 'Prescrições' }).getByRole('link', { name: 'Meta', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${prontuario}/plano-alimentar#nova-meta$`));
+  await expect(nutri.locator('#nova-meta')).toBeFocused();
+  await expect(nutri.locator('details:has(> #nova-meta)')).toHaveAttribute('open', '');
+  await expect(nutri.getByRole('button', { name: 'Adicionar meta' })).toBeVisible();
+});
+
 test('Adicionar → Receita cria o rascunho, como "Nova receita" da aba Documentos', async () => {
   await abrirAdicionar();
   await dialogo().getByRole('button', { name: 'Receita', exact: true }).click();

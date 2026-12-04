@@ -1,5 +1,6 @@
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
+import { metaTerminada, MSG_METAS, ROTULO_CATEGORIA, ROTULO_DIA } from '@/modules/metas/constantes';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import { CIRCUNFERENCIAS } from './antropometria-constantes';
 import { formatarData } from './datas';
@@ -87,6 +88,46 @@ function Identificacao({ p }: { p: DadosExportacao['paciente'] }) {
   );
 }
 
+const MP = MSG_METAS.painel;
+const MPDF = MSG_METAS.pdf;
+
+/**
+ * Plano 27 (RN-553; Res. CFN 594/2017, art. 5º — evolução e conduta): a situação da meta como no painel ("Ativa · desde",
+ * "Terminou em", "Alcançada em", "Encerrada em"; a terminada é derivada na emissão, QP-D55).
+ */
+function situacaoDaMeta(m: DadosExportacao['metas'][number], emissao: string): string {
+  if (m.situacao === 'alcancada' || m.situacao === 'encerrada') {
+    const dia = m.diaDoEncerramento ? br(m.diaDoEncerramento) : '-';
+    return m.situacao === 'alcancada' ? MP.alcancadaEm(dia) : MP.encerradaEm(dia);
+  }
+  if (metaTerminada(m, emissao)) return MP.terminouEm(br(m.fim!));
+  return `${MP.ativaDesde(br(m.inicio))}${m.fim ? ` · ${MP.termina(br(m.fim))}` : ''}`;
+}
+
+/** Plano 27 (RN-553): as metas com a adesão (todos os dias registrados) e os registros por dia. */
+function Metas({ metas, emissao }: { metas: DadosExportacao['metas']; emissao: string }) {
+  return (
+    <>
+      <Text style={s.secao}>{MPDF.secao}</Text>
+      {metas.length === 0 && <Text>{MPDF.nenhuma}</Text>}
+      {metas.map((m, i) => {
+        const cumpriu = m.registros.filter((r) => r.cumprida).length;
+        return (
+          <View key={i}>
+            <Text style={s.rotulo} minPresenceAhead={28}>{`${m.titulo} · ${ROTULO_CATEGORIA[m.categoria] ?? m.categoria}`}</Text>
+            <Text>{situacaoDaMeta(m, emissao)}</Text>
+            {m.comoFazer && <Text>{`${MSG_METAS.modelos.comoFazer}: ${m.comoFazer}`}</Text>}
+            <Text>{m.registros.length ? MPDF.adesao(cumpriu, m.registros.length) : MPDF.semRegistro}</Text>
+            {m.registros.length > 0 && (
+              <Text>{`${MPDF.registros}: ${m.registros.map((r) => `${br(r.dia)} ${ROTULO_DIA[r.cumprida ? 'cumpriu' : 'nao_cumpriu']}`).join(' · ')}`}</Text>
+            )}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
   const respondidos = d.questionarios.flatMap((q) =>
     q.situacao === 'respondido' && q.diaDaResposta && q.respondidoVia ? [{ ...q, diaDaResposta: q.diaDaResposta, respondidoVia: q.respondidoVia }] : [],
@@ -168,6 +209,8 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
         {d.atendimentos.map((a, i) => (
           <Text key={i}>{`${br(a.data)}: ${a.orientacoes ?? '-'}`}</Text>
         ))}
+
+        <Metas metas={d.metas} emissao={d.dataEmissao} />
 
         <Text style={s.secao}>Pedidos do titular (LGPD)</Text>
         {d.pedidosLgpd.length === 0 && <Text>Nenhum.</Text>}

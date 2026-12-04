@@ -8,7 +8,6 @@ import type { SecaoNoInicio } from '@/modules/ficha/inicio';
 import { SECOES_DA_FICHA } from '@/modules/ficha/secoes';
 import { SECOES_DO_PLANO_18 } from '../../../../../../test/ficha';
 import type { SecaoDaFicha } from '@/modules/ficha/tipos';
-import { ehDoPlano18 } from '../../../../../../test/ficha';
 import { Adicionar } from './adicionar';
 
 // Plano 18 (US-263, RN-280): o diálogo "Adicionar ao prontuário" — grupos, itens, destinos e o que some. Só a estrutura
@@ -121,6 +120,13 @@ describe('Adicionar ao prontuário (US-263, RN-280)', () => {
     expect(rotulos(grupos)[0]).toEqual(['Avaliações', ['Anamnese', 'Antropometria', 'Gasto energético', 'Exame', 'Atendimento', 'Solicitação de exames', 'Questionário pré-consulta']]);
     expect(grupos[0].itens.at(-1)).toEqual({ rotulo: 'Questionário pré-consulta', href: `${BASE}/anamnese/questionarios#enviar` });
     expect(rotulos(montarAdicionar(PACIENTE, [...TODAS, naTela('questionarios', false)]))[0][1]).not.toContain('Questionário pré-consulta');
+  });
+
+  it('Plano 27 (US-530): "Meta" no fim de Prescrições, para a seção Metas do Plano alimentar (#nova-meta); some com podeAdicionar false', () => {
+    const grupos = montarAdicionar(PACIENTE, [...TODAS, naTela('metas')]);
+    expect(rotulos(grupos)[1]).toEqual(['Prescrições', ['Plano alimentar', 'Receita', 'Parecer nutricional', 'Meta']]);
+    expect(grupos[1].itens.at(-1)).toEqual({ rotulo: 'Meta', href: `${BASE}/plano-alimentar#nova-meta` });
+    expect(rotulos(montarAdicionar(PACIENTE, [...TODAS, naTela('metas', false)]))[1][1]).not.toContain('Meta');
   });
 
   it('seção fora do registro ou sem `adicionar` (envios do paciente) não traz item', () => {

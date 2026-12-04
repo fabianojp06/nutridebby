@@ -10,6 +10,7 @@ import { carregarProntuario } from '../prontuario';
 import { BotaoAcao } from './botao-acao';
 import { CriarDeModelo } from './criar-de-modelo';
 import { SecaoLembretes } from './lembretes/secao';
+import { SecaoMetas } from './metas/secao';
 import { criarRascunhoAction, editarPublicadoAction } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,7 @@ export default async function PlanoAlimentarPage({ params }: PageProps<'/painel/
           </table>
         )}
       </section>
+      <SecaoMetas ctx={ctx} tenant={tenant} paciente={paciente} />
       {/* Plano 17 (Tarefa 5): os lembretes de rotina por push, abaixo da lista de planos */}
       <SecaoLembretes ctx={ctx} tenant={tenant} patientId={paciente.id} status={paciente.status} />
     </div>

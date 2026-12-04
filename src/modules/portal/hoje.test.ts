@@ -4,6 +4,7 @@ import { afterAll, describe, expect, inject, it } from 'vitest';
 import { and, count, eq, sql } from 'drizzle-orm';
 import { consultaDireta } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
+import { metaNoBanco } from '../../../test/metas';
 import { envioNoBanco } from '../../../test/exames-enviados';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { accessEvents, auditLog, tenants } from '@/db/schema';
@@ -12,14 +13,20 @@ import { mostrarNoApp } from '@/modules/exames/edicao';
 import { criarExame } from '@/modules/pacientes/exames';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
 import { somarDias } from '@/modules/pacientes/datas';
+import { metasDeHoje } from '@/modules/metas/paciente';
 import { questionariosAbertosDoPaciente } from '@/modules/questionarios/paciente';
+import { envioDireto } from '../../../test/questionarios';
 import { jaUsavaOApp } from './acesso';
 import { temEnvioVisivel } from './exames-enviados';
 import { faixaDeHoje } from './hoje';
 import { miniJornadaDoPaciente } from './jornada';
 
 const app = makeDb(inject('appDatabaseUrl'));
-afterAll(() => app.pool.end());
+const owner = makeDb(inject('ownerDatabaseUrl'));
+afterAll(async () => {
+  await app.pool.end();
+  await owner.pool.end();
+});
 
 const tenantDe = async (id: string) => (await app.db.select().from(tenants).where(eq(tenants.id, id)))[0];
 const leituras = (T: TenantDeTeste, patientId: string) =>
@@ -56,7 +63,7 @@ describe('faixaDeHoje (P08-13, D2 do Plano 16: a faixa de Hoje numa transação)
     const tenant = await tenantDe(T.tenantId);
     const f = await faixaDeHoje(ctx, tenant, agora, hoje, app.db);
     expect(await leituras(T, p.id)).toEqual({ antropometria: 1 });
-    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db), questionarios: await questionariosAbertosDoPaciente(ctx, { db: app.db, agora }) });
+    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db), questionarios: await questionariosAbertosDoPaciente(ctx, { db: app.db, agora }), metas: [] });
     // Plano 27 (§4.7): o card de questionário lê na mesma transação, sem auditRead (as leituras continuam só a da antropometria)
     expect(f).toMatchObject({ mini: { linha1: '−2,8 kg desde março' }, jaUsava: true, exames: true });
     expect(f.mini.linha2.semFuso).toMatch(/amanhã/);
@@ -91,6 +98,35 @@ describe('faixaDeHoje (P08-13, D2 do Plano 16: a faixa de Hoje numa transação)
     await definirPesoOculto(T.ctx, p.id, true, { db: app.db });
     expect((await faixaDeHoje(ctx, await tenantDe(T.tenantId), agora, hoje, app.db)).mini).toMatchObject({ pontos: [] });
     expect(await leituras(T, p.id)).toEqual({});
+  });
+
+  it('Plano 27 (T8, RNF-521, P08-13): com 3 metas e 1 questionário aberto, a faixa continua numa transação só; as metas = metasDeHoje e um auditRead de `metas`', async () => {
+    const { T, p, ctx } = await comDados();
+    const hojeDb = String((await owner.db.execute<{ d: string }>(sql`select app_dia_no_fuso(now(), 'America/Sao_Paulo')::text as d`)).rows[0].d);
+    for (let i = 0; i < 3; i++) await metaNoBanco(owner.db, T, p.id, { inicio: somarDias(hojeDb, -i), titulo: `Meta ${i}` });
+    await envioDireto(app.db, T, p.id);
+    const tenant = await tenantDe(T.tenantId);
+    // conta as transações abertas no banco desta chamada (Hoje = o mural + esta, D2 do Plano 16)
+    let transacoes = 0;
+    const contado = new Proxy(app.db, {
+      get(alvo, chave, receptor) {
+        if (chave === 'transaction') return (...a: Parameters<typeof app.db.transaction>) => (transacoes++, alvo.transaction(...a));
+        return Reflect.get(alvo, chave, receptor);
+      },
+    });
+    const agoraReal = new Date();
+    const f = await faixaDeHoje(ctx, tenant, agoraReal, hojeDb, contado);
+    expect(transacoes).toBe(1);
+    expect(f.metas.map((m) => m.titulo)).toEqual(['Meta 0', 'Meta 1', 'Meta 2']);
+    expect(f.questionarios).toHaveLength(1);
+    expect((await leituras(T, p.id)).metas).toBe(1);
+    expect(f.metas).toEqual(await metasDeHoje(ctx, { db: app.db }));
+  });
+
+  it('Plano 27 (T8, RN-548): sem metas, nenhum auditRead de `metas` na faixa', async () => {
+    const { T, p, ctx } = await comDados();
+    await faixaDeHoje(ctx, await tenantDe(T.tenantId), agora, hoje, app.db);
+    expect(await leituras(T, p.id)).not.toHaveProperty('metas');
   });
 
   it('só em sessão de paciente', async () => {

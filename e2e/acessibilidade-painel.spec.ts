@@ -4,6 +4,7 @@ import { Secret, TOTP } from 'otpauth';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
 import { entrarComo } from './helpers';
+import { darMetaPeloPainel } from './metas';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { escolherTema, garantirTema, TAGS, violacoes } from './acessibilidade-painel';
 import { ESPERA_DO_SERVIDOR } from './helpers';
@@ -1018,6 +1019,139 @@ test('Plano 27: o envio respondido, a anamnese copiada do questionário e a nota
       { url: anamnese, pronta: () => expect(nutri.getByText(/^Contém respostas do questionário respondido pelo paciente em /)).toBeVisible() },
       { url: envio, pronta: () => expect(nutri.getByRole('link', { name: /^Copiado para a anamnese de / })).toBeVisible() },
     ]);
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await escolherTema(nutri, 'Igual ao aparelho');
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 27 (T7a, RNF-520): a biblioteca de metas — a lista, o editor novo (também com os erros da US-527) e o de edição —, a
+// 1280 e 360 px, claro e escuro, sem rolagem lateral a 360 px. O laço de ROTAS_DO_PAINEL já passa pelas três a 1280 px.
+test('Plano 27: Modelos de metas (lista, novo modelo com e sem erro, edição), a 1280 e 360 px, claro e escuro', async () => {
+  const telas = [
+    { url: '/painel/metas', pronta: () => expect(nutri.getByRole('heading', { level: 1, name: 'Modelos de metas' })).toBeVisible() },
+    { url: '/painel/metas/novo', pronta: () => expect(nutri.getByRole('button', { name: 'Salvar modelo' })).toBeVisible() },
+    {
+      url: '/painel/metas/novo',
+      pronta: async () => {
+        await nutri.getByRole('button', { name: 'Salvar modelo' }).click();
+        await expect(nutri.getByText('Escreva a meta (de 3 a 80 caracteres)')).toBeVisible();
+        await expect(nutri.getByText('Escolha a categoria', { exact: true }).last()).toBeVisible();
+      },
+    },
+    { url: `/painel/metas/${ids.modeloMeta}`, pronta: () => expect(nutri.getByRole('heading', { level: 1, name: 'Editar modelo' })).toBeVisible() },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+      await nutri.setViewportSize({ width: largura, height: altura });
+      for (const tema of ['Claro', 'Escuro'] as const) {
+        await escolherTema(nutri, tema);
+        for (const t of telas) {
+          await nutri.goto(t.url);
+          await t.pronta();
+          await nutri.waitForLoadState('networkidle');
+          for (const v of await violacoes(nutri)) falhas.push(`${largura} px ${tema} ${t.url} — ${v}`);
+          if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${t.url} — rola na horizontal`);
+        }
+      }
+    }
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await escolherTema(nutri, 'Igual ao aparelho');
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 27 (T7b, RNF-520): a aba Plano alimentar com a seção Metas (os cartões, a faixa dos 7 dias e o "Nova meta" aberto, com
+// e sem os erros da US-528) e o registro da meta (30 dias, "Editar" e "Encerrar" aberto), a 1280 e 360 px, claro e escuro, sem
+// rolagem lateral a 360 px. O laço de ROTAS_DO_PAINEL já passa pelo registro a 1280 px.
+test('Plano 27: a seção Metas (Nova meta aberto, com e sem erro) e o registro da meta, a 1280 e 360 px, claro e escuro', async () => {
+  const aba = `/painel/pacientes/${ids.paciente}/plano-alimentar`;
+  const telas = [
+    {
+      url: `${aba}#nova-meta`,
+      pronta: async () => {
+        await expect(nutri.getByRole('heading', { level: 2, name: 'Metas', exact: true })).toBeVisible();
+        await expect(nutri.getByRole('button', { name: 'Adicionar meta' })).toBeVisible();
+      },
+    },
+    {
+      url: `${aba}#nova-meta`,
+      pronta: async () => {
+        await nutri.getByLabel('Começa em').fill('');
+        await nutri.getByRole('button', { name: 'Adicionar meta' }).click();
+        await expect(nutri.getByText('Escreva a meta (de 3 a 80 caracteres)')).toBeVisible();
+        await expect(nutri.getByText(/^Escolha uma data de hoje até \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+      },
+    },
+    {
+      url: `${aba}/metas/${ids.metaPaciente}`,
+      pronta: async () => {
+        await expect(nutri.getByRole('heading', { level: 3, name: 'Últimos 30 dias' })).toBeVisible();
+        await nutri.getByText('Encerrar', { exact: true }).click();
+        await expect(nutri.getByRole('button', { name: 'Encerrada sem alcançar' })).toBeVisible();
+      },
+    },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+      await nutri.setViewportSize({ width: largura, height: altura });
+      for (const tema of ['Claro', 'Escuro'] as const) {
+        await escolherTema(nutri, tema);
+        for (const t of telas) {
+          await nutri.goto(t.url);
+          await t.pronta();
+          await nutri.waitForLoadState('networkidle');
+          // a 360 px a faixa de abas da ficha rola na horizontal: o que não cabe inteiro na tela sai do "incomplete", como nas
+          // outras telas da ficha do Plano 18 (`ignorarForaDaTela`); o que aparece inteiro continua conferido, e a 1280 px nada sai
+          for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${largura} px ${tema} ${t.url} — ${v}`);
+          if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${t.url} — rola na horizontal`);
+        }
+      }
+    }
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await escolherTema(nutri, 'Igual ao aparelho');
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 27 (T8d, decisão #165, cenário "Limite" da US-528, RNF-520): com 8 metas vigentes, "Nova meta" aberto mostra "Adicionar
+// meta" à vista e indisponível (aria-disabled: o foco fica nele, nada é enviado) com o motivo ao lado, a 1280 e 360 px, claro e
+// escuro, sem rolagem lateral a 360 px. Paciente nova (QP-D61): o limite quebraria o paciente das outras telas.
+test('Plano 27: "Adicionar meta" indisponível com 8 metas vigentes, a 1280 e 360 px, claro e escuro', async () => {
+  test.setTimeout(240_000);
+  const sufixo = Date.now().toString(36);
+  const prontuario = await criarPacientePeloFormulario(nutri, { nome: `Limite Metas Axe ${sufixo}`, email: `limite-metas-axe-${sufixo}@nutridebby.test` });
+  for (let i = 1; i <= 8; i++) await darMetaPeloPainel(nutri, prontuario, `Meta ${i} do limite`);
+  const url = `${prontuario}/plano-alimentar#nova-meta`;
+  const botao = nutri.getByRole('button', { name: 'Adicionar meta' });
+  const falhas: string[] = [];
+  try {
+    for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+      await nutri.setViewportSize({ width: largura, height: altura });
+      for (const tema of ['Claro', 'Escuro'] as const) {
+        await escolherTema(nutri, tema);
+        await nutri.goto(url);
+        await expect(nutri.locator('#nova-meta')).toBeFocused();
+        await expect(botao).toBeVisible();
+        await expect(botao).toHaveAttribute('aria-disabled', 'true');
+        await expect(botao).toHaveAccessibleDescription('Limite de 8 metas ativas. Encerre uma para incluir outra.');
+        await expect(nutri.locator('#nova-meta-titulo')).toHaveCount(0); // sem o formulário
+        // o clique não envia nada e o foco fica no botão (com `disabled`, cairia no <body>). `force`: o Playwright trata
+        // `aria-disabled="true"` como desabilitado e o `click()` comum esperaria até o tempo-limite sem clicar
+        await botao.click({ force: true });
+        await expect(botao).toBeFocused();
+        await expect(nutri.getByRole('status').filter({ hasText: 'Meta adicionada.' })).toHaveCount(0);
+        await nutri.waitForLoadState('networkidle');
+        // a 360 px a faixa de abas da ficha rola na horizontal (`ignorarForaDaTela`, como o caso da seção Metas acima)
+        for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${largura} px ${tema} ${url} — ${v}`);
+        if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${url} — rola na horizontal`);
+      }
+    }
   } finally {
     await nutri.setViewportSize({ width: 1280, height: 720 });
     await escolherTema(nutri, 'Igual ao aparelho');
