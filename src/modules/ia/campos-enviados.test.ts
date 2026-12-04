@@ -224,6 +224,51 @@ describe('Plano 15 (§7.3): o contrato do que sai na conversa da IA Nutri', () =
   });
 });
 
+describe('Plano 21 (RN-346, AF-D5, C-339, CS-332): a avaliação "cheia" no resumo — lista fechada, nada novo', () => {
+  it('circunferencias_cm só com CIRCUNFERENCIAS_DA_IA; gordura_pct só de dobras; peso, altura e IMC nulos quando estimados; IMC nulo na gestante; nenhuma chave nova', async () => {
+    const T = await novoTenant(app.db);
+    const p = await pacienteAutorizado(app.db, T.ctx, { dataNascimento: '1980-05-17', sexo: 'F' });
+    const base = { tenantId: T.tenantId, patientId: p.id };
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(anthropometry).values([
+          { ...base, data: '2026-06-01', pesoKg: 80.4, alturaCm: 170, protocolo: 'jp3', percGordura: 30.5, circunferencias: { braco: 31, cintura: 90, pescoco: 34 } },
+          avaliacaoCheia({ ...base, data: '2026-07-01', pesoKg: 77.77, alturaCm: 170 }),
+          { ...base, data: '2026-08-01', pesoKg: 79.3, alturaCm: 170, metodoComposicao: 'nenhum', fase: 'gestante', idadeGestacionalDias: 180, pesoPreGestacionalKg: 58 },
+          { ...base, data: '2026-09-01', pesoKg: 76, alturaCm: 168.5, alturaEstimada: true, metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', percGordura: 28.1, dobrasMm: { triceps: 18 } },
+          { ...base, data: '2026-09-02', pesoKg: 75.5, alturaCm: 170, metodoComposicao: 'weltman', fase: 'adulto', percGordura: 33.3, weltmanCm: { abdome_1: 96, abdome_2: 98 } },
+        ]),
+      app.db,
+    );
+    const w = { tenantId: T.tenantId, role: 'worker' as const };
+    const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
+    const r = await withTenant(w, (tx) => montarPedidoDoResumo(tx, pp, { notasPrivadas: true, agora, fuso }), app.db);
+    type Medida = { indice: string; data: string; peso_kg: number | null; altura_cm: number | null; imc: number | null; gordura_pct: number | null; circunferencias_cm: Record<string, number> };
+    const medidas = r.dados.medidas as Medida[];
+    expect(medidas.map((m) => m.data)).toEqual(['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02']);
+    for (const m of medidas) {
+      expect(Object.keys(m).sort(), m.data).toEqual(['altura_cm', 'circunferencias_cm', 'data', 'gordura_pct', 'imc', 'indice', 'peso_kg']);
+      for (const k of Object.keys(m.circunferencias_cm)) expect(CIRCUNFERENCIAS_DA_IA, `${m.data}: ${k}`).toContain(k);
+    }
+    const [legada, cheia, gestante, dobras, weltman] = medidas;
+    expect(legada).toMatchObject({ peso_kg: 80.4, altura_cm: 170, imc: 27.82, gordura_pct: 30.5, circunferencias_cm: { braco: 31, cintura: 90 } });
+    expect(legada.circunferencias_cm).not.toHaveProperty('pescoco');
+    // a cheia: gestante, bioimpedância, peso estimado → peso, altura e IMC nulos (RN-340), mesmo com a altura medida
+    expect(cheia).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: null });
+    expect(Object.keys(cheia.circunferencias_cm).sort()).toEqual([...CIRCUNFERENCIAS_DA_IA].sort());
+    expect(gestante).toMatchObject({ peso_kg: 79.3, altura_cm: 170, imc: null, gordura_pct: null, circunferencias_cm: {} });
+    // peso ou altura estimados: peso, altura e IMC nulos (RN-340, minimização), mesmo com o peso medido
+    expect(dobras).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: 28.1 });
+    expect(weltman).toMatchObject({ peso_kg: 75.5, altura_cm: 170, imc: 26.12, gordura_pct: null });
+    const json = JSON.stringify(r.dados);
+    for (const x of PROIBIDOS_DA_CHEIA) expect(json, x).not.toContain(x);
+    // 170 não entra na varredura: é a altura medida das outras avaliações (a da cheia é conferida no objeto acima)
+    for (const n of [PERC_GORDURA_BIA, 33.3, 77.77, 26.91, 27.44, 168.5, 76]) expect(json, String(n)).not.toMatch(new RegExp(`:${n}[,}]`));
+    expect(Object.keys(r.dados).sort()).toEqual(['idade', 'medidas', 'sexo']);
+  });
+});
+
 describe('Plano 18 (RN-282): o contexto da IA Nutri com o cadastro complementar preenchido', () => {
   it('nada do cadastro sai; o nome social citado na pergunta e nas orientações sai mascarado', async () => {
     const { T, p, ctxP } = await pronto();
@@ -288,48 +333,5 @@ describe('Plano 27 (RN-552, QP-D24): nada do questionário, do recordatório nem
     expect(LEITURA.test('tx.select().from(questionarioEnvios)')).toBe(true);
     expect(LEITURA.test('sql`select 1 from questionario_envios where …`')).toBe(true);
     expect(LEITURA.test('// o envio (gatilho de questionario_envios) e a resposta')).toBe(false);
-
-describe('Plano 21 (RN-346, AF-D5, C-339, CS-332): a avaliação "cheia" no resumo — lista fechada, nada novo', () => {
-  it('circunferencias_cm só com CIRCUNFERENCIAS_DA_IA; gordura_pct só de dobras; peso, altura e IMC nulos quando estimados; IMC nulo na gestante; nenhuma chave nova', async () => {
-    const T = await novoTenant(app.db);
-    const p = await pacienteAutorizado(app.db, T.ctx, { dataNascimento: '1980-05-17', sexo: 'F' });
-    const base = { tenantId: T.tenantId, patientId: p.id };
-    await withTenant(
-      T.ctx,
-      (tx) =>
-        tx.insert(anthropometry).values([
-          { ...base, data: '2026-06-01', pesoKg: 80.4, alturaCm: 170, protocolo: 'jp3', percGordura: 30.5, circunferencias: { braco: 31, cintura: 90, pescoco: 34 } },
-          avaliacaoCheia({ ...base, data: '2026-07-01', pesoKg: 77.77, alturaCm: 170 }),
-          { ...base, data: '2026-08-01', pesoKg: 79.3, alturaCm: 170, metodoComposicao: 'nenhum', fase: 'gestante', idadeGestacionalDias: 180, pesoPreGestacionalKg: 58 },
-          { ...base, data: '2026-09-01', pesoKg: 76, alturaCm: 168.5, alturaEstimada: true, metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', percGordura: 28.1, dobrasMm: { triceps: 18 } },
-          { ...base, data: '2026-09-02', pesoKg: 75.5, alturaCm: 170, metodoComposicao: 'weltman', fase: 'adulto', percGordura: 33.3, weltmanCm: { abdome_1: 96, abdome_2: 98 } },
-        ]),
-      app.db,
-    );
-    const w = { tenantId: T.tenantId, role: 'worker' as const };
-    const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
-    const r = await withTenant(w, (tx) => montarPedidoDoResumo(tx, pp, { notasPrivadas: true, agora, fuso }), app.db);
-    type Medida = { indice: string; data: string; peso_kg: number | null; altura_cm: number | null; imc: number | null; gordura_pct: number | null; circunferencias_cm: Record<string, number> };
-    const medidas = r.dados.medidas as Medida[];
-    expect(medidas.map((m) => m.data)).toEqual(['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02']);
-    for (const m of medidas) {
-      expect(Object.keys(m).sort(), m.data).toEqual(['altura_cm', 'circunferencias_cm', 'data', 'gordura_pct', 'imc', 'indice', 'peso_kg']);
-      for (const k of Object.keys(m.circunferencias_cm)) expect(CIRCUNFERENCIAS_DA_IA, `${m.data}: ${k}`).toContain(k);
-    }
-    const [legada, cheia, gestante, dobras, weltman] = medidas;
-    expect(legada).toMatchObject({ peso_kg: 80.4, altura_cm: 170, imc: 27.82, gordura_pct: 30.5, circunferencias_cm: { braco: 31, cintura: 90 } });
-    expect(legada.circunferencias_cm).not.toHaveProperty('pescoco');
-    // a cheia: gestante, bioimpedância, peso estimado → peso, altura e IMC nulos (RN-340), mesmo com a altura medida
-    expect(cheia).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: null });
-    expect(Object.keys(cheia.circunferencias_cm).sort()).toEqual([...CIRCUNFERENCIAS_DA_IA].sort());
-    expect(gestante).toMatchObject({ peso_kg: 79.3, altura_cm: 170, imc: null, gordura_pct: null, circunferencias_cm: {} });
-    // peso ou altura estimados: peso, altura e IMC nulos (RN-340, minimização), mesmo com o peso medido
-    expect(dobras).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: 28.1 });
-    expect(weltman).toMatchObject({ peso_kg: 75.5, altura_cm: 170, imc: 26.12, gordura_pct: null });
-    const json = JSON.stringify(r.dados);
-    for (const x of PROIBIDOS_DA_CHEIA) expect(json, x).not.toContain(x);
-    // 170 não entra na varredura: é a altura medida das outras avaliações (a da cheia é conferida no objeto acima)
-    for (const n of [PERC_GORDURA_BIA, 33.3, 77.77, 26.91, 27.44, 168.5, 76]) expect(json, String(n)).not.toMatch(new RegExp(`:${n}[,}]`));
-    expect(Object.keys(r.dados).sort()).toEqual(['idade', 'medidas', 'sexo']);
   });
 });
