@@ -13,6 +13,10 @@ export type IdsDoPainel = {
   exame: string;
   /** Plano 22 (T5b): um segundo exame do mesmo paciente, lançado pela UI (o comparativo com dois exames). */
   exameComparar: string;
+  /** Plano 29 (T3): uma tarefa ligada ao paciente, criada pela tela "Nova tarefa" (a tela da tarefa com o seletor escolhido). */
+  tarefa: string;
+  /** Plano 29 (T4): uma nota do consultório, criada pela tela "Nova nota". */
+  nota: string;
   /** Plano 22 (T10b): um item salvo (Novo item salvo) e um modelo de prescrição (Salvar como modelo, na receita), pela UI. */
   itemSalvo: string;
   modeloPrescricao: string;
@@ -99,6 +103,14 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/exames/[exameId]': (i) => `/painel/pacientes/${i.paciente}/exames/${i.exame}`,
   // Plano 22 (T5b): o comparativo com os dois exames do paciente (a tabela marcador × datas)
   '/painel/pacientes/[id]/exames/comparativo': (i) => `/painel/pacientes/${i.paciente}/exames/comparativo?ids=${i.exame}&ids=${i.exameComparar}`,
+  // Plano 29 (T3): Tarefas — a lista (com a tarefa criada), a nova e a tela da tarefa
+  '/painel/tarefas': () => '/painel/tarefas',
+  '/painel/tarefas/nova': (i) => `/painel/tarefas/nova?paciente=${i.paciente}`,
+  '/painel/tarefas/[id]': (i) => `/painel/tarefas/${i.tarefa}`,
+  // Plano 29 (T4): Notas — a lista (com o cartão da nota criada), a nova e a tela da nota
+  '/painel/tarefas/notas': () => '/painel/tarefas/notas',
+  '/painel/tarefas/notas/nova': () => '/painel/tarefas/notas/nova',
+  '/painel/tarefas/notas/[id]': (i) => `/painel/tarefas/notas/${i.nota}`,
   // Plano 22 (T10b): itens salvos e modelos de prescrição (hub Configurações; o consultório do E2E tem os documentos liberados)
   '/painel/prescricao/itens': () => '/painel/prescricao/itens?tipo=suplementos',
   '/painel/prescricao/itens/novo': () => '/painel/prescricao/itens/novo?tipo=fitoterapicos',

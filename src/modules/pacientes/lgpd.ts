@@ -17,6 +17,7 @@ import {
   patients,
   privacyRequests,
   pushSubscriptions,
+  tarefas,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -511,6 +512,8 @@ export async function anonimizarVencidos(
     const hoje = hojeNoFuso(t.fuso, now);
     // Plano 18 (RN-283): a rede do cadastro complementar roda aqui, antes da listagem — o `continue` abaixo pula o tenant
     await apagarCadastrosDosAnonimizados(ctx, db);
+    // Plano 29 (TN-D64): a rede das tarefas de titular já anonimizado, também antes da listagem
+    await redeDasTarefas(ctx, db);
     // Plano 25 (RN-466, §9.9): a rede da conversa por mensagens de quem a imagem antiga anonimizou sem conhecer o chat
     await apagarConversasDosAnonimizados(ctx, { db, dataDir: deps.dataDir });
     await apagarFotosDosBloqueados(ctx, db, deps);
@@ -618,6 +621,10 @@ export async function anonimizarVencidos(
             // Plano 11 (§5.3, RNF-110): a única exclusão de ia_tarefas — no contexto worker (gatilho ia_tarefas_sem_apagar).
             // O registro técnico sem titular continua em ia_uso; o que foi aplicado já está em exams.valores (prontuário).
             if (r.length) await tx.delete(iaTarefas).where(eq(iaTarefas.patientId, id));
+            // Plano 29 (RN-612, TN-D41): as tarefas da equipe ligadas ao titular — guardadas (e escondidas) no bloqueio, saem
+            // aqui, no contexto worker (a RLS e o ramo worker de tarefas_regras deixam; o gatilho de auditoria grava o
+            // "excluir" de ator nulo). Depois do UPDATE: o paciente já está travado (ordem paciente → tarefa, tarefas.ts)
+            if (r.length) await tx.delete(tarefas).where(eq(tarefas.patientId, id));
             // Plano 15 (§13.3): as conversas da IA Nutri que sobraram (a pergunta com risco da D22) e a participação — contexto
             // worker, titular já anonimizado (gatilho ia_nutri_mensagens_sem_apagar)
             if (r.length) await limparIaNutriNaAnonimizacao(tx, id);
@@ -673,6 +680,34 @@ async function apagarCadastrosDosAnonimizados(ctx: TenantContext, db: Db): Promi
     );
   } catch (err) {
     logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar o cadastro de titular anonimizado');
+  }
+}
+
+/**
+ * Plano 29 (TN-D64, RN-612): rede diária das tarefas — apaga as de todo titular já anonimizado do consultório do contexto
+ * (cobre o titular anonimizado pela imagem anterior ao Plano 29 e uma falha no meio da anonimização; idempotente). Contexto
+ * `worker` (a RLS e o ramo `worker` de tarefas_regras deixam apagar; o `audit_row_change` grava o `excluir` de ator nulo).
+ * Devolve quantas apagou. Fica aqui, e não em `src/modules/tarefas/`: este arquivo é alcançável pelo portal
+ * (`portal/meus-dados.ts`), e a RN-611 proíbe o portal de alcançar o módulo de tarefas (`tarefas/guardas.test.ts`). Só o
+ * DELETE por id de paciente: nenhuma coluna da tarefa é lida. Sem SECURITY DEFINER (TN-D41).
+ */
+export async function apagarTarefasDosAnonimizados(tx: Tx): Promise<number> {
+  const apagadas = await tx
+    .delete(tarefas)
+    .where(sql`exists (select 1 from public.patients p where p.tenant_id = ${tarefas.tenantId} and p.id = ${tarefas.patientId} and p.anonimizado_em is not null)`)
+    .returning({ id: tarefas.id });
+  return apagadas.length;
+}
+
+/**
+ * A rede das tarefas no início de cada tenant (molde de `apagarCadastrosDosAnonimizados`): num `withTenant` worker próprio,
+ * antes da listagem dos vencidos; erro só no log, sem dado (regra 3: nem o título).
+ */
+async function redeDasTarefas(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(ctx, (tx) => apagarTarefasDosAnonimizados(tx), db);
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar as tarefas de titular anonimizado');
   }
 }
 

@@ -11,6 +11,7 @@ import { DPA_VERSAO } from '@/modules/plataforma/dpa';
 import { getTenantBrand } from '@/modules/plataforma/marca';
 import { lerGuia } from '@/modules/plataforma/preferencias';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
+import { contarTarefasDoDia } from '@/modules/tarefas/tarefas';
 import { CabecalhoPainel } from './cabecalho';
 
 export const metadata: Metadata = METADADOS_DO_PAINEL;
@@ -44,11 +45,14 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   // Plano 25 (RN-459, CH-D43): "Mensagens (n)" sempre, com n = conversas com mensagem do paciente não lida + dúvidas abertas
   // da IA Nutri (a fila do Plano 15 virou a aba "Dúvidas da IA Nutri"); revalidatePath('/painel', 'layout') nas ações da
   // fila e da conversa, e a consulta de 60 s do MenuPainel (contador-de-mensagens.tsx) entre uma navegação completa e outra
-  const [naoLidas, abertas] = nutri && completo ? await Promise.all([contadorDeMensagens(ctx), contadorDeDuvidas(ctx)]) : [0, 0];
+  // Plano 29 (RN-600, RN-606): "Tarefas (n)" — atrasadas + de hoje, no mesmo Promise.all. Só com o DPA aceito e na sessão `nutri`
+  // (na recepção a função recusaria e quebraria o layout); as ações que mudam tarefa chamam revalidatePath('/painel', 'layout')
+  const [naoLidas, abertas, doDia] = nutri && completo ? await Promise.all([contadorDeMensagens(ctx), contadorDeDuvidas(ctx), contarTarefasDoDia(ctx)]) : [0, 0, 0];
   const mensagens = { mostrar: nutri, pendentes: naoLidas + abertas };
+  const tarefas = { mostrar: nutri, pendentes: doDia };
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
-      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} papel={papel} financeiro={financeiro} />
+      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} papel={papel} financeiro={financeiro} />
       {children}
       {/* P12-14: aviso de inatividade e saída automática (30 min sem uso, 8 h de limite) */}
       <VigiaDeSessao />

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
@@ -71,6 +71,16 @@ describe('migrations de base', () => {
     const { versaoAplicada } = await import('@/worker/versao-schema');
     expect(await versaoAplicada(app.db)).toBe(journal.entries.at(-1)!.when);
     await expect(app.pool.query('select count(*) from drizzle.__drizzle_migrations')).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('Plano 29 (até o SUS-116): os CHECKs de stored_files da migration gerada do plano vêm NOT VALID — edição à mão a reaplicar no §5 (sem ela o boot varre stored_files segurando ACCESS EXCLUSIVE)', () => {
+    const pasta = new URL('../../drizzle/', import.meta.url);
+    const arquivo = readdirSync(pasta).find((f) => f.endsWith('_tarefas_google_formularios.sql'));
+    expect(arquivo, 'a migration gerada do Plano 29').toBeDefined();
+    const sqlDaMigration = readFileSync(new URL(arquivo!, pasta), 'utf8');
+    for (const nome of ['stored_files_tipo_valido', 'stored_files_dono']) {
+      expect(sqlDaMigration, nome).toMatch(new RegExp(`ADD CONSTRAINT "${nome}" CHECK \\(.*\\) NOT VALID;`));
+    }
   });
 
   // Plano 20 (spec §9, §5 de docs/operacao/sessoes-paralelas.md): o migrador do Drizzle só aplica a migration cujo `when` é

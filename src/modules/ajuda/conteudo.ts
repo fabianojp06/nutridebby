@@ -27,9 +27,10 @@ const ID = '[0-9a-f-]{36}';
 export const GUIAS: readonly Guia[] = [
   {
     id: ID_BOAS_VINDAS,
-    versao: 6, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
+    versao: 7, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
     // 4 = Plano 20: o passo do menu cita "Financeiro"; 5 = Plano 26: e "Relatórios"; 6 = Plano 25: "Mensagens" no lugar das dúvidas
-    // (sobe +1 sobre a da main no merge: a main chegou a 5 com o Plano 26)
+    // (sobe +1 sobre a da main no merge: a main chegou a 5 com o Plano 26); 7 = Plano 29: "Tarefas" no menu (sem passo novo:
+    // e2e/manual.spec.ts conta 6 cliques em "Próximo")
     padrao: /^\/painel$/,
     titulo: 'Início',
     ajuda: {
@@ -41,7 +42,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       { titulo: 'Boas-vindas ao NutriDebby', texto: 'Um passeio rápido pelo painel. Você pode pular agora e rever depois no menu da sua conta.' },
-      { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos que aguardam. Em "Mensagens", o número soma as conversas não lidas e as dúvidas abertas da IA Nutri.' },
+      { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos pendentes. Em "Mensagens", o número soma as conversas não lidas e as dúvidas abertas da IA Nutri.' },
       { alvo: 'proxima-consulta', titulo: 'Próxima consulta', texto: 'A consulta mais próxima de hoje, com atalhos para o prontuário e para a chamada online.' },
       { alvo: 'atalhos', titulo: 'Atalhos', texto: 'Cadastre um paciente, marque uma consulta ou publique um conteúdo direto do Início.' },
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },
@@ -177,17 +178,17 @@ export const GUIAS: readonly Guia[] = [
     // Plano 18 (§8.3): só o Início da ficha; antes do `prontuario`, que casa todas as abas (os passos novos só têm alvo aqui).
     // Título "Início do paciente": "Início" é o do guia de boas-vindas (o manual completo lista um h2 por guia).
     id: 'inicio-paciente',
-    versao: 3, // Plano 18, PR 2: o cartão No app; Plano 25, PR 2: a seção "Mensagens" (não lidas e "Enviar mensagem" em "Outros"). O Plano 20 (seção Financeiro) só acrescenta um item à gaveta: sem subir versão (code review do #78)
+    versao: 4, // Plano 18, PR 2: o cartão No app; Plano 25, PR 2: a seção "Mensagens" (não lidas e "Enviar mensagem" em "Outros"). O Plano 20 (seção Financeiro) só acrescenta um item à gaveta: sem subir versão (code review do #78); 4 no Plano 29: a seção Tarefas e o "Tarefa" do Adicionar
     padrao: new RegExp(`^/painel/pacientes/${ID}$`),
     titulo: 'Início do paciente',
     ajuda: {
-      resumo: 'O Início reúne o que já foi feito com o paciente: o resumo, o botão "Adicionar" e uma seção para cada parte do acompanhamento, com os três registros mais recentes.',
+      resumo: 'O Início reúne o que já foi feito com o paciente: o resumo, o botão "Adicionar" e uma seção para cada parte do acompanhamento, com os três primeiros registros.',
       secoes: [
         {
           titulo: 'Passo a passo',
           itens: [
             'Use "Adicionar" para registrar anamnese, antropometria, gasto energético, exame, atendimento ou prescrição sem procurar a aba.',
-            'Abra uma seção para ver os registros mais recentes; "Ver todos" leva à aba com a lista completa.',
+            'Abra uma seção para ver os primeiros registros; "Ver todos" leva à aba com a lista completa.',
             'O cadastro, o acesso ao app e as etiquetas ficam no Perfil.',
             'O cartão "No app do paciente" mostra o acesso ao app, o plano, os documentos (só quando liberados no consultório) e os conteúdos que o paciente vê; "Ver detalhes" abre a página com notificações, lembretes, evolução, jornada, exames, diário e IA Nutri, contados com as mesmas regras do app.',
           ],
@@ -199,6 +200,9 @@ export const GUIAS: readonly Guia[] = [
             // Plano 20 (US-308): a seção Financeiro só na gaveta; os passos do tour não mudam (a versão sobe para 3, +1 sobre
             // a da main, como o item novo nas perguntas comuns do Plano 14A)
             'A seção Financeiro mostra os lançamentos do paciente, sem valores: "Ver todos" abre os lançamentos dele no Financeiro, e "Nova entrada", no "Adicionar", abre o formulário com o paciente já escolhido (se o Financeiro ainda não foi configurado, abre as Configurações, para informar o saldo do caixa). Abrir o Início de um paciente com lançamentos fica registrado no Histórico de acessos.',
+            // Plano 29 (RN-608, TN-D43)
+            'A seção Tarefas mostra as tarefas abertas do paciente, sem o título: "Ver todos" abre a lista de Tarefas só com as dele, e "Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido.',
+            'Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação.',
           ],
         },
       ],
@@ -206,7 +210,7 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { alvo: 'cabecalho-paciente', titulo: 'O paciente', texto: 'Nome, idade, situação e as medidas da última avaliação, com a data. O selo mostra se o paciente está arquivado ou bloqueado.' },
       { alvo: 'abas-prontuario', titulo: 'Abas do prontuário', texto: 'Início reúne o que já foi feito; Perfil guarda o cadastro. Cada parte do acompanhamento tem a sua aba.' },
-      { alvo: 'adicionar-prontuario', titulo: 'Adicionar', texto: 'Um botão só para registrar anamnese, medidas, exames, atendimentos e prescrições.' },
+      { alvo: 'adicionar-prontuario', titulo: 'Adicionar', texto: 'Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.' },
       { alvo: 'secoes-inicio', titulo: 'Seções', texto: 'Cada seção mostra quantos registros há e os três mais recentes; a seção "Mensagens" mostra as não lidas, e "Enviar mensagem" fica em "Outros", no "Adicionar". O selo No app marca o que o paciente vê no app.' },
       { alvo: 'no-app-cartao', titulo: 'No app do paciente', texto: 'O que o paciente enxerga no app, contado com as mesmas regras do app.' },
     ],
@@ -553,6 +557,45 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'mensagens-horario', titulo: 'Mostrar o horário', texto: 'Ligue para o app mostrar ao paciente o seu horário de atendimento por mensagens. Desligado, as faixas ficam guardadas.' },
       { alvo: 'mensagens-aviso-email', titulo: 'Aviso por e-mail', texto: 'Com o aviso ligado, você recebe um e-mail quando chega mensagem de paciente, no máximo a cada 2 horas e sem o texto.' },
       { alvo: 'mensagens-faixas', titulo: 'Faixas por dia', texto: 'Em cada dia, toque em "Acrescentar faixa" e escolha "Das" e "Às", de 15 em 15 minutos. Até 3 faixas por dia, sem sobrepor. Para atender até a meia-noite, escolha 24:00 em "Às".' },
+    ],
+  },
+  {
+    // Plano 29 (T3): antes de `configuracoes` (o primeiro guia que casa vale). T4: o passo das Notas, na mesma versão (o guia
+    // ainda não está na main).
+    id: 'tarefas',
+    versao: 1,
+    padrao: /^\/painel\/tarefas(\/.*)?$/,
+    titulo: 'Tarefas',
+    ajuda: {
+      resumo: 'O que você precisa fazer, com prazo, ligado ou não a um paciente. O número ao lado de Tarefas, no menu, conta as atrasadas e as de hoje.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Nova tarefa", diga o que precisa ser feito e, se quiser, informe o prazo e o paciente.',
+            'Quando terminar, toque em "Concluir": a tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.',
+            'Para mudar ou excluir uma tarefa, abra-a pelo título.',
+            'Na aba "Notas", toque em "Nova nota" para guardar anotações gerais do consultório (fornecedores, contas, ideias).',
+            'Toque em "Fixar no topo" no cartão de uma nota para deixá-la sempre em primeiro. Dá para fixar até 10.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Não escreva dados de saúde no título nem nos detalhes: o título aparece nas listas e no menu. Para anotações clínicas, use o prontuário.',
+            'O paciente não vê as tarefas. Se ele pedir os dados dele (LGPD), as tarefas ligadas a ele vão na cópia.',
+            'Abrir uma tarefa ligada a um paciente fica registrado no "Histórico de acessos" dele.',
+            'As tarefas de um paciente com pedido de exclusão saem das listas e do número do menu.',
+            'As notas não ficam ligadas a paciente e o paciente não as vê. Para anotar algo sobre um paciente, use as notas privadas do atendimento.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'tarefas-filtros', titulo: 'Filtros', texto: '"Abertas" mostra primeiro as atrasadas e as de hoje. "Para hoje", "Atrasadas" e "Concluídas" separam o resto.' },
+      { alvo: 'tarefas-nova', titulo: 'Nova tarefa', texto: 'Diga o que precisa ser feito, com prazo e paciente se quiser. Evite dados de saúde no título: ele aparece nas listas e no menu.' },
+      { alvo: 'tarefas-lista', titulo: 'Concluir', texto: 'Toque em "Concluir" quando terminar. A tarefa vai para "Concluídas", de onde "Reabrir" a traz de volta.' },
+      { alvo: 'tarefas-notas', titulo: 'Notas', texto: 'Em "Notas" ficam as anotações gerais do consultório, sem paciente. Sobre um paciente, use as notas privadas do atendimento.' },
     ],
   },
   {

@@ -57,6 +57,7 @@ import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
 import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
 import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
 import { respostaParaCampo } from './anamnese-tipos';
@@ -400,6 +401,12 @@ export type DadosExportacao = {
    */
   financeiro: FinanceiroExportado[];
   /**
+   * Plano 29 (RN-612): as tarefas da equipe ligadas ao titular (título, detalhes, prazo, criada em, concluída em) — nos dois
+   * escopos, só aqui (o prontuario.pdf não muda), também as guardadas no bloqueio. Nunca quem criou nem quem concluiu.
+   * tarefas é staff_only: inclusão explícita.
+   */
+  tarefas: TarefaExportada[];
+  /**
    * Plano 23 (RN-438): a autorização de mensagens de aniversário — cada evento (autorizou, retirou), a origem (nutri, app,
    * link), a forma (só na da nutricionista) e a data; nunca quem registrou. Nos dois escopos. No JSON, logo antes de
    * `financeiro` (a última seção, Plano 20).
@@ -478,8 +485,8 @@ async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExporta
 }
 
 /**
- * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas e fin_lancamentos entram por
- * inclusão explícita), salvo `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
+ * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas, fin_lancamentos e `tarefas`
+ * — Plano 29, RN-612, `tarefasParaExportacao` — entram por inclusão explícita), salvo `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
  * complementar (`patient_cadastro`, Plano 18, por inclusão explícita: `cadastroParaExportacao`). Consultas em sequência:
  * uma transação é uma conexão só, e consultas paralelas nela geram o aviso de descontinuação do pg 8.23
  * (erro no pg 9).
@@ -608,6 +615,8 @@ export async function montarDados(
   const chat = await mensagensParaExportacao(tx, patientId, { fuso });
   // Plano 20 (US-307): a situação no dia da exportação, no fuso do consultório (RN-305)
   const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
+  // Plano 29 (RN-612): as tarefas do titular (os dois escopos)
+  const tarefasDoTitular = await tarefasParaExportacao(tx, patientId);
   // Plano 23 (RN-438): os eventos da autorização de aniversário, do mais antigo ao mais novo (sem `registrado_por`)
   const aniv = await tx
     .select({ evento: aniversarioAutorizacoes.evento, origem: aniversarioAutorizacoes.origem, forma: aniversarioAutorizacoes.forma, em: aniversarioAutorizacoes.registradoEm })
@@ -802,6 +811,7 @@ export async function montarDados(
     laudosForaDoZip: false,
     aniversario: aniv.map((a) => ({ evento: a.evento, origem: a.origem, forma: a.forma, data: a.em.toISOString() })),
     financeiro,
+    tarefas: tarefasDoTitular,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));
