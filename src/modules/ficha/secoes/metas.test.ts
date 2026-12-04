@@ -29,7 +29,7 @@ const daSecao = async (T: Awaited<ReturnType<typeof novoTenant>>, p: PatientRow)
 
 describe('seção Metas do Início (RN-555, §4.6)', () => {
   it('no fim de SECOES_DA_FICHA, "Ver todos" na seção Metas do Plano alimentar e o Adicionar "Meta" em Prescrições, sem leitura', () => {
-    expect(SECOES_DA_FICHA.at(-1)).toBe(secaoMetas);
+    expect(SECOES_DA_FICHA.at(-2)).toBe(secaoMetas); // a última é a de Consultas (Plano 23)
     expect(secaoMetas).toMatchObject({ id: 'metas', titulo: 'Metas', aba: 'plano-alimentar' });
     expect(secaoMetas.verTodos!('abc')).toBe('/painel/pacientes/abc/plano-alimentar#metas-titulo');
     expect(secaoMetas.adicionar).toEqual([{ grupo: 'prescricoes', rotulo: 'Meta', destino: { href: 'plano-alimentar#nova-meta' } }]);

@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Campo } from '@/components/campo';
 import { Botao } from '@/components/ui/botao';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import type { CategoriaMeta } from '@/db/schema/questionarios-metas';
 import { CATEGORIAS_META, COMO_FAZER_MAX, MSG_METAS, ROTULO_CATEGORIA, TITULO_META } from '@/modules/metas/constantes';
 import type { FormMetaState } from './actions';
@@ -56,7 +57,7 @@ export function FormularioDaMeta({
     if (m) setV((x) => ({ ...x, titulo: m.titulo, comoFazer: m.comoFazer ?? '', categoria: m.categoria }));
   };
   return (
-    <form action={action} className="max-w-2xl space-y-4" noValidate>
+    <form ref={semResetAutomatico} action={action} className="max-w-2xl space-y-4" noValidate>
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}
       {modelos && (
         <div className="space-y-1">

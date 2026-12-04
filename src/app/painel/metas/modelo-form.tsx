@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Campo } from '@/components/campo';
 import { Botao } from '@/components/ui/botao';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { CATEGORIAS_META, COMO_FAZER_MAX, LEMBRETES_SUGERIDOS, MSG_METAS, ROTULO_CATEGORIA, ROTULO_LEMBRETE, TITULO_META } from '@/modules/metas/constantes';
 import type { ModeloMetaState } from './actions';
 
@@ -22,7 +23,7 @@ export function ModeloMetaForm({ acao, inicial }: { acao: (s: ModeloMetaState, f
   const e = state.erros ?? {};
   const muda = (campo: keyof Valores) => (ev: { target: { value: string } }) => setV((x) => ({ ...x, [campo]: ev.target.value }));
   return (
-    <form action={action} className="max-w-2xl space-y-4" noValidate>
+    <form ref={semResetAutomatico} action={action} className="max-w-2xl space-y-4" noValidate>
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}
       <Campo id="meta-titulo" name="titulo" rotulo={M.meta} required maxLength={TITULO_META.max} value={v.titulo} onChange={muda('titulo')} erro={e.titulo} />
       <div className="space-y-1">
