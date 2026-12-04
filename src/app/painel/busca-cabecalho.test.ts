@@ -31,8 +31,8 @@ describe('BuscaCabecalho (marcação)', () => {
     expect(html).toMatch(/<ul [^>]*role="listbox"[^>]*hidden/);
   });
 
-  it('a região viva (role="status") fica sempre montada, vazia no repouso', () => {
-    expect(html).toMatch(/<div [^>]*role="status"[^>]*aria-live="polite"[^>]*><\/div>/);
+  it('a região viva (aria-live) fica sempre montada, vazia no repouso', () => {
+    expect(html).toMatch(/<div [^>]*aria-live="polite"[^>]*data-busca-status[^>]*><\/div>/);
   });
 
   it('o guia acha o campo: data-guia="busca" no formulário e no link "Buscar" do celular', () => {

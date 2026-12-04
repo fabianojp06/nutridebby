@@ -12,7 +12,7 @@ const ESPERA_MS = 250;
 /**
  * Plano 28 (T3, RN-594, RN-595, US-571, US-572): o campo "Buscar" do cabeçalho do painel. Sem JS é um formulário GET para
  * `/painel/busca` (Enter abre a página). Com JS vira o combobox da ARIA 1.2: espera de 250 ms, `AbortController` cancela a
- * busca anterior, região viva sempre montada, setas, Enter, Esc, e o atalho Ctrl+K / Cmd+K (nenhum atalho de uma tecla,
+ * busca anterior, região viva sempre montada (`aria-live`, sem `role="status"`: com o papel, ela duplicava o `status` de toda tela do painel e quebrava os seletores `getByRole('status')` dos E2E), setas, Enter, Esc, e o atalho Ctrl+K / Cmd+K (nenhum atalho de uma tecla,
  * SP-D52). Abaixo de 768 px é o link "Buscar", que com JS abre o campo em largura total (Esc fecha e devolve o foco ao link).
  * O termo vai só à rota de busca (a URL da página é `?q=`, como o `?busca=` da lista); nunca a log ou a mensagem de erro.
  */
@@ -23,6 +23,7 @@ export function BuscaCabecalho() {
   const statusId = `busca-status-${id}`;
   const entrada = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
+  const devolverFoco = useRef(false);
   const cancelar = useRef<AbortController | null>(null);
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [q, setQ] = useState('');
@@ -54,6 +55,10 @@ export function BuscaCabecalho() {
 
   useEffect(() => {
     if (celularAberto) entrada.current?.focus();
+    else if (devolverFoco.current) {
+      devolverFoco.current = false;
+      link.current?.focus();
+    }
   }, [celularAberto]);
 
   useEffect(() => () => {
@@ -115,7 +120,7 @@ export function BuscaCabecalho() {
       } else if (celularAberto) {
         e.preventDefault();
         setCelularAberto(false);
-        link.current?.focus();
+        devolverFoco.current = true; // o link só reaparece depois da renderização: o foco vai no efeito
       }
     }
   }
@@ -166,7 +171,7 @@ export function BuscaCabecalho() {
           className="min-h-11 w-full rounded-full border border-campo bg-cartao px-4 text-texto"
         />
         <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-suave lg:block">{q ? '' : MSG_BUSCA.dicaAtalho}</span>
-        <div id={statusId} role="status" aria-live="polite" className="sr-only">{textoDoStatus(estado, termo ?? '', total)}</div>
+        <div id={statusId} aria-live="polite" aria-atomic="true" data-busca-status="" className="sr-only">{textoDoStatus(estado, termo ?? '', total)}</div>
         <ul id={listaId} role="listbox" aria-label={MSG_BUSCA.rotulo} hidden={!aberta || !opcoes.length} className="absolute left-0 right-0 top-full z-20 mt-1 max-h-96 overflow-auto rounded-2xl border border-campo bg-cartao p-2 shadow-lg">
           {grupos.map((g) => (
             <li key={g.chave} role="presentation">

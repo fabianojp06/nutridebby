@@ -16,7 +16,7 @@ test('Buscar: Ctrl+K foca o campo, achar uma tela, Esc fecha a lista, e Enter ab
   const lista = page.getByRole('listbox', { name: 'Buscar' });
   await expect(lista.getByRole('option', { name: /Agenda/ }).first()).toBeVisible();
   await expect(campo).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('status').filter({ hasText: /resultados?$/ })).toBeVisible();
+  await expect(page.locator('[data-busca-status]').filter({ hasText: /resultados?$/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(campo).toHaveAttribute('aria-expanded', 'false');
   await expect(campo).toHaveValue('agen'); // a lista fecha e o texto fica
@@ -41,7 +41,7 @@ test('Buscar: setas e Enter levam à tela escolhida; termo sem resultado diz "Na
   await campo.press('Enter');
   await expect(page).toHaveURL(/\/painel\/tarefas/);
   await campo.fill('zzzqqq');
-  await expect(page.getByRole('status').filter({ hasText: 'Nada encontrado para “zzzqqq”.' })).toBeVisible();
+  await expect(page.locator('[data-busca-status]').filter({ hasText: 'Nada encontrado para “zzzqqq”.' })).toBeVisible();
 });
 
 test('Buscar no celular (< 768 px): o link "Buscar" abre o campo em largura total e Esc devolve o foco ao link', async ({ browser }) => {
