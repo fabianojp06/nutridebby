@@ -56,7 +56,7 @@ test('US-567, US-568, RN-598: a nutricionista lê as opiniões (média, distribu
     await expect(nutri.getByText(/^Média: \d,\d de 5 · \d+ opiniões nos últimos 24 meses$/)).toBeVisible();
     await expect(nutri.getByText(/^5 de 5: \d+ opiniões?$/)).toBeVisible();
     // filtros: "Publicadas" mostra a opinião da semente, com "Responder" ou "Editar resposta" e sem "Editar"/"Apagar" a opinião
-    await nutri.getByRole('link', { name: 'Publicadas' }).click();
+    await nutri.getByRole('link', { name: 'Publicadas', exact: true }).click();
     await expect(nutri).toHaveURL(/situacao=publicada/);
     await expect(nutri.getByText('Atendimento atencioso e explicações claras.')).toBeVisible();
     await expect(nutri.getByRole('button', { name: 'Apagar opinião' })).toHaveCount(0);
@@ -81,7 +81,7 @@ test('responder e apagar a resposta: "Resposta salva." e "Resposta apagada." anu
   try {
     await nutri.goto('/painel/site/opinioes?situacao=publicada');
     await nutri.waitForLoadState('networkidle');
-    const cartao = nutri.getByRole('listitem').filter({ hasText: 'Atendimento atencioso e explicações claras.' });
+    const cartao = nutri.locator('li[id^="opiniao-"]').filter({ hasText: 'Atendimento atencioso e explicações claras.' });
     await expect(cartao).toBeVisible();
     await cartao.getByText(/^(Responder|Editar resposta)$/).click();
     await cartao.getByLabel('Resposta').fill('Obrigada pela confiança, até a próxima consulta!');
@@ -90,7 +90,7 @@ test('responder e apagar a resposta: "Resposta salva." e "Resposta apagada." anu
     await expect(nutri.getByText('Obrigada pela confiança, até a próxima consulta!')).toBeVisible();
     // volta ao estado da semente: sem resposta (a semente a repõe, mas deixamos o consultório como achamos)
     nutri.once('dialog', (d) => void d.accept());
-    await nutri.getByRole('listitem').filter({ hasText: 'Atendimento atencioso e explicações claras.' }).getByRole('button', { name: 'Apagar resposta' }).click();
+    await nutri.locator('li[id^="opiniao-"]').filter({ hasText: 'Atendimento atencioso e explicações claras.' }).getByRole('button', { name: 'Apagar resposta' }).click();
     await expect(nutri.getByRole('status').filter({ hasText: 'Resposta apagada.' })).toBeVisible();
   } finally {
     await nutri.context().close();
