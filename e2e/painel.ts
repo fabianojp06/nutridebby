@@ -259,6 +259,10 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   const exame = await exameEditado(nutri, p, sufixo);
   // Plano 22 (T5b): um segundo exame, para o comparativo
   const exameComparar = await exameLancado(nutri, p, `Retorno axe ${sufixo}`);
+  // Plano 29 (T3): uma tarefa ligada ao paciente, pela tela "Nova tarefa" (o paciente vem escolhido pela URL, como da ficha)
+  const tarefa = await tarefaCriada(nutri, p.split('/').pop()!, `Ligar axe ${sufixo}`);
+  // Plano 29 (T4): uma nota, pela tela "Nova nota" (a lista com o cartão e a tela da nota)
+  const nota = await notaCriada(nutri, `Fornecedores axe ${sufixo}`);
   // Plano 22 (T10b): um item salvo e um modelo de prescrição, pelo caminho real da UI (o modelo nasce da receita)
   const { itemSalvo, modeloPrescricao } = await bibliotecasDePrescricao(nutri, `${p}/documentos/${documento}`, sufixo);
 
@@ -317,9 +321,40 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     modeloSolicitacao,
     exame,
     exameComparar,
+    tarefa,
+    nota,
     itemSalvo,
     modeloPrescricao,
   };
+}
+
+/**
+ * Plano 29 (T3, US-600/US-601): cria uma tarefa com prazo e paciente pela tela "Nova tarefa" (`?paciente=`, como o
+ * "Adicionar" da ficha) e devolve o id, pelo link do título na lista filtrada pelo paciente.
+ */
+async function tarefaCriada(nutri: Page, pacienteId: string, titulo: string): Promise<string> {
+  await nutri.goto(`/painel/tarefas/nova?paciente=${pacienteId}`);
+  await nutri.getByLabel('O que precisa ser feito').fill(titulo);
+  await nutri.getByLabel('Prazo (opcional)').fill('2030-01-15');
+  await expect(nutri.getByLabel('Paciente (opcional)')).toHaveValue(pacienteId);
+  await nutri.getByRole('button', { name: 'Salvar tarefa' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Tarefa criada.' })).toBeVisible();
+  // a lista sem filtro acumula as tarefas de outras execuções (50 por página); a do paciente novo tem só esta
+  await nutri.goto(`/painel/tarefas?paciente=${pacienteId}`);
+  return idPeloNome(nutri, titulo, new RegExp(`^/painel/tarefas/(${UUID})$`));
+}
+
+/**
+ * Plano 29 (T4, US-602): cria uma nota pela tela "Nova nota" e devolve o id, pelo link do título no cartão da lista (o
+ * título leva o sufixo da execução: a semente não apaga as notas do consultório do E2E).
+ */
+async function notaCriada(nutri: Page, titulo: string): Promise<string> {
+  await nutri.goto('/painel/tarefas/notas/nova');
+  await nutri.getByLabel('Título').fill(titulo);
+  await nutri.getByLabel('Texto', { exact: true }).fill('Laboratório parceiro: ligar às segundas.\nBalança: revisar em março.');
+  await nutri.getByRole('button', { name: 'Salvar nota' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Nota criada.' })).toBeVisible();
+  return idPeloNome(nutri, titulo, new RegExp(`^/painel/tarefas/notas/(${UUID})$`));
 }
 
 /** O id do link com este nome na tela atual (a lista que acabou de abrir). */

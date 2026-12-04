@@ -586,9 +586,10 @@ Ficam de fora os do painel e os mistos em que o lado do paciente não se separa 
   Playwright e o `ci.yml`; os módulos só do painel ficam de fora; na dúvida, roda), toda noite na main (`schedule`, 09h UTC
   = 06h de Brasília, longe do backup das 03h) e à mão (`workflow_dispatch`). Nunca no deploy (`workflow_call`). No
   `schedule` e no `workflow_dispatch` os outros jobs (`quality`, `test`, `e2e`, `image`) ficam de fora pela condição
-  `github.event_name`. Falha do agendado abre (ou comenta) a issue fixa "E2E WebKit noturno falhou" (label `ci`) pelo job
-  `avisar-webkit`, no runner **hospedado** e só depois da falha: o runner próprio nunca recebe permissão de escrita nem o
-  token (guarda em `test/runner-proprio.test.ts`).
+  `github.event_name`. O aviso por issue da falha do agendado **ainda não existe**: o job `avisar-webkit` (`issues: write`) entrou no #77 e foi retirado em
+  03/12/2026, porque o `deploy.yml` chama o `ci.yml` só com `contents: read` e um job com escrita lá dentro derruba o deploy inteiro
+  (`startup_failure`, e o guarda `test/runner-proprio.test.ts` proíbe escrita no runner próprio). Volta num workflow à parte
+  (`workflow_run`, só no agendado). Até lá a falha noturna se vê na aba Actions.
 - **O projeto `webkit` só existe com `E2E_WEBKIT=1`** (o job `e2e-webkit` a define no passo do teste): o job `e2e` e o
   `pnpm test:e2e` local seguem sem lista de projetos.
 - **Job próprio no CI (`e2e-webkit`).** Estimativa do SUS-117: os 54 testes que rodam (55 com o pulado), pela média do
@@ -1283,3 +1284,70 @@ merge: merge é deploy e precisa do OK do dono.
 | 9 | `README.md` | Texto padrão do `create-next-app`: porta 3000, `app/page.tsx`, deploy na Vercel | Porta 3100 (`package.json`), código em `src/app`, deploy GHCR → Easypanel. O README não descreve o projeto |
 | 10 | `.prettierrc` | `printWidth: 100` | O CI não roda o Prettier e muitos arquivos passam de 100 colunas (ex.: `src/db/rls-guard.ts`). Não é divergência de spec, mas a configuração não reflete o código |
 | 11 | Spec §9.7, "Merge na `main`", e RNF-03 | Build da imagem "no GitHub Actions (não na VPS, para não consumir CPU e memória do CRM)" | Desde 12/10/2026, o CI roda na VPS, no runner próprio, inclusive o build de prova do job `image` (sem push), dentro da `user-1500.slice` (4 de 8 vCPU, 12 GB, sem swap). A imagem **publicada** continua montada no `ubuntu-latest` (job `publish`). A spec ainda não registra o runner próprio |
+
+---
+
+## 7.14 Testes do Plano 29, PR 1
+
+Conferido no branch `plano-29-c` em `b9d8caf` (24/11/2026). Banco em [§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1),
+telas em [§5.11](05-agenda-portal-conteudo.md#511-tarefas-e-notas-no-painel-plano-29-pr-1).
+
+### Vitest
+
+| Arquivo | Cobre |
+|---|---|
+| `src/modules/tarefas/banco.test.ts` | `tarefas` e `notas` no banco: a `nutri` cria e lê; paciente (inclusive o titular) e `publico` não leem; tarefa sem paciente invisível a toda sessão de paciente (PM-T3); CHECKs (23514), FK do paciente de outro tenant (23503, pelo dono), auditoria com e sem paciente, `TRUNCATE` negado; os gatilhos `tarefas_regras` e `notas_regras` por papel, inclusive "nutri de B com o tenant e o paciente de A" e "paciente P2 na tarefa de P1" recusados com "row-level security", `id`/`created_at` fixos e o UPDATE sem mudança |
+| `src/modules/formularios/banco.test.ts`, `src/modules/google-agenda/banco.test.ts` | As outras três tabelas, só o banco (os módulos são dos PRs 2 e 3): `NULLS NOT DISTINCT`, CHECKs de `stored_files` com `formulario_pdf`, FK `NO ACTION`; todas as transições de `google_agenda_conexoes` por papel e `google_agenda_eventos` só do `worker` |
+| `src/modules/tarefas/tarefas.test.ts` | Validação (RN-601, inclusive "Informe uma data entre 2021 e 2031." com hoje em 2026 e CRLF nos detalhes), papel (`paciente`, `worker`, `publico`, `recepcao` simulada: erro sem abrir transação), filtros às 23h30 BRT com o servidor em UTC, paginação (51 → 2 páginas), contador, `tarefasDoInicio` igual à variante na transação, `auditRead` só com paciente, troca de paciente (o `alterar` do gatilho com o novo e o `recordAudit` com o antigo), escritas recusadas com o titular bloqueado ou anonimizado (TN-D72), **intercalação** com duas conexões (molde `pg_blocking_pids`: com a ordem invertida, `40P01`) e a regra 3 (espião no `logger`) |
+| `src/modules/tarefas/notas.test.ts` | Limites e mensagens, ordem, a 11ª fixada, duas fixações simultâneas com 9 fixadas (uma recusa; sem a trava o teste falha), autoria, papel e a regra 3 |
+| `src/modules/tarefas/titular.test.ts` | `tarefasParaExportacao`: as cinco chaves, a ordem, só as do titular, o bloqueado com as dele, outro consultório, nenhum log nem trilha |
+| `src/modules/tarefas/guardas.test.ts` | RN-611 por grafo e por texto nas cinco pastas, com controles positivos ([§5.11.4](05-agenda-portal-conteudo.md#5114-fora-da-ia-do-portal-e-do-push-rn-611)) |
+| `src/modules/ficha/secoes/tarefas.test.ts`, `src/modules/ficha/registro.test.ts` | A seção no fim do registro, o rótulo "Tarefa" (as chaves e os valores, nunca o título), "Ver todos", o "Tarefa" do Adicionar com `hrefDoPaciente`, nenhuma leitura gravada pela seção; `IMPORTS_PERMITIDOS` e `NOMES_PERMITIDOS` |
+| `src/modules/pacientes/lgpd.test.ts` (bloco "Plano 29 — as tarefas na LGPD", `:1178`) | O pedido de exclusão **não** apaga as tarefas; `anonimizarVencidos` apaga na mesma transação com o `excluir` de ator nulo; a rede apaga as do titular já anonimizado (simulando a imagem anterior) e não toca nas do só bloqueado; erro na rede não impede a anonimização (o `falhas` do teste ganhou `delete`) |
+| `src/modules/pacientes/exportacao.test.ts` (`:1324`, `:1361`) | `dados.json` com `tarefas` como última chave, nos dois escopos, sem quem criou; `prontuario.pdf` igual; titular sem tarefa → `[]`. O teste do Plano 20 que dizia "`financeiro` é a última chave" passou a `slice(-2)` |
+| `src/app/painel/tarefas/**/*.test.ts`, `src/app/painel/{navegacao,cabecalho,layout}.test.ts` | Abas, filtros e paginação com `aria-current`, os quatro vazios, o selo em texto, `aria-label` "{ação}: {título}", a região da mensagem com `tabIndex=-1`, ajudas por `aria-describedby`, o seletor sem bloqueados, "Tarefa não encontrada."; `revalidatePath('/painel', 'layout')` em toda action de tarefa e o erro geral; o cartão das notas, o limite junto do cartão, sem "Fixar" na tela da nota; o menu com "Tarefas" depois de "Agenda" e "Exames recebidos" depois de "Diários" com e sem Tarefas; o layout **não** chama `contarTarefasDoDia` sem o DPA ou fora da sessão `nutri` (`layout.test.ts`, novo) |
+| `src/modules/ajuda/conteudo.test.ts`, `src/email/render.test.ts`, `src/app/painel/pacientes/[id]/privacidade/page.test.ts` | Os guias (`tarefas` v1, `boas-vindas` v5, `inicio-paciente` v3) e os textos provisórios do E-09 itens 24 a 26 nos dois e-mails e na aba Privacidade |
+
+Isolamento e guardas de banco: as listas em [§2.12.4](02-banco-de-dados.md#2124-listas-das-guardas-e-isolamento);
+`test/isolamento.test.ts` passou **sem mudar** `violaRlsDe`, `negado` nem o corpo dos testes (critério da Task 1). A guarda
+`src/app/painel/rotas-axe.test.ts` continua com um caminho por `page.tsx`: seis rotas novas em `ROTAS_DO_PAINEL`
+(`e2e/painel-rotas.ts`), 79 rotas para 79 `page.tsx` de `src/app/painel`.
+
+**Mutações que provaram os testes** (relatórios das tarefas): a ordem de travas invertida em `travarTarefa` dá `40P01` no
+teste de intercalação (T2); sem a trava consultiva, o teste das duas fixações falha (T4); sem o `tx.delete(tarefas)` da
+anonimização, dois testes do bloco do `lgpd.test.ts` falham (T5a).
+
+### E2E e axe
+
+| Spec | Testes | Cobre |
+|---|---|---|
+| `tarefas.spec.ts` (Plano 29, novo) | 9 (`serial`) | Conta `E2E_TAREFAS` (consultório **novo** a cada `pnpm e2e:seed`), IP `10.9.29.100`: menu sem contador e "Tarefas (0)" na ficha; diálogo "Adicionar ao prontuário" (foco, Tab, Esc, os grupos "Avaliações", "Prescrições" e "Outros", o `href` exato da "Tarefa"); "Nova tarefa" com a paciente, prazo hoje, "Tarefa criada." com o foco, menu "Tarefas (1)", ficha "Tarefas (1)" **sem o título no HTML** e "Ver todos" filtrado; `?paciente=` inválido; "Concluir" pela lista com "Tarefa concluída." e o foco, mesmo filtro, menu sem contador; erro de formulário; "Excluir tarefa" (foco em "Cancelar", Esc, confirmar); notas: criar, fixar e desafixar; a 11ª fixada com "Desafixe outra nota antes (máximo de 10)." junto do cartão |
+| `acessibilidade-painel.spec.ts` (caso "Plano 29", `:435`) | 1 (laço de 3 modos × 2 larguras) | Conta `E2E_TAREFAS_AXE` (consultório novo com 10 notas fixadas e a "Nota solta do axe"), IP `10.9.29.101`: axe nos modos claro, escuro e "Igual ao aparelho", a 1280 e a 360 px (com `scrollWidth`), na tarefa com erro, nas notas com o limite, nas listas com `?ok=`, na lista filtrada, no diálogo "Excluir tarefa", no Início com Tarefas (abertas, vazia, bloqueada), no diálogo "Adicionar ao prontuário" e (revisão da T5b) na tela da tarefa de titular bloqueado ("Tarefa não encontrada."), em "Atrasadas" vazia e na nota nova com erro; o teste do Tab no menu passou a 10 itens |
+| `ficha.spec.ts` | — | A expectativa dos grupos do Adicionar passou a `['Avaliações', 'Prescrições', 'Outros']` (efeito da "Tarefa") |
+
+`prepararTelasComId` (`e2e/painel.ts`) cria uma tarefa com paciente e uma nota pela UI (`tarefaCriada`, `notaCriada`; ids
+`tarefa` e `nota` em `IdsDoPainel`). A semente (`scripts/e2e-seed.ts:523-571`, só acréscimos no fim) apaga as tarefas e as notas
+do consultório do E2E a cada execução, no contexto `worker` (a lista de notas não pagina, e o preparo do axe cria uma de cada
+por execução), e cria os dois consultórios novos das contas acima; as notas do axe são gravadas na sessão `nutri` da conta (o
+`notas_regras` recusa o `worker`). Bloco de IP do Plano 29: `10.9.29.100`–`.149` (TN-D60; `.100`–`.119` tarefas e notas).
+São 40 arquivos `e2e/*.spec.ts`.
+
+Comando do PR 1 (um E2E de cada vez entre as sessões, com o worker da sessão parado; a `APP_URL` só neste comando):
+`pnpm e2e:seed && pnpm build && APP_URL=http://localhost:<porta da sessão> pnpm test:e2e e2e/tarefas.spec.ts e2e/ficha.spec.ts e2e/manual.spec.ts e2e/acessibilidade-painel.spec.ts`.
+
+### Carga (RNF-603, R-610)
+
+`test/carga/seed.ts` ganhou `semearTarefas` (`:249`): 2.000 tarefas (`CARGA_TAREFAS`) e 50 notas (`CARGA_NOTAS`, 10 fixadas)
+por consultório sintético, na sessão `nutri` (os gatilhos recusam o `worker`), em lotes de 500, ~60% com paciente, ~30%
+concluídas, prazos de 60 dias atrás a 60 dias à frente e ~1 em 5 sem prazo; idempotente ("0 tarefas novas" na segunda
+rodada). `test/carga/cenario.js` mede `/painel/tarefas` (um de quatro filtros ou páginas por iteração) e
+`/painel/tarefas/notas` no perfil `nutri`, com thresholds de 800 ms, e a linha `{tipo:pagina,area:painel}` para o custo do
+contador em toda página. Roteiro, `jq` e o `EXPLAIN ANALYZE` do contador em `docs/operacao/carga.md`, seção "Plano 29" (**a
+medir**: a pilha só roda com a CPU liberada pelo dono). Detalhe geral da carga em [§6.6](06-worker-seguranca-operacao.md#66-teste-de-carga-k6).
+
+### Divergências do Plano 29 (PR 1) nos testes
+
+| # | Fonte | O que diz | O que o código faz |
+|---|---|---|---|
+| 12 | Plano do Plano 29, Task 5 | Casos novos em `src/modules/pacientes/exportacao-job.test.ts` | O arquivo não existe: os casos estão em `src/modules/pacientes/exportacao.test.ts`, com os do Plano 20 |
+| 13 | Plano do Plano 29, Task 5, "Pronto quando" | E2E verde e carga medida no fechamento do PR 1 | Em `b9d8caf` o E2E e a carga estavam escritos e não rodados (só `playwright test --list`, 22 testes nos dois arquivos, e o `pnpm e2e:seed`): a orquestradora roda o E2E na vez dele e a carga depende da CPU liberada pelo dono. Pendência, não erro |

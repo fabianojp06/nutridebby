@@ -27,6 +27,9 @@
 - [No app: config sem conta e cartão frágil](feedback_no-app-config-sem-conta.md) — T9 Plano 18: linhas de configuração sob "vê hoje"; cartão no Promise.all do Início
 - [Filtro da lista e Perfil em grid](feedback_filtro-da-lista-e-perfil-grid.md) — PR2 Plano 18: CAMPO local sem min-h-11; Cadastro salvo montado com o texto; ordem visual do Perfil
 - [sr-only em região rolável e rollback do DPA](feedback_sr-only-em-regiao-rolavel.md) — sr-only sem relative estica a página a 360 px; subir versão do DPA prende o painel na volta de imagem
+- [Largura do menu do painel](feedback_menu-do-painel-largura.md) — alturas do cabeçalho por nº de itens; px-3 confirmado na T4 (8 itens: 1 linha a 1280); achados T3/T4 do Plano 29
+- [Seção do Início: data e "mais recentes"](feedback_secao-inicio-data-e-guia-recentes.md) — Tarefas ordena por prazo; guia diz "mais recentes"; data ambígua; save volta à lista global
+- [E2E: estados não visitados e textos provisórios](feedback_e2e-estados-nao-visitados-e-textos-provisorios.md) — T5b P29: preparo do axe cria dado sem visita; guia "prazo mais próximo"; LGPD ao paciente diverge
 - [Comportamento prometido ao E2E](feedback_comportamento-prometido-ao-e2e.md) — unitário delega ao E2E que não cobre; autoFocus em dialog só vale no HTML do servidor
 - [Locais T2 (Plano 23)](feedback_locais-t2-plano23.md) — lista com redirect sem foco no h1 (precedente FocoNoTitulo existe); texto de link padrao velho entre tarefas
 - [Rodapé fixo corta linha na impressão](feedback_impressao-rodape-fixo-corta-linha.md) — print:fixed cobre a última linha por página (verificado em PDF); tfoot resolve

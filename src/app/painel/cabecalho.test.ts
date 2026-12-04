@@ -1,6 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+// Plano 29: o menu desenhado de verdade (o caminho atual vem do usePathname); o tema e a conta não interessam aqui
+vi.mock('server-only', () => ({}));
+vi.mock('next/navigation', async (orig) => ({ ...(await orig<typeof import('next/navigation')>()), usePathname: () => '/painel/tarefas' }));
+vi.mock('./alternar-tema', () => ({ AlternarTema: () => null }));
+vi.mock('./menu-conta', () => ({ MenuConta: () => null }));
+const { CabecalhoPainel } = await import('./cabecalho');
+const { MenuPainel } = await import('./menu-painel');
 import { ROTAS_DA_RECEPCAO } from './rotas-da-recepcao';
 
 // Plano 08 (T14): o cabeçalho do painel é desenhado SÓ pelo layout (src/app/painel/layout.tsx). Nenhuma página nem layout
@@ -56,5 +66,35 @@ describe('cabeçalho do painel (D20)', () => {
   it.each(PAGINAS)('%s confere a sessão (requireNutri, carregarProntuario ou acessoComDocumentos; requireEquipe só em ROTAS_DA_RECEPCAO)', (f) => {
     const rota = `/painel${f === 'page.tsx' ? '' : `/${f.replace(/\/page\.tsx$/, '')}`}`;
     expect(ler(f)).toMatch(ROTAS_DA_RECEPCAO.includes(rota) ? /requireEquipe\(/ : /requireNutri\(|carregarProntuario\(|acessoComDocumentos\(/);
+  });
+
+  // Plano 29 (RN-606): o número do dia chega como prop `tarefas` do layout → CabecalhoPainel → MenuPainel
+  describe('contador de Tarefas (RN-606)', () => {
+    const NENHUM = { mostrar: false, pendentes: 0 };
+    const marca = { nome: 'Consultório Debby', cor: '#2f6f4e', corNoEscuro: '#7fc4a0', logoUrl: null } as never;
+    const menu = (h: string) => /<nav aria-label="Menu do painel"[^>]*>([\s\S]*?)<\/nav>/.exec(h)?.[1] ?? '';
+    const rotulos = (h: string) => [...menu(h).matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
+    const cabecalho = (tarefas?: { mostrar: boolean; pendentes: number }) =>
+      renderToStaticMarkup(
+        createElement(CabecalhoPainel, { marca, nome: 'Debby Silva', email: 'debby@ex.com', tema: 'claro', completo: true, progresso: null, exames: NENHUM, mensagens: NENHUM, tarefas }),
+      );
+
+    it('com a prop: "Tarefas (2)" logo depois de "Agenda", marcado em /painel/tarefas (aria-current)', () => {
+      const h = cabecalho({ mostrar: true, pendentes: 2 });
+      expect(rotulos(h)).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas (2)', 'Diários', 'Conteúdos', 'Financeiro', 'Relatórios', 'Configurações']);
+      const tag = /<a ([^>]*)>Tarefas \(2\)<\/a>/.exec(menu(h))?.[1] ?? '';
+      expect(tag).toContain('href="/painel/tarefas"');
+      expect(tag).toContain('aria-current="page"');
+      expect(menu(h).match(/aria-current/g)).toHaveLength(1);
+    });
+    it('sem pendentes, só "Tarefas" (sem número); sem a prop, o menu fica como antes', () => {
+      expect(rotulos(cabecalho({ mostrar: true, pendentes: 0 }))).toContain('Tarefas');
+      expect(rotulos(cabecalho())).not.toContain('Tarefas');
+      expect(rotulos(renderToStaticMarkup(createElement(MenuPainel, {})))).toEqual(['Início', 'Pacientes', 'Agenda', 'Diários', 'Conteúdos', 'Financeiro', 'Relatórios', 'Configurações']);
+    });
+    it('o layout passa o contador ao cabeçalho, e o cabeçalho ao menu', () => {
+      expect(ler('layout.tsx')).toMatch(/<CabecalhoPainel[^>]*\btarefas=\{tarefas\}/);
+      expect(ler('cabecalho.tsx')).toMatch(/<MenuPainel[^>]*\btarefas=\{tarefas\}/);
+    });
   });
 });

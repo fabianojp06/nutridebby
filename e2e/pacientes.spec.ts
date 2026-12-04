@@ -128,7 +128,9 @@ test('antropometria: IMC e % de gordura aparecem ao digitar; JP 3 dobras da mulh
 
 test('anamnese: modelo com "Alergias" obrigatória recusa salvar vazia e depois salva (US-012)', async () => {
   await nutri.goto('/painel/anamnese/modelos');
-  await expect(nutri.getByText(/^Anamnese geral \(padrão\)/)).toBeVisible(); // "Modelo padrão"
+  // "Modelo padrão": o nome e o selo "Padrão" (Plano 27 trocou o "(padrão)" em texto pelo selo)
+  await expect(nutri.getByText('Anamnese geral', { exact: true })).toBeVisible();
+  await expect(nutri.getByText('Padrão', { exact: true }).first()).toBeVisible();
   await nutri.getByRole('link', { name: 'Novo modelo' }).click();
   const nomeModelo = `Triagem ${sufixo}`;
   await nutri.getByLabel('Nome do modelo').fill(nomeModelo);

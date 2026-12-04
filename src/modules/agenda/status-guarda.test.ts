@@ -61,6 +61,8 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/portal/mural.ts': { n: 2, motivo: 'mural: STATUS_ATIVOS (o pedido não aparece, §4.3) e "Confirmar presença" só agendada' },
   'src/modules/portal/jornada.ts': { n: 1, motivo: 'jornada: STATUS_ATIVOS (o pedido não aparece, §4.3)' },
   // Plano 26 (Relatórios, na main antes do 23 PR 3): o pedido não conta em nenhum número (§4.3)
+  'src/modules/questionarios/automatico-job.ts': { n: 4, motivo: 'Plano 27: o envio automático só considera consulta agendada ou confirmada e cancela/realinha o envio aberto quando a consulta muda (RN-533 a RN-535); lista literal de status' },
+  'src/modules/questionarios/envios.ts': { n: 3, motivo: 'Plano 27: o envio recusa consulta solicitada (pedido não confirmado) ou cancelada (RN-533, RN-539); lista literal de status' },
   'src/modules/relatorios/agenda.ts': { n: 7, motivo: 'Relatórios › Agenda: realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },
   'src/modules/relatorios/atendimentos.ts': { n: 1, motivo: 'Relatórios › Atendimentos: só `realizada` (o pedido não conta, §4.3)' },
   'src/modules/relatorios/ranking.ts': { n: 1, motivo: 'Relatórios › Ranking: só `realizada` (o pedido não conta, §4.3)' },

@@ -229,6 +229,28 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
   // `coalesce`: nos contextos sem usuário (publico, conta) o gatilho deixa passar e a RLS recusa
   aniversario_autorizacoes: (t, p) =>
     sql`insert into aniversario_autorizacoes (tenant_id, patient_id, evento, origem, forma, registrado_por) values (${t}, ${p}, 'retirou', 'nutri', 'escrito', coalesce(app_current_user(), gen_random_uuid()))`,
+  // Plano 29 (spec §9.1–§9.5): as cinco são staff_only e ficam fora de COM_MAE e de IMUTAVEIS — pela ordem tenant → papel
+  // dos gatilhos (TN-D39), os negativos recebem a recusa da RLS da própria tabela. Autoria com `coalesce` (molde do Plano 20):
+  // na sessão nutri o gatilho grava a usuária da sessão; nos contextos sem usuário, a RLS recusa antes do NOT NULL.
+  tarefas: (t, p) =>
+    sql`insert into tarefas (tenant_id, patient_id, titulo, criada_por) values (${t}, ${p}, ${`Tarefa ${p}`}, coalesce(app_current_user(), gen_random_uuid()))`,
+  // sem unique: a fábrica roda duas vezes por tenant sem colisão
+  notas: (t) =>
+    sql`insert into notas (tenant_id, titulo, texto, criada_por, atualizada_por)
+        values (${t}, 'Nota', 'Texto', coalesce(app_current_user(), gen_random_uuid()), coalesce(app_current_user(), gen_random_uuid()))`,
+  // sem modelo (a FK para anamnesis_templates é anulável: fora de COM_MAE, regra 9); o índice NULLS NOT DISTINCT deixa uma
+  // avaliação física por tenant — a fábrica roda duas vezes por tenant (ON CONFLICT DO NOTHING)
+  formularios_impressao: (t) =>
+    sql`insert into formularios_impressao (tenant_id, tipo, chave, status, pedido_em, pedido_por)
+        values (${t}, 'avaliacao_fisica', 'x', 'pendente', now(), coalesce(app_current_user(), gen_random_uuid())) on conflict do nothing`,
+  // uma por tenant (unique tenant_id): a fábrica roda duas vezes por tenant
+  google_agenda_conexoes: (t) =>
+    sql`insert into google_agenda_conexoes (tenant_id, conectado_por, google_email, refresh_token_selado, calendario_id, estado)
+        values (${t}, coalesce(app_current_user(), gen_random_uuid()), 'iso@teste.dev', 'v1.teste', 'cal-iso', 'ativa') on conflict (tenant_id) do nothing`,
+  // semeada como worker (PAPEL_DA_FABRICA); uma linha por origem: origem_id novo a cada chamada
+  google_agenda_eventos: (t) =>
+    sql`insert into google_agenda_eventos (tenant_id, origem, origem_id, calendario_id, google_event_id, conteudo_hash)
+        values (${t}, 'consulta', gen_random_uuid(), 'cal-iso', 'ndciso', 'h')`,
   // Plano 25 (spec §9.8 v0.3, CH-D38): nenhuma em COM_MAE. A conversa nasce liberada e, pela ordem de listTenantTables (nome),
   // é semeada antes de chat_leituras e chat_mensagens, que não criam a mãe. CH-D74: com o nome e o CRN da liberação (o
   // gatilho sobrescreve na sessão `nutri`; sem papel, o CHECK exige)
@@ -274,7 +296,7 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
  * Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). `'dono'`: o laço
  * roda a fábrica pelo `owner.pool`, no contexto vazio (Plano 27: metas_registros_regras recusa nutri e worker).
  */
-const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina_envios: 'worker', metas_registros: 'dono', chat_leituras: 'paciente' };
+const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina_envios: 'worker', metas_registros: 'dono', chat_leituras: 'paciente', google_agenda_eventos: 'worker' };
 /** Tabelas append-only: UPDATE/DELETE já são negados por permissão. */
 // Plano 22 (EP-D41): exam_interpretacoes e exam_versoes — UPDATE, DELETE e TRUNCATE revogados (rls_exames_catalogo)
 // Plano 25: recados (UPDATE, DELETE e TRUNCATE revogados) e chat_mensagens (UPDATE só das colunas do anexo, GRANT de colunas)
@@ -292,11 +314,13 @@ const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autoriza
 // Plano 20: fin_lancamentos (cancela-se, nunca se apaga) e fin_configuracoes (a linha do consultório) — DELETE revogado (0123)
 // Plano 17 (TRI-17-20 #5): lembretes_rotina_envios — gatilho lembretes_rotina_envios_sem_apagar: a marca só sai pelo worker
 // ou pela cascata do lembrete (apagado depois, em ULTIMAS)
+// Plano 29: google_agenda_conexoes (gatilho google_agenda_conexoes_regras: a sessão nutri não apaga; o worker só com
+// `desconectando`) e google_agenda_eventos (gatilho google_agenda_eventos_do_worker: só o worker apaga)
 // Plano 25: chat_conversas e chat_leituras — DELETE revogado (0133; só app_chat_apagar_do_titular apaga); chat_avisos_nutri
 // (CH-D70) — DELETE revogado (a linha do consultório)
 // Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros — DELETE revogado (prontuário: nada se apaga)
 // Plano 26: equipe_membros — a recepção é desativada, nunca apagada (RE-D28): DELETE e TRUNCATE revogados
-const SEM_DELETE = new Set(['equipe_membros', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
+const SEM_DELETE = new Set(['equipe_membros', 'google_agenda_conexoes', 'google_agenda_eventos', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * R4 do pre-flight (Plano 11): em ia_uso o DELETE é negado por permissão (REVOKE) antes da RLS, para qualquer contexto —
  * inclusive o publico, que não vê linha nenhuma. Em ia_tarefas o publico não vê linha: o gatilho (por linha) nem dispara.

@@ -2317,6 +2317,239 @@ Plano 17 (lembretes de rotina; spec `docs/superpowers/specs/2026-11-13-nutridebb
 27. **Exportação.** A spec (§5.5) fala em "configuração" no `dados.json`; o código usa a chave nova `lembretesDeRotina` (a
     `lembretes` já era das mensagens das consultas, Plano 05) e põe `lembretesPausadosEm` dentro de `paciente`.
 
+---
+
+## 5.11 Tarefas e Notas no painel (Plano 29, PR 1)
+
+Conferido no branch `plano-29-c` em `b9d8caf` (T2 a T5b e os Minors da revisão da T5b; 24/11/2026), contra a spec
+`docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md` (v0.3: US-600 a US-602, RN-600 a
+RN-612, §4.1, §6.2, §7) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-29-google-tarefas-formularios.md` (Tasks 2 a
+5). O banco (tabelas, gatilhos, RLS, auditoria) está em [§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1);
+os testes em [§7.14](07-testes-qualidade-e-processo.md#714-testes-do-plano-29-pr-1). Formulários para imprimir (PR 2) e
+Google Agenda (PR 3) ainda não têm código.
+
+A tarefa é do **consultório**: qualquer nutricionista dele vê e muda todas (RN-601). Pode ficar ligada a um paciente ou não.
+A nota é só do consultório, nunca de paciente (sem coluna). O paciente não vê nenhuma das duas (RN-611).
+
+### 5.11.1 Módulo `src/modules/tarefas/`
+
+| Arquivo | O que faz |
+|---|---|
+| `constantes.ts` | Puro (os componentes cliente importam): limites (`TITULO_MAX` 200, `DETALHES_MAX` 2000, `NOTA_TITULO_MAX` 120, `NOTA_TEXTO_MAX` 10000, `POR_PAGINA` 50, `NOTAS_FIXADAS_MAX` 10, `NOTA_PREVIA_MAX` 500), `FILTROS_DE_TAREFAS` e os textos `MSG_TAREFAS` e `MSG_NOTAS` (`src/modules/tarefas/constantes.ts:5-12`, `:18`, `:96`) |
+| `tarefas.ts` | Tarefas: escritas, listas, contador, Início, tela, seletor de paciente e seção da ficha |
+| `notas.ts` | Notas: lista, tela, escritas e "Fixar no topo" |
+| `titular.ts` | Só `tarefasParaExportacao` (a seção `tarefas` do `dados.json`; contexto `worker`) |
+
+**Regras comuns.** Toda função com `ctx` confere `ctx.role === 'nutri'` **antes** de abrir a transação e lança
+`Error('tarefas: só a sessão nutri')` ou `Error('notas: só a sessão nutri')` (RN-600; `exigirNutri`, `tarefas.ts:55` e
+`notas.ts:41`): numa sessão de paciente o `staff_only` devolveria vazio em silêncio, e a recepção do Plano 26 não chega ao
+banco por aqui. Toda consulta por `withTenant`. Título, detalhes e texto nunca vão para log nem para mensagem de erro (regra
+3, RNF-606): os erros (`TarefaError`, `NotaError`) levam só os textos das constantes, por campo, todos de uma vez.
+
+**Visibilidade (RN-604).** Um fragmento só, `tarefaVisivel` (`tarefas.ts:65-68`): sem paciente, ou de paciente do próprio
+consultório com `status <> 'bloqueado'` e `anonimizado_em is null`. Vale nas listas, no contador, no Início, na tela, na
+seção da ficha **e nas escritas** (TN-D72): `atualizarTarefa`, `concluirTarefa`, `reabrirTarefa` e `excluirTarefa` passam
+por `travarTarefa` (`:177`), que trava o titular `FOR KEY SHARE` **antes** da tarefa `FOR UPDATE` (ordem paciente → tarefa,
+[§2.12.3](02-banco-de-dados.md#2123-os-cinco-gatilhos-ordem-tn-d39)) e lança "Tarefa não encontrada." se a linha não
+aparece. O gatilho é a segunda barreira.
+
+**Validação (RN-601; Zod, `esquema`, `tarefas.ts:93`).** Título com os espaços normalizados (`\s+` → um espaço, aparado), 1 a
+200 caracteres contados por caractere (como o `char_length`); detalhes com CRLF/CR → LF antes do limite e aparados (vazio →
+nulo); prazo `AAAA-MM-DD` válido entre 01/01 de `ano − 5` e 31/12 de `ano + 5` do ano de `hojeNoFuso` (mensagem "Informe uma
+data entre {ano − 5} e {ano + 5}."); paciente uuid. Erro do banco que escapar (`traduzir`, `:139`): 42501 do gatilho vira
+"Escolha um paciente ativo." quando a escrita mexia no paciente, senão "Tarefa não encontrada."; 23514 vira a mensagem do
+campo.
+
+| Função | Linha | O que faz |
+|---|---|---|
+| `criarTarefa` | `tarefas.ts:211` | Valida, trava e confere o paciente (se houver) antes do INSERT; `criada_por` e a conclusão vêm do gatilho |
+| `atualizarTarefa` | `:248` | Título, detalhes, prazo e paciente. Se o paciente muda e o antigo não é nulo, grava na mesma transação `recordAudit({ acao: 'alterar', entidade: 'tarefas', patientId: <antigo> })` (RN-604: o `audit_row_change` só leva o `patient_id` novo) |
+| `concluirTarefa`, `reabrirTarefa` | `:275`, `:285` | Sem UPDATE quando já está no estado pedido (concluir duas vezes não muda a data nem gera `alterar`); data e autoria pelo gatilho (RN-602) |
+| `excluirTarefa` | `:295` | DELETE, sem lixeira (RN-603); o `excluir` (com o paciente, quando há) vem do gatilho de auditoria |
+| `listarTarefas` | `:354` | Filtros (RN-605): "Abertas" (padrão; prazo ascendente com as sem prazo no fim), "Para hoje" (prazo = hoje), "Atrasadas" (prazo < hoje), "Concluídas" (`concluida_em` descendente); 50 por página, página fora da faixa vai para a mais próxima; `?paciente=` só de paciente visível do consultório (senão ignorado: lista sem filtro e `paciente: null`) |
+| `contarTarefasDoDia` | `:391` | Abertas com prazo ≤ hoje e visíveis (`doDia`, `:388`): o número do menu (RN-606) |
+| `tarefasDoInicio`, `tarefasDoInicioNaTransacao` | `:441`, `:409` | Contrato do cartão do painel inicial do Plano 28 (RN-609, TN-D75): contagens de atrasadas e de hoje e até 5 abertas. **Sem chamador na conferência** (o Plano 28 não estava na `main`) |
+| `abrirTarefa` | `:452` | A tela de uma tarefa. Com paciente, `auditRead(tx, { entidade: 'tarefas', entidadeId, patientId })` na mesma transação (RN-607, TN-D42: "Detalhes" é texto livre). Invisível, de outro tenant, inexistente ou id inválido → `null` |
+| `pacientesParaTarefa` | `:480` | O seletor "Paciente (opcional)": **todos** os ativos e arquivados, sem teto (a lista de pacientes tem o `LIMITE_LISTA`), sem bloqueados nem anonimizados, sem `auditRead` (só id e nome) |
+| `tarefasDoPaciente` | `:505` | A seção da ficha (RN-608): total de abertas visíveis e até 3, sem o título (§5.11.5) |
+
+Hoje = `hojeNoFuso(tenants.fuso)` (`src/modules/pacientes/datas.ts`); o `fuso.ts` da agenda não muda (C-610). O nome do
+paciente nas listas, no filtro e no seletor é o **nome de registro** (`patients.nome`, como a agenda; a D7 do Plano 18 limita o
+nome social ao cabeçalho da ficha, à lista de pacientes e à busca). Listas, contador, Início e seção da ficha não chamam
+`auditRead` (RN-607: registro da rotina, como a agenda e a lista de pacientes).
+
+**Notas (`notas.ts`, RN-610, TN-D20, TN-D58).** `listarNotas` (`:118`): fixadas primeiro, depois `updated_at` descendente
+(e o id), sem teto nem paginação, com a prévia `left(texto, 500)` (a tela corta em 3 linhas). `abrirNota` (`:134`): o texto
+inteiro; sem auditoria (sem paciente). `criarNota`/`atualizarNota` (`:149`, `:163`): título com os espaços normalizados (1 a
+120) e texto com CRLF → LF e aparado (1 a 10000). `fixarNota(ctx, id, fixar)` (`:180`): ao fixar, trava
+`pg_advisory_xact_lock(hashtext('notas-fixadas'), hashtext(tenantId))` **antes** de contar (duas fixações ao mesmo tempo com
+9 fixadas terminam com 10 e uma recusa) e recusa a 11ª com `NotaError({ fixar })`; pedir o estado em que a nota já está não
+muda nada; **fixar não muda `updated_at`** ("Atualizada em" e a ordem ficam sendo a última edição do título ou do texto), mas
+o gatilho troca `atualizada_por`. `excluirNota` (`:197`): sem lixeira.
+
+### 5.11.2 Telas e rotas
+
+| Rota | Título (h1) | O que tem | Arquivo |
+|---|---|---|---|
+| `/painel/tarefas` | "Tarefas" | Abas "Tarefas · Notas"; "Nova tarefa" (com o `?paciente=` do filtro, quando há); filtros em pílulas-link com `aria-current` (`nav` "Filtros de tarefas"); em "Abertas", a linha "As atrasadas e as de hoje aparecem primeiro."; "Paciente: {nome} · Limpar" com o filtro; região da mensagem; a lista (`<ul>`: título-link, selo em texto, "Prazo: dd/mm/aaaa" ou "Sem prazo", o nome do paciente como link para a ficha, "Concluir"/"Reabrir" com o nome acessível "{ação}: {título}"); paginação "Anterior"/"Próxima"/"Página n de total" (`nav` "Páginas de tarefas") | `src/app/painel/tarefas/page.tsx` |
+| `/painel/tarefas/nova` | "Nova tarefa" | O formulário; `?paciente=` vem escolhido só se estiver no seletor (ativo ou arquivado do consultório) | `nova/page.tsx` |
+| `/painel/tarefas/[id]` | "Tarefa" | Selo e "Criada em dd/mm/aaaa"; o formulário; "Concluir"/"Reabrir"; "Excluir tarefa" no `DialogoConfirmar` com `perigo` ("Excluir esta tarefa? Não dá para desfazer."). Invisível: "Tarefa não encontrada." e "Voltar para Tarefas" na própria página (sem `notFound()`) | `[id]/page.tsx` |
+| `/painel/tarefas/notas` | "Notas" | Abas; "Nova nota"; o aviso fixo numa caixa neutra (`AvisoDasNotas`, TN-D57: não é o `Aviso`, que só tem erro, aviso e ok); região da mensagem; cartões em grade (título-link, selo "Fixada", prévia `line-clamp-3`, "Atualizada em dd/mm/aaaa às HH:mm" no fuso, "Fixar no topo"/"Desafixar" num formulário POST por cartão) | `notas/page.tsx` |
+| `/painel/tarefas/notas/nova`, `/painel/tarefas/notas/[id]` | "Nova nota", "Nota" | O aviso no topo do formulário, "Título" e "Texto" com as ajudas dos limites, "Salvar nota"; na nota, "Atualizada em …" e "Excluir nota" (diálogo). **Sem "Fixar"** fora do cartão (TN-D58: fixar não descarta uma edição). Inexistente: "Nota não encontrada." e "Voltar para Notas" | `notas/nova/page.tsx`, `notas/[id]/page.tsx` |
+
+`src/app/painel/tarefas/layout.tsx` só dá o contêiner (`max-w-[1360px]`); não é barreira: cada página chama `requireNutri`.
+As abas (`AbasDeTarefas`, `abas.tsx`; `nav` "Seções de Tarefas") aparecem só nas duas listas.
+
+**Formulários.** `TarefaForm` e `NotaForm` com `noValidate` (as mensagens são as do módulo, junto do campo, com
+`aria-describedby`), `maxLength` com o limite e a ajuda que o diz (RN-601: o corte não fica sem aviso), foco no primeiro erro
+e campos não controlados com `defaultValue` remontados por `key={state.envio}` (SUS-108). O título da tarefa tem duas ajudas
+ligadas por `aria-describedby`: "Evite dados de saúde no título: ele aparece nas listas e no menu. Até 200 caracteres." e "Se a
+tarefa é sobre um paciente, escolha o paciente em vez de escrever o nome." (texto novo da T5b, fora da §6.2). A opção vazia do
+seletor de paciente é "Nenhum".
+
+**Server Actions** (`src/app/painel/tarefas/actions.ts`, `notas/actions.ts`). Todas com `requireNutri`. As de tarefa chamam
+`revalidatePath('/painel', 'layout')` (o contador do menu mora no layout do painel, RN-606); as de nota, só
+`revalidatePath('/painel/tarefas', 'layout')` (as notas não mexem no contador). Erro inesperado: "Não foi possível salvar a
+tarefa. Tente de novo." (ou o da nota) e um log só com `{ tenantId, acao, codigo }` (SQLSTATE). Destinos:
+
+- "Salvar tarefa" (nova ou edição) → a lista com `?ok=criada|salva`; "Concluir"/"Reabrir" → de volta para onde estavam, pelo
+  `volta` do formulário, conferido por `destinoDaAcao` (`url.ts:57`: só a lista, com filtro, página e paciente validados, ou
+  `/painel/tarefas/{uuid}`; qualquer outra coisa vira a lista); recusa ("Tarefa não encontrada.") → o texto junto do botão
+  (`role="alert"`, ligado por `aria-describedby`). "Excluir tarefa" → `?ok=excluida`.
+- Notas: `?ok=criada|salva|excluida|fixada|desafixada`; com 10 fixadas, `?erro=fixadas&nota={id}` e o texto "Desafixe outra
+  nota antes (máximo de 10)." aparece **junto do cartão**, ligado ao botão por `aria-describedby`, com o foco; erro
+  inesperado ao fixar, `?erro=falha` ("Não foi possível fixar a nota. Tente de novo."); nota que sumiu, a lista sem mensagem.
+  O "Fixar no topo" funciona sem JavaScript (formulário POST, `fixarNotaAction`).
+- Toda URL de volta leva `&envio=<n>` (`proximoEnvio`): a mesma ação repetida muda a URL, e a mensagem recebe o foco de novo.
+- "Excluir tarefa" e "Excluir nota" recebem o id direto (chamada do diálogo, como `excluirModeloSolicitacaoAction`): sem
+  JavaScript não há exclusão.
+
+**`MensagemComFoco`** (`src/components/mensagem-com-foco.tsx:20`, novo; RNF-605, TN-D51): a região `role="status"`
+`tabIndex={-1}`, sempre montada no mesmo lugar, que recebe o foco ao montar com texto e a cada `marcador` novo (o `?envio=`).
+O texto vem só das listas fechadas (`textoDoOk`, `textoDoOkDaNota`, `erroDaLista`): nada da URL vai para a tela como veio.
+
+### 5.11.3 Menu e contador (RN-606, TN-D55)
+
+- `ITEM_TAREFAS` (`src/app/painel/navegacao.ts:22`), fora de `ITENS_DO_MENU`, como `ITEM_EXAMES` e `ITEM_DUVIDAS`.
+  `itensDoMenu(o, fixos = ITENS_DO_MENU)` (`:33`) põe os itens opcionais **por âncora de `href`**, nunca por índice (com
+  "Tarefas" no índice 3, o `slice(0, 4)` antigo poria "Exames recebidos" antes de "Diários"): "Tarefas" logo depois de
+  `/painel/agenda`, "Exames recebidos" logo depois de `/painel/diarios`, "Dúvidas dos pacientes" logo antes de
+  `/painel/conteudos`; sem a âncora, no fim. O segundo parâmetro existe para o teste com outra lista fixa (sem "Financeiro",
+  com "Relatórios" do Plano 26 no meio). `itemAtual` (`:53`) marca "Tarefas" também em `/painel/tarefas/notas/**`.
+- O menu básico passa a 8 itens (Início, Pacientes, Agenda, Tarefas, Diários, Conteúdos, Financeiro, Configurações) e chega a
+  **10** com "Exames recebidos" e "Dúvidas dos pacientes" (o R-310 do Plano 20 falava em até 9). `classeDoItem` (`:64`) passou
+  de `px-4` a `px-3`: com 8 itens o menu volta a caber numa linha a 1280 px. A orquestradora decidiu em 24/11/2026 seguir assim
+  e deixar a reorganização do menu (ex.: "Mais") para depois dos Planos 25 a 28, com o `revisor-interface` e a Debby.
+- O contador: `src/app/painel/layout.tsx:37-45` chama `contarTarefasDoDia` no mesmo `Promise.all` de `contadorDeDuvidas`,
+  **só** com o DPA aceito (`completo`) e na sessão `nutri` (na recepção do Plano 26 a função recusaria e quebraria o layout);
+  passa `tarefas = { mostrar: true, pendentes }` a `CabecalhoPainel` → `MenuPainel` (prop `tarefas`, tipo `ItemComContador`),
+  que mostra "Tarefas (n)" por `rotuloDoItem` e só "Tarefas" com zero. A consulta é um `count` numa transação própria, pelo
+  índice parcial `tarefas_abertas_idx`, em **toda** página do painel (R-610; medida de carga em `docs/operacao/carga.md`,
+  seção "Plano 29", a medir).
+- **Contador fresco, com um limite aceito.** O layout não refaz na navegação pelo cliente; por isso toda Server Action que
+  muda tarefa chama `revalidatePath('/painel', 'layout')`. A virada da meia-noite no fuso do consultório **sem** nenhuma ação
+  deixa o número velho até a próxima navegação completa (recarregar ou entrar de novo): aceito na RN-606, que pede o registro
+  aqui.
+
+### 5.11.4 Fora da IA, do portal e do push (RN-611)
+
+Guarda por grafo e por texto em `src/modules/tarefas/guardas.test.ts`: nenhum arquivo alcançável a partir de
+`src/modules/ia`, `src/modules/portal`, `src/app/p`, `src/modules/lembretes` e `src/modules/notificacoes` é do módulo de
+tarefas, e nenhum arquivo dessas pastas importa o módulo ou o schema de tarefas nem cita as tabelas `tarefas` e `notas` em SQL
+cru (o schema só chega pelo barril). A spec pedia só IA e portal; a revisão da T2 acrescentou as telas do portal e os jobs de
+push, lembretes e notificações (o `worker` vê todas as tarefas do tenant: um import ali levaria o título ao push). É por essa
+guarda que a rede da anonimização mora em `pacientes/lgpd.ts` ([§2.12.5](02-banco-de-dados.md#2125-lgpd-das-tarefas-no-banco-rn-612-tn-d41-tn-d64)).
+
+### 5.11.5 Seção "Tarefas" da ficha e o Adicionar (RN-608, TN-D43, TN-D74)
+
+- `secaoTarefas` (`src/modules/ficha/secoes/tarefas.ts`), **uma linha no fim** de `SECOES_DA_FICHA`
+  (`src/modules/ficha/secoes/index.ts`), depois das 8 do Plano 18: título "Tarefas", `aba: ''`, sempre
+  disponível, `verTodos` = `/painel/tarefas?paciente={id}`, sem `leitura` e sem `noApp`. O `resumo` usa `tarefasDoPaciente`:
+  total = abertas visíveis do paciente; até 3 itens na ordem de "Abertas", cada um com o rótulo genérico **"Tarefa"** (nunca o
+  título: D14 do Plano 18), `data` = prazo ou, sem prazo, o dia da criação no fuso, `situacao` "Atrasada", "Para hoje" ou
+  "Aberta" e `href` = `/painel/tarefas/{id}`. O arquivo da seção não chama `auditRead` nem `recordAudit` (teste de fonte).
+  Titular bloqueado: "Tarefas (0)" e as tarefas continuam no banco.
+- **Adicionar**: "Tarefa" no grupo `outros` ("Outros"), com o destino `{ hrefDoPaciente: (id) => '/painel/tarefas/nova?paciente='
+  + id }`. O tipo `DestinoDoAdicionar` ganhou o ramo `hrefDoPaciente` (`src/modules/ficha/tipos.ts:31`) e `montarAdicionar` o
+  resolve (`src/modules/ficha/adicionar.ts:49`), com o texto **idêntico** ao do branch `plano-20-ficha` (TN-D74: quem fizer o
+  rebase depois fica com uma cópia só). Com isso o diálogo "Adicionar ao prontuário" passou a ter o grupo "Outros" (os testes
+  do Plano 18 e o `e2e/ficha.spec.ts` foram ajustados).
+- `src/modules/ficha/registro.test.ts`: `@/modules/tarefas/constantes` e `@/modules/tarefas/tarefas` no fim de
+  `IMPORTS_PERMITIDOS`, e `NOMES_PERMITIDOS['@/modules/tarefas/tarefas'] = ['tarefasDoPaciente']` (a única função do módulo
+  que a seção pode importar: ela não grava trilha).
+
+### 5.11.6 LGPD e privacidade
+
+- **Exportação do titular** (RN-612): `dados.json` ganha `tarefas` (a última chave), nos escopos titular **e** equipe, com
+  `{ titulo, detalhes, prazo, criadaEm, concluidaEm }` (ISO 8601; nunca quem criou nem quem concluiu), da mais antiga à mais
+  nova, também as guardadas do titular bloqueado (`tarefasParaExportacao`, `src/modules/tarefas/titular.ts:16`; chamada em
+  `montarDados`, `src/modules/pacientes/exportacao-job.ts:583`, tipo em `:380`). O `prontuario.pdf` e os arquivos do ZIP não
+  mudam. Titular sem tarefa → `tarefas: []`.
+- **Pedido de exclusão, anonimização e rede**: no banco, [§2.12.5](02-banco-de-dados.md#2125-lgpd-das-tarefas-no-banco-rn-612-tn-d41-tn-d64).
+  A tarefa ligada a paciente é tratada, **provisoriamente**, como prontuário (guardada no bloqueio, apagada na anonimização)
+  até o E-09 (itens 24 a 26) e o CRN responderem (P-T6).
+- **Textos provisórios** (comentário `// texto provisório (Plano 29, E-09 itens 24–26)` no código):
+  - aba Privacidade do paciente, logo depois da frase do Financeiro e só antes do pedido atendido: "As tarefas ligadas ao
+    paciente também ficam guardadas e escondidas pelo mesmo prazo." (`MSG_TAREFAS.lgpd.privacidadePainel`;
+    `src/app/painel/pacientes/[id]/privacidade/page.tsx:133`);
+  - e-mail do pedido de exclusão registrado (`MSG_FINANCEIRO.lgpd.emailPedidoExclusao`, `src/modules/financeiro/constantes.ts:336`):
+    "Por obrigação legal, o prontuário clínico e as anotações administrativas do acompanhamento são guardados de forma
+    bloqueada pelo prazo exigido, …";
+  - e-mail da exclusão atendida (`renderEmail`, caso `exclusao_atendida`, `src/email/templates.tsx`): "Por obrigação legal
+    (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma
+    bloqueada até {data}. Depois dessa data, seus dados de identificação são anonimizados." A frase perdeu o "só para
+    consulta da nutricionista" da versão anterior (revisão da T5b): a tarefa de titular bloqueado fica escondida até da
+    nutricionista (RN-604); `src/email/render.test.ts` confere que o trecho saiu.
+  O "Pedir a exclusão?" do portal (`confirmarExclusaoPortal`) e o termo do paciente não mudaram.
+- **Histórico de acessos**: as escritas em tarefa com paciente e a abertura da tela aparecem com a entidade "Tarefas"
+  (`ENTIDADE_ROTULO.tarefas`); trocar o paciente de A para B (ou tirar) deixa o `alterar` também no Histórico de A.
+
+### 5.11.7 Manual guiado
+
+| Guia | Versão | O que mudou | Fonte |
+|---|---|---|---|
+| `tarefas` (novo) | 1 | `padrao: /^\/painel\/tarefas(\/.*)?$/` (as seis telas, inclusive as Notas), **antes** de `configuracoes` em `GUIAS`; passos com os alvos `tarefas-filtros`, `tarefas-nova`, `tarefas-lista` e `tarefas-notas` (este só no link "Notas" das abas); gaveta com o passo a passo e as perguntas comuns (dados de saúde fora do título, cópia ao titular, Histórico de acessos, pedido de exclusão, notas sem paciente) | `src/modules/ajuda/conteudo.ts:371` |
+| `boas-vindas` | 5 | O passo do menu cita "Tarefas" ("Pacientes, Agenda, Tarefas, Diários, Conteúdos, Financeiro e Configurações ficam no topo. …"), sem passo novo (`e2e/manual.spec.ts` conta 6 cliques em "Próximo") | `:20` |
+| `inicio-paciente` | 3 | O passo do Adicionar termina em "…atendimentos, prescrições e tarefas."; duas perguntas comuns novas sobre a seção Tarefas e o "Tarefa" do Adicionar (a segunda: "Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação."); o passo das seções, o resumo e o passo a passo trocaram "os três mais recentes" por "os três primeiros" (a seção Tarefas ordena pelo prazo, não pela data) | `:154` |
+
+Nenhuma tela nova em `SEM_AJUDA`: o `padrao` do guia `tarefas` cobre as seis (teste "%s tem guia ou está em SEM_AJUDA" e o caso
+"Plano 29 (T3)" de `src/modules/ajuda/conteudo.test.ts`, que também confere `guiaDaRota('/painel/tarefasx')` nulo).
+`src/modules/tarefas` entrou em `TSX_FORA` (rótulos citados pelo guia que moram no módulo). Total: 22 guias em `GUIAS`.
+
+### Divergências do Plano 29 (PR 1) nas telas
+
+Continuação da lista de [Divergências encontradas](#divergências-encontradas). Spec e plano do Plano 29 × código, conferido em
+`b9d8caf` (24/11/2026):
+
+28. **Prop do contador.** A spec (§4.1) fala em prop nova `tarefas: number` e (RN-606) num `count` "na transação do layout".
+    O código passa `tarefas: ItemComContador` (`{ mostrar: true, pendentes }`, o mesmo tipo de exames e dúvidas) e o `count`
+    abre a própria transação (`contarTarefasDoDia`, no `Promise.all` com as dúvidas; `src/app/painel/layout.tsx:40-45`).
+29. **Faixa do prazo.** A RN-601 diz "de hoje − 5 anos a hoje + 5 anos"; o código usa o ano civil, de 01/01 de `ano − 5` a
+    31/12 de `ano + 5` (coerente com a mensagem, que só cita os anos). A T12 alinha o texto da RN-601.
+30. **Textos fora da §6.2** (vão para a tabela "Textos de interface" na T12): "Se a tarefa é sobre um paciente, escolha o
+    paciente em vez de escrever o nome." (`ajudaTituloPaciente`), "Nota não encontrada.", "Voltar para Notas", "Não foi
+    possível fixar a nota. Tente de novo." (`erroFixar`, `?erro=falha`), "Nenhum" (opção vazia do seletor), "Filtros de
+    tarefas" (`aria-label`), " o filtro do paciente" (só para leitor de tela, depois de "Limpar") e os itens novos dos guias.
+31. **Textos provisórios do E-09, itens 24 a 26** (aba Privacidade e os dois e-mails de exclusão, §5.11.6): à espera da
+    redação do advogado e do CRN; a frase antiga continua na tabela de textos do MVP e na spec do Plano 20.
+32. **URLs das Notas.** A §4.1 lista `?ok=…&erro=fixadas`; o código também tem `&nota={id}` (o cartão do limite),
+    `?erro=falha` e, nas duas listas, `&envio={n}` (o marcador do foco).
+33. **Fixar e "Atualizada em".** A RN-610 ordena por `updated_at`; fixar não muda `updated_at` (decisão da T4: "Atualizada
+    em" e a ordem ficam sendo a última edição), mas o gatilho troca `atualizada_por` mesmo assim.
+34. **Guarda da RN-611 mais larga.** A spec pede `src/modules/ia/**` e `src/modules/portal/**`; o código também cobre
+    `src/app/p`, `src/modules/lembretes` e `src/modules/notificacoes` (revisão da T2).
+35. **Nome do paciente.** A spec não diz qual nome as listas de tarefas mostram; o código usa o nome de registro (decisão da
+    T2, como a agenda). Para o nome social, trocar `colunasDaLista` e `pacienteDoFiltro` por uma projeção de
+    `patient_cadastro.nome_social` (molde `financeiro/nome.ts`): decisão do dono.
+36. **"Editar" sem botão.** `MSG_TAREFAS.acoes.editar` ("Editar", §6.2) existe mas nenhuma tela o usa: o título da tarefa é o
+    link para a tela de edição.
+37. **Sem JavaScript**: "Excluir tarefa" e "Excluir nota" só pelo diálogo; "Salvar tarefa" volta à lista sem o `?paciente=`
+    de onde se veio (registrado pela revisão de interface da T5a).
+38. **Pendências do rebase**: Plano 26 (as rotas fora de `ROTAS_DA_RECEPCAO`, `ITEM_TAREFAS` fora do menu da recepção, o
+    teste "a recepção em `/painel/tarefas` cai em Sem permissão", US-613) e Plano 28 (Tarefas e Notas em `TELAS_DO_PAINEL`
+    da busca; o chamador de `tarefasDoInicioNaTransacao`). Nenhum dos dois estava na `main` da conferência.
+39. **Menu com até 10 itens** (R-310 do Plano 20: até 9). Seguido com `px-3` por decisão da orquestradora (24/11/2026); a
+    reorganização fica para depois dos Planos 25 a 28.
 Plano 23, PR 2 (Agenda 2): divergências 28 a 44 na [§5.11.8](#5118-divergências-do-plano-23-pr-2).
 
 Plano 25, PR 2 (mensagens e recados; spec `docs/superpowers/specs/2026-11-17-nutridebby-25-chat-recados-design.md` v0.4,

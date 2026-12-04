@@ -21,6 +21,7 @@ const ROTAS = [
   '/p/inicio', '/p/jornada', '/p/plano', '/p/agenda', '/p/conteudos', '/p/conteudos/:id', '/p/diario', '/p/metas',
   '/painel', '/painel/agenda', '/painel/pacientes', '/painel/pacientes/:id', '/painel/pacientes/:id/antropometria', '/painel/conteudos',
   '/painel/pacientes/:id/perfil', '/painel/pacientes/:id/app',
+  '/painel/tarefas', '/painel/tarefas/notas', // Plano 29 (RNF-603)
   '/n/:slug',
   '/api/p/acesso', '/api/p/push', '/api/p/metas/:id', '/api/painel/planos/:id', '/api/painel/planos/:id/revisao', '/api/painel/alimentos',
   // Plano 26 (CS-483): as seis seções dos Relatórios
@@ -56,6 +57,11 @@ export const options = {
     // Plano 18 (CS-263, RNF-260): o Início da ficha (as seções do registro, o cabeçalho e o cartão "No app") na meta das
     // páginas; depois do `...ROTAS` acima, que criou a linha sem meta
     'http_req_duration{nome:/painel/pacientes/:id}': ['p(95)<800'],
+    // Plano 29 (RNF-603, R-610): a lista de Tarefas (2.000 por consultório na semente) e a de Notas; o contador do menu roda no
+    // layout de toda página do painel e entra no p95 de todas elas (`{tipo:pagina,area:painel}`)
+    'http_req_duration{nome:/painel/tarefas}': ['p(95)<800'],
+    'http_req_duration{nome:/painel/tarefas/notas}': ['p(95)<800'],
+    'http_req_duration{tipo:pagina,area:painel}': [],
     // Plano 26 (CS-483, RNF-01): cada seção dos Relatórios abre com p95 ≤ 800 ms (tag `scenario` do próprio k6)
     'http_req_duration{scenario:relatorios}': ['p(95)<800'],
     // Plano 23 (CS-402, RNF-400): o Mês com 300 pacientes, 2.000 consultas no ano e os marcadores ligados (linha própria)
@@ -122,6 +128,13 @@ export function nutri() {
   }
   api('GET', '/api/painel/alimentos?q=arroz', n.cookie);
   pausa();
+  // Plano 29 (RNF-603): a lista de Tarefas nos filtros (a primeira página de "Abertas", as atrasadas, as concluídas e a
+  // página 2) e a de Notas (50, com 10 fixadas)
+  const filtro = ['', '?filtro=atrasadas', '?filtro=concluidas', '?pagina=2'][__ITER % 4];
+  for (const url of [`/painel/tarefas${filtro}`, '/painel/tarefas/notas']) {
+    pagina(url, n.cookie);
+    pausa();
+  }
 }
 
 // Plano 18 (CS-263, RNF-260): "abrir a ficha" — da lista ao Início de um paciente (as seções do registro numa transação,
