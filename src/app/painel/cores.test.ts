@@ -30,8 +30,8 @@ const EXCECOES: Record<string, { motivo: string; classes: string[] }> = {
     motivo: 'a seção atual é a pílula branca da faixa (texto na cor da faixa, ≥ 4,5:1 por corDaFaixa); nenhum token é branco nos dois modos',
     classes: ['bg-white'],
   },
-  'src/app/painel/page.tsx': {
-    motivo: 'Início (T15): o botão "Abrir prontuário" é branco sobre o cartão de destaque, que tem a cor original da marca nos dois modos (bg-destaque); nenhum token é branco nos dois modos',
+  'src/app/painel/inicio/comum.ts': {
+    motivo: 'Início (T15; Plano 28 T1: movido de page.tsx para os cartões): o botão "Abrir prontuário" é branco sobre o cartão de destaque, que tem a cor original da marca nos dois modos (bg-destaque); nenhum token é branco nos dois modos',
     classes: ['bg-white'],
   },
   'src/components/player-sob-demanda.tsx': {

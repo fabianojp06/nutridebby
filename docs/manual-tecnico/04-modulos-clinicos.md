@@ -2066,6 +2066,11 @@ Download: o painel chama `signFileUrl(pdf_path)` (`src/app/painel/pacientes/[id]
 
 ---
 
+## 4.4b Início em registro de cartões e busca do painel (Plano 28)
+
+- **Registro de cartões do Início (RN-583, RN-584).** `src/modules/inicio/cartoes.ts` lista `CARTOES_DO_INICIO`; cada item tem `id`, `papeis`, `aparece` e `ler`. `lerInicio` (`src/modules/agenda/inicio.ts`) abre uma transação só, lê os avisos (WhatsApp, cota) e percorre o registro em sequência; devolve `{ whatsapp, cota, cartoes: { id, dados }[] }`. Um `ler` que lança derruba o Início (RN-586). O componente de cada cartão está em `src/app/painel/inicio/<id>.tsx` e o `MAPA_DE_CARTOES` (`mapa.tsx`) liga `id` a componente; `cartoes.test.ts` confere que os dois têm os mesmos ids e que cada `guia` aparece no `.tsx`. Cartão novo = uma linha no registro, um componente e uma linha no mapa.
+- **Busca do cabeçalho (RN-588 a RN-595).** `src/modules/busca/` (`busca.ts`, `telas.ts`, `textos.ts`) lê pacientes, telas, conteúdos e modelos numa transação só, sem gravar leitura no Histórico de acessos. A rota `GET /api/painel/busca?q=` (limite 5 por grupo) e a página `/painel/busca?q=` (limite 20) usam `textoDaBusca`; o `<title>` é fixo, sem o termo. O campo (`busca-cabecalho.tsx`, lógica pura em `busca-logica.ts`) é um combobox da ARIA 1.2 com espera de 250 ms, `AbortController`, região viva sempre montada e atalho só Ctrl+K / Cmd+K (SP-D52). Aparece só na sessão `nutri` com o DPA em dia. Guia `boas-vindas` na versão 8, com o passo `busca`; `/painel/busca` está em `SEM_AJUDA`.
+
 ## 4.5 Jobs do worker deste capítulo
 
 Filas usadas pelos módulos deste capítulo: `monitor-backup`, `monitor-disco`, `retencao-lgpd`, `exclusao-atendida`,

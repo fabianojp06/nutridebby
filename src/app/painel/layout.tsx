@@ -52,7 +52,7 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   const tarefas = { mostrar: nutri, pendentes: doDia };
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
-      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} papel={papel} financeiro={financeiro} />
+      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} busca={papel === 'nutri'} papel={papel} financeiro={financeiro} />
       {children}
       {/* P12-14: aviso de inatividade e saída automática (30 min sem uso, 8 h de limite) */}
       <VigiaDeSessao />

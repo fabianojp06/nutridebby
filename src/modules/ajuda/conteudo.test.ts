@@ -24,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site', 'src/modules/busca', 'src/modules/inicio']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -42,6 +42,7 @@ const SEM_AJUDA: Record<string, string> = {
   '/conta/acesso-desativado':
     'Plano 26 (RN-503): tela de aviso, sem tarefa — uma frase e o "Sair"; com o termo de confidencialidade pendente (code review do PR 2, RN-500), o próprio termo, a caixa e o botão',
   '/painel/agenda/imprimir': 'Plano 23 (US-406): página de impressão, sem fluxo para ensinar',
+  '/painel/busca': 'Plano 28 (T3): resultado de busca, sem fluxo para ensinar',
 };
 const UUID = '0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b';
 const textosDoGuia = (g: (typeof GUIAS)[number]) => [g.titulo, g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => [s.titulo, ...s.itens]), ...g.passos.flatMap((p) => [p.titulo, p.texto])];
@@ -195,7 +196,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
     expect(g.versao).toBeGreaterThanOrEqual(7);
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
-    expect(g.passos).toHaveLength(7); // e2e/manual.spec.ts conta 6 cliques em "Próximo"
+    expect(g.passos).toHaveLength(8); // e2e/manual.spec.ts conta 7 cliques em "Próximo" (Plano 28, T3: o passo "Buscar")
   });
   it('Plano 29 (T3): Tarefas tem guia próprio (versão 1), antes de "configuracoes", para a lista, a nova e a tela da tarefa', () => {
     const g = GUIAS.find((x) => x.id === 'tarefas')!;
@@ -333,7 +334,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 25 (CH-D55): o passo do menu do boas-vindas cita "Mensagens" (no lugar de "Dúvidas dos pacientes") e a versão sobe para 6 (+1 sobre a 5 do Plano 26); 7 no Plano 29 ("Tarefas")', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBe(7);
+    expect(g.versao).toBe(8); // 7 no Plano 29 ("Tarefas"), 8 no Plano 28 (o passo "Buscar")
     const menu = g.passos.find((p) => p.alvo === 'menu')!.texto;
     expect(menu).toContain('Mensagens');
     expect(menu).toContain('Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações'); // a ordem do menu (navegacao.ts)
@@ -586,7 +587,7 @@ describe('conteúdo do manual (P08-10)', () => {
       financeiro: 2,
       pacientes: 3,
       prontuario: 5,
-      boasVindas: 7, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
+      boasVindas: 8, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
       relatorios: 1,
     });
   });

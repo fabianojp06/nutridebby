@@ -139,6 +139,7 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   // Plano 26 (T7, RE-D52): a Equipe nasce desligada — no PR 2 o axe vê o 404 (sem violação esperada); o axe de verdade, com a
   // constante ligada, é o da T11b
   '/painel/configuracoes/equipe': () => '/painel/configuracoes/equipe',
+  '/painel/busca': () => '/painel/busca?q=ana', // Plano 28 (T3)
   '/painel/mensagens': () => '/painel/mensagens', // Plano 25 (T6a): a caixa
   '/painel/mensagens/nova': () => '/painel/mensagens/nova',
   '/painel/mensagens/[patientId]': (i) => `/painel/mensagens/${i.paciente}`, // Plano 25 (T6b): a conversa (não liberada no consultório principal)

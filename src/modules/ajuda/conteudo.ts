@@ -27,10 +27,10 @@ const ID = '[0-9a-f-]{36}';
 export const GUIAS: readonly Guia[] = [
   {
     id: ID_BOAS_VINDAS,
-    versao: 7, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
+    versao: 8, // Plano 12: o passo do menu passou a citar "Exames recebidos"; 3 = Plano 15: o passo do menu cita "Dúvidas dos pacientes" (★ DO-6)
     // 4 = Plano 20: o passo do menu cita "Financeiro"; 5 = Plano 26: e "Relatórios"; 6 = Plano 25: "Mensagens" no lugar das dúvidas
     // (sobe +1 sobre a da main no merge: a main chegou a 5 com o Plano 26); 7 = Plano 29: "Tarefas" no menu (sem passo novo:
-    // e2e/manual.spec.ts conta 6 cliques em "Próximo")
+    // e2e/manual.spec.ts conta 6 cliques em "Próximo"); 8 = Plano 28 (T3): o passo "Buscar" depois do menu (7 cliques)
     padrao: /^\/painel$/,
     titulo: 'Início',
     ajuda: {
@@ -43,6 +43,7 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { titulo: 'Boas-vindas ao NutriDebby', texto: 'Um passeio rápido pelo painel. Você pode pular agora e rever depois no menu da sua conta.' },
       { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos pendentes. Em "Mensagens", o número soma as conversas não lidas e as dúvidas abertas da IA Nutri.' },
+      { alvo: 'busca', titulo: 'Buscar', texto: 'Ache pacientes, telas, conteúdos e modelos pelo nome. Com o teclado, Ctrl+K (ou Cmd+K no Mac) leva direto ao campo.' },
       { alvo: 'proxima-consulta', titulo: 'Próxima consulta', texto: 'A consulta mais próxima de hoje, com atalhos para o prontuário e para a chamada online.' },
       { alvo: 'atalhos', titulo: 'Atalhos', texto: 'Cadastre um paciente, marque uma consulta ou publique um conteúdo direto do Início.' },
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },
