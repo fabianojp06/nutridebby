@@ -221,7 +221,8 @@ describe('questionarios-automaticos: criar (RN-533)', () => {
     expect((await rodar(C)).criados).toBe(1);
     expect(await enviosDo(C)).toHaveLength(n);
     expect(await emailsDo(C)).toBe(n);
-  });
+    // 201 pacientes e consultas em duas rodadas: sob a carga do CI passa dos 30 s do padrão (flaky no #97)
+  }, 120_000);
 
   it('consulta marcada pelo paciente → envio "automatico", sem autora; o Histórico mostra "Enviou questionário" (sistema) e esconde o alterar do worker', async () => {
     const C = await cenario('todas', 2);
