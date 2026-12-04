@@ -18,6 +18,7 @@ import { makeDb } from '../../../test/db';
 import { caminhoAte, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
+import { envioDireto, NOME_MARCADOR, PERGUNTAS, RESPOSTAS_OK, SNAPSHOT } from '../../../test/questionarios';
 import { textoDoPdf } from '../../../test/pdf';
 import { varreduraSo } from '../../../test/varredura';
 import { closeDb } from '@/db/client';
@@ -36,7 +37,9 @@ import { criarRascunho, salvarRascunho } from '@/modules/plano-alimentar/rascunh
 import { COTA_BYTES, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { withTenant } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
-import { buscarModelo, preencherAnamnese, salvarModelo } from './anamnese';
+import { cancelarEnvio } from '@/modules/questionarios/envios';
+import { responderQuestionario } from '@/modules/questionarios/paciente';
+import { buscarModelo, preencherAnamnese, preencherAnamneseDoQuestionario, salvarModelo } from './anamnese';
 import { gravarCadastro } from './cadastro';
 import { entradaDoFormulario, registrarAntropometria } from './antropometria';
 import { registrarAtendimento } from './atendimentos';
@@ -645,7 +648,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
           lembretesPausadosEm: null,
           cadastro: null,
         },
-        anamneses: [{ data: '2026-09-01', modelo: 'Longa', respostas }],
+        anamneses: [{ data: '2026-09-01', modelo: 'Longa', respostas, origemQuestionario: null }],
         antropometria: [],
         gastoEnergetico: [],
         exames: [{ data: '2026-09-01', titulo: 'Painel', temLaudo: false, laudo: null, valores, versoesAnteriores: [], notaDeInterpretacao: null, mostradoNoAppEm: null }],
@@ -669,6 +672,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         tarefas: [],
+        questionarios: [],
       },
       'Debby Silva',
     );
@@ -1180,6 +1184,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         tarefas: [],
+        questionarios: [],
       },
       'Debby Silva',
     );
@@ -1362,8 +1367,10 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
       const zip = await zipDoPedido(T, id);
       expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
       const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
-      // Plano 29 (RN-612): as tarefas vêm depois do Financeiro
-      expect(Object.keys(dados).slice(-2)).toEqual(['financeiro', 'tarefas']);
+      // Plano 29 (RN-612): as tarefas vêm depois do Financeiro; Plano 27: depois delas, as seções do questionário (recordatórios e metas nas Tarefas 7 a 9)
+      const chaves = Object.keys(dados);
+      expect(chaves.slice(chaves.indexOf('financeiro'))).toEqual(expect.arrayContaining(['financeiro', 'tarefas']));
+      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['tarefas', 'questionarios', 'recordatorios', 'metas'].includes(k))).toEqual([]);
       expect(dados.financeiro).toEqual(esperado);
       expect(JSON.stringify(dados.financeiro)).not.toContain(T.nutriId);
       // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem lançamentos
@@ -1390,7 +1397,7 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
     expect(dados.financeiro).toEqual([]);
   });
 
-  it('Plano 29 (RN-612): dados.json traz a seção "tarefas" (a última) nos dois escopos, com as cinco chaves e sem quem criou; prontuario.pdf igual e nenhum arquivo novo no ZIP', async () => {
+  it('Plano 29 (RN-612): dados.json traz a seção "tarefas" (logo depois do Financeiro) nos dois escopos, com as cinco chaves e sem quem criou; prontuario.pdf igual e nenhum arquivo novo no ZIP', async () => {
     const T = await novoTenant(app.db);
     const { paciente: p, userId } = await pacienteComConta(app.db, T);
     const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
@@ -1410,7 +1417,7 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
       const zip = await zipDoPedido(T, id);
       expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
       const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
-      expect(Object.keys(dados).at(-1)).toBe('tarefas');
+      expect(Object.keys(dados).slice(Object.keys(dados).indexOf('financeiro'), Object.keys(dados).indexOf('financeiro') + 2)).toEqual(['financeiro', 'tarefas']); // Plano 27: as seções do questionário vêm depois
       expect(dados.tarefas.map((t) => Object.keys(t))).toEqual([
         ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
         ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
@@ -1754,5 +1761,92 @@ describe('Plano 25, T8b (RN-467) — os anexos da conversa no ZIP', () => {
     // `situacao` (não há rótulo para `pronto`/`removido`, e a RN-467 lista só `nome`, `tipo` e `arquivo`)
     expect(doPdf.anexo).toEqual({ nome: 'exame_hiv.pdf', tipo: 'Arquivo PDF', arquivo: nosDoChat[0] });
     expect(daImagem.anexo).toEqual({ nome: 'foto-segredo.jpg', tipo: 'Imagem', arquivo: null });
+  });
+});
+
+describe('Plano 27 (US-531, RN-531, RN-553) — o questionário pré-consulta no dados.json e no prontuario.pdf', () => {
+  /** Um respondido pelo app (copiado para uma anamnese), um aguardando e um cancelado pela nutricionista. */
+  async function comQuestionarios() {
+    const T = await novoTenant(app.db, 'Debby Silva');
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const respondido = await envioDireto(app.db, T, p.id);
+    expect(await responderQuestionario(ctxPaciente(T.tenantId, p.id), respondido, RESPOSTAS_OK, { db: app.db })).toEqual({ ok: true });
+    const aguardando = await envioDireto(app.db, T, p.id);
+    const cancelado = await envioDireto(app.db, T, p.id);
+    await cancelarEnvio(T.ctx, p.id, cancelado, { db: app.db, appUrl: deps.appUrl });
+    await envioDireto(app.db, T, outro.id, { snapshot: { ...SNAPSHOT, nome: 'Questionário de outra paciente' } });
+    const anamneseId = await preencherAnamneseDoQuestionario(T.ctx, T.tenant, p.id, respondido, RESPOSTAS_OK, deps);
+    const linhas = await dono.db.select().from(schema.questionarioEnvios).where(eq(schema.questionarioEnvios.patientId, p.id));
+    const linha = (id: string) => linhas.find((l) => l.id === id)!;
+    return { T, p, anamneseId, r: linha(respondido), a: linha(aguardando), c: linha(cancelado) };
+  }
+  const PERGUNTAS_SEM_RESPOSTA = PERGUNTAS.map((q) => ({ pergunta: q.rotulo, resposta: null }));
+
+  it('dados.json (titular e equipe): perguntas e respostas por rótulo, situação, datas, canal e consulta; enviado_por e cancelado_por só na equipe', async () => {
+    const { T, p, r, a, c } = await comQuestionarios();
+    const dia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const daEquipe = (x: typeof r) => (escopo === 'equipe' ? { enviadoPor: x.enviadoPor, canceladoPor: x.canceladoPor } : {});
+      expect(dados.questionarios, escopo).toEqual([
+        {
+          modelo: NOME_MARCADOR,
+          origem: 'nutri',
+          situacao: 'respondido',
+          consulta: null,
+          enviadoEm: r.enviadoEm.toISOString(),
+          expiraEm: r.expiraEm.toISOString(),
+          respondidoEm: r.respondidoEm!.toISOString(),
+          diaDaResposta: dia(r.respondidoEm!),
+          respondidoVia: 'app',
+          canceladoEm: null,
+          canceladoMotivo: null,
+          perguntas: [
+            { pergunta: 'Qual é o principal motivo da consulta?', resposta: 'Emagrecer com saúde' },
+            { pergunta: 'Usa algum medicamento?', resposta: 'Não' },
+            { pergunta: 'Sente algum destes?', resposta: 'Azia' },
+          ],
+          ...daEquipe(r),
+        },
+        { modelo: NOME_MARCADOR, origem: 'nutri', situacao: 'enviado', consulta: null, enviadoEm: a.enviadoEm.toISOString(), expiraEm: a.expiraEm.toISOString(), respondidoEm: null, diaDaResposta: null, respondidoVia: null, canceladoEm: null, canceladoMotivo: null, perguntas: PERGUNTAS_SEM_RESPOSTA, ...daEquipe(a) },
+        { modelo: NOME_MARCADOR, origem: 'nutri', situacao: 'cancelado', consulta: null, enviadoEm: c.enviadoEm.toISOString(), expiraEm: c.expiraEm.toISOString(), respondidoEm: null, diaDaResposta: null, respondidoVia: null, canceladoEm: c.canceladoEm!.toISOString(), canceladoMotivo: 'nutri', perguntas: PERGUNTAS_SEM_RESPOSTA, ...daEquipe(c) },
+      ]);
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain('Questionário de outra paciente');
+      if (escopo === 'titular') for (const interno of ['enviadoPor', 'canceladoPor', T.nutriId]) expect(json, interno).not.toContain(interno);
+      // a anamnese copiada leva a origem (a nota SIC do PDF); a anamnese não tem outro vínculo
+      expect(dados.anamneses, escopo).toEqual([expect.objectContaining({ modelo: `${NOME_MARCADOR} (questionário)`, origemQuestionario: { respondidoEm: r.respondidoEm!.toISOString(), diaDaResposta: dia(r.respondidoEm!) } })]);
+    }
+  });
+
+  it('a consulta do envio sai como o início (ISO); paciente sem questionário: lista vazia e a anamnese comum sem origem', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const inicio = new Date(Date.now() + 3 * 86_400_000);
+    const consultaId = await consultaDireta(app.db, T.ctx, p.id, inicio, 60);
+    await envioDireto(app.db, T, p.id, { appointmentId: consultaId, expiraEm: inicio });
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(dados.questionarios.map((q) => q.consulta)).toEqual([inicio.toISOString()]);
+    const semNada = await prontuarioCompleto();
+    const vazio = await withTenant(semNada.T.ctx, (tx) => montarDados(tx, semNada.p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(vazio.dados.questionarios).toEqual([]);
+    expect(vazio.dados.anamneses.map((x) => x.origemQuestionario)).toEqual([null]);
+  });
+
+  it('prontuario.pdf: a seção "Questionários pré-consulta — informações dadas pelo paciente (SIC)" só com o respondido, e a nota SIC na anamnese copiada', async () => {
+    const { T, p, r } = await comQuestionarios();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    // textoDoPdf junta as linhas sem separador (a quebra de linha come o espaço) e lê o WinAnsi como latin1 ("—" = 0x97)
+    const plano = (t: string) => t.replace(/\s+/g, '').replace(/—/g, '\x97');
+    const texto = plano(textoDoPdf(await renderizarProntuario(dados, 'Debby Silva')));
+    const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(r.respondidoEm!);
+    const titulo = plano('Questionários pré-consulta — informações dadas pelo paciente (SIC)');
+    expect(texto).toContain(titulo);
+    expect(texto).toContain(plano(`Contém respostas do questionário respondido pelo paciente em ${data} (SIC — segundo informações coletadas).`));
+    const secao = texto.slice(texto.indexOf(titulo));
+    expect(secao).toContain(plano('Qual é o principal motivo da consulta?: Emagrecer com saúde'));
+    // o aguardando e o cancelado não entram (só respondidos, RN-553): um questionário só na seção
+    expect(secao.split(plano(NOME_MARCADOR)).length - 1).toBe(1);
   });
 });

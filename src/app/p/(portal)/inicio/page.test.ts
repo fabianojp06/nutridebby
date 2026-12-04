@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AVISO_PORTAL, GUIA_PORTAL } from '@/modules/ajuda/portal';
@@ -19,7 +21,7 @@ vi.mock('@/app/p/moldura', () => ({
   mensagensDaFaixa: async () => moldura.mensagens,
 }));
 vi.mock('@/modules/portal/mural', () => ({ muralDoPaciente: async () => ({ primeiroNome: 'Marina', vazio: true, semPlano: true, hoje: [], anteriores: [] }) }));
-const estado = vi.hoisted(() => ({ jaUsava: true, exames: false, guia: {} as Record<string, unknown> }));
+const estado = vi.hoisted(() => ({ jaUsava: true, exames: false, guia: {} as Record<string, unknown>, questionarios: [] as { id: string; consultaInicio: Date | null; expiraEm: Date }[] }));
 vi.mock('@/modules/portal/hoje', () => ({
   faixaDeHoje: async () => ({
     mini: {
@@ -31,6 +33,7 @@ vi.mock('@/modules/portal/hoje', () => ({
     },
     jaUsava: estado.jaUsava,
     exames: estado.exames,
+    questionarios: estado.questionarios,
   }),
 }));
 vi.mock('../agenda/actions', () => ({ confirmarAction: async () => ({}) }));
@@ -56,6 +59,7 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     ia.entrada = 'nenhuma';
     lembretes.tem = false;
     moldura.mensagens = null;
+    estado.questionarios = [];
   });
   it('faixa com "Olá, Marina", a mini-jornada (link para Jornada, nome acessível que contém o texto visível), o rodapé fixo, "Ver todo o diário" e a barra de ações', async () => {
     const html = await pagina();
@@ -140,5 +144,39 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     expect(textoDoCartao('notificacoes', false)).toBe('Ative as notificações para saber quando houver novidades.');
     expect(textoDoCartao('notificacoes', true)).toBe('Ative as notificações para receber os lembretes da sua nutricionista.');
     expect(textoDoCartao('instalar', true)).toBe('Instale o app na tela inicial.');
+  });
+
+  it('Plano 27 (QP-D41, §6.2): um envio → card no topo do main com a data da consulta e "Responder agora"; sem consulta, "Responda até"', async () => {
+    expect(await pagina()).not.toContain('Questionário para responder');
+    // 20/11/2026 14:00 em São Paulo = 17:00 UTC
+    estado.questionarios = [{ id: 'e1', consultaInicio: new Date('2026-11-20T17:00:00Z'), expiraEm: new Date('2026-11-20T17:00:00Z') }];
+    const html = await pagina();
+    expect(html).toMatch(/<h2[^>]*>Questionário para responder<\/h2>/);
+    expect(html).toContain('Para a consulta de 20/11 às 14:00');
+    expect(html).toMatch(/<a[^>]*href="\/p\/questionarios\/e1"[^>]*>Responder agora<\/a>/);
+    // no topo do main, antes do guia e do resto (QP-D41)
+    expect(html.indexOf('Questionário para responder')).toBeGreaterThan(html.indexOf('data-guia="mural"'));
+    expect(html.indexOf('Questionário para responder')).toBeLessThan(html.indexOf('O app mudou'));
+    estado.questionarios = [{ id: 'e2', consultaInicio: null, expiraEm: new Date('2026-12-01T15:00:00Z') }];
+    expect(await pagina()).toContain('Responda até 01/12');
+  });
+
+  it('Plano 27 (QP-D41): dois ou mais → "Você tem 2 questionários para responder." e "Ver questionários"', async () => {
+    const d = new Date('2026-11-20T17:00:00Z');
+    estado.questionarios = [{ id: 'e1', consultaInicio: d, expiraEm: d }, { id: 'e2', consultaInicio: null, expiraEm: d }];
+    const html = await pagina();
+    expect(html).toContain('Você tem 2 questionários para responder.');
+    expect(html).toMatch(/<a[^>]*href="\/p\/questionarios"[^>]*>Ver questionários<\/a>/);
+    expect(html).not.toContain('Responder agora');
+  });
+
+  it('guarda de fonte: todo link para /p/questionarios do portal tem prefetch={false} (o destino grava a leitura, RN-530)', () => {
+    const raiz = path.resolve('src/app/p');
+    const arquivos = readdirSync(raiz, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
+    const links = arquivos.flatMap((f) =>
+      (readFileSync(path.join(raiz, f), 'utf8').match(/<(?:Link|BotaoLink)\b[^>]*>/g) ?? []).filter((l) => /href=\{?["`]\/p\/questionarios\//.test(l)).map((l) => [f, l] as const),
+    );
+    expect(links.length).toBeGreaterThanOrEqual(3); // o card de Hoje e os dois da lista
+    for (const [f, l] of links) expect(l, f).toContain('prefetch={false}');
   });
 });

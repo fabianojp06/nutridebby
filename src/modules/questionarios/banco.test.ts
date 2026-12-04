@@ -694,6 +694,63 @@ describe('Plano 27 — gatilho questionario_envios_regras: endurecimentos (P27-0
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+// P27-01g: consulta `solicitada` (Plano 23: pedido do paciente ainda não confirmado) não recebe envio, como a `cancelada`
+// (defesa em profundidade; o módulo do PR 2 já recusa)
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('Plano 27 — gatilho questionario_envios_regras: consulta solicitada (P27-01g)', () => {
+  /** Pedido do paciente gravado pelo dono (a equipe e o worker nunca criam `solicitada`; o CHECK exige origem paciente). */
+  const consultaSolicitada = async (C: Cenario) => {
+    const inicio = Date.parse('2030-03-01T12:00:00Z') + ++seqConsulta * 2 * 3_600_000;
+    const [c] = await dono(sql`insert into appointments (tenant_id, patient_id, inicio, fim, modalidade, origem, status)
+      values (${C.tenantId}, ${C.p}, ${new Date(inicio).toISOString()}::timestamptz, ${new Date(inicio + 3_600_000).toISOString()}::timestamptz,
+              'presencial', 'paciente', 'solicitada') returning id, status`);
+    expect(c.status).toBe('solicitada');
+    return c.id as string;
+  };
+  const consultaConfirmada = (C: Cenario) =>
+    consultaDireta(app.db, C.ctx, C.p, new Date(Date.parse('2030-03-01T12:00:00Z') + ++seqConsulta * 2 * 3_600_000), 60, { status: 'confirmada' });
+
+  it('INSERT da nutricionista e do worker com consulta solicitada ou cancelada → 42501 do gatilho; agendada e confirmada passam', async () => {
+    const C = await cenario();
+    const solicitada = await consultaSolicitada(C);
+    const cancelada = await consulta(C);
+    await cancelarConsulta(C, cancelada);
+    for (const x of [solicitada, cancelada]) {
+      await expect(em(C.ctx, envioDaNutri(C, { consulta: x }))).rejects.toSatisfy(doGatilho);
+      await expect(em(worker(C), envioDoWorker(C, x))).rejects.toSatisfy(doGatilho);
+    }
+    expect((await owner.pool.query('select count(*)::int as n from questionario_envios where tenant_id = $1', [C.tenantId])).rows[0].n).toBe(0);
+    // agendada e confirmada continuam recebendo, dos dois papéis
+    expect((await em(C.ctx, envioDaNutri(C, { consulta: await consulta(C) })))[0].situacao).toBe('enviado');
+    expect((await em(C.ctx, envioDaNutri(C, { consulta: await consultaConfirmada(C) })))[0].situacao).toBe('enviado');
+    expect((await em(worker(C), envioDoWorker(C, await consulta(C))))[0].situacao).toBe('enviado');
+    expect((await em(worker(C), envioDoWorker(C, await consultaConfirmada(C))))[0].situacao).toBe('enviado');
+  });
+
+  it('remarcação e realinhamento do worker para consulta solicitada → 42501 (o contexto vazio também); agendada e confirmada passam', async () => {
+    const C = await cenario();
+    const a = await consulta(C);
+    const e = await enviar(C, { consulta: a });
+    const s = await consultaSolicitada(C);
+    // remarcação: a consulta de destino é um pedido não confirmado
+    await expect(atualizar(worker(C), e.id, sql`appointment_id = ${s}, expira_em = ${inicioDa(s)}`)).rejects.toSatisfy(doGatilho);
+    await expect(dono(sql`update questionario_envios set appointment_id = ${s}, expira_em = ${inicioDa(s)} where id = ${e.id}`)).rejects.toSatisfy(doGatilho);
+    expect((await ler(e.id)).appointment_id).toBe(a);
+    // realinhamento na própria consulta solicitada (o envio dela só nasce pelo contexto vazio, a semente)
+    const [n] = await dono(sql`insert into questionario_envios (tenant_id, patient_id, appointment_id, modelo_snapshot, origem, expira_em)
+      values (${C.tenantId}, ${C.p}, ${s}, ${SNAPSHOT}::jsonb, 'automatico', now() + interval '1 day') returning *`);
+    await expect(atualizar(worker(C), n.id, sql`expira_em = ${inicioDa(s)}`)).rejects.toSatisfy(doGatilho);
+    await expect(dono(sql`update questionario_envios set expira_em = ${inicioDa(s)} where id = ${n.id}`)).rejects.toSatisfy(doGatilho);
+    // para consulta agendada ou confirmada, a remarcação continua valendo
+    const b = await consultaConfirmada(C);
+    expect((await atualizar(worker(C), e.id, sql`appointment_id = ${b}, expira_em = ${inicioDa(b)}`))[0].appointment_id).toBe(b);
+    const c = await consulta(C);
+    expect((await atualizar(worker(C), n.id, sql`appointment_id = ${c}, expira_em = ${inicioDa(c)}`))[0].appointment_id).toBe(c);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Concorrência (QP-D33, RN-559): duas conexões; a ordem de travas paciente → envio → consulta não fecha ciclo (sem 40P01)
 // ---------------------------------------------------------------------------------------------------------------------
 

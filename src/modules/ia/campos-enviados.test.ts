@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { makeDb } from '../../../test/db';
+import { caminhoAte, fontesDe, grafoDeImports } from '../../../test/grafo-de-imports';
 import { cadastroCompletoNoBanco, pacienteAutorizado, PROIBIDOS_DO_CADASTRO, prontuarioCompleto } from '../../../test/ia';
 import { app as appConversa, depsApp, fecharHarnessDaConversa, pronto } from '../../../test/ia-nutri-conversa';
 import { novoTenant } from '../../../test/pacientes';
@@ -235,5 +238,48 @@ describe('Plano 18 (RN-282): o contexto da IA Nutri com o cadastro complementar 
     }
     expect(c.corpo).toContain('sou a [removido], posso trocar a banana?');
     expect(c.dados.orientacoes).toContainEqual({ indice: '#A2', data: '2026-08-01', texto: '[removido], caminhe 30 minutos por dia.' });
+  });
+});
+
+describe('Plano 27 (RN-552, QP-D24): nada do questionário, do recordatório nem das metas vai à IA', () => {
+  /** Os módulos e as tabelas do Plano 27 (os módulos do recordatório e das metas entram nas Tarefas 7 a 9). */
+  const MODULO = /(^|\/)(questionarios|recordatorio|metas)(\/|$)/;
+  const TABELAS = /questionario_envios|questionarioEnvios|recordatorio_itens|recordatorioItens|\brecordatorios\b|metas_(modelos|paciente|registros)|metas(Modelos|Paciente|Registros)\b/;
+  /**
+   * Leitura das tabelas novas fora de src/modules/ia (no grafo): a tabela do Drizzle ou o SQL cru que a usa — o nome solto
+   * num comentário (os rótulos de `plataforma/audit.ts`) não é leitura.
+   */
+  const LEITURA = /\b(questionarioEnvios|recordatorioItens|metasModelos|metasPaciente|metasRegistros)\b|\b(from|join|update|into)\s+"?(questionario_envios|recordatorios|recordatorio_itens|metas_modelos|metas_paciente|metas_registros)\b/i;
+  /** Só texto (constantes e limites, sem banco): a IA alcança `questionarios/constantes.ts` por `anamnese-tipos.ts` (RN-521). */
+  const SO_TEXTO = new Set(['src/modules/questionarios/constantes.ts', 'src/modules/recordatorio/constantes.ts', 'src/modules/metas/constantes.ts']);
+  const fontes = readdirSync('src/modules/ia', { recursive: true, encoding: 'utf8' })
+    .map((f) => path.join('src/modules/ia', f))
+    .filter((f) => /\.(tsx?|jsx?|mjs|cjs|sql)$/.test(f) && !f.endsWith('campos-enviados.test.ts'));
+
+  it('nenhum arquivo de src/modules/ia/** (testes incluídos) importa os módulos do Plano 27 nem cita as tabelas novas', () => {
+    expect(fontes.length).toBeGreaterThan(10);
+    const importam = fontes.filter((f) => [...readFileSync(f, 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].some((m) => MODULO.test(m[1])));
+    expect(importam).toEqual([]);
+    expect(fontes.filter((f) => TABELAS.test(readFileSync(f, 'utf8')))).toEqual([]);
+  });
+
+  it('pelo grafo (também por caminho indireto): a IA só alcança as constantes de texto, e nenhum arquivo alcançado lê as tabelas novas', () => {
+    const g = grafoDeImports(fontesDe('src/modules/ia'));
+    expect(g.arquivos.has('src/db/tenant.ts')).toBe(true); // o grafo anda de verdade
+    const modulos = [...g.arquivos.keys()].filter((a) => /^src\/modules\/(questionarios|recordatorio|metas)\//.test(a) && !SO_TEXTO.has(a));
+    expect(modulos.map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+    const leem = [...g.arquivos.keys()].filter((a) => !a.startsWith('src/db/schema/') && !SO_TEXTO.has(a) && LEITURA.test(readFileSync(a, 'utf8')));
+    expect(leem.map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+  });
+
+  it('as regras pegam o que deveriam', () => {
+    expect(MODULO.test('@/modules/questionarios/envios')).toBe(true);
+    expect(MODULO.test('../metas/registro')).toBe(true);
+    expect(MODULO.test('./questionarios-de-outra-coisa')).toBe(false);
+    expect(TABELAS.test('select * from questionario_envios')).toBe(true);
+    expect(TABELAS.test('tx.select().from(metasRegistros)')).toBe(true);
+    expect(LEITURA.test('tx.select().from(questionarioEnvios)')).toBe(true);
+    expect(LEITURA.test('sql`select 1 from questionario_envios where …`')).toBe(true);
+    expect(LEITURA.test('// o envio (gatilho de questionario_envios) e a resposta')).toBe(false);
   });
 });

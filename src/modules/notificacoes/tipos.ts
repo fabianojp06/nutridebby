@@ -10,7 +10,8 @@ export type TipoNotificacao =
   | 'duvida_vista'
   | 'chat_mensagem' | 'recado'
   // Plano 23 (§9.8): a mensagem de aniversário (T10) e o aviso do pedido não confirmado (recusa e vencimento, RN-428)
-  | 'aniversario' | 'pedido_nao_confirmado';
+  | 'aniversario' | 'pedido_nao_confirmado'
+  | 'questionario_novo';
 export type StatusNotificacao = 'pendente' | 'enviando' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'ignorada';
 export type MotivoIgnorada =
   | 'prazo_passado' | 'horario_silencioso' | 'consulta_cancelada' | 'consulta_remarcada' | 'consulta_encerrada' | 'paciente_inativo' | 'tenant_suspenso'
@@ -44,6 +45,7 @@ export const ROTULO_TIPO: Record<TipoNotificacao, string> = {
   recado: 'Recado',
   aniversario: 'Mensagem de aniversário',
   pedido_nao_confirmado: 'Pedido de consulta não confirmado',
+  questionario_novo: 'Questionário',
 };
 export const ROTULO_CANAL: Record<Canal, string> = { email: 'E-mail', whatsapp: 'WhatsApp', push: 'Notificação no app' };
 export const ROTULO_MOTIVO: Record<MotivoIgnorada, string> = {

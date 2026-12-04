@@ -450,3 +450,30 @@ describe('Plano 23 (T10, RN-432, RN-434, §6.2): mensagem de aniversário', () =
     expect(renderEmail({ ...msg, nome: 'Ana <b>x</b>' }).html).not.toContain('<b>x</b>');
   });
 });
+
+describe('questionario_link (Plano 27, RN-526, §6.2)', () => {
+  const base = { tipo: 'questionario_link', para: 'ana@ex.com', nome: 'Ana', consultorio: 'Consultório Debby', link: 'https://x.dev/questionario/tok', validoAte: { data: '20/11/2026', hora: '14:00' } } as const;
+
+  it('com consulta: assunto, corpo, botão "Responder questionário" e a validade da §6.2; o link no botão e no texto', () => {
+    const r = renderEmail({ ...base, consulta: { data: '20/11/2026', hora: '14:00' } });
+    expect(r.subject).toBe('Questionário antes da sua consulta');
+    expect(r.text.split('\n\n')).toEqual([
+      'Olá, Ana. Consultório Debby pediu que você responda algumas perguntas antes da consulta de 20/11/2026 às 14:00.',
+      'Responder questionário: https://x.dev/questionario/tok',
+      'O link vale até 20/11/2026 às 14:00. Não encaminhe este e-mail: o link é só seu.',
+    ]);
+    expect(r.html).toContain('href="https://x.dev/questionario/tok"');
+    expect(r.html).toContain('Responder questionário');
+  });
+
+  it('sem consulta: "… antes do seu próximo atendimento."', () => {
+    const r = renderEmail({ ...base, consulta: null, validoAte: { data: '04/12/2026', hora: '09:30' } });
+    expect(r.text).toContain('Olá, Ana. Consultório Debby pediu que você responda algumas perguntas antes do seu próximo atendimento.');
+    expect(r.text).toContain('O link vale até 04/12/2026 às 09:30. Não encaminhe este e-mail: o link é só seu.');
+  });
+
+  it('CS-521: a mensagem não tem campo para o nome do modelo nem para as perguntas, e o texto fica neutro', () => {
+    const r = renderEmail({ ...base, consulta: null });
+    for (const t of ['Questionário pré-consulta', 'gestante', 'motivo da consulta']) expect(r.subject + r.text + r.html, t).not.toContain(t);
+  });
+});

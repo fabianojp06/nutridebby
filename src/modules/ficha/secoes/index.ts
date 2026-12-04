@@ -10,6 +10,7 @@ import { secaoFinanceiro } from './financeiro';
 import { secaoGastoEnergetico } from './gasto-energetico';
 import { secaoMensagens } from './mensagens';
 import { secaoPlanoAlimentar } from './plano-alimentar';
+import { secaoQuestionarios } from './questionarios';
 import { secaoTarefas } from './tarefas';
 
 /**
@@ -28,5 +29,6 @@ export const SECOES_DA_FICHA: readonly SecaoDaFicha[] = [
   secaoFinanceiro, // Plano 20 (US-308)
   secaoMensagens, // Plano 25 (§4.4)
   secaoTarefas, // Plano 29 (RN-608)
+  secaoQuestionarios,
   secaoConsultas,
 ];

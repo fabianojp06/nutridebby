@@ -31,9 +31,12 @@ import {
   patients,
   privacyRequests,
   pushSubscriptions,
+  questionarioEnvios,
   storedFiles,
   user,
   locaisAtendimento,
+  type SituacaoEnvio,
+  type ViaResposta,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -60,7 +63,7 @@ import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/fi
 import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
 import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
-import { respostaParaCampo } from './anamnese-tipos';
+import { respostaParaCampo, type Pergunta, type Resposta } from './anamnese-tipos';
 import { ESCOLARIDADES, ESTADOS_CIVIS, IDENTIDADES_DE_GENERO, type Opcao } from './cadastro-textos';
 import { formatarCep } from './cep';
 import { formatarCpf } from './cpf';
@@ -212,6 +215,11 @@ export type DadosExportacao = {
     data: string;
     modelo: string;
     respostas: { pergunta: string; resposta: string }[];
+    /**
+     * Plano 27 (RN-531): a anamnese copiada de um questionário — quando o paciente respondeu (ISO e o dia no fuso do
+     * consultório), pelo vínculo do envio; o prontuario.pdf leva a nota SIC. Nulo na anamnese comum.
+     */
+    origemQuestionario: { respondidoEm: string; diaDaResposta: string } | null;
   }[];
   antropometria: {
     data: string;
@@ -412,6 +420,32 @@ export type DadosExportacao = {
    * `financeiro` (a última seção, Plano 20).
    */
   aniversario: { evento: string; origem: string; forma: string | null; data: string }[];
+  /**
+   * Plano 27 (US-531, RN-553): os questionários pré-consulta — nos dois escopos, todas as situações: o nome e as perguntas do
+   * snapshot com as respostas por rótulo (`respostaParaCampo`; `null` sem resposta), situação, datas (ISO; `diaDaResposta` no
+   * fuso do consultório, para o PDF), canal e a consulta (o início). Quem enviou e quem cancelou (ids internos da equipe) só
+   * no escopo da equipe. O prontuario.pdf leva só os respondidos.
+   */
+  questionarios: QuestionarioExportado[];
+};
+
+export type QuestionarioExportado = {
+  modelo: string;
+  origem: 'nutri' | 'automatico';
+  situacao: SituacaoEnvio;
+  consulta: string | null;
+  enviadoEm: string;
+  expiraEm: string;
+  respondidoEm: string | null;
+  diaDaResposta: string | null;
+  respondidoVia: ViaResposta | null;
+  canceladoEm: string | null;
+  canceladoMotivo: string | null;
+  perguntas: { pergunta: string; resposta: string | null }[];
+  /** Só no escopo da equipe. */
+  enviadoPor?: string | null;
+  /** Só no escopo da equipe. */
+  canceladoPor?: string | null;
 };
 
 /**
@@ -428,6 +462,36 @@ export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
 /** "Sim"/"Não" só na pergunta sim/não: em texto livre, "nao" é o que foi digitado. */
 const texto = (tipo: string, v: string | string[]) =>
   Array.isArray(v) ? v.join(', ') : tipo === 'sim_nao' ? ({ sim: 'Sim', nao: 'Não' }[v] ?? v) : v;
+/** A resposta gravada como o dados.json a mostra (com a unidade do número), a mesma da anamnese e do questionário. */
+const respostaEmTexto = (q: Pergunta, r: Resposta) => `${texto(q.tipo, respostaParaCampo(r))}${q.tipo === 'numero' && q.unidade ? ` ${q.unidade}` : ''}`;
+
+/**
+ * Plano 27 (US-531, RN-553): os envios do questionário do titular, do mais antigo ao mais novo, com a consulta (o início).
+ * `questionario_envios` não é staff_only: o titular lê os próprios. Sem `enviado_por`/`cancelado_por` no escopo do titular.
+ */
+async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: string, escopo: EscopoExportacao): Promise<QuestionarioExportado[]> {
+  const r = await tx
+    .select({ e: questionarioEnvios, consulta: appointments.inicio })
+    .from(questionarioEnvios)
+    .leftJoin(appointments, eq(appointments.id, questionarioEnvios.appointmentId))
+    .where(eq(questionarioEnvios.patientId, patientId))
+    .orderBy(asc(questionarioEnvios.enviadoEm), asc(questionarioEnvios.id));
+  return r.map(({ e, consulta }) => ({
+    modelo: e.modeloSnapshot.nome,
+    origem: e.origem,
+    situacao: e.situacao,
+    consulta: consulta?.toISOString() ?? null,
+    enviadoEm: e.enviadoEm.toISOString(),
+    expiraEm: e.expiraEm.toISOString(),
+    respondidoEm: e.respondidoEm?.toISOString() ?? null,
+    diaDaResposta: e.respondidoEm ? hojeNoFuso(fuso, e.respondidoEm) : null,
+    respondidoVia: e.respondidoVia,
+    canceladoEm: e.canceladoEm?.toISOString() ?? null,
+    canceladoMotivo: e.canceladoMotivo,
+    perguntas: e.modeloSnapshot.perguntas.map((q) => ({ pergunta: q.rotulo, resposta: e.respostas?.[q.id] !== undefined ? respostaEmTexto(q, e.respostas[q.id]) : null })),
+    ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
+  }));
+}
 const NOME_FORMULA = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]));
 
 /**
@@ -505,6 +569,16 @@ export async function montarDados(
     .from(anamneses)
     .where(eq(anamneses.patientId, patientId))
     .orderBy(asc(anamneses.data));
+  // Plano 27 (RN-531): a origem das anamneses copiadas de um questionário, pelo vínculo do envio
+  const copiadas = new Map(
+    (
+      await tx
+        .select({ anamneseId: questionarioEnvios.anamneseId, respondidoEm: questionarioEnvios.respondidoEm })
+        .from(questionarioEnvios)
+        .where(and(eq(questionarioEnvios.patientId, patientId), sql`${questionarioEnvios.anamneseId} is not null`))
+    ).map((x) => [x.anamneseId, x.respondidoEm]),
+  );
+  const questionarios = await questionariosParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
   const an = await tx
     .select()
     .from(anthropometry)
@@ -691,16 +765,15 @@ export async function montarDados(
       lembretesPausadosEm: p.lembretesPausadosEm?.toISOString() ?? null,
       cadastro,
     },
-    anamneses: as.map((a) => ({
-      data: a.data,
-      modelo: a.templateSnapshot.nome,
-      respostas: a.templateSnapshot.perguntas
-        .filter((q) => a.respostas[q.id] !== undefined)
-        .map((q) => ({
-          pergunta: q.rotulo,
-          resposta: `${texto(q.tipo, respostaParaCampo(a.respostas[q.id]))}${q.tipo === 'numero' && q.unidade ? ` ${q.unidade}` : ''}`,
-        })),
-    })),
+    anamneses: as.map((a) => {
+      const respondidoEm = copiadas.get(a.id);
+      return {
+        data: a.data,
+        modelo: a.templateSnapshot.nome,
+        respostas: a.templateSnapshot.perguntas.filter((q) => a.respostas[q.id] !== undefined).map((q) => ({ pergunta: q.rotulo, resposta: respostaEmTexto(q, a.respostas[q.id]) })),
+        origemQuestionario: respondidoEm ? { respondidoEm: respondidoEm.toISOString(), diaDaResposta: hojeNoFuso(fuso, respondidoEm) } : null,
+      };
+    }),
     antropometria: an.map((a) => ({
       data: a.data,
       pesoKg: a.pesoKg,
@@ -812,6 +885,7 @@ export async function montarDados(
     aniversario: aniv.map((a) => ({ evento: a.evento, origem: a.origem, forma: a.forma, data: a.em.toISOString() })),
     financeiro,
     tarefas: tarefasDoTitular,
+    questionarios,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));

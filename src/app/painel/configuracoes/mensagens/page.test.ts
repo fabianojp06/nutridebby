@@ -153,8 +153,8 @@ describe('/painel/configuracoes/mensagens (US-446)', () => {
     const hub = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\];/.exec(hub)?.[1] ?? '';
     const linhas = cartoes.split('\n').filter((l) => l.includes('href:') && !l.includes('EQUIPE_LIGADA'));
-    // o "Prescrição" (Plano 22, T10b) vem depois do "Locais de atendimento": o das mensagens é o antepenúltimo
-    const [mensagens] = linhas.slice(-3);
+    // o "Prescrição" (Plano 22, T10b) vem depois do "Locais de atendimento": o das mensagens é o 4º do fim (Plano 27: "Questionários pré-consulta" fecha a lista)
+    const [mensagens] = linhas.slice(-4);
     expect(mensagens).toContain("'/painel/configuracoes/mensagens'");
     expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
     expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);

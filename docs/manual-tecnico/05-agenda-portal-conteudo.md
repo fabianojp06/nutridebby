@@ -774,7 +774,7 @@ suplemento e livre; §5.5.2):
   uma linha de `audit_log` (spec §5.5).
 
 **Classificação para a guarda (LGPD, Tarefa 7, NORMAS-03).** Como diz o comentário em `atenderPedidoExclusao`
-(`src/modules/pacientes/lgpd.ts:196-204`): "a configuração dos lembretes é ajuste do app, não prontuário. A conduta
+(`src/modules/pacientes/lgpd.ts:210-218`): "a configuração dos lembretes é ajuste do app, não prontuário. A conduta
 (plano alimentar, receita do suplemento) fica nos registros próprios (Res. CFN 594/2017; Res. CFN 656/2020, art. 3º, XI e
 XII). Por isso a equipe apaga de fato, e a exclusão atendida apaga na hora, como as notificações no aparelho e as
 conversas da IA Nutri […]; o `audit_log` guarda quem criou, alterou e excluiu, sem o conteúdo." O comentário da `0119`
@@ -785,7 +785,7 @@ não é prontuário — o registro clínico da conduta é o plano e a receita �
 prontuário e sai na hora.
 
 - **Exclusão atendida** (`atenderPedidoExclusao`): `lembretes_pausados_em` vai a nulo no mesmo UPDATE que leva o paciente a
-  `bloqueado` (`lgpd.ts:175`) e os lembretes são apagados (`:205`; as marcas em cascata) **depois** desse UPDATE (o
+  `bloqueado` (`lgpd.ts:176`) e os lembretes são apagados (`:219`; as marcas em cascata) **depois** desse UPDATE (o
   `lembretes_rotina_sem_apagar` só deixa a sessão `nutri` apagar o desligado pelo paciente com o titular `bloqueado`) e
   **depois** da trava do tenant de `cancelarTarefas` (ordem paciente → tenant → linhas, porque o `marcar` do worker segura o
   tenant `FOR SHARE` antes de gravar a marca; apagar antes faria um ciclo).
@@ -793,6 +793,10 @@ prontuário e sai na hora.
   depois do bloqueio (`:585`).
 - **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:200`) e a
   chave nova `lembretesDeRotina` (`:308`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
+- **Anonimização** (`anonimizarVencidos`, contexto `worker`): limpa a pausa (`lgpd.ts:592`) e apaga os lembretes gravados
+  depois do bloqueio (`:583`).
+- **Exportação** (`montarDados`, `src/modules/pacientes/exportacao-job.ts`): `paciente.lembretesPausadosEm` (`:113`) e a
+  chave nova `lembretesDeRotina` (`:181`: `tipo`, `config`, `texto`, `ligado`, `desligadoPeloPacienteEm`, `criadoEm`), nos
   dois escopos (equipe e titular), sem a marca de envio nem quem criou. A chave `lembretes` continua sendo a das mensagens
   das consultas (Plano 05).
 
@@ -812,6 +816,9 @@ prontuário e sai na hora.
   (3 novas tentativas a partir de 60 s, `src/jobs/queues.ts`). Plano 10A: `documento_novo`, `documento_link` (paciente
   sem conta, link de uso único), `codigo_documento` (código de 6 dígitos do link) e `documento_atualizado` (cancelamento),
   todos neutros, sem o tipo do documento nem itens ([cap. 9](09-documentos-assinados.md#943-entrega-recebimento-e-cancelamento)).
+  Plano 27: `questionario_link` ("Questionário antes da sua consulta"; primeiro nome, consultório, data e hora da
+  consulta ou "antes do seu próximo atendimento", validade e o botão "Responder questionário" para `/questionario/<token>`),
+  neutro: nem o nome do modelo nem as perguntas ([§4.2.14](04-modulos-clinicos.md#4214-questionário-pré-consulta-plano-27-pr-2)).
 - E-mail da nutricionista vem de `user` (`src/modules/agenda/aviso-nutri.ts`, na lista de exceções da regra 1). O nome do
   paciente vai só no corpo, nunca no assunto (INT-02).
 
@@ -914,7 +921,10 @@ de rotina (§5.3.9, TTL fixo de 1800 s) usam; o resultado `passageira` vira `rep
 **Texto neutro.** Nada de nome da nutricionista, do paciente, modalidade ou local (decisão do dono de 02/10/2026: a
 tela de bloqueio revelaria com quem a pessoa se consulta). Textos em `pushDaNotificacao` (`mensagens.ts`): lembretes
 "Você tem uma consulta amanhã às HH:MM." / "hoje"; avisos do portal com título "NutriDebby" e corpo fixo por tipo
-(`AVISOS_DO_PORTAL`), abrindo `/p/inicio`, `/p/diario`, `/p/plano` ou `/p/conteudos` com `?v=<tenantId>`.
+(`AVISOS_DO_PORTAL`), abrindo `/p/inicio`, `/p/diario`, `/p/plano` ou `/p/conteudos` com `?v=<tenantId>`. Plano 27:
+`questionario_novo` ("Sua nutricionista enviou um questionário para você responder.", abre `/p/inicio`; rótulo
+"Questionário" em `ROTULO_TIPO`), sem e-mail nem WhatsApp pela linha de `notifications` (o e-mail do questionário vai
+pela fila `email`, com o link assinado, §4.2.14).
 
 **Recepção no aparelho** (`src/app/sw.ts`): o evento `push` mostra `{ titulo, corpo }`; `notificationclick` abre só
 endereço da própria origem (`urlDaNotificacao`; senão `/p/inicio`).
@@ -979,7 +989,7 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 | Seção | Rota | Também marca (`tambem`) | Título (h1) |
 |---|---|---|---|
 | Hoje | `/p/inicio` | `/p/diario` | "Olá, {primeiro nome}" (`MSG_G.titulos.hoje`) |
-| Jornada | `/p/jornada` (nova) | `/p/evolucao`, `/p/agenda` | "Sua jornada" (ou "Sua jornada desde {mês}") |
+| Jornada | `/p/jornada` (nova) | `/p/evolucao`, `/p/agenda`, `/p/questionarios` (Plano 27) | "Sua jornada" (ou "Sua jornada desde {mês}") |
 | Plano | `/p/plano` | `/p/compras`, `/p/conteudos` (G-D8 = a) | "Plano de hoje" |
 | Exames | `/p/exames` | — | "Meus exames" |
 | Eu | `/p/perfil` | `/p/documentos`, `/p/meus-dados`, `/p/ajuda` (as subpáginas de `/p/perfil`, como `/p/perfil/ia` e `/p/perfil/lembretes` do Plano 17, marcam Eu pelo prefixo, `secaoDe`) | "Eu" |
@@ -1033,12 +1043,13 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 | `/p/ajuda` (nova) | `GUIA_PORTAL` (`src/modules/ajuda/portal.ts`), "Ver o tour de novo" | — |
 | `/p/meus-dados/exportacoes/<id>` | destino do e-mail da exportação | — |
 | `/p/documentos` (Plano 10A; marca "Eu", com o item "Você tem {n} documentos novos" no mural e "Ver meus documentos" em Eu) | `documentosDoPaciente`, `confirmarRecebimentoNoPortal` (`documentos/portal.ts`) | lista sem `auditRead` (Plano 10A, D17); o PDF com `auditRead` |
+| `/p/questionarios`, `/p/questionarios/<id>` (Plano 27; marcam Jornada) | `meusQuestionarios`; `abrirParaResponder`, `suasRespostas` (`src/modules/questionarios/paciente.ts`; [§5.5.16](#5516-questionários-no-app-plano-27-pr-2)) | lista sem `auditRead`; o formulário e "Suas respostas" com (entidade `questionario`) |
 | `/p/escolher`, `/p/sem-acesso`, `/p/termo` | fora do layout do portal | — |
 
 APIs: `POST /api/p/acesso`, `POST /api/p/diario` (multipart; desde o Plano 16, também `refeicaoId` e `resposta`,
 §5.5.12), `POST`/`DELETE /api/p/push`, `GET /api/p/plano/pdf`, `GET /api/p/conteudos/<id>/pdf`,
 `GET /api/p/documentos/<id>/pdf` (Plano 10A: `auditRead` + recibo "aberto"), `GET /api/p/vinculo`, `GET /api/p/ping`
-(204, sem sessão). O Plano 16 não criou rota de API, nem o Plano 17 (as escritas de Eu › Lembretes são Server Actions,
+(204, sem sessão), `POST /api/p/questionarios/<id>` (Plano 27, a resposta no app, §5.5.16). O Plano 16 não criou rota de API, nem o Plano 17 (as escritas de Eu › Lembretes são Server Actions,
 `src/app/p/(portal)/perfil/lembretes/actions.ts`). Os documentos não ficam na cópia offline (o service worker só guarda
 `/p/plano`; teste em `src/app/sw-regras.test.ts`, sem mudança no Plano 16).
 
@@ -1343,7 +1354,8 @@ O `diary_entries_tem_conteudo` usa `is not distinct from`, não `=` (desvio da T
   componente (`src/components/portal/mini-jornada.tsx`, cliente) usa `MSG_G.titulos.jornada`, não `MSG_JORNADA` (que
   arrastaria o `pg` para o navegador).
 - Links: "Todas as medidas" (`/p/evolucao`), "Minhas consultas" (`/p/agenda`) e "Agendar consulta" (só com `podeAgendar`,
-  o mesmo teto de consultas futuras da agenda pública).
+  o mesmo teto de consultas futuras da agenda pública). Plano 27: "Meus questionários" (`/p/questionarios`), só com algum
+  questionário aberto ou respondido (`contarQuestionariosDoPaciente`, sem `auditRead`; §5.5.16).
 
 ### 5.5.14 "Não mostrar peso no app" (Plano 16, US-195, RN-203 a RN-206)
 
@@ -1370,8 +1382,6 @@ O `diary_entries_tem_conteudo` usa `is not distinct from`, não `=` (desvio da T
   do titular só com o parecer do advogado (E-09) e a decisão do dono.
 - **Voltar atrás:** a imagem anterior ao Plano 16 não lê a coluna e volta a mostrar peso e IMC a quem tem a opção ligada
   ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás); runbook `docs/operacao/app-paciente.md`, passo 7).
-
----
 
 ### 5.5.15 "Resultados liberados" (Plano 22, PR 3; US-375, RN-385 a RN-387, EP-D22, EP-D23)
 
@@ -1410,6 +1420,36 @@ A nutricionista marca um exame "Mostrar no app do paciente" no detalhe do exame 
 
 **Testes:** `src/modules/portal/{exames-liberados,exames-enviados,hoje}.test.ts`, `src/app/p/(portal)/exames/page.test.ts`,
 `src/modules/ficha/no-app.test.ts` (paridade) e o caso novo de `e2e/app-paciente.spec.ts`.
+
+### 5.5.16 Questionários no app (Plano 27, PR 2)
+
+O paciente com conta responde no app o questionário pré-consulta que a nutricionista enviou; sem conta, pelo link do
+e-mail (página `/questionario/<token>`, sem login). O módulo, o link e a resposta estão em
+[§4.2.14](04-modulos-clinicos.md#4214-questionário-pré-consulta-plano-27-pr-2); aqui, as telas do portal.
+
+- **Hoje: card "Questionário para responder"** (`src/app/p/(portal)/inicio/card-questionario.tsx`), no topo do `main`,
+  com a borda da marca: um envio aberto → "Para a consulta de {dd/mm} às {hora}" (ou "Responda até {dd/mm}" sem consulta)
+  e "Responder agora"; dois ou mais → "Você tem {n} questionários para responder." e "Ver questionários" (QP-D41: um card
+  só). Os abertos vêm de `questionariosAbertosNaTransacao` no fim da transação de `faixaDeHoje`
+  (`src/modules/portal/hoje.ts`), sem transação nova e **sem** `auditRead` (só id, data da consulta e prazo; RN-530).
+- **"Meus questionários"** (`/p/questionarios`, marca Jornada; o botão da Jornada só aparece com algum envio visível):
+  `meusQuestionarios` devolve os abertos (`ENVIO_VISIVEL`, o que vence primeiro antes) e depois os respondidos; vencidos e
+  cancelados não aparecem (RN-538). Só id, datas e situação, sem o nome do modelo e sem `auditRead`.
+- **O formulário** (`/p/questionarios/<id>`): `abrirParaResponder` grava `auditRead` (entidade `questionario`) só com o
+  envio aberto; o h1 é o nome do snapshot (só para o titular; o `<title>` é fixo, "Questionário pré-consulta", RN-551);
+  abertura, o aviso fixo, "Quem cuida dos seus dados é {consultório}." e o termo num `details`, e o formulário comum
+  (`src/components/questionario/formulario-questionario.tsx`). Respondido → "Suas respostas" em leitura (`suasRespostas`,
+  com `auditRead`); fechado → "Este questionário não está mais aberto."; de outro paciente → 404. A resposta é
+  `POST /api/p/questionarios/<id>` (`mesmaOrigem` antes de `requireApiPaciente`; 200 · 400 · 404 · 409 · 413, e as
+  recusas da sessão tratadas por `recusaDoPortal`).
+- **Push** `questionario_novo` (§5.3, `AVISOS_DO_PORTAL`): texto fixo e neutro, sem consulta, que abre `/p/inicio`.
+- Os links para `/p/questionarios/…` têm `prefetch={false}` (o destino grava `auditRead`; guarda nos testes de página).
+- **Fora da cópia offline:** `/p/questionarios`, `/p/questionarios/<id>`, `/api/p/questionarios/<id>`,
+  `/questionario/<token>` e `/api/questionario/<token>` são só rede (`src/app/sw-regras.test.ts`); sem rede, a navegação
+  do portal cai no plano guardado e o formulário perde a página, nunca recebe outra cópia (o digitado fica enquanto a
+  página está aberta).
+
+---
 
 ## 5.6 Conteúdos (Plano 07)
 
@@ -1756,6 +1796,7 @@ Plano 18, PR 1 (abas Início e Perfil, [§4.2.10](04-modulos-clinicos.md#4210-fi
     exames, atendimentos e prescrições."; "Seções", "Cada seção mostra quantos registros há e os três mais recentes."
   - A frase do selo "No app" da spec §8.3 fica para a Tarefa 9, com a v2. O teste garante que a v1 não fala do selo.
 - **`prontuario` na v3** (`conteudo.ts:222`, comentário "3 = Plano 18: abas Início e Perfil"):
+- **`prontuario` na v3** (`conteudo.ts:246`, comentário "3 = Plano 18: abas Início e Perfil"):
   - Passo `cabecalho-paciente`: "Nome, idade, situação e as medidas da última avaliação, com a data. O selo mostra se o
     paciente está arquivado ou bloqueado.".
   - Passo `abas-prontuario`: "Início reúne o que já foi feito; Perfil guarda o cadastro. Cada parte do acompanhamento
@@ -1794,6 +1835,7 @@ Plano 20 (Financeiro, [§12.6](12-financeiro.md#126-telas-navegação-e-manual-g
 
 - **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:593`; o Plano 18 insere guias antes do
 - **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:539`; o Plano 18 insere guias antes do
+- **Guia novo `financeiro`**, versão 1, o **último** de `GUIAS` (`conteudo.ts:476`; o Plano 18 insere guias antes do
   `prontuario`), título "Financeiro", `padrao` `^/painel/financeiro(/.*)?$`: cobre as oito telas novas (nada em
   `SEM_AJUDA`). Ajuda com "Para começar" e "Perguntas comuns"; 12 passos com os alvos `financeiro-secoes`,
   `financeiro-cartoes`, `financeiro-saldo`, `financeiro-valor-consulta`, `financeiro-categorias`, `financeiro-filtros`,
@@ -1839,6 +1881,18 @@ Plano 26 (Relatórios, PR 1, [§5.11](#511-relatórios-plano-26)):
   IA Nutri ativada, "Dúvidas dos pacientes" aparece também, com o número das abertas.".
 - **Teste do manual.** `src/modules/relatorios` entrou em `TSX_FORA` (os rótulos citados moram em `MSG_RELATORIOS`); o
   caso do Plano 20 passou a `versao ≥ 4` e casos novos fixam `boas-vindas` 5 e o guia `relatorios` (versão, rotas, passos).
+Plano 27, PR 2 (questionário pré-consulta, [§4.2.14](04-modulos-clinicos.md#4214-questionário-pré-consulta-plano-27-pr-2)):
+
+- **Guia novo `questionarios`**, versão 1, logo **antes** de `prontuario` (`conteudo.ts:211`; a ordem decide o
+  `guiaDaRota`), título "Questionários pré-consulta", `padrao` `^/painel/questionarios(/.+)?$`: cobre a lista, `novo` e
+  a edição. Ajuda com "Passo a passo" e "Perguntas comuns"; dois passos, com os alvos `questionarios-novo` e
+  `questionarios-automatico` (o cartão "Envio automático").
+- **Anamnese › Questionários e a tela do envio** (`/painel/pacientes/[id]/anamnese/questionarios` e `…/[envioId]`) caem no
+  `prontuario` pelo padrão de sempre; o guia **não** subiu de versão (comentário no arquivo: os passos e a versão + 1 ficam
+  para a T10). Nada em `SEM_AJUDA`.
+- **Teste do manual.** `src/modules/questionarios`, `recordatorio` e `metas` entraram em `TSX_FORA`; casos novos fixam o
+  guia `questionarios` (versão, posição antes de `prontuario`, as três rotas, os alvos) e as duas rotas da ficha no
+  `prontuario`.
 
 | Campo | Papel |
 |---|---|
@@ -2173,7 +2227,7 @@ Plano 17 (lembretes de rotina; spec `docs/superpowers/specs/2026-11-13-nutridebb
 21. **Prioridade da fusão.** A spec (§5.2) lista "refeição > suplemento > livre > água" na fusão do mesmo minuto; o código
     (e o plano) põe o pedido do diário entre o livre e a água (`PRIORIDADE`, `src/modules/lembretes/constantes.ts:26`).
 22. **Apagamento.** A spec (§5.5) diz que as duas tabelas "saem na anonimização". O código também as apaga na exclusão
-    atendida, e a equipe apaga de fato (NORMAS-03: ajuste do app, não prontuário; `src/modules/pacientes/lgpd.ts:196-205`),
+    atendida, e a equipe apaga de fato (NORMAS-03: ajuste do app, não prontuário; `src/modules/pacientes/lgpd.ts:210-219`),
     salvo o lembrete que o paciente desligou (`0120`).
 23. **"A nutricionista não religa" no banco.** A spec (§5.3) e o plano (Tarefa 1) previam a regra no módulo e no gatilho de
     colunas; a revisão da Tarefa 1 acrescentou a migration `0120` (`lembretes_rotina_sem_apagar`: a equipe não apaga o

@@ -40,6 +40,10 @@ const nextConfig: NextConfig = {
     // clique do List-Unsubscribe): nada em cache, nunca como Referer
     { source: '/aniversario/sair/:token*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'no-store' }] },
     { source: '/api/aniversario/sair/:token*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'no-store' }] },
+    // Plano 27 (RN-528): o token do link do questionário está na URL, e a página e a rota mostram perguntas e recebem
+    // respostas (dado de saúde): nada em cache, nunca como Referer
+    { source: '/questionario/:token*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'no-store' }] },
+    { source: '/api/questionario/:token*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'no-store' }] },
   ],
 };
 

@@ -53,6 +53,7 @@ import { tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { expirarPdfsPendentes, gerarPdfDoPlano } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
+import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
@@ -342,6 +343,12 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await boss.schedule('expirar-chat-anexo', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('expirar-chat-anexo', async () => {
     await varrerAnexosDoChat({ db: getDb(), dataDir: env.DATA_DIR, boss }, new Date());
+  });
+  // Plano 27 (RN-533 a RN-535, spec §4.8): o envio automático do questionário pré-consulta e a manutenção dos envios abertos
+  // (remarcação, consulta movida, vencidos, consulta cancelada), em duas transações por tenant (QP-D52). Um job por vez
+  await boss.schedule('questionarios-automaticos', '*/30 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('questionarios-automaticos', async () => {
+    await processarQuestionariosAutomaticos(getDb(), new Date(), { appUrl: env.APP_URL });
   });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir

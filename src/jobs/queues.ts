@@ -106,6 +106,9 @@ export const QUEUES = {
   // Plano 25 (RN-474): anexo em processamento há mais de 1 h → falhou; original que sobrou → apagado; arquivo chat_* sem
   // mensagem há mais de 1 h → apagado (de 15 em 15 min)
   'expirar-chat-anexo': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 27 (RN-533 a RN-535, QP-D52): de 30 em 30 min, cria os envios automáticos do questionário pré-consulta e expira,
+  // cancela, remarca e realinha os abertos. Uma nova tentativa só; a rodada seguinte retoma o que faltou
+  'questionarios-automaticos': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;

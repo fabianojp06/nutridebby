@@ -12,6 +12,7 @@ import { mostrarNoApp } from '@/modules/exames/edicao';
 import { criarExame } from '@/modules/pacientes/exames';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
 import { somarDias } from '@/modules/pacientes/datas';
+import { questionariosAbertosDoPaciente } from '@/modules/questionarios/paciente';
 import { jaUsavaOApp } from './acesso';
 import { temEnvioVisivel } from './exames-enviados';
 import { faixaDeHoje } from './hoje';
@@ -55,7 +56,8 @@ describe('faixaDeHoje (P08-13, D2 do Plano 16: a faixa de Hoje numa transação)
     const tenant = await tenantDe(T.tenantId);
     const f = await faixaDeHoje(ctx, tenant, agora, hoje, app.db);
     expect(await leituras(T, p.id)).toEqual({ antropometria: 1 });
-    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db) });
+    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db), questionarios: await questionariosAbertosDoPaciente(ctx, { db: app.db, agora }) });
+    // Plano 27 (§4.7): o card de questionário lê na mesma transação, sem auditRead (as leituras continuam só a da antropometria)
     expect(f).toMatchObject({ mini: { linha1: '−2,8 kg desde março' }, jaUsava: true, exames: true });
     expect(f.mini.linha2.semFuso).toMatch(/amanhã/);
   });

@@ -17,6 +17,7 @@ import { muralDoPaciente } from '@/modules/portal/mural';
 import { MSG_MURAL } from '@/modules/portal/mural-regras';
 import { mensagensDaFaixa, molduraComExames } from '../../moldura';
 import { AtualizarAoVoltar } from './atualizar-ao-voltar';
+import { CardQuestionario } from './card-questionario';
 import { CartoesDoAparelho } from './cartoes-do-aparelho';
 import { ConviteIaNutri } from './convite-ia-nutri';
 import { GuiaDoPortal } from './guia-do-portal';
@@ -31,13 +32,14 @@ export const dynamic = 'force-dynamic';
  * `userId` de requirePaciente, CLAUDE.md regra 1); `?tour=portal-novidades` abre o tour ("Ver o tour de novo" de /p/ajuda).
  * Plano 15 (§7.8): o convite da IA Nutri, só com a entrada `decidir` (liberado pela nutricionista e ainda sem decisão).
  * Plano 17 (Tarefa 6): com lembretes ligados (`temLembretes`), o cartão de notificações fala dos lembretes.
+ * Plano 27 (§4.7, QP-D41): o card "Questionário para responder" no topo do `main`, lido na transação da faixa (sem auditRead).
  */
 export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
   const acesso = await requirePaciente('/p/inicio');
   const { ctx, tenant, vinculo, data } = acesso;
   const agora = new Date();
   const hoje = hojeNoFuso(tenant.fuso, agora);
-  const [mural, { mini, jaUsava, exames }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }] = await Promise.all([
+  const [mural, { mini, jaUsava, exames, questionarios }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }] = await Promise.all([
     muralDoPaciente(ctx, tenant, agora),
     faixaDeHoje(ctx, tenant, agora, hoje),
     lerGuia(data.user.id),
@@ -53,6 +55,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
         <MiniJornada linha1={mini.linha1} linha2={mini.linha2} complemento={mini.complemento} pontos={mini.pontos} fuso={tenant.fuso} />
       </Faixa>
       <main data-guia="mural" className="flex-1 space-y-4 p-4">
+        <CardQuestionario abertos={questionarios} fuso={tenant.fuso} />
         <GuiaDoPortal progresso={progresso} abrir={tour === GUIA_PORTAL.id} jaUsava={jaUsava} />
         {entradaIaNutri === 'decidir' && <ConviteIaNutri dono={vinculo.patientId} />}
         <CartoesDoAparelho conta={data.user.id} dono={vinculo.patientId} chavePublica={getEnv().VAPID_PUBLIC_KEY ?? null} comLembretes={comLembretes} />

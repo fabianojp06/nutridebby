@@ -51,6 +51,9 @@ const IMPORTS_PERMITIDOS = [
   '@/modules/mensagens/constantes',
   // status.ts é puro: rótulos e STATUS_OCUPA, sem banco nem auditRead (Plano 23, §4.4)
   '@/modules/agenda/status',
+  // Plano 27 (questionarios.ts): os textos da seção, a regra do paciente que pode receber (`impedimentoDoPaciente`) e o filtro
+  // do envio aberto (`ENVIO_VISIVEL`) — módulo puro, sem banco e sem trilha
+  '@/modules/questionarios/constantes',
 ];
 /**
  * Módulos da lista em que só alguns nomes podem vir (o resto do módulo fica fora): de `pacientes/base`, só o `idValido`
@@ -86,7 +89,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
   it('ordem da RN-278 (as do Plano 18 primeiro; as de outros planos no fim) e títulos da spec §8.3', () => {
     expect(SECOES_DA_FICHA.slice(0, DO_PLANO_18.length).map((s) => s.id)).toEqual([...DO_PLANO_18]);
     // Plano 29 (RN-608): Tarefas antes da Consultas; Plano 20 (US-308): o Financeiro no fim das do Plano 18; depois, a Mensagens (Plano 25) e a Consultas (Plano 23)
-    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'tarefas', 'consultas']);
+    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'tarefas', 'questionarios', 'consultas']);
     expect(SECOES_18.map((s) => s.titulo)).toEqual([
       'Plano alimentar',
       'Antropometria',
@@ -105,6 +108,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
       'Financeiro',
       MSG_FICHA.titulos.mensagens,
       'Tarefas', // Plano 29: o título na própria seção, como o do Financeiro
+      'Questionários', // Plano 27: o título na própria seção
       TITULO_SECAO_CONSULTAS,
     ]);
   });

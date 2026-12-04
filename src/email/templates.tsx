@@ -8,6 +8,7 @@ import { DESCRICAO_DO_USO } from '@/modules/ia/textos-legais';
 import { MSG_REVISAO } from '@/modules/pacientes/exames-enviados-constantes';
 import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
+import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import type { EmailMessage, RenderedEmail } from './types';
 
 // Só o worker importa este arquivo (react-dom/server fora do grafo do Next).
@@ -523,6 +524,16 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         text: [corpo, rodape, `${MSG_ANIVERSARIO.naoQueroMais}: ${msg.link}`].join('\n\n'),
         headers: { 'List-Unsubscribe': `<${msg.umClique}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       };
+    }
+    case 'questionario_link': {
+      // Plano 27 (RN-526, §6.2): neutro — nem o nome do modelo, nem as perguntas (CS-521)
+      const E = MSG_ENVIO.email;
+      return simples(
+        E.assunto,
+        [msg.consulta ? E.comConsulta(msg.nome, msg.consultorio, msg.consulta.data, msg.consulta.hora) : E.semConsulta(msg.nome, msg.consultorio)],
+        { href: msg.link, rotulo: E.botao },
+        [E.validade(msg.validoAte.data, msg.validoAte.hora)],
+      );
     }
     default: {
       const nunca: never = msg;

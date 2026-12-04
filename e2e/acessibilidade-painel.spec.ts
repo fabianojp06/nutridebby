@@ -10,11 +10,13 @@ import { ESPERA_DO_SERVIDOR } from './helpers';
 import { prepararTelasComId } from './painel';
 import { ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
 import { avaliar, pacienteNoPortal } from './portal';
+import { enviarPelaFicha, enviarRespostas, linkDoEmail, responderPadrao } from './questionario';
 
 // RNF-10 (D25): o painel com zero violação WCAG 2.1 AA (+ alvo de toque da 2.2) nos três modos, em TODAS as telas
 // (ROTAS_DO_PAINEL, conferida pela guarda rotas-axe.test.ts). IPs: 10.9.13.84 (nutri), .85 (outro aparelho), .83 (paciente);
 // 10.9.29.31 (o paciente que autoriza a IA, Plano 14B-2); 10.9.29.51 (a segunda paciente da IA Nutri, que envia a dúvida
-// direta para a fila, Plano 15); 10.9.20.2 (a conta E2E_FIN_AXE do Financeiro não configurado, Plano 20 — bloco 10.9.20.x).
+// direta para a fila, Plano 15); 10.9.20.2 (a conta E2E_FIN_AXE do Financeiro não configurado, Plano 20 — bloco 10.9.20.x);
+// 10.9.127.30 (o link do questionário sem login, Plano 27 — bloco 10.9.127.x).
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 // Plano 20: consultório novo a cada `pnpm e2e:seed`, nunca configurado (copiada: importar o seed roda o seed)
 const FIN_AXE = { email: 'fin-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
@@ -964,6 +966,61 @@ test('Plano 23: Aniversariantes com a prévia aberta e o registro da autorizaç�
     await pagina.emulateMedia({ colorScheme: 'light' });
     await escolherTema(pagina, 'Igual ao aparelho');
     await pagina.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+// Plano 27 (T6, RNF-520, RN-531): o envio respondido (respostas e "Copiar para uma anamnese"), a anamnese copiada (a faixa
+// "Veio do questionário…") e a anamnese salva com a nota SIC, a 1280 e 360 px, claro e escuro. Paciente nova (QP-D61); o
+// questionário é respondido pelo link sem login (IP 10.9.127.30). As duas telas da ficha (Questionários e o envio) já
+// passam pelo laço de ROTAS_DO_PAINEL, com o envio aguardando.
+test('Plano 27: o envio respondido, a anamnese copiada do questionário e a nota SIC, a 1280 e 360 px, claro e escuro', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const sufixo = Date.now().toString(36);
+  const email = `questionario-axe-${sufixo}@nutridebby.test`;
+  const prontuario = await criarPacientePeloFormulario(nutri, { nome: `Querência Axe ${sufixo}`, email });
+  const antes = new Date();
+  const envioId = await enviarPelaFicha(nutri, prontuario);
+  const anonimo = await (await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.127.30' } })).newPage();
+  await anonimo.goto(await linkDoEmail(email, antes));
+  await responderPadrao(anonimo, 'Emagrecer com saúde');
+  await enviarRespostas(anonimo);
+  await anonimo.context().close();
+  // a faixa da cópia é conferida antes de salvar: depois, `nova?questionario=` mostra "Copiado para a anamnese de …"
+  const envio = `${prontuario}/anamnese/questionarios/${envioId}`;
+  const copia = `${prontuario}/anamnese/nova?questionario=${envioId}`;
+  const falhas: string[] = [];
+  const conferir = async (telas: { url: string; pronta: () => Promise<void> }[]) => {
+    for (const [largura, altura] of [[1280, 720], [360, 800]] as const) {
+      await nutri.setViewportSize({ width: largura, height: altura });
+      for (const tema of ['Claro', 'Escuro'] as const) {
+        await escolherTema(nutri, tema);
+        for (const t of telas) {
+          await nutri.goto(t.url);
+          await t.pronta();
+          await nutri.waitForLoadState('networkidle');
+          for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${largura} px ${tema} ${t.url} — ${v}`);
+        }
+      }
+    }
+  };
+  try {
+    await conferir([
+      { url: envio, pronta: () => expect(nutri.getByRole('link', { name: 'Copiar para uma anamnese' })).toBeVisible() },
+      { url: copia, pronta: () => expect(nutri.getByText(/^Veio do questionário de /)).toBeVisible() },
+    ]);
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await nutri.goto(copia);
+    await nutri.getByRole('button', { name: 'Salvar anamnese' }).click();
+    await expect(nutri).toHaveURL(new RegExp(`${prontuario}/anamnese/[0-9a-f-]{36}$`));
+    const anamnese = new URL(nutri.url()).pathname;
+    await conferir([
+      { url: anamnese, pronta: () => expect(nutri.getByText(/^Contém respostas do questionário respondido pelo paciente em /)).toBeVisible() },
+      { url: envio, pronta: () => expect(nutri.getByRole('link', { name: /^Copiado para a anamnese de / })).toBeVisible() },
+    ]);
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await escolherTema(nutri, 'Igual ao aparelho');
   }
   expect(falhas).toEqual([]);
 });

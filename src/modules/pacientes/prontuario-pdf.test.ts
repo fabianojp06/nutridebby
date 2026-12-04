@@ -60,6 +60,7 @@ function dados(atendimentos: number, exames: number): DadosExportacao {
     aniversario: [],
     laudosForaDoZip: false,
     tarefas: [],
+    questionarios: [],
   };
 }
 
@@ -115,5 +116,61 @@ describe('PDF do prontuário (exportação do titular, US-018)', () => {
       const corpo = textos.filter((t) => t !== rodape && !/^\d+\/\d+$/.test(t.texto));
       expect(Math.min(...corpo.map((t) => t.y)) - rodape.y).toBeGreaterThanOrEqual(24); // sem o paddingBottom 48: ~18
     }
+  });
+});
+
+describe('Plano 27 (RN-531, RN-553): questionários pré-consulta e a nota SIC no prontuario.pdf', () => {
+  // textoDoPdf junta as linhas sem separador (a quebra de linha come o espaço) e lê o WinAnsi como latin1 ("—" = 0x97)
+  const plano = (t: string) => t.replace(/\s+/g, '').replace(/—/g, '\x97');
+  const TITULO = plano('Questionários pré-consulta — informações dadas pelo paciente (SIC)');
+  const base = { origem: 'nutri' as const, consulta: null, enviadoEm: agora, expiraEm: agora, canceladoEm: null, canceladoMotivo: null };
+  const respondido = {
+    ...base,
+    modelo: 'Pré-consulta MARCADOR-RESPONDIDO',
+    situacao: 'respondido' as const,
+    respondidoEm: '2026-11-18T23:12:00.000Z',
+    diaDaResposta: '2026-11-18',
+    respondidoVia: 'link' as const,
+    perguntas: [
+      { pergunta: 'Qual é o principal motivo da consulta?', resposta: 'Emagrecer com saúde' },
+      { pergunta: 'Usa algum medicamento?', resposta: null },
+    ],
+  };
+  const aberto = (situacao: 'enviado' | 'cancelado' | 'expirado') => ({
+    ...base,
+    modelo: `Pré-consulta MARCADOR-${situacao}`,
+    situacao,
+    respondidoEm: null,
+    diaDaResposta: null,
+    respondidoVia: null,
+    perguntas: [{ pergunta: 'Qual é o principal motivo da consulta?', resposta: null }],
+  });
+
+  it('a seção leva só os respondidos (data, canal e cada pergunta, "Sem resposta" na que ficou em branco); a anamnese copiada leva a nota SIC', async () => {
+    const d = dados(0, 0);
+    d.questionarios = [respondido, aberto('enviado'), aberto('cancelado'), aberto('expirado')];
+    d.anamneses = [
+      { data: '2026-11-20', modelo: 'Pré-consulta (questionário)', respostas: [{ pergunta: 'Qual é o principal motivo da consulta?', resposta: 'Emagrecer' }], origemQuestionario: { respondidoEm: respondido.respondidoEm, diaDaResposta: '2026-11-18' } },
+      { data: '2026-11-21', modelo: 'Consulta', respostas: [], origemQuestionario: null },
+    ];
+    const texto = plano(textoDoPdf(await renderizarProntuario(d, 'Debby Silva')));
+    const nota = plano('Contém respostas do questionário respondido pelo paciente em 18/11/2026 (SIC — segundo informações coletadas).');
+    // a nota sai uma vez, na anamnese copiada (logo depois do título dela), não na anamnese comum
+    expect(texto.split(nota).length - 1).toBe(1);
+    expect(texto.indexOf(nota)).toBeGreaterThan(texto.indexOf(plano('20/11/2026 · Pré-consulta (questionário)')));
+    expect(texto.indexOf(nota)).toBeLessThan(texto.indexOf(plano('21/11/2026 · Consulta')));
+    const secao = texto.slice(texto.indexOf(TITULO));
+    expect(texto.indexOf(TITULO)).toBeGreaterThan(-1);
+    expect(secao).toContain(plano('18/11/2026 · Pré-consulta MARCADOR-RESPONDIDO · pelo link do e-mail'));
+    expect(secao).toContain(plano('Qual é o principal motivo da consulta?: Emagrecer com saúde'));
+    expect(secao).toContain(plano('Usa algum medicamento?: Sem resposta'));
+    for (const fora of ['MARCADOR-enviado', 'MARCADOR-cancelado', 'MARCADOR-expirado']) expect(texto, fora).not.toContain(fora);
+  });
+
+  it('sem questionário respondido: a seção diz "Nenhum."', async () => {
+    const d = dados(0, 0);
+    d.questionarios = [aberto('enviado')];
+    const texto = plano(textoDoPdf(await renderizarProntuario(d, 'Debby Silva')));
+    expect(texto).toContain(`${TITULO}Nenhum.`);
   });
 });

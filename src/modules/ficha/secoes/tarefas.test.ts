@@ -41,7 +41,7 @@ const leituras = (T: TenantDeTeste) => withTenant(T.ctx, (tx) => tx.select().fro
 
 describe('seção "Tarefas" no Início (RN-608)', () => {
   it('no registro: última linha, título "Tarefas", sempre disponível, sem leitura nem noApp; "Ver todos" na lista filtrada e "Tarefa" em "Outros" com o paciente', () => {
-    expect(SECOES_DA_FICHA.at(-2)).toBe(secaoTarefas); // a última é a de Consultas (Plano 23)
+    expect(SECOES_DA_FICHA.at(-3)).toBe(secaoTarefas); // a última é a de Consultas (Plano 23)
     expect(secaoTarefas.id).toBe('tarefas');
     expect(secaoTarefas.titulo).toBe('Tarefas');
     expect(secaoTarefas.aba).toBe('');
