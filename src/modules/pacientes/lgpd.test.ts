@@ -35,11 +35,12 @@ import { enviarComoNutri, enviarComoPaciente } from '@/modules/mensagens/envio';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { cancelarEnvio } from '@/modules/questionarios/envios';
 import { responderQuestionario } from '@/modules/questionarios/paciente';
+import { criarTarefa } from '@/modules/tarefas/tarefas';
 import { entradaDoFormulario, registrarAntropometria } from './antropometria';
 import { registrarAtendimento } from './atendimentos';
 import { PacienteBloqueadoError } from './base';
 import { criarExame } from './exames';
-import { anexosDoPaciente, anonimizarVencidos, apagarFotosDoDiario, arquivarPaciente, atenderPedidoExclusao, concluirExclusaoAtendida, desarquivarPaciente, LgpdError, MSG_LGPD, pedidosDoTitularAbertos, PRAZO_GUARDA_ANOS } from './lgpd';
+import { anexosDoPaciente, anonimizarVencidos, apagarFotosDoDiario, apagarTarefasDosAnonimizados, arquivarPaciente, atenderPedidoExclusao, concluirExclusaoAtendida, desarquivarPaciente, LgpdError, MSG_LGPD, pedidosDoTitularAbertos, PRAZO_GUARDA_ANOS } from './lgpd';
 import { gravarCadastro } from './cadastro';
 import { criarPaciente } from './pacientes';
 
@@ -67,7 +68,8 @@ vi.mock('@/modules/ia/nutri-paciente/lgpd', async (importOriginal) => {
 // Plano 18 (RN-283): falhas simuladas na varredura, pelo `withTenant` de verdade — no contexto worker de um tenant
 // marcado, a transação recusa um método do `tx`: `select` (a listagem dos vencidos usa; a rede do cadastro, as fotos e os
 // envios não) ou, uma vez só, `execute` (a rede do cadastro, o primeiro passo do tenant)
-const falhas = vi.hoisted(() => ({ porTenant: new Map<string, { metodo: 'select' | 'execute'; umaVez: boolean }>() }));
+// Plano 29: também `delete`, uma vez só (a rede das tarefas, o primeiro DELETE do tenant)
+const falhas = vi.hoisted(() => ({ porTenant: new Map<string, { metodo: 'select' | 'execute' | 'delete'; umaVez: boolean }>() }));
 vi.mock('@/db/tenant', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/db/tenant')>();
   const withTenant: typeof real.withTenant = (ctx, fn, db) => {
@@ -1175,6 +1177,149 @@ describe('Plano 22 — versões e notas do exame na LGPD (§13.3, /code-review d
     await chamar(worker(T));
     await chamar(worker(T)); // idempotente
     expect(await textosDe(T, p.id)).toEqual({ versoes: [{ j: null, titulo: 'Hemograma' }], notas: [{ t: null }] });
+  });
+});
+
+describe('Plano 29 — as tarefas na LGPD (RN-612, TN-D41, TN-D64)', () => {
+  const worker = (T: TenantDeTeste) => ({ tenantId: T.tenantId, role: 'worker' as const });
+  /** As tarefas do paciente, lidas pelo worker (tarefas é staff_only e esconde as de titular bloqueado só nas telas). */
+  const tarefasDe = async (T: TenantDeTeste, patientId: string) =>
+    (await withTenant(worker(T), (tx) => tx.execute<{ id: string }>(sql`select id from tarefas where patient_id = ${patientId} order by id`), app.db)).rows.map((r) => r.id);
+  /** A trilha das tarefas do consultório (entidade `tarefas`), sem as leituras. */
+  const trilha = async (T: TenantDeTeste, ids: string[]) =>
+    (
+      await withTenant(
+        T.ctx,
+        (tx) => tx.select({ acao: auditLog.acao, ator: auditLog.actorUserId, patientId: auditLog.patientId, id: auditLog.entidadeId }).from(auditLog).where(and(eq(auditLog.tenantId, T.tenantId), eq(auditLog.entidade, 'tarefas'))),
+        app.db,
+      )
+    )
+      .filter((l) => ids.includes(l.id!))
+      .sort((a, b) => a.acao.localeCompare(b.acao) || a.id!.localeCompare(b.id!));
+  const criar = async (T: TenantDeTeste, patientId: string | null, titulo = 'Ligar para a Carla') => (await criarTarefa(T.ctx, { titulo, paciente: patientId ?? '' }, { db: app.db })).id;
+  const bloquearVencido = (T: TenantDeTeste, patientId: string) =>
+    withTenant(worker(T), (tx) => tx.update(patients).set({ status: 'bloqueado', bloqueadoEm: now, anonimizarApos: '2026-09-01' }).where(eq(patients.id, patientId)), app.db);
+  /** A imagem anterior ao Plano 29: marca o titular como anonimizado e deixa as tarefas. */
+  const anonimizarPelaImagemAntiga = (T: TenantDeTeste, patientId: string) =>
+    withTenant(worker(T), (tx) => tx.update(patients).set({ status: 'bloqueado', bloqueadoEm: now, anonimizarApos: '2026-09-01', nome: 'Paciente anonimizado', userId: null, anonimizadoEm: now, updatedAt: now }).where(eq(patients.id, patientId)), app.db);
+
+  it('pedido de exclusão atendido NÃO apaga as tarefas: ficam guardadas (e escondidas nas telas) até a anonimização — nem o job do aviso nem a varredura antes do prazo', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const ids = [await criar(T, p.id), await criar(T, p.id, 'Enviar cardápio')].sort();
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    await concluirExclusaoAtendida({ tenantId: T.tenantId, patientId: p.id }, { db: app.db, dataDir, ultimaTentativa: false });
+    await anonimizarSo(T); // a guarda de 20 anos não venceu: só as redes passam
+    expect(await ler(T.ctx, p.id)).toMatchObject({ status: 'bloqueado', anonimizadoEm: null });
+    expect(await tarefasDe(T, p.id)).toEqual(ids);
+    expect((await trilha(T, ids)).map((l) => l.acao)).toEqual(['criar', 'criar']);
+  });
+
+  it('anonimizarVencidos apaga as tarefas do titular vencido na mesma transação e grava o "excluir" de ator nulo; as do outro paciente e as sem paciente ficam', async () => {
+    const T = await novoTenant(app.db);
+    const vencido = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const doVencido = [await criar(T, vencido.id), await criar(T, vencido.id, 'Enviar cardápio')].sort();
+    const doOutro = await criar(T, outro.id);
+    const semPaciente = await criar(T, null);
+    await bloquearVencido(T, vencido.id);
+
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+
+    expect((await ler(T.ctx, vencido.id)).anonimizadoEm?.toISOString()).toBe(now.toISOString());
+    expect(await tarefasDe(T, vencido.id)).toEqual([]);
+    expect(await trilha(T, doVencido)).toEqual([
+      ...doVencido.map((id) => ({ acao: 'criar', ator: T.nutriId, patientId: vencido.id, id })),
+      ...doVencido.map((id) => ({ acao: 'excluir', ator: null, patientId: vencido.id, id })),
+    ]);
+    expect(await tarefasDe(T, outro.id)).toEqual([doOutro]);
+    expect((await withTenant(worker(T), (tx) => tx.execute(sql`select id from tarefas where id = ${semPaciente}`), app.db)).rows).toHaveLength(1);
+  });
+
+  it('rede: apaga as tarefas de titular já anonimizado (deixadas pela imagem anterior) na varredura seguinte; as do titular só bloqueado ficam; idempotente', async () => {
+    const T = await novoTenant(app.db);
+    const anon = await novoPaciente(app.db, T.ctx);
+    const guardado = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima', anonimizarApos: '2046-09-01' });
+    const ids = [await criar(T, anon.id)];
+    const doGuardado = await criar(T, guardado.id);
+    await anonimizarPelaImagemAntiga(T, anon.id);
+    await withTenant(worker(T), (tx) => tx.update(patients).set({ status: 'bloqueado', bloqueadoEm: now }).where(eq(patients.id, guardado.id)), app.db);
+    expect(await tarefasDe(T, anon.id)).toEqual(ids);
+
+    await anonimizarSo(T);
+
+    expect(await tarefasDe(T, anon.id)).toEqual([]);
+    expect((await trilha(T, ids)).map((l) => [l.acao, l.ator])).toEqual([
+      ['criar', T.nutriId],
+      ['excluir', null],
+    ]);
+    expect(await tarefasDe(T, guardado.id)).toEqual([doGuardado]);
+    await anonimizarSo(T);
+    expect((await trilha(T, ids)).filter((l) => l.acao === 'excluir')).toHaveLength(1);
+  });
+
+  it('apagarTarefasDosAnonimizados (contexto worker, um tenant): só as de titular anonimizado, devolve quantas; as do bloqueado, do ativo e as sem paciente ficam; o anonimizado de outro consultório fica para a volta dele', async () => {
+    const T = await novoTenant(app.db);
+    const B = await novoTenant(app.db);
+    const anon = await novoPaciente(app.db, T.ctx);
+    const bloq = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima', anonimizarApos: '2046-09-01' });
+    const ativo = await novoPaciente(app.db, T.ctx, { nome: 'Carla Dias' });
+    const deB = await novoPaciente(app.db, B.ctx);
+    await criar(T, anon.id);
+    await criar(T, anon.id, 'Enviar cardápio');
+    const doBloq = await criar(T, bloq.id);
+    const doAtivo = await criar(T, ativo.id);
+    const semPaciente = await criar(T, null);
+    const tarefaDeB = await criar(B, deB.id);
+    await anonimizarPelaImagemAntiga(T, anon.id);
+    await anonimizarPelaImagemAntiga(B, deB.id);
+    await withTenant(worker(T), (tx) => tx.update(patients).set({ status: 'bloqueado', bloqueadoEm: now }).where(eq(patients.id, bloq.id)), app.db);
+
+    expect(await withTenant(worker(T), (tx) => apagarTarefasDosAnonimizados(tx), app.db)).toBe(2);
+    expect(await tarefasDe(T, anon.id)).toEqual([]);
+    expect(await tarefasDe(T, bloq.id)).toEqual([doBloq]);
+    expect(await tarefasDe(T, ativo.id)).toEqual([doAtivo]);
+    expect((await withTenant(worker(T), (tx) => tx.execute(sql`select id from tarefas where id = ${semPaciente}`), app.db)).rows).toHaveLength(1);
+    expect(await tarefasDe(B, deB.id)).toEqual([tarefaDeB]);
+    expect(await withTenant(worker(T), (tx) => apagarTarefasDosAnonimizados(tx), app.db)).toBe(0);
+    expect(await withTenant(worker(B), (tx) => apagarTarefasDosAnonimizados(tx), app.db)).toBe(1);
+  });
+
+  it('rede: roda também quando a listagem dos vencidos daquele tenant falha (antes do continue)', async () => {
+    const T = await novoTenant(app.db);
+    const anon = await novoPaciente(app.db, T.ctx);
+    await criar(T, anon.id);
+    await anonimizarPelaImagemAntiga(T, anon.id);
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    falhas.porTenant.set(T.tenantId, { metodo: 'select', umaVez: false });
+    try {
+      await anonimizarSo(T);
+      expect(erro).toHaveBeenCalledWith({ motivo: expect.any(String), tenantId: T.tenantId }, 'falha ao listar pacientes a anonimizar');
+    } finally {
+      falhas.porTenant.delete(T.tenantId);
+      erro.mockRestore();
+    }
+    expect(await tarefasDe(T, anon.id)).toEqual([]);
+  });
+
+  it('a falha da rede vai para o log sem dado e não impede a anonimização do tenant (que apaga as tarefas do vencido no caminho normal)', async () => {
+    const T = await novoTenant(app.db);
+    const vencido = await novoPaciente(app.db, T.ctx);
+    await criar(T, vencido.id, 'Ligar para a Carla 52998224725');
+    await bloquearVencido(T, vencido.id);
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    falhas.porTenant.set(T.tenantId, { metodo: 'delete', umaVez: true });
+    try {
+      await anonimizarSo(T);
+      expect(erro).toHaveBeenCalledWith({ motivo: expect.any(String), tenantId: T.tenantId }, 'falha ao apagar as tarefas de titular anonimizado');
+      expect(JSON.stringify(erro.mock.calls)).not.toMatch(/Carla|52998224725/);
+      expect(falhas.porTenant.has(T.tenantId)).toBe(false); // a falha foi consumida (pela rede)
+    } finally {
+      falhas.porTenant.delete(T.tenantId);
+      erro.mockRestore();
+    }
+    expect((await ler(T.ctx, vencido.id)).anonimizadoEm?.toISOString()).toBe(now.toISOString());
+    expect(await tarefasDe(T, vencido.id)).toEqual([]);
   });
 });
 

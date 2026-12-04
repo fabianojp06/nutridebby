@@ -43,6 +43,10 @@ const IMPORTS_PERMITIDOS = [
   'drizzle-orm/pg-core',
   // só o `idValido` (NOMES_PERMITIDOS, abaixo)
   '@/modules/pacientes/base',
+  // tarefas.ts (seção, Plano 29, RN-608): os textos e a leitura da seção. De `tarefas/tarefas`, só `tarefasDoPaciente`
+  // (NOMES_PERMITIDOS, abaixo): ela não grava trilha; o módulo só chama auditRead/recordAudit em abrirTarefa e nas escritas
+  '@/modules/tarefas/constantes',
+  '@/modules/tarefas/tarefas',
   // Plano 25 (mensagens.ts): os rótulos da seção e o "{n} não lidas" — constantes puras, sem banco nem auditoria
   '@/modules/mensagens/constantes',
   // status.ts é puro: rótulos e STATUS_OCUPA, sem banco nem auditRead (Plano 23, §4.4)
@@ -60,6 +64,8 @@ const NOMES_PERMITIDOS: Record<string, readonly string[]> = {
   // Plano 20 (T12, revisão final): de `financeiro/resumo`, só o resumo da seção — `pendenciasDoPaciente` chama auditRead
   '@/modules/financeiro/resumo': ['resumoFinanceiroDoPaciente'],
   '@/modules/financeiro/constantes': ['MSG_FINANCEIRO'],
+  // Plano 29: de `tarefas/tarefas`, só `tarefasDoPaciente` (não grava trilha)
+  '@/modules/tarefas/tarefas': ['tarefasDoPaciente'],
 };
 /** Os nomes de `import { a, b as c } from '<de>'` (sem `type`, sem `* as`, sem default). */
 const nomesImportadosDe = (src: string, de: string) =>
@@ -82,8 +88,8 @@ const importsDe = (src: string) =>
 describe('registro de seções (RN-277, RN-278)', () => {
   it('ordem da RN-278 (as do Plano 18 primeiro; as de outros planos no fim) e títulos da spec §8.3', () => {
     expect(SECOES_DA_FICHA.slice(0, DO_PLANO_18.length).map((s) => s.id)).toEqual([...DO_PLANO_18]);
-    // Plano 20 (US-308): o Financeiro no fim das do Plano 18; depois, a Mensagens (Plano 25) e a Consultas (Plano 23)
-    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'questionarios', 'consultas']);
+    // Plano 29 (RN-608): Tarefas antes da Consultas; Plano 20 (US-308): o Financeiro no fim das do Plano 18; depois, a Mensagens (Plano 25) e a Consultas (Plano 23)
+    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'tarefas', 'questionarios', 'consultas']);
     expect(SECOES_18.map((s) => s.titulo)).toEqual([
       'Plano alimentar',
       'Antropometria',
@@ -101,6 +107,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
       ...Object.values(MSG_FICHA.titulos).filter((t) => t !== MSG_FICHA.titulos.mensagens),
       'Financeiro',
       MSG_FICHA.titulos.mensagens,
+      'Tarefas', // Plano 29: o título na própria seção, como o do Financeiro
       'Questionários', // Plano 27: o título na própria seção
       TITULO_SECAO_CONSULTAS,
     ]);
@@ -168,6 +175,11 @@ describe('registro de seções (RN-277, RN-278)', () => {
       // Plano 22 (T8, US-377): a solicitação no fim de `adicionar`, no grupo Avaliações
       { grupo: 'avaliacoes', rotulo: 'Solicitação de exames', destino: { acao: 'criar-solicitacao' } },
     ]);
+    // Plano 29 (RN-608, TN-D74): "Tarefa" em "Outros", com o paciente da ficha escolhido em "Nova tarefa"
+    const [tarefa, ...restoTarefa] = SECOES_DA_FICHA.find((s) => s.id === 'tarefas')!.adicionar!;
+    expect(restoTarefa).toEqual([]);
+    expect(tarefa).toMatchObject({ grupo: 'outros', rotulo: 'Tarefa' });
+    expect('hrefDoPaciente' in tarefa.destino && tarefa.destino.hrefDoPaciente(UUID)).toBe(`/painel/tarefas/nova?paciente=${UUID}`);
     expect(MSG_FICHA.itens.solicitacao).toBe('Solicitação de exames');
     // Plano 20 (US-308): "Nova entrada" em "Outros", com o paciente escolhido no formulário
     const [nova, ...resto] = SECOES_DA_FICHA.find((s) => s.id === 'financeiro')!.adicionar!;
@@ -201,6 +213,8 @@ describe('registro de seções (RN-277, RN-278)', () => {
 
   it('nenhuma das 8 seções do Plano 18 declara leitura (o Início não grava auditRead delas); o Financeiro (Plano 20) declara', () => {
     expect(SECOES_18.filter((s) => s.leitura)).toEqual([]);
+    // Plano 29 (RN-608): Tarefas também não (rótulo genérico, TN-D43)
+    expect(SECOES_DA_FICHA.find((s) => s.id === 'tarefas')?.leitura).toBeUndefined();
     expect(SECOES_DA_FICHA.filter((s) => s.leitura).map((s) => [s.id, s.leitura])).toEqual([['financeiro', { entidade: 'financeiro' }]]);
   });
 

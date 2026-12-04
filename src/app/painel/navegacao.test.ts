@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { classeDoItem, iniciais, ITEM_EXAMES, ITEM_MENSAGENS, ITENS_DO_MENU, itemAtual, itensDoMenu, rotuloDoItem } from './navegacao';
+import { classeDoItem, iniciais, ITEM_EXAMES, ITEM_MENSAGENS, ITEM_TAREFAS, ITENS_DO_MENU, itemAtual, itensDoMenu, rotuloDoItem } from './navegacao';
 
 const caminho = vi.hoisted(() => ({ atual: '/painel' }));
 vi.mock('next/navigation', () => ({ usePathname: () => caminho.atual }));
@@ -163,5 +163,38 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     expect(cartoes).toContain('titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes');
     expect(hrefs).not.toContain('/painel/metas');
     expect(itemAtual('/painel/metas')).toBeNull();
+  });
+});
+
+describe('Plano 29 (TN-D55, RN-606): o item "Tarefas" do menu', () => {
+  const rotulos = (o: Parameters<typeof itensDoMenu>[0], fixos?: Parameters<typeof itensDoMenu>[1]) => itensDoMenu(o, fixos).map((i) => i.rotulo);
+  it('"Tarefas" logo depois de "Agenda"; sem ele o menu é o de antes', () => {
+    expect(ITEM_TAREFAS).toEqual({ href: '/painel/tarefas', rotulo: 'Tarefas' });
+    expect(rotulos({ exames: false, tarefas: true })).toEqual(['Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Conteúdos', 'Financeiro', 'Relatórios', 'Configurações']);
+    expect(rotulos({ exames: false, tarefas: false })).not.toContain('Tarefas');
+  });
+  it('as âncoras são por href, nunca por índice: "Exames recebidos" logo depois de "Diários" e "Mensagens" antes de "Conteúdos", com e sem Tarefas', () => {
+    for (const tarefas of [false, true]) {
+      const r = rotulos({ exames: true, mensagens: true, tarefas });
+      expect(r.indexOf('Exames recebidos'), `tarefas=${tarefas}`).toBe(r.indexOf('Diários') + 1);
+      expect(r.indexOf('Mensagens'), `tarefas=${tarefas}`).toBe(r.indexOf('Conteúdos') - 1);
+    }
+    expect(rotulos({ exames: true, mensagens: true, tarefas: true })).toEqual([
+      'Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Mensagens', 'Conteúdos', 'Financeiro', 'Relatórios', 'Configurações',
+    ]);
+  });
+  it('a ordem vale com outra lista fixa (sem "Financeiro")', () => {
+    const semFinanceiro = ITENS_DO_MENU.filter((i) => i.href !== '/painel/financeiro');
+    expect(rotulos({ exames: true, mensagens: true, tarefas: true }, semFinanceiro)).toEqual([
+      'Início', 'Pacientes', 'Agenda', 'Tarefas', 'Diários', 'Exames recebidos', 'Mensagens', 'Conteúdos', 'Relatórios', 'Configurações',
+    ]);
+  });
+  it('a recepção nunca vê "Tarefas"; a tela e as subpáginas marcam o item e o rótulo leva o número do dia', () => {
+    for (const financeiro of [false, true]) expect(rotulos({ exames: true, mensagens: true, tarefas: true, papel: 'recepcao', financeiro })).not.toContain('Tarefas');
+    for (const c of ['/painel/tarefas', '/painel/tarefas/nova', '/painel/tarefas/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b', '/painel/tarefas/notas', '/painel/tarefas/notas/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b'])
+      expect(itemAtual(c), c).toBe('/painel/tarefas');
+    expect(itemAtual('/painel/tarefasx')).toBeNull();
+    expect(rotuloDoItem('Tarefas', 2)).toBe('Tarefas (2)');
+    expect(rotuloDoItem('Tarefas', 0)).toBe('Tarefas');
   });
 });

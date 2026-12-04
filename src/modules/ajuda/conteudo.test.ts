@@ -24,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -191,6 +191,29 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.versao).toBeGreaterThanOrEqual(4); // 5 desde o Plano 26, 6 desde o Plano 25 (abaixo)
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Financeiro');
   });
+  it('Plano 29 (T3): o passo do menu do boas-vindas cita "Tarefas", sem passo novo, e a versão sobe para 7 (+1 sobre a main)', () => {
+    const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
+    expect(g.versao).toBeGreaterThanOrEqual(7);
+    expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
+    expect(g.passos).toHaveLength(7); // e2e/manual.spec.ts conta 6 cliques em "Próximo"
+  });
+  it('Plano 29 (T3): Tarefas tem guia próprio (versão 1), antes de "configuracoes", para a lista, a nova e a tela da tarefa', () => {
+    const g = GUIAS.find((x) => x.id === 'tarefas')!;
+    expect(g.versao).toBe(1);
+    expect(GUIAS.findIndex((x) => x.id === 'tarefas')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'configuracoes'));
+    for (const rota of ['/painel/tarefas', '/painel/tarefas/nova', `/painel/tarefas/${UUID}`, '/painel/tarefas/notas', `/painel/tarefas/notas/${UUID}`])
+      expect(guiaDaRota(rota)?.id, rota).toBe('tarefas');
+    expect(guiaDaRota('/painel/tarefasx')).toBeNull();
+    // T4: o passo das Notas na mesma versão (o guia ainda não está na main)
+    expect(g.passos.map((p) => p.alvo)).toEqual(['tarefas-filtros', 'tarefas-nova', 'tarefas-lista', 'tarefas-notas']);
+    const notas = g.passos.find((p) => p.alvo === 'tarefas-notas')!;
+    expect(notas.titulo).toBe('Notas');
+    // as notas não ficam ligadas a paciente: o guia manda as anotações sobre um paciente para as notas privadas do atendimento
+    expect([notas.texto, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/notas privadas do atendimento/);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Fixar no topo"');
+    // o guia avisa para não pôr dado de saúde no título nem nos detalhes (RN-601, ajudas dos campos)
+    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/dados de saúde/);
+  });
   it('Plano 20 (T7): o guia da Agenda cita a cobrança criada ao marcar "Realizada" e a versão sobe para 2 (3 desde o Plano 23, a visão Mês)', () => {
     const g = GUIAS.find((x) => x.id === 'agenda')!;
     expect(g.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 23 (acima)
@@ -256,7 +279,7 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 18 (§8.3): o guia "Início do paciente" casa só o Início da ficha, vem antes do prontuário e traz os passos da spec', () => {
     const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
     expect(g.titulo).toBe('Início do paciente');
-    expect(g.versao).toBe(3); // 2 no PR 2 do Plano 18: o cartão No app e o selo; 3 no PR 2 do Plano 25: a seção "Mensagens"; o Plano 20 só acrescenta à gaveta (sem subir versão)
+    expect(g.versao).toBe(4); // 4 no Plano 29: a seção Tarefas; 2 no PR 2 do Plano 18: o cartão No app e o selo; 3 no PR 2 do Plano 25: a seção "Mensagens"; o Plano 20 só acrescenta à gaveta (sem subir versão)
     expect(guiaDaRota(`/painel/pacientes/${UUID}`)?.id).toBe('inicio-paciente');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/perfil`)?.id).toBe('perfil-paciente'); // guia próprio desde a Tarefa 7a
     expect(guiaDaRota(`/painel/pacientes/${UUID}/app`)?.id).toBe('prontuario');
@@ -264,7 +287,8 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.passos.map((p) => p.alvo)).toEqual(['cabecalho-paciente', 'abas-prontuario', 'adicionar-prontuario', 'secoes-inicio', 'no-app-cartao']);
     const prontuario = GUIAS.find((x) => x.id === 'prontuario')!;
     for (const alvo of ['cabecalho-paciente', 'abas-prontuario']) expect(g.passos.find((p) => p.alvo === alvo)?.texto).toBe(prontuario.passos.find((p) => p.alvo === alvo)?.texto);
-    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toBe('Um botão só para registrar anamnese, medidas, exames, atendimentos e prescrições.');
+    // Plano 29 (RN-608): o passo do Adicionar cita as tarefas (abaixo)
+    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toMatch(/^Um botão só para registrar anamnese, medidas, exames, atendimentos/);
     // Tarefa 9 (PR 2, versao 2): a frase do selo volta ao passo das seções, e o passo do cartão entra (spec §8.3)
     // Plano 25, PR 2 (versao 3): a seção "Mensagens" conta as não lidas e põe "Enviar mensagem" em "Outros", no Adicionar (§4.4)
     expect(g.passos.find((p) => p.alvo === 'secoes-inicio')?.texto).toBe(
@@ -281,6 +305,18 @@ describe('conteúdo do manual (P08-10)', () => {
     );
     expect(JSON.stringify(g.passos)).not.toContain('Financeiro');
   });
+  it('Plano 29 (RN-608, TN-D63): "Início do paciente" sobe para 3 — o passo do Adicionar cita as tarefas e a gaveta explica a seção Tarefas e o "Tarefa" do Adicionar', () => {
+    const g = GUIAS.find((x) => x.id === 'inicio-paciente')!;
+    expect(g.versao).toBe(4);
+    expect(g.passos.map((p) => p.alvo)).toEqual(['cabecalho-paciente', 'abas-prontuario', 'adicionar-prontuario', 'secoes-inicio', 'no-app-cartao']);
+    expect(g.passos.find((p) => p.alvo === 'adicionar-prontuario')?.texto).toBe('Um botão só para registrar anamnese, medidas, exames, atendimentos, prescrições e tarefas.');
+    const itens = g.ajuda.secoes.flatMap((s) => s.itens).join(' ');
+    expect(itens).toContain('A seção Tarefas mostra as tarefas abertas do paciente, sem o título');
+    expect(itens).toContain('"Tarefa", no "Adicionar", abre "Nova tarefa" com o paciente já escolhido');
+    // T5b (Minor do revisor-interface da T5a): a ordem e a data da seção — só a gaveta, na mesma versão 3 (ainda fora da `main`)
+    expect(itens).toContain('Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação.');
+    expect(g.ajuda.resumo).toContain('com os três primeiros registros.');
+  });
   it('Plano 18 (§8.4): o guia "Perfil do paciente" casa só o Perfil, vem antes do prontuário e traz o passo do cadastro em seções; o de Pacientes tem o mesmo passo (Novo paciente)', () => {
     const g = GUIAS.find((x) => x.id === 'perfil-paciente')!;
     expect(g.titulo).toBe('Perfil do paciente');
@@ -295,12 +331,12 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota('/painel/pacientes/novo')?.id).toBe('pacientes');
     expect(pacientes.passos).toContainEqual(passo);
   });
-  it('Plano 25 (CH-D55): o passo do menu do boas-vindas cita "Mensagens" (no lugar de "Dúvidas dos pacientes") e a versão sobe para 6 (+1 sobre a 5 do Plano 26)', () => {
+  it('Plano 25 (CH-D55): o passo do menu do boas-vindas cita "Mensagens" (no lugar de "Dúvidas dos pacientes") e a versão sobe para 6 (+1 sobre a 5 do Plano 26); 7 no Plano 29 ("Tarefas")', () => {
     const g = GUIAS.find((x) => x.id === ID_BOAS_VINDAS)!;
-    expect(g.versao).toBe(6);
+    expect(g.versao).toBe(7);
     const menu = g.passos.find((p) => p.alvo === 'menu')!.texto;
     expect(menu).toContain('Mensagens');
-    expect(menu).toContain('Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações'); // a ordem do menu (navegacao.ts)
+    expect(menu).toContain('Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações'); // a ordem do menu (navegacao.ts)
     expect(menu).not.toContain('Dúvidas dos pacientes');
     expect(menu).toContain('"Exames recebidos" aparece também'); // o do Plano 12 continua
   });
@@ -529,7 +565,7 @@ describe('conteúdo do manual (P08-10)', () => {
       financeiro: 2,
       pacientes: 3,
       prontuario: 5,
-      boasVindas: 6, // 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
+      boasVindas: 7, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
       relatorios: 1,
     });
   });

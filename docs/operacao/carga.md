@@ -91,6 +91,7 @@ Os números do k6 saem do `test/carga/resumo.json` (passo 6), antes do passo 10:
   '.metrics["http_req_duration{nome:/painel/pacientes/:id}"]["p(95)"]' test/carga/resumo.json`; meta 800 ms, com
   threshold no `cenario.js`) e do Perfil e do "No app" (`{nome:/painel/pacientes/:id/perfil}`, `{nome:/painel/pacientes/:id/app}`): · segunda rodada da semente sem erro e sem registros clínicos novos:
 - Plano 16 (RNF-190, PM-G11): p95 de `/p/inicio` e de `/p/jornada` (`http_req_duration{nome:/p/inicio}`, `{nome:/p/jornada}`; meta 800 ms): · linhas de `audit_log` por abertura de Hoje (até quatro "Visualizou": plano, diário, exames enviados e antropometria da mini-jornada; contar no banco **da carga**, nunca no de produção):
+- Plano 29 (RNF-603, R-610; cenário na seção "Plano 29" abaixo): p95 da lista de Tarefas (`http_req_duration{nome:/painel/tarefas}`; meta 800 ms) e de Notas (`{nome:/painel/tarefas/notas}`) · p95 das páginas do painel com o contador (`{tipo:pagina,area:painel}`) · tempo da consulta do contador isolada (EXPLAIN ANALYZE): · segunda rodada da semente com "0 tarefas novas":
 - Gargalo e ajuste proposto ao dono (limites no Easypanel, `shared_buffers`, pool):
 - Não coberto nesta rodada → backlog: `/painel/conteudos` com 200 conteúdos publicados e o decode de PNG grande na
   capa (Notas do Plano 07 para o P08-03; a semente cria 100 conteúdos e não sobe imagem) · outros:
@@ -105,3 +106,30 @@ muda **no Easypanel** (produção) e nas variáveis `CARGA_*` do `.env.carga.com
 (`SENTRY_DSN` de um projeto **de teste** no `.env.carga`, para medir o custo do SDK). As duas rodadas usam a imagem do
 deploy do merge. Os relatórios entram num **PR curto de docs** (`docs/carga-AAAA-MM-DD`, a partir da `main`); se a
 rodada pedir mudança de código, é outro PR, com nova rodada antes do primeiro paciente real.
+
+## Plano 29 — Tarefas e Notas (RNF-603, R-610) — **a medir**
+
+**Situação: a medir.** A pilha de carga só roda com a CPU liberada pelo dono (critério de parada do passo 4 e OK do dono a
+cada passo com a VPS); o resultado entra no relatório da rodada (`carga-AAAA-MM-DD.md`), na linha "Plano 29".
+
+- **Meta (RNF-603):** a lista de Tarefas e o contador do menu com p95 ≤ 800 ms (RNF-01/D4) com 2.000 tarefas por
+  consultório. **R-610:** o contador roda no layout de **toda** página do painel (um `count` por índice parcial,
+  `tarefas_abertas_idx`), então o custo dele aparece no p95 de todas as páginas do painel, não só na de Tarefas.
+- **Semente:** `test/carga/seed.ts` grava, por consultório sintético, 2.000 tarefas (`CARGA_TAREFAS`) e 50 notas
+  (`CARGA_NOTAS`, 10 fixadas) na sessão `nutri` da conta do consultório: ~60% ligadas a paciente, ~30% concluídas e, das
+  abertas, prazos de 60 dias atrás a 60 dias à frente (atrasadas, de hoje e futuras) e ~1 em 5 sem prazo; títulos
+  sintéticos, sem dado de saúde. Na segunda rodada (passo 3), cada consultório diz "0 tarefas novas".
+- **Cenário (`test/carga/cenario.js`, perfil `nutri`):** a cada iteração, `/painel/tarefas` num dos filtros (Abertas,
+  `?filtro=atrasadas`, `?filtro=concluidas`, `?pagina=2`) e `/painel/tarefas/notas`; thresholds de 800 ms em
+  `http_req_duration{nome:/painel/tarefas}` e `{nome:/painel/tarefas/notas}`, e a linha `{tipo:pagina,area:painel}` (sem
+  meta própria; o `{tipo:pagina}` já tem os 800 ms da D4) para o contador.
+- **Números do relatório:**
+  `jq -r '.metrics["http_req_duration{nome:/painel/tarefas}"]["p(95)"], .metrics["http_req_duration{nome:/painel/tarefas/notas}"]["p(95)"], .metrics["http_req_duration{tipo:pagina,area:painel}"]["p(95)"]' test/carga/resumo.json`.
+- **Contador isolado (no banco da carga, nunca no de produção):** com um tenant da pilha,
+  `docker compose -f docker-compose.carga.yml --env-file .env.carga.compose exec db psql -U carga_owner -d nutri -c "explain (analyze, buffers) select count(*) from tarefas t where t.tenant_id = '<id do carga-00>' and t.concluida_em is null and t.prazo <= current_date and (t.patient_id is null or exists (select 1 from patients vp where vp.tenant_id = t.tenant_id and vp.id = t.patient_id and vp.status <> 'bloqueado' and vp.anonimizado_em is null))"`
+  (a mesma condição de `doDia` em `src/modules/tarefas/tarefas.ts`, com a visibilidade do titular; como `carga_owner`, sem a
+  RLS — o custo da política fica no p95 das páginas) — esperado: `Index Scan` em `tarefas_abertas_idx` e poucos ms; `Seq Scan` em `tarefas` é achado
+  (anotar e abrir item no backlog). O mesmo para a primeira página de "Abertas"
+  (`… where tenant_id = … and concluida_em is null order by prazo nulls last limit 50`).
+- **Reprovado:** p95 acima de 800 ms em `/painel/tarefas` ou `/painel/tarefas/notas`, ou o `{tipo:pagina,area:painel}`
+  pior que o da rodada anterior sem o Plano 29 por mais de 10% → item no backlog com o plano de execução da consulta.

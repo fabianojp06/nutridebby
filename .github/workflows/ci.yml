@@ -260,31 +260,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: playwright-report-webkit, path: playwright-report }
 
-  # SUS-117: falha no agendado da noite não passa em silêncio. Abre (ou comenta, se já aberta) a issue fixa "E2E WebKit
-  # noturno falhou" (label ci) com o link da execução. No runner HOSPEDADO, e só depois de falhar: o runner próprio nunca
-  # recebe permissão de escrita nem o token (guarda em test/runner-proprio.test.ts); aqui, segundos de Actions por falha.
-  avisar-webkit:
-    needs: e2e-webkit
-    if: failure() && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          titulo='E2E WebKit noturno falhou'
-          corpo="O job e2e-webkit do agendado da noite falhou: ${EXECUCAO}"
-          n="$(gh issue list --state open --limit 200 --json number,title --jq ".[] | select(.title == \"${titulo}\") | .number" | head -1)"
-          if [[ -n "$n" ]]; then
-            gh issue comment "$n" --body "$corpo"
-          else
-            gh issue create --title "$titulo" --body "$corpo" --label ci || gh issue create --title "$titulo" --body "$corpo"
-          fi
+  # SUS-117 (pendência): o aviso por issue da falha noturna (job `avisar-webkit`, com permissão de escrita em issues) saiu
+  # daqui em 03/12/2026: o deploy.yml chama este arquivo (`workflow_call`) só com leitura, e um job com escrita aqui dentro
+  # derruba o deploy inteiro (`startup_failure`). Voltará num workflow à parte (`workflow_run` deste, só no agendado).
 
   image:
     needs: mudancas

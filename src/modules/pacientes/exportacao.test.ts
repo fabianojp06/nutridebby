@@ -27,6 +27,7 @@ import * as schema from '@/db/schema';
 import { appointments, auditLog, consents, dataExports, diaryEntries, exams, iaNutriConsentimentos, notifications, patients, pushSubscriptions, storedFiles, tenants, user } from '@/db/schema';
 import { idTaco } from '@/modules/alimentos/taco';
 import { financeiroParaExportacao } from '@/modules/financeiro/titular';
+import { concluirTarefa, criarTarefa } from '@/modules/tarefas/tarefas';
 import { DESTINO_ROTULO } from '@/modules/ia/constantes';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { enviarComoNutri, enviarComoPaciente } from '@/modules/mensagens/envio';
@@ -670,6 +671,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         laudosForaDoZip: false,
         aniversario: [],
         financeiro: [],
+        tarefas: [],
         questionarios: [],
       },
       'Debby Silva',
@@ -1181,6 +1183,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         laudosForaDoZip: false,
         aniversario: [],
         financeiro: [],
+        tarefas: [],
         questionarios: [],
       },
       'Debby Silva',
@@ -1364,9 +1367,10 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
       const zip = await zipDoPedido(T, id);
       expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
       const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
-      // a última seção até o Plano 27, que acrescenta as dele no fim (questionários; recordatórios e metas nas Tarefas 7 a 9)
+      // Plano 29 (RN-612): as tarefas vêm depois do Financeiro; Plano 27: depois delas, as seções do questionário (recordatórios e metas nas Tarefas 7 a 9)
       const chaves = Object.keys(dados);
-      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['questionarios', 'recordatorios', 'metas'].includes(k))).toEqual([]);
+      expect(chaves.slice(chaves.indexOf('financeiro'))).toEqual(expect.arrayContaining(['financeiro', 'tarefas']));
+      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['tarefas', 'questionarios', 'recordatorios', 'metas'].includes(k))).toEqual([]);
       expect(dados.financeiro).toEqual(esperado);
       expect(JSON.stringify(dados.financeiro)).not.toContain(T.nutriId);
       // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem lançamentos
@@ -1391,6 +1395,53 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
     const p = await novoPaciente(app.db, T.ctx);
     const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
     expect(dados.financeiro).toEqual([]);
+  });
+
+  it('Plano 29 (RN-612): dados.json traz a seção "tarefas" (logo depois do Financeiro) nos dois escopos, com as cinco chaves e sem quem criou; prontuario.pdf igual e nenhum arquivo novo no ZIP', async () => {
+    const T = await novoTenant(app.db);
+    const { paciente: p, userId } = await pacienteComConta(app.db, T);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    // o created_at vem do relógio injetado: um minuto entre as duas, para a ordem não depender do id
+    const agora = new Date();
+    const depois = new Date(agora.getTime() + 60_000);
+    const aberta = await criarTarefa(T.ctx, { titulo: 'Ligar para remarcar', detalhes: 'Depois das 14h', paciente: p.id }, { db: app.db, agora });
+    const concluida = await criarTarefa(T.ctx, { titulo: 'Enviar cardápio', paciente: p.id }, { db: app.db, agora: depois });
+    await concluirTarefa(T.ctx, concluida.id, { db: app.db, agora: depois });
+    await criarTarefa(T.ctx, { titulo: 'Da Bia', paciente: outro.id }, { db: app.db, agora });
+    await criarTarefa(T.ctx, { titulo: 'Do consultório' }, { db: app.db, agora });
+    expect(aberta.id).toBeTruthy();
+    const daEquipe = await solicitarExportacao(T.ctx, p.id, deps);
+    const doTitular = await solicitarExportacao(ctxPaciente(T.tenantId, p.id, userId), p.id, { ...deps, escopo: 'titular' });
+    for (const id of [daEquipe, doTitular]) {
+      expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+      const zip = await zipDoPedido(T, id);
+      expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
+      const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
+      expect(Object.keys(dados).slice(Object.keys(dados).indexOf('financeiro'), Object.keys(dados).indexOf('financeiro') + 2)).toEqual(['financeiro', 'tarefas']); // Plano 27: as seções do questionário vêm depois
+      expect(dados.tarefas.map((t) => Object.keys(t))).toEqual([
+        ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
+        ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
+      ]);
+      expect(dados.tarefas).toEqual([
+        { titulo: 'Ligar para remarcar', detalhes: 'Depois das 14h', prazo: null, criadaEm: expect.any(String), concluidaEm: null },
+        { titulo: 'Enviar cardápio', detalhes: null, prazo: null, criadaEm: expect.any(String), concluidaEm: expect.any(String) },
+      ]);
+      expect(JSON.stringify(dados.tarefas)).not.toContain(T.nutriId);
+      // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem tarefas
+      const pdf = textoDoPdf(Buffer.from(zip['prontuario.pdf']));
+      expect(pdf).toBe(textoDoPdf(await renderizarProntuario({ ...dados, tarefas: [] }, T.tenant.nomeExibicao)));
+      expect(pdf).not.toContain('Ligar para remarcar');
+    }
+  });
+
+  it('Plano 29 (RN-612): titular sem tarefa → tarefas vazia nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await criarTarefa(T.ctx, { titulo: 'Sem paciente' }, { db: app.db });
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.tarefas, escopo).toEqual([]);
+    }
   });
 });
 

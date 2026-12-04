@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
+import { MSG_TAREFAS } from '@/modules/tarefas/constantes';
 
 // Plano 18 (D7, RN-266): na aba Privacidade, com nome social, a instrução do pedido de exclusão pede o NOME DE REGISTRO e o
 // mostra (atenderPedidoExclusao compara com patients.nome). Plano 20 (US-307, spec §6.2; LGPD art. 18, § 4º, II): o texto do
@@ -84,6 +85,17 @@ describe('aba Privacidade — pedido de exclusão (Plano 20, US-307)', () => {
     const secao = secaoDaExclusao(await render());
     expect(secao).toContain('Anonimização prevista para 01/10/2046.');
     expect(secao).not.toContain(FRASE);
+    expect(secao).not.toContain(MSG_TAREFAS.lgpd.privacidadePainel);
     expect(secao).not.toContain(FORMULARIO);
+  });
+
+  it('Plano 29 (RN-612; texto provisório, E-09 itens 24–26): a frase das tarefas vem logo depois da do Financeiro, antes do formulário', async () => {
+    const TAREFAS = 'As tarefas ligadas ao paciente também ficam guardadas e escondidas pelo mesmo prazo.';
+    expect(MSG_TAREFAS.lgpd.privacidadePainel).toBe(TAREFAS);
+    const secao = secaoDaExclusao(await render());
+    const posicoes = [FRASE, TAREFAS, FORMULARIO].map((t) => secao.indexOf(t));
+    expect(posicoes.every((p) => p >= 0), String(posicoes)).toBe(true);
+    expect([...posicoes].sort((a, b) => a - b)).toEqual(posicoes);
+    expect(secao).toContain(`<p>${TAREFAS}</p>`);
   });
 });

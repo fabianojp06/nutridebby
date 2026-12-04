@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { MSG_ENVIO as M } from '@/modules/questionarios/constantes';
 import type { EnviarState } from './actions';
 
@@ -27,7 +28,7 @@ export function EnviarForm({ acao, modelos, selecionado, consultas, prefixo }: P
   const e = estado.erros ?? {};
   const id = (campo: string) => `${prefixo}-${campo}`;
   return (
-    <form action={enviar} className="space-y-3" noValidate>
+    <form ref={semResetAutomatico} action={enviar} className="space-y-3" noValidate>
       {e.geral && (
         <p role="alert" className="rounded-2xl border border-erro bg-erro-fundo p-3 text-erro">
           {e.geral}

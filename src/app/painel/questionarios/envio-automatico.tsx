@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { DIAS_ENVIO_AUTO, MSG_QUESTIONARIO } from '@/modules/questionarios/constantes';
 import type { EnvioAutomaticoState } from './actions';
 
@@ -35,7 +36,7 @@ export function EnvioAutomaticoForm({ acao, modelos, inicial }: Props) {
       </p>
     ) : null;
   return (
-    <form action={action} className="space-y-4">
+    <form ref={semResetAutomatico} action={action} className="space-y-4">
       <div className="flex min-h-11 items-center gap-2">
         <input id="automatico-ligado" name="ligado" value="sim" type="checkbox" checked={ligado} onChange={(ev) => setLigado(ev.target.checked)} className="size-5" aria-describedby="automatico-ligado-estado" />
         <label htmlFor="automatico-ligado" className="font-medium">{A.enviarSozinho}</label>

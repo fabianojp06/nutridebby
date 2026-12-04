@@ -1473,6 +1473,160 @@ flowchart TD
 | 12 | Spec do Financeiro (`docs/superpowers/specs/2026-11-16-nutridebby-20-financeiro-design.md`) RN-316 e plano, Tarefa 9: `anonimizarVencidos` chama `app_anonimizar_financeiro` para o paciente vencido | Só quando ele tem lançamento: a função confere o prazo pelo relógio do banco, e o `now` do job pode ser outro (decisão da execução; [§12.13](12-financeiro.md#1213-divergências-conhecidas), #1) | `src/modules/pacientes/lgpd.ts:565` (a conferência em `temLancamentos`, `src/modules/financeiro/titular.ts`) |
 | 13 | Spec do Plano 22 (`docs/superpowers/specs/2026-11-17-nutridebby-22-exames-prescricao-design.md`) §9.5a e RN-399: `exams`, `exam_versoes` e `exam_interpretacoes` "ficam como prontuário" na anonimização; §9.9 não cita função nova | Ficam, mas sem o texto livre: `app_anonimizar_exames_textos` (`SECURITY DEFINER`, só `worker` com o titular já anonimizado) anula a `justificativa` das versões e o `texto` das notas (`/code-review` do PR 1). Versão, valores e autoria continuam | `drizzle/0128_rls_exames_catalogo.sql:119-143`; `src/modules/pacientes/lgpd.ts:596` |
 | 14 | Spec do Plano 22 §9.8: `ENTIDADE_ROTULO` ganha `exame_no_app_liberado` e `exame_no_app_retirado` | **Pendência do PR 3** (T6, "Mostrar no app"): hoje só `exames_versoes` e `exames_nota` (`src/modules/plataforma/audit.ts:85-86`); a coluna `exams.mostrar_no_app_em` e a política já existem, mas nenhuma tela as usa | `src/modules/plataforma/audit.ts:82-86` |
+
+---
+
+## 2.12 Tarefas, notas, formulários e Google Agenda no banco (Plano 29, PR 1)
+
+Conferido no branch `plano-29-c` em `b9d8caf` (T1 a T5b do PR 1 e os Minors da revisão da T5b; base `main` `96d6f94` mais a spec e o plano em `07012d3`),
+em 24/11/2026, antes do rebase e do merge. Spec `docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md`
+(v0.3, §9) e plano `docs/superpowers/plans/2026-11-17-nutridebby-29-google-tarefas-formularios.md` (Task 1). O PR 1 traz
+**todo** o banco do plano (TN-D1): as tarefas e as notas já têm módulo e telas ([§5.11](05-agenda-portal-conteudo.md#511-tarefas-e-notas-no-painel-plano-29-pr-1));
+`formularios_impressao` e as duas tabelas do Google Agenda só existem no banco (o código delas é dos PRs 2 e 3).
+
+**Números das migrations (refeitos em 03/12/2026 pelo §5).** A gerada é `0140_tarefas_google_formularios` e a custom é
+`0141_rls_tarefas_google_formularios`. A `main` já usa a 0132 e a 0133 (PR #70, Plano 25, `c5a4050`): na vez do trem, o §5 de
+`docs/operacao/sessoes-paralelas.md` gera as duas de novo com outros números. Por isso o manual cita sempre o nome inteiro
+(`0140_tarefas_google_formularios.sql:N`, `0141_rls_tarefas_google_formularios.sql:N`), nunca o número sozinho: a
+renumeração é um find/replace de `0140_tarefas_google_formularios` e `0141_rls_tarefas_google_formularios` em
+`docs/manual-tecnico/`. A custom é colada inteira de novo (as linhas citadas não mudam); a gerada sai do `db:generate`, e as
+linhas dela podem andar se a `main` do momento mudar os CHECKs de `stored_files`.
+
+Contagem com o PR 1: **80** tabelas em `public` (`pgTable(` de `src/db/schema/*.ts`; 75 antes), **64** com
+`app_enable_tenant_rls` e **25** em `STAFF_ONLY` (conferido em 24/11/2026 no branch). As cinco novas ficam em três arquivos de
+schema novos, cada um com um `export *` no fim de `src/db/schema/index.ts` (TN-D61).
+
+### 2.12.1 As cinco tabelas
+
+| Tabela | Colunas principais | Chaves e restrições | Proteção | Fonte |
+|---|---|---|---|---|
+| `tarefas` | `patient_id` (**anulável**), `titulo`, `detalhes`, `prazo` (`date`), `concluida_em`, `concluida_por`, `criada_por`, `created_at`, `updated_at` | CHECKs `tarefas_titulo` (1–200), `tarefas_detalhes` (≤ 2000) e `tarefas_conclusao` (`concluida_em` e `concluida_por` juntos ou nulos); FK composta `tarefas_paciente_fk` (`tenant_id`, `patient_id`) → `patients` `NO ACTION`; índices parciais `tarefas_abertas_idx` (`tenant_id`, `prazo`) das abertas (lista e contador do menu), `tarefas_concluidas_idx` e `tarefas_paciente_idx` | T, P, S, A `tarefas`; `REVOKE TRUNCATE`; gatilho `tarefas_regras` | `src/db/schema/tarefas.ts:14-42`; `0140_tarefas_google_formularios.sql:76-91`, `:107`, `:110-112` |
+| `notas` | `titulo`, `texto`, `fixada`, `criada_por`, `atualizada_por`, `created_at`, `updated_at` | Sem `patient_id` (sem coluna); CHECKs `notas_titulo` (1–120) e `notas_texto` (1–10000); índice `notas_lista_idx` (`tenant_id`, `fixada` desc, `updated_at` desc) | T, S; sem auditoria (sem paciente, fora da guarda); `REVOKE TRUNCATE`; gatilho `notas_regras` | `src/db/schema/tarefas.ts:49-68`; `0140_tarefas_google_formularios.sql:62-74`, `:109` |
+| `formularios_impressao` | `tipo` (`anamnese`, `avaliacao_fisica`, `questionario`), `modelo_id`, `chave`, `status` (`pendente`, `pronto`, `falhou`, `sem_cota`), `pdf_path`, `pedido_em`, `gerado_em`, `pedido_por` | UNIQUE `formularios_impressao_tipo_modelo_unique` (`tenant_id`, `tipo`, `modelo_id`) **`NULLS NOT DISTINCT`** (uma avaliação física por consultório); CHECKs de tipo, de status, `formularios_impressao_modelo` (só a avaliação física sem modelo) e `formularios_impressao_pdf` (o caminho começa por `{tenant_id}/formulario_pdf/` e `pronto` sempre tem PDF); FK `pdf_path` → `stored_files (caminho)` e FK composta do modelo → `anamnesis_templates`, as duas `NO ACTION` | T, S; sem auditoria; `REVOKE TRUNCATE`; gatilho `formularios_impressao_regras` | `src/db/schema/formularios.ts:23-52`; `0140_tarefas_google_formularios.sql:1-19`, `:101-102` |
+| `google_agenda_conexoes` | `conectado_por`, `conectado_em`, `google_email`, `refresh_token_selado`, `calendario_id`, `enviar_nome` (+ `_alterado_em`, `_alterado_por`), `estado` (`ativa`, `reconectar`, `desconectando`), `motivo` (`token_revogado`, `agenda_apagada`), `ultimo_envio_em`, `ultima_falha_em`, `falhando_desde`, `aviso_reconectar_em` | UNIQUE `google_agenda_conexoes_tenant_unique` (uma por consultório, alvo do `ON CONFLICT (tenant_id)` do retorno do OAuth, TN-D4); CHECKs de estado, `google_agenda_conexoes_motivo` (motivo só com `reconectar`), `google_agenda_conexoes_selado` (`~ '^v1\.'`, o formato de `sealSecret`), e-mail ≤ 320 e agenda ≤ 300 | T, S; sem auditoria; `REVOKE TRUNCATE`; gatilho `google_agenda_conexoes_regras`; em `SEM_DELETE` | `src/db/schema/google-agenda.ts:26-57`; `0140_tarefas_google_formularios.sql:21-46` |
+| `google_agenda_eventos` | `origem` (`consulta`, `bloqueio`), `origem_id` (sem FK), `calendario_id`, `google_event_id`, `conteudo_hash` (nulo = intenção gravada antes da chamada, TN-D71), `com_nome`, `enviado_em` | UNIQUE (`tenant_id`, `origem`, `origem_id`); índice `google_agenda_eventos_calendario_idx`; CHECK de origem | T, S; sem auditoria; `REVOKE TRUNCATE`; gatilho `google_agenda_eventos_do_worker`; em `SEM_DELETE` e `PAPEL_DA_FABRICA` | `src/db/schema/google-agenda.ts:65-84`; `0140_tarefas_google_formularios.sql:48-60`, `:108` |
+
+Os autores (`criada_por`, `concluida_por`, `atualizada_por`, `pedido_por`, `conectado_por`, `enviar_nome_alterado_por`) são
+`uuid` **sem FK** para `user`, no molde do Plano 20: a semente do E2E recria as contas com outro id. Na sessão `nutri`, quem
+grava o autor é o gatilho, nunca o valor enviado (§2.12.3).
+
+**`stored_files`.** A gerada refaz os dois CHECKs com o tipo novo `formulario_pdf` no fim: `stored_files_tipo_valido` e
+`stored_files_dono` (na lista sem dono, ao lado de `logo`, `capa` e `orientacao_pdf`; `src/db/schema/platform.ts:136`, `:143`).
+Os dois `ADD CONSTRAINT` levam **`NOT VALID`**, editado à mão na gerada, com o comentário no próprio SQL
+(`0140_tarefas_google_formularios.sql:93-99`, `:113-114`; pedido da orquestradora em 24/11/2026). O porquê: o migrador do
+Drizzle roda todas as migrations numa transação só, e um CHECK validado varreria `stored_files` inteira segurando o
+`ACCESS EXCLUSIVE` do `DROP`/`ADD` até o commit, com o app sem ler nem gravar arquivos durante o boot (o mesmo risco da
+0107). Com `NOT VALID`, as linhas novas já são conferidas; as antigas cumprem a regra (o tipo novo só acrescenta). O
+`VALIDATE CONSTRAINT` (trava `SHARE UPDATE EXCLUSIVE`) fica para uma migration de um deploy seguinte (SUS-116). **No §5 a
+edição tem de ser refeita** (o `db:generate` não gera `NOT VALID`): `grep -c "NOT VALID"` na gerada tem de dar 2
+(runbook `docs/operacao/google-agenda.md`, "PR 1 — Volta atrás"). Nenhum código grava `formulario_pdf` ainda: o tipo entra
+em `TipoDeArquivo` (`src/modules/plataforma/armazenamento.ts`) no PR 2 (T6).
+
+### 2.12.2 RLS, `staff_only` e auditoria (custom)
+
+Ordem da `0141_rls_tarefas_google_formularios.sql` (uma custom só, colada de novo a cada regeneração):
+
+1. `app_enable_tenant_rls` das cinco (`:9-17`): `tenant_isolation`, `publico_negado` e `paciente_sem_*` (§2.6.4).
+2. `app_enable_patient_rls('tarefas')` (`:21`): a linha **sem** paciente não casa com `app_current_patient()` (`NULL = x`
+   não é verdadeiro) e fica invisível a toda sessão de paciente, mesmo sem o `staff_only` (PM-T3).
+3. `app_enable_staff_only` das cinco (`:23-31`): o paciente não vê nem as próprias tarefas (TN-D18); recebe as dele pela
+   exportação (RN-612, §2.12.5).
+4. `app_enable_audit('tarefas', 'tarefas')` (`:34`; regra 8, RN-607): toda escrita vira `audit_log` (entidade `tarefas`,
+   rótulo "Tarefas" em `ENTIDADE_ROTULO`, `src/modules/plataforma/audit.ts:88`); a tarefa sem paciente grava `patient_id`
+   nulo, fora do Histórico de acessos de qualquer paciente. As outras quatro não têm `patient_id` e ficam fora de
+   `src/db/audit-guard.ts` (nada em `AUDIT_EXCEPTIONS`).
+5. `REVOKE TRUNCATE` das cinco de `nutri_app_role` (`:36`).
+
+Nada em `PUBLICO_LIBERADO` nem em `PACIENTE_ESCREVE`. **Sem função `SECURITY DEFINER`** (TN-D41): o contexto `worker` apaga
+as tarefas pela própria RLS. O Plano 26 (recepção) não estava na `main` da conferência: sem `recepcao_negada` nem
+`FUNCOES_COM_PAPEL` (o passo 2 dos gatilhos já devolve a linha à RLS para qualquer papel fora de `nutri`/`worker`).
+
+### 2.12.3 Os cinco gatilhos (ordem TN-D39)
+
+Todos `BEFORE`, `plpgsql`, `SET search_path = public, pg_temp`, nomes com `public.`, `coalesce(app_current_role(), '')` e
+`ERRCODE = '42501'` em toda recusa, na mesma ordem (comentário em `0141_rls_tarefas_google_formularios.sql:38-46`):
+
+1. linha de outro tenant (`NEW.tenant_id`, ou `OLD.tenant_id` no DELETE, diferente de `app_current_tenant()`) → `RETURN` sem
+   erro: a RLS recusa com a mensagem dela;
+2. papel fora de `nutri` e `worker` (paciente, `publico`, `conta`, `recepcao`, contexto vazio) → `RETURN`: a RLS recusa;
+3. só então as regras de `nutri` e de `worker`;
+4. comparações com `IS DISTINCT FROM`; o UPDATE sem mudança (`to_jsonb(NEW) = to_jsonb(OLD)`, como o `set tenant_id =
+   tenant_id` do teste de isolamento) passa em qualquer papel.
+
+O BEFORE roda antes do `WITH CHECK` da RLS: um 42501 próprio do gatilho antes dos passos 1 e 2 trocaria a mensagem e
+quebraria `violaRlsDe` de `test/isolamento.test.ts`, e o "conserto" de tirar o `NOT FOUND` do paciente viraria fail-open.
+Por isso nenhuma das cinco entra em `IMUTAVEIS` nem em `COM_MAE`: os negativos recebem a recusa da RLS da própria tabela.
+
+| Gatilho | Eventos | Sessão `nutri` | `worker` | Fonte |
+|---|---|---|---|---|
+| `tarefas_regras` | INSERT, UPDATE, DELETE | `criada_por` = usuária da sessão no INSERT e fixo depois; `id` e `created_at` fixos; conclusão pela passagem de `concluida_em` (nulo → não nulo: `clock_timestamp()` e a usuária, o valor enviado é ignorado; não nulo → nulo: os dois nulos; nas outras, os de `OLD`; RN-602); paciente novo ou trocado lido `FOR KEY SHARE` no próprio tenant e recusado com `NOT FOUND`, `bloqueado` ou anonimizado (RN-604); UPDATE e DELETE de tarefa cujo titular (`OLD.patient_id`) está bloqueado ou anonimizado → 42501 (TN-D72) | INSERT e UPDATE com mudança → 42501; DELETE livre (anonimização e rede, sem conferir o titular: resíduo aceito, TN-D41) | `0141_rls_tarefas_google_formularios.sql:54-127` |
+| `notas_regras` | INSERT, UPDATE | `criada_por` no INSERT e fixo depois; `atualizada_por` = usuária no INSERT e em todo UPDATE que muda alguma coluna (inclusive o "Fixar no topo"); `id` e `created_at` fixos. O DELETE fica só com a RLS | 42501 (o DELETE passa pela RLS: a semente do E2E apaga as notas assim) | `:131-155` |
+| `formularios_impressao_regras` | INSERT, UPDATE | Só `status = 'pendente'`; `pdf_path` e `gerado_em` nunca (no INSERT nem mudando no UPDATE); `pedido_por` := usuária e `pedido_em` := `clock_timestamp()` (os 2 min e os 30 min da RN-622); `id`, `tenant_id`, `tipo` e `modelo_id` fixos no UPDATE (para os dois papéis) | Não insere; no UPDATE só `status`, `pdf_path`, `gerado_em` e `updated_at` | `:162-202` |
+| `google_agenda_conexoes_regras` | INSERT, UPDATE, DELETE | INSERT só `ativa` com `conectado_por` = a usuária (outro → 42501), `conectado_em` do relógio, `enviar_nome` desligado e as marcas do worker nulas; UPDATE só (a) o nome no evento (`enviar_nome_alterado_*` pela sessão e pelo relógio), (b) a desconexão (`ativa` ou `reconectar` → `desconectando`, o `motivo` sai junto) ou (c) a reconexão, só de `reconectar` para `ativa` (token, agenda e e-mail novos; `conectado_por` forçado à usuária; outro `google_email` desliga o nome, TN-D82); DELETE → 42501 | Não insere; só a saúde (`ultimo_envio_em`, `ultima_falha_em`, `falhando_desde`, `aviso_reconectar_em`) e `ativa` → `reconectar` com `motivo` (nunca a volta); DELETE só com `desconectando` | `:213-302` |
+| `google_agenda_eventos_do_worker` | INSERT, UPDATE, DELETE | Só lê; o UPDATE sem mudança passa, o resto → 42501 | Livre | `:308-325` |
+
+**Ordem de travas das tarefas: paciente → tarefa.** A anonimização trava o paciente `FOR UPDATE` e depois apaga as tarefas
+dele. O gatilho lê o titular `FOR KEY SHARE` **dentro** do UPDATE da tarefa (tarefa já travada → paciente), o que fecharia um
+ciclo com ela (40P01). Por isso o módulo trava o titular (e o paciente novo da troca) **antes** de travar a tarefa `FOR
+UPDATE` (`travarTarefa`, `src/modules/tarefas/tarefas.ts:177`; teste de intercalação em `tarefas.test.ts`, que com a ordem
+invertida dá `40P01`). A janela que sobra (o `patient_id` muda entre a leitura e a trava) é documentada no próprio
+`travarTarefa`: só fecha um ciclo se uma terceira transação travar o titular novo `FOR UPDATE` e depois tocar em `tarefas`, e
+nenhum caminho de hoje faz isso (o bloqueio do pedido de exclusão não toca em `tarefas`).
+
+### 2.12.4 Listas das guardas e isolamento
+
+| Onde | O que entrou | Fonte |
+|---|---|---|
+| `STAFF_ONLY` | As cinco, com o motivo da spec §9.1–§9.5 | `src/db/rls-guard.ts:126-130` |
+| `FABRICAS` | As cinco; autoria com `coalesce(app_current_user(), gen_random_uuid())` (na sessão `nutri` o gatilho grava a usuária; nos contextos sem usuário a RLS recusa antes do `NOT NULL`); `formularios_impressao` e `google_agenda_conexoes` com `ON CONFLICT DO NOTHING` (uma por tenant) | `test/isolamento.test.ts:205-226` |
+| `PAPEL_DA_FABRICA` | `google_agenda_eventos: 'worker'` | `test/isolamento.test.ts:229-233` |
+| `SEM_DELETE` | `google_agenda_conexoes` e `google_agenda_eventos` | `test/isolamento.test.ts:252` |
+| `IMUTAVEIS`, `COM_MAE`, `ULTIMAS`, `SO_APAGA`, `SO_INSERE` | Nada (TN-D39): a sessão `nutri` apaga as tarefas e `naOrdemDeExclusao` as apaga antes de `patients` | — |
+
+Testes do banco: `src/modules/tarefas/banco.test.ts` (as duas tabelas e os dois gatilhos, inclusive "nutri de B inserindo
+com o tenant e o paciente de A → row-level security" e o UPDATE sem mudança nos dois papéis),
+`src/modules/formularios/banco.test.ts` (o `NULLS NOT DISTINCT`, o caminho do PDF de outro tenant → 23514, a FK
+`NO ACTION` para `stored_files`, os CHECKs de `stored_files` com `formulario_pdf`) e `src/modules/google-agenda/banco.test.ts`
+(todas as transições por papel). Detalhe dos testes em [§7.14](07-testes-qualidade-e-processo.md#714-testes-do-plano-29-pr-1).
+
+### 2.12.5 LGPD das tarefas no banco (RN-612, TN-D41, TN-D64)
+
+- **Pedido de exclusão atendido** (`atenderPedidoExclusao`): não toca nas tarefas. Elas ficam guardadas e escondidas, como o
+  prontuário (RN-604): a visibilidade do módulo (`tarefaVisivel`) e o gatilho tiram de cena o titular bloqueado. Decisão
+  provisória da orquestradora, até o E-09 (itens 24 a 26) e o CRN responderem se a tarefa ligada a paciente é prontuário
+  (P-T6).
+- **Anonimização** (`anonimizarVencidos`): `tx.delete(tarefas)` do titular na mesma transação, depois do `UPDATE` que grava
+  `anonimizado_em` (o paciente já está travado: ordem paciente → tarefa) e logo depois do de `ia_tarefas`
+  (`src/modules/pacientes/lgpd.ts:618`). O ramo `worker` de `tarefas_regras` deixa apagar e o `audit_row_change` grava o
+  `excluir` com ator nulo.
+- **Rede diária** `apagarTarefasDosAnonimizados(tx)` (`src/modules/pacientes/lgpd.ts:685`, exportada; devolve quantas
+  apagou): apaga as tarefas de todo titular com `anonimizado_em` não nulo do tenant do contexto (cobre o titular anonimizado
+  pela imagem anterior ao Plano 29 e uma falha no meio da anonimização). Roda no começo de cada tenant da varredura, logo
+  depois da rede do cadastro, pelo envoltório `redeDasTarefas` (`:697`, chamado em `:515`), num `withTenant` `worker` próprio
+  com `try/catch` e log só com `{ motivo, tenantId }`. Mora em `pacientes/lgpd.ts` e não em `tarefas/titular.ts` (como a
+  spec e o plano previam): `lgpd.ts` é alcançável pelo portal (`portal/meus-dados.ts`), e a guarda da RN-611
+  (`src/modules/tarefas/guardas.test.ts`) recusaria o caminho portal → `lgpd.ts` → `tarefas/titular.ts`.
+- **Exportação**: a seção `tarefas` do `dados.json` sai por `tarefasParaExportacao` (`src/modules/tarefas/titular.ts:16`),
+  por inclusão explícita (a tabela é `staff_only`); detalhe em [§5.11.6](05-agenda-portal-conteudo.md#5116-lgpd-e-privacidade).
+
+### 2.12.6 O que está no banco e ainda não tem código
+
+`formularios_impressao`, `google_agenda_conexoes` e `google_agenda_eventos` nascem no PR 1 com RLS, gatilhos e testes de
+banco, sem módulo, fila, rota nem tela: os PRs 2 (formulários, sem migration) e 3 (Google Agenda, sem migration) usam o
+banco como está. Nenhuma fila nova em `src/jobs/queues.ts` e nenhuma variável nova em `src/env.ts` no PR 1. A imagem anterior
+roda sobre o banco do PR 1 (só tabelas novas e CHECKs com um tipo a mais).
+
+### Divergências do Plano 29 (PR 1) no banco
+
+Continuação da tabela de [Divergências encontradas](#divergências-encontradas) (o código é a referência):
+
+| # | Spec diz | Código faz | Onde |
+|---|---|---|---|
+| 15 | Spec do Plano 29, §9: "A gerada não tem edição à mão" | A gerada recria os dois CHECKs de `stored_files` com `NOT VALID`, editados à mão, e um comentário (pedido da orquestradora em 24/11/2026); o `VALIDATE CONSTRAINT` fica para um deploy seguinte (SUS-116). A edição tem de ser refeita no §5 | `0140_tarefas_google_formularios.sql:93-99`, `:113-114` |
+| 16 | Spec do Plano 29, §4.2: `apagarTarefasDosAnonimizados(db)` em `src/modules/tarefas/titular.ts` | `apagarTarefasDosAnonimizados(tx)` em `src/modules/pacientes/lgpd.ts`, com o envoltório `redeDasTarefas` por tenant (guarda da RN-611). A spec e o plano ganharam a nota da T5a (24/11/2026) | `src/modules/pacientes/lgpd.ts:685`, `:697` |
+| 17 | Spec do Plano 29, §9.1 e §9.2: fábricas de `tarefas` e `notas` sem a coluna de autoria | As fábricas mandam `criada_por`/`atualizada_por` com `coalesce(app_current_user(), gen_random_uuid())` (coluna `NOT NULL`; molde do Plano 20) | `test/isolamento.test.ts:208-214` |
+| 18 | Spec do Plano 29, §9.3 e §9.4 (o que cada papel faz) | Decisões da T1b onde a spec não fixava: `pedido_por` e o `conectado_por` da reconexão **forçados** à usuária (no INSERT da conexão, outro valor é recusado); o `worker` não insere em `formularios_impressao` nem em `google_agenda_conexoes`; a desconexão a partir de `reconectar` anula o `motivo` (senão o CHECK do motivo daria 23514); `id` e `created_at` fixos em `tarefas` e `notas`; `enviar_nome` muda em qualquer estado | `0141_rls_tarefas_google_formularios.sql:93-95`, `:146-148`, `:175-178`, `:230-233`, `:259-283` |
+| 19 | Spec do Plano 29, §9.7: com o Plano 26 na `main`, `recepcao_negada` e os gatilhos em `FUNCOES_COM_PAPEL` | Pendência do rebase: o Plano 26 não estava na `main` da conferência | `src/db/rls-guard.ts` |
 | 15 | Spec do Plano 26 (`docs/superpowers/specs/2026-11-17-nutridebby-26-relatorios-recepcionista-design.md`) §4.3, linha de `patient_cadastro`: a condição do paciente visível usa o `EXISTS` porque "a RLS de `patients` vale dentro da subconsulta da política" | O `EXISTS` repete os filtros (`status <> 'bloqueado' AND anonimizado_em IS NULL`) e não depende da RLS de `patients` dentro da subconsulta; o mesmo nas outras filhas | `drizzle/0135_rls_recepcao.sql:185-224` |
 | 16 | Spec do Plano 26, RN-505: `RECEPCAO_CONDICOES` guarda "os trechos exigidos na expressão (molde de `AUDIENCIA_EXIGE`)" | Guarda a **expressão inteira** do `USING` e do `WITH CHECK`, comparada por igualdade depois de normalizar: conferir por trecho deixaria passar `… OR NOT (…)` ou `… OR true` (revisão da T4) | `src/db/rls-guard.ts:331-345` |
 | 17 | Spec do Plano 26, §4.4 e RN-511: três decisões ("recusa", "como nutri", "não se aplica"); a guarda olha o gatilho de tabela liberada "que lê `patients`" | Cinco decisões (também "sem mudança" e "só recepcao"); a guarda também exige decisão para o gatilho de tabela liberada que lê **tabela negada** à recepção (a classe da RE-D62, como `consultations`) | `src/db/rls-guard.ts:491`, `:578-590` |

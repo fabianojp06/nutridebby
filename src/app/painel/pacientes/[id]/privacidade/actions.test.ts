@@ -36,6 +36,7 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+const { revalidatePath } = await import('next/cache');
 const { atenderExclusaoAction, enviarPedidoIaAction, retiradaIaAction } = await import('./actions');
 const db = getDb();
 afterAll(async () => {
@@ -60,6 +61,8 @@ describe('atenderExclusaoAction (US-018, Plano 06)', () => {
     await withTenant(N.ctx, (tx) => tx.insert(diaryEntries).values({ tenantId: N.tenantId, patientId: p.id, refeicao: 'Almoço', texto: 'arroz', fotoPath: foto.caminho, fotoStatus: 'pronta' }), db);
 
     expect(await atenderExclusaoAction(p.id, {}, confirmacao(p.nome))).toEqual({});
+    // o contador "Tarefas (n)" do menu sai do layout do painel (RN-606)
+    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith('/painel', 'layout');
 
     const [paciente] = await withTenant(N.ctx, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), db);
     expect(paciente.status).toBe('bloqueado');

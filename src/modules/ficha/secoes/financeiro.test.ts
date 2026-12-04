@@ -51,7 +51,7 @@ async function quatroLancamentos(T: TenantDeTeste, patientId: string) {
 
 describe('seção "Financeiro" no Início (US-308, RN-329)', () => {
   it('no registro: última linha, título "Financeiro", sempre disponível, leitura auditada pela entidade financeiro, "Ver todos" e "Nova entrada" com o paciente', () => {
-    expect(SECOES_DA_FICHA.at(-4)).toBe(secaoFinanceiro); // depois dele, só as seções de outros planos: Mensagens (25), Questionários (27) e Consultas (23)
+    expect(SECOES_DA_FICHA.at(-5)).toBe(secaoFinanceiro); // depois dele, só as seções de outros planos: Mensagens (25), Tarefas (29), Questionários (27) e Consultas (23)
     expect(secaoFinanceiro.id).toBe('financeiro');
     expect(secaoFinanceiro.titulo).toBe('Financeiro');
     expect(secaoFinanceiro.leitura).toEqual({ entidade: 'financeiro' });

@@ -465,6 +465,27 @@ Plano 23, re-revisão do /code-review do PR #59 (17/11/2026): os 5 itens resolvi
   bloqueios; borda `<=` × `<` entre validade SQL e TS. Cruzar sempre com o EXCLUDE, o leitor TS e a borda do TS.
 - Junção de linhas desdobradas por chave de horário (juntarPares) vale só enquanto o par não pode nascer: quando a tarefa
   seguinte liberar regras por local na mesma faixa, a junção e o "apaga a outra metade" passam a apagar regra legítima.
+Plano 29, T1a/T1b (tarefas, notas, formulários, Google; 24/11/2026): sem Critical/Important na lente banco.
+- Molde TN-D39 (gatilho: tenant → papel → UPDATE sem mudança → regras) só é seguro porque TODO papel fora de nutri/worker
+  é negado pela RLS da tabela (staff_only, publico_negado, paciente_sem_*, conta sem tenant). Conferir isso a cada tabela
+  com o molde: tabela sem staff_only ou com app_allow_paciente_escrita faria o passo 2 virar fail-open para o paciente.
+- Repetiu "trava da mãe no BEFORE UPDATE/DELETE depois da trava da linha" (tarefas_regras, FOR KEY SHARE do titular):
+  ciclo com a anonimização (paciente FOR UPDATE → DELETE das filhas). Apontar à tarefa do módulo: paciente antes da linha.
+- "Gerada sem edição" se prova regenerando: cópia de drizzle/ até a migration anterior no scratchpad (journal filtrado),
+  config sem import e com `out` RELATIVO ao cwd, `drizzle-kit generate --config` e diff com a do branch.
+Plano 29, T2 (módulo de tarefas, 24/11/2026): sem Critical/Important na lente banco (papel antes da transação, travas
+paciente KEY SHARE → tarefa FOR UPDATE com teste de intercalação que discrimina, auditRead/recordAudit corretos).
+- "Releitura do patient_id entre leitura sem trava e FOR UPDATE": antes de aceitar o 40P01 residual, ver se é ALCANÇÁVEL —
+  atribuir exige titular visível e só a anonimização (prazo de 20 anos) apaga as filhas; o bloqueio não toca a tabela. Se a
+  tarefa que liga o bloqueio passar a tocar a tabela filha, o ciclo volta.
+- Guarda de imports "fora do portal" que cobre só `src/modules/portal`: as rotas do portal ficam em `src/app/p` e os jobs de
+  push no worker (contexto `worker` vê tudo, staff_only não protege). Pedir as pastas reais.
+Plano 29, T5a (ficha, titular, anonimização das tarefas; 24/11/2026): sem Critical/Important na lente banco.
+- Seção da ficha sem `leitura`: conferir contra o que a LISTA equivalente audita (se a lista filtrada pelo paciente não
+  chama auditRead e a seção devolve menos que ela — rótulo genérico, data, situação —, sem `leitura` é coerente).
+- Guarda de grafo (RN-611) confere o TEXTO só dos arquivos dentro da pasta-raiz: módulo compartilhado alcançável
+  (lgpd.ts) pode importar a tabela do barril. Aceitável se ali só houver DELETE/contagem, nunca leitura de conteúdo.
+- Funções quase homônimas (rede exportada × invólucro com try/catch, "Dos"/"De") — apontar como Minor.
 
 Plano 20, T12 (seção Financeiro no Início, 17/11/2026):
 - Lista fechada de imports (ex.: `IMPORTS_PERMITIDOS` de `ficha/secoes`) liberando um módulo inteiro que também exporta

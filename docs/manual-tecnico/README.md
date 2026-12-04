@@ -1045,6 +1045,88 @@ Conferido no branch `runner-proprio` em `bbd7728` (antes do merge; mergeado no P
 **Para decidir com o dono** (tipo Comp.): #10, #18, #28, #32, #35, #36, #39, #40, #55, #58, #59, #68, #74, #153 e #168. As de tipo Doc entram na
 próxima versão da spec ou do documento citado.
 Plano 22, PR 2: #145 (Comp.).
+
+---
+
+## Plano 29, PR 1: tarefas, notas e o banco do plano
+
+| Item | Valor |
+|---|---|
+| Conferido contra | Branch `plano-29-c` em `b9d8caf` (T1 a T5b do PR 1 e os Minors da revisão da T5b; base `main` `96d6f94`, merge do #71, mais a spec e o plano em `07012d3`), em 24/11/2026, antes do E2E, da revisão final, do §5 e do merge |
+| Spec e plano | `docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md` v0.3 e `docs/superpowers/plans/2026-11-17-nutridebby-29-google-tarefas-formularios.md` (Tasks 1 a 5) |
+| Escopo do PR 1 | Todo o banco do plano (TN-D1) e as telas de Tarefas e Notas. Formulários para imprimir (PR 2), Google Agenda (PR 3) e o questionário pré-consulta (PR 4, com portão no Plano 27) ainda não têm código |
+| Migrations | `0140_tarefas_google_formularios` (gerada, com os CHECKs de `stored_files` em `NOT VALID` editados à mão) e `0141_rls_tarefas_google_formularios` (custom); 134 arquivos em `drizzle/` no branch |
+| Runbook | `docs/operacao/google-agenda.md` (aberto no PR 1, com a seção "PR 1 — Volta atrás"; os PRs 2 e 3 completam) |
+
+**Números provisórios das migrations.** A `main` já tem uma 0132 e uma 0133 (PR #70, Plano 25, `c5a4050`): na vez do trem, o
+§5 de `docs/operacao/sessoes-paralelas.md` gera as duas do Plano 29 de novo, com outros números, e reaplica o `NOT VALID`.
+O manual escreve as duas sempre com o nome inteiro (`0140_tarefas_google_formularios`, `0141_rls_tarefas_google_formularios`,
+também nas citações `….sql:N`), e nunca "0132" ou "0133" sozinhos para o Plano 29: depois do §5, basta trocar esses dois
+nomes em `docs/manual-tecnico/` (`grep -rn "0132_tarefas\|0133_rls_tarefas" docs/manual-tecnico`) e as linhas da gerada, se
+os CHECKs de `stored_files` da `main` tiverem mudado (a custom é colada inteira, as linhas dela não andam).
+
+**O que o PR 1 entrega.**
+
+- Banco ([§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1)): `tarefas`
+  (com `patient_id` anulável, auditada, entidade "Tarefas"), `notas`, `formularios_impressao`, `google_agenda_conexoes` e
+  `google_agenda_eventos`, as cinco `staff_only`, com gatilhos de colunas por papel na ordem tenant → papel → regras
+  (TN-D39), sem `SECURITY DEFINER` (TN-D41); `formulario_pdf` nos CHECKs de `stored_files` (`NOT VALID`, SUS-116).
+- Módulo `tarefas` e telas ([§5.11](05-agenda-portal-conteudo.md#511-tarefas-e-notas-no-painel-plano-29-pr-1)):
+  `/painel/tarefas` (filtros, 50 por página, nova, tela da tarefa com `auditRead` só com paciente) e `/painel/tarefas/notas`
+  (até 10 fixadas); item "Tarefas (n)" no menu, por âncora de `href` (TN-D55); `MensagemComFoco`.
+- Ficha: seção "Tarefas" no fim do registro do Plano 18 e "Tarefa" no Adicionar, grupo "Outros" (`hrefDoPaciente`, TN-D74).
+- LGPD: `tarefas` no `dados.json` (escopos titular e equipe); guardadas e escondidas no pedido de exclusão, apagadas na
+  anonimização, com a rede diária `apagarTarefasDosAnonimizados` em `pacientes/lgpd.ts`; textos provisórios do E-09 (itens
+  24 a 26) na aba Privacidade e nos dois e-mails de exclusão.
+- Manual guiado: guia `tarefas` (v1), `boas-vindas` v5 e `inicio-paciente` v3 ([§5.11.7](05-agenda-portal-conteudo.md#5117-manual-guiado)).
+- Testes, E2E (`e2e/tarefas.spec.ts`, axe dos estados novos) e carga (2.000 tarefas por consultório, a medir)
+  ([§7.14](07-testes-qualidade-e-processo.md#714-testes-do-plano-29-pr-1)). Nenhuma fila nem variável de ambiente nova.
+
+**Onde mora.**
+
+| Assunto | Capítulo dono | Citado também em |
+|---|---|---|
+| Tarefas e Notas (módulo, telas, menu e contador, seção da ficha, LGPD, guias) | [§5.11](05-agenda-portal-conteudo.md#511-tarefas-e-notas-no-painel-plano-29-pr-1) | §1.6, §1.10, §2.12, §7.14 |
+| Banco do Plano 29 (as cinco tabelas, gatilhos, `stored_files`, listas das guardas) | [§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1) | §5.11, §7.14; `docs/operacao/google-agenda.md` |
+
+**Identificadores do Plano 29.**
+
+| Prefixo | O que é | Onde está |
+|---|---|---|
+| US-600 a US-614, RN-600 a RN-639, RNF-60x, CS-60x, R-6xx, C-6xx, PM-Tn, P-Tn | Histórias, regras, requisitos, critérios, riscos, conflitos com sessões paralelas, pontos para o plano e pendências externas da spec do Plano 29 (faixa 600) | Spec do Plano 29 |
+| TN-Dn | Decisões do Plano 29 (TN-D1 a TN-D85; o prefixo "TN-" evita colisão com o Dx dos planos) | Spec do Plano 29, §14; plano, "Decisões" |
+
+### Divergências do Plano 29, PR 1
+
+Conferido em `b9d8caf` (24/11/2026); detalhe nas divergências 15–19 do [cap. 2](02-banco-de-dados.md#divergências-do-plano-29-pr-1-no-banco),
+28–39 do [cap. 5](05-agenda-portal-conteudo.md#divergências-do-plano-29-pr-1-nas-telas) e 12–13 do
+[cap. 7](07-testes-qualidade-e-processo.md#divergências-do-plano-29-pr-1-nos-testes). **Os números a partir de 161 colidem
+com os dos outros planos em execução ao mesmo tempo** (22 PR 4, 23, 25, 26, 27, todos a partir de 161): quem entrar depois
+na `main` renumera as suas no rebase, como no Plano 20.
+
+| # | Fonte | Diz | Código | Tipo | Cap. |
+|---|---|---|---|---|---|
+| 161 | Spec do Plano 29, §9 | "A gerada não tem edição à mão" | CHECKs de `stored_files` em `NOT VALID`, editados à mão (a refazer no §5); o `VALIDATE` num deploy seguinte (SUS-116) | Pend. | 2 #15 |
+| 162 | Spec §4.2 | `apagarTarefasDosAnonimizados(db)` em `tarefas/titular.ts` | `(tx)` em `pacientes/lgpd.ts`, com o envoltório `redeDasTarefas` (guarda da RN-611); nota da T5a na spec | Doc | 2 #16 |
+| 163 | Spec §9.1, §9.2 | Fábricas sem a coluna de autoria | `coalesce(app_current_user(), gen_random_uuid())` | Doc | 2 #17 |
+| 164 | Spec §9.3, §9.4 | O que cada papel faz | Decisões da T1b onde a spec não fixava (autor forçado, `worker` sem INSERT, `motivo` anulado na desconexão, `id`/`created_at` fixos) | Doc | 2 #18 |
+| 165 | Spec §9.7 | Com o Plano 26: `recepcao_negada`, `FUNCOES_COM_PAPEL` | Pendência do rebase sobre o Plano 26 | Pend. | 2 #19 |
+| 166 | Spec §4.1, RN-606 | Prop `tarefas: number`; `count` na transação do layout | `ItemComContador`; `count` em transação própria, no `Promise.all` das dúvidas | Doc | 5 #28 |
+| 167 | RN-601 | Prazo de hoje − 5 anos a hoje + 5 anos | Ano civil: 01/01 de `ano − 5` a 31/12 de `ano + 5` | Doc | 5 #29 |
+| 168 | Spec §6.2 | Lista fechada dos textos | Textos novos fora dela (ajuda do título com o paciente, "Nota não encontrada.", "Voltar para Notas", `erroFixar`, "Nenhum", rótulos acessíveis, itens dos guias) | Pend. | 5 #30 |
+| 169 | E-09, itens 24 a 26 | Redação do aviso sobre as tarefas na exclusão | Textos provisórios na aba Privacidade e nos dois e-mails, à espera do advogado e do CRN (P-T6) | Pend. | 5 #31 |
+| 170 | Spec §4.1 | `?ok=…&erro=fixadas` nas Notas | Também `&nota=`, `?erro=falha` e `&envio=` | Doc | 5 #32 |
+| 171 | RN-610 | Ordem por `updated_at` | Fixar não muda `updated_at`, mas troca `atualizada_por` | Doc | 5 #33 |
+| 172 | RN-611 | Guarda em `ia` e `portal` | Também `src/app/p`, `lembretes` e `notificacoes` | Doc | 5 #34 |
+| 173 | Spec (silente) | Qual nome do paciente as tarefas mostram | Nome de registro; o nome social pede decisão do dono | Comp. | 5 #35 |
+| 174 | Spec §6.2 | Ação "Editar" | Sem botão: o título é o link para a edição | Doc | 5 #36 |
+| 175 | Spec §7 | — | Sem JavaScript não há exclusão; "Salvar tarefa" volta à lista sem o `?paciente=` | Doc | 5 #37 |
+| 176 | Spec §4.1, US-613, RN-609 | Recepção sem acesso; cartão do painel inicial e busca do Plano 28 | Pendência do rebase sobre os Planos 26 e 28 (`tarefasDoInicio` sem chamador) | Pend. | 5 #38 |
+| 177 | R-310 do Plano 20 | Menu com até 9 itens | Até 10, com `px-3` (decisão da orquestradora, 24/11/2026); reorganização depois dos Planos 25 a 28 | Pend. | 5 #39 |
+| 178 | Plano, Task 5 | `exportacao-job.test.ts` | Casos em `exportacao.test.ts` | Doc | 7 #12 |
+| 179 | Plano, Task 5 | E2E verde e carga medida | Escritos e não rodados em `b9d8caf` | Pend. | 7 #13 |
+
+Plano 29, PR 1: para decidir com o dono, #173 (Comp.).
 ### Mensagens e recados (Plano 25, PR 2)
 
 Conferido no branch `plano-25-chat-recados` em `fdeefa0` (Tarefas 2 a 7, antes do merge do PR 1 e do rebase; 23/11/2026),
