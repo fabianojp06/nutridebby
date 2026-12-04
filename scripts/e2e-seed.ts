@@ -127,6 +127,18 @@ export const E2E_SITE_PACIENTES = {
   menor: pacienteDoSite('menor', 'Paciente Site Menor'),
   semNascimento: pacienteDoSite('sem-nascimento', 'Paciente Site Sem Nascimento'),
 } as const;
+/**
+ * Plano 28 (T9c): um segundo consultório de site, `e2e-site-portal` (/n/e2e-site-portal), só para o fluxo do paciente novo que
+ * opina, tem a opinião publicada, altera, retira a autorização e apaga (e2e/site-opinioes-portal.spec.ts). Fica à parte do
+ * `e2e-site` porque a publicação da opinião aparece no site público, e as contagens das outras specs (duas opiniões no site,
+ * "5 de 5") rodam em paralelo com ele. Um só paciente (elegível, sem opinião) e a nutricionista que publica.
+ */
+export const E2E_SITE_PORTAL = {
+  slug: 'e2e-site-portal',
+  nomeProfissional: 'Nutri Portal E2E da Silva',
+  nutri: { email: 'site-portal-nutri-e2e@nutridebby.test', password: 'Nutri2026segura' },
+  paciente: pacienteDoSite('portal', 'Paciente Portal Opinião'),
+};
 export const E2E_SITE_MEDIA = [1, 2, 3, 4, 5].map((n) => pacienteDoSite(`media-${n}`, `Paciente Site Média ${n}`));
 
 const db = getDb();
@@ -1391,6 +1403,57 @@ for (const [k, [cred, estado]] of PACIENTES_DO_SITE.entries()) {
     },
     db,
   );
+}
+
+// Plano 28 (T9c): o consultório `e2e-site-portal` (E2E_SITE_PORTAL), mesmo padrão do `e2e-site` acima, com um paciente
+// elegível que ainda não opinou. Repetível: a opinião que sobrar de uma execução interrompida sai aqui (pela sessão do
+// próprio paciente, como o "Apagar minha opinião").
+const [consultorioPortal] = await db
+  .insert(tenants)
+  .values({ slug: E2E_SITE_PORTAL.slug, nomeExibicao: 'Consultório Site Portal E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...PERFIL_DO_SITE, nomeProfissional: E2E_SITE_PORTAL.nomeProfissional, crn: 'CRN-3 28029' })
+  .onConflictDoUpdate({ target: tenants.slug, set: { status: 'ativa', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...PERFIL_DO_SITE, nomeProfissional: E2E_SITE_PORTAL.nomeProfissional, crn: 'CRN-3 28029' } })
+  .returning({ id: tenants.id });
+await db.delete(user).where(eq(user.email, E2E_SITE_PORTAL.nutri.email));
+const portalNutriId = randomUUID();
+await db.insert(user).values({ id: portalNutriId, name: 'Nutri Portal E2E', email: E2E_SITE_PORTAL.nutri.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioPortal.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: portalNutriId, accountId: portalNutriId, providerId: 'credential', password: await hashPassword(E2E_SITE_PORTAL.nutri.password) });
+const ctxPortal: TenantContext = { tenantId: consultorioPortal.id, role: 'nutri', actorUserId: portalNutriId };
+await removerFotoDoSite(ctxPortal, { db });
+await withTenant(
+  ctxPortal,
+  (tx) => tx.insert(siteProfissional).values({ tenantId: consultorioPortal.id, ...SITE_DE_PARTIDA }).onConflictDoUpdate({ target: siteProfissional.tenantId, set: SITE_DE_PARTIDA }),
+  db,
+);
+{
+  const cred = E2E_SITE_PORTAL.paciente;
+  const senha = await hashPassword(cred.password);
+  const [ja] = await db.select({ id: user.id }).from(user).where(eq(user.email, cred.email));
+  const userId = ja?.id ?? randomUUID();
+  if (ja) {
+    await db.update(account).set({ password: senha }).where(eq(account.userId, userId));
+  } else {
+    await db.insert(user).values({ id: userId, name: cred.nome, email: cred.email, emailVerified: true, appRole: 'paciente' });
+    await db.insert(account).values({ id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: senha });
+  }
+  await db.insert(consents).values({ userId, tenantId: consultorioPortal.id, termoVersao: TERMO_PACIENTE, ip: null }).onConflictDoNothing();
+  const patientId = await withTenant(
+    ctxPortal,
+    async (tx) => {
+      const [p] = await tx
+        .insert(patients)
+        .values({ tenantId: consultorioPortal.id, userId, nome: cred.nome, dataNascimento: '1990-01-01', sexo: 'F', email: cred.email, origem: 'nutri' })
+        .onConflictDoUpdate({ target: [patients.tenantId, patients.email], set: { userId, nome: cred.nome, dataNascimento: '1990-01-01', status: 'ativo', updatedAt: new Date() } })
+        .returning({ id: patients.id });
+      const [feita] = await tx.select({ id: appointments.id }).from(appointments).where(and(eq(appointments.patientId, p.id), eq(appointments.status, 'realizada'))).limit(1);
+      if (!feita) {
+        const inicio = new Date(Date.UTC(agoraDoSite.getUTCFullYear(), agoraDoSite.getUTCMonth(), agoraDoSite.getUTCDate() - 2, 13));
+        await tx.insert(appointments).values({ tenantId: consultorioPortal.id, patientId: p.id, inicio, fim: new Date(inicio.getTime() + 3_600_000), modalidade: 'presencial', origem: 'nutri', status: 'realizada', presencaEm: inicio });
+      }
+      return p.id;
+    },
+    db,
+  );
+  await withTenant({ tenantId: consultorioPortal.id, role: 'paciente', patientId, actorUserId: userId }, (tx) => tx.delete(opinioes).where(eq(opinioes.patientId, patientId)), db);
 }
 
 await stopBoss(); // a publicação do plano enfileira o PDF
