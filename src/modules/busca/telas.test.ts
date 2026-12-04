@@ -93,13 +93,13 @@ describe('TELAS_DO_PAINEL (RN-590, SP-D35)', () => {
 
 describe('guarda inversa do catálogo (SP-D71)', () => {
   it('lê os destinos do menu, do DO_HUB e dos CARTOES', () => {
-    expect(itensDoMenu({ exames: true, duvidas: true }).map((i) => i.href)).toEqual(expect.arrayContaining(['/painel/exames-recebidos', '/painel/duvidas', '/painel/financeiro']));
+    expect(itensDoMenu({ exames: true, mensagens: true, tarefas: true }).map((i) => i.href)).toEqual(expect.arrayContaining(['/painel/exames-recebidos', '/painel/mensagens', '/painel/tarefas', '/painel/financeiro']));
     expect(DO_HUB()).toEqual(expect.arrayContaining(['/painel/configuracoes', '/painel/whatsapp', '/painel/exames']));
     expect(CARTOES()).toEqual(expect.arrayContaining(['/painel/configuracoes/perfil', '/conta/seguranca', '/painel/exames/catalogo']));
   });
 
   it('todo href do menu (todas as condições ligadas), do DO_HUB e dos CARTOES está no catálogo ou em FORA_DA_BUSCA', () => {
-    const destinos = [...itensDoMenu({ exames: true, duvidas: true }).map((i) => i.href), ...DO_HUB(), ...CARTOES()];
+    const destinos = [...itensDoMenu({ exames: true, mensagens: true, tarefas: true }).map((i) => i.href), ...DO_HUB(), ...CARTOES()];
     expect(hrefsSemDecisao(destinos)).toEqual([]);
   });
 

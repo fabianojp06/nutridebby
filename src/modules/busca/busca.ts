@@ -111,7 +111,7 @@ export type FonteDeModelos = { tipo: string; rotulo: string; ler: (tx: Tx, termo
 
 /**
  * RN-591: o ponto de extensão dos modelos. Cada fonte com `limit`; quem acrescentar (Planos 19, 22, 27, pela T10d ou no
- * rebase deles) põe a linha no fim. Anamnese: sem `arquivado_em`; o filtro `finalidade = 'anamnese'` entra com a coluna
+ * rebase deles) põe a linha no fim. Anamnese: sem `arquivado_em`; o filtro `finalidade = 'anamnese'` (Plano 27, já na main)
  * do Plano 27 (pedido registrado nos desvios da T2), com o teste negativo do questionário de mesmo nome.
  */
 export const FONTES_DE_MODELOS: readonly FonteDeModelos[] = [
@@ -143,7 +143,7 @@ export const FONTES_DE_MODELOS: readonly FonteDeModelos[] = [
       const r = await tx
         .select({ id: anamnesisTemplates.id, nome: anamnesisTemplates.nome, iaGeracaoId: anamnesisTemplates.iaGeracaoId, aprovadoEm: anamnesisTemplates.aprovadoEm })
         .from(anamnesisTemplates)
-        .where(and(isNull(anamnesisTemplates.arquivadoEm), sql`unaccent(${anamnesisTemplates.nome}) ilike unaccent(${contem})`))
+        .where(and(isNull(anamnesisTemplates.arquivadoEm), eq(anamnesisTemplates.finalidade, 'anamnese'), sql`unaccent(${anamnesisTemplates.nome}) ilike unaccent(${contem})`))
         .orderBy(comecaPrimeiro(sql`${anamnesisTemplates.nome}`, comeca), asc(sql`unaccent(lower(${anamnesisTemplates.nome}))`), asc(anamnesisTemplates.id))
         .limit(limite);
       return r.map((m) => ({

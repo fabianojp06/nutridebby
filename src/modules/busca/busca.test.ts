@@ -164,6 +164,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     const sugerido = await modeloDePlano(T, 'Diabetes da Ana', g);
     const anamnese = await modeloDeAnamnese(T, 'Anamnese da Ana');
     await modeloDeAnamnese(T, 'Anamnese antiga da Ana', { arquivadoEm: new Date() });
+    await modeloDeAnamnese(T, 'Questionário da Ana', { finalidade: 'questionario' }); // Plano 27: modelo de questionário não é de anamnese
     const g2 = await geracaoNoBanco(app.db, T.ctx, { status: 'pronta' });
     const anamneseSugerida = await modeloDeAnamnese(T, 'Gestante da Ana', { iaGeracaoId: g2 });
 

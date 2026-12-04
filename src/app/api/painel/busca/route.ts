@@ -1,3 +1,4 @@
+import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
 import { requireApiNutri } from '@/lib/tenant-session';
 import { buscar, type ResultadoDaBusca } from '@/modules/busca/busca';
@@ -22,7 +23,7 @@ const fechado = (r: ResultadoDaBusca): ResultadoDaBusca => {
 export async function GET(req: Request) {
   const acesso = await requireApiNutri(req);
   if (!acesso.ok) return acesso.response;
-  const q = new URL(req.url).searchParams.get('q') ?? '';
+  const q = textoDaBusca(new URL(req.url).searchParams, 'q');
   try {
     const r = await buscar(acesso.ctx, q, { limite: 5 });
     return Response.json(fechado(r), { headers: SEM_CACHE });

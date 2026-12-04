@@ -64,6 +64,23 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
   // Plano 22 PR 1 e PR 2 (já na main): cartão "Exames" e as duas seções dele
   tela('Catálogo de exames', '/painel/exames/catalogo', `${HUB} › Exames › Catálogo`, ['exames', 'faixas de referência', 'valores de referência', 'laboratório', 'hemograma']),
   tela('Modelos de solicitação', '/painel/exames/modelos', `${HUB} › Exames › Modelos de solicitação`, ['solicitação de exames', 'pedido de exames', 'pedir exames']),
+  // Plano 29, 25, 26, 23, 22 e 27 (já na main quando o PR 1 do 28 entrou): as telas novas do menu e do hub (T10d antecipada: a
+  // guarda inversa de `telas.test.ts` exige uma decisão por destino)
+  tela('Tarefas', '/painel/tarefas', 'Tarefas', ['afazeres', 'lembretes', 'pendências', 'o que fazer hoje', 'tarefa']),
+  tela('Nova tarefa', '/painel/tarefas/nova', 'Tarefas › Nova tarefa', ['criar tarefa', 'adicionar tarefa', 'lembrar de']),
+  tela('Notas do consultório', '/painel/tarefas/notas', 'Tarefas › Notas', ['anotações', 'notas', 'bloco de notas', 'recados internos']),
+  tela('Mensagens', '/painel/mensagens', 'Mensagens', ['chat', 'conversas', 'conversa com paciente', 'mensagens dos pacientes', 'WhatsApp do app']),
+  tela('Recados', '/painel/mensagens/recados', 'Mensagens › Recados', ['aviso aos pacientes', 'comunicado', 'histórico de recados']),
+  tela('Novo recado', '/painel/mensagens/recados/novo', 'Mensagens › Novo recado', ['enviar recado', 'aviso para todos', 'comunicado aos pacientes']),
+  tela('Relatórios', '/painel/relatorios', 'Relatórios', ['indicadores', 'números do consultório', 'estatísticas', 'resultados', 'ranking']),
+  tela('Solicitações de consulta', '/painel/agenda/solicitacoes', 'Agenda › Solicitações', ['pedidos de consulta', 'aceitar pedido', 'recusar pedido', 'pedidos de agendamento']),
+  tela('Aniversariantes', '/painel/agenda/aniversariantes', 'Agenda › Aniversariantes', ['aniversário', 'parabéns', 'mensagem de aniversário']),
+  tela('Atendimento por mensagens', '/painel/configuracoes/mensagens', `${HUB} › Atendimento por mensagens`, ['horário do chat', 'liberar conversa', 'aviso por e-mail das mensagens', 'telenutrição']),
+  tela('Locais de atendimento', '/painel/agenda/locais', `${HUB} › Locais de atendimento`, ['consultório', 'sala', 'videoconferência', 'onde atendo', 'endereço']),
+  tela('Itens salvos de prescrição', '/painel/prescricao/itens', `${HUB} › Prescrição`, ['suplementos', 'fitoterápicos', 'manipulados', 'prescrição', 'receita']),
+  tela('Modelos de prescrição', '/painel/prescricao/modelos', `${HUB} › Prescrição › Modelos`, ['modelo de receita', 'receita pronta', 'fórmula']),
+  tela('Questionários pré-consulta', '/painel/questionarios', `${HUB} › Questionários pré-consulta`, ['questionário', 'formulário antes da consulta', 'envio automático do questionário', 'pré-consulta']),
+  tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
   // menu da conta
   tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];
@@ -73,6 +90,8 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
  * `telas.test.ts` exige motivo).
  */
 export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
+  '/painel/prescricao': 'Prefixo do DO_HUB (marca "Configurações" nas telas de prescrição), não é página: as telas são "Itens salvos de prescrição" e "Modelos de prescrição".',
+  '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
   '/painel/exames':
     'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
 };
