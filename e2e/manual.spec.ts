@@ -86,6 +86,7 @@ test('navegação pelo cliente: depois de concluir, ir a Pacientes e voltar ao I
 });
 
 test('axe com o tour aberto, em cada passo, nos modos claro e escuro', async () => {
+  test.setTimeout(120_000); // Plano 28 (T3): 8 passos × 2 modos × axe passaram dos 30 s do padrão (estourou no CI com o passo "Buscar")
   for (const tema of ['Claro', 'Escuro'] as const) {
     await escolherTema(page, tema);
     await page.goto('/painel?tour=boas-vindas');
