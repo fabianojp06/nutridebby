@@ -6,9 +6,10 @@ import type { ItemDaBusca } from './busca';
  * destino do menu, do `DO_HUB` e dos `CARTOES` de Configurações está aqui ou em `FORA_DA_BUSCA`, com motivo.
  *
  * Ponto de extensão: o plano que criar tela nova no menu, no hub ou numa aba principal acrescenta a linha dela no fim do
- * grupo (só acrescentar). A recepção (Plano 26) entra na T10b com `papeis` e o filtro de `ROTAS_DA_RECEPCAO`.
+ * grupo (só acrescentar). A recepção (Plano 26, T10b, RN-596) acha só as telas de `TELAS_DA_RECEPCAO`, todas em
+ * `ROTAS_DA_RECEPCAO` (guarda em `telas.test.ts`); tela nova nasce só da nutricionista.
  */
-export type PapelDaBusca = 'nutri';
+export type PapelDaBusca = 'nutri' | 'recepcao';
 /** As condições do menu (`itensDoMenu`): a tela só aparece com o recurso ligado. */
 export type CondicaoDaTela = 'exames' | 'duvidas';
 export type TelasLigadas = Readonly<Record<CondicaoDaTela, boolean>>;
@@ -21,6 +22,8 @@ export type TelaDoPainel = {
   sinonimos: readonly string[];
   papeis: readonly PapelDaBusca[];
   condicao?: CondicaoDaTela;
+  /** A recepção só acha com a permissão do Financeiro (como o item do menu, `itensDoMenu`). */
+  exigeFinanceiro?: true;
 };
 
 const NUTRI: readonly PapelDaBusca[] = ['nutri'];
@@ -34,7 +37,7 @@ const tela = (rotulo: string, href: string, caminho: string, sinonimos: readonly
 });
 const HUB = 'Configurações';
 
-export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
+const TELAS_BASE: readonly TelaDoPainel[] = [
   // menu do painel (ITENS_DO_MENU, ITEM_EXAMES, ITEM_DUVIDAS) e as telas de ação mais procuradas
   tela('Início', '/painel', 'Início', ['página inicial', 'painel', 'seu dia', 'hoje']),
   tela('Pacientes', '/painel/pacientes', 'Pacientes', ['lista de pacientes', 'prontuário', 'prontuários', 'ficha', 'clientes']),
@@ -88,6 +91,33 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
 ];
 
 /**
+ * RN-596 (T10b): as telas que a recepção acha, por `href` — o menu dela (Início, Pacientes, Agenda, Financeiro, Relatórios),
+ * as telas de ação do cadastro e da agenda e o manual. Todas estão em `ROTAS_DA_RECEPCAO` (a guarda de `telas.test.ts` confere
+ * nos dois sentidos). Só acrescentar quando a rota entrar lá. Telas do Financeiro: só com a permissão (`exigeFinanceiro`).
+ */
+export const TELAS_DA_RECEPCAO: readonly string[] = [
+  '/painel',
+  '/painel/pacientes',
+  '/painel/pacientes/novo',
+  '/painel/agenda',
+  '/painel/agenda/nova',
+  '/painel/agenda/pendencias',
+  '/painel/agenda/solicitacoes',
+  '/painel/financeiro',
+  '/painel/financeiro/lancamentos',
+  '/painel/financeiro/pendencias',
+  '/painel/financeiro/relatorios',
+  '/painel/relatorios',
+  '/painel/ajuda',
+];
+const COM_FINANCEIRO: readonly string[] = ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios'];
+
+/** O catálogo: as telas da nutricionista, com `recepcao` em `papeis` só nas de `TELAS_DA_RECEPCAO`. */
+export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
+  TELAS_DA_RECEPCAO.includes(t.href) ? { ...t, papeis: ['nutri', 'recepcao'], ...(COM_FINANCEIRO.includes(t.href) ? { exigeFinanceiro: true as const } : {}) } : t,
+);
+
+/**
  * SP-D71: destinos do menu, do `DO_HUB` ou dos `CARTOES` que ficam fora do catálogo, com o motivo (a guarda inversa de
  * `telas.test.ts` exige motivo).
  */
@@ -122,11 +152,12 @@ function pontos(t: TelaDoPainel, termo: string): number | null {
 }
 
 /** As telas que casam com o termo (já normalizado), para o papel e com os recursos ligados; na ordem dos pontos e do catálogo. */
-export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: TelasLigadas; limite: number }): ItemDaBusca[] {
+export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: TelasLigadas; limite: number; financeiro?: boolean }): ItemDaBusca[] {
+  // `financeiro` só vale para a recepção (a nutricionista sempre tem); ausente = sem a permissão (falha fechada)
   const t = semAcento(termo);
   if (!t) return [];
   return TELAS_DO_PAINEL.flatMap((tela, i) => {
-    if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao])) return [];
+    if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao]) || (tela.exigeFinanceiro && o.papel === 'recepcao' && o.financeiro !== true)) return [];
     const p = pontos(tela, t);
     return p === null ? [] : [{ p, i, tela }];
   })

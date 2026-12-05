@@ -6,6 +6,8 @@
 export const MSG_BUSCA = {
   rotulo: 'Buscar',
   placeholder: 'Pacientes, telas, conteúdos e modelos',
+  /** T10b (RN-596): a recepção busca só pacientes e telas. */
+  placeholderDaRecepcao: 'Pacientes e telas',
   grupos: { pacientes: 'Pacientes', telas: 'Telas', conteudos: 'Conteúdos', modelos: 'Modelos' },
   inativo: 'Inativo',
   rascunho: 'Rascunho',

@@ -257,3 +257,22 @@ test('a recepção com a permissão do Financeiro lança e recebe, sem as Config
   await expect(page.getByRole('navigation', { name: 'Seções dos relatórios' }).getByRole('link')).toHaveText(['Pacientes', 'Agenda', 'Financeiro']);
   await page.context().close();
 });
+
+// Plano 28 (T10b, RN-596, US-573, CS-566): a busca da recepção — só "Pacientes" (link do cadastro) e "Telas"; sem conteúdos nem modelos.
+test('Buscar na recepção: o paciente leva ao cadastro (nunca ao prontuário) e as telas são só as dela; "Site profissional" não aparece (T10b)', async () => {
+  const campo = recepcao.getByRole('combobox', { name: 'Buscar' });
+  await recepcao.goto('/painel');
+  await campo.fill(`Aaa Recepção ${sufixo}`);
+  const lista = recepcao.getByRole('listbox', { name: 'Buscar' });
+  const opcao = lista.getByRole('option', { name: new RegExp(`Aaa Recepção ${sufixo}`) });
+  await expect(opcao).toBeVisible();
+  await expect(opcao.locator('a, [href]').first()).toHaveAttribute('href', new RegExp(`^/painel/cadastro/[0-9a-f-]{36}$`));
+  await campo.fill('site');
+  await expect(recepcao.locator('[data-busca-status]')).toContainText('Nada encontrado para “site”.');
+  await expect(campo).toHaveAttribute('placeholder', 'Pacientes e telas');
+  await recepcao.goto('/painel/busca?q=agen');
+  await expect(recepcao.getByRole('heading', { level: 1, name: 'Resultados para “agen”' })).toBeVisible();
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Telas' })).toBeVisible();
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Conteúdos' })).toHaveCount(0);
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Modelos' })).toHaveCount(0);
+});

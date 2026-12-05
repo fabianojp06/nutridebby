@@ -880,7 +880,7 @@ export const GUIAS: readonly Guia[] = [
   // arquivar (guarda em conteudo.test.ts): ela não tem essas telas nem esses botões.
   {
     id: 'recepcao-inicio',
-    versao: 1,
+    versao: 2, // Plano 28 (T10b): + o passo "Buscar" (a busca da recepção)
     papeis: ['recepcao'],
     padrao: /^\/painel$/,
     titulo: 'Início da recepção',
@@ -908,6 +908,7 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { titulo: 'Boas-vindas à recepção', texto: 'Um passeio rápido pelo painel da recepção. Você pode pular agora e rever depois no menu da sua conta.' },
       { alvo: 'menu', titulo: 'Menu do painel', texto: 'Início, Pacientes, Agenda e Relatórios ficam no topo. Com a permissão do Financeiro, o Financeiro aparece também.' },
+      { alvo: 'busca', titulo: 'Buscar', texto: 'Ache pacientes e telas pelo nome. Com o teclado, Ctrl+K (ou Cmd+K no Mac) leva direto ao campo.' },
       { alvo: 'agenda-hoje', titulo: 'Agenda de hoje', texto: 'As consultas de hoje, com o horário, o paciente e a situação. Abra uma consulta para confirmar, remarcar ou cancelar.' },
       { alvo: 'presenca', titulo: 'Presença a registrar', texto: 'Consultas que já passaram e continuam sem registro de presença. A recepção marca a falta; o atendimento é registrado pela nutricionista.' },
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },

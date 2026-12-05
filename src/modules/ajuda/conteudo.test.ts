@@ -681,12 +681,16 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
   });
   it('o guia `recepcao-inicio` (v1, só da recepção, em /painel) aponta para alvos do Início dela e do cabeçalho', () => {
     const g = GUIAS.find((x) => x.id === 'recepcao-inicio')!;
-    expect(g).toMatchObject({ versao: 1, papeis: ['recepcao'] });
+    expect(g).toMatchObject({ versao: 2, papeis: ['recepcao'] }); // v2: + o passo "Buscar" (Plano 28, T10b)
     expect(g.padrao.test('/painel')).toBe(true);
     expect(g.padrao.test('/painel/agenda')).toBe(false);
     const alvos = g.passos.flatMap((p) => (p.alvo ? [p.alvo] : []));
-    expect(alvos).toEqual(expect.arrayContaining(['menu', 'agenda-hoje', 'presenca']));
-    expect(alvos.filter((a) => !['menu', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
+    expect(alvos).toEqual(expect.arrayContaining(['menu', 'busca', 'agenda-hoje', 'presenca']));
+    expect(alvos.filter((a) => !['menu', 'busca', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
+    // T10b: o passo da recepção fala só do que ela acha (pacientes e telas), nunca de conteúdos nem modelos
+    const busca = g.passos.find((p) => p.alvo === 'busca')!;
+    expect(busca.texto).toMatch(/pacientes e telas/);
+    expect(busca.texto).not.toMatch(/conte[úu]dos|modelos/i);
     expect(GUIAS.at(-1)?.id).toBe('financeiro'); // o Financeiro continua o último
   });
   it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*` e o dos Relatórios (que é dos dois papéis, T11)', () => {

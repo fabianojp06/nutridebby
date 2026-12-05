@@ -59,7 +59,7 @@ const comecaPrimeiro = (coluna: SQL, comeca: string) => asc(sql`case when unacce
  * e o e-mail sem `unaccent`). Projeção sem e-mail, telefone ou idade (a sugestão aparece por cima da tela, SP-D34). Ordem:
  * começa com → contém → nome exibido → id. Exportada para o teste do 22021.
  */
-export async function pacientesDaBusca(tx: Tx, termo: string, limite: number): Promise<ItemDaBusca[]> {
+export async function pacientesDaBusca(tx: Tx, termo: string, limite: number, papel: PapelDaBusca = 'nutri'): Promise<ItemDaBusca[]> {
   const { contem, comeca } = padrao(termo);
   const exibido = sql`coalesce(${patientCadastro.nomeSocial}, ${patients.nome})`;
   const r = await tx
@@ -79,7 +79,8 @@ export async function pacientesDaBusca(tx: Tx, termo: string, limite: number): P
     id: p.id,
     rotulo: p.nomeSocial ?? p.nome,
     detalhe: p.status === 'arquivado' ? MSG_BUSCA.inativo : '',
-    href: `/painel/pacientes/${p.id}`,
+    // a recepção abre o cadastro (RN-515); o prontuário é só da nutricionista
+    href: papel === 'recepcao' ? `/painel/cadastro/${p.id}` : `/painel/pacientes/${p.id}`,
   }));
 }
 
@@ -169,39 +170,51 @@ async function modelosDaBusca(tx: Tx, termo: string, limite: number): Promise<It
     .map(({ i }) => i);
 }
 
-/** As condições do menu (`itensDoMenu`) lidas do consultório, no mesmo tx: as telas de exames e de dúvidas só ligadas. */
-async function telasDoConsultorio(tx: Tx, ctx: TenantContext, termo: string, limite: number): Promise<ItemDaBusca[]> {
-  const [t] = await tx.select({ exames: tenants.examesPacienteAtivadoEm, duvidas: tenants.iaNutriAtivadaEm }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-  const papel: PapelDaBusca = 'nutri';
-  return telasDaBusca(termo, { papel, ligadas: { exames: !!t?.exames, duvidas: !!t?.duvidas }, limite });
+/**
+ * As condições do menu (`itensDoMenu`) lidas do consultório, no mesmo tx: as telas de exames e de dúvidas só ligadas. A
+ * recepção não lê `tenants` (as duas telas são só da nutricionista): o catálogo dela é fixo (`TELAS_DA_RECEPCAO`) e o
+ * Financeiro depende da permissão da sessão (`financeiro`).
+ */
+async function telasDoConsultorio(tx: Tx, c: ContextoDaFonte): Promise<ItemDaBusca[]> {
+  if (c.ctx.role === 'recepcao') return telasDaBusca(c.termo, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: c.limite, financeiro: c.financeiro });
+  const [t] = await tx.select({ exames: tenants.examesPacienteAtivadoEm, duvidas: tenants.iaNutriAtivadaEm }).from(tenants).where(eq(tenants.id, c.ctx.tenantId));
+  return telasDaBusca(c.termo, { papel: 'nutri', ligadas: { exames: !!t?.exames, duvidas: !!t?.duvidas }, limite: c.limite });
 }
 
-type FonteDaBusca = { grupo: keyof ResultadoDaBusca; ler: (tx: Tx, c: { ctx: TenantContext; termo: string; limite: number }) => Promise<ItemDaBusca[]> };
+type ContextoDaFonte = { ctx: TenantContext; termo: string; limite: number; financeiro: boolean };
+type FonteDaBusca = { grupo: keyof ResultadoDaBusca; papeis: readonly PapelDaBusca[]; ler: (tx: Tx, c: ContextoDaFonte) => Promise<ItemDaBusca[]> };
 
-/** RN-593: as fontes, na ordem dos grupos, lidas em sequência no mesmo tx (nada de `Promise.all` num tx só). */
+/**
+ * RN-593: as fontes, na ordem dos grupos, lidas em sequência no mesmo tx (nada de `Promise.all` num tx só). RN-596: a recepção
+ * só tem `pacientes` e `telas`; as fontes de `conteudos` e `modelos` (tabelas negadas a ela) nem são consultadas — fonte nova
+ * nasce só da nutricionista, e `papeis` com a recepção é decisão explícita.
+ */
 export const FONTES_DA_BUSCA: readonly FonteDaBusca[] = [
-  { grupo: 'pacientes', ler: (tx, c) => pacientesDaBusca(tx, c.termo, c.limite) },
-  { grupo: 'telas', ler: (tx, c) => telasDoConsultorio(tx, c.ctx, c.termo, c.limite) },
-  { grupo: 'conteudos', ler: (tx, c) => conteudosDaBusca(tx, c.termo, c.limite) },
-  { grupo: 'modelos', ler: (tx, c) => modelosDaBusca(tx, c.termo, c.limite) },
+  { grupo: 'pacientes', papeis: ['nutri', 'recepcao'], ler: (tx, c) => pacientesDaBusca(tx, c.termo, c.limite, c.ctx.role === 'recepcao' ? 'recepcao' : 'nutri') },
+  { grupo: 'telas', papeis: ['nutri', 'recepcao'], ler: telasDoConsultorio },
+  { grupo: 'conteudos', papeis: ['nutri'], ler: (tx, c) => conteudosDaBusca(tx, c.termo, c.limite) },
+  { grupo: 'modelos', papeis: ['nutri'], ler: (tx, c) => modelosDaBusca(tx, c.termo, c.limite) },
 ];
 
 const vazio = (): ResultadoDaBusca => ({ pacientes: [], telas: [], conteudos: [], modelos: [] });
 
 /**
- * A busca da sessão `nutri`, numa transação só (RN-593). Termo fora do limite → grupos vazios, sem abrir transação.
- * RN-596: o ramo da recepção entra na T10b (Plano 26); até lá, outro papel recebe `Error` antes da transação e a rota
- * responde 403 (`requireApiNutri`).
+ * A busca da sessão `nutri` ou `recepcao`, numa transação só (RN-593). Termo fora do limite → grupos vazios, sem abrir
+ * transação. RN-596: a recepção recebe só "Pacientes" (pela RLS dela: sem bloqueado nem anonimizado; link do cadastro) e
+ * "Telas" (as dela, o Financeiro só com `financeiro`); `conteudos` e `modelos` vêm vazios e a tabela nem é lida. Outro papel
+ * recebe `Error` antes da transação (a rota responde 403 antes: `requireApiEquipe`). `financeiro` só vale na recepção
+ * (a nutricionista sempre tem); ausente = sem a permissão (falha fechada).
  */
-export async function buscar(ctx: TenantContext, q: string, o: { limite: LimiteDaBusca }, db: Db = getDb()): Promise<ResultadoDaBusca> {
-  if (ctx.role !== 'nutri') throw new Error('busca: só a sessão nutri');
+export async function buscar(ctx: TenantContext, q: string, o: { limite: LimiteDaBusca; financeiro?: boolean }, db: Db = getDb()): Promise<ResultadoDaBusca> {
+  if (ctx.role !== 'nutri' && ctx.role !== 'recepcao') throw new Error('busca: só a sessão da equipe (nutri ou recepcao)');
   const termo = normalizarTermo(q);
   if (termo === null) return vazio();
+  const financeiro = ctx.role === 'nutri' || o.financeiro === true;
   return withTenant(
     ctx,
     async (tx) => {
       const r = vazio();
-      for (const f of FONTES_DA_BUSCA) r[f.grupo] = await f.ler(tx, { ctx, termo, limite: o.limite });
+      for (const f of FONTES_DA_BUSCA) if (f.papeis.includes(ctx.role as PapelDaBusca)) r[f.grupo] = await f.ler(tx, { ctx, termo, limite: o.limite, financeiro });
       return r;
     },
     db,
