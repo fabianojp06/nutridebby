@@ -89,7 +89,7 @@ test('responder e apagar a resposta: "Resposta salva." e "Resposta apagada." anu
     await cartao.getByLabel('Resposta').fill('Obrigada pela confiança, até a próxima consulta!');
     await cartao.getByRole('button', { name: 'Salvar resposta' }).click();
     await expect(nutri.getByRole('status').filter({ hasText: 'Resposta salva.' })).toBeVisible();
-    await expect(nutri.getByText('Obrigada pela confiança, até a próxima consulta!')).toBeVisible();
+    await expect(nutri.locator('p').filter({ hasText: 'Obrigada pela confiança, até a próxima consulta!' }).first()).toBeVisible();
     // volta ao estado da semente: sem resposta (a semente a repõe, mas deixamos o consultório como achamos)
     nutri.once('dialog', (d) => void d.accept());
     await nutri.locator('li[id^="opiniao-"]').filter({ hasText: 'Atendimento atencioso e explicações claras.' }).getByRole('button', { name: 'Apagar resposta' }).click();

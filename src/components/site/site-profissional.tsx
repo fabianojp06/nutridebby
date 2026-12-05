@@ -115,9 +115,12 @@ export function SiteProfissional({ site, agendar, previa = false, topo }: { site
                   <li key={`${o.mes}-${i}`} className="space-y-1 rounded-2xl border border-borda p-3">
                     <p className="flex flex-wrap items-center gap-x-2">
                       {/* as estrelas são texto ("4 de 5"); os ícones são só enfeite */}
-                      <span aria-hidden="true" className="text-texto">
-                        {'★'.repeat(o.nota)}
-                        {'☆'.repeat(5 - o.nota)}
+                      <span aria-hidden="true" className="inline-flex gap-0.5 text-texto">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <svg key={n} viewBox="0 0 20 20" className="size-4" fill={n <= o.nota ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
+                            <path d="M10 1.8l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L10 14.2l-5 2.8 1.2-5.6L2 7.6l5.6-.6z" strokeLinejoin="round" />
+                          </svg>
+                        ))}
                       </span>
                       <span className="font-semibold">{MSG_SITE_PUBLICO.opiniaoNota(o.nota)}</span>
                       <span className="wrap-anywhere">{o.nome}</span>
