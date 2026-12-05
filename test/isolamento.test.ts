@@ -394,9 +394,9 @@ const IMUTAVEIS = new Set([
   'chat_leituras',
   // Plano 26: equipe_membros_regras recusa mudar id/tenant_id/user_id/papel/convidada_por/created_at com 42501 antes da RLS
   'equipe_membros',
-  // Plano 21: anthropometry_files_imutavel (0125) recusa qualquer mudança com 42501 antes da RLS
+  // Plano 21: anthropometry_files_imutavel (0146) recusa qualquer mudança com 42501 antes da RLS
   'anthropometry_files',
-  // Plano 21: anthropometry_colunas_fixas (0125) recusa mudar tenant_id/patient_id (colunas fixas) com 42501 antes da RLS
+  // Plano 21: anthropometry_colunas_fixas (0146) recusa mudar tenant_id/patient_id (colunas fixas) com 42501 antes da RLS
   'anthropometry',
   // Plano 28 (SP-D51): `opinioes` fica FORA desta lista — mover para outro tenant ou paciente cai na RLS ("row-level
   // security") pelo RETURN NEW antecipado do opinioes_regras; o 42501 do próprio gatilho (a nutri movendo patient_id, id ou
