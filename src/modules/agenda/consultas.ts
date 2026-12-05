@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { deadlockDetectado, exclusionViolation } from '@/db/errors';
 import { appointments, locaisAtendimento, patients, type AppointmentRow, type LocalRow, type TenantRow, type TipoDeLocal } from '@/db/schema';
@@ -214,8 +214,27 @@ export async function agendarPelaNutri(ctx: TenantContext, tenant: TenantAgenda,
  * as funções da agenda que a recepção alcança nunca o carregam; quem precisa dele (`motivoDoCancelamentoDaNutri`) o lê à parte.
  */
 export type ConsultaTravada = Omit<AppointmentRow, 'motivoCancelamento'>;
-export const { motivoCancelamento: _motivo, ...COLUNAS_SEM_MOTIVO } = getTableColumns(appointments);
-void _motivo;
+/** Lista de INCLUSÃO (revisão RLS): coluna nova de `appointments` só entra aqui depois de decidida para a recepção. */
+export const COLUNAS_SEM_MOTIVO = {
+  id: appointments.id,
+  tenantId: appointments.tenantId,
+  patientId: appointments.patientId,
+  inicio: appointments.inicio,
+  fim: appointments.fim,
+  modalidade: appointments.modalidade,
+  linkOnline: appointments.linkOnline,
+  status: appointments.status,
+  origem: appointments.origem,
+  confirmadaVia: appointments.confirmadaVia,
+  canceladoPor: appointments.canceladoPor,
+  canceladaEm: appointments.canceladaEm,
+  pedidoRemarcacaoEm: appointments.pedidoRemarcacaoEm,
+  remarcadaDe: appointments.remarcadaDe,
+  presencaEm: appointments.presencaEm,
+  createdAt: appointments.createdAt,
+  updatedAt: appointments.updatedAt,
+  localId: appointments.localId,
+};
 
 /** Consulta travada para escrita; outro tenant ou outro paciente (RLS) → não encontrada. */
 export async function lerConsultaParaEscrita(tx: Tx, id: string): Promise<ConsultaTravada> {
@@ -246,11 +265,13 @@ export async function moverConsulta(ctx: TenantContext, tenant: TenantAgenda, id
       async (tx) => {
         if (!idValido(id)) throw new ConsultaNaoEncontradaError();
         // `origem`: nenhuma escrita do app a muda depois de gravada; lida antes da trava (ordem paciente → local → consulta)
-        const [antes] = await tx.select({ patientId: appointments.patientId, origem: appointments.origem }).from(appointments).where(eq(appointments.id, id));
+        const [antes] = await tx.select({ patientId: appointments.patientId, origem: appointments.origem, localId: appointments.localId, linkOnline: appointments.linkOnline }).from(appointments).where(eq(appointments.id, id));
         if (!antes) throw new ConsultaNaoEncontradaError();
         if (ctx.role === 'recepcao') await carregarPacienteDaRecepcaoParaEscrita(tx, antes.patientId);
         else await carregarPacienteParaEscrita(tx, antes.patientId);
-        const v = await comLocal(tx, input, d, antes.origem === 'paciente', ctx.role);
+        // a recepção não vê o link da consulta (a tela o devolve vazio): no mesmo local, vazio = o link que já estava, nunca a sala
+        const entrada = ctx.role === 'recepcao' && !textoAparado(input.linkOnline) && input.localId === antes.localId && antes.linkOnline ? { ...input, linkOnline: antes.linkOnline } : input;
+        const v = await comLocal(tx, entrada, d, antes.origem === 'paciente', ctx.role);
         const c = await lerConsultaParaEscrita(tx, id);
         // Plano 23 (§4.3): o pedido (`solicitada`) não se altera — aceitar ou recusar antes
         if (!STATUS_ATIVOS.includes(c.status as StatusConsulta)) throw new ConsultaError({ geral: MSG_AGENDA.naoAlteravel });
@@ -301,14 +322,18 @@ const COLUNAS_DA_CONSULTA = {
   remarcadaDe: appointments.remarcadaDe,
   localId: appointments.localId,
 };
-const COLUNAS = {
-  c: COLUNAS_DA_CONSULTA,
+/**
+ * Plano 26 (RN-509, revisão RLS #1): `semLink` — a recepção nunca seleciona `link_online` (pode ser a sala fixa do local, que não
+ * sai do módulo): a coluna vem como `null`. Os dois formatos têm o mesmo tipo.
+ */
+const colunas = (semLink: boolean) => ({
+  c: semLink ? { ...COLUNAS_DA_CONSULTA, linkOnline: sql<string | null>`null` } : COLUNAS_DA_CONSULTA,
   paciente: patients.nome,
   origemPaciente: patients.origem,
   nascimento: patients.dataNascimento,
-};
+});
 /** Plano 23: o nome e o tipo do local, só nas leituras da equipe (`locais_atendimento` é staff_only, RN-406). */
-const COLUNAS_COM_LOCAL = { ...COLUNAS, localNome: locaisAtendimento.nome, localTipo: locaisAtendimento.tipo };
+const colunasComLocal = (semLink: boolean) => ({ ...colunas(semLink), localNome: locaisAtendimento.nome, localTipo: locaisAtendimento.tipo });
 const doLocal = and(eq(locaisAtendimento.tenantId, appointments.tenantId), eq(locaisAtendimento.id, appointments.localId));
 type Linha = { c: { [K in keyof typeof COLUNAS_DA_CONSULTA]: AppointmentRow[K] }; paciente: string; origemPaciente: string; nascimento: string | null; localNome?: string | null; localTipo?: LocalRow['tipo'] | null };
 const comoConsulta = ({ c, paciente, origemPaciente, nascimento, localNome, localTipo }: Linha): Consulta => ({
@@ -332,13 +357,13 @@ const comoConsulta = ({ c, paciente, origemPaciente, nascimento, localNome, loca
 
 /** D10: a agenda (nome, hora, situação) não é leitura auditada — mesmo critério da lista de pacientes. Só a equipe. */
 export async function listarAgenda(ctx: TenantContext, de: Date, ate: Date, db: Db = getDb()): Promise<Consulta[]> {
-  return withTenant(ctx, (tx) => listarAgendaNaTransacao(tx, de, ate), db);
+  return withTenant(ctx, (tx) => listarAgendaNaTransacao(tx, de, ate, { semLink: ctx.role === 'recepcao' }), db);
 }
 
 /** listarAgenda dentro de uma transação já aberta (o Início lê tudo numa só). Só na sessão da equipe (lê o local). */
-export async function listarAgendaNaTransacao(tx: Tx, de: Date, ate: Date): Promise<Consulta[]> {
+export async function listarAgendaNaTransacao(tx: Tx, de: Date, ate: Date, o: { semLink?: boolean } = {}): Promise<Consulta[]> {
   const rs = await tx
-    .select(COLUNAS_COM_LOCAL)
+    .select(colunasComLocal(o.semLink ?? false))
     .from(appointments)
     .innerJoin(patients, eq(patients.id, appointments.patientId))
     .leftJoin(locaisAtendimento, doLocal)
@@ -352,13 +377,13 @@ export async function listarAgendaNaTransacao(tx: Tx, de: Date, ate: Date): Prom
  * auditada (D10). O local (nome e tipo) só na sessão `nutri`.
  */
 export async function listarConsultas(ctx: TenantContext, onde: SQL | undefined, o: { ordem: 'asc' | 'desc'; limite: number }, db: Db = getDb()): Promise<Consulta[]> {
-  return withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, onde, { ...o, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao' }), db);
+  return withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, onde, { ...o, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao', semLink: ctx.role === 'recepcao' }), db);
 }
 
-export async function listarConsultasNaTransacao(tx: Tx, onde: SQL | undefined, o: { ordem: 'asc' | 'desc'; limite: number; comLocal?: boolean }): Promise<Consulta[]> {
+export async function listarConsultasNaTransacao(tx: Tx, onde: SQL | undefined, o: { ordem: 'asc' | 'desc'; limite: number; comLocal?: boolean; semLink?: boolean }): Promise<Consulta[]> {
   const base = o.comLocal
-    ? tx.select(COLUNAS_COM_LOCAL).from(appointments).innerJoin(patients, eq(patients.id, appointments.patientId)).leftJoin(locaisAtendimento, doLocal)
-    : tx.select(COLUNAS).from(appointments).innerJoin(patients, eq(patients.id, appointments.patientId));
+    ? tx.select(colunasComLocal(o.semLink ?? false)).from(appointments).innerJoin(patients, eq(patients.id, appointments.patientId)).leftJoin(locaisAtendimento, doLocal)
+    : tx.select(colunas(o.semLink ?? false)).from(appointments).innerJoin(patients, eq(patients.id, appointments.patientId));
   const rs = await base
     .where(onde)
     .orderBy(o.ordem === 'asc' ? asc(appointments.inicio) : desc(appointments.inicio))
@@ -379,7 +404,7 @@ export async function consultasDoPaciente(ctx: TenantContext, patientId: string,
 /** A consulta; o local (nome e tipo) só na sessão `nutri` (o portal lê pela projeção). */
 export async function buscarConsulta(ctx: TenantContext, id: string, db: Db = getDb()): Promise<Consulta | null> {
   if (!idValido(id)) return null;
-  const [r] = await withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, eq(appointments.id, id), { ordem: 'asc', limite: 1, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao' }), db);
+  const [r] = await withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, eq(appointments.id, id), { ordem: 'asc', limite: 1, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao', semLink: ctx.role === 'recepcao' }), db);
   return r ?? null;
 }
 

@@ -12,7 +12,7 @@ import { opcoesDeMes } from '@/modules/relatorios/periodo';
 import { AbasDosRelatorios, CriterioDoRanking } from './abas';
 import { FiltrosDoPeriodo } from './filtros';
 import { ConteudoDaSecao, semDados } from './secoes';
-import { acessoDaEquipe, filtroDaUrl, paraBusca, semPermissaoDaSecao, urlDaImpressao, urlDoCsv, type ParametrosDaUrl } from './url';
+import { acessoDaEquipe, filtroDaUrl, ROTA_DA_SECAO, paraBusca, semPermissaoDaSecao, urlDaImpressao, urlDoCsv, type ParametrosDaUrl } from './url';
 
 const M = MSG_RELATORIOS;
 export const ID_TITULO = 'titulo-relatorios';
@@ -31,6 +31,12 @@ export type SessaoDosRelatorios = { ctx: TenantContext; tenant: TenantDaTela; pa
  */
 export async function telaDosRelatorios(secao: Secao, s: SessaoDosRelatorios, parametros: ParametrosDaUrl): Promise<JSX.Element> {
   const acesso = acessoDaEquipe(s.papel, s.financeiro);
+  // o formulário GET manda `local=` vazio com "Todos os locais": a URL volta a ser a de antes (sem o parâmetro), como sem o filtro
+  if (parametros.local === '') {
+    const q = paraBusca(parametros);
+    q.delete('local');
+    redirect(q.size ? `${ROTA_DA_SECAO[secao]}?${q}` : ROTA_DA_SECAO[secao]);
+  }
   // RN-480 (RE-D47): a seção que o acesso não vê leva a "Sem permissão"
   if (!podeVerSecao(acesso, secao)) redirect(semPermissaoDaSecao(secao));
   const agora = new Date();

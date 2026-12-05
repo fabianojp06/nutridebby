@@ -228,7 +228,7 @@ export async function agendaDoPeriodoNaTransacao(
     f.local ? eq(appointments.localId, f.local) : undefined,
     f.paciente ? eq(appointments.patientId, f.paciente) : undefined,
   ];
-  const lidas = await listarConsultasNaTransacao(tx, and(...filtros), { ordem: 'asc', limite: LIMITE_DE_CONSULTAS, comLocal: true });
+  const lidas = await listarConsultasNaTransacao(tx, and(...filtros), { ordem: 'asc', limite: LIMITE_DE_CONSULTAS, comLocal: true, semLink: recepcao });
   const consultas = f.visao === 'lista' ? lidas : lidas.filter(naGrade);
   const bloqueios: AgendaDoPeriodo['bloqueios'] = recepcao ? await lerBloqueiosSemMotivo(tx, de, ate) : await lerBloqueios(tx, de, ate);
   const regras = (await lerRegras(tx)).filter((r) => !f.local || r.localId === f.local || r.localId === null);

@@ -176,6 +176,21 @@ describe('bloqueios, agenda e impressão sem o motivo (RN-509, RN-510)', () => {
   });
 });
 
+describe('o link da chamada não chega à recepção (revisão RLS #1)', () => {
+  it('buscarConsulta, listas e agenda devolvem linkOnline nulo para ela; mover sem informar link mantém o que estava; a nutricionista o lê', async () => {
+    const online = await novoLocal(app.db, T.ctx, { tipo: 'online', linkSala: 'https://sala.exemplo.test/fixa-2' });
+    const c = await consultaDireta(app.db, T.ctx, ana, dia(28, 9), 60, { localId: online, modalidade: 'online', linkOnline: 'https://chamada.exemplo.test/so-desta' });
+    expect((await buscarConsulta(rec, c, app.db))?.linkOnline).toBeNull();
+    expect((await buscarConsulta(T.ctx, c, app.db))?.linkOnline).toBe('https://chamada.exemplo.test/so-desta');
+    expect((await consultasDoPaciente(rec, ana, 100, app.db)).every((x) => x.linkOnline === null)).toBe(true);
+    const ag = await agendaDoPeriodo(rec, tenant, lerFiltros({ visao: 'semana', data: '2026-11-28' }, '2026-11-20'), { db: app.db, agora });
+    expect(ag.itens.every((i) => i.linkOnline === null)).toBe(true);
+    await moverConsulta(rec, tenant, c, entrada(ana, 28, 10, { localId: online, linkOnline: '' }), deps);
+    const [x] = await lido((tx) => tx.select().from(appointments).where(eq(appointments.id, c)));
+    expect(x.linkOnline).toBe('https://chamada.exemplo.test/so-desta');
+  });
+});
+
 describe('Solicitações pela recepção (RE-D59)', () => {
   it('lista só os pedidos de paciente cadastrado, aceita e recusa com o ator dela; o motivo da recusa não é gravado; a pessoa nova não é dela', async () => {
     await chaveDosPedidos(app.db, T, true);

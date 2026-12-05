@@ -90,7 +90,7 @@ const semRegistro = (agora: Date) => and(inArray(appointments.status, [...STATUS
 
 /** US-037 "Pendências": as 100 mais antigas (a contagem do título vem de `contarPendenciasDePresenca`). */
 export function pendenciasDePresenca(ctx: TenantContext, agora: Date, db: Db = getDb()): Promise<Consulta[]> {
-  return listarConsultas(ctx, semRegistro(agora), { ordem: 'asc', limite: 100 }, db);
+  return listarConsultas(ctx, semRegistro(agora), { ordem: 'asc', limite: 100 }, db); // listarConsultas já tira o link da recepção
 }
 
 export async function contarPendenciasDePresenca(ctx: TenantContext, agora: Date, db: Db = getDb()): Promise<number> {
@@ -157,12 +157,12 @@ export async function novidadesDaAgenda(ctx: TenantContext, agora: Date, db: Db 
 }
 
 /** As três listas numa transação (uma conexão), em sequência. */
-export async function novidadesDaAgendaNaTransacao(tx: Tx, agora: Date): Promise<Novidades> {
+export async function novidadesDaAgendaNaTransacao(tx: Tx, agora: Date, o: { semLink?: boolean } = {}): Promise<Novidades> {
   const semana = new Date(agora.getTime() - 7 * DIA_MS);
   const ativas = inArray(appointments.status, [...STATUS_ATIVOS]);
-  const pedidosRemarcacao = await listarConsultasNaTransacao(tx, and(isNotNull(appointments.pedidoRemarcacaoEm), ativas, gte(appointments.inicio, agora)), { ordem: 'asc', limite: 20 });
-  const marcadasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.origem, 'paciente'), gte(appointments.createdAt, semana), ativas), { ordem: 'asc', limite: 20 });
-  const canceladasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.canceladoPor, 'paciente'), gte(appointments.canceladaEm, semana)), { ordem: 'desc', limite: 20 });
+  const pedidosRemarcacao = await listarConsultasNaTransacao(tx, and(isNotNull(appointments.pedidoRemarcacaoEm), ativas, gte(appointments.inicio, agora)), { ordem: 'asc', limite: 20, semLink: o.semLink });
+  const marcadasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.origem, 'paciente'), gte(appointments.createdAt, semana), ativas), { ordem: 'asc', limite: 20, semLink: o.semLink });
+  const canceladasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.canceladoPor, 'paciente'), gte(appointments.canceladaEm, semana)), { ordem: 'desc', limite: 20, semLink: o.semLink });
   return { pedidosRemarcacao, marcadasPeloPaciente, canceladasPeloPaciente };
 }
 
@@ -195,6 +195,6 @@ export async function consultaParaIniciarAtendimento(ctx: TenantContext, patient
  * Plano 26 (RN-514): as pendências de presença numa transação já aberta, as `limite` mais antigas (o Início da recepção lê
  * tudo numa só; a contagem do título vem de `contarPendenciasDePresencaNaTransacao`).
  */
-export function pendenciasDePresencaNaTransacao(tx: Tx, agora: Date, limite: number): Promise<Consulta[]> {
-  return listarConsultasNaTransacao(tx, semRegistro(agora), { ordem: 'asc', limite });
+export function pendenciasDePresencaNaTransacao(tx: Tx, agora: Date, limite: number, o: { semLink?: boolean } = {}): Promise<Consulta[]> {
+  return listarConsultasNaTransacao(tx, semRegistro(agora), { ordem: 'asc', limite, semLink: o.semLink });
 }
