@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, date, foreignKey, index, integer, numeric, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { jsonbSeguro } from '../jsonb-seguro';
 import { user } from './auth';
 import { storedFiles, tenants } from './platform';
@@ -207,9 +207,9 @@ export const anthropometry = pgTable(
     fase: text('fase'),
     idadeGestacionalDias: integer('idade_gestacional_dias'),
     pesoPreGestacionalKg: numeric('peso_pre_gestacional_kg', { precision: 5, scale: 2, mode: 'number' }),
-    diametrosCm: jsonb('diametros_cm').$type<Record<string, number>>().notNull().default({}),
-    bioimpedancia: jsonb('bioimpedancia').$type<Record<string, number | string | boolean>>().notNull().default({}),
-    weltmanCm: jsonb('weltman_cm').$type<Record<string, number>>().notNull().default({}),
+    diametrosCm: jsonbSeguro('diametros_cm').$type<Record<string, number>>().notNull().default({}),
+    bioimpedancia: jsonbSeguro('bioimpedancia').$type<Record<string, number | string | boolean>>().notNull().default({}),
+    weltmanCm: jsonbSeguro('weltman_cm').$type<Record<string, number>>().notNull().default({}),
     alturaJoelhoCm: numeric('altura_joelho_cm', { precision: 4, scale: 1, mode: 'number' }),
     alturaEstimada: boolean('altura_estimada').notNull().default(false),
     pesoEstimado: boolean('peso_estimado').notNull().default(false),

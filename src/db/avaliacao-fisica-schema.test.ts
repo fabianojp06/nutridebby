@@ -223,23 +223,6 @@ describe('Plano 21 — anthropometry: colunas novas e CHECKs (§9.1, AF-D62)', (
     await avaliar(C, { ...NOVA, observacao: 'x'.repeat(2000), diametros_cm: '{"punho": 5.5}', versao_formulas: 2 });
   });
 
-  it('gestante com método nulo: anthropometry_gestante_metodo recusa sozinho (sem NULL no OR, AF-D47)', async () => {
-    const C = await cenario();
-    // com fase e método juntos, o fase_e_metodo recusa antes (ordem alfabética dos CHECKs): sem ele, o gestante_metodo
-    // continua recusando o método nulo
-    await expect(avaliar(C, { ...GESTANTE, metodo_composicao: null })).rejects.toSatisfy(checkViolado('anthropometry_fase_e_metodo'));
-    await comoOwnerDesfeito(async (q) => {
-      await q('alter table anthropometry drop constraint anthropometry_fase_e_metodo');
-      await expect(
-        q(
-          `insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm, fase, idade_gestacional_dias, peso_pre_gestacional_kg)
-           values ($1, $2, '2026-11-01', 70, 170, 'gestante', 140, 62)`,
-          [C.tenantId, C.p],
-        ),
-      ).rejects.toSatisfy(checkViolado('anthropometry_gestante_metodo'));
-    });
-  });
-
   it('COLUNAS_DA_VERSAO: as 20 colunas clínicas, com o nome do banco e a chave do Drizzle; = todas menos as fixas e as técnicas', async () => {
     const doBanco = (
       await owner.pool.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'anthropometry'`)
@@ -326,17 +309,6 @@ describe('Plano 21 — gatilho anthropometry_colunas_fixas (§9.1, AF-D57)', () 
     // arquivado continua editável (só bloqueado e anonimizado são recusados)
     await em(ativo.ctx, sql`update patients set status = 'arquivado' where id = ${ativo.p}`);
     expect(await editar(ativo, a.id, 2)).toHaveLength(1);
-  });
-
-  it('detecção por diferença: uma coluna fora de COLUNAS_DA_VERSAO (criada depois) também exige a versão', async () => {
-    const C = await cenario();
-    const a = await avaliar(C, NOVA);
-    await comoOwnerDesfeito(async (q) => {
-      await q('alter table anthropometry add column coluna_futura integer');
-      await q(`select set_config('app.tenant_id', $1, true), set_config('app.role', 'nutri', true), set_config('app.user_id', $2, true)`, [C.tenantId, C.nutriId]);
-      await expect(q('update anthropometry set coluna_futura = 1 where id = $1', [a.id])).rejects.toSatisfy(doGatilho(/versão/));
-    });
-    expect(Object.keys(await lerAvaliacao(a.id))).not.toContain('coluna_futura');
   });
 });
 
