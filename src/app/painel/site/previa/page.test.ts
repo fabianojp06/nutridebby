@@ -35,7 +35,7 @@ async function consultorio(perfil: Partial<typeof tenants.$inferInsert>) {
   sessao.atual = { ctx: T.ctx, tenant: row };
   return T;
 }
-const entrada = { chamada: 'Chamada da prévia', apresentacao: '', areas: [], formacao: [], links: { linkInstagram: '', linkFacebook: '', linkTiktok: '', linkYoutube: '', linkLinkedin: '', linkSite: '' }, estilo: 'areia', indexavel: true, mostrarEmail: false, mostrarTelefone: false, mostrarWhatsapp: false };
+const entrada = { chamada: 'Chamada da prévia', apresentacao: '', areas: [], formacao: [], links: { linkInstagram: '', linkFacebook: '', linkTiktok: '', linkYoutube: '', linkLinkedin: '', linkSite: '' }, estilo: 'areia', indexavel: true, mostrarEmail: false, mostrarTelefone: false, mostrarWhatsapp: false, mostrarLocais: true };
 const html = async () => renderToStaticMarkup(await PreviaPage());
 const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 

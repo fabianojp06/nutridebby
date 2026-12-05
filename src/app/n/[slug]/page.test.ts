@@ -49,6 +49,7 @@ const SITE = {
   formacao: ['Graduação em Nutrição — Universidade X (2015)'],
   redes: [] as { campo: string; rotulo: string; url: string }[],
   contatos: {} as Record<string, string>,
+  locais: [] as { nome: string; cidade: string | null; endereco: string | null; online: boolean }[], // Plano 28 (T10a)
   opinioes: { media: null as string | null, total: null as number | null, itens: [] as { nota: number; comentario: string | null; nome: string; mes: string; resposta: string | null }[] },
 };
 const props = { params: Promise.resolve({ slug: 'debby' }), searchParams: Promise.resolve({}) } as never;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { count } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { novoConteudo } from '../../../test/conteudos';
 import { makeDb } from '../../../test/db';
@@ -7,8 +8,10 @@ import { geracaoNoBanco } from '../../../test/ia';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import type { Db } from '@/db/client';
 import { closeDb } from '@/db/client';
-import { anamnesisTemplates, auditLog, mealPlans, patientCadastro } from '@/db/schema';
+import * as schema from '@/db/schema';
+import { anamnesisTemplates, auditLog, examesModelosSolicitacao, mealPlans, metasModelos, patientCadastro, prescricaoItensSalvos, prescricaoModelos } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
+import { sql } from 'drizzle-orm';
 import { ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { listarPacientes } from '@/modules/pacientes/pacientes';
 import { aprovarModeloPlano } from '@/modules/plano-alimentar/modelos';
@@ -164,7 +167,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     const sugerido = await modeloDePlano(T, 'Diabetes da Ana', g);
     const anamnese = await modeloDeAnamnese(T, 'Anamnese da Ana');
     await modeloDeAnamnese(T, 'Anamnese antiga da Ana', { arquivadoEm: new Date() });
-    await modeloDeAnamnese(T, 'Questionário da Ana', { finalidade: 'questionario' }); // Plano 27: modelo de questionário não é de anamnese
+    const questionario = await modeloDeAnamnese(T, 'Questionário da Ana', { finalidade: 'questionario' }); // Plano 27: não é de anamnese; T10d: fonte própria
     const g2 = await geracaoNoBanco(app.db, T.ctx, { status: 'pronta' });
     const anamneseSugerida = await modeloDeAnamnese(T, 'Gestante da Ana', { iaGeracaoId: g2 });
 
@@ -174,6 +177,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
       { id: anamnese, rotulo: 'Anamnese da Ana', detalhe: MSG_BUSCA.modeloDeAnamnese, href: `/painel/anamnese/modelos/${anamnese}` },
       { id: sugerido, rotulo: 'Diabetes da Ana', detalhe: 'Modelo de plano · Sugestão da IA — revise', href: `/painel/planos/modelos/${sugerido}` },
       { id: anamneseSugerida, rotulo: 'Gestante da Ana', detalhe: 'Modelo de anamnese · Sugestão da IA — revise', href: `/painel/anamnese/modelos/${anamneseSugerida}` },
+      { id: questionario, rotulo: 'Questionário da Ana', detalhe: MSG_BUSCA.questionario, href: `/painel/questionarios/${questionario}` }, // T10d: só no grupo dele, nunca como anamnese
     ]);
     expect(JSON.stringify(r)).not.toContain('Plano da Ana');
 
@@ -184,7 +188,50 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     expect(FONTES_DE_MODELOS.map((f) => [f.tipo, f.rotulo])).toEqual([
       ['plano', MSG_BUSCA.modeloDePlano],
       ['anamnese', MSG_BUSCA.modeloDeAnamnese],
+      ['solicitacao-exames', MSG_BUSCA.modeloDeSolicitacao],
+      ['prescricao', MSG_BUSCA.modeloDePrescricao],
+      ['item-prescricao', MSG_BUSCA.itemDePrescricao],
+      ['questionario', MSG_BUSCA.questionario],
+      ['metas', MSG_BUSCA.modeloDeMetas],
     ]);
+  });
+
+  it('T10d: modelos de solicitação de exames, de prescrição, itens salvos, questionários e metas (Planos 22 e 27) — só os do consultório, sem arquivado, sem linha de paciente e sem audit_log', async () => {
+    const T = await novoTenant(app.db);
+    const B = await novoTenant(app.db);
+    const nome = 'Zeta';
+    const ids = await withTenant(
+      T.ctx,
+      async (tx) => {
+        const [ex] = await tx.insert(examesModelosSolicitacao).values({ tenantId: T.tenantId, nome: `${nome} exames`, exames: [{ nome: 'Hemograma' }] as never }).returning({ id: examesModelosSolicitacao.id });
+        const [pm] = await tx.insert(prescricaoModelos).values({ tenantId: T.tenantId, nome: `${nome} receita`, itens: [{ tipo: 'suplemento', nome: 'Ômega 3' }] as never }).returning({ id: prescricaoModelos.id });
+        const [pi] = await tx.insert(prescricaoItensSalvos).values({ tenantId: T.tenantId, nome: `${nome} item`, tipo: 'suplemento', item: { tipo: 'suplemento', nome: 'Vitamina D' } as never }).returning({ id: prescricaoItensSalvos.id });
+        const [me] = await tx.insert(metasModelos).values({ tenantId: T.tenantId, titulo: `${nome} meta`, categoria: 'habitos' }).returning({ id: metasModelos.id });
+        await tx.insert(metasModelos).values({ tenantId: T.tenantId, titulo: `${nome} meta antiga`, categoria: 'habitos', arquivadoEm: new Date() });
+        return { ex: ex.id, pm: pm.id, pi: pi.id, me: me.id };
+      },
+      app.db,
+    );
+    const q = await modeloDeAnamnese(T, `${nome} questionário`, { finalidade: 'questionario' });
+    await modeloDeAnamnese(T, `${nome} questionário arquivado`, { finalidade: 'questionario', arquivadoEm: new Date() });
+    await modeloDeAnamnese(T, `${nome} anamnese`);
+    await withTenant(B.ctx, (tx) => tx.insert(metasModelos).values({ tenantId: B.tenantId, titulo: `${nome} de outro consultório`, categoria: 'habitos' }), app.db);
+    const antes = await linhasDeAuditoria(T.ctx);
+    const r = await buscar(T.ctx, nome.toLowerCase(), { limite: 20 }, app.db);
+    expect(r.modelos.map((m) => [m.rotulo, m.detalhe, m.href]).sort()).toEqual(
+      [
+        [`${nome} anamnese`, MSG_BUSCA.modeloDeAnamnese, expect.stringMatching(/^\/painel\/anamnese\/modelos\//)],
+        [`${nome} exames`, MSG_BUSCA.modeloDeSolicitacao, `/painel/exames/modelos/${ids.ex}`],
+        [`${nome} item`, MSG_BUSCA.itemDePrescricao, `/painel/prescricao/itens/${ids.pi}`],
+        [`${nome} meta`, MSG_BUSCA.modeloDeMetas, `/painel/metas/${ids.me}`],
+        [`${nome} questionário`, MSG_BUSCA.questionario, `/painel/questionarios/${q}`],
+        [`${nome} receita`, MSG_BUSCA.modeloDePrescricao, `/painel/prescricao/modelos/${ids.pm}`],
+      ].sort(),
+    );
+    // o questionário só no grupo dele, nunca como anamnese; o conteúdo do modelo (itens, exames) nunca vai à resposta
+    expect(r.modelos.filter((m) => m.href.startsWith('/painel/anamnese/')).map((m) => m.rotulo)).toEqual([`${nome} anamnese`]);
+    expect(JSON.stringify(r)).not.toMatch(/Hemograma|Ômega|Vitamina|antiga|arquivado|outro consult/);
+    expect(await linhasDeAuditoria(T.ctx)).toBe(antes);
   });
 
   it('telas pelo catálogo, com as condições lidas do consultório na mesma transação', async () => {
@@ -225,7 +272,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     expect((await buscar(T.ctx, 'a', { limite: 20 }, app.db)).telas).toEqual([]);
   });
 
-  it('sessão que não é nutri: Error antes de abrir a transação (a recepção entra na T10b)', async () => {
+  it('sessão que não é da equipe (paciente, worker, publico): Error antes de abrir a transação', async () => {
     const T = await novoTenant(app.db);
     const p = await paciente(T, 'Ana Souza');
     const c = contandoTransacoes(app.db);
@@ -234,7 +281,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
       { tenantId: T.tenantId, role: 'worker' },
       { tenantId: T.tenantId, role: 'publico' },
     ] as TenantContext[]) {
-      await expect(buscar(ctx, 'ana', { limite: 5 }, c.db)).rejects.toThrow('busca: só a sessão nutri');
+      await expect(buscar(ctx, 'ana', { limite: 5 }, c.db)).rejects.toThrow('busca: só a sessão da equipe');
     }
     expect(c.n()).toBe(0);
   });
@@ -249,3 +296,85 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
   });
 });
 
+
+/**
+ * Plano 28, T10b (RN-596, CS-566, US-573): a busca da sessão `recepcao`, no banco de verdade — só "Pacientes" (pela RLS dela:
+ * sem bloqueado nem anonimizado, link do cadastro) e "Telas" (as dela); conteúdos e modelos nem são consultados.
+ */
+describe('buscar na sessão da recepção (RN-596, CS-566, US-573)', () => {
+  const owner = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => owner.pool.end());
+
+  async function comRecepcao() {
+    const T = await novoTenant(app.db);
+    const recId = randomUUID();
+    await owner.pool.query(`insert into "user" (id, name, email, app_role, tenant_id) values ($1, 'Carla Lima', $2, 'recepcao', $3)`, [recId, `rec-${recId.slice(0, 8)}@teste.dev`, T.tenantId]);
+    await withTenant(T.ctx, (tx) => tx.execute(sql`insert into equipe_membros (tenant_id, user_id, papel, convidada_por) values (${T.tenantId}, ${recId}, 'recepcao', ${T.nutriId})`), app.db);
+    const rec: TenantContext = { tenantId: T.tenantId, role: 'recepcao', actorUserId: recId, ip: '203.0.113.36' };
+    return { T, rec };
+  }
+
+  it('só os grupos "Pacientes" e "Telas": o paciente leva ao cadastro, sem bloqueado nem anonimizado; conteúdos e modelos vazios mesmo com o título casando', async () => {
+    const { T, rec } = await comRecepcao();
+    const ativa = await paciente(T, 'Ana Clara');
+    const arquivada = await paciente(T, 'Ana Souza', { status: 'arquivado' });
+    await paciente(T, 'Ana Lima', { status: 'bloqueado', bloqueadoEm: new Date() });
+    await paciente(T, 'Ana Anonimizada', { status: 'arquivado', anonimizadoEm: new Date() });
+    await novoConteudo(app.db, T, { titulo: 'Ana e o café' });
+    await modeloDePlano(T, 'Ana base');
+    await modeloDeAnamnese(T, 'Ana anamnese');
+    const r = await buscar(rec, 'ana', { limite: 20 }, app.db);
+    expect(r.pacientes).toEqual([
+      { id: ativa.id, rotulo: 'Ana Clara', detalhe: '', href: `/painel/cadastro/${ativa.id}` },
+      { id: arquivada.id, rotulo: 'Ana Souza', detalhe: MSG_BUSCA.inativo, href: `/painel/cadastro/${arquivada.id}` },
+    ]);
+    expect(r.conteudos).toEqual([]);
+    expect(r.modelos).toEqual([]);
+    // o mesmo conjunto da lista de pacientes dela
+    const lista = await listarPacientes(rec, { aba: 'todos', busca: 'ana' }, app.db);
+    expect(new Set(r.pacientes.map((p) => p.id))).toEqual(new Set(lista.map((p) => p.id)));
+  });
+
+  it('telas: só as da recepção; "Site profissional", "Conteúdos", "Configurações" e as de modelos não aparecem; o Financeiro só com a permissão', async () => {
+    const { rec } = await comRecepcao();
+    const hrefs = async (q: string, financeiro?: boolean) => (await buscar(rec, q, { limite: 20, financeiro }, app.db)).telas.map((t) => t.href);
+    expect(await hrefs('agenda')).toEqual(expect.arrayContaining(['/painel/agenda', '/painel/agenda/nova']));
+    expect(await hrefs('novo paciente')).toContain('/painel/pacientes/novo');
+    expect(await hrefs('manual')).toContain('/painel/ajuda');
+    for (const q of ['site', 'conteúdos', 'configurações', 'modelos', 'alimentos', 'whatsapp', 'tarefas', 'mensagens', 'exames', 'opiniões', 'locais', 'prescrição']) {
+      expect(await hrefs(q), q).toEqual([]);
+    }
+    // Financeiro: só com a permissão (sem o campo, falha fechada)
+    expect(await hrefs('financeiro')).toEqual([]);
+    expect(await hrefs('financeiro', false)).toEqual([]);
+    expect(await hrefs('caixa', true)).toContain('/painel/financeiro');
+    expect(await hrefs('lançamentos', true)).toContain('/painel/financeiro/lancamentos');
+    expect(await hrefs('financeiro', true)).not.toContain('/painel/financeiro/configuracoes'); // as configurações são da nutricionista
+  });
+
+  it('uma transação; nenhuma consulta a contents, meal_plans, anamnesis_templates nem tenants; nenhuma linha no audit_log', async () => {
+    const { T, rec } = await comRecepcao();
+    await paciente(T, 'Ana Souza');
+    const consultas: string[] = [];
+    const instrumentado = drizzle({ client: app.pool, schema, logger: { logQuery: (q) => void consultas.push(q) } });
+    const c = contandoTransacoes(instrumentado as unknown as Db);
+    const antes = await linhasDeAuditoria(T.ctx);
+    const r = await buscar(rec, 'ana', { limite: 5 }, c.db);
+    expect(r.pacientes).toHaveLength(1);
+    expect(c.n()).toBe(1);
+    expect(consultas.length).toBeGreaterThan(0);
+    const sqlDito = consultas.join('\n');
+    expect(sqlDito).toMatch(/from "patients"/);
+    expect(sqlDito).not.toMatch(/"contents"|"meal_plans"|"anamnesis_templates"|"tenants"|"audit_log"|"recipes"/);
+    expect(await linhasDeAuditoria(T.ctx)).toBe(antes);
+    expect(await buscar(rec, 'a', { limite: 5 }, c.db)).toEqual({ pacientes: [], telas: [], conteudos: [], modelos: [] });
+    expect(c.n()).toBe(1);
+  });
+
+  it('paciente de outro consultório nunca aparece', async () => {
+    const { rec } = await comRecepcao();
+    const B = await novoTenant(app.db);
+    await paciente(B, 'Ana de Outro Consultório');
+    expect((await buscar(rec, 'ana', { limite: 20 }, app.db)).pacientes).toEqual([]);
+  });
+});

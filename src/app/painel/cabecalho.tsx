@@ -16,7 +16,7 @@ import { iniciais } from './navegacao';
  * pendente (a nutricionista só pode aceitar o contrato ou sair; a recepção espera em "Contrato pendente"). O botão "Ajuda", a gaveta e o tour (D26) só com o DPA
  * em dia; o Suspense é do useSearchParams do GuiaDoPainel (?tour=).
  *
- * Plano 28 (T3): `busca` liga o campo "Buscar" (só `nutri` até a T10b: a recepção não tem a rota).
+ * Plano 28 (T3): `busca` liga o campo "Buscar" (T10b: nutricionista e recepção; a recepção busca só pacientes e as telas dela).
  *
  * Plano 26 (T8, RN-514): `papel` decide o menu (`itensDoMenu`, com `financeiro` na recepção), o menu da conta e o manual
  * guiado (RE-D42). Com o DPA em dia, a recepção tem o cabeçalho completo dela; com o DPA pendente, o mínimo.
@@ -36,8 +36,8 @@ export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso,
           <span className="font-titulo text-lg font-semibold">{marca.nome}</span>
         </Link>
         {completo && <MenuPainel exames={exames} mensagens={mensagens} tarefas={tarefas} papel={papel} financeiro={financeiro} />}
-        {/* Plano 28 (T3): o campo "Buscar", entre o menu e a direita, só com o DPA em dia e na sessão da nutricionista (SP-D70) */}
-        {completo && busca && <BuscaCabecalho />}
+        {/* Plano 28 (T3): o campo "Buscar", entre o menu e a direita, só com o DPA em dia (SP-D70: com a T10b, também na recepção) */}
+        {completo && busca && <BuscaCabecalho papel={papel} />}
         <div className="ml-auto flex items-center gap-2">
           {completo && progresso && (
             <Suspense fallback={null}>
