@@ -121,6 +121,8 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   // anexo e "Versões anteriores"
   antropometria_arquivos: 'Fotos e anexos da avaliação',
   antropometria_versoes: 'Versões da avaliação física',
+  // Plano 29 (T8b, §6.2): o nome no evento (alterar) e, na T9, o horário enviado com o primeiro nome (exportar)
+  google_agenda: 'Google Agenda',
 };
 
 export type AccessHistoryItem = {

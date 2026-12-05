@@ -73,7 +73,7 @@ describe('Plano 29 (RN-621): OAuth do Google Agenda', () => {
   });
 
   it('revogar chama o endereço de revogação e trata 400 como já revogado', async () => {
-    const f = vi.fn(async (_u: unknown) => new Response(null, { status: 400 }));
+    const f = vi.fn(async (...args: unknown[]) => { void args; return new Response(null, { status: 400 }); });
     await revogar({ token: 'tok', enderecos, fetch: f as unknown as typeof fetch });
     expect(f.mock.calls[0]![0]).toBe(enderecos.revoke);
     await expect(revogar({ token: 'tok', enderecos, fetch: (async () => new Response(null, { status: 500 })) as unknown as typeof fetch })).rejects.toThrow();

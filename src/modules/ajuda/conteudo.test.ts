@@ -24,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site', 'src/modules/busca', 'src/modules/inicio']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site', 'src/modules/busca', 'src/modules/inicio', 'src/modules/google-agenda']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -586,7 +586,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 13, // 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      configuracoes: 14, // 14 com o "Google Agenda" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 2,
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
@@ -725,7 +725,7 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(guiaDaRota('/painel/site/previa')?.id).toBe('site');
     expect(guiaDaRota('/painel/sitex')).toBeNull();
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(13); // +1 exato sobre a main (12): sobe só com o cartão "Site profissional"
+    expect(config.versao).toBe(14); // 13 = +1 exato sobre a main (12) com o cartão "Site profissional"; 14 no Plano 29 (T8b: o cartão "Google Agenda")
     expect(config.ajuda.resumo).toContain('site profissional');
     expect(GUIAS.find((x) => x.id === 'site')!.passos.map((p) => p.alvo)).toEqual(['site-situacao', 'site-foto', 'site-editor', 'site-publicar', 'site-abas']);
   });

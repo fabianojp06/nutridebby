@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
+import { MSG_GOOGLE } from '@/modules/google-agenda/constantes';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { MSG_METAS } from '@/modules/metas/constantes';
@@ -33,6 +34,8 @@ const CARTOES = [
   { href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto },
   // Plano 28 (T5, §4.1): no fim
   { href: '/painel/site', titulo: 'Site profissional', texto: 'Sua página com apresentação, foto e opiniões de pacientes.' },
+  // Plano 29 (T8b, §4.1): no fim
+  { href: '/painel/configuracoes/google-agenda', titulo: MSG_GOOGLE.cartao.titulo, texto: MSG_GOOGLE.cartao.texto },
 ];
 
 /** D20: hub de Configurações. */
