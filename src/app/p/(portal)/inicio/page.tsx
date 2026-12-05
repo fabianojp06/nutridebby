@@ -70,7 +70,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
         <p>
           <Link id="ver-todo-diario" href="/p/diario" className="inline-flex min-h-11 items-center font-semibold text-link underline">{MSG_MURAL.verTodoDiario}</Link>
         </p>
-        <MuralLista mural={mural} fuso={tenant.fuso} />
+        <MuralLista mural={mural} fuso={tenant.fuso} dono={vinculo.patientId} />
         <p className="text-sm text-suave">{MSG_MURAL.rodape}</p>
       </main>
       <BarraDeAcoes exames={Boolean(tenant.examesPacienteAtivadoEm)} podeAgendar={mini.podeAgendar} />

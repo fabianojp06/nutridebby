@@ -170,3 +170,34 @@ describe('Plano 15 (D34, §7.8): o rodapé do mural com a IA Nutri', () => {
   });
 });
 
+
+describe('Plano 28 (RN-578): o convite da opinião no mural', () => {
+  const convite = (m: ReturnType<typeof comporMural>) => todos(m).filter((i) => i.tipo === 'opiniao');
+  const com = (convidar: boolean, ultimo: Date | null) => ({ ...vazio(), opiniao: { convidar, ultimoAtendimentoEm: ultimo } });
+
+  it('elegível e sem opinião, 3 dias depois da consulta realizada: em Hoje, autor "Aviso do app", texto impessoal, quando = agora, sem hora própria', () => {
+    const m = comporMural(com(true, sp('2026-10-05T15:00')), AGORA, SP);
+    const [item] = convite(m);
+    expect(item).toEqual({ chave: 'opiniao', tipo: 'opiniao', autor: 'consultorio', quando: AGORA, hora: null, texto: 'Você pode contar como foi seu atendimento.' });
+    expect(m.hoje).toContain(item);
+    expect(MSG_MURAL.autor[item.autor]).toBe('Aviso do app');
+    // C-197: impessoal — nem a voz da nutricionista, nem elogio ou ordem
+    expect(textoDe(item)).not.toMatch(/nutricionista|você deve|parabéns/i);
+  });
+
+  it('a janela de 14 dias é do item (fora da JANELA_MURAL_DIAS de 7): aparece no dia da consulta e até o 13º dia; some no 14º', () => {
+    const consulta = sp('2026-09-20T16:00');
+    expect(convite(comporMural(com(true, consulta), sp('2026-09-20T18:00'), SP))).toHaveLength(1);
+    expect(convite(comporMural(com(true, consulta), sp('2026-09-30T09:00'), SP))).toHaveLength(1); // 10 dias: fora dos 7 do mural, dentro dos 14
+    expect(convite(comporMural(com(true, consulta), sp('2026-10-03T23:59'), SP))).toHaveLength(1); // 13º dia
+    expect(convite(comporMural(com(true, consulta), sp('2026-10-04T00:01'), SP))).toHaveLength(0); // 14º dia
+    // o dia é o do fuso do consultório: 23:30 de 20/09 em SP já é 21/09 em UTC (pelo UTC, o 04/10 ainda seria o 13º dia)
+    expect(convite(comporMural(com(true, sp('2026-09-20T23:30')), sp('2026-10-04T00:30'), SP))).toHaveLength(0);
+  });
+
+  it('só com convidar (elegível, pedido ligado e sem opinião) e com atendimento; some com a opinião (convidar falso) e sem a fonte', () => {
+    expect(convite(comporMural(com(false, sp('2026-10-05T15:00')), AGORA, SP))).toEqual([]);
+    expect(convite(comporMural(com(true, null), AGORA, SP))).toEqual([]);
+    expect(convite(comporMural(vazio(), AGORA, SP))).toEqual([]);
+  });
+});

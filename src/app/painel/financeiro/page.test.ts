@@ -6,7 +6,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/p
 /** US-300 / US-305 (Plano 20, T5): o Resumo do Financeiro com o banco de verdade — primeiro acesso, aviso e cartões. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })) }));
 vi.mock('next/navigation', async (orig) => ({ ...(await orig<typeof import('next/navigation')>()), usePathname: () => '/painel/financeiro' }));
 
 const { default: Resumo } = await import('./page');

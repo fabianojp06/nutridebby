@@ -10,7 +10,7 @@ import { auditRead } from '@/modules/plataforma/audit';
 import { caracteres, configuracaoNaTransacao, DATA_MINIMA, textoDoCampo } from './configuracoes';
 import { DESCRICAO_MAX, MOTIVO_MAX, MSG_FINANCEIRO, VALOR_MAX_CENTAVOS } from './constantes';
 import { centavos, paraCentavos } from './dinheiro';
-import { exigirNutri, FinanceiroError, FinanceiroNaoConfiguradoError, LancamentoNaoEncontradoError } from './erros';
+import { exigirFinanceiro, FinanceiroError, FinanceiroNaoConfiguradoError, LancamentoNaoEncontradoError } from './erros';
 import { intervaloDoMes, mesDe } from './meses';
 import { cadastroDoPaciente, nomeDeExibicao } from './nome';
 import { dataDeReferencia, situacaoDoLancamento } from './situacao';
@@ -125,7 +125,7 @@ export async function criarLancamento(
   input: unknown,
   deps: Deps = {},
 ): Promise<{ id: string; antesDoSaldo: boolean; mes: string }> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const i = (input ?? {}) as Record<string, unknown>;
   const tipo = i.tipo === 'entrada' || i.tipo === 'saida' ? i.tipo : null;
   if (!tipo) throw new Error('financeiro: tipo de lançamento inválido');
@@ -206,7 +206,7 @@ const recusaDoLancamento = (id: string) => async (tx: Tx) => {
 
 /** Escrita num lançamento existente: travas, conferências e a tradução do 42501 que escapar. */
 async function alterarLancamento<T>(ctx: TenantContext, id: string, deps: DepsDaAlteracao, fn: (tx: Tx, t: Travado) => Promise<T>): Promise<T> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const db = deps.db ?? getDb();
   try {
     return await withTenant(ctx, async (tx) => fn(tx, await travarLancamento(tx, ctx.tenantId, id, deps.daConsulta)), db);
@@ -292,7 +292,7 @@ export async function desfazerRecebimento(ctx: TenantContext, id: string, deps: 
 
 /** RN-309: motivo de 1 a 200 caracteres, sem volta. `cancelado_em`/`cancelado_por` vêm do gatilho (a sessão e o relógio). */
 export async function cancelarLancamento(ctx: TenantContext, id: string, motivo: string, deps: DepsDaAlteracao = {}): Promise<void> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const m = textoDoCampo(motivo);
   if (!m) throw new FinanceiroError({ motivo: M.informeMotivo });
   if (caracteres(m) > MOTIVO_MAX) throw new FinanceiroError({ motivo: M.motivoLongo });
@@ -427,7 +427,7 @@ export async function listarLancamentos(
   filtros: FiltrosLista,
   deps: Deps = {},
 ): Promise<ListaDeLancamentos> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(ctx, (tx) => listaNaTransacao(tx, ctx.tenantId, hoje, filtros), deps.db ?? getDb());
 }
@@ -475,7 +475,7 @@ export async function listaNaTransacao(tx: Tx, tenantId: string, hoje: string, f
 
 /** A tela de edição (US-302). RN-318: lançamento com paciente → `ler` com o id do lançamento. */
 export async function abrirLancamento(ctx: TenantContext, tenant: { fuso: string }, id: string, deps: Deps = {}): Promise<LancamentoNaTela | null> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   if (!idValido(id)) return null;
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(ctx, (tx) => lancamentoNaTransacao(tx, id, hoje), deps.db ?? getDb());
@@ -491,7 +491,7 @@ export async function lancamentoNaTransacao(tx: Tx, id: string, hoje: string): P
 
 /** F-D28: o seletor "Paciente (opcional)" — ativos e arquivados, sem bloqueados nem anonimizados, por nome. */
 export async function pacientesParaLancamento(ctx: TenantContext, deps: Deps = {}): Promise<PacienteParaLancamento[]> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   return withTenant(ctx, pacientesNaTransacao, deps.db ?? getDb());
 }
 
@@ -517,7 +517,7 @@ export async function pacientesNaTransacao(tx: Tx): Promise<PacienteParaLancamen
  * Id inválido ou de outro consultório (RLS) → null. `bloqueado` não inclui o anonimizado (que não ganha aviso).
  */
 export async function pacienteDoFinanceiro(ctx: TenantContext, id: string, deps: Deps = {}): Promise<PacienteDoFinanceiro | null> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   if (!idValido(id)) return null;
   return withTenant(ctx, (tx) => pacienteNaTransacao(tx, id), deps.db ?? getDb());
 }

@@ -135,6 +135,7 @@ export const STAFF_ONLY: Record<string, string> = {
   equipe_membros: 'Plano 26 (RN-502, RN-503): a equipe do consultório (contas da recepção, permissão do Financeiro, desativação) — só a equipe; a recepção lê só a própria linha',
   prescricao_itens_salvos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
   prescricao_modelos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
+  site_profissional: 'Plano 28 (SP-D3): rascunho do site do consultório — o paciente não vê; o público lê só a linha publicada',
   anthropometry_files: 'Plano 21 (AF-D14): fotos e anexos da avaliação física — só a equipe; o titular recebe pela exportação',
   anthropometry_versoes: 'Plano 21 (AF-D31): versões anteriores da avaliação, com a justificativa da equipe; o titular recebe os valores pela exportação',
 };
@@ -165,6 +166,7 @@ export const PUBLICO_LIBERADO: Record<string, { comandos: readonly ComandoPublic
   audit_log: { comandos: ['insert'], motivo: 'o gatilho de auditoria roda com o papel de quem grava (patients, appointments da página pública)' },
   notifications: { comandos: ['select', 'insert'], motivo: 'lembretes da consulta marcada pela página pública (INSERT … ON CONFLICT lê a linha nova)' },
   public_booking_requests: { comandos: ['select', 'insert', 'update'], motivo: 'pedido da página pública: cria, confere o código (FOR UPDATE) e conclui' },
+  site_profissional: { comandos: ['select'], motivo: 'Plano 28: o site publicado (RESTRICTIVE site_so_publicado_ao_publico — nome fora do prefixo publico%, molde AG-D64)' },
 };
 
 /** Toda tabela com tenant_id (fora de RLS_EXCEPTIONS) nega o `publico`, ou bate exatamente com PUBLICO_LIBERADO. */
@@ -230,6 +232,7 @@ export const PACIENTE_ESCREVE: Record<string, { comandos: readonly ComandoEscrit
   aniversario_autorizacoes: { comandos: ['insert'], motivo: 'Plano 23 (RN-433, US-414): o paciente autoriza ou retira a própria autorização de mensagens de aniversário no app (origem app, com a própria conta) ou só retira pelo link do e-mail (origem link, sem conta) — política paciente_aniversario_proprio; UPDATE, DELETE e TRUNCATE revogados' },
   chat_mensagens: { comandos: ['insert'], motivo: 'Plano 25 (US-443, RN-443): o paciente envia na própria conversa liberada e não pausada — política paciente_chat_envio e gatilho chat_mensagens_regras; UPDATE, DELETE e TRUNCATE revogados' },
   chat_leituras: { comandos: ['insert', 'update'], motivo: 'Plano 25 (RN-448): o paciente avança o próprio marcador de leitura — políticas paciente_leitura_propria_insert/_update' },
+  opinioes: { comandos: ['insert', 'update', 'delete'], motivo: 'Plano 28 (RN-574, RN-580): o paciente cria, altera e apaga a própria opinião (gatilho opinioes_regras)' },
 };
 
 /** B-5 (P06-12): o texto que o Postgres guarda da negação de app_deny_paciente_escrita, sem espaços e parênteses. */
@@ -616,6 +619,13 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_previsoes_de_retorno: { decisao: 'como nutri', motivo: 'RN-510: SECURITY DEFINER (molde 0083), nutri e recepcao; só a previsão de paciente visível' },
   app_consulta_tem_atendimento: { decisao: 'como nutri', motivo: 'RE-D62: SECURITY DEFINER (molde 0083), nutri e recepcao; só o booleano' },
   app_cpf_em_uso: { decisao: 'como nutri', motivo: 'RE-D71: SECURITY DEFINER (molde 0083), nutri e recepcao; só sim/não (o CPF do bloqueado sem 23505)' },
+  // Plano 28 (site e opiniões, spec §9.6): `app_opinioes_eventos` e `app_site_profissional_sem_apagar_com_foto` não olham o papel
+  app_opinioes_regras: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): `opinioes` é negada à recepção (`recepcao_negada`); o gatilho e a função a recusam com 42501' },
+  app_opinioes_sem_apagar: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): `opinioes` é negada à recepção (`recepcao_negada`); o gatilho e a função a recusam com 42501' },
+  app_opiniao_apagar_a_pedido: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): `opinioes` é negada à recepção (`recepcao_negada`); o gatilho e a função a recusam com 42501' },
+  app_opinioes_config: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
+  app_opinioes_publicadas: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
+  app_opinioes_resumo: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
 };
 
 /** Regex do Postgres (ARE) do que conta como "olhar o papel" (RN-511). */

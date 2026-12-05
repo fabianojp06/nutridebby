@@ -23,7 +23,7 @@ const EVENTO_ENVIO = 'pacientes:lista-enviando';
  * Arquivar e Reativar pedem a confirmação do navegador (`ConfirmarBotao`); a volta da action traz `ok` e a região de
  * status da lista anuncia o resultado, com o foco no título (a linha pode sumir da aba).
  */
-export function MenuDaLinha({ id, nome, status, campos }: { id: string; nome: string; status: PacienteNaLista['status']; campos: CamposDaLista }) {
+export function MenuDaLinha({ id, nome, status, campos, recepcao = false }: { id: string; nome: string; status: PacienteNaLista['status']; campos: CamposDaLista; recepcao?: boolean }) {
   const [aberto, setAberto] = useState(false);
   const painelId = useId();
   const raiz = useRef<HTMLDivElement>(null);
@@ -133,11 +133,14 @@ export function MenuDaLinha({ id, nome, status, campos }: { id: string; nome: st
       </button>
       <div ref={painel} id={painelId} hidden={!aberto} className="fixed z-30 w-max min-w-48 rounded-2xl border border-borda bg-cartao p-2 text-texto shadow-xl">
         <ul className="space-y-1">
-          {link(base, MSG_LISTA.itens.abrir)}
-          {editavel && link(`${base}/perfil`, MSG_LISTA.itens.editar)}
-          {status === 'ativo' && formulario(arquivarDaListaAction, MSG_LISTA.confirmarArquivar(nome), MSG_LISTA.itens.arquivar)}
-          {status === 'arquivado' && formulario(reativarDaListaAction, MSG_LISTA.confirmarReativar(nome), MSG_LISTA.itens.reativar)}
-          {editavel && link(`${base}/privacidade#exclusao`, MSG_LISTA.itens.exclusao)}
+          {/* Plano 26 (RN-515): a recepção abre o cadastro dela e marca consulta; arquivar, reativar e exclusão são da nutricionista */}
+          {recepcao && link(`/painel/cadastro/${id}`, 'Abrir cadastro')}
+          {recepcao && status === 'ativo' && link(`/painel/agenda/nova?paciente=${id}`, 'Marcar consulta')}
+          {!recepcao && link(base, MSG_LISTA.itens.abrir)}
+          {!recepcao && editavel && link(`${base}/perfil`, MSG_LISTA.itens.editar)}
+          {!recepcao && status === 'ativo' && formulario(arquivarDaListaAction, MSG_LISTA.confirmarArquivar(nome), MSG_LISTA.itens.arquivar)}
+          {!recepcao && status === 'arquivado' && formulario(reativarDaListaAction, MSG_LISTA.confirmarReativar(nome), MSG_LISTA.itens.reativar)}
+          {!recepcao && editavel && link(`${base}/privacidade#exclusao`, MSG_LISTA.itens.exclusao)}
         </ul>
       </div>
     </div>

@@ -9,9 +9,12 @@ import { DURACAO_MAX, DURACAO_MIN, MAX_REGRAS, MSG_AGENDA } from './constantes';
 import { dataDaAgendaValida, inicioDoDia, paraInstante, somarDias } from './fuso';
 import { HORA_HHMM, minutosDe, regraNoLocal, textoAparado, type Intervalo, type LocalDaGeracao, type ModalidadeRegra, type Regra } from './horarios';
 import { garantirLocaisIniciais, locaisAtivos, locaisDoSeletor, type LocalDoSeletor } from './locais';
+import { exigirEquipe } from './papel';
 
 export type RegraSalva = Regra & { id: string };
 export type BloqueioSalvo = Intervalo & { id: string; motivo: string };
+/** Plano 26 (RN-509): o bloqueio como a recepção o lê — id e horário; a chave `motivo` nem existe (teste das chaves). */
+export type BloqueioSemMotivo = Intervalo & { id: string };
 
 export class DisponibilidadeError extends Error {
   override name = 'DisponibilidadeError';
@@ -29,6 +32,15 @@ export async function lerRegras(tx: Tx): Promise<RegraSalva[]> {
   return rs.map((r) => ({ id: r.id, diaSemana: r.diaSemana, inicio: r.inicio.slice(0, 5), fim: r.fim.slice(0, 5), duracaoMin: r.duracaoMin, modalidade: r.modalidade as ModalidadeRegra, localId: r.localId }));
 }
 
+/**
+ * Plano 26 (RN-509): "este horário cai num bloqueio?" para a página da consulta, sem o motivo (a nutricionista e a recepção usam
+ * a mesma leitura). Só a equipe; antes de abrir a transação.
+ */
+export async function haBloqueioNoHorario(ctx: TenantContext, i: Intervalo, db: Db = getDb()): Promise<boolean> {
+  exigirEquipe(ctx);
+  return withTenant(ctx, async (tx) => (await lerBloqueiosSemMotivo(tx, i.inicio, i.fim)).some((b) => b.inicio < i.fim && b.fim > i.inicio), db);
+}
+
 /** Os locais ativos no formato da geração de horários (sessão `nutri`; a ordem de `locaisAtivos`). */
 export const paraGeracao = (ls: Pick<LocalRow, 'id' | 'tipo' | 'principal' | 'agendamentoOnline'>[]): LocalDaGeracao[] =>
   ls.map((l) => ({ id: l.id, tipo: l.tipo as LocalDaGeracao['tipo'], principal: l.principal, agendamentoOnline: l.agendamentoOnline }));
@@ -43,10 +55,26 @@ async function garantirNoTenant(tx: Tx, tenantId: string): Promise<void> {
   if (t) await garantirLocaisIniciais(tx, t);
 }
 
-/** Bloqueios que tocam [de, ate). */
+/** Bloqueios que tocam [de, ate), com o motivo (só a sessão da nutricionista os mostra). */
 export async function lerBloqueios(tx: Tx, de: Date, ate: Date): Promise<BloqueioSalvo[]> {
-  const bs = await tx.select().from(availabilityBlocks).where(and(lt(availabilityBlocks.inicio, ate), gt(availabilityBlocks.fim, de))).orderBy(asc(availabilityBlocks.inicio));
+  const bs = await tx
+    .select({ id: availabilityBlocks.id, inicio: availabilityBlocks.inicio, fim: availabilityBlocks.fim, motivo: availabilityBlocks.motivo })
+    .from(availabilityBlocks)
+    .where(and(lt(availabilityBlocks.inicio, ate), gt(availabilityBlocks.fim, de)))
+    .orderBy(asc(availabilityBlocks.inicio));
   return bs.map((b) => ({ id: b.id, inicio: b.inicio, fim: b.fim, motivo: b.motivo }));
+}
+
+/**
+ * Plano 26 (RN-509): os bloqueios que tocam [de, ate) sem o motivo — projeção por colunas (a recepção vê o horário ocupado, não
+ * a razão: "Bloqueado"). O motivo nem sai do banco.
+ */
+export async function lerBloqueiosSemMotivo(tx: Tx, de: Date, ate: Date): Promise<BloqueioSemMotivo[]> {
+  return tx
+    .select({ id: availabilityBlocks.id, inicio: availabilityBlocks.inicio, fim: availabilityBlocks.fim })
+    .from(availabilityBlocks)
+    .where(and(lt(availabilityBlocks.inicio, ate), gt(availabilityBlocks.fim, de)))
+    .orderBy(asc(availabilityBlocks.inicio));
 }
 
 /**

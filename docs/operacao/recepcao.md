@@ -118,9 +118,9 @@ sem quebrar nada da nutricionista:
 Desfazer as migrations não é o caminho (nada nelas quebra a imagem anterior). Se for preciso, só com o dono, por migration
 nova (nunca editando a aplicada).
 
-## Equipe desligada até a T11b (RE-D52)
+## Equipe ligada na T11b (RE-D52) — o que valia no PR 2
 
-No PR 2 a Equipe existe no código, mas fica desligada: `EQUIPE_LIGADA = false` (`src/modules/plataforma/equipe-textos.ts`),
+No PR 2 a Equipe existia no código, mas ficava desligada: `EQUIPE_LIGADA = false` (`src/modules/plataforma/equipe-textos.ts`),
 uma constante do código, não uma variável do Easypanel. Com ela desligada:
 
 - `/painel/configuracoes/equipe` responde 404 (depois de conferir a sessão da nutricionista);
@@ -142,9 +142,23 @@ Conferências pela tela e pelos logs do serviço (subagente não consulta o banc
 4. `/termos/sigilo-equipe` abre sem login (cópia pública do termo).
 5. O aviso de inatividade da equipe mostra o botão "Continuar na sessão" (RE-D70: o rótulo mudou para toda a equipe).
 
-## Pendências desta página (T11b)
+## O que o PR 3 muda (sem migration, RE-D53)
 
-- Telas: convite, primeiro acesso, desativar/reativar, permissão do Financeiro; `EQUIPE_LIGADA`.
+O PR 3 liga a Equipe (`EQUIPE_LIGADA = true`) junto com as telas de trabalho da recepção: pacientes e cadastro, agenda, Financeiro
+(com a permissão) e Relatórios. **Sem migration**: nada muda no banco (o PR 2 já trouxe tudo); voltar atrás é a imagem anterior, que
+continua rodando sobre o mesmo banco (nela a recepção já é recusada). Depois do deploy do PR 3, conferir pela tela e pelos logs
+(sem consultar o banco de produção, nem por subagente):
+
+1. A nutricionista abre `/painel/configuracoes/equipe` (o cartão "Equipe" volta ao hub) e convida a recepção de teste.
+2. O convite chega, a pessoa cria a senha, aceita o termo de confidencialidade e ativa o 2FA; o primeiro acesso cai no Início dela.
+3. A recepção cadastra um paciente (sem convite: o "Acesso ao app" diz "A nutricionista envia o convite do app."), marca, remarca,
+   cancela e marca "Faltou"; a nutricionista vê no Histórico de acessos do paciente "(recepção)" como ator.
+4. Sem a permissão do Financeiro, `/painel/financeiro` dá "Sem permissão"; com ela, a recepção lança e recebe.
+5. Desativar a recepção pela Equipe derruba a sessão dela na próxima ação (`/conta/acesso-desativado`).
+
+## Pendências desta página
+
+- Telas da Equipe e `EQUIPE_LIGADA`: feitas no PR 3.
 - O que conferir em produção depois do deploy do PR 3 (convite real, primeiro acesso, desativação), sem consultar o banco de
   produção por subagente.
 - Versão nova do Termo de confidencialidade da equipe: resolvida no code review do PR 2 (seção abaixo; manual técnico,

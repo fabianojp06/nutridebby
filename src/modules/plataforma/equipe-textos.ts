@@ -13,6 +13,8 @@ export const MSG_RECEPCAO = {
       financeiro: 'Você não tem permissão para o Financeiro. Peça à nutricionista.',
     } satisfies Record<MotivoSemPermissao, string>,
     voltar: 'Voltar ao início',
+    /** RE-D47 (US-490): erro inline das ações do Financeiro quando a permissão foi tirada entre a leitura e a gravação. */
+    financeiroAgora: 'Você não tem mais permissão para o Financeiro. Peça à nutricionista.',
   },
   /** RN-503 (RE-D45): a conta desativada. */
   acessoDesativado: {
@@ -45,6 +47,16 @@ export const MSG_RECEPCAO = {
   menuDaConta: (nome: string) => `${nome} · Recepção`,
   /** Revisão da P26-08: o e-mail no menu da conta, neutro em gênero (o "Conectado como" é da nutricionista). RASCUNHO, sem fonte na spec (§6.2). */
   emailDaConta: (email: string) => `E-mail da conta: ${email}.`,
+  /** RN-508 (§6.2 "Cadastro (recepção)"): o e-mail do paciente é da nutricionista (chave do portal e dos links). */
+  emailSoNutri: 'Para corrigir o e-mail, peça à nutricionista.',
+  /** RN-515 (§6.2 "Cadastro (recepção)"). */
+  cadastro: {
+    abas: ['Cadastro', 'Consultas'] as const,
+    marcarConsulta: 'Marcar consulta',
+    naoEncontrado: 'Paciente não encontrado.',
+    acessoAoApp: 'A nutricionista envia o convite do app.',
+    semConsultas: 'Este paciente ainda não tem consultas.',
+  },
   /** RE-D59 (§6.2 "Solicitações (recepção)"): os pedidos de pessoa nova ficam com a nutricionista. */
   pedidosPessoaNova: 'Pedidos de pessoas ainda sem cadastro ficam com a nutricionista.',
   /** RN-509 (§6.2 "Presença (recepção)"): ela só registra "Faltou". */
@@ -52,12 +64,12 @@ export const MSG_RECEPCAO = {
 } as const;
 
 /**
- * RE-D52 (Plano 26): a Equipe nasce desligada no PR 2 e é ligada na T11b (PR 3), com as telas de trabalho da recepção. Com
+ * RE-D52 (Plano 26): a Equipe nasceu desligada no PR 2 e a T11b (PR 3) a liga, com as telas de trabalho da recepção prontas. Com
  * a constante desligada, `/painel/configuracoes/equipe` responde `notFound()`, o cartão "Equipe" some do hub de Configurações
  * e TODA action da Equipe recusa antes de ler a sessão (um POST direto não grava nada). O módulo (`equipe.ts`) não olha a
  * constante: os testes o exercitam desligado. `boolean`, não o literal: o TypeScript não estreita o ramo ligado.
  */
-export const EQUIPE_LIGADA: boolean = false;
+export const EQUIPE_LIGADA: boolean = false; // RE-D52: a Equipe só liga com a decisão do dono (termo de sigilo e CRN-4 da Debby em dia)
 
 /** RN-499, RE-D18: até 3 pessoas ativas na recepção de cada consultório (linhas de equipe_membros sem `desativada_em`). */
 export const LIMITE_DA_EQUIPE = 3;

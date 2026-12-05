@@ -13,6 +13,12 @@ type Props = {
   /** O paciente já ativou o acesso: o e-mail é o login dele. */
   emailBloqueado?: boolean;
   somenteLeitura?: boolean;
+  /**
+   * Plano 26 (RN-508, RN-515): a variante da recepção — sem identidade de gênero, observação, autorização do WhatsApp e
+   * "Convite também por WhatsApp" (o gatilho da lista branca recusaria o salvamento com 42501). `emailSomenteLeitura`: o
+   * e-mail só para leitura, com a dica; o formulário de "Novo" deixa o e-mail livre (cadastrar é da recepção).
+   */
+  recepcao?: { emailSomenteLeitura: boolean; dicaDoEmail: string };
   /** US-010: a opção "Enviar convite por WhatsApp" (só no cadastro), com o aviso de quando ela não teria como sair agora. */
   conviteWhatsapp?: { aviso: string | null };
 };
@@ -69,7 +75,7 @@ function Lista<V extends string>({
  * Plano 18 (US-260, §8.4): o cadastro em seções — Dados gerais, Contato e endereço e Observação —, o mesmo no Perfil e
  * em "Novo paciente". Manda todos os campos ('' quando vazio); `noValidate`: as mensagens são as do servidor (spec).
  */
-export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeitura, conviteWhatsapp }: Props) {
+export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeitura, recepcao, conviteWhatsapp }: Props) {
   const [state, action, pendente] = useActionState<PacienteState, FormData>(acao, {});
   const v = state.valores ?? inicial;
   const e = state.erros ?? {};
@@ -123,7 +129,7 @@ export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeit
             ))}
             {e.sexo && <p id="sexo-erro" role="alert" className="text-sm text-erro">{e.sexo}</p>}
           </fieldset>
-          <Lista id="identidadeGenero" rotulo={R.identidadeGenero} opcoes={IDENTIDADES_DE_GENERO} defaultValue={v.identidadeGenero} erro={e.identidadeGenero} dica={D.identidadeGenero} />
+          {!recepcao && <Lista id="identidadeGenero" rotulo={R.identidadeGenero} opcoes={IDENTIDADES_DE_GENERO} defaultValue={v.identidadeGenero} erro={e.identidadeGenero} dica={D.identidadeGenero} />}
           <Lista id="estadoCivil" rotulo={R.estadoCivil} opcoes={ESTADOS_CIVIS} defaultValue={v.estadoCivil} erro={e.estadoCivil} />
           <Lista id="escolaridade" rotulo={R.escolaridade} opcoes={ESCOLARIDADES} defaultValue={v.escolaridade} erro={e.escolaridade} />
           {texto('ocupacao', { dica: D.ocupacao })}
@@ -147,12 +153,14 @@ export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeit
             required
             defaultValue={v.email}
             erro={e.email}
-            readOnly={emailBloqueado}
-            dica={emailBloqueado ? 'O paciente já ativou o acesso; o e-mail não pode ser alterado.' : undefined}
+            readOnly={emailBloqueado || recepcao?.emailSomenteLeitura}
+            dica={recepcao?.emailSomenteLeitura ? recepcao.dicaDoEmail : emailBloqueado ? 'O paciente já ativou o acesso; o e-mail não pode ser alterado.' : undefined}
           />
         </Secao>
         <Secao titulo={MSG_CADASTRO.secoes.contatoEEndereco}>
           <Campo id="telefone" rotulo={R.telefone} type="tel" value={telefone} onChange={(ev) => setTelefone(ev.target.value)} erro={e.telefone} dica={D.telefone} />
+          {!recepcao && (
+            <>
           <div className="flex min-h-11 items-center gap-2">
             <input
               id="whatsappAutorizado"
@@ -192,6 +200,8 @@ export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeit
             </div>
           )}
           {e.enviarConviteWhatsapp && <p id="enviarConviteWhatsapp-erro" role="alert" className="text-sm text-erro">{e.enviarConviteWhatsapp}</p>}
+            </>
+          )}
           {texto('telefoneFixo', { dica: D.telefoneFixo, inputMode: 'tel' })}
           <fieldset className="space-y-4">
             <legend className="font-medium">{MSG_CADASTRO.legendaEndereco}</legend>
@@ -204,6 +214,7 @@ export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeit
             <Lista id="uf" rotulo={R.uf} opcoes={UFS} defaultValue={v.uf} erro={e.uf} autoComplete="address-level1" />
           </fieldset>
         </Secao>
+        {!recepcao && (
         <Secao titulo={MSG_CADASTRO.secoes.observacao}>
           <div className="space-y-1">
             <label htmlFor="observacao" className="block font-medium">{R.observacao}</label>
@@ -228,6 +239,7 @@ export function PacienteForm({ acao, inicial, botao, emailBloqueado, somenteLeit
             {e.observacao && <p id="observacao-erro" role="alert" className="text-sm text-erro">{e.observacao}</p>}
           </div>
         </Secao>
+        )}
       </fieldset>
       {avisoDeErro && (
         <p ref={resumo} role="alert" tabIndex={-1} className="text-erro">

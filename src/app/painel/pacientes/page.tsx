@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Selo } from '@/components/ui/selo';
 import { OpcoesDoFiltroDeLocal } from '@/components/opcoes-de-local';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { MSG_FILTRO_LOCAL } from '@/modules/agenda/constantes';
 import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
@@ -29,20 +29,22 @@ const CAMPO = 'min-h-11 rounded-xl border border-campo bg-cartao p-2 text-texto'
  * filtro "Local" (`?local=`), derivado das consultas, levado pelas abas e pelo menu da linha.
  */
 export default async function PacientesPage({ searchParams }: PageProps<'/painel/pacientes'>) {
-  const { ctx, tenant } = await requireNutri('/painel/pacientes');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/pacientes');
+  // Plano 26 (RN-508, RN-513): a recepção vê a lista sem etiquetas e sem bloqueados, e o nome leva ao cadastro dela
+  const recepcao = papel === 'recepcao';
   const sp = await searchParams;
   // Plano 23 (US-415, AG-D79): o local pedido só vale se for uma das opções (ativo, ou arquivado com consulta)
   const locais = await locaisParaFiltro(ctx, 'pacientes');
   const pedido = filtroDaUrl({ ...sp, busca: textoDaBusca(sp, 'busca') }); // SUS-121: a busca sem o NUL
   const filtro = localDasOpcoes(locais, pedido.localId) ? pedido : { ...pedido, localId: undefined };
-  const aba = filtro.aba ?? 'ativos';
+  const aba = recepcao && filtro.aba === 'bloqueados' ? 'ativos' : (filtro.aba ?? 'ativos');
   const busca = filtro.busca ?? '';
-  const etiquetaId = filtro.etiquetaId ?? '';
+  const etiquetaId = recepcao ? '' : (filtro.etiquetaId ?? '');
   const localId = filtro.localId ?? '';
   const ok = sp.ok === 'arquivado' || sp.ok === 'reativado' ? sp.ok : null;
   // D26: o marcador da ação (`r`, gerado pela action) só serve para a região anunciar de novo; fora do formato, vazio
   const marcador = ok && typeof sp.r === 'string' && /^[0-9a-f]{8}$/.test(sp.r) ? sp.r : '';
-  const [etiquetas, lista] = await Promise.all([listarEtiquetas(ctx), listarPacientes(ctx, filtro)]);
+  const [etiquetas, lista] = await Promise.all([recepcao ? Promise.resolve([]) : listarEtiquetas(ctx), listarPacientes(ctx, filtro)]);
   const acessos = await situacoesDoAcesso(ctx, lista.filter((p) => p.status === 'ativo'));
   const hoje = hojeNoFuso(tenant.fuso);
   const campos = { aba, busca, etiqueta: etiquetaId, ordem: filtro.ordem ?? 'nome', local: localId };
@@ -71,7 +73,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
               ))}
             </ul>
           </nav>
-          <Link href={urlDaLista({ ...filtro, aba: 'bloqueados' })} className="inline-flex min-h-11 items-center text-link underline">{MSG_LISTA.verBloqueados}</Link>
+          {!recepcao && <Link href={urlDaLista({ ...filtro, aba: 'bloqueados' })} className="inline-flex min-h-11 items-center text-link underline">{MSG_LISTA.verBloqueados}</Link>}
         </div>
         {aba === 'inativos' && <p className="text-suave">{MSG_LISTA.dicaInativos}</p>}
         {aba === 'bloqueados' && (
@@ -88,13 +90,15 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
             <label htmlFor="busca" className="block font-medium">Buscar por nome ou e-mail</label>
             <input id="busca" name="busca" type="search" defaultValue={busca} className={CAMPO} />
           </div>
-          <div className="space-y-1">
-            <label htmlFor="etiqueta" className="block font-medium">Etiqueta</label>
-            <select id="etiqueta" name="etiqueta" defaultValue={etiquetaId} className={CAMPO}>
-              <option value="">Todas</option>
-              {etiquetas.map((e) => <option key={e.id} value={e.id}>{`${e.nome} (${e.pacientes})`}</option>)}
-            </select>
-          </div>
+          {!recepcao && (
+            <div className="space-y-1">
+              <label htmlFor="etiqueta" className="block font-medium">Etiqueta</label>
+              <select id="etiqueta" name="etiqueta" defaultValue={etiquetaId} className={CAMPO}>
+                <option value="">Todas</option>
+                {etiquetas.map((e) => <option key={e.id} value={e.id}>{`${e.nome} (${e.pacientes})`}</option>)}
+              </select>
+            </div>
+          )}
           {/* Plano 23 (US-415, RN-436): quem tem consulta no local; combina com a aba, a busca e a etiqueta */}
           <div className="min-w-0 max-w-full space-y-1">
             <label htmlFor="local" className="block font-medium">{MSG_FILTRO_LOCAL.local}</label>
@@ -132,7 +136,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
                   return (
                     <tr key={p.id} className="border-t border-linha">
                       <td className="px-2 py-1">
-                        <Link href={`/painel/pacientes/${p.id}`} className="text-link underline focus-visible:outline-offset-[-3px]">{nome}</Link>
+                        <Link href={recepcao ? `/painel/cadastro/${p.id}` : `/painel/pacientes/${p.id}`} className="text-link underline focus-visible:outline-offset-[-3px]">{nome}</Link>
                         {selo && <> <Selo>{selo}</Selo></>}
                       </td>
                       <td className="px-2 py-1 whitespace-nowrap">{p.dataNascimento ? `${idadeEm(p.dataNascimento, hoje)} anos` : 'Completar cadastro'}</td>
@@ -140,7 +144,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
                       <td className="px-2 py-1">{rotuloDoAcessoNaLista({ ...p, convite: acessos.get(p.id) ?? { estado: 'sem_convite' } })}</td>
                       <td className="px-2 py-1 whitespace-nowrap">{formatarDataNoFuso(p.createdAt, tenant.fuso)}</td>
                       <td className="px-2 py-1">
-                        <MenuDaLinha id={p.id} nome={nome} status={p.status} campos={campos} />
+                        <MenuDaLinha id={p.id} nome={nome} status={p.status} campos={campos} recepcao={recepcao} />
                       </td>
                     </tr>
                   );

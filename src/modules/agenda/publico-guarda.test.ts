@@ -229,7 +229,7 @@ describe('guarda do contexto publico (Plano 23: RN-406, CS-401)', () => {
     const { achados, examinadas } = violacoesDoPublico(fontesDaAgenda());
     expect(achados).toEqual([]);
     // a guarda alcança o que importa (senão passaria em branco): a página pública, o link, os horários livres e o que eles chamam
-    for (const nome of ['gravarPedido', 'gravarConsultaDoPaciente', 'lerRegras', 'lerBloqueios', 'locaisParaAgendamento', 'agendarLembretes', 'avisarPaciente', 'dispararEnvio']) {
+    for (const nome of ['gravarPedido', 'gravarConsultaDoPaciente', 'lerRegras', 'lerBloqueiosSemMotivo', 'locaisParaAgendamento', 'agendarLembretes', 'avisarPaciente', 'dispararEnvio']) {
       expect(examinadas.some((e) => e.endsWith(`:${nome}`)), nome).toBe(true);
     }
     for (const arquivo of ['consultas.ts', 'acoes-link.ts', 'agendamento-publico.ts']) {

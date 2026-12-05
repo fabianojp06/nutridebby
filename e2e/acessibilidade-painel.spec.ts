@@ -749,12 +749,12 @@ test('Plano 26: Segurança, manual, "outra conta" e "Acesso desativado" com as c
   // o manual da recepção: o índice só com os guias dela (RN-513, RE-D42) — nenhum guia clínico nem da nutricionista
   await rec.goto('/painel/ajuda');
   const indice = rec.getByRole('navigation', { name: 'Nesta página' });
-  await expect(indice.getByRole('link')).toHaveText(['Início da recepção', 'Segurança da conta (recepção)']);
-  // e as seções do manual (cada uma rotulada pelo próprio título, `<id>-titulo`) são só essas duas
+  await expect(indice.getByRole('link')).toHaveText(['Relatórios', 'Início da recepção', 'Pacientes (recepção)', 'Cadastro do paciente (recepção)', 'Agenda (recepção)', 'Financeiro (recepção)', 'Segurança da conta (recepção)']);
+  // e as seções do manual (cada uma rotulada pelo próprio título, `<id>-titulo`) são só os dela (e o dos Relatórios, que é dos dois papéis)
   const secoesDoManual = await rec.evaluate(() =>
     [...document.querySelectorAll('section[id][aria-labelledby]')].filter((s) => s.getAttribute('aria-labelledby') === `${s.id}-titulo`).map((s) => s.id),
   );
-  expect(secoesDoManual).toEqual(['recepcao-inicio', 'recepcao-seguranca']);
+  expect(secoesDoManual).toEqual(['relatorios', 'recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-financeiro', 'recepcao-seguranca']);
   // a tela de outra conta, vinda do portal e do admin (RE-D67): só os rótulos dos papéis
   await rec.goto('/p/inicio');
   await expect(rec).toHaveURL(/\/conta\/outro-papel\?esperado=paciente$/);

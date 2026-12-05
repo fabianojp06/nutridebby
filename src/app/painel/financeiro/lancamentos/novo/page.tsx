@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { Aviso } from '@/components/ui/aviso';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formularioNovo } from '@/modules/financeiro/telas';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function NovoLancamento({
   searchParams,
 }: PageProps<'/painel/financeiro/lancamentos/novo'>) {
-  const { ctx, tenant } = await requireNutri('/painel/financeiro/lancamentos/novo');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/financeiro/lancamentos/novo', { financeiro: true });
   const parametros = await searchParams;
   const tipoDaUrl =
     parametros.tipo === 'entrada' || parametros.tipo === 'saida' ? parametros.tipo : null;
@@ -29,13 +29,14 @@ export default async function NovoLancamento({
     tipoDaUrl,
     typeof parametros.paciente === 'string' ? parametros.paciente : undefined,
   );
-  if (!form) redirect('/painel/financeiro/configuracoes?aviso=informeSaldo');
+  // sem configuração: a nutricionista vai às Configurações; a recepção (que não as tem, RE-D61) volta ao Resumo, que pede a ela
+  if (!form) redirect(papel === 'recepcao' ? '/painel/financeiro' : '/painel/financeiro/configuracoes?aviso=informeSaldo');
   const tipo = tipoDaUrl ?? notFound();
   const { categorias: ativas, pacientes, escolhido, bloqueado } = form;
   const hoje = hojeNoFuso(tenant.fuso);
   return (
     <>
-      <TopoDoFinanceiro
+      <TopoDoFinanceiro papel={papel}
         titulo={tipo === 'entrada' ? M.novaEntrada : M.novaSaida}
         parametros={parametros}
       />

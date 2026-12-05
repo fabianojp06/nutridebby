@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe, requireNutri } from '@/lib/tenant-session';
 import { textoDoForm } from '@/lib/texto-da-requisicao';
 import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { CpfRepetidoError } from '@/modules/pacientes/cadastro';
@@ -24,8 +24,13 @@ function comErros(e: PacienteError, valores: ValoresPaciente): PacienteState {
   return e instanceof CpfRepetidoError && e.outroId ? { erros: e.erros, valores, cpfExistenteId: e.outroId } : { erros: e.erros, valores };
 }
 
+/**
+ * Plano 26 (RN-513): `criarPacienteAction` e `atualizarPacienteAction` são das duas (nutricionista e recepção, em
+ * `ROTAS_DA_RECEPCAO`); o banco decide o que cada papel grava (gatilhos da lista branca) e o módulo, o que ela recebe de volta.
+ * A recepção volta ao cadastro dela (`/painel/cadastro/{id}`), a nutricionista ao prontuário.
+ */
 export async function criarPacienteAction(_prev: PacienteState, formData: FormData): Promise<PacienteState> {
-  const { ctx, tenant } = await requireNutri('/painel/pacientes/novo');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/pacientes/novo');
   const valores = valoresDoFormulario(formData);
   let id: string;
   try {
@@ -34,12 +39,15 @@ export async function criarPacienteAction(_prev: PacienteState, formData: FormDa
     if (e instanceof PacienteError) return comErros(e, valores);
     throw e;
   }
-  redirect(`/painel/pacientes/${id}`);
+  redirect(papel === 'recepcao' ? `/painel/cadastro/${id}` : `/painel/pacientes/${id}`);
 }
 
-/** Plano 18 (D12): o cadastro, o acesso ao app e as etiquetas ficam na aba Perfil — a volta depois do login é para ela. */
+/**
+ * Plano 18 (D12): o cadastro, o acesso ao app e as etiquetas ficam na aba Perfil. A volta depois do login é `/painel/cadastro/{id}`,
+ * que manda a nutricionista para o Perfil (RN-515) e abre o cadastro da recepção.
+ */
 export async function atualizarPacienteAction(patientId: string, _prev: PacienteState, formData: FormData): Promise<PacienteState> {
-  const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/perfil`);
+  const { ctx, tenant, papel } = await requireEquipe(`/painel/cadastro/${patientId}`);
   const valores = valoresDoFormulario(formData);
   try {
     await atualizarPaciente(ctx, tenant, patientId, entradaDoFormulario(formData));
@@ -50,6 +58,7 @@ export async function atualizarPacienteAction(patientId: string, _prev: Paciente
     throw e;
   }
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
+  if (papel === 'recepcao') revalidatePath(`/painel/cadastro/${patientId}`, 'layout');
   return { ok: true };
 }
 

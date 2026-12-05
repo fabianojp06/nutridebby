@@ -29,7 +29,7 @@ export async function relatorioRanking(
     ctx,
     async (tx): Promise<RelRanking> => {
       if (o.por === 'receita') {
-        return fecharLeitura(tx, { por: o.por, linhas: await receitaPorPaciente(tx, ctx.tenantId, p, { limite: RANKING_LIMITE }) }, deps);
+        return fecharLeitura(tx, { por: o.por, linhas: await receitaPorPaciente(tx, ctx.tenantId, p, { limite: RANKING_LIMITE, localId: o.localId ?? undefined }) }, deps);
       }
       const { rows } = await tx.execute<LinhaRanking>(sql`
         select p.id as "patientId", coalesce(pc.nome_social, p.nome) as "nomeExibido", p.nome as "nomeRegistro", count(*)::int as "valor"
@@ -37,7 +37,7 @@ export async function relatorioRanking(
         join patients p on p.tenant_id = a.tenant_id and p.id = a.patient_id
         left join patient_cadastro pc on pc.tenant_id = p.tenant_id and pc.patient_id = p.id
         where a.tenant_id = ${ctx.tenantId} and a.status = 'realizada' and a.inicio >= ${lim.inicio} and a.inicio < ${lim.fim}
-          and p.status in ('ativo', 'arquivado') and p.anonimizado_em is null
+          and p.status in ('ativo', 'arquivado') and p.anonimizado_em is null${o.localId ? sql` and a.local_id = ${o.localId}` : sql``}
         group by p.id, p.nome, pc.nome_social
         order by count(*) desc, app_unaccent(lower(coalesce(pc.nome_social, p.nome))), p.id
         limit ${RANKING_LIMITE}`);

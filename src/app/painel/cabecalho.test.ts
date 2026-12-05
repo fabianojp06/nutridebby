@@ -65,7 +65,7 @@ describe('cabeçalho do painel (D20)', () => {
   // API, é a de rotas-da-recepcao.test.ts). Plano 22 (R22-11): acessoComDocumentos é requireNutri + o interruptor de documentos.
   it.each(PAGINAS)('%s confere a sessão (requireNutri, carregarProntuario ou acessoComDocumentos; requireEquipe só em ROTAS_DA_RECEPCAO)', (f) => {
     const rota = `/painel${f === 'page.tsx' ? '' : `/${f.replace(/\/page\.tsx$/, '')}`}`;
-    expect(ler(f)).toMatch(ROTAS_DA_RECEPCAO.includes(rota) ? /requireEquipe\(/ : /requireNutri\(|carregarProntuario\(|acessoComDocumentos\(/);
+    expect(ler(f)).toMatch(ROTAS_DA_RECEPCAO.includes(rota) ? /requireEquipe\(|carregarCadastro\(/ : /requireNutri\(|carregarProntuario\(|acessoComDocumentos\(/);
   });
 
   // Plano 29 (RN-606): o número do dia chega como prop `tarefas` do layout → CabecalhoPainel → MenuPainel

@@ -8,7 +8,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../tes
 /** US-306 (Plano 20, T8): "Relatórios" — fluxo de caixa do ano, 12 meses e o formulário do CSV, com o banco de verdade. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })) }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),
   usePathname: () => '/painel/financeiro/relatorios',

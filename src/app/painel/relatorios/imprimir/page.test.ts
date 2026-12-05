@@ -12,7 +12,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../tes
  */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown }, cabecalhos: new Headers({ 'sec-fetch-site': 'same-origin' }) }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })) }));
 vi.mock('next/headers', () => ({ headers: async () => sessao.cabecalhos }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),

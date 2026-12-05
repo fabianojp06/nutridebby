@@ -18,12 +18,18 @@ const ABAS: readonly { id: AbaDaAgenda; href: string; rotulo: string }[] = [
   { id: 'locais', href: '/painel/agenda/locais', rotulo: 'Locais' },
 ];
 
-export function AbasDaAgenda({ atual, solicitacoes = null, comAniversariantes = true }: { atual: AbaDaAgenda; solicitacoes?: number | null; comAniversariantes?: boolean }) {
+/**
+ * Plano 26 (RN-509, RN-513): a recepção vê Agenda, Solicitações e Pendências — Aniversariantes, Horários e Locais são da
+ * nutricionista (ela não tem essas telas).
+ */
+export function AbasDaAgenda({ atual, solicitacoes = null, comAniversariantes = true, papel = 'nutri' }: { atual: AbaDaAgenda; solicitacoes?: number | null; comAniversariantes?: boolean; papel?: 'nutri' | 'recepcao' }) {
+  if (papel === 'recepcao') comAniversariantes = false;
+  const so = (a: readonly (typeof ABAS)[number][]) => (papel === 'recepcao' ? a.filter((x) => x.id === 'agenda' || x.id === 'pendencias') : a);
   const abas = [
-    ABAS[0],
+    ...so([ABAS[0]]),
     ...(solicitacoes === null ? [] : [{ id: 'solicitacoes' as const, href: '/painel/agenda/solicitacoes', rotulo: MSG_SOLICITACOES.aba(solicitacoes) }]),
     ...(comAniversariantes ? [{ id: 'aniversariantes' as const, href: '/painel/agenda/aniversariantes', rotulo: MSG_ANIVERSARIO.aba }] : []),
-    ...ABAS.slice(1),
+    ...so(ABAS.slice(1)),
   ];
   return (
     <nav aria-label="Seções da agenda">

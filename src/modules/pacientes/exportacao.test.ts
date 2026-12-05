@@ -676,6 +676,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         tarefas: [],
+        opinioes: [],
         questionarios: [],
         metas: [],
       },
@@ -1187,6 +1188,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         aniversario: [],
         financeiro: [],
         tarefas: [],
+        opinioes: [],
         questionarios: [],
         metas: [],
       },
@@ -1375,7 +1377,7 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
       // Plano 29 (RN-612): as tarefas vêm depois do Financeiro; Plano 27: depois delas, as seções do questionário (recordatórios e metas nas Tarefas 7 a 9)
       const chaves = Object.keys(dados);
       expect(chaves.slice(chaves.indexOf('financeiro'))).toEqual(expect.arrayContaining(['financeiro', 'tarefas']));
-      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['tarefas', 'questionarios', 'recordatorios', 'metas'].includes(k))).toEqual([]);
+      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['tarefas', 'questionarios', 'recordatorios', 'metas', 'opinioes'].includes(k))).toEqual([]);
       expect(dados.financeiro).toEqual(esperado);
       expect(JSON.stringify(dados.financeiro)).not.toContain(T.nutriId);
       // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem lançamentos

@@ -5,6 +5,7 @@ import { MSG_DIARIO, ROTULO_RESPOSTA } from '@/modules/portal/diario-constantes'
 import { MSG_MURAL, type ItemDoMural, type Mural } from '@/modules/portal/mural-regras';
 import { QuandoLocal } from '../../quando-local';
 import { ConfirmarNoMural } from './confirmar-no-mural';
+import { ConviteOpiniao } from './convite-opiniao';
 
 const B = MSG_MURAL.botoes;
 const LINK = 'inline-flex min-h-11 items-center rounded-full border border-borda bg-cartao px-3 text-sm font-semibold text-link';
@@ -43,6 +44,8 @@ function Acoes({ item, guia }: { item: ItemDoMural; guia: boolean }) {
       return link(`/p/conteudos/${item.conteudoId}`, B.abrir, item.titulo);
     case 'documentos':
       return link('/p/documentos', B.verDocumentos);
+    case 'opiniao':
+      return null; // o convite tem as ações dele (ConviteOpiniao)
   }
 }
 
@@ -80,7 +83,9 @@ const ESTILO = {
   consultorio: 'mr-8 space-y-2 rounded-2xl border border-borda bg-cartao p-3 wrap-break-word',
   nutricionista: 'mr-8 space-y-2 rounded-2xl border border-borda border-l-4 border-l-marca bg-cartao p-3 wrap-break-word',
 } as const;
-function Item({ item, fuso, guia }: { item: ItemDoMural; fuso: string; guia: boolean }) {
+function Item({ item, fuso, guia, dono }: { item: ItemDoMural; fuso: string; guia: boolean; dono: string }) {
+  // Plano 28 (RN-578): o convite da opinião, com "Agora não" (30 dias no aparelho) — componente de cliente, como o da IA Nutri
+  if (item.tipo === 'opiniao') return <ConviteOpiniao dono={dono} autor={MSG_MURAL.autor.consultorio} texto={item.texto} />;
   const autor = item.tipo === 'comentario' ? MSG_MURAL.nutricionistaComentou(item.sobre) : MSG_MURAL.autor[item.autor];
   return (
     <li className={ESTILO[item.autor]}>
@@ -95,9 +100,14 @@ function Item({ item, fuso, guia }: { item: ItemDoMural; fuso: string; guia: boo
   );
 }
 
-/** Plano 16 (§4.3, RN-195): "Dias anteriores" recolhido acima; Hoje em ordem crescente; vazio com o texto da spec. */
-export function MuralLista({ mural, fuso }: { mural: Mural; fuso: string }) {
+/**
+ * Plano 16 (§4.3, RN-195): "Dias anteriores" recolhido acima; Hoje em ordem crescente; vazio com o texto da spec.
+ * Plano 28 (RN-578): `dono` (o patientId do vínculo) chaveia o "Agora não" do convite da opinião. O convite pode sumir no
+ * aparelho: com ele sozinho em Hoje, o texto de vazio continua na tela (Hoje nunca fica em branco).
+ */
+export function MuralLista({ mural, fuso, dono = '' }: { mural: Mural; fuso: string; dono?: string }) {
   const primeiraRefeicao = mural.hoje.find((i) => i.tipo === 'refeicao')?.chave;
+  const soConvite = mural.hoje.length > 0 && mural.hoje.every((i) => i.tipo === 'opiniao');
   return (
     <>
       {mural.anteriores.length > 0 && (
@@ -107,7 +117,7 @@ export function MuralLista({ mural, fuso }: { mural: Mural; fuso: string }) {
             <section key={d.dia} aria-labelledby={`dia-${d.dia}`} className="mt-3 space-y-2">
               <h3 id={`dia-${d.dia}`} className="text-center text-sm font-semibold text-suave">{d.rotulo}</h3>
               <ol className="space-y-2">
-                {d.itens.map((i) => <Item key={i.chave} item={i} fuso={fuso} guia={false} />)}
+                {d.itens.map((i) => <Item key={i.chave} item={i} fuso={fuso} guia={false} dono={dono} />)}
               </ol>
             </section>
           ))}
@@ -115,11 +125,13 @@ export function MuralLista({ mural, fuso }: { mural: Mural; fuso: string }) {
       )}
       {/* decide pelo dia, não pelo mural todo: com itens só em "Dias anteriores" (toda manhã de quem já usa o app), Hoje
           ainda diz o texto da spec (§4.3) em vez de ficar em branco */}
-      {mural.hoje.length === 0 ? (
-        <p>{mural.semPlano ? MSG_MURAL.vazio : MSG_MURAL.nadaAgora}</p>
-      ) : (
+      {(mural.hoje.length === 0 || soConvite) && <p>{mural.semPlano ? MSG_MURAL.vazio : MSG_MURAL.nadaAgora}</p>}
+      {/* interface M7: o convite sozinho pode sumir no aparelho ("Agora não"): ele traz a própria lista, que some junto */}
+      {soConvite &&
+        mural.hoje.map((i) => (i.tipo === 'opiniao' ? <ConviteOpiniao key={i.chave} dono={dono} autor={MSG_MURAL.autor.consultorio} texto={i.texto} lista="Hoje" /> : null))}
+      {mural.hoje.length > 0 && !soConvite && (
         <ol aria-label="Hoje" className="space-y-2">
-          {mural.hoje.map((i) => <Item key={i.chave} item={i} fuso={fuso} guia={i.chave === primeiraRefeicao} />)}
+          {mural.hoje.map((i) => <Item key={i.chave} item={i} fuso={fuso} guia={i.chave === primeiraRefeicao} dono={dono} />)}
         </ol>
       )}
     </>

@@ -1,12 +1,11 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_AGENDA, MSG_SOLICITACOES, ROTULO_MODALIDADE } from '@/modules/agenda/constantes';
 import { buscarConsulta, motivoDoCancelamentoDaNutri, STATUS_ATIVOS } from '@/modules/agenda/consultas';
-import { listarBloqueios } from '@/modules/agenda/disponibilidade';
+import { haBloqueioNoHorario } from '@/modules/agenda/disponibilidade';
 import { formatarQuando, partesNoFuso } from '@/modules/agenda/fuso';
-import { sobrepoe } from '@/modules/agenda/horarios';
 import { locaisDoPainel } from '@/modules/agenda/locais';
 import { consultaParaIniciarAtendimento, MSG_PRESENCA } from '@/modules/agenda/presenca';
 import { listarSolicitacoes } from '@/modules/agenda/solicitacoes';
@@ -16,6 +15,7 @@ import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
 import { formatarReais } from '@/modules/financeiro/dinheiro';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { listarNotificacoesDaConsulta } from '@/modules/notificacoes/agendar';
+import { MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
 import { ROTULO_CANAL, ROTULO_TIPO, situacaoDaNotificacao, type Canal, type TipoNotificacao } from '@/modules/notificacoes/tipos';
 import { cancelarAction, moverAction, presencaAction } from '../../actions';
 import { ConsultaForm } from '../../consulta-form';
@@ -67,18 +67,21 @@ function mensagemDaPresenca(cobranca: unknown, valorCentavos: number | null): { 
 export default async function ConsultaPage({ params, searchParams }: PageProps<'/painel/agenda/consultas/[id]'>) {
   const { id } = await params;
   const sp = await searchParams;
-  const { ctx, tenant } = await requireNutri(`/painel/agenda/consultas/${id}`);
+  const { ctx, tenant, papel } = await requireEquipe(`/painel/agenda/consultas/${id}`);
+  // Plano 26 (RN-509, RE-D44, RE-D61): a recepção não lê a Cobrança, o atendimento, o motivo do cancelamento nem o questionário
+  // (tabelas negadas a ela: a leitura voltaria vazia e passaria calada) — a página nem chama essas funções para ela
+  const recepcao = papel === 'recepcao';
   const c = await buscarConsulta(ctx, id);
   if (!c) notFound();
-  const emBloqueio = (await listarBloqueios(ctx, c.inicio, c.fim)).some((b) => sobrepoe(b, c));
+  const emBloqueio = await haBloqueioNoHorario(ctx, c);
   const lembretes = await listarNotificacoesDaConsulta(ctx, c.id);
   const p = partesNoFuso(c.inicio, tenant.fuso);
   // Plano 20: a seção "Cobrança" (com o `ler` da RN-318 só quando há cobrança)
-  const secao = await cobrancaDaConsulta(ctx, tenant, c.id);
-  const presenca = sp.ok === 'presenca' ? mensagemDaPresenca(sp.cobranca, secao.cobranca?.valorCentavos ?? null) : null;
-  const okDaCobranca = typeof sp.ok === 'string' && Object.hasOwn(OK_DA_COBRANCA, sp.ok) ? OK_DA_COBRANCA[sp.ok] : null;
+  const secao = recepcao ? null : await cobrancaDaConsulta(ctx, tenant, c.id);
+  const presenca = sp.ok === 'presenca' ? mensagemDaPresenca(recepcao ? undefined : sp.cobranca, secao?.cobranca?.valorCentavos ?? null) : null;
+  const okDaCobranca = !recepcao && typeof sp.ok === 'string' && Object.hasOwn(OK_DA_COBRANCA, sp.ok) ? OK_DA_COBRANCA[sp.ok] : null;
   const ok = sp.ok === 'marcada' ? MSG_AGENDA.marcada : sp.ok === 'alterada' ? MSG_AGENDA.alterada : sp.ok === 'cancelada' ? MSG_AGENDA.cancelada : null;
-  const mostrarCobranca = c.status === 'realizada' || secao.cobranca !== null;
+  const mostrarCobranca = !!secao && (c.status === 'realizada' || secao.cobranca !== null);
   const ativa = STATUS_ATIVOS.includes(c.status);
   const agora = new Date();
   // Plano 23 (US-409): o pedido não tem "Registrar presença" (nem "Alterar", fora de STATUS_ATIVOS)
@@ -86,10 +89,10 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
   // o pedido ainda no prazo de resposta (o mesmo recorte da fila; o vencido e não processado fica sem ações, RN-427)
   const naFila = ehPedido(c) ? ((await listarSolicitacoes(ctx, tenant, { agora })).find((x) => x.tipo === 'consulta' && x.id === c.id) ?? null) : null;
   // rodada 1: já começou, não cancelada e sem atendimento ligado (também "realizada"/"faltou")
-  const podeAtender = (await consultaParaIniciarAtendimento(ctx, c.patientId, c.id, agora)) !== null;
+  const podeAtender = !recepcao && (await consultaParaIniciarAtendimento(ctx, c.patientId, c.id, agora)) !== null;
   // revisão final: o motivo que ela escreveu ao cancelar ("Só você vê.") — só nesta página do painel
   // Plano 23 (AG-D23): também o motivo da recusa do pedido — só a nutricionista vê, só nesta página
-  const motivo = c.status === 'cancelada' && (c.canceladoPor === 'nutri' || c.canceladoPor === 'pedido_recusado') ? await motivoDoCancelamentoDaNutri(ctx, c.id) : null;
+  const motivo = !recepcao && c.status === 'cancelada' && (c.canceladoPor === 'nutri' || c.canceladoPor === 'pedido_recusado') ? await motivoDoCancelamentoDaNutri(ctx, c.id) : null;
   const rotuloDoMotivo = c.canceladoPor === 'pedido_recusado' ? `${MSG_SOLICITACOES.motivo}:` : 'Motivo do cancelamento (só você vê):';
   // Plano 23 (US-402, RN-407): o local no detalhe; a consulta anterior ao Plano 23 mostra o endereço do Perfil, como antes
   const nomeDoLocal = c.local?.nome ?? 'Consultório (endereço do perfil)';
@@ -113,7 +116,8 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
             {selosDaConsulta(c, emBloqueio).map((s) => <li key={s} className="rounded bg-linha px-1.5">{s}</li>)}
           </ul>
           {motivo && <p className="text-sm"><span className="font-medium">{rotuloDoMotivo}</span> {motivo}</p>}
-          <p className="text-sm"><Link href={`/painel/pacientes/${c.patientId}`} className="text-link underline">Abrir prontuário</Link></p>
+          {/* Plano 26 (RN-509): a recepção abre o cadastro dela, nunca o prontuário */}
+          <p className="text-sm">{recepcao ? <Link href={`/painel/cadastro/${c.patientId}`} className="text-link underline">Abrir cadastro</Link> : <Link href={`/painel/pacientes/${c.patientId}`} className="text-link underline">Abrir prontuário</Link>}</p>
         </header>
         {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {/* Plano 23 (US-409, RN-404): "Aceitar" e "Recusar" no pedido, com o aviso do TCLE na primeira consulta online */}
@@ -121,7 +125,7 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
           <section aria-label={MSG_SOLICITACOES.pedidoAResponder} className="space-y-3">
             <p className="font-medium">{MSG_SOLICITACOES.respondaAte(formatarData(partesNoFuso(naFila.respondaAte, tenant.fuso).data), partesNoFuso(naFila.respondaAte, tenant.fuso).hora)}</p>
             {naFila.primeiraOnline && <Aviso tipo="aviso" papel="nenhum">{MSG_SOLICITACOES.primeiraOnline}</Aviso>}
-            <AcoesDoPedido nome={c.paciente} comMotivo aceitar={aceitarAction.bind(null, 'consulta', c.id)} recusar={recusarAction.bind(null, 'consulta', c.id)} />
+            <AcoesDoPedido nome={c.paciente} comMotivo={!recepcao} aceitar={aceitarAction.bind(null, 'consulta', c.id)} recusar={recusarAction.bind(null, 'consulta', c.id)} />
           </section>
         )}
         {presenca && <Aviso tipo={presenca.tipo}>{presenca.texto}</Aviso>}
@@ -129,7 +133,15 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
         {comecou && (
           <section aria-labelledby="presenca" className="space-y-2">
             <h2 id="presenca" className="text-lg font-semibold">Registrar presença</h2>
-            <PresencaForm realizada={presencaAction.bind(null, c.id, 'realizada')} faltou={presencaAction.bind(null, c.id, 'faltou')} />
+            {recepcao ? (
+              <>
+                {/* RN-509 (§6.2): só "Faltou", e só em consulta agendada ou confirmada; "Realizada" é da nutricionista */}
+                {ativa && <PresencaForm soFaltou faltou={presencaAction.bind(null, c.id, 'faltou')} />}
+                <p className="text-sm text-suave">{MSG_RECEPCAO.presenca}</p>
+              </>
+            ) : (
+              <PresencaForm realizada={presencaAction.bind(null, c.id, 'realizada')} faltou={presencaAction.bind(null, c.id, 'faltou')} />
+            )}
           </section>
         )}
         {/* §7: a região fica montada enquanto a seção existe (e depois de cancelar a cobrança de uma "Faltou", que tira a
@@ -138,7 +150,7 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
           <div className="space-y-2">
             <Mensagens texto={okDaCobranca ?? ''} tipo="ok" focar={okDaCobranca !== null} marcador={marcadorDoEnvio(sp.envio)} alvos={ALVOS_DA_COBRANCA} />
             {mostrarCobranca && (
-              <SecaoCobranca key={[sp.envio, secao.cobranca?.valorCentavos, secao.cobranca?.pagoEm].join('|')} consultaId={c.id} cobranca={secao.cobranca} motivo={secao.motivo} valorSugerido={secao.valorSugerido} hoje={hojeNoFuso(tenant.fuso, agora)} />
+              <SecaoCobranca key={[sp.envio, secao?.cobranca?.valorCentavos, secao?.cobranca?.pagoEm].join('|')} consultaId={c.id} cobranca={secao?.cobranca ?? null} motivo={secao?.motivo ?? null} valorSugerido={secao?.valorSugerido ?? null} hoje={hojeNoFuso(tenant.fuso, agora)} />
             )}
           </div>
         )}
@@ -148,17 +160,17 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
         {ativa && (
           <section aria-labelledby="alterar" className="space-y-2">
             <h2 id="alterar" className="text-lg font-semibold">Alterar data e hora</h2>
-            <ConsultaForm acao={moverAction.bind(null, c.id)} avisoDoLocal={localArquivado ? 'O local desta consulta foi arquivado.' : undefined} locais={locais.map(({ id, nome, tipo, linkSala }) => ({ id, nome, tipo, linkSala }))} doPaciente={c.origem === 'paciente'} botao="Salvar alteração"
+            <ConsultaForm acao={moverAction.bind(null, c.id)} avisoDoLocal={localArquivado ? 'O local desta consulta foi arquivado.' : undefined} locais={locais.map(({ id, nome, tipo, linkSala, comSala }) => ({ id, nome, tipo, linkSala, comSala }))} doPaciente={c.origem === 'paciente'} botao="Salvar alteração"
               inicial={{ data: p.data, hora: p.hora, duracaoMin: String(Math.round((c.fim.getTime() - c.inicio.getTime()) / 60_000)), localId: localInicial, linkOnline: c.linkOnline ?? '' }} />
           </section>
         )}
         {ativa && (
           <section aria-labelledby="cancelar" className="space-y-2">
             <h2 id="cancelar" className="text-lg font-semibold">Cancelar consulta</h2>
-            <CancelarForm acao={cancelarAction.bind(null, c.id)} />
+            <CancelarForm acao={cancelarAction.bind(null, c.id)} semMotivo={recepcao} />
           </section>
         )}
-        <QuestionarioDaConsulta ctx={ctx} fuso={tenant.fuso} consultaId={c.id} paciente={c.paciente} aviso={sp.questionario} />
+        {!recepcao && <QuestionarioDaConsulta ctx={ctx} fuso={tenant.fuso} consultaId={c.id} paciente={c.paciente} aviso={sp.questionario} />}
         <section aria-labelledby="lembretes" className="space-y-2">
           <h2 id="lembretes" className="text-lg font-semibold">Lembretes</h2>
           {lembretes.length === 0 ? (

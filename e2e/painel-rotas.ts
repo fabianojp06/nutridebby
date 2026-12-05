@@ -47,6 +47,10 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/alimentos/novo': () => '/painel/alimentos/novo',
   '/painel/alimentos/[id]': (i) => `/painel/alimentos/${i.alimento}`,
   '/painel/alimentos/[id]/editar': (i) => `/painel/alimentos/${i.alimento}/editar`,
+  // Plano 26 (T9, RN-515): o cadastro da recepção; com a conta da nutricionista (axe geral) a rota redireciona ao Perfil, e a conta
+  // da recepção a percorre em e2e/recepcao.spec.ts
+  '/painel/cadastro/[id]': (i) => `/painel/cadastro/${i.paciente}`,
+  '/painel/cadastro/[id]/consultas': (i) => `/painel/cadastro/${i.paciente}/consultas`,
   '/painel/anamnese/modelos': () => '/painel/anamnese/modelos',
   '/painel/anamnese/modelos/novo': () => '/painel/anamnese/modelos/novo',
   '/painel/anamnese/modelos/[modeloId]': (i) => `/painel/anamnese/modelos/${i.modeloAnamnese}`,
@@ -168,4 +172,10 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   // Plano 21 (T6): as fotos da avaliação e a comparação (a avaliação do prepararTelasComId tem uma foto sintética)
   '/painel/pacientes/[id]/antropometria/[avaliacaoId]/fotos': (i) => `/painel/pacientes/${i.paciente}/antropometria/${i.avaliacao}/fotos`,
   '/painel/pacientes/[id]/evolucao/fotos': (i) => `/painel/pacientes/${i.paciente}/evolucao/fotos`,
+  // Plano 28 (T5): o editor do site profissional (hub Configurações)
+  '/painel/site': () => '/painel/site',
+  // Plano 28 (T6b): a prévia do site (o que está salvo; o texto no lugar do formulário de agendamento)
+  '/painel/site/previa': () => '/painel/site/previa',
+  // Plano 28 (T8): as opiniões dos pacientes (a lista "Novas" do filtro padrão; o consultório do E2E tem o pedido desligado)
+  '/painel/site/opinioes': () => '/painel/site/opinioes',
 };

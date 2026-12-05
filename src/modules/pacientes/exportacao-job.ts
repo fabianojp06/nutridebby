@@ -31,6 +31,7 @@ import {
   metasPaciente,
   metasRegistros,
   notifications,
+  opinioes,
   patientCadastro,
   patients,
   privacyRequests,
@@ -220,6 +221,20 @@ export type AvaliacaoExportada = {
   observacao: string | null;
   versoes: VersaoExportada[];
   arquivos: ArquivoExportado[];
+};
+/** Plano 28 (US-574): a opinião do titular no `dados.json` (datas em ISO). */
+export type OpiniaoExportada = {
+  nota: number;
+  comentario: string | null;
+  autorizouPublicarEm: string | null;
+  autorizacaoVersao: string | null;
+  mostrarComo: string;
+  nomeNoSite: string;
+  situacao: string;
+  resposta: string | null;
+  respondidaEm: string | null;
+  criadaEm: string;
+  atualizadaEm: string;
 };
 
 export type DadosExportacao = {
@@ -473,6 +488,12 @@ export type DadosExportacao = {
    * tarefas é staff_only: inclusão explícita.
    */
   tarefas: TarefaExportada[];
+  /**
+   * Plano 28 (US-574, RN-580): a opinião do titular sobre o atendimento (uma por paciente) — nos dois escopos: nota, comentário,
+   * a autorização de publicar (data e versão do texto), "mostrar como" e o nome que aparece, a situação, a resposta e as
+   * datas. Nunca quem moderou nem quem respondeu. `opinioes` tem `patient_id` e sai por inclusão explícita aqui.
+   */
+  opinioes: OpiniaoExportada[];
   /**
    * Plano 23 (RN-438): a autorização de mensagens de aniversário — cada evento (autorizou, retirou), a origem (nutri, app,
    * link), a forma (só na da nutricionista) e a data; nunca quem registrou. Nos dois escopos. No JSON, logo antes de
@@ -898,6 +919,24 @@ export async function montarDados(
   const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
   // Plano 29 (RN-612): as tarefas do titular (os dois escopos)
   const tarefasDoTitular = await tarefasParaExportacao(tx, patientId);
+  // Plano 28 (US-574): a opinião do titular (os dois escopos); sem moderada_por nem respondida_por
+  const opinioesDoTitular = await tx
+    .select({
+      nota: opinioes.nota,
+      comentario: opinioes.comentario,
+      autorizouPublicarEm: opinioes.autorizouPublicarEm,
+      autorizacaoVersao: opinioes.autorizacaoVersao,
+      mostrarComo: opinioes.mostrarComo,
+      nomeNoSite: opinioes.nomeNoSite,
+      situacao: opinioes.situacao,
+      resposta: opinioes.resposta,
+      respondidaEm: opinioes.respondidaEm,
+      criadaEm: opinioes.createdAt,
+      atualizadaEm: opinioes.updatedAt,
+    })
+    .from(opinioes)
+    .where(eq(opinioes.patientId, patientId))
+    .orderBy(asc(opinioes.createdAt), asc(opinioes.id));
   // Plano 23 (RN-438): os eventos da autorização de aniversário, do mais antigo ao mais novo (sem `registrado_por`)
   const aniv = await tx
     .select({ evento: aniversarioAutorizacoes.evento, origem: aniversarioAutorizacoes.origem, forma: aniversarioAutorizacoes.forma, em: aniversarioAutorizacoes.registradoEm })
@@ -1087,6 +1126,19 @@ export async function montarDados(
     tarefas: tarefasDoTitular,
     questionarios,
     metas,
+    opinioes: opinioesDoTitular.map((o) => ({
+      nota: o.nota,
+      comentario: o.comentario,
+      autorizouPublicarEm: o.autorizouPublicarEm?.toISOString() ?? null,
+      autorizacaoVersao: o.autorizacaoVersao,
+      mostrarComo: o.mostrarComo,
+      nomeNoSite: o.nomeNoSite,
+      situacao: o.situacao,
+      resposta: o.resposta,
+      respondidaEm: o.respondidaEm?.toISOString() ?? null,
+      criadaEm: o.criadaEm.toISOString(),
+      atualizadaEm: o.atualizadaEm.toISOString(),
+    })),
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));

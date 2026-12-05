@@ -8,7 +8,7 @@ const recebido = vi.hoisted(() => ({ pacientes: null as unknown, locais: null as
 const locais = vi.hoisted(() => ({ lista: [{ id: '00000000-0000-4000-8000-0000000000c0', nome: 'Consultório', tipo: 'presencial', linkSala: null, principal: true }] as unknown[] }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/tenant-session', () => ({
-  requireNutri: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo', linkOnlinePadrao: null } }),
+  requireEquipe: async () => ({ ctx: {}, papel: 'nutri', tenant: { fuso: 'America/Sao_Paulo', linkOnlinePadrao: null } }),
 }));
 vi.mock('@/modules/pacientes/pacientes', () => ({
   listarPacientes: async () => [

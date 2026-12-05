@@ -95,7 +95,7 @@ Regras e constantes:
 
 Decisão (Plano 02, "Suspensão"): status + revogação das sessões + bloqueio no login + checagem por requisição, em vez de só um status lido no login.
 
-#### Equipe do consultório (Plano 26, RN-499 a RN-503)
+#### Equipe do consultório (Plano 26, RN-499 a RN-503) — ligada na T11b (RE-D52: `EQUIPE_LIGADA = true`, PR 3)
 
 A nutricionista convida até 3 pessoas para a recepção (PD-101). **No PR 2 a Equipe nasce desligada** (`EQUIPE_LIGADA = false`,
 `src/modules/plataforma/equipe-textos.ts:50`; RE-D52): `/painel/configuracoes/equipe` responde `notFound()` depois da
@@ -1854,6 +1854,42 @@ metas), `logs.test.ts`; `src/modules/ficha/secoes/metas.test.ts`, `no-app.test.t
 transação); os testes de página, de action e de rota (`src/app/api/p/metas/[metaId]/route.test.ts`); E2E
 `e2e/metas.spec.ts`, o caso de metas de `ficha.spec.ts` e os dois de acessibilidade
 ([§7.5](07-testes-qualidade-e-processo.md#75-e2e-com-playwright)).
+
+### 4.2.16 Pacientes e cadastro pela recepção (Plano 26, PR 3, T9; RN-508, RN-515, RE-D37, RE-D38, RE-D40, RE-D60, RE-D65)
+
+A recepção cadastra e corrige o paciente, sem nunca ler a observação, a identidade de gênero, o prontuário nem o paciente que
+a RLS dela esconde (`recepcao_cond_paciente_visivel`). O banco já nasceu assim no PR 2 (gatilhos `patients_da_recepcao` e
+`patient_cadastro_da_recepcao`, lista branca); o PR 3 só abre as telas e o módulo.
+
+- **Rotas** (`ROTAS_DA_RECEPCAO`): `/painel/pacientes`, `/painel/pacientes/novo`, `/painel/cadastro/[id]` e
+  `/painel/cadastro/[id]/consultas`; as actions `criarPacienteAction` e `atualizarPacienteAction`
+  (`src/app/painel/pacientes/actions.ts`) chamam `requireEquipe` e voltam ao cadastro dela (a nutricionista, ao prontuário).
+  `/painel/cadastro/[id]` chama `carregarCadastro` (`cadastro/[id]/carregar.ts`, `cache` do React): a nutricionista é
+  redirecionada ao Perfil; paciente escondido, de outro consultório ou id malformado dá 404 (nunca "bloqueado", RE-D40). O
+  cabeçalho mora em `cabecalho-do-cadastro.tsx` (não `cabecalho.tsx`: `cabecalho.test.ts` proíbe o nome nas páginas).
+- **`criarPaciente` / `atualizarPaciente`** (`src/modules/pacientes/pacientes.ts`) têm sobrecargas por papel: na sessão `recepcao`,
+  sem convite (nem e-mail nem WhatsApp, RE-D37) e sem opt-in de WhatsApp; `observacao` e `identidadeGenero` de um POST à mão são
+  descartadas antes do banco (`semOQueNaoELaDaRecepcao`; o gatilho recusaria com 42501); o UPDATE grava só nome, nascimento,
+  sexo, telefone e `updated_at` (e-mail diferente → `MSG_RECEPCAO.emailSoNutri`, nada gravado); o paciente é travado por colunas
+  (`carregarPacienteDaRecepcaoParaEscrita`, `base.ts`: "não encontrado" quando a RLS o esconde). O retorno é `PacienteDaRecepcao`
+  (`COLUNAS_DA_RECEPCAO`: sem `ia_*`, `peso_oculto_no_app_em`, WhatsApp nem lembretes).
+- **Leituras**: `listarPacientes` na sessão dela ignora `etiquetaId` e a aba `bloqueados` (cai nos ativos); `buscarPacienteDaRecepcao`
+  (cabeçalho: colunas e nome social, sem `auditRead`); `cadastroDoPaciente` devolve `CadastroDaRecepcao` (sem `observacao` nem
+  `identidadeGenero`) e grava o `auditRead` "Cadastro do paciente" (a única leitura auditada dela fora do Financeiro); a aba
+  "Consultas" usa `consultasDoPaciente` (agenda, sem auditoria, RN-414).
+- **CPF** (RE-D65, RE-D71): `conferirCpf` (`cadastro.ts`) usa `app_cpf_em_uso` na sessão dela e **nunca** devolve o id do outro
+  cadastro (`CpfRepetidoError(null)`), visível ou escondido: a mensagem é a mesma e não há link.
+- **Formulário** (`paciente-form.tsx`): a variante `recepcao` não desenha identidade de gênero, autorização do WhatsApp, "Convite
+  também por WhatsApp" nem a Observação; o e-mail fica só leitura no cadastro (com a dica) e livre no "Novo". O menu da linha
+  (`menu-da-linha.tsx`, `recepcao`) tem "Abrir cadastro" e "Marcar consulta" (`/painel/agenda/nova?paciente=`).
+- **Confirmação do e-mail antes de cada envio de link da nutricionista** (RE-D37, RE-D60; `src/modules/pacientes/envio-de-link.ts`):
+  "Enviar/Reenviar convite" (Perfil), "Reenviar link por e-mail" (Entrega do documento), "Enviar pedido de autorização por e-mail"
+  (IA, `pedido-ia-form.tsx`) e o envio da assinatura digitalizada quando a entrega vai por link (`enviar-digitalizada.tsx`).
+  Só as telas mudam (`window.confirm` / texto na tela); os módulos de documentos e de IA não mudam.
+- **Guias**: `recepcao-pacientes` e `recepcao-cadastro` (`papeis: ['recepcao']`); `pacientes` sobe para a versão 4.
+- **Testes**: `src/modules/pacientes/recepcao.test.ts` (banco: sem convite, trilha com o ator dela, chaves das projeções, CPF, bloqueado
+  = "não encontrado", guarda de fonte "sem `select()`/`.returning()` sem colunas" com a marca `// nutri`), os `page.test.ts` da lista,
+  do Novo e do Perfil, e a guarda de rotas (`carregarCadastro` conta como `requireEquipe`).
 
 ## 4.3 Alimentos
 

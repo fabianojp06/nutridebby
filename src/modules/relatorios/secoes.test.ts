@@ -287,8 +287,8 @@ describe('relatorioAgenda (US-483, RN-490)', () => {
   it('as colunas da US-483 por mês, no fuso', async () => {
     const r = await relatorioAgenda(T.ctx, tenant, P, o, deps);
     expect(r.meses).toEqual([
-      { mes: '2026-10', marcadas: 2, realizadas: 1, faltas: 0, iniciadas: 2, canceladasPaciente: 0, canceladasConsultorio: 0, marcadasPeloPaciente: 0, retornos: 0 },
-      { mes: '2026-11', marcadas: 5, realizadas: 1, faltas: 1, iniciadas: 3, canceladasPaciente: 2, canceladasConsultorio: 1, marcadasPeloPaciente: 1, retornos: 3 },
+      { mes: '2026-10', marcadas: 2, realizadas: 1, faltas: 0, iniciadas: 2, canceladasPaciente: 0, canceladasConsultorio: 0, marcadasPeloPaciente: 0, retornos: 0, retornosPrevistos: 0, previstosComConsulta: 0 },
+      { mes: '2026-11', marcadas: 5, realizadas: 1, faltas: 1, iniciadas: 3, canceladasPaciente: 2, canceladasConsultorio: 1, marcadasPeloPaciente: 1, retornos: 3, retornosPrevistos: 0, previstosComConsulta: 0 },
     ]);
   });
 
@@ -519,9 +519,9 @@ describe('Relatórios: agregado sem auditRead, recusa antes da transação (RN-4
     await expect(relatorioAgenda(paciente, tenant, PADRAO, o, semBanco)).rejects.toThrow(RelatorioSemPermissaoError);
   });
 
-  it('filtro de local antes do Plano 23 e período fora da regra: RangeError (erro de programação, nunca ignorado)', async () => {
+  it('local que não é um id e período fora da regra: RangeError (erro de programação, nunca ignorado)', async () => {
     const T = await novoTenant(app.db);
-    await expect(relatorioAgenda(T.ctx, tenant, PADRAO, { localId: randomUUID(), acesso: NUTRI }, deps)).rejects.toThrow(RangeError);
+    await expect(relatorioAgenda(T.ctx, tenant, PADRAO, { localId: 'nao-e-um-id', acesso: NUTRI }, deps)).rejects.toThrow(RangeError);
     const treze: Periodo = { de: '2025-11', ate: '2026-11', meses: ['2025-11', ...PADRAO.meses] };
     await expect(relatorioPlanos(T.ctx, tenant, treze, o, deps)).rejects.toThrow(RangeError);
     await expect(relatorioPlanos(T.ctx, tenant, { de: '2026-01', ate: '2026-02', meses: ['2026-01'] }, o, deps)).rejects.toThrow(RangeError);

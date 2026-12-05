@@ -52,3 +52,25 @@ export async function previsoesDeRetorno(tx: Tx, de: string, ate: string, filtro
     .orderBy(asc(ultima.data), asc(patients.nome), asc(patients.id));
   return rs.map((r) => ({ patientId: r.patientId, nome: r.nome, data: r.data }));
 }
+
+/**
+ * Plano 26 (RN-510, RE-D27): o marcador "Retorno previsto" na sessão da recepção. `consultations` é negada a ela; a previsão vem
+ * de `app_previsoes_de_retorno` (`SECURITY DEFINER`: só o paciente visível e a data da previsão, nunca o atendimento). Aqui,
+ * com o paciente `ativo` lido pela RLS dela (id e nome de registro) e sem consulta futura em `STATUS_OCUPA`, como a da
+ * nutricionista. A função devolve a previsão do último atendimento COM previsão de cada paciente (a da nutricionista, a do
+ * último atendimento: diferem quando o atendimento mais novo ficou sem previsão — a spec adotou a da função, §RN-510).
+ */
+export async function previsoesDeRetornoDaRecepcao(tx: Tx, de: string, ate: string, filtro: { patientId?: string }, agora: Date = new Date()): Promise<{ patientId: string; nome: string; data: string }[]> {
+  const r = await tx.execute<{ patient_id: string; previsto_em: string }>(sql`select patient_id, previsto_em::text as previsto_em from app_previsoes_de_retorno(${de}::date, ${ate}::date)`);
+  const previstas = new Map(r.rows.filter((x) => !filtro.patientId || x.patient_id === filtro.patientId).map((x) => [x.patient_id, x.previsto_em]));
+  if (!previstas.size) return [];
+  const futura = tx
+    .select({ um: sql`1` })
+    .from(appointments)
+    .where(and(eq(appointments.tenantId, patients.tenantId), eq(appointments.patientId, patients.id), inArray(appointments.status, [...STATUS_OCUPA]), gt(appointments.fim, agora)));
+  const rs = await tx
+    .select({ patientId: patients.id, nome: patients.nome })
+    .from(patients)
+    .where(and(inArray(patients.id, [...previstas.keys()]), eq(patients.status, 'ativo'), isNull(patients.anonimizadoEm), notExists(futura)));
+  return rs.map((p) => ({ patientId: p.patientId, nome: p.nome, data: previstas.get(p.patientId)! })).sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome, 'pt-BR') || a.patientId.localeCompare(b.patientId));
+}

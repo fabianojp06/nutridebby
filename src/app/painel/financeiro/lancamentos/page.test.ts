@@ -10,7 +10,7 @@ const sessao = vi.hoisted(() => ({
   caminho: '/painel/financeiro/lancamentos',
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })) }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),
   usePathname: () => sessao.caminho,
