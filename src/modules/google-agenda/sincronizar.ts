@@ -1,5 +1,8 @@
 import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
+import { enqueueEmail } from '@/email/queue';
+import { urlDoApp } from '@/lib/url-do-app';
+import { emailsDaNutri } from '@/modules/agenda/aviso-nutri';
 import type { Db, Tx } from '@/db/client';
 import { appointments, availabilityBlocks, googleAgendaConexoes, googleAgendaEventos, locaisAtendimento, patients, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -10,7 +13,8 @@ import { hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import { recordAudit } from '@/modules/plataforma/audit';
 import { listarTenantsParaVarredura, tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { criarApi, type ApiGoogle, type ErroGoogle } from './api';
-import { JANELA_FUTURO_DIAS, JANELA_PASSADO_DIAS, MAX_CHAMADAS_POR_RODADA, PRAZO_DA_RODADA_MS, type EnderecosGoogle } from './constantes';
+import { CAMINHO_DA_TELA } from './ambiente';
+import { AVISO_RECONECTAR_HORAS, JANELA_FUTURO_DIAS, JANELA_PASSADO_DIAS, MAX_CHAMADAS_POR_RODADA, PRAZO_DA_RODADA_MS, type EnderecosGoogle } from './constantes';
 import { corpoLevaNome, hashDoEvento, montarEvento, type CorpoDoEvento, type OrigemDoEvento, type StatusNoGoogle } from './evento';
 import { accessToken } from './token';
 
@@ -167,10 +171,12 @@ export async function sincronizarTenant(db: Db, tenantId: string, agora: Date, d
 
   let chamadas = 0;
   let falhaTemporaria = false;
+  let motivoDaRecusa: 'token_revogado' | 'agenda_apagada' | null = null;
   /** Traduz um erro do Google para o fim da rodada; `true` = a rodada para aqui. */
   const tratar = (erro: ErroGoogle): boolean => {
     if (erro === 'token_revogado' || erro === 'agenda_apagada') {
       r.parouPor = 'recusa';
+      motivoDaRecusa = erro;
     } else {
       falhaTemporaria = true;
       r.falhas++;
@@ -276,6 +282,9 @@ export async function sincronizarTenant(db: Db, tenantId: string, agora: Date, d
     else r.alterados++;
   }
 
+  // RN-619: a recusa leva a conexão a `reconectar` (só se ainda `ativa` e na mesma agenda) e avisa por e-mail
+  if (motivoDaRecusa) await pedirReconexao(db, tenantId, calendarioId, motivoDaRecusa, agora, deps.appUrl);
+
   // (5) a saúde da conexão (TN-D80): sem falha temporária → último envio; com ela → a falha e o começo da série
   if (r.parouPor !== 'conexao_mudou' && r.parouPor !== 'recusa') {
     await withTenant(
@@ -297,6 +306,35 @@ export async function sincronizarTenant(db: Db, tenantId: string, agora: Date, d
   }
   logger.info({ tenantId, inseridos: r.inseridos, alterados: r.alterados, apagados: r.apagados, falhas: r.falhas, parouPor: r.parouPor }, 'google agenda: rodada');
   return r;
+}
+
+/**
+ * RN-619: `UPDATE … SET estado = 'reconectar', motivo = … WHERE estado = 'ativa' AND calendario_id = <lido>` sob a trava da linha.
+ * Sem linha afetada (a conexão foi desconectada ou reconectada no meio) nada muda e nenhum e-mail sai. Com linha, um e-mail
+ * `google_agenda_reconectar` a cada nutricionista, no máximo um a cada 24 h (`aviso_reconectar_em`), na mesma transação. O worker
+ * nunca leva `reconectar` → `ativa`: só a reconexão da nutricionista.
+ */
+async function pedirReconexao(db: Db, tenantId: string, calendarioId: string, motivo: 'token_revogado' | 'agenda_apagada', agora: Date, appUrl: string): Promise<void> {
+  await withTenant(
+    { tenantId, role: 'worker' },
+    async (tx) => {
+      const [c] = await tx
+        .select({ aviso: googleAgendaConexoes.avisoReconectarEm })
+        .from(googleAgendaConexoes)
+        .where(and(eq(googleAgendaConexoes.tenantId, tenantId), eq(googleAgendaConexoes.estado, 'ativa'), eq(googleAgendaConexoes.calendarioId, calendarioId)))
+        .for('update');
+      if (!c) return;
+      const avisar = c.aviso === null || agora.getTime() - c.aviso.getTime() > AVISO_RECONECTAR_HORAS * 3_600_000;
+      await tx
+        .update(googleAgendaConexoes)
+        .set({ estado: 'reconectar', motivo, updatedAt: agora, ...(avisar ? { avisoReconectarEm: agora } : {}) })
+        .where(and(eq(googleAgendaConexoes.tenantId, tenantId), eq(googleAgendaConexoes.estado, 'ativa'), eq(googleAgendaConexoes.calendarioId, calendarioId)));
+      if (!avisar) return;
+      const link = urlDoApp(appUrl, CAMINHO_DA_TELA);
+      for (const para of await emailsDaNutri(tx, tenantId)) await enqueueEmail({ tipo: 'google_agenda_reconectar', para, link }, { tenantId, tx });
+    },
+    db,
+  );
 }
 
 /**

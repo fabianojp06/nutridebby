@@ -4,7 +4,10 @@ import { sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { makeDb } from '../../../test/db';
 import { consultaDireta, em, pedidoDireto } from '../../../test/agenda';
-import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { closeDb } from '@/db/client';
+import { user } from '@/db/schema';
+import { stopBoss } from '@/jobs/boss';
 import { withTenant } from '@/db/tenant';
 import { logger } from '@/lib/logger';
 import { enderecosGoogle } from './constantes';
@@ -18,6 +21,8 @@ import { gravarConexaoComToken } from './token';
 const app = makeDb(inject('appDatabaseUrl'));
 const owner = makeDb(inject('ownerDatabaseUrl'));
 afterAll(async () => {
+  await stopBoss();
+  await closeDb();
   await app.pool.end();
   await owner.pool.end();
 });
@@ -80,7 +85,7 @@ const data = (v: unknown) => (v === null ? null : new Date(String(v)));
 /** A linha da conexão, com as datas como Date (o `execute` cru devolve texto). */
 const conexao = async (T: { tenantId: string }) => {
   const c = (await sqlComoWorker(T, sql`select * from google_agenda_conexoes where tenant_id = ${T.tenantId}`))[0]!;
-  return { ...c, ultimo_envio_em: data(c.ultimo_envio_em), ultima_falha_em: data(c.ultima_falha_em), falhando_desde: data(c.falhando_desde) };
+  return { ...c, ultimo_envio_em: data(c.ultimo_envio_em), ultima_falha_em: data(c.ultima_falha_em), falhando_desde: data(c.falhando_desde), aviso_reconectar_em: data(c.aviso_reconectar_em) };
 };
 const linhasDeEventos = (T: { tenantId: string }) => sqlComoWorker(T, sql`select origem, origem_id, conteudo_hash, com_nome from google_agenda_eventos where tenant_id = ${T.tenantId}`);
 const resumo = (f: ReturnType<typeof googleFalso>) => [...f.eventos.values()].map((e) => e.summary as string).sort();
@@ -401,5 +406,92 @@ describe('sincronizarTodos (RN-630) e o log (RN-633)', () => {
     expect(tudo).toContain(T.tenantId);
     expect(tudo).not.toMatch(/Fabiana|Segredo|debby@gmail|refresh|acc|Consulta/);
     vi.restoreAllMocks();
+  });
+});
+
+describe('recusas do Google (RN-619)', () => {
+  /** Duas nutricionistas no consultório: um e-mail para cada. */
+  async function comDuasNutris() {
+    const T = await tenantConectado();
+    const outra = randomUUID();
+    const email = `colega-${outra.slice(0, 8)}@teste.dev`;
+    await app.db.insert(user).values({ id: outra, name: 'Colega', email, appRole: 'nutri', tenantId: T.tenantId });
+    const p = await novoPaciente(app.db, T.ctx);
+    await consultaDireta(app.db, T.ctx, p.id, em('2026-12-07', '10:00'));
+    const meu = (await app.db.select({ e: user.email }).from(user).where(sql`${user.id} = ${T.nutriId}`))[0]!.e;
+    return { T, emails: [meu, email] };
+  }
+  const aviso = (para: string) => emailsNaFila('google_agenda_reconectar', para);
+
+  it('invalid_grant na renovação → reconectar com token_revogado, um e-mail por nutricionista, sem nenhuma chamada de evento', async () => {
+    const { T, emails } = await comDuasNutris();
+    const g = googleFalso();
+    const revogado = (async (u: string | URL | Request, init?: RequestInit) => (String(u) === enderecos.token ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : g.f(u, init))) as unknown as typeof fetch;
+    expect(await rodar(T, revogado)).toMatchObject({ parouPor: 'recusa', inseridos: 0 });
+    expect(await conexao(T)).toMatchObject({ estado: 'reconectar', motivo: 'token_revogado' });
+    expect(g.chamadas).toEqual([]);
+    for (const e of emails) {
+      const m = await aviso(e);
+      expect(m).toHaveLength(1);
+      expect(m[0]!.link).toBe('https://app.exemplo.com/painel/configuracoes/google-agenda');
+    }
+    expect((await conexao(T)).aviso_reconectar_em).toEqual(AGORA);
+  });
+
+  it('401 depois da renovação também vai a reconectar; 404 na agenda vira agenda_apagada', async () => {
+    const A = await comDuasNutris();
+    await rodar(A.T, googleFalso({ falha: () => new Response(null, { status: 401 }) }).f);
+    expect(await conexao(A.T)).toMatchObject({ estado: 'reconectar', motivo: 'token_revogado' });
+    const B = await comDuasNutris();
+    await rodar(B.T, googleFalso({ falha: (m) => (m === 'POST' ? new Response(null, { status: 404 }) : null) }).f);
+    expect(await conexao(B.T)).toMatchObject({ estado: 'reconectar', motivo: 'agenda_apagada' });
+  });
+
+  it('no máximo um e-mail a cada 24 h: nova recusa dentro de 24 h não avisa; depois de 24 h, avisa', async () => {
+    const { T, emails } = await comDuasNutris();
+    const revogado = (async (u: string | URL | Request) => (String(u) === enderecos.token ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : new Response(null, { status: 500 }))) as unknown as typeof fetch;
+    await rodar(T, revogado);
+    // a nutricionista reconectou (a reconexão é dela; aqui o dono do banco repõe o estado) e o Google recusou de novo
+    await owner.db.execute(sql`update google_agenda_conexoes set estado = 'ativa', motivo = null where tenant_id = ${T.tenantId}`);
+    await rodar(T, revogado, new Date(AGORA.getTime() + 23 * 3_600_000));
+    expect(await aviso(emails[0]!)).toHaveLength(1);
+    await owner.db.execute(sql`update google_agenda_conexoes set estado = 'ativa', motivo = null where tenant_id = ${T.tenantId}`);
+    await rodar(T, revogado, new Date(AGORA.getTime() + 25 * 3_600_000));
+    expect(await aviso(emails[0]!)).toHaveLength(2);
+  });
+
+  it('a conexão vai a desconectando no meio da recusa: o UPDATE não afeta linha e nenhum e-mail sai', async () => {
+    const { T, emails } = await comDuasNutris();
+    const g = googleFalso({
+      falha: () => {
+        // o 401 chega; antes de a rodada gravar a recusa, a nutricionista desconecta (mesmo processo, outra conexão ao banco)
+        return new Response(null, { status: 401 });
+      },
+    });
+    const original = g.f;
+    const intercalado = (async (u: string | URL | Request, init?: RequestInit) => {
+      const r = await original(u, init);
+      if (r.status === 401) await withTenant(T.ctx, (tx) => tx.execute(sql`update google_agenda_conexoes set estado = 'desconectando' where tenant_id = ${T.tenantId}`), app.db);
+      return r;
+    }) as unknown as typeof fetch;
+    expect(await rodar(T, intercalado)).toMatchObject({ parouPor: 'recusa' });
+    expect(await conexao(T)).toMatchObject({ estado: 'desconectando', motivo: null, aviso_reconectar_em: null });
+    for (const e of emails) expect(await aviso(e)).toHaveLength(0);
+  });
+
+  it('429 e 403 de limite param a rodada sem mudar o estado nem avisar', async () => {
+    const { T, emails } = await comDuasNutris();
+    await rodar(T, googleFalso({ falha: () => new Response(null, { status: 429 }) }).f);
+    await rodar(T, googleFalso({ falha: () => Response.json({ error: { errors: [{ reason: 'rateLimitExceeded' }] } }, { status: 403 }) }).f, new Date(AGORA.getTime() + 120_000));
+    expect(await conexao(T)).toMatchObject({ estado: 'ativa', motivo: null });
+    for (const e of emails) expect(await aviso(e)).toHaveLength(0);
+  });
+
+  it('seis horas de falha: falhando_desde fica conferível pela tela (o mais antigo da série)', async () => {
+    const { T } = await comDuasNutris();
+    const t0 = new Date('2026-12-05T08:00:00Z');
+    await rodar(T, googleFalso({ falha: () => new Response(null, { status: 503 }) }).f, t0);
+    await rodar(T, googleFalso({ falha: () => new Response(null, { status: 503 }) }).f, new Date(t0.getTime() + 7 * 3_600_000));
+    expect((await conexao(T)).falhando_desde).toEqual(t0);
   });
 });
