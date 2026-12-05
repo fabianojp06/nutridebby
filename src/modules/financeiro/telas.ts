@@ -6,7 +6,7 @@ import { localDasOpcoes, locaisDoFiltro, type LocalDoFiltro, type OpcoesDeLocal 
 import { idValido } from '@/modules/pacientes/base';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { categoriasNaTransacao, configuracaoNaTransacao, type Configuracao } from './configuracoes';
-import { exigirNutri } from './erros';
+import { exigirFinanceiro } from './erros';
 import {
   diaMaisAntigoNaTransacao,
   lancamentoNaTransacao,
@@ -64,7 +64,7 @@ export function localEscolhido(opcoes: OpcoesDeLocal, localId: string | undefine
  * pedido fora delas é descartado.
  */
 export async function telaDeLancamentos(ctx: TenantContext, tenant: Tenant, filtros: FiltrosLista, deps: Deps = {}): Promise<TelaDeLancamentos> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(
     ctx,
@@ -105,7 +105,7 @@ export async function formularioNovo(
   pacienteId: string | undefined,
   deps: Deps = {},
 ): Promise<FormularioNovo | null> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const pedido = tipo === 'entrada' && idValido(pacienteId) ? pacienteId : null;
   return withTenant(
     ctx,
@@ -131,7 +131,7 @@ export type TelaDeEdicao = {
 
 /** A edição (US-302): o lançamento, com o `ler` da RN-318, e as categorias do formulário. Inválido ou de fora → null. */
 export async function telaDeEdicao(ctx: TenantContext, tenant: Tenant, id: string, deps: Deps = {}): Promise<TelaDeEdicao | null> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   if (!idValido(id)) return null;
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(
@@ -157,7 +157,7 @@ export type TelaDeConfiguracoes = { config: null; categorias: [] } | { config: C
  * RN-302): nem as lê.
  */
 export async function telaDeConfiguracoes(ctx: TenantContext, deps: Deps = {}): Promise<TelaDeConfiguracoes> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   return withTenant(
     ctx,
     async (tx): Promise<TelaDeConfiguracoes> => {
@@ -173,7 +173,7 @@ export type TelaDePendencias = { config: null } | { config: Configuracao; penden
 
 /** "Pagamentos pendentes" (US-304). Sem configuração (RN-301), só a configuração nula. Sem `auditRead` (RN-318). */
 export async function telaDePendencias(ctx: TenantContext, tenant: Tenant, deps: Deps = {}): Promise<TelaDePendencias> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(
     ctx,
@@ -212,7 +212,7 @@ export async function telaDeRelatorios(
   pedido: { ano?: string; localId?: string },
   deps: Deps = {},
 ): Promise<TelaDeRelatorios> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const anoPedido = pedido.ano;
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   const atual = Number(hoje.slice(0, 4));

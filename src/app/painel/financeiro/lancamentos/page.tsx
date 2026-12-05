@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Aviso } from '@/components/ui/aviso';
 import { BotaoLink } from '@/components/ui/botao';
 import { Cartao } from '@/components/ui/cartao';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formatarReais } from '@/modules/financeiro/dinheiro';
 import { mesDe } from '@/modules/financeiro/meses';
@@ -10,7 +10,7 @@ import { dataDeReferencia } from '@/modules/financeiro/situacao';
 import { telaDeLancamentos } from '@/modules/financeiro/telas';
 import type { LancamentoNaTela } from '@/modules/financeiro/tipos';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
-import { marcadorDoEnvio, TopoDoFinanceiro } from '../topo';
+import { ConfigurarOuPedir, marcadorDoEnvio, TopoDoFinanceiro } from '../topo';
 import { Cancelar } from './cancelar';
 import { FiltrosDaLista } from './filtros';
 import { ACAO_DA_LINHA } from './comum';
@@ -29,7 +29,7 @@ const TITULO = M.secoes.lancamentos;
 export default async function Lancamentos({
   searchParams,
 }: PageProps<'/painel/financeiro/lancamentos'>) {
-  const { ctx, tenant } = await requireNutri('/painel/financeiro/lancamentos');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/financeiro/lancamentos', { financeiro: true });
   const parametros = await searchParams;
   const f = filtrosDaUrl(parametros);
   // RNF-301: a tela inteira numa transação (configuração, paciente do filtro, lista com o `ler` da RN-318 e categorias)
@@ -45,12 +45,10 @@ export default async function Lancamentos({
   if (!tela.config) {
     return (
       <>
-        <TopoDoFinanceiro titulo={TITULO} parametros={parametros} />
+        <TopoDoFinanceiro papel={papel} titulo={TITULO} parametros={parametros} />
         <Cartao id="comece-titulo" titulo={M.comecePorAqui} className="max-w-2xl">
           <p>{M.comeceTexto}</p>
-          <BotaoLink href="/painel/financeiro/configuracoes" className="mt-4">
-            {M.configurar}
-          </BotaoLink>
+          <ConfigurarOuPedir papel={papel} rotulo={M.configurar} />
         </Cartao>
       </>
     );
@@ -72,7 +70,7 @@ export default async function Lancamentos({
   const marcador = marcadorDoEnvio(parametros.envio);
   return (
     <>
-      <TopoDoFinanceiro
+      <TopoDoFinanceiro papel={papel}
         titulo={TITULO}
         parametros={parametros}
         avisos={{ antes_do_saldo: M.antesDoSaldo(formatarData(config.saldoInicialEm)) }}

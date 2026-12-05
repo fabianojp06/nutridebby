@@ -17,9 +17,11 @@ export async function relatorioFinanceiro(ctx: TenantContext, tenant: TenantRel,
     ctx,
     async (tx) => {
       if (!(await configuracaoNaTransacao(tx))) return fecharLeitura<RelFinanceiro>(tx, { configurado: false }, deps);
-      const meses = await recebidoEPagoPorMes(tx, ctx.tenantId, p);
-      const porCategoria = await porCategoriaNoPeriodo(tx, ctx.tenantId, p);
-      return fecharLeitura<RelFinanceiro>(tx, { configurado: true, meses, porCategoria }, deps);
+      const localId = o.localId ?? undefined;
+      const meses = await recebidoEPagoPorMes(tx, ctx.tenantId, p, localId);
+      const porCategoria = await porCategoriaNoPeriodo(tx, ctx.tenantId, p, localId);
+      // RN-482: com o local, "Pago" e o resultado ficam sem valor ("Saídas não têm local.")
+      return fecharLeitura<RelFinanceiro>(tx, { configurado: true, meses: localId ? meses.map((m) => ({ ...m, pago: null })) : meses, porCategoria }, deps);
     },
     deps.db ?? getDb(),
   );

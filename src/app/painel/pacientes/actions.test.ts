@@ -14,7 +14,7 @@ import { reenviarConvitePaciente, situacaoDoAcesso } from '@/modules/pacientes/c
 // Postgres via Testcontainers); só a sessão (requireNutri) e o runtime do Next são simulados.
 const sessao = vi.hoisted(() => ({ atual: null as unknown }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: async () => sessao.atual }));
+vi.mock('@/lib/tenant-session', () => ({ requireNutri: async () => sessao.atual, requireEquipe: async () => ({ ...(sessao.atual as object), papel: 'nutri' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {

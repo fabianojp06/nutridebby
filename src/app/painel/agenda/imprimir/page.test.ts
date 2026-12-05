@@ -8,7 +8,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../tes
 /** Plano 23 (US-406, RN-418, RN-419, AG-D71): a página de impressão da agenda, com o banco de verdade. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown }, cabecalhos: new Headers({ 'sec-fetch-site': 'same-origin' }) }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...sessao.atual, papel: 'nutri' })) }));
 vi.mock('next/headers', () => ({ headers: async () => sessao.cabecalhos }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),

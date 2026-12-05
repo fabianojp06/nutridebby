@@ -8,7 +8,7 @@ import { auditRead } from '@/modules/plataforma/audit';
 import { configuracaoNaTransacao, type Configuracao } from './configuracoes';
 import { MSG_FINANCEIRO } from './constantes';
 import { centavos } from './dinheiro';
-import { exigirNutri } from './erros';
+import { exigirFinanceiro } from './erros';
 import { filtroDeLocal, naTela, selecionarNaTela, situacaoDoPaciente } from './lancamentos';
 import { intervaloDoMes, mesDe, mesesDoAno, ultimos12Meses } from './meses';
 import { cadastroDoPaciente, nomeDeExibicao } from './nome';
@@ -64,7 +64,7 @@ const pendenteDoPaciente = and(entrada, isNotNull(L.patientId), ativo, aberto);
  * pendentes como a RN-311. Últimos: os 10 lançados por último (cancelados incluídos, como na lista). Sem `auditRead` (RN-318).
  */
 export async function resumoDoMes(ctx: TenantContext, tenant: Tenant, deps: Deps = {}): Promise<ResumoDoMes> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   const { de, ate } = intervaloDoMes(mesDe(hoje));
   return withTenant(
@@ -114,7 +114,7 @@ export async function resumoDoMes(ctx: TenantContext, tenant: Tenant, deps: Deps
  * foi pago antes dela fica nas linhas, não no saldo); depois, início = fim anterior e fim = início + resultado.
  */
 export async function fluxoDeCaixaDoAno(ctx: TenantContext, tenant: Tenant, ano: number, deps: Deps = {}): Promise<FluxoDoAno> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   conferirAno(ano);
   return withTenant(ctx, async (tx) => fluxoNaTransacao(tx, ctx.tenantId, ano, await configuracaoNaTransacao(tx)), deps.db ?? getDb());
 }
@@ -214,7 +214,7 @@ export async function fluxoNaTransacao(tx: Tx, tenantId: string, ano: number, co
  * agregado com o filtro de local; o Resumo, o saldo e o fluxo de caixa não o aceitam.
  */
 export async function entradasESaidas12Meses(ctx: TenantContext, tenant: Tenant, deps: Deps = {}, filtro: { localId?: string } = {}): Promise<EntradasESaidasDoMes[]> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(ctx, (tx) => dozeMesesNaTransacao(tx, ctx.tenantId, hoje, filtro.localId), deps.db ?? getDb());
 }
@@ -243,7 +243,7 @@ export async function dozeMesesNaTransacao(tx: Tx, tenantId: string, hoje: strin
  * de hoje —, da cobrança mais antiga para a mais nova. Sem `auditRead` (RN-318: nome, total e data, como a agenda).
  */
 export async function pagamentosPendentes(ctx: TenantContext, tenant: Tenant, deps: Deps = {}): Promise<PagamentoPendente[]> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(ctx, (tx) => pendentesNaTransacao(tx, ctx.tenantId, hoje), deps.db ?? getDb());
 }
@@ -275,7 +275,7 @@ export async function pendentesNaTransacao(tx: Tx, tenantId: string, hoje: strin
  * com linha devolvida, **um** `ler` (entidade `financeiro`, sem `entidadeId`) por abertura — nunca um por lançamento.
  */
 export async function pendenciasDoPaciente(ctx: TenantContext, tenant: Tenant, patientId: string, deps: Deps = {}): Promise<PendenciasDoPaciente | null> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   if (!idValido(patientId)) return null;
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   return withTenant(
@@ -359,23 +359,24 @@ export async function resumoFinanceiroDoPaciente(tx: Tx, patientId: string, fuso
  * módulo. Funções "na transação de quem chama" (como `dozeMesesNaTransacao`): quem chama já conferiu o papel e a seção
  * (`exigirSecao` dos Relatórios) antes de abrir a transação. Período = meses inteiros 'AAAA-MM' (`de` a `ate`, `meses` na
  * ordem). Só recebidos e pagos, não cancelados, pelo dia do pagamento (RN-305/RN-306), pelo `fin_lancamentos_pago_idx`;
- * em aberto e previstos não entram (o Resumo mostra). Sem `auditRead`: agregado (RN-493). O filtro de local (US-416 do
- * Plano 23) chega na T11a, com `localId`.
+ * em aberto e previstos não entram (o Resumo mostra). Sem `auditRead`: agregado (RN-493). `localId` (T11a, RN-482): o filtro de
+ * local da US-416 do Plano 23 — só as entradas de consulta do local; as saídas não têm local (a tela mostra "—").
  */
 export type PeriodoDeMeses = { de: string; ate: string; meses: readonly string[] };
 export type RecebidoEPagoDoMes = { mes: string; recebido: number; pago: number };
 export type ValorPorCategoria = { categoria: string; valor: number };
 export type ReceitaDoPaciente = { patientId: string; nomeExibido: string; nomeRegistro: string; valor: number };
 
-const recebidosEPagosNoPeriodo = (tenantId: string, p: PeriodoDeMeses) =>
-  and(eq(L.tenantId, tenantId), ativo, pago, entre(L.pagoEm, intervaloDoMes(p.de).de, intervaloDoMes(p.ate).ate));
+/** `localId` (Plano 26, T11a, RN-482): as entradas ligadas a consulta do local (a regra da US-416 do 23, `filtroDeLocal`). */
+const recebidosEPagosNoPeriodo = (tenantId: string, p: PeriodoDeMeses, localId?: string) =>
+  and(eq(L.tenantId, tenantId), ativo, pago, entre(L.pagoEm, intervaloDoMes(p.de).de, intervaloDoMes(p.ate).ate), localId ? filtroDeLocal(localId) : undefined);
 
 /** US-484: "Recebido" (entradas) e "Pago" (saídas) por mês do pagamento, uma linha por mês do período (zero sem movimento). */
-export async function recebidoEPagoPorMes(tx: Tx, tenantId: string, p: PeriodoDeMeses): Promise<RecebidoEPagoDoMes[]> {
+export async function recebidoEPagoPorMes(tx: Tx, tenantId: string, p: PeriodoDeMeses, localId?: string): Promise<RecebidoEPagoDoMes[]> {
   const porMes = await tx
     .select({ mes: mesDoPagamento, recebido: soma(entrada), pago: soma(saida) })
     .from(L)
-    .where(recebidosEPagosNoPeriodo(tenantId, p))
+    .where(recebidosEPagosNoPeriodo(tenantId, p, localId))
     .groupBy(mesDoPagamento);
   const doMes = new Map(porMes.map((m) => [m.mes, m]));
   return p.meses.map((mes) => ({ mes, recebido: centavos(doMes.get(mes)?.recebido), pago: centavos(doMes.get(mes)?.pago) }));
@@ -385,12 +386,12 @@ export async function recebidoEPagoPorMes(tx: Tx, tenantId: string, p: PeriodoDe
  * US-484 "Por categoria": soma por categoria no período, entradas e saídas em blocos separados, só as categorias com
  * movimento (arquivadas também, se tiveram), na ordem das Configurações ("Consultas" primeiro, depois pelo nome).
  */
-export async function porCategoriaNoPeriodo(tx: Tx, tenantId: string, p: PeriodoDeMeses): Promise<{ entradas: ValorPorCategoria[]; saidas: ValorPorCategoria[] }> {
+export async function porCategoriaNoPeriodo(tx: Tx, tenantId: string, p: PeriodoDeMeses, localId?: string): Promise<{ entradas: ValorPorCategoria[]; saidas: ValorPorCategoria[] }> {
   const linhas = await tx
     .select({ tipo: finCategorias.tipo, categoria: finCategorias.nome, valor: somaTudo })
     .from(L)
     .innerJoin(finCategorias, and(eq(finCategorias.tenantId, L.tenantId), eq(finCategorias.id, L.categoriaId)))
-    .where(recebidosEPagosNoPeriodo(tenantId, p))
+    .where(recebidosEPagosNoPeriodo(tenantId, p, localId))
     .groupBy(finCategorias.id, finCategorias.tipo, finCategorias.nome, finCategorias.chave)
     .orderBy(asc(finCategorias.tipo), sql`${finCategorias.chave} is null`, sql`lower(${finCategorias.nome})`, asc(finCategorias.id));
   const doTipo = (tipo: TipoLancamento) => linhas.filter((l) => l.tipo === tipo).map((l) => ({ categoria: l.categoria, valor: centavos(l.valor) }));
@@ -403,14 +404,14 @@ export async function porCategoriaNoPeriodo(tx: Tx, tenantId: string, p: Periodo
  * (`app_unaccent(lower(…))`, RE-D68), depois pelo id. Na tela, o nome exibido (nome social primeiro, RN-266 do Plano 18);
  * no CSV e na impressão, o de registro. Sem `auditRead` (lista nominal na tela, RN-493; quem exporta grava o `exportar`).
  */
-export async function receitaPorPaciente(tx: Tx, tenantId: string, p: PeriodoDeMeses, o: { limite: number }): Promise<ReceitaDoPaciente[]> {
+export async function receitaPorPaciente(tx: Tx, tenantId: string, p: PeriodoDeMeses, o: { limite: number; localId?: string }): Promise<ReceitaDoPaciente[]> {
   const total = sql`sum(${L.valorCentavos}::bigint)`;
   const linhas = await tx
     .select({ patientId: patients.id, nomeExibido: nomeDeExibicao, nomeRegistro: patients.nome, valor: somaTudo })
     .from(L)
     .innerJoin(patients, and(eq(patients.tenantId, L.tenantId), eq(patients.id, L.patientId)))
     .leftJoin(patientCadastro, cadastroDoPaciente)
-    .where(and(recebidosEPagosNoPeriodo(tenantId, p), entrada, sql`${patients.status} in ('ativo', 'arquivado')`, isNull(patients.anonimizadoEm)))
+    .where(and(recebidosEPagosNoPeriodo(tenantId, p, o.localId), entrada, sql`${patients.status} in ('ativo', 'arquivado')`, isNull(patients.anonimizadoEm)))
     .groupBy(patients.id, patients.nome, patientCadastro.nomeSocial)
     .orderBy(sql`${total} desc`, sql`app_unaccent(lower(${nomeDeExibicao}))`, asc(patients.id))
     .limit(o.limite);

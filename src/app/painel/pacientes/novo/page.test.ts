@@ -5,8 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 // Plano 18 (§8.4): "Novo paciente" usa o mesmo formulário em seções do Perfil, sem Acesso ao app (o convite sai ao
 // salvar) e sem Etiquetas. Sessão e WhatsApp simulados; o formulário de verdade (estrutura, sem DOM).
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: async () => ({ ctx: {} }) }));
-vi.mock('@/modules/notificacoes/whatsapp/conexao', () => ({ provedorDoApp: () => null, situacaoDoWhatsapp: async () => ({ ligado: false, estado: 'desconectada' }) }));
+// Plano 26 (RN-513): a página chama requireEquipe; o papel da sessão simulada muda por teste
+const sessao = { papel: 'nutri' as 'nutri' | 'recepcao' };
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: async () => ({ ctx: {}, papel: sessao.papel }) }));
+const conexaoLida: number[] = [];
+vi.mock('@/modules/notificacoes/whatsapp/conexao', () => ({ provedorDoApp: () => null, situacaoDoWhatsapp: async () => (conexaoLida.push(1), { ligado: false, estado: 'desconectada' }) }));
 vi.mock('../actions', () => ({ criarPacienteAction: vi.fn() }));
 const { default: NovoPacientePage } = await import('./page');
 
@@ -24,5 +27,19 @@ describe('Novo paciente (Plano 18, §8.4)', () => {
     for (const id of ['nome', 'cpf', 'cep', 'nomeSocial']) expect(html).toMatch(new RegExp(`<input id="${id}"[^>]*value=""`));
     // RNF-261: a caixa do convite com alvo de 44 px, como os rádios do sexo
     expect(html).toMatch(/<div class="flex min-h-11 items-center gap-2"><input id="enviarConviteWhatsapp"/);
+  });
+
+  // Plano 26 (T9, RN-508, RN-515): a variante da recepção — sem identidade de gênero, observação, WhatsApp nem convite por WhatsApp
+  it('na sessão da recepção: só Dados gerais e Contato e endereço, sem WhatsApp, sem observação e sem ler a conexão do WhatsApp', async () => {
+    sessao.papel = 'recepcao';
+    conexaoLida.length = 0;
+    const html = renderToStaticMarkup((await NovoPacientePage()) as ReactElement);
+    sessao.papel = 'nutri';
+    expect([...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual(['Dados gerais', 'Contato e endereço']);
+    for (const proibido of ['whatsappAutorizado', 'Paciente autorizou', 'Enviar convite por WhatsApp', 'enviarConviteWhatsapp', 'Observação', 'observacao', 'Identidade de gênero', 'identidadeGenero', 'Acesso ao app']) expect(html, proibido).not.toContain(proibido);
+    expect(html).toContain('Cadastrar paciente');
+    expect(html).toMatch(/<input id="email"[^>]*type="email"/);
+    expect(html).not.toMatch(/<input id="email"[^>]*readOnly/i);
+    expect(conexaoLida).toEqual([]);
   });
 });

@@ -67,6 +67,9 @@ export async function assinarDigitalizada(page: Page, opcoes: { noFormulario?: (
   for (let recusas = 0, ocupados = 0; ; ) {
     await page.getByLabel('Fotos das páginas (JPEG ou PNG, até 5)').setInputFiles(foto);
     await page.getByLabel('Código da verificação em duas etapas').fill(await codigoParaAssinar());
+    // RE-D60: com a entrega por link, o e-mail é conferido antes (sem o diálogo, nada é enviado). Sem e-mail do link não há diálogo; e um
+    // `once` de outro trecho do spec pode já ter tratado o mesmo diálogo: o `catch` evita "already handled"
+    page.once('dialog', (d) => d.accept().catch(() => undefined));
     const [resposta] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/digitalizada')),
       page.getByRole('button', { name: 'Enviar', exact: true }).click(),

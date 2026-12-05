@@ -1,7 +1,9 @@
+import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { cadastroDoPaciente, MSG_CADASTRO } from '@/modules/pacientes/cadastro';
 import { etiquetasDoPaciente, listarEtiquetas } from '@/modules/pacientes/etiquetas';
 import { situacaoDoAcesso, situacaoDoConviteWhatsapp } from '@/modules/pacientes/convite-paciente';
+import { MSG_ENVIO_DE_LINK } from '@/modules/pacientes/envio-de-link';
 import { atualizarPacienteAction, reenviarConviteAction, salvarEtiquetasAction } from '../../actions';
 import { PacienteForm } from '../../paciente-form';
 import { textoDoAcesso, textoDoConviteWhatsapp, valoresDoPaciente } from '../../valores';
@@ -46,7 +48,10 @@ export default async function PerfilPage({ params }: PageProps<'/painel/paciente
         {conviteWhatsapp && <p className="text-sm">{conviteWhatsapp}</p>}
         {acesso.estado !== 'ativo' && paciente.status === 'ativo' && (
           <form action={reenviarConviteAction.bind(null, paciente.id)}>
-            <button className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha">Reenviar convite</button>
+            {/* Plano 26 (RE-D37): o e-mail aparece antes de o convite sair (a recepção cadastra o e-mail, a nutricionista confere) */}
+            <ConfirmarBotao mensagem={MSG_ENVIO_DE_LINK.convite(paciente.email)} className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha">
+              {acesso.estado === 'sem_convite' ? 'Enviar convite' : 'Reenviar convite'}
+            </ConfirmarBotao>
           </form>
         )}
       </section>

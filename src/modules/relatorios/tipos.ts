@@ -45,8 +45,9 @@ export type LinhaAgenda = {
   canceladasConsultorio: number;
   marcadasPeloPaciente: number;
   retornos: number;
-  retornosPrevistos?: number;
-  previstosComConsulta?: number;
+  /** Com o filtro de local a previsão não tem local: `null` (a tela mostra "—"). `undefined`: sem o Plano 23 / fora da leitura. */
+  retornosPrevistos?: number | null;
+  previstosComConsulta?: number | null;
 };
 export type RelAgenda = { meses: LinhaAgenda[] };
 

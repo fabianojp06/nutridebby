@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { faixaDaGrade, gradeDoMes, nomeDoMesDoAno, type Visao } from '@/modules/agenda/calendario';
 import { MSG_VISOES as M } from '@/modules/agenda/constantes';
 import { diaCurto, partesNoFuso } from '@/modules/agenda/fuso';
@@ -24,7 +24,7 @@ const LINK = 'inline-flex min-h-11 items-center text-link underline';
  * auditada (AG-D30). Todos os links passam por `hrefDaAgenda` (I-05).
  */
 export default async function AgendaPage({ searchParams }: PageProps<'/painel/agenda'>) {
-  const { ctx, tenant } = await requireNutri('/painel/agenda');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/agenda');
   const hoje = hojeNoFuso(tenant.fuso);
   const f = lerFiltros(await searchParams, hoje); // teto de datas da agenda: 9999-12-31 → hoje, nunca 500
   const a = await agendaDoPeriodo(ctx, tenant, f);
@@ -47,7 +47,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/painel/ag
         <h1 className="font-titulo text-2xl font-semibold">Agenda</h1>
         <Link data-guia="nova-consulta" href={`/painel/agenda/nova?data=${f.data}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Nova consulta</Link>
       </div>
-      <AbasDaAgenda atual="agenda" solicitacoes={solicitacoes} />
+      <AbasDaAgenda atual="agenda" solicitacoes={solicitacoes} papel={papel} />
       <nav aria-label="Período da agenda" data-guia="periodo-agenda" className="flex flex-wrap items-center gap-x-3 text-sm">
         {VISOES.map((v) => (
           <Link key={v} href={hrefDaAgenda({ ...f, visao: v })} aria-current={v === f.visao ? 'page' : undefined} className={`inline-flex min-h-11 items-center ${v === f.visao ? 'font-semibold' : 'text-link underline'}`}>{M.visoes[v]}</Link>
@@ -59,7 +59,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/painel/ag
         <span>{rotulo}</span>
         <Link prefetch={false} href={hrefDaAgenda(f, '/painel/agenda/imprimir')} className={`${LINK} md:ml-auto`}>{M.imprimir}</Link>
       </nav>
-      <FiltrosDaAgendaForm f={f} opcoes={a.opcoes} hoje={hoje} />
+      <FiltrosDaAgendaForm f={f} opcoes={a.opcoes} hoje={hoje} papel={papel} />
       {f.visao === 'lista' ? (
         a.itens.length === 0 ? <p>{M.semConsultas}</p> : (
           <ul className="space-y-2">

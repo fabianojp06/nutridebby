@@ -87,6 +87,16 @@ describe('aba Perfil (Plano 18, D12)', () => {
     expect(i).toBeLessThan(html.indexOf('>Etiquetas<'));
   });
 
+  // Plano 26 (T9, RE-D37): a nutricionista confere o e-mail (cadastrado pela recepção) antes de o convite sair
+  it('o botão do convite leva a confirmação com o e-mail: "Enviar convite" sem convite anterior, "Reenviar convite" nos outros', async () => {
+    acesso = { estado: 'sem_convite' };
+    const html = await render();
+    expect(html).toContain('Enviar convite');
+    expect(html).not.toContain('Reenviar convite');
+    acesso = { estado: 'expirado' };
+    expect(await render()).toContain('Reenviar convite');
+  });
+
   it('acesso já ativo: sem "Reenviar convite"', async () => {
     acesso = { estado: 'ativo' };
     paciente = { ...paciente, userId: 'u1' };

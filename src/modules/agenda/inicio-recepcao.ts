@@ -42,15 +42,15 @@ export async function inicioDaRecepcao(
     ctx,
     async (tx) => {
       const hoje = hojeNoFuso(tenant.fuso, agora);
-      const doDia = await listarAgendaNaTransacao(tx, inicioDoDia(hoje, tenant.fuso), inicioDoDia(somarDias(hoje, 1), tenant.fuso));
+      const doDia = await listarAgendaNaTransacao(tx, inicioDoDia(hoje, tenant.fuso), inicioDoDia(somarDias(hoje, 1), tenant.fuso), { semLink: true }); // a recepção nunca lê o link da chamada
       const prazo = new Date(agora.getTime() + tenant.antecedenciaMinH * 3_600_000);
       const [s] = await tx.select({ n: count() }).from(appointments).where(and(eq(appointments.status, 'solicitada'), gt(appointments.inicio, prazo)));
       return {
         // o status 'solicitada' (Plano 23) ainda não está no tipo StatusConsulta: a comparação é pelo texto
         agendaDeHoje: doDia.filter((c) => c.status !== 'cancelada' && (c.status as string) !== 'solicitada'),
-        presenca: { total: await contarPendenciasDePresencaNaTransacao(tx, agora), consultas: await pendenciasDePresencaNaTransacao(tx, agora, PRESENCA_NO_INICIO) },
+        presenca: { total: await contarPendenciasDePresencaNaTransacao(tx, agora), consultas: await pendenciasDePresencaNaTransacao(tx, agora, PRESENCA_NO_INICIO, { semLink: true }) },
         solicitacoes: s.n,
-        novidades: await novidadesDaAgendaNaTransacao(tx, agora),
+        novidades: await novidadesDaAgendaNaTransacao(tx, agora, { semLink: true }),
       };
     },
     db,

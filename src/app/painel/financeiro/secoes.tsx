@@ -19,14 +19,16 @@ const atual = (caminho: string, href: string) => (href === BASE ? caminho === BA
 
 /**
  * §4.1: abaixo do h1, as seções do Financeiro no estilo das abas do prontuário (sublinhado e negrito na atual, não só cor).
- * Cinco itens: quebram linha abaixo de 768 px em vez de rolar.
+ * Cinco itens (quatro para a recepção, sem as Configurações): quebram linha abaixo de 768 px em vez de rolar.
  */
-export function SecoesDoFinanceiro() {
+export function SecoesDoFinanceiro({ papel = 'nutri' }: { papel?: 'nutri' | 'recepcao' }) {
   const caminho = usePathname() ?? '';
+  // Plano 26 (RE-D61, RN-513): as Configurações do Financeiro continuam só da nutricionista
+  const secoes = papel === 'recepcao' ? SECOES.filter((s) => !s.href.endsWith('/configuracoes')) : SECOES;
   return (
     <nav aria-label="Seções do Financeiro" data-guia="financeiro-secoes">
       <ul className="flex flex-wrap border-b border-borda">
-        {SECOES.map((s) => {
+        {secoes.map((s) => {
           const ativa = atual(caminho, s.href);
           return (
             <li key={s.href}>

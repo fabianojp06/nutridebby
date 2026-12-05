@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_LOCAIS } from '@/modules/agenda/constantes';
 import { dataDaAgendaOuHoje } from '@/modules/agenda/fuso';
 import { locaisDoPainel } from '@/modules/agenda/locais';
@@ -11,7 +11,7 @@ import { ConsultaForm } from '../consulta-form';
 export const dynamic = 'force-dynamic';
 
 export default async function NovaConsultaPage({ searchParams }: PageProps<'/painel/agenda/nova'>) {
-  const { ctx, tenant } = await requireNutri('/painel/agenda/nova');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/agenda/nova');
   const sp = await searchParams;
   // Plano 18 (D7): a agenda mostra o nome de registro (`p.nome`), então ordena por ele
   const pacientes = await listarPacientes(ctx, { aba: 'ativos', ordem: 'registro' });
@@ -27,10 +27,14 @@ export default async function NovaConsultaPage({ searchParams }: PageProps<'/pai
         <p className="text-sm"><Link href={`/painel/agenda?data=${data}`} className="text-link underline">Agenda</Link></p>
         <h1 className="font-titulo text-2xl font-semibold">Nova consulta</h1>
         {locais.length === 0 ? (
-          <p>{MSG_LOCAIS.vazio} <Link href="/painel/agenda/locais" className="text-link underline">Locais de atendimento</Link></p>
+          <p>
+            {MSG_LOCAIS.vazio}
+            {/* Locais de atendimento é da nutricionista (Plano 26, RN-513): a recepção não tem o link */}
+            {papel === 'nutri' && <> <Link href="/painel/agenda/locais" className="text-link underline">Locais de atendimento</Link></>}
+          </p>
         ) : (
           // minimização: ao componente de cliente só vai o que a lista de escolha mostra (e, do local, o que o formulário usa)
-          <ConsultaForm acao={agendarAction} pacientes={pacientes.map(({ id, nome, email }) => ({ id, nome, email }))} locais={locais.map(({ id, nome, tipo, linkSala }) => ({ id, nome, tipo, linkSala }))}
+          <ConsultaForm acao={agendarAction} pacientes={pacientes.map(({ id, nome, email }) => ({ id, nome, email }))} locais={locais.map(({ id, nome, tipo, linkSala, comSala }) => ({ id, nome, tipo, linkSala, comSala }))}
             botao="Marcar consulta" inicial={{ patientId, data, hora: '', duracaoMin: '60', localId: principal, linkOnline: '' }} />
         )}
       </main>

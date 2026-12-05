@@ -1,12 +1,11 @@
 import Link from 'next/link';
-import { BotaoLink } from '@/components/ui/botao';
 import { Cartao } from '@/components/ui/cartao';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formatarReais } from '@/modules/financeiro/dinheiro';
 import { telaDePendencias } from '@/modules/financeiro/telas';
 import { formatarData } from '@/modules/pacientes/datas';
-import { TopoDoFinanceiro } from '../topo';
+import { ConfigurarOuPedir, TopoDoFinanceiro } from '../topo';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,18 +19,16 @@ const LINK = 'inline-flex min-h-11 items-center text-link underline';
  * primeiro acesso. A tabela rola dentro da própria região (seis colunas não cabem em 360 px), focável pelo teclado.
  */
 export default async function PagamentosPendentes({ searchParams }: PageProps<'/painel/financeiro/pendencias'>) {
-  const { ctx, tenant } = await requireNutri('/painel/financeiro/pendencias');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/financeiro/pendencias', { financeiro: true });
   const parametros = await searchParams;
   const tela = await telaDePendencias(ctx, tenant);
   if (!tela.config) {
     return (
       <>
-        <TopoDoFinanceiro titulo={TITULO} parametros={parametros} />
+        <TopoDoFinanceiro papel={papel} titulo={TITULO} parametros={parametros} />
         <Cartao id="comece-titulo" titulo={M.comecePorAqui} className="max-w-2xl">
           <p>{M.comeceTexto}</p>
-          <BotaoLink href="/painel/financeiro/configuracoes" className="mt-4">
-            {M.configurar}
-          </BotaoLink>
+          <ConfigurarOuPedir papel={papel} rotulo={M.configurar} />
         </Cartao>
       </>
     );
@@ -39,7 +36,7 @@ export default async function PagamentosPendentes({ searchParams }: PageProps<'/
 
   return (
     <>
-      <TopoDoFinanceiro titulo={TITULO} parametros={parametros} />
+      <TopoDoFinanceiro papel={papel} titulo={TITULO} parametros={parametros} />
       <p data-guia="financeiro-pendentes">{M.pendentesIntro}</p>
       {tela.pendentes.length === 0 ? (
         <p>{M.pendentes.vazio}</p>

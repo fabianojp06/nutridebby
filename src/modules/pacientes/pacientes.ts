@@ -10,7 +10,8 @@ import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { primeiroErroPorCampo } from '@/lib/validacao';
 import { agendarConviteWhatsapp } from '@/modules/notificacoes/agendar';
 import { auditRead } from '@/modules/plataforma/audit';
-import { carregarPacienteParaEscrita, idValido, PacienteError, PacienteNaoEncontradoError } from './base';
+import { MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
+import { carregarPacienteDaRecepcaoParaEscrita, carregarPacienteParaEscrita, idValido, PacienteError, PacienteNaoEncontradoError } from './base';
 import { CAMPOS_DO_CADASTRO, CpfRepetidoError, formaDoCadastro, gravarCadastro, type CadastroComplementar } from './cadastro';
 import { enviarConvitePaciente } from './convite-paciente';
 import { dataValida, hojeNoFuso, idadeEm } from './datas';
@@ -122,14 +123,79 @@ function autorizacaoWhatsapp(
 }
 
 /**
+ * Plano 26 (RN-508, RNF-484 h): o que a recepção recebe de volta de `criarPaciente`/`atualizarPaciente` — só estas colunas,
+ * nunca a linha inteira (`ia_*`, `peso_oculto_no_app_em`, lembretes e WhatsApp ficam no banco).
+ */
+export const COLUNAS_DA_RECEPCAO = {
+  id: patients.id,
+  tenantId: patients.tenantId,
+  userId: patients.userId,
+  nome: patients.nome,
+  dataNascimento: patients.dataNascimento,
+  sexo: patients.sexo,
+  telefoneE164: patients.telefoneE164,
+  email: patients.email,
+  origem: patients.origem,
+  status: patients.status,
+  createdAt: patients.createdAt,
+  updatedAt: patients.updatedAt,
+} as const;
+export type PacienteDaRecepcao = Pick<PatientRow, keyof typeof COLUNAS_DA_RECEPCAO>;
+type CtxDaRecepcao = TenantContext & { role: 'recepcao' };
+
+/**
+ * RE-D38: a recepção nunca grava a observação nem a identidade de gênero (o gatilho `patient_cadastro_da_recepcao` recusa com
+ * 42501). Um POST feito à mão com elas é descartado aqui, antes do banco: a chave some e o valor gravado continua como está.
+ */
+function semOQueNaoELaDaRecepcao(cadastro: Partial<CadastroComplementar> | null): Partial<CadastroComplementar> | null {
+  if (!cadastro) return null;
+  const { observacao: _o, identidadeGenero: _i, ...resto } = cadastro;
+  void _o;
+  void _i;
+  return Object.keys(resto).length ? resto : null;
+}
+
+/**
  * US-010: paciente `ativo`, `user_id` nulo. Em corrida, quem decide o e-mail repetido é a UNIQUE
  * (tenant_id, email) em citext — sem pré-checagem. "Enviar convite por WhatsApp": um aviso sem link (o link vai só
  * no e-mail), numa linha do motor de envio na mesma transação; o e-mail sai qualquer que seja o resultado do WhatsApp.
  */
-export async function criarPaciente(ctx: TenantContext, tenant: TenantDoPaciente, input: Record<string, unknown>, deps: Deps = {}): Promise<PatientRow> {
+export async function criarPaciente(ctx: CtxDaRecepcao, tenant: TenantDoPaciente, input: Record<string, unknown>, deps?: Deps): Promise<PacienteDaRecepcao>;
+export async function criarPaciente(ctx: TenantContext, tenant: TenantDoPaciente, input: Record<string, unknown>, deps?: Deps): Promise<PatientRow>;
+export async function criarPaciente(ctx: TenantContext, tenant: TenantDoPaciente, input: Record<string, unknown>, deps: Deps = {}): Promise<PatientRow | PacienteDaRecepcao> {
   const db = deps.db ?? getDb();
   const now = deps.now ?? new Date();
   const { v, cadastro } = validar(tenant, input, now);
+  // Plano 26 (RN-508): a recepção cadastra sem convite (nem e-mail nem WhatsApp, RE-D37) e sem opt-in de WhatsApp
+  if (ctx.role === 'recepcao') {
+    const cadastroDela = semOQueNaoELaDaRecepcao(cadastro);
+    try {
+      return await withTenant(
+        ctx,
+        async (tx) => {
+          const [p] = await tx
+            .insert(patients)
+            .values({
+              tenantId: ctx.tenantId,
+              nome: v.nome,
+              dataNascimento: v.dataNascimento,
+              sexo: v.sexo,
+              email: v.email,
+              telefoneE164: v.telefone,
+              origem: 'nutri',
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning(COLUNAS_DA_RECEPCAO);
+          if (cadastroDela) await gravarCadastro(tx, { tenantId: ctx.tenantId, patientId: p.id, valor: cadastroDela, now });
+          return p;
+        },
+        db,
+      );
+    } catch (err) {
+      return comoDuplicado(err);
+    }
+  }
   try {
     return await withTenant(
       ctx,
@@ -148,7 +214,7 @@ export async function criarPaciente(ctx: TenantContext, tenant: TenantDoPaciente
             createdAt: now,
             updatedAt: now,
           })
-          .returning();
+          .returning(); // nutri: a recepção tem a projeção própria (RNF-484 h)
         // Plano 18 (RN-260): o cadastro complementar na mesma transação (a linha só nasce com algum campo preenchido)
         if (cadastro) await gravarCadastro(tx, { tenantId: ctx.tenantId, patientId: p.id, valor: cadastro, now });
         // US-010: convite de 7 dias por e-mail na mesma transação (paciente criado ⇔ convite na fila)
@@ -164,17 +230,43 @@ export async function criarPaciente(ctx: TenantContext, tenant: TenantDoPaciente
   }
 }
 
+export async function atualizarPaciente(ctx: CtxDaRecepcao, tenant: TenantDoPaciente, patientId: string, input: Record<string, unknown>, deps?: Deps): Promise<PacienteDaRecepcao>;
+export async function atualizarPaciente(ctx: TenantContext, tenant: TenantDoPaciente, patientId: string, input: Record<string, unknown>, deps?: Deps): Promise<PatientRow>;
 export async function atualizarPaciente(
   ctx: TenantContext,
   tenant: TenantDoPaciente,
   patientId: string,
   input: Record<string, unknown>,
   deps: Deps = {},
-): Promise<PatientRow> {
+): Promise<PatientRow | PacienteDaRecepcao> {
   const db = deps.db ?? getDb();
   const now = deps.now ?? new Date();
   if (!idValido(patientId)) throw new PacienteNaoEncontradoError();
   const { v, cadastro } = validar(tenant, input, now);
+  // Plano 26 (RN-508, RE-D37): a recepção não troca o e-mail (a mensagem, sem gravar nada), não mexe no WhatsApp (as colunas
+  // ficam como estão) e não reenvia convite; recebe de volta só as colunas dela. Paciente que a RLS dela esconde: "não encontrado"
+  if (ctx.role === 'recepcao') {
+    const cadastroDela = semOQueNaoELaDaRecepcao(cadastro);
+    try {
+      return await withTenant(
+        ctx,
+        async (tx) => {
+          const atual = await carregarPacienteDaRecepcaoParaEscrita(tx, patientId);
+          if (v.email !== normalizeEmail(atual.email)) throw new PacienteError({ email: MSG_RECEPCAO.emailSoNutri });
+          const [p] = await tx
+            .update(patients)
+            .set({ nome: v.nome, dataNascimento: v.dataNascimento, sexo: v.sexo, telefoneE164: v.telefone, updatedAt: now })
+            .where(eq(patients.id, patientId))
+            .returning(COLUNAS_DA_RECEPCAO);
+          if (cadastroDela) await gravarCadastro(tx, { tenantId: ctx.tenantId, patientId, valor: cadastroDela, now });
+          return p;
+        },
+        db,
+      );
+    } catch (err) {
+      return comoDuplicado(err);
+    }
+  }
   try {
     return await withTenant(
       ctx,
@@ -194,7 +286,7 @@ export async function atualizarPaciente(
             updatedAt: now,
           })
           .where(eq(patients.id, patientId))
-          .returning();
+          .returning(); // nutri: a recepção tem a projeção própria (RNF-484 h)
         // Plano 18 (RN-260): depois de travar o paciente (carregarPacienteParaEscrita), na mesma transação
         if (cadastro) await gravarCadastro(tx, { tenantId: ctx.tenantId, patientId, valor: cadastro, now });
         // E-mail corrigido antes do aceite: o convite pendente ia para o endereço errado
@@ -229,6 +321,39 @@ export async function buscarPaciente(ctx: TenantContext, patientId: string, db: 
       if (!p) return null;
       await auditRead(tx, { entidade: 'patients', entidadeId: p.id, patientId: p.id });
       return p;
+    },
+    db,
+  );
+}
+
+/**
+ * Plano 26 (RN-515): o cabeçalho do cadastro da recepção — por colunas, só o que a tela mostra, com o nome social (de
+ * `patient_cadastro`, que a RLS dela esconde junto com o paciente bloqueado). Sem `auditRead`: quem audita é a leitura do
+ * cadastro (`cadastroDoPaciente`, "Cadastro do paciente"); a aba "Consultas" não audita (P05 D10). Paciente que a RLS dela
+ * esconde (bloqueado, anonimizado) ou de outro consultório → `null` ("não encontrado").
+ */
+export type PacienteDoCadastro = Pick<PatientRow, 'id' | 'nome' | 'dataNascimento' | 'sexo' | 'telefoneE164' | 'email' | 'userId' | 'status'> & { nomeSocial: string | null };
+export async function buscarPacienteDaRecepcao(ctx: CtxDaRecepcao, patientId: string, db: Db = getDb()): Promise<PacienteDoCadastro | null> {
+  if (!idValido(patientId)) return null;
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const [p] = await tx
+        .select({
+          id: patients.id,
+          nome: patients.nome,
+          nomeSocial: patientCadastro.nomeSocial,
+          dataNascimento: patients.dataNascimento,
+          sexo: patients.sexo,
+          telefoneE164: patients.telefoneE164,
+          email: patients.email,
+          userId: patients.userId,
+          status: patients.status,
+        })
+        .from(patients)
+        .leftJoin(patientCadastro, and(eq(patientCadastro.tenantId, patients.tenantId), eq(patientCadastro.patientId, patients.id)))
+        .where(eq(patients.id, patientId));
+      return p ?? null;
     },
     db,
   );
@@ -306,7 +431,13 @@ const CURINGA_ESCAPADO = '\\\\\\1';
  * cadastro complementar, só o nome social (por projeção, `left join`); a ordem é pelo nome exibido
  * (`coalesce(nome_social, nome)`), sem acento e sem diferença de maiúsculas, com empate pelo id.
  */
-export async function listarPacientes(ctx: TenantContext, filtro: FiltroDaLista, db: Db = getDb()): Promise<PacienteNaLista[]> {
+export async function listarPacientes(ctx: TenantContext, filtroPedido: FiltroDaLista, db: Db = getDb()): Promise<PacienteNaLista[]> {
+  // Plano 26 (RN-508): a recepção não filtra por etiqueta (podem ser clínicas) nem abre "Ver bloqueados": a RLS dela já
+  // esconde o bloqueado; o filtro cai no padrão em vez de devolver uma aba vazia que parece dizer que não há bloqueados
+  const filtro: FiltroDaLista =
+    ctx.role === 'recepcao'
+      ? { ...filtroPedido, etiquetaId: undefined, aba: filtroPedido.aba === 'bloqueados' ? 'ativos' : filtroPedido.aba }
+      : filtroPedido;
   if (filtro.etiquetaId !== undefined && !idValido(filtro.etiquetaId)) return [];
   if (filtro.localId !== undefined && !idValido(filtro.localId)) return [];
   const conds: SQL[] = [inArray(patients.status, STATUS_DA_ABA[filtro.aba ?? 'ativos'])];

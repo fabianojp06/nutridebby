@@ -586,7 +586,7 @@ describe('CPF repetido na sessão da recepção (RE-D71)', () => {
     expect(await cadastroDe(T, novo.id)).toEqual([]);
   });
 
-  it('o CPF de paciente visível também é recusado (com o link para o outro), sem 23505; o próprio CPF e o de outro consultório passam', async () => {
+  it('o CPF de paciente visível também é recusado (sem o link para o outro, RE-D65), sem 23505; o próprio CPF e o de outro consultório passam', async () => {
     const T = await novoTenant(app.db);
     const rec = await contaDeRecepcao(T);
     const ana1 = await novoComCpf(T);
@@ -594,8 +594,8 @@ describe('CPF repetido na sessão da recepção (RE-D71)', () => {
     errosDoBanco.length = 0;
     const r = await gravarComoRecepcao(rec, novo.id, CPF);
     expect(r.erro).toBeInstanceOf(CpfRepetidoError);
-    // TODO(T9): decidir o outroId na sessão da recepção (o link "Abrir o cadastro existente" dela vai a /painel/cadastro/[id])
-    expect((r.erro as CpfRepetidoError).outroId).toBe(ana1.id);
+    // T9 (RE-D65): na sessão da recepção a recusa nunca leva o id do outro cadastro (a resposta é a mesma para visível e escondido)
+    expect((r.erro as CpfRepetidoError).outroId).toBeNull();
     expect(r.viva).toBe(true);
     // o próprio CPF de novo não é repetição; outro consultório com o mesmo CPF passa
     expect((await gravarComoRecepcao(rec, ana1.id, CPF)).erro).toBeNull();
