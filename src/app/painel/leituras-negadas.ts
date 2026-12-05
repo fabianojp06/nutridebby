@@ -35,6 +35,8 @@ export const LEITURAS_NEGADAS: readonly LeituraNegada[] = [
   },
   { modulo: '@/app/painel/pacientes/[id]/prontuario', funcoes: ['carregarProntuario'], motivo: 'a ficha do prontuário (RN-517)' },
   { modulo: '@/modules/agenda/inicio', funcoes: ['lerInicio', 'resumoDoDia', 'resumoDoDiaNaTransacao'], motivo: 'o Início da nutricionista: diário, acesso ao app, métricas e documentos' },
+  { modulo: '@/modules/mensagens/caixa', funcoes: ['contadorDeMensagens', 'contadorDeMensagensNaTransacao', 'haConversaLiberadaNaTransacao'], motivo: 'a caixa de mensagens e o cartão do Início (chat_mensagens, chat_conversas): a recepção não acessa o chat (Plano 25, RE-D)' },
+  { modulo: '@/modules/tarefas/tarefas', funcoes: ['contarTarefasDoDia', 'tarefasDoInicio', 'tarefasDoInicioNaTransacao'], motivo: 'tarefas da equipe (Plano 29, TN-D18): o cartão e o contador são só da nutricionista' },
   { modulo: '@/modules/pacientes/exames-enviados', funcoes: 'todas', motivo: 'contador e fila de "Exames recebidos" (exam_submissions)' },
   { modulo: '@/modules/ia/nutri-paciente/duvidas', funcoes: 'todas', motivo: 'contador e fila de "Dúvidas dos pacientes" (ia_nutri_mensagens)' },
   { modulo: '@/modules/portal/diario-nutri', funcoes: 'todas', motivo: 'diários (diary_entries)' },
