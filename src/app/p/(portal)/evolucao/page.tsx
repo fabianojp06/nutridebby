@@ -1,7 +1,7 @@
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { requirePaciente } from '@/lib/paciente-session';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
-import { MSG_POUCOS_DADOS } from '@/modules/pacientes/evolucao';
+import { MSG_POUCOS_DADOS } from '@/modules/pacientes/evolucao-regras';
 import { GraficoLinha } from '@/modules/pacientes/ui/grafico-linha';
 import { mesPorExtenso } from '@/modules/portal/datas-portal';
 import { evolucaoParaPaciente } from '@/modules/portal/evolucao';
