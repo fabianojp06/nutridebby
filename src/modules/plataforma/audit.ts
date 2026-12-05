@@ -201,6 +201,8 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   // Plano 22 (T6, RN-385, EP-D45): liberar e retirar o exame do app (recordAudit do módulo, ao lado do "Alterou" do gatilho)
   if (i.entidade === 'exame_no_app_liberado' && i.acao === 'alterar') return 'Liberou exame no app';
   if (i.entidade === 'exame_no_app_retirado' && i.acao === 'alterar') return 'Retirou exame do app';
+  // Plano 29 (RN-632, T9): o horário enviado ao Google com o primeiro nome (o `exportar` do worker, ator nulo = Sistema)
+  if (i.entidade === 'google_agenda' && i.acao === 'exportar') return 'Horário enviado ao Google Agenda (com o primeiro nome)';
   // Plano 25 (RN-441, RN-442, CH-D39): os atos sobre a conversa (recordAudit de src/modules/mensagens/conversa.ts)
   if (i.entidade === 'chat_liberacao' && i.acao === 'criar') return 'Liberou a conversa por mensagens';
   if (i.entidade === 'chat_pausa' && i.acao === 'criar') return 'Pausou a conversa por mensagens';

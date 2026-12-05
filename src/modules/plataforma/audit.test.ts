@@ -446,3 +446,11 @@ describe('Plano 21 — a avaliação física no Histórico de acessos', () => {
     expect(rotuloDaAcao({ acao: 'ler', entidade: 'antropometria_versoes' })).toBe('Visualizou');
   });
 });
+
+describe('Plano 29 — o Google Agenda no Histórico de acessos', () => {
+  it('o exportar do worker e o rótulo da entidade (§6.2)', () => {
+    expect(ENTIDADE_ROTULO.google_agenda).toBe('Google Agenda');
+    expect(rotuloDaAcao({ acao: 'exportar', entidade: 'google_agenda' })).toBe('Horário enviado ao Google Agenda (com o primeiro nome)');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'google_agenda' })).toBe('Alterou');
+  });
+});

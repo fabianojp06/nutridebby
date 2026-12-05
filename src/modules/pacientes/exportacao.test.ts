@@ -1224,6 +1224,8 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/mensagens/anexo-job.ts',
       // Plano 25 (T8b): a varredura dos anexos do chat (importa o anexo-job) só no worker
       'src/modules/mensagens/varredura.ts',
+      // Plano 29 (RN-639, T9 e T10a): a varredura e a desconexão do Google Agenda só no worker (desconectar-job nasce na T10a)
+      'src/modules/google-agenda/sincronizar.ts', 'src/modules/google-agenda/desconectar-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }

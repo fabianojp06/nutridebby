@@ -34,4 +34,11 @@ describe('Plano 29 — guardas do Google Agenda', () => {
       .map(rel);
     expect(ruins).toEqual([]);
   });
+
+  it('o worker só agenda a varredura com as credenciais e, sem elas, tira o agendamento (RN-629, TN-D79)', () => {
+    const w = readFileSync('src/worker/index.ts', 'utf8');
+    expect(w).toMatch(/if \(google\) await boss\.schedule\('google-agenda-varredura', '\*\/2 \* \* \* \*', \{\}, \{ tz: 'America\/Sao_Paulo' \}\);\s*else await boss\.unschedule\('google-agenda-varredura'\)/);
+    expect(w).toMatch(/work\('google-agenda-varredura'[\s\S]*?if \(!google\) return;/);
+    expect(w).toMatch(/work\('google-agenda',[\s\S]*?if \(!google\) return;/);
+  });
 });
