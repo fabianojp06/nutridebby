@@ -759,7 +759,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
-      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo, faixas e modelos de solicitação. "Locais de atendimento": consultórios e salas de videoconferência. "Atendimento por mensagens": horário e avisos. "Prescrição" (com os documentos liberados): itens salvos e modelos. "Formulários para imprimir": as fichas em branco em PDF.' },
+      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo e modelos de solicitação. "Locais de atendimento": consultórios e salas. "Atendimento por mensagens": horário e avisos. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)

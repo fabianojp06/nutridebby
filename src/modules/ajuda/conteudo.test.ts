@@ -586,7 +586,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 13, // 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      configuracoes: 14, // 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 2,
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
@@ -720,12 +720,12 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(chamadas.length).toBeGreaterThan(0);
     expect(chamadas.filter((c) => !c.args.includes(',')).map((c) => `${c.f}: guiaDaRota(${c.args})`)).toEqual([]);
   });
-  it('Plano 28 (T5): o guia do site vale no editor e na prévia; Configurações sobe para 13 com o site profissional no resumo', () => {
+  it('Plano 28 (T5): o guia do site vale no editor e na prévia; Configurações sobe para 13 com o site profissional no resumo (14 com o Plano 29)', () => {
     expect(guiaDaRota('/painel/site')?.id).toBe('site');
     expect(guiaDaRota('/painel/site/previa')?.id).toBe('site');
     expect(guiaDaRota('/painel/sitex')).toBeNull();
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(13); // +1 exato sobre a main (12): sobe só com o cartão "Site profissional"
+    expect(config.versao).toBeGreaterThanOrEqual(13); // 13 = +1 exato sobre a main (12) com o cartão "Site profissional"; 14 com o Plano 29
     expect(config.ajuda.resumo).toContain('site profissional');
     expect(GUIAS.find((x) => x.id === 'site')!.passos.map((p) => p.alvo)).toEqual(['site-situacao', 'site-foto', 'site-editor', 'site-publicar', 'site-abas']);
   });
