@@ -160,3 +160,100 @@ test('termo de confidencialidade numa versão nova: a recepção lê, aceita pel
   await expect(page).toHaveURL(/\/painel$/);
   await page.context().close();
 });
+
+// PR 3 (T9 a T11b): as telas de trabalho da recepção. NÃO rodado na sessão que as escreveu (o runner estava ocupado com o CI do #99):
+// rodar `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/recepcao.spec.ts` antes do merge.
+let novoId = '';
+
+test('a recepção cadastra um paciente, abre o cadastro e corrige o telefone; sem observação, WhatsApp nem convite (T9, US-495, RE-D37)', async () => {
+  const nome = `Recepção Cadastro ${sufixo}`;
+  await recepcao.goto('/painel/pacientes/novo');
+  await expect(recepcao.getByLabel('Observação')).toHaveCount(0);
+  await expect(recepcao.getByLabel('Paciente autorizou receber mensagens por WhatsApp')).toHaveCount(0);
+  await recepcao.getByLabel('Nome completo', { exact: true }).fill(nome);
+  await recepcao.getByLabel('Data de nascimento').fill('1991-03-10');
+  await recepcao.getByLabel('Feminino').check();
+  await recepcao.getByLabel('E-mail').fill(`rec-cad-${sufixo}@nutridebby.test`);
+  await recepcao.getByRole('button', { name: 'Cadastrar paciente' }).click();
+  await expect(recepcao).toHaveURL(/\/painel\/cadastro\/[0-9a-f-]{36}$/);
+  novoId = new URL(recepcao.url()).pathname.split('/').pop()!;
+  await expect(recepcao.getByRole('heading', { level: 1, name: nome })).toBeVisible();
+  await expect(recepcao.getByText('A nutricionista envia o convite do app.')).toBeVisible();
+  await recepcao.getByLabel('Celular / WhatsApp (opcional)').fill('(11) 91234-5678');
+  await recepcao.getByRole('button', { name: 'Salvar cadastro' }).click();
+  await expect(recepcao.getByRole('status').filter({ hasText: 'Cadastro salvo.' })).toBeVisible();
+  // a lista leva ao cadastro dela, nunca ao prontuário
+  await recepcao.goto(`/painel/pacientes?busca=${encodeURIComponent(nome)}`);
+  await expect(recepcao.getByRole('link', { name: nome })).toHaveAttribute('href', `/painel/cadastro/${novoId}`);
+  await expect(recepcao.getByRole('link', { name: 'Ver bloqueados' })).toHaveCount(0);
+});
+
+test('a nutricionista vê a recepção como autora no Histórico de acessos e envia o convite conferindo o e-mail (T9, RE-D37, US-495)', async ({ browser }) => {
+  const nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.36.12', { viewport: { width: 1280, height: 900 } });
+  await expect(nutri).toHaveURL(/\/painel$/);
+  await nutri.goto(`/painel/pacientes/${novoId}/historico`);
+  await expect(nutri.locator('body')).toContainText(RECEPCAO.nome);
+  await nutri.goto(`/painel/pacientes/${novoId}/perfil`);
+  let mensagem = '';
+  nutri.once('dialog', async (d) => {
+    mensagem = d.message();
+    await d.accept();
+  });
+  await nutri.getByRole('button', { name: 'Enviar convite' }).click();
+  await expect(nutri.getByText(/Convite enviado por e-mail/)).toBeVisible();
+  expect(mensagem).toContain('O convite vai para');
+  expect(mensagem).toContain('Confira o e-mail antes de enviar.');
+  await nutri.context().close();
+});
+
+test('a recepção marca uma consulta, abre "Abrir cadastro" e registra "Faltou" (sem "Realizada", Cobrança nem motivo) (T10, RN-509)', async () => {
+  const nome = `Recepção Cadastro ${sufixo}`;
+  const dia = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+  await recepcao.goto(`/painel/agenda/nova?data=${dia}&paciente=${novoId}`);
+  await recepcao.getByLabel('Hora').fill('09:00');
+  await recepcao.getByRole('button', { name: 'Marcar consulta' }).click();
+  await expect(recepcao.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  await expect(recepcao.getByRole('heading', { level: 1, name: `Consulta de ${nome}` })).toBeVisible();
+  await expect(recepcao.getByRole('button', { name: 'Realizada' })).toHaveCount(0);
+  await expect(recepcao.getByRole('heading', { name: 'Cobrança' })).toHaveCount(0);
+  await expect(recepcao.getByRole('link', { name: 'Iniciar atendimento' })).toHaveCount(0);
+  await expect(recepcao.getByLabel('Motivo do cancelamento (opcional)')).toHaveCount(0);
+  await expect(recepcao.getByText('Para marcar como realizada, a nutricionista registra o atendimento ou marca a presença.')).toBeVisible();
+  await expect(recepcao.getByRole('link', { name: 'Abrir cadastro' })).toHaveAttribute('href', `/painel/cadastro/${novoId}`);
+  await recepcao.getByRole('button', { name: 'Faltou' }).click();
+  await expect(recepcao.getByRole('status').filter({ hasText: 'Presença registrada.' })).toBeVisible();
+  // as abas da agenda dela: sem Horários, Locais nem Aniversariantes; o prontuário continua fora
+  await recepcao.goto('/painel/agenda');
+  const abas = recepcao.getByRole('navigation', { name: 'Seções da agenda' });
+  await expect(abas.getByRole('link', { name: 'Horários' })).toHaveCount(0);
+  await expect(abas.getByRole('link', { name: 'Locais' })).toHaveCount(0);
+  await recepcao.goto('/painel/agenda/horarios');
+  await expect(recepcao).toHaveURL(/\/painel\/sem-permissao\?motivo=nutri$/);
+  await recepcao.goto(`/painel/cadastro/${novoId}/consultas`);
+  await expect(recepcao.getByRole('link', { name: /Recepção Cadastro/ }).first()).toHaveAttribute('href', new RegExp(`/painel/agenda/consultas/`));
+});
+
+test('Relatórios da recepção: só Pacientes e Agenda sem a permissão; Atendimentos, Planos e Ranking vão a "Sem permissão"; o Financeiro também (T11b, RN-480, RE-D47)', async () => {
+  await recepcao.goto('/painel/relatorios');
+  await expect(recepcao.getByRole('heading', { level: 1, name: 'Relatórios' })).toBeVisible();
+  await expect(recepcao.getByRole('navigation', { name: 'Seções dos relatórios' }).getByRole('link')).toHaveText(['Pacientes', 'Agenda']);
+  await expect(recepcao.getByText('Pacientes bloqueados por pedido de exclusão e anonimizados não entram nos números da recepção.')).toBeVisible();
+  for (const [rota, motivo] of [['/painel/relatorios/atendimentos', 'nutri'], ['/painel/relatorios/planos', 'nutri'], ['/painel/relatorios/ranking', 'nutri'], ['/painel/relatorios/financeiro', 'financeiro'], ['/painel/financeiro', 'financeiro']] as const) {
+    await recepcao.goto(rota);
+    await expect(recepcao, rota).toHaveURL(new RegExp(`/painel/sem-permissao\\?motivo=${motivo}$`));
+  }
+  await recepcao.goto('/painel/sem-permissao?motivo=financeiro');
+  await expect(recepcao.getByText('Você não tem permissão para o Financeiro. Peça à nutricionista.')).toBeVisible();
+});
+
+test('a recepção com a permissão do Financeiro lança e recebe, sem as Configurações (T11b, RN-506, RE-D61)', async ({ browser }) => {
+  const { page } = await entrarComoRecepcao(browser, '10.9.36.40', RECEPCAO_FIN);
+  await page.goto('/painel/financeiro');
+  await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Seções do Financeiro' }).getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  await page.goto('/painel/financeiro/configuracoes');
+  await expect(page).toHaveURL(/\/painel\/sem-permissao\?motivo=nutri$/);
+  await page.goto('/painel/relatorios');
+  await expect(page.getByRole('navigation', { name: 'Seções dos relatórios' }).getByRole('link')).toHaveText(['Pacientes', 'Agenda', 'Financeiro']);
+  await page.context().close();
+});

@@ -103,7 +103,7 @@ describe('GET /api/painel/relatorios/csv (US-487, RN-494)', () => {
     expect(texto.endsWith('\r\n')).toBe(true);
     expect(texto.replaceAll('\r\n', '')).not.toContain('\n');
     const tabela = linhas(texto);
-    expect(tabela[0]).toEqual(['Mês', 'Marcadas', 'Realizadas', 'Faltas', 'Taxa de faltas', 'Canceladas pelo paciente', 'Canceladas pelo consultório', 'Marcadas pelo paciente', 'Retornos']);
+    expect(tabela[0]).toEqual(['Mês', 'Marcadas', 'Realizadas', 'Faltas', 'Taxa de faltas', 'Canceladas pelo paciente', 'Canceladas pelo consultório', 'Marcadas pelo paciente', 'Retornos', 'Retornos previstos', 'Previstos com consulta marcada']);
     expect(tabela.find((l) => l[0] === '03/2026')?.slice(0, 3)).toEqual(['03/2026', '4', '4']);
     expect(tabela).toHaveLength(7);
     expect(await exportacoes(C.ctx)).toEqual([{ acao: 'exportar', entidadeId: 'agenda|2026-01..2026-06|todos', patientId: null, actorUserId: C.ctx.actorUserId }]);

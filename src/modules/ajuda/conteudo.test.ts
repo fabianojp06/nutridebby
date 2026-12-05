@@ -487,20 +487,21 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.versao).toBeGreaterThanOrEqual(5); // 6 desde o Plano 25 (acima)
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Financeiro, Relatórios e Configurações');
   });
-  it('Plano 26 (PR 1): os Relatórios têm guia próprio (versão 1) nas seis seções, com os passos da spec §6.2; a impressão fica em SEM_AJUDA', () => {
+  it('Plano 26 (PR 1 e T11): os Relatórios têm guia próprio (versão 2, com o local e a recepção) nas seis seções, com os passos da spec §6.2; a impressão fica em SEM_AJUDA', () => {
     const g = GUIAS.find((x) => x.id === 'relatorios')!;
-    expect(g.versao).toBe(1);
+    expect(g.versao).toBe(2);
+    expect(g.papeis).toEqual(['nutri', 'recepcao']);
     expect(g.titulo).toBe('Relatórios');
     for (const rota of ['/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda', '/painel/relatorios/financeiro', '/painel/relatorios/ranking'])
       expect(guiaDaRota(rota)?.id, rota).toBe('relatorios');
     for (const rota of ['/painel/relatorios/imprimir', '/painel/relatorios/outra', '/painel/relatoriosx']) expect(guiaDaRota(rota), rota).toBeNull();
     expect(g.passos).toEqual([
       { alvo: 'abas-relatorios', titulo: 'Seções dos relatórios', texto: 'Cada aba mostra um assunto. Os números são do consultório inteiro, sem abrir nenhum prontuário.' },
-      // v1 sem o local (a frase do local entra na v2, com o Plano 23 — T11a)
-      { alvo: 'filtro-periodo', titulo: 'Período', texto: 'Escolha até 12 meses.' },
+      // v2 (T11a): com a frase do local
+      { alvo: 'filtro-periodo', titulo: 'Período', texto: 'Escolha até 12 meses. Com mais de um local, filtre por local.' },
       { alvo: 'exportar', titulo: 'Baixar ou imprimir', texto: 'Baixe em CSV para planilha ou imprima e salve em PDF.' },
     ]);
-    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).not.toMatch(/local/i);
+    expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/Local/);
   });
   it('precisaDoGuia: versão nova volta a pedir; concluído/dispensado na versão atual, não', () => {
     const g = GUIAS[0];
@@ -587,10 +588,10 @@ describe('conteúdo do manual (P08-10)', () => {
       horarios: 3,
       configuracoes: 12, // 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 2,
-      pacientes: 3,
+      pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
       boasVindas: 8, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
-      relatorios: 1,
+      relatorios: 2, // 1 no PR 1; 2 na T11 (o filtro de local e a recepção)
     });
   });
   it('Plano 23: o guia da Agenda — local na Nova consulta, filtros, legenda, abas, Solicitações com a ressalva da chave, Aniversariantes e Locais', () => {
@@ -645,22 +646,20 @@ describe('Plano 26 (T7): o guia da Equipe', () => {
   });
 });
 
-describe('code review do PR 2 do Plano 26 (RE-D52): o guia da Equipe fora do manual enquanto a tela estiver desligada', () => {
-  it('com EQUIPE_LIGADA = false (o valor do PR 2): fora de guiasDoPapel (o índice e as seções de /painel/ajuda), mas ainda em GUIAS', () => {
-    expect(EQUIPE_LIGADA).toBe(false);
-    expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('equipe');
+describe('Plano 26 (RE-D52, T11b): o guia da Equipe volta ao manual com a Equipe ligada', () => {
+  it('com EQUIPE_LIGADA = true (o valor do PR 3): o guia está no manual da nutricionista, antes do de Configurações, e nunca no da recepção', () => {
+    expect(EQUIPE_LIGADA).toBe(true);
+    const ids = guiasDoPapel('nutri').map((g) => g.id);
+    expect(ids).toContain('equipe');
+    expect(ids.indexOf('equipe')).toBeLessThan(ids.indexOf('configuracoes'));
     expect(guiasDoPapel('recepcao').map((g) => g.id)).not.toContain('equipe');
-    expect(GUIAS.map((g) => g.id)).toContain('equipe');
-    // só a Equipe sai: o resto do manual da nutricionista continua inteiro, na ordem de GUIAS
-    expect(guiasDoPapel('nutri').map((g) => g.id)).toEqual(GUIAS.filter((g) => papeisDoGuia(g).includes('nutri') && g.id !== 'equipe').map((g) => g.id));
   });
-  it('com a Equipe ligada, o guia volta ao manual da nutricionista, antes do de Configurações', () => {
-    equipe.ligada = true;
+  it('desligada (o teste liga e desliga a constante), o guia sai de guiasDoPapel mas continua em GUIAS', () => {
+    equipe.ligada = false;
     try {
-      const ids = guiasDoPapel('nutri').map((g) => g.id);
-      expect(ids).toContain('equipe');
-      expect(ids.indexOf('equipe')).toBeLessThan(ids.indexOf('configuracoes'));
-      expect(guiasDoPapel('recepcao').map((g) => g.id)).not.toContain('equipe');
+      expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('equipe');
+      expect(GUIAS.map((g) => g.id)).toContain('equipe');
+      expect(guiasDoPapel('nutri').map((g) => g.id)).toEqual(GUIAS.filter((g) => papeisDoGuia(g).includes('nutri') && g.id !== 'equipe').map((g) => g.id));
     } finally {
       equipe.ligada = null;
     }
@@ -691,10 +690,10 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(alvos.filter((a) => !['menu', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
     expect(GUIAS.at(-1)?.id).toBe('financeiro'); // o Financeiro continua o último
   });
-  it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*`', () => {
+  it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*` e o dos Relatórios (que é dos dois papéis, T11)', () => {
     const ids = guiasDoPapel('recepcao').map((g) => g.id);
-    expect(ids).toEqual(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-seguranca']); // o índice do manual dela, exato (T9: pacientes e cadastro; T10: agenda)
-    expect(ids.filter((id) => !id.startsWith('recepcao-'))).toEqual([]);
+    expect(ids).toEqual(['relatorios', 'recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-financeiro', 'recepcao-seguranca']); // o índice do manual dela, exato (T9: pacientes e cadastro; T10: agenda; T11b: Financeiro)
+    expect(ids.filter((id) => !id.startsWith('recepcao-'))).toEqual(['relatorios']);
     expect(guiaDaRota('/painel/pacientes', 'recepcao')?.id).toBe('recepcao-pacientes');
     expect(guiaDaRota('/painel/pacientes/novo', 'recepcao')?.id).toBe('recepcao-pacientes');
     expect(guiaDaRota(`/painel/cadastro/${UUID}`, 'recepcao')?.id).toBe('recepcao-cadastro');
@@ -702,8 +701,11 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(guiaDaRota(`/painel/cadastro/${UUID}`)).toBeNull(); // a nutricionista: SEM_AJUDA
     for (const rota of ['/painel/agenda', '/painel/agenda/nova', '/painel/agenda/pendencias', '/painel/agenda/solicitacoes', '/painel/agenda/imprimir', `/painel/agenda/consultas/${UUID}`]) expect(guiaDaRota(rota, 'recepcao')?.id, rota).toBe('recepcao-agenda');
     for (const rota of ['/painel/agenda/horarios', '/painel/agenda/locais', '/painel/agenda/aniversariantes']) expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull(); // só da nutricionista
-    for (const rota of [`/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
+    for (const rota of [`/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/diarios', '/painel/configuracoes', '/painel/financeiro/configuracoes'])
       expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull();
+    for (const rota of ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/lancamentos/novo', `/painel/financeiro/lancamentos/${UUID}`, '/painel/financeiro/pendencias', `/painel/financeiro/pendencias/${UUID}`, '/painel/financeiro/relatorios'])
+      expect(guiaDaRota(rota, 'recepcao')?.id, rota).toBe('recepcao-financeiro');
+    for (const rota of ['/painel/relatorios', '/painel/relatorios/agenda', '/painel/relatorios/financeiro']) expect(guiaDaRota(rota, 'recepcao')?.id, rota).toBe('relatorios');
     expect(guiaDaRota('/conta/seguranca', 'recepcao')?.id).toBe('recepcao-seguranca');
     expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('recepcao-inicio');
   });

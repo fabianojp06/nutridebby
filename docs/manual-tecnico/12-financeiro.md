@@ -627,3 +627,21 @@ do CSV é o de sempre. **Sem mudança na exportação do titular, na anonimizaç
 registra que `telas.ts` e `exportacao.ts` leem `locais_atendimento` só por `locaisDoFiltro` (`src/modules/agenda/locais.ts`:
 id, nome e se está arquivado, na sessão `nutri`). Teste de propriedade da RN-437 (soma dos locais + "Sem local" = total sem filtro):
 `src/modules/financeiro/resumo-propriedade.test.ts:262`.
+
+## 12.x Financeiro e Relatórios da recepção (Plano 26, PR 3, T11b; RN-480, RN-506, RE-D47, RE-D61)
+
+- **Papel por módulo**: `exigirFinanceiro(ctx)` (`erros.ts`: `nutri` ou `recepcao`) em `lancamentos.ts`, `resumo.ts`, `telas.ts` e
+  `exportacao.ts`; `exigirNutri` continua em `configuracoes.ts` e `cobranca.ts` (a Cobrança da consulta e as Configurações nunca
+  chegam à recepção); `titular.ts` é do `worker`. Teste de fonte em `src/modules/financeiro/recepcao.test.ts`. A permissão do
+  Financeiro é decidida pelo banco (`recepcao_cond_financeiro`) e pelo `requireEquipe({ financeiro: true })`.
+- **Telas** (`ROTAS_DA_RECEPCAO`): Resumo, Lançamentos (lista, novo, um), Pendências (lista e por paciente), Relatórios e os dois CSV
+  (`requireApiEquipe({ financeiro: true })`; sem a permissão, 303 para "Sem permissão"). Sem a seção Configurações (`SecoesDoFinanceiro
+  papel`); Financeiro sem configuração mostra "Peça à nutricionista para configurar o Financeiro." (`ConfigurarOuPedir`). As actions
+  de lançamento chamam `requireEquipe` sem `financeiro: true` e devolvem **no formulário** "Você não tem mais permissão para o
+  Financeiro. Peça à nutricionista." quando a permissão foi tirada entre a leitura e a gravação (RE-D47).
+- **Falha fechada** (RE-D40): paciente escondido é "não encontrado" (`criarLancamento`) e o lançamento dele nem aparece
+  (`travarLancamento` não acha a linha pela RLS).
+- **Relatórios** (`src/app/painel/relatorios`): `requireEquipe(rota, { secao })` em cada página; a recepção vê Pacientes e Agenda e,
+  com a permissão, Financeiro (RN-480); Atendimentos, Planos e Ranking → "Sem permissão" (página) ou 303 (CSV, impressão). Pacientes
+  sem a linha de bloqueados e com a nota da recepção (RE-D39); Agenda com "Retornos" e as previsões pelas funções `SECURITY DEFINER`.
+

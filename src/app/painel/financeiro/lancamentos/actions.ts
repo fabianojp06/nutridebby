@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import {
   FinanceiroError,
   FinanceiroNaoConfiguradoError,
@@ -16,6 +16,7 @@ import {
   marcarRecebido,
 } from '@/modules/financeiro/lancamentos';
 import { PacienteNaoEncontradoError } from '@/modules/pacientes/base';
+import { MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
 import { LISTA, PARAMETROS_DA_LISTA } from './url';
 
 const CAMPOS = [
@@ -46,6 +47,11 @@ const texto = (fd: FormData, campo: string) => {
 };
 /** Sempre diferente do envio anterior, mesmo duas respostas no mesmo milissegundo. */
 const proximoEnvio = (prev: { envio?: number }) => Math.max(Date.now(), (prev.envio ?? 0) + 1);
+/**
+ * Plano 26 (RE-D47): a recepção perdeu a permissão do Financeiro depois de abrir a tela — o erro vem junto do formulário, sem
+ * gravar nada (a RLS recusaria de qualquer jeito, `recepcao_cond_financeiro`; aqui a mensagem é a da spec, não um 42501).
+ */
+const semPermissaoAgora = (prev: LancamentoState): LancamentoState => ({ erros: { geral: MSG_RECEPCAO.semPermissao.financeiroAgora }, envio: proximoEnvio(prev) });
 /** Lançamentos mudam o Resumo, a lista, as pendências e os relatórios. */
 const revalidar = () => revalidatePath('/painel/financeiro', 'layout');
 const falhou = (
@@ -115,7 +121,8 @@ export async function criarLancamentoAction(
   prev: LancamentoState,
   fd: FormData,
 ): Promise<LancamentoState> {
-  const { ctx, tenant } = await requireNutri(LISTA);
+  const { ctx, tenant, financeiro } = await requireEquipe(LISTA);
+  if (!financeiro) return semPermissaoAgora(prev);
   const { valores, input } = camposDoFormulario(fd);
   let r: { mes: string; antesDoSaldo: boolean };
   try {
@@ -135,7 +142,8 @@ export async function editarLancamentoAction(
   prev: LancamentoState,
   fd: FormData,
 ): Promise<LancamentoState> {
-  const { ctx, tenant } = await requireNutri(LISTA);
+  const { ctx, tenant, financeiro } = await requireEquipe(LISTA);
+  if (!financeiro) return semPermissaoAgora(prev);
   const { valores, input } = camposDoFormulario(fd);
   let r: { mes: string; antesDoSaldo: boolean };
   try {
@@ -172,7 +180,8 @@ export async function receberLancamentoAction(
   prev: LancamentoState,
   fd: FormData,
 ): Promise<LancamentoState> {
-  const { ctx, tenant } = await requireNutri(LISTA);
+  const { ctx, tenant, financeiro } = await requireEquipe(LISTA);
+  if (!financeiro) return semPermissaoAgora(prev);
   const valores = { pagoEm: texto(fd, 'pagoEm'), forma: texto(fd, 'forma') };
   return naLinha(prev, fd, valores, async () => {
     const { tipo } = await marcarRecebido(ctx, tenant, texto(fd, 'id'), valores);
@@ -185,7 +194,8 @@ export async function desfazerRecebimentoAction(
   prev: LancamentoState,
   fd: FormData,
 ): Promise<LancamentoState> {
-  const { ctx } = await requireNutri(LISTA);
+  const { ctx, financeiro } = await requireEquipe(LISTA);
+  if (!financeiro) return semPermissaoAgora(prev);
   return naLinha(prev, fd, {}, async () => {
     await desfazerRecebimento(ctx, texto(fd, 'id'));
     return 'salvo';
@@ -197,7 +207,8 @@ export async function cancelarLancamentoAction(
   prev: LancamentoState,
   fd: FormData,
 ): Promise<LancamentoState> {
-  const { ctx } = await requireNutri(LISTA);
+  const { ctx, financeiro } = await requireEquipe(LISTA);
+  if (!financeiro) return semPermissaoAgora(prev);
   const valores = { motivo: texto(fd, 'motivo') };
   return naLinha(prev, fd, valores, async () => {
     await cancelarLancamento(ctx, texto(fd, 'id'), valores.motivo);

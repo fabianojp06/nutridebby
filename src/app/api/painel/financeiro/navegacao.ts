@@ -1,5 +1,6 @@
 import { getEnv } from '@/env';
-import { DPA_PATH, type ApiNutri } from '@/lib/tenant-session';
+import { DPA_PATH, type ApiEquipe, type ApiNutri } from '@/lib/tenant-session';
+import { semPermissaoPath } from '@/lib/session-rules';
 import { SEM_LOCAL } from '@/modules/financeiro/tipos';
 
 /**
@@ -20,8 +21,11 @@ export const ERRO_DE_ORIGEM: Record<CsvDeRelatorios, string> = {
 
 export const irPara = (destino: string) => new Response(null, { status: 303, headers: { location: destino, 'cache-control': 'no-store' } });
 
-export function recusaNaNavegacao(acesso: Extract<ApiNutri, { ok: false }>): Response {
+/** Plano 26 (T11b): as duas rotas aceitam a recepção com a permissão (`requireApiEquipe`); sem ela, 303 para "Sem permissão" (RE-D47). */
+export function recusaNaNavegacao(acesso: Extract<ApiNutri | ApiEquipe, { ok: false }>): Response {
   switch (acesso.motivo) {
+    case 'sem_permissao':
+      return irPara(semPermissaoPath('financeiro'));
     case 'sem_sessao':
       return irPara(`/entrar?volta=${encodeURIComponent(RELATORIOS)}`);
     case 'dpa_pendente':

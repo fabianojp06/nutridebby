@@ -20,12 +20,17 @@ const FAIXAS = FAIXAS_ETARIAS.slice(1);
  * total é só do que ela vê (RE-D39; a RLS esconde bloqueados e anonimizados).
  */
 export async function relatorioPacientes(ctx: TenantContext, tenant: TenantRel, p: Periodo, o: OpcoesRel, deps: DepsRel<RelPacientes> = {}): Promise<RelPacientes> {
-  prepararSecao(ctx, tenant, 'pacientes', p, o);
+  const lim = prepararSecao(ctx, tenant, 'pacientes', p, o);
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
   const meses = p.meses.map((m) => limitesDoMes(m, tenant.fuso));
   return withTenant(
     ctx,
     async (tx) => {
+      // RN-482 (Fase B): com o local, só os pacientes com consulta não cancelada (nem pedido) nesse local no período — todas as tabelas
+      const noLocal = o.localId
+        ? sql` and exists (select 1 from appointments a where a.tenant_id = patients.tenant_id and a.patient_id = patients.id and a.local_id = ${o.localId}
+            and a.status not in ('cancelada', 'solicitada') and a.inicio >= ${lim.inicio} and a.inicio < ${lim.fim})`
+        : sql``;
       const vivo = sql`anonimizado_em is null`;
       const ativo = sql`${vivo} and status = 'ativo'`;
       const idade = sql`extract(year from age(${hoje}::date, data_nascimento))`;
@@ -59,7 +64,7 @@ export async function relatorioPacientes(ctx: TenantContext, tenant: TenantRel, 
           array[${sql.join(FAIXAS.map((f) => conta(faixa(f.min, f.max))), sql`, `)}]::int[] as faixas,
           array[${sql.join(meses.map((m) => conta(sql`created_at >= ${m.inicio} and created_at < ${m.fim}`)), sql`, `)}]::int[] as novos
         from patients
-        where tenant_id = ${ctx.tenantId}`);
+        where tenant_id = ${ctx.tenantId}${noLocal}`);
       const r = rows[0];
       const comBloqueados = o.acesso.papel === 'nutri';
       const fase: LinhaContagem[] = [

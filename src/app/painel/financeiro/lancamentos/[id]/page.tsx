@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Aviso } from '@/components/ui/aviso';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formatarReais, valorParaCampo } from '@/modules/financeiro/dinheiro';
@@ -28,7 +28,7 @@ export default async function EditarLancamento({
   searchParams,
 }: PageProps<'/painel/financeiro/lancamentos/[id]'>) {
   const { id } = await params;
-  const { ctx, tenant } = await requireNutri(`/painel/financeiro/lancamentos/${id}`);
+  const { ctx, tenant, papel } = await requireEquipe(`/painel/financeiro/lancamentos/${id}`, { financeiro: true });
   const parametros = await searchParams;
   // RNF-301: o lançamento (com o `ler` da RN-318) e as categorias do formulário numa transação só
   const tela = await telaDeEdicao(ctx, tenant, id);
@@ -76,7 +76,7 @@ export default async function EditarLancamento({
   if (fechado) {
     return (
       <>
-        <TopoDoFinanceiro titulo={titulo} parametros={parametros} />
+        <TopoDoFinanceiro papel={papel} titulo={titulo} parametros={parametros} />
         <Aviso tipo="aviso" papel="nenhum">
           {fechado}
         </Aviso>
@@ -123,7 +123,7 @@ export default async function EditarLancamento({
   const chave = [marcadorDoEnvio(parametros.envio), l.valorCentavos, l.pagoEm, l.forma].join('|');
   return (
     <>
-      <TopoDoFinanceiro titulo={titulo} parametros={parametros} />
+      <TopoDoFinanceiro papel={papel} titulo={titulo} parametros={parametros} />
       {bloqueado && (
         <Aviso tipo="aviso" papel="nenhum">
           {M.bloqueado}

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Aviso } from '@/components/ui/aviso';
 import { BotaoLink } from '@/components/ui/botao';
 import { Cartao } from '@/components/ui/cartao';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_FILTRO_LOCAL } from '@/modules/agenda/constantes';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formatarReais } from '@/modules/financeiro/dinheiro';
@@ -10,7 +10,7 @@ import { mesDe, nomeDoMes } from '@/modules/financeiro/meses';
 import { resumoDoMes } from '@/modules/financeiro/resumo';
 import { dataDeReferencia } from '@/modules/financeiro/situacao';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
-import { TopoDoFinanceiro } from './topo';
+import { ConfigurarOuPedir, TopoDoFinanceiro } from './topo';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +22,7 @@ const LINK = 'inline-flex min-h-11 items-center text-link underline';
  * de todos os locais, sem filtro.
  */
 export default async function ResumoDoFinanceiro({ searchParams }: PageProps<'/painel/financeiro'>) {
-  const { ctx, tenant } = await requireNutri('/painel/financeiro');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/financeiro', { financeiro: true });
   const parametros = await searchParams;
   const agora = new Date();
   const r = await resumoDoMes(ctx, tenant, { agora });
@@ -30,12 +30,10 @@ export default async function ResumoDoFinanceiro({ searchParams }: PageProps<'/p
   if (!r.configurado) {
     return (
       <>
-        <TopoDoFinanceiro titulo={M.menu} parametros={parametros} />
+        <TopoDoFinanceiro papel={papel} titulo={M.menu} parametros={parametros} />
         <Cartao id="comece-titulo" titulo={M.comecePorAqui} className="max-w-2xl">
           <p>{M.comeceTexto}</p>
-          <BotaoLink href="/painel/financeiro/configuracoes" className="mt-4">
-            {M.configurar}
-          </BotaoLink>
+          <ConfigurarOuPedir papel={papel} rotulo={M.configurar} />
         </Cartao>
       </>
     );
@@ -45,7 +43,7 @@ export default async function ResumoDoFinanceiro({ searchParams }: PageProps<'/p
   const reais = formatarReais;
   return (
     <>
-      <TopoDoFinanceiro
+      <TopoDoFinanceiro papel={papel}
         titulo={M.menu}
         parametros={parametros}
         acoes={
@@ -60,9 +58,11 @@ export default async function ResumoDoFinanceiro({ searchParams }: PageProps<'/p
       {r.semValorConsulta && (
         <Aviso tipo="aviso" papel="nenhum">
           {M.semValorConsulta}{' '}
-          <Link href="/painel/financeiro/configuracoes#valorConsulta" className="font-semibold underline">
-            {M.informarValor}
-          </Link>
+          {papel === 'nutri' && (
+            <Link href="/painel/financeiro/configuracoes#valorConsulta" className="font-semibold underline">
+              {M.informarValor}
+            </Link>
+          )}
         </Aviso>
       )}
       {/* Plano 23 (US-416, RN-437): o Resumo e o saldo não se dividem por local */}

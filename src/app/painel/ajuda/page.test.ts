@@ -26,22 +26,21 @@ describe('/painel/ajuda por papel (RE-D42)', () => {
     const html = renderToStaticMarkup(await AjudaPage());
     expect(sessao.chamadas).toEqual([['/painel/ajuda']]);
     expect(secoes(html)).toEqual(guiasDoPapel('recepcao').map((g) => g.id));
-    expect(secoes(html)).toEqual(expect.arrayContaining(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-seguranca']));
-    expect(secoes(html).filter((id) => !id.startsWith('recepcao-'))).toEqual([]);
+    expect(secoes(html)).toEqual(expect.arrayContaining(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-financeiro', 'recepcao-seguranca']));
+    expect(secoes(html).filter((id) => !id.startsWith('recepcao-'))).toEqual(['relatorios']); // o guia dos Relatórios é dos dois papéis (T11)
     // revisão final do PR 2: o índice ("Nesta página") também só aponta para os guias dela
     const indice = html.match(/<nav aria-labelledby="indice"[\s\S]*?<\/nav>/)?.[0] ?? '';
-    expect([...indice.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])).toEqual(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-seguranca']);
-    for (const id of ['boas-vindas', 'seguranca', 'pacientes', 'prontuario', 'plano-alimentar', 'documentos', 'ia-nutri', 'agenda', 'diarios', 'configuracoes', 'equipe', 'financeiro', 'relatorios'])
+    expect([...indice.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])).toEqual(['relatorios', 'recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-financeiro', 'recepcao-seguranca']);
+    for (const id of ['boas-vindas', 'seguranca', 'pacientes', 'prontuario', 'plano-alimentar', 'documentos', 'ia-nutri', 'agenda', 'diarios', 'configuracoes', 'equipe', 'financeiro'])
       expect(html, id).not.toContain(`id="${id}"`);
     expect(espiao.chamadas).toEqual([]);
   });
-  it('a nutricionista vê o manual dela inteiro, sem o guia da recepção e, com a Equipe desligada (RE-D52), sem o guia `equipe`', async () => {
+  it('a nutricionista vê o manual dela inteiro (com a Equipe ligada, T11b, o guia `equipe` está nele), sem os guias da recepção', async () => {
     sessao.papel = 'nutri';
     const html = renderToStaticMarkup(await AjudaPage());
-    expect(secoes(html)).toEqual(GUIAS.filter((g) => !g.id.startsWith('recepcao-') && g.id !== 'equipe').map((g) => g.id));
-    // code review do PR 2: nem a seção nem o índice ("Nesta página") apontam para a Equipe desligada
+    expect(secoes(html)).toEqual(GUIAS.filter((g) => !g.id.startsWith('recepcao-')).map((g) => g.id));
     const indice = html.match(/<nav aria-labelledby="indice"[\s\S]*?<\/nav>/)?.[0] ?? '';
-    expect(indice).not.toContain('href="#equipe"');
-    expect(html).not.toContain('id="equipe"');
+    expect(indice).toContain('href="#equipe"');
+    expect(html).toContain('id="equipe"');
   });
 });

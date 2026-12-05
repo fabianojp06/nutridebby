@@ -7,7 +7,7 @@ import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { recordAudit } from '@/modules/plataforma/audit';
 import { configuracaoNaTransacao } from './configuracoes';
 import { csvFluxo, csvLancamentos } from './csv';
-import { exigirNutri, LocalDoFiltroInvalidoError } from './erros';
+import { exigirFinanceiro, LocalDoFiltroInvalidoError } from './erros';
 import { filtroDeLocal } from './lancamentos';
 import { periodoValido } from './meses';
 import { fluxoNaTransacao } from './resumo';
@@ -42,7 +42,7 @@ export async function exportarLancamentosCsv(
   pedido: { de: string; ate: string; comPacientes: boolean; localId?: string },
   deps: Deps = {},
 ): Promise<{ csv: string; local: LocalDoFiltro | null }> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   const { de, ate, comPacientes, localId } = pedido;
   if (!periodoValido(de, ate)) throw new RangeError('financeiro: período do CSV inválido');
   const hoje = hojeNoFuso(tenant.fuso, deps.agora ?? new Date());
@@ -90,7 +90,7 @@ export async function exportarLancamentosCsv(
 
 /** CSV do fluxo de caixa do ano (US-306), com um `exportar` sem paciente (o fluxo não tem nomes). Ano fora de 2000 a 2100: RangeError. */
 export async function exportarFluxoCsv(ctx: TenantContext, ano: number, deps: Deps = {}): Promise<string> {
-  exigirNutri(ctx);
+  exigirFinanceiro(ctx);
   return withTenant(
     ctx,
     async (tx) => {

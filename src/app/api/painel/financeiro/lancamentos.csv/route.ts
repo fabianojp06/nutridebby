@@ -1,4 +1,4 @@
-import { requireApiNutri } from '@/lib/tenant-session';
+import { requireApiEquipe } from '@/lib/tenant-session';
 import { LocalDoFiltroInvalidoError } from '@/modules/financeiro/erros';
 import { exportarLancamentosCsv } from '@/modules/financeiro/exportacao';
 import { periodoValido } from '@/modules/financeiro/meses';
@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * Pedido vindo de outro site, ou sem como confirmar a origem → 303 para Relatórios, sem `exportar` (`recusaDeOrigem`).
  */
 export async function GET(req: Request) {
-  const acesso = await requireApiNutri(req);
+  const acesso = await requireApiEquipe(req, { financeiro: true });
   if (!acesso.ok) return recusaNaNavegacao(acesso);
   const origem = recusaDeOrigem(req, 'lancamentos');
   if (origem) return origem;
