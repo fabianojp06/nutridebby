@@ -266,7 +266,10 @@ test('Buscar na recepção: o paciente leva ao cadastro (nunca ao prontuário) e
   const lista = recepcao.getByRole('listbox', { name: 'Buscar' });
   const opcao = lista.getByRole('option', { name: new RegExp(`Aaa Recepção ${sufixo}`) });
   await expect(opcao).toBeVisible();
-  await expect(opcao.locator('a, [href]').first()).toHaveAttribute('href', new RegExp(`^/painel/cadastro/[0-9a-f-]{36}$`));
+  // a opção é um item do combobox (sem <a>): escolher leva ao cadastro, nunca ao prontuário
+  await opcao.click();
+  await expect(recepcao).toHaveURL(/\/painel\/cadastro\/[0-9a-f-]{36}$/);
+  await recepcao.goto('/painel');
   await campo.fill('site');
   await expect(recepcao.locator('[data-busca-status]')).toContainText('Nada encontrado para “site”.');
   await expect(campo).toHaveAttribute('placeholder', 'Pacientes e telas');
