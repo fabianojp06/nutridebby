@@ -80,6 +80,21 @@ const appUrl = z.url({ message: 'APP_URL deve ser uma URL (ex.: https://app.exem
 /** D1: WhatsApp pela Evolution API — opcional; sem as variáveis, o WhatsApp fica desligado (lembretes por e-mail e push). */
 const evolutionUrl = opcional(z.url({ message: 'EVOLUTION_API_URL deve ser uma URL (ex.: http://nutri_evolution:8080)' }).optional());
 const evolutionKey = opcional(z.string().min(16, { message: 'EVOLUTION_API_KEY precisa de pelo menos 16 caracteres' }).optional());
+/**
+ * Plano 29 (RN-629, TN-D54): Google Agenda — opcional; as credenciais OAuth vêm juntas ou nenhuma (sem elas a tela mostra
+ * "Indisponível"). App e worker. A mensagem de erro nunca repete o valor. `GOOGLE_BASE_TESTE` só fora de produção.
+ */
+const googleClientId = opcional(z.string().min(1, { message: 'GOOGLE_OAUTH_CLIENT_ID não pode ser vazia' }).optional());
+const googleClientSecret = opcional(z.string().min(1, { message: 'GOOGLE_OAUTH_CLIENT_SECRET não pode ser vazia' }).optional());
+const googleBaseTeste = opcional(z.url({ message: 'GOOGLE_BASE_TESTE deve ser uma URL' }).optional());
+function conferirGoogle(e: { NODE_ENV: string; APP_URL: string; GOOGLE_OAUTH_CLIENT_ID?: string; GOOGLE_OAUTH_CLIENT_SECRET?: string; GOOGLE_BASE_TESTE?: string }, ctx: z.RefinementCtx): void {
+  if (Boolean(e.GOOGLE_OAUTH_CLIENT_ID) !== Boolean(e.GOOGLE_OAUTH_CLIENT_SECRET)) {
+    ctx.addIssue({ code: 'custom', path: ['GOOGLE_OAUTH_CLIENT_ID'], message: 'Configure GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET juntas (ou nenhuma)' });
+  }
+  if (e.GOOGLE_BASE_TESTE !== undefined && emProducao(e)) {
+    ctx.addIssue({ code: 'custom', path: ['GOOGLE_BASE_TESTE'], message: 'GOOGLE_BASE_TESTE só fora de produção (troca o endereço do Google pelo servidor falso do E2E)' });
+  }
+}
 const whatsappSandbox = opcional(z.enum(['0', '1'], { message: 'WHATSAPP_SANDBOX deve ser 0 ou 1' }).optional());
 /** Plano 11 + 14A (spec §12): ausente = IA desligada; fake/sandbox só fora de produção (RNF-107); bedrock-eu = AWS na UE (A-D26). App e worker. */
 const iaProvedor = opcional(z.enum(PROVEDORES_IA, { message: 'IA_PROVEDOR deve ser anthropic, bedrock-eu, sandbox ou fake' }).optional());
@@ -211,6 +226,9 @@ const appSchema = serverSchema
     EVOLUTION_WEBHOOK_URL: opcional(z.url({ message: 'EVOLUTION_WEBHOOK_URL deve ser uma URL' }).optional()),
     EVOLUTION_WEBHOOK_URL_PUBLICA: opcional(z.enum(['0', '1'], { message: 'EVOLUTION_WEBHOOK_URL_PUBLICA deve ser 0 ou 1' }).optional()),
     WHATSAPP_SANDBOX: whatsappSandbox,
+    GOOGLE_OAUTH_CLIENT_ID: googleClientId,
+    GOOGLE_OAUTH_CLIENT_SECRET: googleClientSecret,
+    GOOGLE_BASE_TESTE: googleBaseTeste,
     // D7 (Plano 06): a chave PÚBLICA do VAPID vai para o navegador (inscrição de push). A privada fica só no worker.
     VAPID_PUBLIC_KEY: opcional(z.string().regex(VAPID_PUBLICA, { message: 'VAPID_PUBLIC_KEY deve ser a chave pública em base64url (87 caracteres)' }).optional()),
     // P08-05 (D7): vazio = CSP valendo; "relatorio" = só Report-Only (emergência). O proxy lê process.env direto.
@@ -231,6 +249,7 @@ const appSchema = serverSchema
   .superRefine((e, ctx) => {
     conferirIa(e, ctx);
     conferirE2eAgora(e, ctx);
+    conferirGoogle(e, ctx);
     if (e.SESSAO_TESTE_MS !== undefined && emProducao(e)) {
       ctx.addIssue({ code: 'custom', path: ['SESSAO_TESTE_MS'], message: 'SESSAO_TESTE_MS só fora de produção (encurta a sessão; é só do E2E)' });
     }
@@ -316,6 +335,9 @@ const workerSchema = serverSchema
     EVOLUTION_API_URL: evolutionUrl,
     EVOLUTION_API_KEY: evolutionKey,
     WHATSAPP_SANDBOX: whatsappSandbox,
+    GOOGLE_OAUTH_CLIENT_ID: googleClientId,
+    GOOGLE_OAUTH_CLIENT_SECRET: googleClientSecret,
+    GOOGLE_BASE_TESTE: googleBaseTeste,
     IA_PROVEDOR: iaProvedor, IA_DESLIGADA: iaDesligada, IA_MODELO_LEITURA: iaModelo, IA_MODELO_ASSISTENTE: iaModeloAssistente, IA_MODELO_PACIENTE: iaModeloPaciente, IA_NUTRI_DESLIGADA: iaNutriDesligada, IA_TETO_RASCUNHO_USD: iaTetoRascunho, IA_INFERENCE_GEO: iaGeo, IA_TETO_GLOBAL_MENSAL_USD: iaTeto, IA_RETENCAO_ZERO: iaRetencaoZero, IA_RETENCAO_ACEITA_30_DIAS: iaRetencao30Dias, IA_BEDROCK_REGIAO: iaBedrockRegiao,
     // Plano 11 (RNF-103): a chave do provedor só existe no worker; o app nunca a declara (o schema dele a descarta)
     ANTHROPIC_API_KEY: opcional(z.string().regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/, { message: 'ANTHROPIC_API_KEY em formato inválido (confira se foi colada inteira)' }).optional()),
@@ -347,6 +369,7 @@ const workerSchema = serverSchema
   .superRefine((e, ctx) => {
     conferirIa(e, ctx);
     conferirE2eAgora(e, ctx);
+    conferirGoogle(e, ctx);
     if (Boolean(e.AWS_ACCESS_KEY_ID) !== Boolean(e.AWS_SECRET_ACCESS_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['AWS_ACCESS_KEY_ID'], message: 'Configure AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY juntas (ou nenhuma)' });
     }

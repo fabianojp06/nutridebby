@@ -109,6 +109,14 @@ export const QUEUES = {
   // Plano 27 (RN-533 a RN-535, QP-D52): de 30 em 30 min, cria os envios automáticos do questionário pré-consulta e expira,
   // cancela, remarca e realinha os abertos. Uma nova tentativa só; a rodada seguinte retoma o que faltou
   'questionarios-automaticos': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 29 (RN-616, TN-D79): a cada 2 min, enfileira `google-agenda` por consultório com a conexão `ativa` (sem credenciais do
+  // Google o worker tira o agendamento). Sem nova tentativa: a próxima rodada retoma
+  'google-agenda-varredura': { retryLimit: 0, expireInSeconds: 120 },
+  // Plano 29 (RN-616): a varredura de um consultório (payload { tenantId }, singletonKey = tenantId; o retorno do OAuth, o
+  // "Enviar agora" e a varredura enfileiram). Prazo de 120 s por rodada dentro dos 300 s
+  'google-agenda': { retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 3_600 },
+  // Plano 29 (RN-620, TN-D44): apaga a agenda no Google, revoga o token e apaga a conexão (payload { tenantId }); 3 tentativas
+  'google-agenda-desconectar': { retryLimit: 2, retryDelay: 60 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;
