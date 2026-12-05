@@ -10,10 +10,13 @@ type Linha = Record<string, unknown>;
 let lista: Linha[];
 const pedidos: unknown[] = [];
 vi.mock('server-only', () => ({}));
+// Plano 26 (RN-513): a página chama requireEquipe; o papel da sessão simulada muda por teste
+const sessao = { papel: 'nutri' as 'nutri' | 'recepcao' };
 vi.mock('@/lib/tenant-session', () => ({
-  requireNutri: async () => ({ ctx: { tenantId: 't' }, tenant: { fuso: 'America/Sao_Paulo' } }),
+  requireEquipe: async () => ({ ctx: { tenantId: 't', role: sessao.papel }, tenant: { fuso: 'America/Sao_Paulo' }, papel: sessao.papel }),
 }));
-vi.mock('@/modules/pacientes/etiquetas', () => ({ listarEtiquetas: async () => [{ id: 'e1', nome: 'Gestante', pacientes: 1 }] }));
+const etiquetasLidas: number[] = [];
+vi.mock('@/modules/pacientes/etiquetas', () => ({ listarEtiquetas: async () => (etiquetasLidas.push(1), [{ id: 'e1', nome: 'Gestante', pacientes: 1 }]) }));
 vi.mock('@/modules/pacientes/pacientes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/pacientes/pacientes')>()),
   listarPacientes: async (_ctx: unknown, filtro: unknown) => {
@@ -56,6 +59,8 @@ describe('lista de pacientes (Plano 18, §8.1)', () => {
   beforeEach(() => {
     lista = [linha()];
     pedidos.length = 0;
+    sessao.papel = 'nutri';
+    etiquetasLidas.length = 0;
   });
 
   it('abas Ativos, Inativos e Todos, com "Ativos" marcada por padrão, e "Ver bloqueados" fora das abas', async () => {
@@ -207,5 +212,45 @@ describe('Plano 23 (US-415, RN-436): filtro "Local" da lista', () => {
   it('Inativos com filtro de local e sem resultado: "Nenhum paciente encontrado." (não o vazio de arquivados)', async () => {
     lista = [];
     expect(await render({ aba: 'inativos', local: L1 })).toContain('Nenhum paciente encontrado.');
+  });
+});
+
+// Plano 26 (T9, RN-508, RN-513, RN-515): a lista na sessão da recepção
+describe('lista de pacientes pela recepção (Plano 26, T9)', () => {
+  beforeEach(() => {
+    lista = [linha(), linha({ id: B, nome: 'Bia Lima', status: 'arquivado' })];
+    pedidos.length = 0;
+    sessao.papel = 'recepcao';
+    etiquetasLidas.length = 0;
+  });
+
+  it('não lê etiquetas, não mostra o filtro de etiqueta nem "Ver bloqueados"; "?situacao=bloqueados" cai nos ativos', async () => {
+    const html = await render({ situacao: 'bloqueados' });
+    expect(etiquetasLidas).toEqual([]);
+    expect(html).not.toContain('Etiqueta');
+    expect(html).not.toContain('Ver bloqueados');
+    expect(html).not.toContain('Bloqueados por pedido');
+    expect(abaMarcada(html)).toEqual(['Ativos']);
+  });
+
+  it('o nome leva ao cadastro dela, nunca ao prontuário; o menu da linha tem "Abrir cadastro" e "Marcar consulta" (só do ativo)', async () => {
+    const html = await render();
+    expect(html).toContain(`href="/painel/cadastro/${A}"`);
+    expect(html).not.toContain(`href="/painel/pacientes/${A}"`);
+    expect(html).not.toContain('/perfil');
+    expect(html).not.toContain('privacidade');
+    expect(html).toContain('Abrir cadastro');
+    expect(html).toContain(`/painel/agenda/nova?paciente=${A}`);
+    expect(html).not.toContain('Arquivar');
+    expect(html).not.toContain('Pedir exclusão');
+    expect(html.match(/Marcar consulta/g)).toHaveLength(1); // o arquivado não marca consulta
+  });
+
+  it('a nutricionista continua com a etiqueta, "Ver bloqueados" e o nome para o prontuário', async () => {
+    sessao.papel = 'nutri';
+    const html = await render();
+    expect(etiquetasLidas.length).toBe(1);
+    expect(html).toContain('Ver bloqueados');
+    expect(html).toContain(`href="/painel/pacientes/${A}"`);
   });
 });

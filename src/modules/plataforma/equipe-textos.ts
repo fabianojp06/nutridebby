@@ -45,6 +45,16 @@ export const MSG_RECEPCAO = {
   menuDaConta: (nome: string) => `${nome} · Recepção`,
   /** Revisão da P26-08: o e-mail no menu da conta, neutro em gênero (o "Conectado como" é da nutricionista). RASCUNHO, sem fonte na spec (§6.2). */
   emailDaConta: (email: string) => `E-mail da conta: ${email}.`,
+  /** RN-508 (§6.2 "Cadastro (recepção)"): o e-mail do paciente é da nutricionista (chave do portal e dos links). */
+  emailSoNutri: 'Para corrigir o e-mail, peça à nutricionista.',
+  /** RN-515 (§6.2 "Cadastro (recepção)"). */
+  cadastro: {
+    abas: ['Cadastro', 'Consultas'] as const,
+    marcarConsulta: 'Marcar consulta',
+    naoEncontrado: 'Paciente não encontrado.',
+    acessoAoApp: 'A nutricionista envia o convite do app.',
+    semConsultas: 'Este paciente ainda não tem consultas.',
+  },
   /** RE-D59 (§6.2 "Solicitações (recepção)"): os pedidos de pessoa nova ficam com a nutricionista. */
   pedidosPessoaNova: 'Pedidos de pessoas ainda sem cadastro ficam com a nutricionista.',
   /** RN-509 (§6.2 "Presença (recepção)"): ela só registra "Faltou". */

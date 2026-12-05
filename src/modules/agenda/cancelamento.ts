@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { appointments, patients, type AppointmentRow } from '@/db/schema';
+import { appointments, patients } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { normalizarTexto } from '@/lib/text';
@@ -10,7 +10,7 @@ import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base'
 import { conferirAguardando, escolherHorario, gravarConsultaDoPaciente, localRecusado, travarPedidosDoTenant } from './agendamento-paciente';
 import { avisarNutri, avisarNutriDaConsulta } from './aviso-nutri';
 import { MSG_AGENDA } from './constantes';
-import { ConsultaError, ConsultaNaoEncontradaError, ehSobreposicao, lerConsultaParaEscrita, repetirSeDeadlock, STATUS_ATIVOS, type StatusConsulta, type TenantAgenda } from './consultas';
+import { ConsultaError, ConsultaNaoEncontradaError, ehSobreposicao, lerConsultaParaEscrita, type ConsultaTravada, repetirSeDeadlock, STATUS_ATIVOS, type StatusConsulta, type TenantAgenda } from './consultas';
 import { noInicioDoLink, normalizarEmailDoLink } from './link-consulta';
 import { STATUS_OCUPA } from './status';
 
@@ -26,7 +26,7 @@ import { STATUS_OCUPA } from './status';
  * `emailDoLink` (decisão do dono, fechamento): o e-mail (normalizado) com que o link assinado conferiu. Sob a trava do
  * paciente, a ação confere de novo — a nutricionista pode corrigir o e-mail entre abrir o link e clicar.
  */
-type Deps = { db?: Db; now?: Date; appUrl?: string; inicioDoLink?: Date; emailDoLink?: string; naMesmaTransacao?: (tx: Tx, c: AppointmentRow, mudou: boolean) => Promise<void> };
+type Deps = { db?: Db; now?: Date; appUrl?: string; inicioDoLink?: Date; emailDoLink?: string; naMesmaTransacao?: (tx: Tx, c: ConsultaTravada, mudou: boolean) => Promise<void> };
 
 /** D20: a consulta mudou de horário depois de o link sair — o link antigo expirou para ela ("Este link expirou."). */
 export class ConsultaMudouError extends Error {
@@ -44,7 +44,7 @@ function conferirEmailDoLink(email: string, deps: Deps): void {
   if (deps.emailDoLink !== undefined && normalizarEmailDoLink(email) !== deps.emailDoLink) throw new LinkRevogadoError();
 }
 
-function conferirInicioDoLink(c: AppointmentRow, deps: Deps): void {
+function conferirInicioDoLink(c: ConsultaTravada, deps: Deps): void {
   if (deps.inicioDoLink && !noInicioDoLink(c.inicio, deps.inicioDoLink)) throw new ConsultaMudouError();
 }
 

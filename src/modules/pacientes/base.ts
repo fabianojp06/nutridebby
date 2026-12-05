@@ -46,8 +46,25 @@ export const idValido = (id: unknown): id is string => typeof id === 'string' &&
  */
 export async function carregarPacienteParaEscrita(tx: Tx, patientId: string): Promise<PatientRow> {
   if (!idValido(patientId)) throw new PacienteNaoEncontradoError();
-  const [p] = await tx.select().from(patients).where(eq(patients.id, patientId)).for('update');
+  const [p] = await tx.select().from(patients).where(eq(patients.id, patientId)).for('update'); // nutri: a recepção tem a projeção própria (RNF-484 h)
   if (!p) throw new PacienteNaoEncontradoError();
   if (p.status === 'bloqueado' || p.anonimizadoEm) throw new PacienteBloqueadoError();
+  return p;
+}
+
+/**
+ * Plano 26 (RE-D40, RNF-484 h): o mesmo travamento para a sessão da recepção, por colunas — nunca a linha inteira, que traz
+ * `ia_*` e `peso_oculto_no_app_em`. Falha fechada: o paciente que a RLS dela esconde (bloqueado, anonimizado) não vem, e a
+ * resposta é "não encontrado" (nunca "bloqueado", que diria à recepção o que ela não vê).
+ */
+export type PacienteTravadoDaRecepcao = Pick<PatientRow, 'id' | 'email' | 'userId' | 'status'>;
+export async function carregarPacienteDaRecepcaoParaEscrita(tx: Tx, patientId: string): Promise<PacienteTravadoDaRecepcao> {
+  if (!idValido(patientId)) throw new PacienteNaoEncontradoError();
+  const [p] = await tx
+    .select({ id: patients.id, email: patients.email, userId: patients.userId, status: patients.status })
+    .from(patients)
+    .where(eq(patients.id, patientId))
+    .for('update');
+  if (!p || p.status === 'bloqueado') throw new PacienteNaoEncontradoError();
   return p;
 }

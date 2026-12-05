@@ -42,6 +42,8 @@ const SEM_AJUDA: Record<string, string> = {
   '/conta/acesso-desativado':
     'Plano 26 (RN-503): tela de aviso, sem tarefa — uma frase e o "Sair"; com o termo de confidencialidade pendente (code review do PR 2, RN-500), o próprio termo, a caixa e o botão',
   '/painel/agenda/imprimir': 'Plano 23 (US-406): página de impressão, sem fluxo para ensinar',
+  '/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b': 'Plano 26 (RN-515): só da recepção (guia recepcao-cadastro); a nutricionista é redirecionada ao Perfil do prontuário',
+  '/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b/consultas': 'Plano 26 (RN-515): como o cadastro, só da recepção (guia recepcao-cadastro)',
   '/painel/busca': 'Plano 28 (T3): resultado de busca, sem fluxo para ensinar',
 };
 const UUID = '0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b';
@@ -691,9 +693,14 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
   });
   it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*`', () => {
     const ids = guiasDoPapel('recepcao').map((g) => g.id);
-    expect(ids).toEqual(['recepcao-inicio', 'recepcao-seguranca']); // revisão final do PR 2: o índice do manual dela, exato
+    expect(ids).toEqual(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-seguranca']); // o índice do manual dela, exato (T9: pacientes e cadastro)
     expect(ids.filter((id) => !id.startsWith('recepcao-'))).toEqual([]);
-    for (const rota of ['/painel/pacientes', `/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/agenda', '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
+    expect(guiaDaRota('/painel/pacientes', 'recepcao')?.id).toBe('recepcao-pacientes');
+    expect(guiaDaRota('/painel/pacientes/novo', 'recepcao')?.id).toBe('recepcao-pacientes');
+    expect(guiaDaRota(`/painel/cadastro/${UUID}`, 'recepcao')?.id).toBe('recepcao-cadastro');
+    expect(guiaDaRota(`/painel/cadastro/${UUID}/consultas`, 'recepcao')?.id).toBe('recepcao-cadastro');
+    expect(guiaDaRota(`/painel/cadastro/${UUID}`)).toBeNull(); // a nutricionista: SEM_AJUDA
+    for (const rota of [`/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/agenda', '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
       expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull();
     expect(guiaDaRota('/conta/seguranca', 'recepcao')?.id).toBe('recepcao-seguranca');
     expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('recepcao-inicio');

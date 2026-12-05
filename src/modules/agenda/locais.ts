@@ -7,6 +7,7 @@ import { normalizarTexto } from '@/lib/text';
 import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { idValido } from '@/modules/pacientes/base';
 import { MSG_LOCAIS } from './constantes';
+import { exigirEquipe } from './papel';
 import type { LocalVisivel } from './horarios';
 
 /**
@@ -363,7 +364,7 @@ export type UsoDoFiltro = 'pacientes' | 'financeiro';
  * (não cria os locais iniciais); só a sessão `nutri`.
  */
 export async function locaisParaFiltro(ctx: TenantContext, uso: UsoDoFiltro, deps: Deps = {}): Promise<OpcoesDeLocal> {
-  exigirNutri(ctx);
+  exigirEquipe(ctx, 'locais de atendimento: só a sessão da nutricionista ou da recepção'); // Plano 26 (RN-509): o filtro só lê id e nome
   return withTenant(ctx, (tx) => locaisDoFiltro(tx, uso), deps.db ?? getDb());
 }
 

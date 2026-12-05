@@ -45,6 +45,10 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/alimentos/novo': () => '/painel/alimentos/novo',
   '/painel/alimentos/[id]': (i) => `/painel/alimentos/${i.alimento}`,
   '/painel/alimentos/[id]/editar': (i) => `/painel/alimentos/${i.alimento}/editar`,
+  // Plano 26 (T9, RN-515): o cadastro da recepção; com a conta da nutricionista (axe geral) a rota redireciona ao Perfil, e a conta
+  // da recepção a percorre em e2e/recepcao.spec.ts
+  '/painel/cadastro/[id]': (i) => `/painel/cadastro/${i.paciente}`,
+  '/painel/cadastro/[id]/consultas': (i) => `/painel/cadastro/${i.paciente}/consultas`,
   '/painel/anamnese/modelos': () => '/painel/anamnese/modelos',
   '/painel/anamnese/modelos/novo': () => '/painel/anamnese/modelos/novo',
   '/painel/anamnese/modelos/[modeloId]': (i) => `/painel/anamnese/modelos/${i.modeloAnamnese}`,

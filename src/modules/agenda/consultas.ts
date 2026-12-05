@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { deadlockDetectado, exclusionViolation } from '@/db/errors';
 import { appointments, locaisAtendimento, patients, type AppointmentRow, type LocalRow, type TenantRow, type TipoDeLocal } from '@/db/schema';
@@ -11,6 +11,7 @@ import { lerBloqueios, lerRegras, paraGeracao } from './disponibilidade';
 import { dataDaAgendaValida, paraInstante, partesNoFuso } from './fuso';
 import { dentroDoHorario, gerarHorarios, HORA_HHMM, regraNoLocal, sobrepoe, textoAparado, type Horario, type Intervalo, type LocalDaGeracao, type Modalidade } from './horarios';
 import { linkSugerido, locaisAtivos, locaisParaAgendamento } from './locais';
+import { exigirEquipe } from './papel';
 
 /** Plano 23 (RN-421, §4.3): `solicitada` = o pedido do paciente com a chave ligada (decidido pelo gatilho appointments_regras_pedido). */
 export type StatusConsulta = 'agendada' | 'confirmada' | 'cancelada' | 'realizada' | 'faltou' | 'solicitada';
@@ -198,10 +199,18 @@ export async function agendarPelaNutri(ctx: TenantContext, tenant: TenantAgenda,
   }
 }
 
+/**
+ * A consulta travada para escrita, sem `motivo_cancelamento` (Plano 26, RE-D44, RNF-484 h): o motivo é só da nutricionista e
+ * as funções da agenda que a recepção alcança nunca o carregam; quem precisa dele (`motivoDoCancelamentoDaNutri`) o lê à parte.
+ */
+export type ConsultaTravada = Omit<AppointmentRow, 'motivoCancelamento'>;
+const { motivoCancelamento: _motivo, ...COLUNAS_SEM_MOTIVO } = getTableColumns(appointments);
+void _motivo;
+
 /** Consulta travada para escrita; outro tenant ou outro paciente (RLS) → não encontrada. */
-export async function lerConsultaParaEscrita(tx: Tx, id: string): Promise<AppointmentRow> {
+export async function lerConsultaParaEscrita(tx: Tx, id: string): Promise<ConsultaTravada> {
   if (!idValido(id)) throw new ConsultaNaoEncontradaError();
-  const [c] = await tx.select().from(appointments).where(eq(appointments.id, id)).for('update');
+  const [c] = await tx.select(COLUNAS_SEM_MOTIVO).from(appointments).where(eq(appointments.id, id)).for('update');
   if (!c) throw new ConsultaNaoEncontradaError();
   return c;
 }
@@ -262,8 +271,27 @@ export async function moverConsulta(ctx: TenantContext, tenant: TenantAgenda, id
   }
 }
 
+/**
+ * Plano 26 (RNF-484 h): por colunas, nunca `appointments` inteira — a recepção lê estas leituras e `motivo_cancelamento` é só
+ * da nutricionista (RE-D44). É o que `comoConsulta` usa, nada mais.
+ */
+const COLUNAS_DA_CONSULTA = {
+  id: appointments.id,
+  patientId: appointments.patientId,
+  inicio: appointments.inicio,
+  fim: appointments.fim,
+  modalidade: appointments.modalidade,
+  linkOnline: appointments.linkOnline,
+  status: appointments.status,
+  origem: appointments.origem,
+  confirmadaVia: appointments.confirmadaVia,
+  canceladoPor: appointments.canceladoPor,
+  pedidoRemarcacaoEm: appointments.pedidoRemarcacaoEm,
+  remarcadaDe: appointments.remarcadaDe,
+  localId: appointments.localId,
+};
 const COLUNAS = {
-  c: appointments,
+  c: COLUNAS_DA_CONSULTA,
   paciente: patients.nome,
   origemPaciente: patients.origem,
   nascimento: patients.dataNascimento,
@@ -271,7 +299,7 @@ const COLUNAS = {
 /** Plano 23: o nome e o tipo do local, só nas leituras da equipe (`locais_atendimento` é staff_only, RN-406). */
 const COLUNAS_COM_LOCAL = { ...COLUNAS, localNome: locaisAtendimento.nome, localTipo: locaisAtendimento.tipo };
 const doLocal = and(eq(locaisAtendimento.tenantId, appointments.tenantId), eq(locaisAtendimento.id, appointments.localId));
-type Linha = { c: AppointmentRow; paciente: string; origemPaciente: string; nascimento: string | null; localNome?: string | null; localTipo?: LocalRow['tipo'] | null };
+type Linha = { c: { [K in keyof typeof COLUNAS_DA_CONSULTA]: AppointmentRow[K] }; paciente: string; origemPaciente: string; nascimento: string | null; localNome?: string | null; localTipo?: LocalRow['tipo'] | null };
 const comoConsulta = ({ c, paciente, origemPaciente, nascimento, localNome, localTipo }: Linha): Consulta => ({
   id: c.id,
   patientId: c.patientId,
@@ -313,7 +341,7 @@ export async function listarAgendaNaTransacao(tx: Tx, de: Date, ate: Date): Prom
  * auditada (D10). O local (nome e tipo) só na sessão `nutri`.
  */
 export async function listarConsultas(ctx: TenantContext, onde: SQL | undefined, o: { ordem: 'asc' | 'desc'; limite: number }, db: Db = getDb()): Promise<Consulta[]> {
-  return withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, onde, { ...o, comLocal: ctx.role === 'nutri' }), db);
+  return withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, onde, { ...o, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao' }), db);
 }
 
 export async function listarConsultasNaTransacao(tx: Tx, onde: SQL | undefined, o: { ordem: 'asc' | 'desc'; limite: number; comLocal?: boolean }): Promise<Consulta[]> {
@@ -327,10 +355,20 @@ export async function listarConsultasNaTransacao(tx: Tx, onde: SQL | undefined, 
   return rs.map(comoConsulta);
 }
 
+/**
+ * Plano 26 (RN-515): as consultas de um paciente, da mais recente para a mais antiga (a aba "Consultas" do cadastro da
+ * recepção): a lista da agenda filtrada, sem leitura auditada (D10). Só a equipe (RN-509: nutricionista e recepção).
+ */
+export async function consultasDoPaciente(ctx: TenantContext, patientId: string, limite = 100, db: Db = getDb()): Promise<Consulta[]> {
+  exigirEquipe(ctx);
+  if (!idValido(patientId)) return [];
+  return listarConsultas(ctx, eq(appointments.patientId, patientId), { ordem: 'desc', limite }, db);
+}
+
 /** A consulta; o local (nome e tipo) só na sessão `nutri` (o portal lê pela projeção). */
 export async function buscarConsulta(ctx: TenantContext, id: string, db: Db = getDb()): Promise<Consulta | null> {
   if (!idValido(id)) return null;
-  const [r] = await withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, eq(appointments.id, id), { ordem: 'asc', limite: 1, comLocal: ctx.role === 'nutri' }), db);
+  const [r] = await withTenant(ctx, (tx) => listarConsultasNaTransacao(tx, eq(appointments.id, id), { ordem: 'asc', limite: 1, comLocal: ctx.role === 'nutri' || ctx.role === 'recepcao' }), db);
   return r ?? null;
 }
 

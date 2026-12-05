@@ -51,7 +51,7 @@ export function entradaDoFormulario(f: FormData): Record<string, unknown> {
 }
 
 /** O cadastro complementar como o formulário mostra: CPF, CEP e telefone fixo formatados; sem linha, tudo ''. */
-function valoresDoCadastro(c: CadastroComplementar | null): Record<CampoDoCadastro, string> {
+function valoresDoCadastro(c: Partial<CadastroComplementar> | null): Record<CampoDoCadastro, string> {
   const v = Object.fromEntries(CAMPOS_DO_CADASTRO.map((k) => [k, c?.[k] ?? ''])) as Record<CampoDoCadastro, string>;
   if (v.cpf) v.cpf = formatarCpf(v.cpf);
   if (v.cep) v.cep = formatarCep(v.cep);
@@ -59,7 +59,7 @@ function valoresDoCadastro(c: CadastroComplementar | null): Record<CampoDoCadast
   return v;
 }
 
-export function valoresDoPaciente(p: PatientRow, cadastro: CadastroComplementar | null = null): ValoresPaciente {
+export function valoresDoPaciente(p: Pick<PatientRow, 'nome' | 'dataNascimento' | 'sexo' | 'email' | 'telefoneE164'> & Partial<Pick<PatientRow, 'whatsappOptinEm' | 'whatsappOptoutEm'>>, cadastro: Partial<CadastroComplementar> | null = null): ValoresPaciente {
   return {
     nome: p.nome,
     dataNascimento: p.dataNascimento ?? '',

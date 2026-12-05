@@ -911,6 +911,73 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'conta', titulo: 'Sua conta', texto: 'Segurança, o manual, este tour e o Sair ficam aqui.' },
     ],
   },
+  // Plano 26 (T9, RN-508, RN-515): a lista de pacientes e o cadastro da recepção. Sem Configurações, Realizada, Ver bloqueados,
+  // etiqueta nem arquivar (guarda em conteudo.test.ts).
+  {
+    id: 'recepcao-pacientes',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/pacientes(\/novo)?$/,
+    titulo: 'Pacientes (recepção)',
+    ajuda: {
+      resumo: 'A lista dos pacientes do consultório. A recepção cadastra, corrige os dados de contato e marca consulta; o prontuário é só da nutricionista.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Clique em "Novo paciente" e preencha nome, data de nascimento, sexo e e-mail. O convite para o app é enviado pela nutricionista.',
+            'Use a busca para achar o paciente pelo nome ou pelo e-mail; as abas separam ativos e inativos.',
+            'Clique no nome para abrir o cadastro. Em Ações, escolha "Abrir cadastro" ou "Marcar consulta".',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Para corrigir o e-mail de um paciente, peça à nutricionista.',
+            'Pacientes que pediram a exclusão dos dados não aparecem aqui.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'novo-paciente', titulo: 'Novo paciente', texto: 'Comece cadastrando o paciente. Só nome, nascimento, sexo e e-mail são obrigatórios.' },
+      { alvo: 'busca-pacientes', titulo: 'Busca', texto: 'Ache um paciente pelo nome ou pelo e-mail. As abas separam ativos e inativos.' },
+      { alvo: 'acoes-paciente', titulo: 'Ações', texto: 'Em Ações você abre o cadastro do paciente ou marca uma consulta sem sair da lista.' },
+      { alvo: 'cadastro-paciente', titulo: 'Cadastro do paciente', texto: 'O cadastro fica em seções. O e-mail só a nutricionista corrige.' },
+    ],
+  },
+  {
+    id: 'recepcao-cadastro',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/cadastro\/[^/]+(\/consultas)?$/,
+    titulo: 'Cadastro do paciente (recepção)',
+    ajuda: {
+      resumo: 'O cadastro do paciente: dados de contato, documento e endereço. A aba Consultas lista as consultas dele.',
+      secoes: [
+        {
+          titulo: 'O que dá para fazer aqui',
+          itens: [
+            'Corrigir nome, data de nascimento, sexo, telefone, documento e endereço, e clicar em "Salvar cadastro".',
+            'Abrir a aba Consultas para ver as consultas do paciente e abrir cada uma na agenda.',
+            'Clicar em "Marcar consulta" para marcar um horário para este paciente.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'O e-mail aparece só para leitura: para corrigi-lo, peça à nutricionista.',
+            'O convite para o app é enviado pela nutricionista.',
+            'Tudo o que você altera e cada cadastro que você abre fica no Histórico de acessos do paciente.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'abas-cadastro', titulo: 'Cadastro e Consultas', texto: 'O Cadastro tem os dados do paciente; Consultas lista as consultas dele.' },
+      { alvo: 'cadastro-paciente', titulo: 'Dados do paciente', texto: 'Corrija os dados e clique em Salvar cadastro. O e-mail só a nutricionista corrige.' },
+    ],
+  },
   // Plano 26 (RE-D20, RN-500, revisão da P26-08): a Segurança da conta da recepção, com o 2FA obrigatório e sem o que é da
   // nutricionista (assinatura de documentos). RASCUNHO, sem fonte na spec (§6.2): vai à tabela de textos do Plano 26 na T12.
   {

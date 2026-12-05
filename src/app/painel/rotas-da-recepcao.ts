@@ -19,6 +19,13 @@ export const ROTAS_DA_RECEPCAO: readonly string[] = [
   '/painel/ajuda',
   '/painel/preferencias/actions.ts#alternarTemaAction',
   '/painel/preferencias/actions.ts#marcarGuiaAction',
+  // PR 3, T9: pacientes e cadastro
+  '/painel/pacientes',
+  '/painel/pacientes/novo',
+  '/painel/cadastro/[id]',
+  '/painel/cadastro/[id]/consultas',
+  '/painel/pacientes/actions.ts#criarPacienteAction',
+  '/painel/pacientes/actions.ts#atualizarPacienteAction',
 ];
 
 /**
