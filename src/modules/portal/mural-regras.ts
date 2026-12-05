@@ -2,6 +2,7 @@ import { inicioDoDia, paraInstante, partesNoFuso, somarDias } from '@/modules/ag
 import { NOME_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { nomeDoEnvio } from '@/modules/pacientes/exames-enviados-constantes';
+import { JANELA_CONVITE_OPINIAO_DIAS, MSG_OPINIAO_PACIENTE } from '@/modules/site/constantes';
 import { horaComFuso, quandoRelativo, quandoRelativoComFuso, separadorDoDia } from './datas-portal';
 import { rotuloDaRefeicao, type RespostaDoDiario } from './diario-constantes';
 
@@ -76,6 +77,11 @@ export type FontesDoMural = {
   consulta: { id: string; inicio: Date; modalidade: 'presencial' | 'online'; podeConfirmar: boolean } | null;
   conteudos: readonly { id: string; titulo: string; publicadoEm: Date }[];
   documentosNovos: number;
+  /**
+   * Plano 28 (RN-578): o convite da opinião — `convidar` = pedido ligado, elegível (RN-574) e sem opinião, lido por
+   * `conviteDaOpiniao` (src/modules/site/opinioes.ts) sem `auditRead`; a janela dos 14 dias é decidida aqui. Ausente = sem convite.
+   */
+  opiniao?: { convidar: boolean; ultimoAtendimentoEm: Date | null };
 };
 
 type Hora = { semFuso: string; comFuso: string };
@@ -88,7 +94,8 @@ export type ItemDoMural =
   | (Base & { tipo: 'consulta'; autor: 'consultorio'; consultaId: string; texto: Hora; podeConfirmar: boolean })
   | (Base & { tipo: 'plano'; autor: 'consultorio'; texto: string })
   | (Base & { tipo: 'conteudo'; autor: 'consultorio'; conteudoId: string; titulo: string; texto: string })
-  | (Base & { tipo: 'documentos'; autor: 'consultorio'; texto: string });
+  | (Base & { tipo: 'documentos'; autor: 'consultorio'; texto: string })
+  | (Base & { tipo: 'opiniao'; autor: 'consultorio'; texto: string });
 
 export type Mural = { primeiroNome: string; hoje: ItemDoMural[]; anteriores: { dia: string; rotulo: string; itens: ItemDoMural[] }[]; vazio: boolean; /** sem plano publicado: o texto "Nada por aqui ainda…" só vale aqui */ semPlano: boolean };
 
@@ -106,6 +113,13 @@ export function saudacao(minutosDoDia: number): 'Bom dia' | 'Boa tarde' | 'Boa n
   if (minutosDoDia >= 5 * 60 && minutosDoDia < 12 * 60) return 'Bom dia';
   if (minutosDoDia >= 12 * 60 && minutosDoDia < 18 * 60) return 'Boa tarde';
   return 'Boa noite';
+}
+
+/** RN-578: o convite vale do dia do último atendimento até 13 dias depois (some no 14º), no fuso do consultório. */
+export function dentroDaJanelaDoConvite(ultimo: Date, agora: Date, fuso: string): boolean {
+  const dia = partesNoFuso(ultimo, fuso).data;
+  const hoje = partesNoFuso(agora, fuso).data;
+  return hoje >= dia && hoje < somarDias(dia, JANELA_CONVITE_OPINIAO_DIAS);
 }
 
 export function comporMural(f: FontesDoMural, agora: Date, fuso: string): Mural {
@@ -178,6 +192,11 @@ export function comporMural(f: FontesDoMural, agora: Date, fuso: string): Mural 
   for (const k of f.conteudos.filter((x) => x.publicadoEm >= inicioJanela).slice(0, MAX_CONTEUDOS_NO_MURAL))
     itens.push({ chave: `conteudo:${k.id}`, tipo: 'conteudo', autor: 'consultorio', quando: k.publicadoEm, hora: hora(k.publicadoEm), conteudoId: k.id, titulo: k.titulo, texto: MSG_MURAL.conteudo(k.titulo) });
   if (f.documentosNovos > 0) itens.push({ chave: 'documentos', tipo: 'documentos', autor: 'consultorio', quando: agora, hora: null, texto: MSG_MURAL.documentos(f.documentosNovos) });
+  // Plano 28 (RN-578): o convite da opinião entra em Hoje todos os dias da janela dele (regra própria, fora da
+  // JANELA_MURAL_DIAS), sem hora própria, na voz do app (texto impessoal, C-197); some com a opinião enviada
+  const op = f.opiniao;
+  if (op?.convidar && op.ultimoAtendimentoEm && dentroDaJanelaDoConvite(op.ultimoAtendimentoEm, agora, fuso))
+    itens.push({ chave: 'opiniao', tipo: 'opiniao', autor: 'consultorio', quando: agora, hora: null, texto: MSG_OPINIAO_PACIENTE.convite });
 
   const ordenados = itens
     .filter((i) => i.quando >= inicioJanela)

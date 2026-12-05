@@ -10,6 +10,15 @@ declare global {
   }
 }
 
+/**
+ * Largura do widget: o `normal` tem 300 px fixos e estoura o cartão a 320 px (revisor-interface, T6b do Plano 28);
+ * abaixo disso, o `compact` (150 × 140 px). Valores do `size` do `turnstile.render`: `normal`, `flexible`, `compact`
+ * (developers.cloudflare.com/turnstile, "Widget configurations").
+ */
+export function tamanhoDoTurnstile(larguraDisponivel: number): 'compact' | 'normal' {
+  return larguraDisponivel < 300 ? 'compact' : 'normal';
+}
+
 /** Widget do Cloudflare Turnstile (INT-06). O token só vale depois de validado no servidor. */
 export function TurnstileWidget(props: { siteKey: string; onToken: (token: string | null) => void; onIndisponivel: () => void }) {
   const alvo = useRef<HTMLDivElement>(null);
@@ -25,6 +34,7 @@ export function TurnstileWidget(props: { siteKey: string; onToken: (token: strin
     const id = window.turnstile.render(alvo.current, {
       sitekey: props.siteKey,
       language: 'pt-br',
+      size: tamanhoDoTurnstile(alvo.current.clientWidth),
       callback: (t: string) => callbacks.current.onToken(t),
       'expired-callback': () => callbacks.current.onToken(null),
       'error-callback': () => {

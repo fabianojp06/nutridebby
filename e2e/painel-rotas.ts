@@ -159,4 +159,10 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/metas/novo': () => '/painel/metas/novo',
   '/painel/metas/[modeloId]': (i) => `/painel/metas/${i.modeloMeta}`,
   '/painel/pacientes/[id]/plano-alimentar/metas/[metaId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/metas/${i.metaPaciente}`, // Plano 27 (US-528)
+  // Plano 28 (T5): o editor do site profissional (hub Configurações)
+  '/painel/site': () => '/painel/site',
+  // Plano 28 (T6b): a prévia do site (o que está salvo; o texto no lugar do formulário de agendamento)
+  '/painel/site/previa': () => '/painel/site/previa',
+  // Plano 28 (T8): as opiniões dos pacientes (a lista "Novas" do filtro padrão; o consultório do E2E tem o pedido desligado)
+  '/painel/site/opinioes': () => '/painel/site/opinioes',
 };
