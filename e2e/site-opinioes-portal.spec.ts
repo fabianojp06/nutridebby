@@ -57,7 +57,7 @@ test('US-565, US-566: o paciente novo opina com autorização, a nutricionista p
     const cartao = nutri.locator('li[id^="opiniao-"]').filter({ hasText: COMENTARIO });
     await expect(cartao).toBeVisible();
     await cartao.getByRole('button', { name: 'Publicar no site' }).click();
-    await expect(nutri).toHaveURL(/ok=publicada/); // a lista (filtro "Novas") já não traz a opinião publicada
+    await expect(cartao).toHaveCount(0); // a lista (filtro "Novas") já não traz a opinião publicada: a action terminou
     await expect(await opinioesNoSite(publico, COMENTARIO)).toBeVisible();
 
     // 4. o paciente vê "No site", altera a nota e o comentário: a opinião sai do site até a nutricionista ler de novo
@@ -77,7 +77,7 @@ test('US-565, US-566: o paciente novo opina com autorização, a nutricionista p
     const cartaoNovo = nutri.locator('li[id^="opiniao-"]').filter({ hasText: COMENTARIO_NOVO });
     await expect(cartaoNovo).toBeVisible();
     await cartaoNovo.getByRole('button', { name: 'Publicar no site' }).click();
-    await expect(nutri).toHaveURL(/ok=publicada/);
+    await expect(cartaoNovo).toHaveCount(0);
     await expect(await opinioesNoSite(publico, COMENTARIO_NOVO)).toBeVisible();
 
     await paciente.reload();
