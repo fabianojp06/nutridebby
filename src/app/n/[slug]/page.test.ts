@@ -221,7 +221,8 @@ describe('/n/[slug]: o site (US-563, RN-562, RN-565, RN-573, §7.2)', () => {
     expect(t).toContain(MSG_SITE_PUBLICO.opinioesAviso);
     expect(t.match(/Resposta de/g)).toHaveLength(1);
     // as estrelas são texto; os ícones, só enfeite
-    expect(h).toMatch(/<span aria-hidden="true"[^>]*>★★★★★<\/span>/);
+    // as estrelas são SVG decorativo (o glifo de texto reprovava o contraste do axe): cinco, todas preenchidas na nota 5
+    expect(h).toMatch(/<span aria-hidden="true"[^>]*>(<svg[^>]*fill="currentColor"[^>]*>.*?<\/svg>){5}<\/span>/);
     // só as opiniões publicadas, sem média (menos de 5 notas): a opinião sem o resumo
     site.mockResolvedValue({ ...SITE, opinioes: { media: null, total: null, itens: [{ nota: 3, comentario: 'Ok.', nome: 'Paciente', mes: '2026-09', resposta: null }] } });
     const poucas = texto(await render());
