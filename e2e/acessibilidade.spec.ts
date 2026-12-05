@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, test, type Page } from '@playwright/test';
 import { contraste } from '@/lib/tema/contraste';
+import { MSG_OPINIAO_PACIENTE } from '@/modules/site/constantes';
 import { emitirReceita, entrarComoDocs } from './documentos';
 import { entrarComo } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
@@ -138,9 +139,11 @@ async function semViolacoes(page: Page, url: string) {
 
 // Plano 15: /p/plano/ia com a conversa (resposta montada, texto fixo de risco e dúvidas vistas); "Antes de usar a IA Nutri"
 // (/p/plano/ia/autorizar) só abre sem o consentimento — teste próprio, com outra paciente, abaixo
+// Plano 28 (T7, SP-D72): /p/opiniao com a paciente do `e2e-consultorio`, sem site — o estado "opiniões não abertas"; os
+// outros estados da §7.4 entram com os pacientes do `e2e-site`, no teste próprio abaixo
 // Plano 25 (T7): /p/mensagens entra no laço (sem conversa: o texto de "só recados", sem campo); o axe com mensagens, risco
 // e recado na tela fica em e2e/mensagens.spec.ts
-const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda', '/p/mensagens'];
+const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda', '/p/mensagens', '/p/opiniao'];
 for (const url of ROTAS) {
   test(`axe sem violações (WCAG 2.1 AA) em ${url}`, async () => {
     await semViolacoes(paciente.page, url);
@@ -762,6 +765,117 @@ test('metas (Plano 27): axe em Hoje com o card "Metas de hoje" e em /p/metas, co
       await page.emulateMedia({ colorScheme: modo });
       expect(await violacoes(page), `${modo}: Hoje com "Cumpri" marcado`).toEqual([]);
     }
+  } finally {
+    await page.context().close();
+  }
+});
+
+// Plano 28 (T6b, US-563, RN-567, RN-570, SP-D72): o site publicado do consultório `e2e-site` (semente: estilo "Claro", com
+// a seção "Agendar consulta"), visto por um visitante sem login, com o aparelho claro e escuro (o site segue o aparelho:
+// data-tema="sistema") e a 320 px com o texto em 200%, sem rolagem horizontal. Os três estilos (trocados pelo editor) ficam
+// no e2e/site-opinioes.spec.ts (T9b). IP 10.9.28.110 (bloco do Plano 28, SP-D54).
+test('site profissional: axe em /n/e2e-site com o aparelho claro e escuro, e a 320 px com o texto em 200% sem rolagem horizontal', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const visitante = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.28.110' } })).newPage();
+  // o Turnstile (site key de teste) não deixa a rede ociosa: espera o token, como o teste dos documentos acima
+  const abrir = async () => {
+    await visitante.goto('/n/e2e-site');
+    await expect(visitante.getByRole('heading', { level: 1, name: 'Nutri Site E2E da Silva' })).toBeVisible();
+    await expect(visitante.getByRole('region', { name: 'Agendar consulta' })).toBeVisible();
+    await expect(visitante.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 15_000 });
+  };
+  try {
+    for (const modo of ['light', 'dark'] as const) {
+      await visitante.emulateMedia({ colorScheme: modo });
+      await abrir();
+      expect(await violacoes(visitante), `${modo}: /n/e2e-site`).toEqual([]);
+    }
+    // "Escolher um horário" leva o foco à seção "Agendar consulta" (#agendar, tabIndex=-1)
+    await visitante.emulateMedia({ colorScheme: 'light' });
+    await visitante.getByRole('link', { name: 'Escolher um horário' }).click();
+    await expect(visitante.locator('#agendar')).toBeFocused();
+    await visitante.setViewportSize({ width: 320, height: 780 });
+    await abrir();
+    expect(await violacoes(visitante), '320 px: /n/e2e-site').toEqual([]);
+    await visitante.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    expect(await visitante.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '320 px a 200%: /n/e2e-site').toBe(true);
+  } finally {
+    await visitante.context().close();
+  }
+});
+
+// Plano 28 (T7, US-565, US-566, §7.4, RNF-561, SP-D72): /p/opiniao nos estados desenhados, cada um com o paciente semeado
+// do `e2e-site` (scripts/e2e-seed.ts, E2E_SITE_PACIENTES; as credenciais copiadas — importar a semente a rodaria):
+// formulário, enviada sem e com resposta, os três não elegíveis e o aviso de resultado (texto com sinal e a caixa marcada).
+// O "opiniões não abertas" é o da paciente do `e2e-consultorio` (ROTAS). Claro e escuro, e a 320 px com o texto em 200%
+// sem rolagem horizontal. IPs 10.9.28.111 a .116 (bloco do Plano 28, SP-D54).
+const PACIENTES_DO_SITE = [
+  ['formulario', 'formulário', '10.9.28.111'],
+  ['publicada', 'enviada, publicada, sem resposta', '10.9.28.112'],
+  ['respondida', 'enviada, com resposta', '10.9.28.113'],
+  ['sem-atendimento', 'sem atendimento', '10.9.28.114'],
+  ['menor', 'menor de 18', '10.9.28.115'],
+  ['sem-nascimento', 'sem data de nascimento', '10.9.28.116'],
+] as const;
+for (const [chave, estado, ip] of PACIENTES_DO_SITE) {
+  test(`opinião (§7.4): axe em /p/opiniao — ${estado} —, claro e escuro, e a 320 px com o texto em 200%`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await entrarComo(browser, `site-${chave}-e2e@nutridebby.test`, 'Nutri2026segura', ip, devices['Pixel 7']);
+    try {
+      await expect(page).toHaveURL(/\/p\//);
+      for (const modo of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: modo });
+        await semViolacoes(page, '/p/opiniao');
+        await expect(page.getByRole('heading', { level: 1, name: MSG_OPINIAO_PACIENTE.titulo })).toBeVisible();
+      }
+      if (chave === 'formulario') {
+        // o aviso de resultado (role="status") com o texto com sinal e a caixa marcada; "Mostrar como" aberto
+        await page.getByLabel(MSG_OPINIAO_PACIENTE.comentario).fill('Perdi 8 kg em 3 meses');
+        await page.getByRole('checkbox', { name: /Autorizo publicar minha opinião/ }).check();
+        await expect(page.getByRole('status').filter({ hasText: MSG_OPINIAO_PACIENTE.avisoDeResultado })).toBeVisible();
+        await expect(page.getByRole('radio', { name: MSG_OPINIAO_PACIENTE.anonimo })).toBeChecked();
+        expect(await violacoes(page), 'aviso de resultado').toEqual([]);
+      }
+      if (chave === 'respondida') await expect(page.getByRole('heading', { level: 2, name: /^Resposta de / })).toBeVisible();
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.setViewportSize({ width: 320, height: 780 });
+      await semViolacoes(page, '/p/opiniao');
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `320 px a 200%: /p/opiniao (${estado})`).toBe(true);
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+// Plano 28 (re-revisão da T7, M-d; normas I-2): a visão mínima /p/termo/opiniao, com o termo do app pendente — a conta
+// MULTI no "Consultório E2E 3" (sem o termo). A semente não tem paciente com o termo pendente E opinião (todo paciente do
+// `e2e-site` aceitou o termo; o consultório 3 não tem site nem consulta), então a tela vai no estado em que o "Apagar" a
+// deixa (`?ok=apagada`: sem opinião, o retorno e o "Voltar ao termo"); o cartão com "Retirar" e "Apagar" e o fluxo de
+// retirar e apagar sem aceitar o termo ficam em src/app/p/termo/opiniao/termo-pendente.test.ts (desvio registrado).
+// Claro e escuro, e a 320 px com o texto em 200%. IP 10.9.28.117 (bloco do Plano 28, SP-D54).
+test('opinião com o termo pendente: axe em /p/termo/opiniao, claro e escuro, e a 320 px com o texto em 200%', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await entrarComo(browser, MULTI.email, MULTI.senha, '10.9.28.117', devices['Pixel 7']);
+  try {
+    await expect(page).toHaveURL(/\/p\/escolher/);
+    await page.getByRole('button', { name: 'Consultório E2E 3', exact: true }).click();
+    await expect(page).toHaveURL(/\/p\/termo$/);
+    const url = '/p/termo/opiniao?ok=apagada&t=e2e1';
+    for (const modo of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: modo });
+      await semViolacoes(page, url);
+      await expect(page.getByRole('heading', { level: 1, name: MSG_OPINIAO_PACIENTE.titulo })).toBeVisible();
+      await expect(page.getByRole('link', { name: MSG_OPINIAO_PACIENTE.voltarAoTermo })).toBeVisible();
+    }
+    // sem opinião e sem o retorno de uma ação (URL digitada), a visão mínima leva ao termo (M-b)
+    await page.goto('/p/termo/opiniao');
+    await expect(page).toHaveURL(/\/p\/termo$/);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 320, height: 780 });
+    await semViolacoes(page, url);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '320 px a 200%: /p/termo/opiniao').toBe(true);
   } finally {
     await page.context().close();
   }

@@ -212,3 +212,184 @@ body {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Plano 28 (RN-567, SP-D43): os estilos do site profissional (/n/<slug> e a prévia), no contêiner [data-estilo-site].
+   Fonte única: TOKENS_DO_ESTILO (src/modules/site/estilos.ts; estilos.test.ts confere valores e contraste). Cada estilo
+   define todos os tokens. O --nd-link lê a cor calculada pela página (corDoLinkNoSite: a cor do consultório quando passa
+   contra o fundo do estilo) e cai no token do estilo sem ela. A página pública tem data-tema="sistema" (segue o aparelho);
+   a prévia segue o tema da usuária (data-tema do painel). Os escuros vêm depois, com o seletor mais forte (data-tema
+   antes), e só na tela: na impressão o navegador tira o fundo e o estilo fica no claro. */
+[data-estilo-site='claro'] {
+  --nd-fundo: #ffffff;
+  --nd-cartao: #f4f7f5;
+  --nd-texto: #14211d;
+  --nd-suave: #4b5c55;
+  --nd-borda: #d5e0da;
+  --nd-campo: #6f817a;
+  --nd-linha: #edf2ef;
+  --nd-link: var(--nd-site-link-claro, #0f4f42);
+  --nd-erro: #8f2f22;
+  --nd-erro-fundo: #fbe9e6;
+  --nd-aviso: #8a5306;
+  --nd-aviso-fundo: #fdf3e1;
+  --nd-ok: #1f6b45;
+  --nd-ok-fundo: #e4f2ea;
+  --nd-botao: #14211d;
+  --nd-botao-texto: #ffffff;
+}
+[data-estilo-site='verde'] {
+  --nd-fundo: #e3f1e8;
+  --nd-cartao: #ffffff;
+  --nd-texto: #10241b;
+  --nd-suave: #3f5a4e;
+  --nd-borda: #c3dccd;
+  --nd-campo: #5f7a6d;
+  --nd-linha: #e9f3ed;
+  --nd-link: var(--nd-site-link-claro, #0d4a3c);
+  --nd-erro: #8f2f22;
+  --nd-erro-fundo: #fbe9e6;
+  --nd-aviso: #7d4b05;
+  --nd-aviso-fundo: #fdf3e1;
+  --nd-ok: #1b5f3d;
+  --nd-ok-fundo: #dff0e6;
+  --nd-botao: #10241b;
+  --nd-botao-texto: #ffffff;
+}
+[data-estilo-site='areia'] {
+  --nd-fundo: #f6efe3;
+  --nd-cartao: #fffdf9;
+  --nd-texto: #2a2118;
+  --nd-suave: #5c4e3d;
+  --nd-borda: #e3d6c2;
+  --nd-campo: #7d6d58;
+  --nd-linha: #f3ebde;
+  --nd-link: var(--nd-site-link-claro, #0f4f42);
+  --nd-erro: #8f2f22;
+  --nd-erro-fundo: #fbe9e6;
+  --nd-aviso: #7d4b05;
+  --nd-aviso-fundo: #fbefd9;
+  --nd-ok: #1f6b45;
+  --nd-ok-fundo: #e6f1e6;
+  --nd-botao: #2a2118;
+  --nd-botao-texto: #ffffff;
+}
+@media screen {
+  [data-tema='escuro'] [data-estilo-site='claro'] {
+    --nd-fundo: #0f1613;
+    --nd-cartao: #17211d;
+    --nd-texto: #e6eeea;
+    --nd-suave: #a3b5ad;
+    --nd-borda: #26332e;
+    --nd-campo: #7a8c84;
+    --nd-linha: #22302b;
+    --nd-link: var(--nd-site-link-escuro, #7fd4b9);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #7fd4b9;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #e6eeea;
+    --nd-botao-texto: #0f1613;
+  }
+  [data-tema='escuro'] [data-estilo-site='verde'] {
+    --nd-fundo: #0c1a14;
+    --nd-cartao: #13261e;
+    --nd-texto: #e3f0e9;
+    --nd-suave: #a0bbae;
+    --nd-borda: #24392f;
+    --nd-campo: #789387;
+    --nd-linha: #1c3228;
+    --nd-link: var(--nd-site-link-escuro, #84dcc0);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #84dcc0;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #e3f0e9;
+    --nd-botao-texto: #0c1a14;
+  }
+  [data-tema='escuro'] [data-estilo-site='areia'] {
+    --nd-fundo: #17140f;
+    --nd-cartao: #221d16;
+    --nd-texto: #efe7da;
+    --nd-suave: #bcae99;
+    --nd-borda: #382f24;
+    --nd-campo: #8a7c68;
+    --nd-linha: #2b241b;
+    --nd-link: var(--nd-site-link-escuro, #7fd4b9);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #7fd4b9;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #efe7da;
+    --nd-botao-texto: #17140f;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  [data-tema='sistema'] [data-estilo-site='claro'] {
+    --nd-fundo: #0f1613;
+    --nd-cartao: #17211d;
+    --nd-texto: #e6eeea;
+    --nd-suave: #a3b5ad;
+    --nd-borda: #26332e;
+    --nd-campo: #7a8c84;
+    --nd-linha: #22302b;
+    --nd-link: var(--nd-site-link-escuro, #7fd4b9);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #7fd4b9;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #e6eeea;
+    --nd-botao-texto: #0f1613;
+  }
+  [data-tema='sistema'] [data-estilo-site='verde'] {
+    --nd-fundo: #0c1a14;
+    --nd-cartao: #13261e;
+    --nd-texto: #e3f0e9;
+    --nd-suave: #a0bbae;
+    --nd-borda: #24392f;
+    --nd-campo: #789387;
+    --nd-linha: #1c3228;
+    --nd-link: var(--nd-site-link-escuro, #84dcc0);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #84dcc0;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #e3f0e9;
+    --nd-botao-texto: #0c1a14;
+  }
+  [data-tema='sistema'] [data-estilo-site='areia'] {
+    --nd-fundo: #17140f;
+    --nd-cartao: #221d16;
+    --nd-texto: #efe7da;
+    --nd-suave: #bcae99;
+    --nd-borda: #382f24;
+    --nd-campo: #8a7c68;
+    --nd-linha: #2b241b;
+    --nd-link: var(--nd-site-link-escuro, #7fd4b9);
+    --nd-erro: #ff9c8f;
+    --nd-erro-fundo: #3a1d19;
+    --nd-aviso: #f0b867;
+    --nd-aviso-fundo: #33270f;
+    --nd-ok: #7fd4b9;
+    --nd-ok-fundo: #15302a;
+    --nd-botao: #efe7da;
+    --nd-botao-texto: #17140f;
+  }
+}
+/* Revisão da T6a: os campos do formulário de agendamento dentro do site usam o cartão e o texto do estilo (não o fundo
+   padrão do navegador, que não acompanha o estilo). Na camada base: uma classe bg-* do campo continua vencendo. */
+@layer base {
+  [data-estilo-site] :where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+    background-color: var(--nd-cartao);
+    color: var(--nd-texto);
+  }
+}

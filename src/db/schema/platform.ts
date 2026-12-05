@@ -133,14 +133,14 @@ export const storedFiles = pgTable(
   (t) => [
     check(
       'stored_files_tipo_valido',
-      sql`${t.tipo} in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf')`,
+      sql`${t.tipo} in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf','site_foto')`,
     ),
     check('stored_files_bytes_positivo', sql`${t.bytes} > 0`),
     // logo/capa nunca têm dono; o resto sempre (orientacao_pdf é do Plano 07: do consultório; formulario_pdf, do Plano 29).
     // A FK composta (tenant_id, patient_id) → patients fica na migration 0072 (este arquivo não importa patients: ciclo)
     check(
       'stored_files_dono',
-      sql`(${t.tipo} in ('logo','capa','orientacao_pdf','formulario_pdf')) = (${t.patientId} is null)`,
+      sql`(${t.tipo} in ('logo','capa','orientacao_pdf','formulario_pdf','site_foto')) = (${t.patientId} is null)`,
     ),
     index('stored_files_tenant_idx').on(t.tenantId, t.tipo),
     index('stored_files_paciente_idx').on(t.tenantId, t.patientId),

@@ -28,7 +28,7 @@ export default async function PedidoDaPessoaNova({ params, searchParams }: PageP
         // o slug e o token só chegam aqui se a função achou o pedido (formato conferido): seguros na URL da ação
         <form method="post" action={`/api/n/${encodeURIComponent(slug)}/pedido/${encodeURIComponent(token)}`} className="space-y-3">
           <p>{M.pergunta(e.quando)}</p>
-          <button type="submit" className="min-h-11 rounded bg-emerald-700 px-4 py-2 text-white">
+          <button type="submit" className="min-h-11 rounded bg-destaque px-4 py-2 text-white">
             {M.desistir}
           </button>
         </form>

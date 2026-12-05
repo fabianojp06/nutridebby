@@ -12,7 +12,8 @@ import { minhaConversa } from '@/modules/mensagens/conversa';
 import { CABECALHO_SOCORRO, codigoDoSocorro } from '@/modules/mensagens/socorro-flash';
 import { formatarTelefone } from '@/modules/pacientes/telefone';
 import { ComTelefones } from '../plano/ia/texto-fixo';
-import { CampoDoPortal, ID_AVISO_URGENCIA, SituacaoDoPortal } from './conversa-portal';
+import { CampoDoPortal, SituacaoDoPortal } from './conversa-portal';
+import { ID_AVISO_URGENCIA } from './ids';
 import { ListaDoPortal } from './lista';
 import { Socorro } from './socorro';
 

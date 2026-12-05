@@ -66,8 +66,8 @@ export const rotuloDoItem = (rotulo: string, contador: number): string => (conta
 
 /** Telas que moram no hub "Configurações" (o item fica marcado nelas). Plano 27: os questionários pré-consulta e os modelos de metas. */
 /** Plano 22 (EP-D51): `/painel/exames` (catálogo e modelos de solicitação) no fim; `/painel/exames-recebidos` não casa (`dentro`). */
-/** Plano 22 (T10b, EP-D51): `/painel/prescricao` (itens salvos e modelos de prescrição) no fim; Plano 27: `/painel/questionarios` (modelos de questionário pré-consulta). */
-const DO_HUB = ['/painel/configuracoes', '/painel/whatsapp', '/painel/alimentos', '/painel/planos/modelos', '/painel/anamnese/modelos', '/painel/exames', '/painel/prescricao', '/painel/questionarios', '/painel/metas'];
+/** Plano 22 (T10b, EP-D51): `/painel/prescricao` (itens salvos e modelos de prescrição) no fim; Plano 27: `/painel/questionarios` (modelos de questionário pré-consulta); Plano 28 (§4.1): `/painel/site` no fim (o editor, as opiniões e a prévia marcam "Configurações"). */
+const DO_HUB = ['/painel/configuracoes', '/painel/whatsapp', '/painel/alimentos', '/painel/planos/modelos', '/painel/anamnese/modelos', '/painel/exames', '/painel/prescricao', '/painel/questionarios', '/painel/metas', '/painel/site'];
 const dentro = (caminho: string, base: string) => caminho === base || caminho.startsWith(`${base}/`);
 
 export function itemAtual(caminho: string): string | null {

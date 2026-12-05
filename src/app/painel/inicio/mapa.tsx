@@ -8,6 +8,7 @@ import { CartaoCriterios } from './criterios';
 import { CartaoDiarios } from './diarios';
 import { CartaoDocumentosAguardando } from './documentos-aguardando';
 import { CartaoHoje } from './hoje';
+import { CartaoOpinioesNovas } from './opinioes-novas';
 import { CartaoPedidosDoTitular } from './pedidos-titular';
 import { CartaoProxima } from './proxima';
 import { CartaoSolicitacoes } from './solicitacoes';
@@ -27,6 +28,7 @@ export const MAPA_DE_CARTOES: Record<string, ComponentType<{ dados: any; fuso: s
   criterios: CartaoCriterios,
   solicitacoes: CartaoSolicitacoes,
   aniversariantes: CartaoAniversariantes,
+  'opinioes-novas': CartaoOpinioesNovas,
   'pedidos-titular': CartaoPedidosDoTitular,
   'documentos-aguardando': CartaoDocumentosAguardando,
   atalhos: CartaoAtalhos,

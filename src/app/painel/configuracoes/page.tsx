@@ -31,6 +31,8 @@ const CARTOES = [
   // Plano 27 (spec §6.2): "Questionários pré-consulta" e, a partir do PR 3, "Modelos de metas" (QP-D63)
   { href: '/painel/questionarios', titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes },
   { href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto },
+  // Plano 28 (T5, §4.1): no fim
+  { href: '/painel/site', titulo: 'Site profissional', texto: 'Sua página com apresentação, foto e opiniões de pacientes.' },
 ];
 
 /** D20: hub de Configurações. */

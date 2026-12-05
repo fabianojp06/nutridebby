@@ -80,6 +80,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/app/p/(portal)/agenda/actions.ts': { n: 1, motivo: 'o status devolvido por agendarComoPaciente decide "Pedido enviado…" (US-408, AG-D53)' },
   'src/modules/agenda/retorno.ts': { n: 2, motivo: 'marcador "Retorno previsto": some com consulta futura em STATUS_OCUPA — o pedido conta como futura (RN-430, §4.3; T9); a versão da recepção (Plano 26, RN-510) repete a regra com a previsão da função SECURITY DEFINER' },
   'src/modules/ficha/secoes/consultas.ts': { n: 1, motivo: 'seção "Consultas" da ficha: as futuras em STATUS_OCUPA, o pedido com "Pedido a responder" (§4.4; T9)' },
+  'src/modules/site/opinioes.ts': { n: 1, motivo: 'Plano 28 (RN-574): o atendimento que habilita a opinião é a consulta realizada da agenda (o pedido nunca é realizado, §4.3)' },
   'src/modules/pacientes/pacientes.ts': { n: 1, motivo: 'filtro "Local" da lista de pacientes: `not in (cancelada, solicitada)` — o pedido não liga o paciente ao local (RN-436, T11)' },
 };
 

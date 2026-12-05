@@ -32,6 +32,11 @@ describe('menu do painel (D20)', () => {
     ['/painel/financeiro/configuracoes', '/painel/financeiro'],
     ['/painel/financeiro/lancamentos/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b', '/painel/financeiro'],
     ['/painel/financeirox', null],
+    // Plano 28 (§4.1): as telas do site profissional marcam "Configurações"
+    ['/painel/site', '/painel/configuracoes'],
+    ['/painel/site/opinioes', '/painel/configuracoes'],
+    ['/painel/site/previa', '/painel/configuracoes'],
+    ['/painel/sitex', null],
   ])('%s → %s', (caminho, item) => expect(itemAtual(caminho)).toBe(item));
   it('o item ativo se distingue por algo além da cor (WCAG 1.4.1): no escuro a pílula some contra o cartão', () => {
     const ativo = classeDoItem(true).split(/\s+/);
@@ -160,7 +165,7 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     const pagina = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\n\];/.exec(pagina)?.[1] ?? '';
     const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs.slice(-2)).toEqual(['/painel/questionarios', '/painel/metas']);
+    expect(hrefs.slice(-3, -1)).toEqual(['/painel/questionarios', '/painel/metas']); // Plano 28: "Site profissional" fecha a lista (T5)
     expect(cartoes).toContain('titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes');
     expect(cartoes).toContain("{ href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto }");
     expect(MSG_METAS.configuracoes).toEqual({ titulo: 'Modelos de metas', texto: 'Metas prontas para dar aos pacientes.' });

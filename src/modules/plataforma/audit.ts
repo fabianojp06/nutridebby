@@ -108,6 +108,15 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   chat_liberacao: 'Mensagens (conversa com o paciente)',
   chat_pausa: 'Mensagens (conversa com o paciente)',
   chat_retomada: 'Mensagens (conversa com o paciente)',
+  // Plano 28 (RN-598, SP-D63): as escritas da opinião (gatilho de auditoria) e os quatro eventos do gatilho opinioes_eventos
+  // (autorização e moderação, `criar` com o titular): a ação diz o que houve (rotuloDaAcao), molde ia_nutri_revogacao
+  opinioes: 'Opiniões sobre o atendimento',
+  opiniao_autorizou: 'Opiniões sobre o atendimento',
+  opiniao_retirou: 'Opiniões sobre o atendimento',
+  opiniao_publicou: 'Opiniões sobre o atendimento',
+  opiniao_nao_publicou: 'Opiniões sobre o atendimento',
+  // D1 (decisão do dono de 24/11/2026): o pedido do titular sem acesso ao portal, gravado por app_opiniao_apagar_a_pedido
+  opiniao_apagada_a_pedido: 'Opiniões sobre o atendimento',
 };
 
 export type AccessHistoryItem = {
@@ -137,6 +146,25 @@ export type AccessHistoryItem = {
  * depende do tipo da tarefa (`tipoIa`, lido por listAccessHistory) — o laudo na leitura, os dados no resumo e no rascunho;
  * `null` (tarefa apagada na anonimização) = "Pediu uso da IA"/"Dados enviados à IA"; sem o campo = os rótulos da leitura.
  */
+/** Plano 28 (RN-576, §6.2): a ação de cada evento da opinião no Histórico (nunca "Criou"). */
+const EVENTO_DA_OPINIAO: Record<string, string> = {
+  opiniao_autorizou: 'Autorizou publicar',
+  opiniao_retirou: 'Retirou a autorização',
+  opiniao_publicou: 'Publicou no site',
+  opiniao_nao_publicou: 'Não publicou',
+};
+/** D1 (24/11/2026): o canal do pedido (lista fechada de app_opiniao_apagar_a_pedido), por extenso no Histórico. */
+const CANAL_DO_PEDIDO: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  email: 'e-mail',
+  telefone: 'telefone',
+  presencial: 'presencialmente',
+  outro: 'outro canal',
+};
+function apagouAPedido(entidadeId: string | null | undefined): string {
+  const canal = entidadeId?.split('|')[1] ?? '';
+  return Object.hasOwn(CANAL_DO_PEDIDO, canal) ? `Apagou a opinião a pedido do paciente (${CANAL_DO_PEDIDO[canal]})` : 'Apagou a opinião a pedido do paciente';
+}
 const PEDIU_IA: Record<string, string> = { leitura_exame: 'Pediu leitura à IA', resumo_historico: 'Pediu resumo à IA', rascunho_plano: 'Pediu rascunho à IA' };
 export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 'tipoIa'> & Partial<Pick<AccessHistoryItem, 'entidadeId' | 'patientId'>>): string {
   if (i.entidade === 'ia' && i.acao === 'criar') return i.tipoIa === undefined ? PEDIU_IA.leitura_exame : (PEDIU_IA[i.tipoIa ?? ''] ?? 'Pediu uso da IA');
@@ -152,6 +180,9 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   // P15-02a: a desativação (recordAudit do módulo, na transação de app_ia_nutri_revogar) — não "apagou as conversas": a
   // pergunta com risco não aberta fica guardada até 30 dias (D22/D32)
   if (i.entidade === 'ia_nutri_revogacao' && i.acao === 'criar') return 'Desativou a IA Nutri';
+  // Plano 28 (RN-576, SP-D63): os eventos do gatilho opinioes_eventos (o `alterar` de `opinioes` do mesmo UPDATE fica ao lado)
+  if (i.acao === 'criar' && Object.hasOwn(EVENTO_DA_OPINIAO, i.entidade)) return EVENTO_DA_OPINIAO[i.entidade];
+  if (i.entidade === 'opiniao_apagada_a_pedido' && i.acao === 'criar') return apagouAPedido(i.entidadeId);
   // Plano 18 (Tarefa 5): o `criar` do cadastro complementar (patient_cadastro, entidade_id ≠ titular) é, para quem lê,
   // alterar o cadastro — evita dois "Criou" ao criar o paciente e o "Criou" no primeiro preenchimento de um paciente antigo.
   // O `excluir` da anonimização continua "Excluiu".

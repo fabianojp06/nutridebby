@@ -670,17 +670,18 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'configuracoes',
+    // 13 = Plano 28: o cartão "Site profissional" (+1 sobre a main, no rebase);
     // 12 = Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados; +1 sobre a do Plano 25, no rebase);
     // 11 = Plano 25: o cartão "Atendimento por mensagens" e a fila "Dúvidas da IA Nutri" (+1 sobre a do Plano 23, no rebase);
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 12,
+    versao: 13,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, segurança, exames do consultório, prescrição (com os documentos liberados) e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, site profissional, segurança, exames do consultório, prescrição (com os documentos liberados) e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',
@@ -1087,6 +1088,81 @@ export const GUIAS: readonly Guia[] = [
       ],
     },
     passos: [{ alvo: 'ativar-2fa', titulo: 'Ativar', texto: 'Confirme a senha, leia o QR Code com o aplicativo autenticador e digite o código de 6 dígitos.' }],
+  },
+  {
+    // Plano 28 (T8, spec §6.2 "Textos dos guias", rascunho v0.3 para o revisor-interface e a Debby, P-S4). ANTES do guia `site`:
+    // `guiaDaRota` pega o primeiro que casa (`/painel/site/opinioes` não casa com o padrão do `site`, que é só o editor e a
+    // prévia, mas a ordem fica explícita). Versão 1: o guia ainda não está na `main`.
+    id: 'opinioes',
+    versao: 1,
+    padrao: /^\/painel\/site\/opinioes$/,
+    titulo: 'Opiniões dos pacientes',
+    ajuda: {
+      resumo:
+        'Os pacientes atendidos, maiores de idade e com o app, dão uma nota de 1 a 5 e, se quiserem, um comentário. Só vai para o site o que o paciente autorizar e você publicar.',
+      secoes: [
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'O pedido e as opiniões no site começam desligados: ligue em "Configurações", no topo da tela.',
+            'Você não edita nem apaga opinião: escolha "Publicar no site" ou "Não publicar".',
+            'Opinião que fala de resultado, exame, medida, composição corporal ou diagnóstico não pode ir para o site.',
+            'A média do site aparece com 5 opiniões ou mais e conta todas as notas, publicadas ou não.',
+            'Se o paciente mudar a opinião, ela volta para "Novas" e sai do site até você ler de novo.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'opinioes-config', titulo: 'Configurações', texto: 'Ligue o pedido de opinião no app e, se quiser, as opiniões no site. Leia o aviso antes de ligar o site.' },
+      { alvo: 'opinioes-estatisticas', titulo: 'Média e notas', texto: 'A média e o total dos últimos 24 meses, com quantas opiniões há em cada nota.' },
+      { alvo: 'opinioes-filtros', titulo: 'Filtros', texto: '"Novas" mostra o que você ainda não leu.' },
+      { alvo: 'opinioes-lista', titulo: 'Publicar e responder', texto: 'Em cada opinião: "Publicar no site", "Não publicar" e "Responder". A resposta aparece no site, junto da opinião publicada, e no app do paciente.' },
+    ],
+  },
+  {
+    // Plano 28 (T5, spec §6.2 "Textos dos guias", rascunho v0.3 para o revisor-interface e a Debby, P-S4). Antes do Financeiro
+    // (último da lista, Plano 20); o guia `opinioes` (T8, /painel/site/opinioes) entra ANTES deste, porque guiaDaRota pega o
+    // primeiro que casa. O padrão inclui a prévia (spec §6.2), onde os alvos do editor não existem e os passos abrem no
+    // centro (como no Financeiro): por isso nenhum passo diz "aqui"; os que só fazem sentido no editor dizem "no editor"
+    // (revisão da T6b). Versão 1: o guia ainda não está na `main`.
+    id: 'site',
+    versao: 1,
+    padrao: /^\/painel\/site(\/previa)?$/,
+    titulo: 'Site profissional',
+    ajuda: {
+      resumo:
+        'Monte a sua página de apresentação no seu endereço do NutriDebby: foto, apresentação, áreas de atuação, formação, contatos e redes. O agendamento continua na mesma página.',
+      secoes: [
+        {
+          titulo: 'O que dá para fazer aqui',
+          itens: [
+            'Salvar o que escreveu sem publicar.',
+            'Ver a prévia antes de publicar: ela mostra o que está salvo.',
+            'Publicar o site (o que está no editor é salvo junto) e tirar do ar quando quiser.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Para publicar, o Perfil precisa ter o CRN e o nome profissional.',
+            'O Código de Ética não permite prometer resultado nem divulgar resultado de pacientes: o NutriDebby recusa textos como "10 kg" ou "garantido".',
+            'Para se apresentar como "especialista", é preciso ter o título registrado no CRN; pós-graduação vai em "Formação".',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'site-situacao', titulo: 'Situação do site', texto: 'No topo do editor, você vê se o site está publicado e o endereço para divulgar.' },
+      { alvo: 'site-foto', titulo: 'Sua foto', texto: 'Use uma foto sua. Não use foto de paciente nem imagem de antes e depois.' },
+      { alvo: 'site-editor', titulo: 'Apresentação e áreas', texto: 'No editor, escreva a chamada, a apresentação, as áreas de atuação e a formação. Toque em "Salvar" para guardar.' },
+      {
+        alvo: 'site-publicar',
+        titulo: 'Prévia e publicação',
+        texto: '"Ver prévia" mostra o que está salvo. "Publicar site" salva e publica na mesma hora; "Tirar do ar" volta o endereço para a página de agendamento.',
+      },
+      { alvo: 'site-abas', titulo: 'Opiniões', texto: 'Na aba "Opiniões" você liga o pedido de opinião no app e decide o que vai para o site.' },
+    ],
   },
   {
     // Plano 20: no FIM da lista (o Plano 18 insere guias antes de 'prontuario'). Textos finais do revisor-interface
