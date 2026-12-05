@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { itensDoMenu } from '@/app/painel/navegacao';
+import { secoesPermitidas } from '@/modules/relatorios/acesso';
 import { ROTAS_DA_RECEPCAO } from '@/app/painel/rotas-da-recepcao';
 import { FORA_DA_BUSCA, hrefsSemDecisao, semAcento, TELAS_DA_RECEPCAO, TELAS_DO_PAINEL, telasDaBusca } from './telas';
 
@@ -128,9 +130,13 @@ describe('telas da recepção (T10b, RN-596, RE-D15)', () => {
 
   it('guarda inversa: toda página estática de ROTAS_DA_RECEPCAO que está no catálogo é achada pela recepção (a tela nova não fica de fora por esquecimento)', () => {
     const noCatalogo = new Map(TELAS_DO_PAINEL.map((t) => [t.href, t]));
+    // as abas dos Relatórios compartilham a rota, mas a seção decide (RN-480): a recepção só tem as de `secoesPermitidas`
+    const secoes = secoesPermitidas({ papel: 'recepcao', financeiro: true });
     for (const rota of ROTAS_DA_RECEPCAO) {
       const t = noCatalogo.get(rota);
-      if (t) expect(t.papeis, rota).toContain('recepcao');
+      const secao = /^\/painel\/relatorios\/([a-z]+)$/.exec(rota)?.[1];
+      const deveTer = secao === undefined || secoes.includes(secao as never);
+      if (t) expect(t.papeis.includes('recepcao'), rota).toBe(deveTer);
     }
   });
 
@@ -147,10 +153,48 @@ describe('telas da recepção (T10b, RN-596, RE-D15)', () => {
     expect(daRecepcao('financeiro', false)).not.toContain('/painel/financeiro');
     expect(daRecepcao('financeiro', true)).toContain('/painel/financeiro');
     expect(telasDaBusca('financeiro', { papel: 'nutri', ligadas: TODAS, limite: 20 }).map((i) => i.href)).toContain('/painel/financeiro');
-    expect(TELAS_DO_PAINEL.filter((t) => t.exigeFinanceiro).map((t) => t.href).sort()).toEqual(['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios']);
+    expect(TELAS_DO_PAINEL.filter((t) => t.exigeFinanceiro).map((t) => t.href).sort()).toEqual(['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios', '/painel/relatorios/financeiro']);
   });
 
   it('o menu da recepção (com a permissão) está todo no catálogo dela', () => {
     for (const i of itensDoMenu({ exames: false, papel: 'recepcao', financeiro: true })) expect(daRecepcao(i.rotulo, true), i.rotulo).toContain(i.href);
+  });
+});
+
+/** Toda `page.tsx` estática de `src/app/painel` (sem segmento dinâmico), como rota. */
+function paginasDoPainel(dir = 'src/app/painel'): string[] {
+  return readdirSync(dir).flatMap((nome) => {
+    const caminho = join(dir, nome);
+    if (statSync(caminho).isDirectory()) return nome.startsWith('[') ? [] : paginasDoPainel(caminho);
+    return nome === 'page.tsx' ? [`/${dir.replace(/^src\/app\//, '')}`] : [];
+  });
+}
+
+describe('guarda de página do catálogo (T10d)', () => {
+  it('toda página estática do painel está no catálogo ou em FORA_DA_BUSCA, salvo as de criação (`/novo`, `/nova`), que se alcançam pela lista (telas e abas novas não ficam de fora por esquecimento)', () => {
+    const paginas = paginasDoPainel();
+    expect(paginas.length).toBeGreaterThan(40);
+    const decididas = new Set([...TELAS_DO_PAINEL.map((t) => t.href), ...Object.keys(FORA_DA_BUSCA)]);
+    const semDecisao = paginas.filter((p) => !/\/(novo|nova)$/.test(p) && !decididas.has(p));
+    expect(semDecisao).toEqual([]);
+  });
+
+  it('controle positivo: a guarda enxerga as páginas que entraram depois do PR 1 (aba de relatórios, impressão da agenda, nova conversa)', () => {
+    const paginas = paginasDoPainel();
+    expect(paginas).toEqual(expect.arrayContaining(['/painel/relatorios/agenda', '/painel/agenda/imprimir', '/painel/mensagens/nova']));
+    for (const href of ['/painel/relatorios/agenda', '/painel/agenda/imprimir', '/painel/mensagens/nova', '/painel/site/previa']) {
+      expect(TELAS_DO_PAINEL.map((t) => t.href), href).toContain(href);
+    }
+  });
+
+  it('as abas dos Relatórios: a recepção acha a da Agenda (e a de receitas só com o Financeiro); Atendimentos, Planos e Ranking são só da nutricionista', () => {
+    const rec = (q: string, financeiro?: boolean) => telasDaBusca(q, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro }).map((i) => i.href);
+    expect(rec('faltas')).toContain('/painel/relatorios/agenda');
+    expect(rec('receita por período')).toEqual([]);
+    expect(rec('receita por período', true)).toContain('/painel/relatorios/financeiro');
+    for (const q of ['atendimentos', 'planos alimentares', 'ranking']) expect(rec(q, true), q).not.toEqual(expect.arrayContaining(['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']));
+    for (const href of ['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']) expect(TELAS_DO_PAINEL.find((t) => t.href === href)?.papeis, href).toEqual(['nutri']);
+    expect(achar('ranking').map((i) => i.href)).toContain('/painel/relatorios/ranking');
+    expect(rec('imprimir')).toContain('/painel/agenda/imprimir');
   });
 });

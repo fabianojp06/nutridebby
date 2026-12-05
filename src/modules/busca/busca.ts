@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { anamnesisTemplates, contents, mealPlans, patientCadastro, patients, tenants } from '@/db/schema';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { anamnesisTemplates, contents, examesModelosSolicitacao, mealPlans, metasModelos, patientCadastro, patients, prescricaoItensSalvos, prescricaoModelos, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { normalizarTexto } from '@/lib/text';
 import { semAcento, telasDaBusca, type PapelDaBusca } from './telas';
@@ -111,6 +112,28 @@ const comMarca = (rotulo: string, sugestao: boolean) => (sugestao ? `${rotulo}${
 export type FonteDeModelos = { tipo: string; rotulo: string; ler: (tx: Tx, termo: string, limite: number) => Promise<ItemDaBusca[]> };
 
 /**
+ * T10d: a fonte de modelo mais simples — uma tabela de modelo do consultório (sem linha de paciente, `staff_only`), o nome
+ * e o `id`, com um filtro opcional (arquivado, finalidade). Sem `auditRead`: só nome e link, como as outras fontes.
+ */
+function fonteDeNome(o: { tipo: string; rotulo: string; de: PgTable; id: AnyPgColumn; nome: AnyPgColumn; onde?: SQL; href: (id: string) => string }): FonteDeModelos {
+  return {
+    tipo: o.tipo,
+    rotulo: o.rotulo,
+    ler: async (tx, termo, limite) => {
+      const { contem, comeca } = padrao(termo);
+      const filtro = sql`unaccent(${o.nome}) ilike unaccent(${contem})`;
+      const r = await tx
+        .select({ id: o.id, nome: o.nome })
+        .from(o.de)
+        .where(o.onde ? and(o.onde, filtro) : filtro)
+        .orderBy(comecaPrimeiro(sql`${o.nome}`, comeca), asc(sql`unaccent(lower(${o.nome}))`), asc(o.id))
+        .limit(limite);
+      return r.map((m) => ({ id: String(m.id), rotulo: String(m.nome), detalhe: o.rotulo, href: o.href(String(m.id)) }));
+    },
+  };
+}
+
+/**
  * RN-591: o ponto de extensão dos modelos. Cada fonte com `limit`; quem acrescentar (Planos 19, 22, 27, pela T10d ou no
  * rebase deles) põe a linha no fim. Anamnese: sem `arquivado_em`; o filtro `finalidade = 'anamnese'` (Plano 27, já na main)
  * do Plano 27 (pedido registrado nos desvios da T2), com o teste negativo do questionário de mesmo nome.
@@ -155,6 +178,31 @@ export const FONTES_DE_MODELOS: readonly FonteDeModelos[] = [
       }));
     },
   },
+  // T10d (Planos 22 e 27, já na main): sempre sem linha de paciente; cada uma só com o próprio filtro
+  fonteDeNome({ tipo: 'solicitacao-exames', rotulo: MSG_BUSCA.modeloDeSolicitacao, de: examesModelosSolicitacao, id: examesModelosSolicitacao.id, nome: examesModelosSolicitacao.nome, href: (id) => `/painel/exames/modelos/${id}` }),
+  fonteDeNome({ tipo: 'prescricao', rotulo: MSG_BUSCA.modeloDePrescricao, de: prescricaoModelos, id: prescricaoModelos.id, nome: prescricaoModelos.nome, href: (id) => `/painel/prescricao/modelos/${id}` }),
+  fonteDeNome({ tipo: 'item-prescricao', rotulo: MSG_BUSCA.itemDePrescricao, de: prescricaoItensSalvos, id: prescricaoItensSalvos.id, nome: prescricaoItensSalvos.nome, href: (id) => `/painel/prescricao/itens/${id}` }),
+  {
+    // o modelo de questionário vive em `anamnesis_templates` com `finalidade = 'questionario'` (RN-533): fonte e link próprios
+    tipo: 'questionario',
+    rotulo: MSG_BUSCA.questionario,
+    ler: async (tx, termo, limite) => {
+      const { contem, comeca } = padrao(termo);
+      const r = await tx
+        .select({ id: anamnesisTemplates.id, nome: anamnesisTemplates.nome, iaGeracaoId: anamnesisTemplates.iaGeracaoId, aprovadoEm: anamnesisTemplates.aprovadoEm })
+        .from(anamnesisTemplates)
+        .where(and(isNull(anamnesisTemplates.arquivadoEm), eq(anamnesisTemplates.finalidade, 'questionario'), sql`unaccent(${anamnesisTemplates.nome}) ilike unaccent(${contem})`))
+        .orderBy(comecaPrimeiro(sql`${anamnesisTemplates.nome}`, comeca), asc(sql`unaccent(lower(${anamnesisTemplates.nome}))`), asc(anamnesisTemplates.id))
+        .limit(limite);
+      return r.map((m) => ({
+        id: m.id,
+        rotulo: m.nome,
+        detalhe: comMarca(MSG_BUSCA.questionario, m.iaGeracaoId !== null && m.aprovadoEm === null),
+        href: `/painel/questionarios/${m.id}`,
+      }));
+    },
+  },
+  fonteDeNome({ tipo: 'metas', rotulo: MSG_BUSCA.modeloDeMetas, de: metasModelos, id: metasModelos.id, nome: metasModelos.titulo, onde: isNull(metasModelos.arquivadoEm), href: (id) => `/painel/metas/${id}` }),
 ];
 
 /** Os modelos de todas as fontes, juntos: começa com → contém → título sem acento → id; corta no limite do grupo. */

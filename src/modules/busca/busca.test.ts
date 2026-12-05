@@ -9,7 +9,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/paci
 import type { Db } from '@/db/client';
 import { closeDb } from '@/db/client';
 import * as schema from '@/db/schema';
-import { anamnesisTemplates, auditLog, mealPlans, patientCadastro } from '@/db/schema';
+import { anamnesisTemplates, auditLog, examesModelosSolicitacao, mealPlans, metasModelos, patientCadastro, prescricaoItensSalvos, prescricaoModelos } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { sql } from 'drizzle-orm';
 import { ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
@@ -167,7 +167,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     const sugerido = await modeloDePlano(T, 'Diabetes da Ana', g);
     const anamnese = await modeloDeAnamnese(T, 'Anamnese da Ana');
     await modeloDeAnamnese(T, 'Anamnese antiga da Ana', { arquivadoEm: new Date() });
-    await modeloDeAnamnese(T, 'Questionário da Ana', { finalidade: 'questionario' }); // Plano 27: modelo de questionário não é de anamnese
+    const questionario = await modeloDeAnamnese(T, 'Questionário da Ana', { finalidade: 'questionario' }); // Plano 27: não é de anamnese; T10d: fonte própria
     const g2 = await geracaoNoBanco(app.db, T.ctx, { status: 'pronta' });
     const anamneseSugerida = await modeloDeAnamnese(T, 'Gestante da Ana', { iaGeracaoId: g2 });
 
@@ -177,6 +177,7 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
       { id: anamnese, rotulo: 'Anamnese da Ana', detalhe: MSG_BUSCA.modeloDeAnamnese, href: `/painel/anamnese/modelos/${anamnese}` },
       { id: sugerido, rotulo: 'Diabetes da Ana', detalhe: 'Modelo de plano · Sugestão da IA — revise', href: `/painel/planos/modelos/${sugerido}` },
       { id: anamneseSugerida, rotulo: 'Gestante da Ana', detalhe: 'Modelo de anamnese · Sugestão da IA — revise', href: `/painel/anamnese/modelos/${anamneseSugerida}` },
+      { id: questionario, rotulo: 'Questionário da Ana', detalhe: MSG_BUSCA.questionario, href: `/painel/questionarios/${questionario}` }, // T10d: só no grupo dele, nunca como anamnese
     ]);
     expect(JSON.stringify(r)).not.toContain('Plano da Ana');
 
@@ -187,7 +188,50 @@ describe('buscar (RN-588 a RN-593, US-571, US-572)', () => {
     expect(FONTES_DE_MODELOS.map((f) => [f.tipo, f.rotulo])).toEqual([
       ['plano', MSG_BUSCA.modeloDePlano],
       ['anamnese', MSG_BUSCA.modeloDeAnamnese],
+      ['solicitacao-exames', MSG_BUSCA.modeloDeSolicitacao],
+      ['prescricao', MSG_BUSCA.modeloDePrescricao],
+      ['item-prescricao', MSG_BUSCA.itemDePrescricao],
+      ['questionario', MSG_BUSCA.questionario],
+      ['metas', MSG_BUSCA.modeloDeMetas],
     ]);
+  });
+
+  it('T10d: modelos de solicitação de exames, de prescrição, itens salvos, questionários e metas (Planos 22 e 27) — só os do consultório, sem arquivado, sem linha de paciente e sem audit_log', async () => {
+    const T = await novoTenant(app.db);
+    const B = await novoTenant(app.db);
+    const nome = 'Zeta';
+    const ids = await withTenant(
+      T.ctx,
+      async (tx) => {
+        const [ex] = await tx.insert(examesModelosSolicitacao).values({ tenantId: T.tenantId, nome: `${nome} exames`, exames: [{ nome: 'Hemograma' }] as never }).returning({ id: examesModelosSolicitacao.id });
+        const [pm] = await tx.insert(prescricaoModelos).values({ tenantId: T.tenantId, nome: `${nome} receita`, itens: [{ tipo: 'suplemento', nome: 'Ômega 3' }] as never }).returning({ id: prescricaoModelos.id });
+        const [pi] = await tx.insert(prescricaoItensSalvos).values({ tenantId: T.tenantId, nome: `${nome} item`, tipo: 'suplemento', item: { tipo: 'suplemento', nome: 'Vitamina D' } as never }).returning({ id: prescricaoItensSalvos.id });
+        const [me] = await tx.insert(metasModelos).values({ tenantId: T.tenantId, titulo: `${nome} meta`, categoria: 'habitos' }).returning({ id: metasModelos.id });
+        await tx.insert(metasModelos).values({ tenantId: T.tenantId, titulo: `${nome} meta antiga`, categoria: 'habitos', arquivadoEm: new Date() });
+        return { ex: ex.id, pm: pm.id, pi: pi.id, me: me.id };
+      },
+      app.db,
+    );
+    const q = await modeloDeAnamnese(T, `${nome} questionário`, { finalidade: 'questionario' });
+    await modeloDeAnamnese(T, `${nome} questionário arquivado`, { finalidade: 'questionario', arquivadoEm: new Date() });
+    await modeloDeAnamnese(T, `${nome} anamnese`);
+    await withTenant(B.ctx, (tx) => tx.insert(metasModelos).values({ tenantId: B.tenantId, titulo: `${nome} de outro consultório`, categoria: 'habitos' }), app.db);
+    const antes = await linhasDeAuditoria(T.ctx);
+    const r = await buscar(T.ctx, nome.toLowerCase(), { limite: 20 }, app.db);
+    expect(r.modelos.map((m) => [m.rotulo, m.detalhe, m.href]).sort()).toEqual(
+      [
+        [`${nome} anamnese`, MSG_BUSCA.modeloDeAnamnese, expect.stringMatching(/^\/painel\/anamnese\/modelos\//)],
+        [`${nome} exames`, MSG_BUSCA.modeloDeSolicitacao, `/painel/exames/modelos/${ids.ex}`],
+        [`${nome} item`, MSG_BUSCA.itemDePrescricao, `/painel/prescricao/itens/${ids.pi}`],
+        [`${nome} meta`, MSG_BUSCA.modeloDeMetas, `/painel/metas/${ids.me}`],
+        [`${nome} questionário`, MSG_BUSCA.questionario, `/painel/questionarios/${q}`],
+        [`${nome} receita`, MSG_BUSCA.modeloDePrescricao, `/painel/prescricao/modelos/${ids.pm}`],
+      ].sort(),
+    );
+    // o questionário só no grupo dele, nunca como anamnese; o conteúdo do modelo (itens, exames) nunca vai à resposta
+    expect(r.modelos.filter((m) => m.href.startsWith('/painel/anamnese/')).map((m) => m.rotulo)).toEqual([`${nome} anamnese`]);
+    expect(JSON.stringify(r)).not.toMatch(/Hemograma|Ômega|Vitamina|antiga|arquivado|outro consult/);
+    expect(await linhasDeAuditoria(T.ctx)).toBe(antes);
   });
 
   it('telas pelo catálogo, com as condições lidas do consultório na mesma transação', async () => {

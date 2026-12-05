@@ -86,6 +86,15 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
   tela('Site profissional', '/painel/site', `${HUB} › Site profissional`, ['meu site', 'página pública', 'apresentação', 'foto do site', 'publicar site']),
   tela('Opiniões dos pacientes', '/painel/site/opinioes', `${HUB} › Site profissional › Opiniões`, ['avaliações', 'depoimentos', 'responder opinião', 'moderar opiniões', 'nota dos pacientes']),
+  // T10d: telas e abas que entraram depois do PR 1 (Planos 23, 25, 26 e 28), conferidas contra as `page.tsx` de src/app/painel
+  tela('Imprimir agenda', '/painel/agenda/imprimir', 'Agenda › Imprimir', ['agenda em papel', 'imprimir o dia', 'agenda do dia para imprimir', 'pdf da agenda']),
+  tela('Nova conversa', '/painel/mensagens/nova', 'Mensagens › Nova conversa', ['começar conversa', 'escolher paciente para conversar', 'iniciar conversa']),
+  tela('Prévia do site', '/painel/site/previa', `${HUB} › Site profissional › Prévia`, ['ver como o site fica', 'pré-visualizar site', 'visualizar site']),
+  tela('Relatório de atendimentos', '/painel/relatorios/atendimentos', 'Relatórios › Atendimentos', ['consultas realizadas', 'atendimentos do mês', 'atendimentos por período']),
+  tela('Relatório de planos alimentares', '/painel/relatorios/planos', 'Relatórios › Planos alimentares', ['planos criados', 'planos por período', 'relatório de dietas']),
+  tela('Relatório da agenda', '/painel/relatorios/agenda', 'Relatórios › Agenda', ['taxa de faltas', 'faltas e cancelamentos', 'ocupação da agenda', 'consultas por período']),
+  tela('Relatório de receitas', '/painel/relatorios/financeiro', 'Relatórios › Financeiro', ['receita por período', 'faturamento por mês', 'recebimentos no período']),
+  tela('Ranking de pacientes', '/painel/relatorios/ranking', 'Relatórios › Ranking', ['mais consultas', 'maior receita', 'pacientes que mais consultam']),
   // menu da conta
   tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];
@@ -103,14 +112,17 @@ export const TELAS_DA_RECEPCAO: readonly string[] = [
   '/painel/agenda/nova',
   '/painel/agenda/pendencias',
   '/painel/agenda/solicitacoes',
+  '/painel/agenda/imprimir',
+  '/painel/relatorios/agenda',
   '/painel/financeiro',
   '/painel/financeiro/lancamentos',
   '/painel/financeiro/pendencias',
   '/painel/financeiro/relatorios',
+  '/painel/relatorios/financeiro',
   '/painel/relatorios',
   '/painel/ajuda',
 ];
-const COM_FINANCEIRO: readonly string[] = ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios'];
+const COM_FINANCEIRO: readonly string[] = ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios', '/painel/relatorios/financeiro'];
 
 /** O catálogo: as telas da nutricionista, com `recepcao` em `papeis` só nas de `TELAS_DA_RECEPCAO`. */
 export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
@@ -126,6 +138,12 @@ export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
   '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
   '/painel/exames':
     'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
+  // T10d: páginas de `src/app/painel` que não são destino de busca (a guarda de página de `telas.test.ts` exige uma decisão por página estática)
+  '/painel/busca': 'A própria página de resultados da busca.',
+  '/painel/dpa': 'Aceite do contrato (DPA): a nutricionista cai nela sozinha quando falta; não é tela para procurar.',
+  '/painel/contrato-pendente': 'Aviso da recepção quando o contrato do consultório está pendente; não é tela para procurar.',
+  '/painel/sem-permissao': 'Aviso de recusa de acesso; não é tela para procurar.',
+  '/painel/relatorios/imprimir': 'Versão para impressão de uma seção dos Relatórios (precisa de ?secao e do período); o destino é a seção, que está no catálogo.',
 };
 
 /** Sem acento e sem diferença de maiúsculas, como o `unaccent(…) ilike` do banco (aqui, para o catálogo em código). */
