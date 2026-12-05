@@ -106,6 +106,19 @@ export function SiteProfissional({ site, agendar, previa = false, topo }: { site
             <Lista itens={site.formacao} />
           </Secao>
         )}
+        {site.locais.length > 0 && (
+          <Secao id="onde-titulo" titulo={MSG_SITE_PUBLICO.ondeAtendo}>
+            <ul className="space-y-2">
+              {site.locais.map((l, i) => (
+                <li key={`${i}-${l.nome}`} className="wrap-anywhere">
+                  <span className="font-semibold">{l.nome}</span>
+                  {l.cidade && <span> · {l.cidade}</span>}
+                  {l.endereco && <span className="block text-suave">{l.endereco}</span>}
+                </li>
+              ))}
+            </ul>
+          </Secao>
+        )}
         {(site.opinioes.itens.length > 0 || site.opinioes.media !== null) && (
           <Secao id="opinioes-titulo" titulo={MSG_SITE_PUBLICO.opinioes}>
             {site.opinioes.media !== null && site.opinioes.total !== null && <p className="font-semibold">{MSG_SITE_PUBLICO.opinioesResumo(site.opinioes.media, site.opinioes.total)}</p>}

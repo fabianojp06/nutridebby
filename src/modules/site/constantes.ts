@@ -212,6 +212,10 @@ export const MSG_SITE = {
   mostrarTelefone: 'Mostrar o telefone',
   mostrarWhatsapp: 'Mostrar o botão do WhatsApp',
   contatosDoPerfil: 'O e-mail e o telefone vêm de Perfil e marca.',
+  // RN-572 (Fase B): a seção "Onde atendo" do editor e a chave dela
+  secaoOnde: 'Onde atendo',
+  mostrarLocais: 'Mostrar onde atendo',
+  ondeAjuda: 'Mostra os locais que aceitam agendamento pelo paciente. O endereço só aparece nos locais em que você marcou “Mostrar o endereço”.',
   secaoAparencia: 'Aparência',
   estilo: 'Estilo do site',
   foto: 'Foto',
@@ -279,6 +283,9 @@ export const MSG_SITE_PUBLICO = {
   sobre: 'Sobre',
   areas: 'Áreas de atuação',
   formacao: 'Formação',
+  ondeAtendo: 'Onde atendo',
+  /** SP-D74: o local online, sem cidade nem endereço. */
+  localOnline: (nome: string) => `${nome} · Online`,
   agendar: 'Agendar consulta',
   contato: 'Contato',
   whatsapp: 'Conversar no WhatsApp',
