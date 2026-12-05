@@ -258,6 +258,16 @@ export async function reagendarTenantReativado(db: Db, tenantId: string, agora: 
 }
 
 /** Lembretes da consulta para a tela da nutricionista (US-034). */
-export async function listarNotificacoesDaConsulta(ctx: TenantContext, appointmentId: string, db: Db = getDb()): Promise<NotificationRow[]> {
-  return withTenant(ctx, (tx) => tx.select().from(notifications).where(eq(notifications.appointmentId, appointmentId)).orderBy(asc(notifications.agendadaPara), asc(notifications.tipo), asc(notifications.canal)), db);
+export async function listarNotificacoesDaConsulta(ctx: TenantContext, appointmentId: string, db: Db = getDb()): Promise<Pick<NotificationRow, 'id' | 'tipo' | 'canal' | 'status' | 'motivoIgnorada' | 'agendadaPara' | 'enviadaEm'>[]> {
+  // Plano 26 (RNF-484 h): por colunas — a recepção também abre esta tela; o texto cifrado da mensagem nunca sai daqui
+  return withTenant(
+    ctx,
+    (tx) =>
+      tx
+        .select({ id: notifications.id, tipo: notifications.tipo, canal: notifications.canal, status: notifications.status, motivoIgnorada: notifications.motivoIgnorada, agendadaPara: notifications.agendadaPara, enviadaEm: notifications.enviadaEm })
+        .from(notifications)
+        .where(eq(notifications.appointmentId, appointmentId))
+        .orderBy(asc(notifications.agendadaPara), asc(notifications.tipo), asc(notifications.canal)),
+    db,
+  );
 }

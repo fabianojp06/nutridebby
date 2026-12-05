@@ -1,6 +1,7 @@
 import type { Db, Tx } from '@/db/client';
 import type { TenantContext } from '@/db/tenant';
 import { intervaloDoMes } from '@/modules/financeiro/meses';
+import { idValido } from '@/modules/pacientes/base';
 import { exigirSecao, type Acesso } from './acesso';
 import { MESES_MAX, type Secao } from './constantes';
 import { limitesDoMes, type Periodo } from './periodo';
@@ -28,14 +29,14 @@ export type Limites = {
 };
 
 /**
- * RN-480 + RN-481. O filtro de local (RN-482) é da Fase B, com o Plano 23 na `main` (T11a): até lá não existe
- * `locais_atendimento`, e um `localId` preenchido é erro de programação (a tela só o passa com o 23) — nunca ignorado em
- * silêncio, que mostraria o consultório inteiro com o nome de um local. Período fora do formato ou com mais de 12 meses
- * (a tela confere antes, `periodoDaUrl`): RangeError.
+ * RN-480 + RN-481. O filtro de local (RN-482, Fase B, T11a) chega aqui já conferido pela tela (`localDasOpcoes`): um `localId`
+ * que não é um id é erro de programação (RangeError), nunca ignorado em silêncio, que mostraria o consultório inteiro com o nome
+ * de um local. Os Planos alimentares não têm local (a tela desliga o filtro e passa `null`). Período fora do formato ou com mais
+ * de 12 meses (a tela confere antes, `periodoDaUrl`): RangeError.
  */
 export function prepararSecao(ctx: TenantContext, tenant: TenantRel, secao: Secao, p: Periodo, o: OpcoesRel): Limites {
   exigirSecao(ctx, o.acesso, secao);
-  if (o.localId !== null) throw new RangeError('relatorios: o filtro de local só existe com o Plano 23');
+  if (o.localId !== null && !idValido(o.localId)) throw new RangeError('relatorios: local inválido');
   const n = p.meses.length;
   if (n < 1 || n > MESES_MAX || p.meses[0] !== p.de || p.meses[n - 1] !== p.ate) throw new RangeError('relatorios: período inválido');
   return {

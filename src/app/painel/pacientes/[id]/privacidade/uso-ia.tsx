@@ -61,6 +61,7 @@ export function UsoDeIa(p: { paciente: PatientRow; painel: PainelAutorizacao; po
             <PedidoIaForm
               acao={enviarPedidoIaAction.bind(null, paciente.id)}
               aberto={painel.pedidoAbertoAte ? MSG_AUTORIZACAO.pedidoAberto(data(painel.pedidoAbertoAte)) : null}
+              email={paciente.email}
             />
           )}
           <p>

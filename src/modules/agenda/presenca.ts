@@ -5,10 +5,12 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { formatarDecimal } from '@/lib/numero';
 import { aoCorrigirParaFaltou, cobrarConsultaRealizada, type ResultadoCobranca } from '@/modules/financeiro/cobranca';
 import { idValido } from '@/modules/pacientes/base';
+import { MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
 import { travarPacienteDaConsulta } from './cancelamento';
 import { MSG_AGENDA } from './constantes';
-import { ConsultaError, lerConsultaParaEscrita, listarConsultas, listarConsultasNaTransacao, STATUS_ATIVOS, type Consulta } from './consultas';
+import { ConsultaError, ConsultaNaoEncontradaError, lerConsultaParaEscrita, listarConsultas, listarConsultasNaTransacao, STATUS_ATIVOS, type Consulta } from './consultas';
 import { inicioDoMes, inicioDoMesSeguinte } from './fuso';
+import { exigirEquipe } from './papel';
 
 export const MSG_PRESENCA = {
   antesDoInicio: 'A presença só pode ser registrada depois do início da consulta.',
@@ -31,6 +33,9 @@ const temAtendimento = sql`exists (select 1 from ${consultations} where ${consul
  * Plano 20 (RN-310, RN-312): a passagem a "realizada" cobra (`cobrarConsultaRealizada`) e a correção de "realizada" para
  * "faltou" só lê a cobrança (`aoCorrigirParaFaltou`), na mesma transação; `cobranca` é nulo quando a situação não mudou
  * ou quando "faltou" não corrige uma "realizada".
+ * Plano 26 (RN-509, RE-D62): a recepção só registra "Faltou" (nunca "Realizada" nem a correção de "Realizada" para "Faltou", que
+ * trazem cobrança e atendimento) e, como `consultations` é negada a ela (a busca voltaria vazia e a guarda passaria calada), o
+ * atendimento ligado vem de `app_consulta_tem_atendimento` — nulo (consulta que ela não enxerga) é "não encontrada".
  */
 export async function registrarPresenca(
   ctx: TenantContext,
@@ -38,6 +43,9 @@ export async function registrarPresenca(
   situacao: SituacaoPresenca,
   deps: { db?: Db; now?: Date } = {},
 ): Promise<{ cobranca: ResultadoCobranca | null }> {
+  exigirEquipe(ctx); // antes de abrir a transação
+  const recepcao = ctx.role === 'recepcao';
+  if (recepcao && situacao !== 'faltou') throw new ConsultaError({ geral: MSG_RECEPCAO.presenca }); // antes da transação, como RN-509
   const agora = deps.now ?? new Date();
   return withTenant(
     ctx,
@@ -48,9 +56,16 @@ export async function registrarPresenca(
       if (c.status === 'cancelada' || c.status === 'solicitada') throw new ConsultaError({ geral: MSG_AGENDA.naoAlteravel });
       if (c.inicio.getTime() > agora.getTime()) throw new ConsultaError({ geral: MSG_PRESENCA.antesDoInicio });
       if (c.status === situacao) return { cobranca: null };
+      if (recepcao && c.status === 'realizada') throw new ConsultaError({ geral: MSG_AGENDA.naoAlteravel }); // corrigir "Realizada" é da nutricionista
       if (situacao === 'faltou') {
-        const [a] = await tx.select({ id: consultations.id }).from(consultations).where(eq(consultations.appointmentId, id)).limit(1);
-        if (a) throw new ConsultaError({ geral: MSG_PRESENCA.temAtendimento });
+        if (recepcao) {
+          const tem = await consultaTemAtendimentoPelaFuncao(tx, id);
+          if (tem === null) throw new ConsultaNaoEncontradaError();
+          if (tem) throw new ConsultaError({ geral: MSG_PRESENCA.temAtendimento });
+        } else {
+          const [a] = await tx.select({ id: consultations.id }).from(consultations).where(eq(consultations.appointmentId, id)).limit(1);
+          if (a) throw new ConsultaError({ geral: MSG_PRESENCA.temAtendimento });
+        }
       }
       await tx.update(appointments).set({ status: situacao, presencaEm: agora, updatedAt: agora }).where(eq(appointments.id, id));
       if (situacao === 'faltou') return { cobranca: c.status === 'realizada' ? await aoCorrigirParaFaltou(tx, { consultaId: id }) : null };
@@ -61,12 +76,21 @@ export async function registrarPresenca(
   );
 }
 
+/**
+ * Plano 26 (RE-D62): "a consulta tem atendimento ligado?" sem ler `consultations` — `app_consulta_tem_atendimento`
+ * (`SECURITY DEFINER`, só o booleano). `null`: consulta que o papel não enxerga (outro consultório, paciente escondido).
+ */
+export async function consultaTemAtendimentoPelaFuncao(tx: Tx, id: string): Promise<boolean | null> {
+  const r = await tx.execute<{ tem: boolean | null }>(sql`select app_consulta_tem_atendimento(${id}::uuid) as tem`);
+  return r.rows[0]?.tem ?? null;
+}
+
 /** D21 "sem registro de presença": não cancelada, terminou há mais de 24 h e continua "agendada"/"confirmada". */
 const semRegistro = (agora: Date) => and(inArray(appointments.status, [...STATUS_ATIVOS]), lt(appointments.fim, new Date(agora.getTime() - DIA_MS)));
 
 /** US-037 "Pendências": as 100 mais antigas (a contagem do título vem de `contarPendenciasDePresenca`). */
 export function pendenciasDePresenca(ctx: TenantContext, agora: Date, db: Db = getDb()): Promise<Consulta[]> {
-  return listarConsultas(ctx, semRegistro(agora), { ordem: 'asc', limite: 100 }, db);
+  return listarConsultas(ctx, semRegistro(agora), { ordem: 'asc', limite: 100 }, db); // listarConsultas já tira o link da recepção
 }
 
 export async function contarPendenciasDePresenca(ctx: TenantContext, agora: Date, db: Db = getDb()): Promise<number> {
@@ -133,12 +157,12 @@ export async function novidadesDaAgenda(ctx: TenantContext, agora: Date, db: Db 
 }
 
 /** As três listas numa transação (uma conexão), em sequência. */
-export async function novidadesDaAgendaNaTransacao(tx: Tx, agora: Date): Promise<Novidades> {
+export async function novidadesDaAgendaNaTransacao(tx: Tx, agora: Date, o: { semLink?: boolean } = {}): Promise<Novidades> {
   const semana = new Date(agora.getTime() - 7 * DIA_MS);
   const ativas = inArray(appointments.status, [...STATUS_ATIVOS]);
-  const pedidosRemarcacao = await listarConsultasNaTransacao(tx, and(isNotNull(appointments.pedidoRemarcacaoEm), ativas, gte(appointments.inicio, agora)), { ordem: 'asc', limite: 20 });
-  const marcadasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.origem, 'paciente'), gte(appointments.createdAt, semana), ativas), { ordem: 'asc', limite: 20 });
-  const canceladasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.canceladoPor, 'paciente'), gte(appointments.canceladaEm, semana)), { ordem: 'desc', limite: 20 });
+  const pedidosRemarcacao = await listarConsultasNaTransacao(tx, and(isNotNull(appointments.pedidoRemarcacaoEm), ativas, gte(appointments.inicio, agora)), { ordem: 'asc', limite: 20, semLink: o.semLink });
+  const marcadasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.origem, 'paciente'), gte(appointments.createdAt, semana), ativas), { ordem: 'asc', limite: 20, semLink: o.semLink });
+  const canceladasPeloPaciente = await listarConsultasNaTransacao(tx, and(eq(appointments.canceladoPor, 'paciente'), gte(appointments.canceladaEm, semana)), { ordem: 'desc', limite: 20, semLink: o.semLink });
   return { pedidosRemarcacao, marcadasPeloPaciente, canceladasPeloPaciente };
 }
 
@@ -171,6 +195,6 @@ export async function consultaParaIniciarAtendimento(ctx: TenantContext, patient
  * Plano 26 (RN-514): as pendências de presença numa transação já aberta, as `limite` mais antigas (o Início da recepção lê
  * tudo numa só; a contagem do título vem de `contarPendenciasDePresencaNaTransacao`).
  */
-export function pendenciasDePresencaNaTransacao(tx: Tx, agora: Date, limite: number): Promise<Consulta[]> {
-  return listarConsultasNaTransacao(tx, semRegistro(agora), { ordem: 'asc', limite });
+export function pendenciasDePresencaNaTransacao(tx: Tx, agora: Date, limite: number, o: { semLink?: boolean } = {}): Promise<Consulta[]> {
+  return listarConsultasNaTransacao(tx, semRegistro(agora), { ordem: 'asc', limite, semLink: o.semLink });
 }

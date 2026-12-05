@@ -53,3 +53,13 @@ export class LocalDoFiltroInvalidoError extends Error {
 export function exigirNutri(ctx: TenantContext): void {
   if (ctx.role !== 'nutri') throw new Error('financeiro: só a sessão nutri');
 }
+
+/**
+ * Plano 26 (RN-506, RE-D61): a sessão da equipe — a nutricionista e a recepção. A permissão do Financeiro da recepção é decidida
+ * pelo banco (`recepcao_cond_financeiro`) e pelo `requireEquipe`; este conferir é só o papel, antes de abrir a transação (numa sessão
+ * de paciente, o `staff_only` devolveria vazio em silêncio). `exigirNutri` fica em `configuracoes.ts`, `cobranca.ts` (a Cobrança da
+ * consulta é só da nutricionista) e nas funções que nunca chegam à recepção.
+ */
+export function exigirFinanceiro(ctx: TenantContext): void {
+  if (ctx.role !== 'nutri' && ctx.role !== 'recepcao') throw new Error('financeiro: só a sessão nutri ou recepcao');
+}

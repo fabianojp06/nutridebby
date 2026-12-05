@@ -13,7 +13,7 @@ import { somarDias } from '@/modules/pacientes/datas';
  */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao.atual) }));
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...sessao.atual, papel: 'nutri' })) }));
 
 const { default: AgendaPage } = await import('./page');
 const { closeDb } = await import('@/db/client');

@@ -1351,3 +1351,20 @@ medir**: a pilha só roda com a CPU liberada pelo dono). Detalhe geral da carga 
 |---|---|---|---|
 | 12 | Plano do Plano 29, Task 5 | Casos novos em `src/modules/pacientes/exportacao-job.test.ts` | O arquivo não existe: os casos estão em `src/modules/pacientes/exportacao.test.ts`, com os do Plano 20 |
 | 13 | Plano do Plano 29, Task 5, "Pronto quando" | E2E verde e carga medida no fechamento do PR 1 | Em `b9d8caf` o E2E e a carga estavam escritos e não rodados (só `playwright test --list`, 22 testes nos dois arquivos, e o `pnpm e2e:seed`): a orquestradora roda o E2E na vez dele e a carga depende da CPU liberada pelo dono. Pendência, não erro |
+
+## 7.x Testes do Plano 26, PR 3 (telas da recepção)
+
+| Teste | O que prova |
+|---|---|
+| `src/app/painel/leituras-negadas.ts` (espião, R-482) | `LEITURAS_NEGADAS` + `auditRead` fora de `patients`: a página da recepção que chama um módulo que lê tabela negada **falha**. Usado em `src/app/painel/agenda/recepcao.test.ts` (grade, mês, lista, Nova, Pendências, consulta, consulta cancelada com motivo, Solicitações, impressão) |
+| `src/modules/pacientes/recepcao.test.ts` | Cadastro pela recepção: sem convite nem opt-in, trilha com o ator dela, chaves das projeções, e-mail só da nutricionista, CPF sem id (RE-D65), bloqueado = "não encontrado", guarda de fonte "sem `select()`/`.returning()` sem colunas" (marca `// nutri` nos ramos da nutricionista) |
+| `src/modules/agenda/recepcao.test.ts` | Marcar, mover e cancelar com o ator dela; "Faltou" com a função do atendimento (RE-D62); "Realizada" recusada; bloqueios sem a chave `motivo`; "Retorno" e previsão pelas funções; Solicitações (RE-D59); `FUNCOES_DA_RECEPCAO` = quem chama `exigirEquipe` |
+| `src/modules/relatorios/fase-b.test.ts` | Filtro de local em cada seção, previsões, e a recepção = nutricionista menos bloqueados (mesmo "Retornos" e mesmas previsões) |
+| `src/modules/financeiro/recepcao.test.ts` | Lançar/receber/cancelar com a permissão, vazio e recusa sem ela, paciente escondido, Configurações e Cobrança só da nutricionista, papel por módulo |
+| `src/app/painel/rotas-da-recepcao.test.ts` | A lista fechada do PR 3 (`carregarCadastro` conta como `requireEquipe`); toda action exportada de arquivo `use server` |
+| `src/modules/ajuda/conteudo.test.ts` | Guias `recepcao-pacientes`, `recepcao-cadastro`, `recepcao-agenda`, `recepcao-financeiro`; `relatorios` v2 para os dois papéis; sem "Realizada" etc. nos guias dela |
+
+**E2E do PR 3** (`e2e/recepcao.spec.ts`, `e2e/equipe.spec.ts`; IPs `10.9.36.x`, RE-D50): o roteiro está nos specs; **não foi rodado nesta
+sessão** (runner ocupado com o CI do #99) — rodar `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/recepcao.spec.ts e2e/equipe.spec.ts e2e/relatorios.spec.ts`
+antes do merge.
+

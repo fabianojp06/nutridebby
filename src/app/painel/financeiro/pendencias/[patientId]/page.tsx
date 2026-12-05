@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Aviso } from '@/components/ui/aviso';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
 import { formatarReais } from '@/modules/financeiro/dinheiro';
 import { pendenciasDoPaciente } from '@/modules/financeiro/resumo';
@@ -25,7 +25,7 @@ export default async function PendenciasDoPaciente({
 }: PageProps<'/painel/financeiro/pendencias/[patientId]'>) {
   const { patientId } = await params;
   const caminho = `/painel/financeiro/pendencias/${patientId}`;
-  const { ctx, tenant } = await requireNutri(caminho);
+  const { ctx, tenant, papel } = await requireEquipe(caminho, { financeiro: true });
   const parametros = await searchParams;
   const r = await pendenciasDoPaciente(ctx, tenant, patientId);
   if (!r) notFound();
@@ -41,7 +41,7 @@ export default async function PendenciasDoPaciente({
   );
   return (
     <>
-      <TopoDoFinanceiro titulo={M.pendentesDoPaciente.titulo(paciente.nome)} parametros={parametros} />
+      <TopoDoFinanceiro papel={papel} titulo={M.pendentesDoPaciente.titulo(paciente.nome)} parametros={parametros} />
       {(paciente.bloqueado || paciente.anonimizado) && (
         <Aviso tipo="aviso" papel="nenhum">
           {paciente.anonimizado ? M.pacienteAnonimizado : M.bloqueado}

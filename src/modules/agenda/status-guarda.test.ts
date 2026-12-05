@@ -43,7 +43,7 @@ const mapasSemTipo = (texto: string) => texto.match(MAPA_SEM_TIPO)?.length ?? 0;
 const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/agenda/status.ts': { n: 7, motivo: 'selos da consulta (§4.3 "Selos e rótulos"), a situação do pedido no portal (leitura preguiçosa do vencido, RN-427) e o `realizada` do sqlEhRetorno (RN-416)' },
   'src/modules/agenda/consultas.ts': { n: 4, motivo: 'EXCLUDE e horários livres (`status <> cancelada`: o pedido ocupa, §4.3), o motivo da nutricionista (só cancelada) e moverConsulta só em STATUS_ATIVOS (o pedido não se altera)' },
-  'src/modules/agenda/presenca.ts': { n: 10, motivo: 'presença recusa pedido; atendimento → "pedido"; pendências com STATUS_ATIVOS; métricas (`= faltou`, `not in (cancelada, solicitada)`) e novidades sem o pedido (§4.3, critério do #59)' },
+  'src/modules/agenda/presenca.ts': { n: 11, motivo: 'presença recusa pedido; a recepção não corrige "realizada" (Plano 26, RN-509); atendimento → "pedido"; pendências com STATUS_ATIVOS; métricas (`= faltou`, `not in (cancelada, solicitada)`) e novidades sem o pedido (§4.3, critério do #59)' },
   'src/modules/agenda/inicio-recepcao.ts': { n: 2, motivo: 'Plano 26: o Início da recepção lê a agenda de hoje com a lista literal de status (RE-D63), como o inicio.ts' },
   'src/modules/agenda/inicio-dia.ts': { n: 5, motivo: 'agenda de hoje: o pedido aparece com o selo e não conta no número nem é a próxima (STATUS_ATIVOS); nº da consulta pela lista literal (§4.3)' },
   'src/modules/agenda/cancelamento.ts': { n: 3, motivo: 'exclusão LGPD cancela também o pedido (STATUS_OCUPA, §4.3); cancelar, remarcar e confirmar só em STATUS_ATIVOS (AG-D70)' },
@@ -63,8 +63,9 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   // Plano 26 (Relatórios, na main antes do 23 PR 3): o pedido não conta em nenhum número (§4.3)
   'src/modules/questionarios/automatico-job.ts': { n: 4, motivo: 'Plano 27: o envio automático só considera consulta agendada ou confirmada e cancela/realinha o envio aberto quando a consulta muda (RN-533 a RN-535); lista literal de status' },
   'src/modules/questionarios/envios.ts': { n: 3, motivo: 'Plano 27: o envio recusa consulta solicitada (pedido não confirmado) ou cancelada (RN-533, RN-539); lista literal de status' },
-  'src/modules/relatorios/agenda.ts': { n: 7, motivo: 'Relatórios › Agenda: realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },
+  'src/modules/relatorios/agenda.ts': { n: 8, motivo: 'Relatórios › Agenda (T11a: mais um, as previstas com consulta marcada excluem cancelada e solicitada, como "Marcadas"): realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },
   'src/modules/relatorios/atendimentos.ts': { n: 1, motivo: 'Relatórios › Atendimentos: só `realizada` (o pedido não conta, §4.3)' },
+  'src/modules/relatorios/pacientes.ts': { n: 1, motivo: 'Relatórios › Pacientes com local (T11a, RN-482): a consulta que liga o paciente ao local não é cancelada nem pedido (§4.3)' },
   'src/modules/relatorios/ranking.ts': { n: 1, motivo: 'Relatórios › Ranking: só `realizada` (o pedido não conta, §4.3)' },
   'src/modules/pacientes/atendimentos.ts': { n: 1, motivo: 'o atendimento leva a consulta a realizada (a regra do pedido mora em motivoParaNaoIniciarAtendimento)' },
   'src/modules/plataforma/metricas-sucesso.ts': { n: 2, motivo: 'métricas do admin: só `realizada` (o pedido nunca é realizado; o recorte do pedido está nas funções SQL da 0131, R-410)' },
@@ -77,7 +78,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/app/painel/agenda/consultas/[id]/page.tsx': { n: 4, motivo: 'tela da consulta: cobrança da realizada, ações só em STATUS_ATIVOS, "começou" e o motivo da nutricionista (só cancelada)' },
   'src/app/p/(portal)/agenda/[id]/page.tsx': { n: 4, motivo: 'portal: ações só na agendada/confirmada (o pedido não remarca nem confirma, §4.3)' },
   'src/app/p/(portal)/agenda/actions.ts': { n: 1, motivo: 'o status devolvido por agendarComoPaciente decide "Pedido enviado…" (US-408, AG-D53)' },
-  'src/modules/agenda/retorno.ts': { n: 1, motivo: 'marcador "Retorno previsto": some com consulta futura em STATUS_OCUPA — o pedido conta como futura (RN-430, §4.3; T9)' },
+  'src/modules/agenda/retorno.ts': { n: 2, motivo: 'marcador "Retorno previsto": some com consulta futura em STATUS_OCUPA — o pedido conta como futura (RN-430, §4.3; T9); a versão da recepção (Plano 26, RN-510) repete a regra com a previsão da função SECURITY DEFINER' },
   'src/modules/ficha/secoes/consultas.ts': { n: 1, motivo: 'seção "Consultas" da ficha: as futuras em STATUS_OCUPA, o pedido com "Pedido a responder" (§4.4; T9)' },
   'src/modules/site/opinioes.ts': { n: 1, motivo: 'Plano 28 (RN-574): o atendimento que habilita a opinião é a consulta realizada da agenda (o pedido nunca é realizado, §4.3)' },
   'src/modules/pacientes/pacientes.ts': { n: 1, motivo: 'filtro "Local" da lista de pacientes: `not in (cancelada, solicitada)` — o pedido não liga o paciente ao local (RN-436, T11)' },

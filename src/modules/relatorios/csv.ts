@@ -96,7 +96,7 @@ function agenda(d: RelAgenda): string[][] {
       n(l.canceladasConsultorio),
       n(l.marcadasPeloPaciente),
       n(l.retornos),
-      ...(comPrevisoes ? [n(l.retornosPrevistos ?? 0), n(l.previstosComConsulta ?? 0)] : []),
+      ...(comPrevisoes ? [l.retornosPrevistos == null ? '—' : n(l.retornosPrevistos), l.previstosComConsulta == null ? '—' : n(l.previstosComConsulta)] : []),
     ]),
   ];
 }

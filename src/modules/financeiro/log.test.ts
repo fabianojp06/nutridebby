@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, inject, it, vi } from 'vitest';
 // as actions (T6) chamam o módulo sem `deps`: o getDb pode ser trocado pelo banco que recusa a escrita
 const banco = vi.hoisted(() => ({ ruim: null as unknown, sessao: null as unknown }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => banco.sessao) }));
+vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => banco.sessao), requireEquipe: vi.fn(async () => ({ ...(banco.sessao as object), papel: 'nutri', financeiro: true })) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {

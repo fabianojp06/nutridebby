@@ -249,7 +249,7 @@ export default async function DocumentoPage({ params, searchParams }: PageProps<
             <>
               {/* R3: só texto dentro do Aviso (um <p>); o formulário fica fora dele */}
               {envioFalhou && <Aviso tipo="erro" papel="alert">{MSG_DIGITALIZADA.falhou}</Aviso>}
-              {data.user.twoFactorEnabled && !bloqueado && <EnviarDigitalizada docId={d.id} aviso={MSG_DIGITALIZADA.aviso} dica={MSG_DIGITALIZADA.fotos} />}
+              {data.user.twoFactorEnabled && !bloqueado && <EnviarDigitalizada docId={d.id} aviso={MSG_DIGITALIZADA.aviso} dica={MSG_DIGITALIZADA.fotos} emailDoLink={paciente.status === 'ativo' && !paciente.userId ? paciente.email : null} />}
             </>
           )}
           {voltarAEditar}

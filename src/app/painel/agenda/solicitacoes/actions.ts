@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_AGENDA } from '@/modules/agenda/constantes';
 import { ConsultaError } from '@/modules/agenda/consultas';
 import { aceitarSolicitacao, PedidoMudouError, recusarSolicitacao } from '@/modules/agenda/solicitacoes';
@@ -31,13 +31,13 @@ function erroDoAceite(e: ConsultaError): ErroDoAceite | null {
 }
 
 /**
- * US-409 "Aceitar" (funciona sem JavaScript: um `<form>` com o botão). O pedido que já mudou (respondido em outra aba,
+ * US-409 "Aceitar" (funciona sem JavaScript: um `<form>` com o botão; Plano 26: a nutricionista e a recepção, esta só no pedido de paciente cadastrado). O pedido que já mudou (respondido em outra aba,
  * vencido) → `?ok=mudou`; o e-mail de paciente arquivado ou bloqueado, o horário tomado, o local que não serve mais
  * (/code-review do PR 3, I-2) e o paciente arquivado →
- * `?erro=` com o texto da §6.2 na região de status. Só a sessão `nutri`: o módulo recusa antes de abrir a transação.
+ * `?erro=` com o texto da §6.2 na região de status. A equipe: o módulo recusa o resto antes de abrir a transação.
  */
 export async function aceitarAction(tipo: Tipo, id: string): Promise<void> {
-  const { ctx, tenant } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireEquipe(CAMINHO);
   let volta = 'ok=aceito';
   try {
     await aceitarSolicitacao(ctx, tenant, { tipo: tipoValido(tipo), id });
@@ -55,7 +55,7 @@ export async function aceitarAction(tipo: Tipo, id: string): Promise<void> {
  * nutricionista (AG-D23); o da pessoa nova é ignorado pelo módulo. Motivo longo → erro no próprio diálogo.
  */
 export async function recusarAction(tipo: Tipo, id: string, _prev: RecusaState, fd: FormData): Promise<RecusaState> {
-  const { ctx, tenant } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireEquipe(CAMINHO);
   let volta = 'ok=recusado';
   try {
     await recusarSolicitacao(ctx, tenant, { tipo: tipoValido(tipo), id, motivo: fd.get('motivo') });

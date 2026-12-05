@@ -290,7 +290,8 @@ async function conferirCpf(tx: Tx, tenantId: string, patientId: string, cpf: str
     .innerJoin(patients, and(eq(patients.tenantId, patientCadastro.tenantId), eq(patients.id, patientCadastro.patientId)))
     .where(and(eq(patientCadastro.tenantId, tenantId), eq(patientCadastro.cpf, cpf), ne(patientCadastro.patientId, patientId)))
     .limit(1);
-  if (outro) throw new CpfRepetidoError(outro.status === 'bloqueado' || outro.anonimizadoEm ? null : outro.id);
+  // RE-D65: na sessão da recepção nunca há id — o outro cadastro, visível ou escondido, tem a mesma resposta (sem o link)
+  if (outro) throw new CpfRepetidoError(contexto?.papel === 'recepcao' || outro.status === 'bloqueado' || outro.anonimizadoEm ? null : outro.id);
   if (contexto?.papel === 'recepcao') {
     const {
       rows: [r],
@@ -336,19 +337,68 @@ export async function gravarCadastro(
 }
 
 /**
+ * Plano 26 (RN-515, RE-D38): o cadastro como a recepção o lê — sem a observação e a identidade de gênero (nem as chaves).
+ * Teste das chaves em `recepcao.test.ts`.
+ */
+export type CadastroDaRecepcao = Omit<CadastroComplementar, 'observacao' | 'identidadeGenero'>;
+
+/** As colunas que a recepção lê de `patient_cadastro` (a lista branca do gatilho `patient_cadastro_da_recepcao`, mais o id). */
+const COLUNAS_DO_CADASTRO_DA_RECEPCAO = {
+  id: patientCadastro.id,
+  cpf: patientCadastro.cpf,
+  nomeSocial: patientCadastro.nomeSocial,
+  estadoCivil: patientCadastro.estadoCivil,
+  escolaridade: patientCadastro.escolaridade,
+  ocupacao: patientCadastro.ocupacao,
+  nacionalidade: patientCadastro.nacionalidade,
+  naturalidade: patientCadastro.naturalidade,
+  telefoneFixoE164: patientCadastro.telefoneFixoE164,
+  cep: patientCadastro.cep,
+  logradouro: patientCadastro.logradouro,
+  numero: patientCadastro.numero,
+  complemento: patientCadastro.complemento,
+  bairro: patientCadastro.bairro,
+  cidade: patientCadastro.cidade,
+  uf: patientCadastro.uf,
+} as const;
+
+/**
  * A aba Perfil (D20: o único lugar que lê os valores): o cadastro complementar do paciente, com a leitura auditada como
  * "Cadastro do paciente" (entidade `patients`, `entidade_id` = id da linha, como a trilha das escritas). Sem linha (nunca
- * preenchido), outro tenant ou id malformado → `null`, sem auditar.
+ * preenchido), outro tenant ou id malformado → `null`, sem auditar. Plano 26 (RN-515): na sessão da recepção, a projeção
+ * dela (`CadastroDaRecepcao`), por colunas, com a mesma leitura auditada.
  */
-export async function cadastroDoPaciente(ctx: TenantContext, patientId: string, deps: { db?: Db } = {}): Promise<CadastroComplementar | null> {
+export async function cadastroDoPaciente(ctx: TenantContext & { role: 'recepcao' }, patientId: string, deps?: { db?: Db }): Promise<CadastroDaRecepcao | null>;
+export async function cadastroDoPaciente(ctx: TenantContext, patientId: string, deps?: { db?: Db }): Promise<CadastroComplementar | null>;
+export async function cadastroDoPaciente(ctx: TenantContext, patientId: string, deps: { db?: Db } = {}): Promise<CadastroComplementar | CadastroDaRecepcao | null> {
   if (!idValido(patientId)) return null;
+  const doPaciente = and(eq(patientCadastro.tenantId, ctx.tenantId), eq(patientCadastro.patientId, patientId));
   return withTenant(
     ctx,
     async (tx) => {
-      const [c] = await tx
-        .select()
-        .from(patientCadastro)
-        .where(and(eq(patientCadastro.tenantId, ctx.tenantId), eq(patientCadastro.patientId, patientId)));
+      if (ctx.role === 'recepcao') {
+        const [c] = await tx.select(COLUNAS_DO_CADASTRO_DA_RECEPCAO).from(patientCadastro).where(doPaciente);
+        if (!c) return null;
+        await auditRead(tx, { entidade: 'patients', entidadeId: c.id, patientId });
+        return {
+          cpf: c.cpf,
+          nomeSocial: c.nomeSocial,
+          estadoCivil: c.estadoCivil as EstadoCivil | null,
+          escolaridade: c.escolaridade as Escolaridade | null,
+          ocupacao: c.ocupacao,
+          nacionalidade: c.nacionalidade,
+          naturalidade: c.naturalidade,
+          telefoneFixo: c.telefoneFixoE164,
+          cep: c.cep,
+          logradouro: c.logradouro,
+          numero: c.numero,
+          complemento: c.complemento,
+          bairro: c.bairro,
+          cidade: c.cidade,
+          uf: c.uf as Uf | null,
+        };
+      }
+      const [c] = await tx.select().from(patientCadastro).where(doPaciente); // nutri: a recepção tem a projeção própria (RNF-484 h)
       if (!c) return null;
       await auditRead(tx, { entidade: 'patients', entidadeId: c.id, patientId });
       return doBanco(c);

@@ -1,4 +1,5 @@
 import { semPermissaoPath } from '@/lib/session-rules';
+import { idValido } from '@/modules/pacientes/base';
 import type { Acesso } from '@/modules/relatorios/acesso';
 import { RANKING_POR, SECOES, type RankingPor, type Secao } from '@/modules/relatorios/constantes';
 import { periodoDaUrl, type ErroDoPeriodo, type Periodo } from '@/modules/relatorios/periodo';
@@ -20,10 +21,10 @@ export const ROTA_DA_IMPRESSAO = `${BASE}/imprimir`;
 export const ROTA_DO_CSV = '/api/painel/relatorios/csv';
 
 /**
- * RE-D51: no PR 1 todas as páginas e a rota chamam `requireNutri`/`requireApiNutri`, e o acesso é o da nutricionista (todas
- * as seções). A T11b troca por `requireEquipe` e pelo acesso da sessão.
+ * Plano 26 (T11b, RE-D51): as páginas e a rota chamam `requireEquipe`/`requireApiEquipe` e o acesso é o da sessão — o papel e a
+ * permissão do Financeiro (`secoesPermitidas`, RN-480).
  */
-export const ACESSO_DA_NUTRI: Acesso = { papel: 'nutri', financeiro: true };
+export const acessoDaEquipe = (papel: 'nutri' | 'recepcao', financeiro: boolean): Acesso => ({ papel, financeiro });
 
 /** Plano 26 (RE-D47): "Sem permissão" para a seção que o acesso não vê — o Financeiro pela permissão, o resto por ser da nutricionista. */
 export const semPermissaoDaSecao = (s: Secao): string => semPermissaoPath(s === 'financeiro' ? 'financeiro' : 'nutri');
@@ -53,6 +54,8 @@ export type FiltroDaUrl = {
   /** RN-492: "Mais consultas" sem `por`; `porValido` falso com um valor fora da lista. */
   por: RankingPor;
   porValido: boolean;
+  /** Plano 26 (T11a, RN-482): o `?local=` no formato de id (a página só o usa se for uma das opções do consultório). */
+  local: string | null;
 };
 
 /**
@@ -73,6 +76,7 @@ export function filtroDaUrl(sp: URLSearchParams, agora: Date, fuso: string): Fil
     doLink: !r.erro && comFiltro ? { de: r.periodo.de, ate: r.periodo.ate } : null,
     por,
     porValido: porBruto === null || porBruto === '' || porBruto === por,
+    local: idValido(sp.get('local')) ? sp.get('local') : null,
   };
 }
 
@@ -84,26 +88,28 @@ function comBusca(caminho: string, pares: [string, string | null | undefined][])
 }
 
 /** A página de uma seção, com o período (abas, "Voltar aos relatórios") ou o `?erro=periodo` (volta do CSV). */
-export function urlDaSecao(secao: Secao, o: { de?: string; ate?: string; por?: RankingPor; erro?: 'periodo' } = {}): string {
+export function urlDaSecao(secao: Secao, o: { de?: string; ate?: string; por?: RankingPor; erro?: 'periodo'; local?: string | null } = {}): string {
   return comBusca(ROTA_DA_SECAO[secao], [
     ['de', o.de],
     ['ate', o.ate],
     ['por', secao === 'ranking' ? o.por : null],
+    ['local', secao === 'planos' ? null : o.local], // Planos não têm local (RN-482)
     ['erro', o.erro],
   ]);
 }
 
-const daExportacao = (caminho: string, secao: Secao, p: Periodo, por: RankingPor) =>
+const daExportacao = (caminho: string, secao: Secao, p: Periodo, por: RankingPor, local: string | null) =>
   comBusca(caminho, [
     ['secao', secao],
     ['de', p.de],
     ['ate', p.ate],
     ['por', secao === 'ranking' ? por : null],
+    ['local', local],
   ]);
-/** "Baixar CSV": sempre o período dos números da tela. */
-export const urlDoCsv = (secao: Secao, p: Periodo, por: RankingPor) => daExportacao(ROTA_DO_CSV, secao, p, por);
-/** "Ver versão para imprimir": sempre o período dos números da tela. */
-export const urlDaImpressao = (secao: Secao, p: Periodo, por: RankingPor) => daExportacao(ROTA_DA_IMPRESSAO, secao, p, por);
+/** "Baixar CSV": sempre o período (e o local) dos números da tela. */
+export const urlDoCsv = (secao: Secao, p: Periodo, por: RankingPor, local: string | null = null) => daExportacao(ROTA_DO_CSV, secao, p, por, local);
+/** "Ver versão para imprimir": sempre o período (e o local) dos números da tela. */
+export const urlDaImpressao = (secao: Secao, p: Periodo, por: RankingPor, local: string | null = null) => daExportacao(ROTA_DA_IMPRESSAO, secao, p, por, local);
 
 /** RN-493: a conferência da origem mora em `@/lib/navegacao-propria` (também a usa a impressão da agenda, Plano 23). */
 export { navegacaoDaPropriaOrigem } from '@/lib/navegacao-propria';

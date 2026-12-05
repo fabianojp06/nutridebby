@@ -18,7 +18,7 @@ const ITEM = 'flex min-h-11 flex-wrap items-center gap-x-3 rounded-xl px-2 hover
  * (para ela, só "Faltou"), "Solicitações" (pedidos de paciente cadastrado, Plano 23; os de pessoa nova ficam com a
  * nutricionista, RE-D59) e "O que os pacientes fizeram na agenda". Nada do Início da nutricionista: indicadores do mês
  * (ficam em Relatórios › Agenda), armazenamento, WhatsApp, IA, exames, dúvidas, diários e documentos. Os links levam às
- * telas da agenda, que no PR 2 ainda dão "Sem permissão" (a T10 as abre; a Equipe nasce desligada até lá, RE-D52).
+ * telas da agenda, que o PR 3 (T10) abre à recepção.
  */
 export async function InicioDaRecepcao({ nome, ctx, tenant }: { nome: string; ctx: TenantContext; tenant: Pick<TenantRow, 'fuso' | 'antecedenciaMinH'> }) {
   const { agendaDeHoje, presenca, solicitacoes, novidades } = await inicioDaRecepcao(ctx, tenant, new Date());

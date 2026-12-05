@@ -4019,3 +4019,49 @@ a busca da caixa (`buscaDaUrl`, `src/app/painel/mensagens/lista.tsx`) corta em 1
   `src/modules/notificacoes/push.test.ts`).
 - `CLAUDE.md` regras 1, 8 e 9: a frase do Plano 25 completada com o upload, a fila `chat-anexo`, a varredura, a ordem de
   travas da resposta à dúvida e `duvidaParaResponder` sem `auditRead`.
+
+## 5.15 Agenda e Relatórios pela recepção (Plano 26, PR 3, T10 e T11a; RN-509, RN-510, RN-482, RN-490, RE-D44, RE-D59, RE-D62)
+
+**Papel** (`src/modules/agenda/papel.ts`, RE-D58): `exigirEquipe(ctx)` troca o `ctx.role === 'nutri'` só nas funções de
+`FUNCOES_DA_RECEPCAO` (a lista fechada: marcar, mover, cancelar, presença, `agendaDoPeriodo`, `agendaParaImprimir`, Solicitações,
+`locaisDoPainel`, `locaisParaFiltro`, `consultasDoPaciente`, `haBloqueioNoHorario`); o teste de fonte
+(`src/modules/agenda/recepcao.test.ts`) exige que quem chama `exigirEquipe` esteja na lista e vice-versa. As outras (horários,
+locais, aniversariantes, `motivoDoCancelamentoDaNutri`, `consultaParaIniciarAtendimento`) continuam só `nutri`.
+
+**O que muda por papel** (um ramo por papel, nunca um `if` espalhado):
+- *Marcar/mover* (`consultas.ts`): paciente travado por colunas (`carregarPacienteDaRecepcaoParaEscrita`); local lido sem `FOR SHARE`
+  (a política de UPDATE do local não é dela e a linha não voltaria: `comLocal(…, papel)`); `lerConsultaParaEscrita` nunca carrega
+  `motivo_cancelamento` (`ConsultaTravada`, `COLUNAS_SEM_MOTIVO`); as leituras de `appointments` são por colunas
+  (`COLUNAS_DA_CONSULTA`).
+- *Cancelar* (`cancelamento.ts`): `cancelado_por = 'nutri'` sem `motivo_cancelamento` (o gatilho dela o fixa).
+- *Presença* (`presenca.ts`): a recepção só registra "Faltou" (recusa "Realizada" antes da transação e a correção de "Realizada"); o
+  atendimento ligado vem de `app_consulta_tem_atendimento` (RE-D62), nulo = "não encontrada".
+- *Visões* (`visoes.ts`, `agendaDoPeriodoNaTransacao(…, papel)`): sem `garantirLocaisIniciais`, bloqueios sem motivo
+  (`lerBloqueiosSemMotivo`, `BloqueioSemMotivo`), "Primeira consulta"/"Retorno" por `app_retorno_das_consultas`
+  (`retornosDaRecepcao`; janela com um dia a mais de cada lado), previsão por `app_previsoes_de_retorno`
+  (`previsoesDeRetornoDaRecepcao`, `retorno.ts`), sem o marcador de aniversário. A impressão usa a mesma leitura e grava o
+  `exportar` com o ator dela.
+- *Solicitações* (`solicitacoes.ts`): só os pedidos de paciente cadastrado (`public_booking_requests` é negada a ela); sem rótulo de
+  origem (`origem: null`); aceitar e recusar com `exigirEquipe`; a pessoa nova → `PedidoMudouError` ("já respondido"); a recusa dela
+  não grava motivo.
+- *Locais* (`locais.ts`): `locaisDoPainel` devolve `linkSala: null` e `comSala` (a sala nunca sai do módulo; quem marca online sem
+  link herda a sala no servidor).
+
+**Telas** (`ROTAS_DA_RECEPCAO`): `/painel/agenda`, `/nova`, `/consultas/[id]`, `/pendencias`, `/solicitacoes`, `/imprimir` e as actions
+`agendarAction`, `moverAction`, `cancelarAction`, `presencaAction`, `aceitarAction`, `recusarAction`. Em `consultas/[id]/page.tsx` a
+recepção vê "Abrir cadastro" (não o prontuário), só "Faltou", sem Cobrança (RE-D61: `cobranca-actions.ts` continua `requireNutri`),
+sem "Iniciar atendimento", sem o motivo do cancelamento e sem o bloco do questionário. `AbasDaAgenda` mostra Agenda, Solicitações e
+Pendências. Teste das páginas com o espião de leituras negadas: `src/app/painel/agenda/recepcao.test.ts`.
+
+**Relatórios, Fase B (T11a)**: o filtro "Local" (`?local=`, só com mais de um local contando os arquivados; "(arquivado)" na opção;
+desligado nos Planos, com a nota) chega a `prepararSecao` como `localId` e recorta Pacientes (consulta não cancelada nem pedido no
+local no período), Atendimentos (só consultas realizadas no local; novo × retorno olha a vida toda), Agenda (consultas do local),
+Financeiro (`filtroDeLocal`, a regra da US-416; "Pago" e o resultado "—") e Ranking. A Agenda ganha "Retornos previstos" e
+"Previstos com consulta marcada" (previsão do último atendimento com previsão de cada paciente; com o filtro, "—": a previsão não tem
+local); "Canceladas pelo paciente" inclui `pedido_desistido`. O `local` vai ao `entidade_id` da exportação e às URLs (abas, CSV,
+impressão). Testes: `src/modules/relatorios/fase-b.test.ts`.
+
+**Divergência conhecida**: o marcador "Retorno previsto" da agenda da nutricionista usa a previsão do atendimento **mais novo** (sem
+previsão nele, sem marcador); o da recepção, e o relatório de Agenda das duas sessões, usam a do último atendimento **com**
+previsão (a função `app_previsoes_de_retorno`, RN-510).
+

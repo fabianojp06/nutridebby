@@ -15,7 +15,8 @@ import { FORA_DO_PAINEL, ROTAS_DA_RECEPCAO } from './rotas-da-recepcao';
  * não chama guarda nenhuma só desenha (não importa módulo, banco nem sessão).
  */
 const NUTRI = ['requireNutri', 'requireApiNutri', 'carregarProntuario', 'acessoComDocumentos'] as const;
-const EQUIPE = ['requireEquipe', 'requireApiEquipe'] as const;
+// `carregarCadastro` (T9, `cadastro/[id]/carregar.ts`) chama `requireEquipe`: as páginas do cadastro da recepção dependem dele
+const EQUIPE = ['requireEquipe', 'requireApiEquipe', 'carregarCadastro'] as const;
 const GUARDAS = [...NUTRI, ...EQUIPE];
 const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const LE_DADOS = /from '@\/(modules|db)\/([^']+)'|from '@\/lib\/(tenant-session|session|paciente-session|api-auth)'/g;
@@ -95,7 +96,7 @@ describe('ROTAS_DA_RECEPCAO (RN-513): negação por padrão no app', () => {
     expect(violacoesDasRotas(DO_PAINEL, ROTAS_DA_RECEPCAO)).toEqual([]);
   });
 
-  it('o PR 2 libera só o Início, as telas de aviso, o manual e as duas actions de preferências (escolherTemaAction continua só da nutricionista)', () => {
+  it('a lista libera o Início, as telas de aviso, o manual, as duas actions de preferências (escolherTemaAction continua só da nutricionista) e, no PR 3, pacientes e cadastro', () => {
     expect([...ROTAS_DA_RECEPCAO].sort()).toEqual(
       [
         '/painel',
@@ -104,6 +105,49 @@ describe('ROTAS_DA_RECEPCAO (RN-513): negação por padrão no app', () => {
         '/painel/preferencias/actions.ts#alternarTemaAction',
         '/painel/preferencias/actions.ts#marcarGuiaAction',
         '/painel/sem-permissao',
+        // PR 3, T9
+        '/painel/pacientes',
+        '/painel/pacientes/novo',
+        '/painel/cadastro/[id]',
+        '/painel/cadastro/[id]/consultas',
+        '/painel/pacientes/actions.ts#criarPacienteAction',
+        '/painel/pacientes/actions.ts#atualizarPacienteAction',
+        // PR 3, T10
+        '/painel/agenda',
+        '/painel/agenda/nova',
+        '/painel/agenda/consultas/[id]',
+        '/painel/agenda/pendencias',
+        '/painel/agenda/solicitacoes',
+        '/painel/agenda/imprimir',
+        '/painel/agenda/actions.ts#agendarAction',
+        '/painel/agenda/actions.ts#moverAction',
+        '/painel/agenda/actions.ts#cancelarAction',
+        '/painel/agenda/actions.ts#presencaAction',
+        '/painel/agenda/solicitacoes/actions.ts#aceitarAction',
+        '/painel/agenda/solicitacoes/actions.ts#recusarAction',
+        // PR 3, T11b
+        '/painel/financeiro',
+        '/painel/financeiro/lancamentos',
+        '/painel/financeiro/lancamentos/novo',
+        '/painel/financeiro/lancamentos/[id]',
+        '/painel/financeiro/pendencias',
+        '/painel/financeiro/pendencias/[patientId]',
+        '/painel/financeiro/relatorios',
+        '/painel/financeiro/lancamentos/actions.ts#criarLancamentoAction',
+        '/painel/financeiro/lancamentos/actions.ts#editarLancamentoAction',
+        '/painel/financeiro/lancamentos/actions.ts#receberLancamentoAction',
+        '/painel/financeiro/lancamentos/actions.ts#desfazerRecebimentoAction',
+        '/painel/financeiro/lancamentos/actions.ts#cancelarLancamentoAction',
+        '/api/painel/financeiro/lancamentos.csv',
+        '/api/painel/financeiro/fluxo-de-caixa.csv',
+        '/painel/relatorios',
+        '/painel/relatorios/atendimentos',
+        '/painel/relatorios/planos',
+        '/painel/relatorios/agenda',
+        '/painel/relatorios/financeiro',
+        '/painel/relatorios/ranking',
+        '/painel/relatorios/imprimir',
+        '/api/painel/relatorios/csv',
       ].sort(),
     );
     expect(FORA_DO_PAINEL).toEqual([
@@ -132,6 +176,13 @@ describe('ROTAS_DA_RECEPCAO (RN-513): negação por padrão no app', () => {
     const s = semComentarios(readFileSync('src/app/painel/pacientes/[id]/prontuario.ts', 'utf8'));
     expect(s).toMatch(/export const carregarProntuario = cache\(async[\s\S]*?requireNutri\(/);
     expect(s).not.toMatch(/requireEquipe\(|requireApiEquipe\(/);
+  });
+
+  it('carregarCadastro (as páginas do cadastro da recepção dependem dele) chama requireEquipe e manda a nutricionista ao Perfil', () => {
+    const s = semComentarios(readFileSync('src/app/painel/cadastro/[id]/carregar.ts', 'utf8'));
+    expect(s).toMatch(/export const carregarCadastro = cache\(async[\s\S]*?requireEquipe\(/);
+    expect(s).not.toMatch(/requireNutri\(/);
+    expect(s).toMatch(/papel === 'nutri'\) redirect\(`\/painel\/pacientes\/\$\{id\}\/perfil`\)/);
   });
 
   describe('controle positivo (rascunhos)', () => {

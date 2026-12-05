@@ -6,11 +6,12 @@ import { idValido } from '@/modules/pacientes/base';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { diaDoAniversario, lerVisao, periodoDaVisao, type Visao } from './calendario';
 import { listarConsultasNaTransacao, STATUS_ATIVOS, type Consulta, type TenantAgenda } from './consultas';
-import { lerBloqueios, lerRegras, type BloqueioSalvo, type RegraSalva } from './disponibilidade';
+import { lerBloqueios, lerBloqueiosSemMotivo, lerRegras, type BloqueioSalvo, type BloqueioSemMotivo, type RegraSalva } from './disponibilidade';
 import { dataDaAgendaOuHoje, inicioDoDia, partesNoFuso, somarDias } from './fuso';
 import { sobrepoe } from './horarios';
 import { garantirLocaisIniciais } from './locais';
-import { previsoesDeRetorno } from './retorno';
+import { exigirEquipe } from './papel';
+import { previsoesDeRetorno, previsoesDeRetornoDaRecepcao } from './retorno';
 import { SELO_PRESENCA_A_REGISTRAR, selosDaConsulta, sqlEhRetorno } from './status';
 
 /**
@@ -77,7 +78,7 @@ export type ItemDaAgenda = Consulta & { tipoConsulta: TipoConsulta; selos: strin
 export type Marcador = { patientId: string; nome: string; data: string };
 export type AgendaDoPeriodo = {
   itens: ItemDaAgenda[];
-  bloqueios: BloqueioSalvo[];
+  bloqueios: (BloqueioSalvo | BloqueioSemMotivo)[];
   retornos: Marcador[];
   aniversarios: Marcador[];
   regras: RegraSalva[];
@@ -114,6 +115,37 @@ async function primeirosPorPaciente(tx: Tx, ids: string[]): Promise<Map<string, 
     from ${patients} p
     where p.id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
   return new Map(r.rows.map((x) => [x.id, { realizada: x.realizada ? new Date(x.realizada) : null, atendimento: x.atendimento }]));
+}
+
+/**
+ * Plano 26 (RN-510, RE-D27): "Primeira consulta"/"Retorno" na sessão da recepção, sem ler o prontuário: `consultations` é negada
+ * a ela (a leitura voltaria vazia e toda consulta viraria "Primeira consulta" em silêncio), então o selo vem de
+ * `app_retorno_das_consultas` (`SECURITY DEFINER`, só o id da consulta e o booleano). A janela leva um dia a mais de cada
+ * lado (a consulta que cruza a meia-noite entra na leitura da tela); passa de 13 meses só com a Lista de um paciente por um
+ * ano inteiro — cabe (12 meses mais dois dias). Consulta que a função não devolve (paciente escondido) fica "Primeira consulta".
+ */
+async function retornosDaRecepcao(tx: Tx, de: string, ate: string): Promise<Map<string, boolean>> {
+  const r = await tx.execute<{ appointment_id: string; retorno: boolean }>(sql`select appointment_id, retorno from app_retorno_das_consultas(${somarDias(de, -1)}::date, ${somarDias(ate, 1)}::date)`);
+  return new Map(r.rows.map((x) => [x.appointment_id, x.retorno]));
+}
+
+/**
+ * Plano 26 (RN-510): "Primeira consulta"/"Retorno" de consultas soltas (a fila de Solicitações) na sessão da recepção, pela função
+ * `SECURITY DEFINER`. Os instantes viram datas UTC com um dia de folga de cada lado (o fuso do consultório está a no máximo um
+ * dia da data UTC); a janela é fatiada em até 360 dias com a folga (a função aceita 13 meses).
+ */
+export async function tiposDasConsultasDaRecepcao(tx: Tx, inicios: Date[], ids: string[]): Promise<Map<string, TipoConsulta>> {
+  const validos = new Set(ids.filter(idValido));
+  const r = new Map<string, TipoConsulta>();
+  if (!validos.size || !inicios.length) return r;
+  const dia = (d: Date) => d.toISOString().slice(0, 10);
+  const minimo = dia(new Date(Math.min(...inicios.map((d) => d.getTime()))));
+  const maximo = dia(new Date(Math.max(...inicios.map((d) => d.getTime()))));
+  for (let de = minimo; de <= maximo; de = somarDias(de, 359)) {
+    const ate = somarDias(de, 358) < maximo ? somarDias(de, 358) : maximo;
+    for (const [id, retorno] of await retornosDaRecepcao(tx, de, ate)) if (validos.has(id)) r.set(id, retorno ? 'retorno' : 'primeira');
+  }
+  return r;
 }
 
 const bissexto = (a: number) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
@@ -172,9 +204,20 @@ const naGrade = (c: Pick<Consulta, 'status'>) => c.status !== 'cancelada';
 /** RN-417: a mesma regra de `pendenciasDePresenca` (US-037): agendada ou confirmada que terminou há mais de 24 h. */
 const presencaARegistrar = (c: Pick<Consulta, 'status' | 'fim'>, agora: Date) => STATUS_ATIVOS.includes(c.status) && c.fim.getTime() < agora.getTime() - DIA_MS;
 
-/** `agendaDoPeriodo` numa transação já aberta (a impressão lê e grava o `exportar` na mesma, RN-419). Sessão `nutri`. */
-export async function agendaDoPeriodoNaTransacao(tx: Tx, tenant: Pick<TenantAgenda, 'id' | 'fuso' | 'enderecoConsultorio'>, f: FiltrosDaAgenda, agora: Date): Promise<AgendaDoPeriodo> {
-  await garantirLocaisIniciais(tx, tenant); // AG-D45: o consultório criado depois da migration ganha o "Consultório"
+/**
+ * `agendaDoPeriodo` numa transação já aberta (a impressão lê e grava o `exportar` na mesma, RN-419). Sessão `nutri` ou, Plano 26
+ * (RN-509, RN-510), `recepcao` (`papel`): sem os locais iniciais (ela não grava), os bloqueios sem o motivo, o "Retorno" e a
+ * previsão pelas funções `SECURITY DEFINER`, e sem o marcador de aniversário (é da nutricionista).
+ */
+export async function agendaDoPeriodoNaTransacao(
+  tx: Tx,
+  tenant: Pick<TenantAgenda, 'id' | 'fuso' | 'enderecoConsultorio'>,
+  f: FiltrosDaAgenda,
+  agora: Date,
+  papel: 'nutri' | 'recepcao' = 'nutri',
+): Promise<AgendaDoPeriodo> {
+  const recepcao = papel === 'recepcao';
+  if (!recepcao) await garantirLocaisIniciais(tx, tenant); // AG-D45: o consultório criado depois da migration ganha o "Consultório"
   const hoje = hojeNoFuso(tenant.fuso, agora);
   const periodo = periodoDaVisao(f.visao, f.data, { comPaciente: !!f.paciente, hoje });
   const de = inicioDoDia(periodo.de, tenant.fuso);
@@ -185,30 +228,38 @@ export async function agendaDoPeriodoNaTransacao(tx: Tx, tenant: Pick<TenantAgen
     f.local ? eq(appointments.localId, f.local) : undefined,
     f.paciente ? eq(appointments.patientId, f.paciente) : undefined,
   ];
-  const lidas = await listarConsultasNaTransacao(tx, and(...filtros), { ordem: 'asc', limite: LIMITE_DE_CONSULTAS, comLocal: true });
+  const lidas = await listarConsultasNaTransacao(tx, and(...filtros), { ordem: 'asc', limite: LIMITE_DE_CONSULTAS, comLocal: true, semLink: recepcao });
   const consultas = f.visao === 'lista' ? lidas : lidas.filter(naGrade);
-  const bloqueios = await lerBloqueios(tx, de, ate);
+  const bloqueios: AgendaDoPeriodo['bloqueios'] = recepcao ? await lerBloqueiosSemMotivo(tx, de, ate) : await lerBloqueios(tx, de, ate);
   const regras = (await lerRegras(tx)).filter((r) => !f.local || r.localId === f.local || r.localId === null);
-  const primeiros = await primeirosPorPaciente(tx, [...new Set(consultas.map((c) => c.patientId))]);
+  const primeiros = recepcao ? null : await primeirosPorPaciente(tx, [...new Set(consultas.map((c) => c.patientId))]);
+  const retornosDela = recepcao ? await retornosDaRecepcao(tx, periodo.de, periodo.ate) : null;
   const itens: ItemDaAgenda[] = consultas.map((c) => {
-    const p = primeiros.get(c.patientId);
+    const p = primeiros?.get(c.patientId);
     const dia = partesNoFuso(c.inicio, tenant.fuso).data;
-    const retorno = (!!p?.realizada && p.realizada.getTime() < c.inicio.getTime()) || (!!p?.atendimento && p.atendimento < dia);
+    const retorno = retornosDela ? retornosDela.get(c.id) === true : (!!p?.realizada && p.realizada.getTime() < c.inicio.getTime()) || (!!p?.atendimento && p.atendimento < dia);
     const selos = selosDaConsulta(c, bloqueios.some((b) => sobrepoe(b, c)));
     if (presencaARegistrar(c, agora)) selos.push(SELO_PRESENCA_A_REGISTRAR);
     return { ...c, tipoConsulta: retorno ? 'retorno' : 'primeira', selos };
   });
-  const aniversarios = f.aniversario && f.visao !== 'lista' ? await aniversariosDoPeriodo(tx, periodo.dias, f.paciente) : [];
+  const aniversarios = f.aniversario && f.visao !== 'lista' && !recepcao ? await aniversariosDoPeriodo(tx, periodo.dias, f.paciente) : [];
   // RN-430: o marcador vale nos dias da visão (fora da Lista), para qualquer local — a previsão não tem local
-  const retornos = MARCADOR_RETORNO_LIGADO && f.retorno && f.visao !== 'lista' ? await previsoesDeRetorno(tx, periodo.de, periodo.ate, { patientId: f.paciente }, agora) : [];
+  const comRetornos = MARCADOR_RETORNO_LIGADO && f.retorno && f.visao !== 'lista';
+  const retornos = !comRetornos
+    ? []
+    : recepcao
+      ? await previsoesDeRetornoDaRecepcao(tx, periodo.de, periodo.ate, { patientId: f.paciente }, agora)
+      : await previsoesDeRetorno(tx, periodo.de, periodo.ate, { patientId: f.paciente }, agora);
   return { itens, bloqueios, retornos, aniversarios, regras, periodo, opcoes: await opcoesDosFiltros(tx, f) };
 }
 
 /**
- * A agenda de uma visão (US-404, US-405). Marcadores só quando ligados, fora da Lista: "Aniversário" e "Retorno previsto"
- * (`previsoesDeRetorno`, RN-430). Sem `auditRead` (AG-D30), inclusive com o filtro de paciente.
+ * A agenda de uma visão (US-404, US-405). Marcadores só quando ligados, fora da Lista: "Aniversário" (só da nutricionista) e
+ * "Retorno previsto" (`previsoesDeRetorno`, RN-430). Sem `auditRead` (AG-D30), inclusive com o filtro de paciente. Plano 26
+ * (RN-509): a nutricionista e a recepção.
  */
 export async function agendaDoPeriodo(ctx: TenantContext, tenant: Pick<TenantAgenda, 'id' | 'fuso' | 'enderecoConsultorio'>, f: FiltrosDaAgenda, deps: { db?: Db; agora?: Date } = {}): Promise<AgendaDoPeriodo> {
-  if (ctx.role !== 'nutri') throw new Error('agenda: só a sessão nutri'); // RN-400, antes de abrir a transação
-  return withTenant(ctx, (tx) => agendaDoPeriodoNaTransacao(tx, tenant, f, deps.agora ?? new Date()), deps.db ?? getDb());
+  exigirEquipe(ctx); // RN-400, antes de abrir a transação
+  const papel = ctx.role === 'recepcao' ? 'recepcao' : 'nutri';
+  return withTenant(ctx, (tx) => agendaDoPeriodoNaTransacao(tx, tenant, f, deps.agora ?? new Date(), papel), deps.db ?? getDb());
 }

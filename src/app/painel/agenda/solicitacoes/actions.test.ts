@@ -16,7 +16,7 @@ import { TERMO_PACIENTE } from '@/modules/pacientes/termo-paciente';
  */
 const sessao = vi.hoisted(() => ({ atual: null as unknown, revalidados: [] as string[] }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireNutri: async () => sessao.atual }));
+vi.mock('@/lib/tenant-session', () => ({ requireNutri: async () => sessao.atual, requireEquipe: async () => ({ ...(sessao.atual as object), papel: 'nutri' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: (p: string) => void sessao.revalidados.push(p) }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {

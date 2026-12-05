@@ -26,9 +26,10 @@ function Marca({ nome, valor, rotulo, marcada }: { nome: string; valor: string; 
   );
 }
 
-export function FiltrosDaAgendaForm({ f, opcoes, hoje }: { f: FiltrosDaAgenda; opcoes: AgendaDoPeriodo['opcoes']; hoje: string }) {
+export function FiltrosDaAgendaForm({ f, opcoes, hoje, papel = 'nutri' }: { f: FiltrosDaAgenda; opcoes: AgendaDoPeriodo['opcoes']; hoje: string; papel?: 'nutri' | 'recepcao' }) {
   // "Aniversários" não vale na Lista (sem marcadores); "Mostrar 24 horas", só na grade de horas (Dia e Semana)
-  const comAniversario = f.visao !== 'lista';
+  // Plano 26 (RN-509): o marcador de aniversário é da nutricionista (a recepção não tem Aniversariantes)
+  const comAniversario = f.visao !== 'lista' && papel !== 'recepcao';
   // "Previsões de retorno" (AG-D73, ligado na T9): marcador, como o aniversário — fora da Lista
   const comRetorno = MARCADOR_RETORNO_LIGADO && f.visao !== 'lista';
   const com24Horas = f.visao === 'dia' || f.visao === 'semana';

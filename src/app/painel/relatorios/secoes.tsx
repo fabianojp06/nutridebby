@@ -74,7 +74,7 @@ const linhaDoMes = (mes: string, valores: (string | number)[]): LinhaDaTabela =>
   valores,
 });
 
-function Pacientes({ d }: { d: RelPacientes }) {
+function Pacientes({ d, comLocal }: { d: RelPacientes; comLocal: boolean }) {
   const L = M.pacientes.linhas;
   const T = M.pacientes.titulos;
   const comPercentual = (linhas: LinhaContagem[], recuo = false): LinhaDaTabela[] =>
@@ -128,7 +128,7 @@ function Pacientes({ d }: { d: RelPacientes }) {
             colunas={colunas}
             linhas={[...comPercentual(d.fase), ...comPercentual(d.faixas, true)]}
           />
-          <Notas textos={[M.pacientes.notas.arredondados]} />
+          <Notas textos={[M.pacientes.notas.arredondados, ...(comLocal ? [M.pacientes.notas.local] : [])]} />
         </Bloco>
       </div>
       <Bloco id="rel-novos" titulo={T.novos}>
@@ -152,7 +152,7 @@ function Pacientes({ d }: { d: RelPacientes }) {
   );
 }
 
-function Atendimentos({ d }: { d: RelAtendimentos }) {
+function Atendimentos({ d, comLocal }: { d: RelAtendimentos; comLocal: boolean }) {
   const C = M.atendimentos.colunas;
   return (
     <Bloco id="rel-atendimentos" titulo={M.titulosDaSecao.atendimentos}>
@@ -178,7 +178,7 @@ function Atendimentos({ d }: { d: RelAtendimentos }) {
           ]),
         )}
       />
-      <Notas textos={[M.atendimentos.notas.umaVez, M.atendimentos.notas.retorno]} />
+      <Notas textos={[M.atendimentos.notas.umaVez, M.atendimentos.notas.retorno, ...(comLocal ? [M.atendimentos.notas.local] : [])]} />
     </Bloco>
   );
 }
@@ -256,7 +256,7 @@ function Agenda({ d, impressao }: { d: RelAgenda; impressao: boolean }) {
             m.canceladasConsultorio,
             m.marcadasPeloPaciente,
             m.retornos,
-            ...(comPrevisoes ? [m.retornosPrevistos ?? 0, m.previstosComConsulta ?? 0] : []),
+            ...(comPrevisoes ? [m.retornosPrevistos ?? '—', m.previstosComConsulta ?? '—'] : []),
           ]),
         )}
       />
@@ -265,16 +265,14 @@ function Agenda({ d, impressao }: { d: RelAgenda; impressao: boolean }) {
   );
 }
 
-function Financeiro({ d, impressao }: { d: RelFinanceiro; impressao: boolean }) {
+function Financeiro({ d, impressao, papel }: { d: RelFinanceiro; impressao: boolean; papel: 'nutri' | 'recepcao' }) {
   const F = M.financeiro;
   const C = F.colunas;
   if (!d.configurado) {
     return (
       <div className="space-y-3">
         <p>{F.naoConfigurado}</p>
-        {!impressao && (
-          <BotaoLink href="/painel/financeiro/configuracoes">{F.configurar}</BotaoLink>
-        )}
+        {!impressao && (papel === 'recepcao' ? <p>{F.peca}</p> : <BotaoLink href="/painel/financeiro/configuracoes">{F.configurar}</BotaoLink>)}
       </div>
     );
   }
@@ -415,22 +413,28 @@ export function ConteudoDaSecao<S extends Secao>({
   secao,
   dados,
   impressao = false,
+  comLocal = false,
+  papel = 'nutri',
 }: {
   secao: S;
   dados: DadosDaSecao[S];
   impressao?: boolean;
+  /** T11a (RN-482): o filtro de local está ligado — as notas da §6.2 dizem o que a contagem é. */
+  comLocal?: boolean;
+  /** T11b (US-484): sem o Financeiro configurado, a recepção lê "Peça à nutricionista…" no lugar do botão de configurar. */
+  papel?: 'nutri' | 'recepcao';
 }) {
   switch (secao) {
     case 'pacientes':
-      return <Pacientes d={dados as RelPacientes} />;
+      return <Pacientes d={dados as RelPacientes} comLocal={comLocal} />;
     case 'atendimentos':
-      return <Atendimentos d={dados as RelAtendimentos} />;
+      return <Atendimentos d={dados as RelAtendimentos} comLocal={comLocal} />;
     case 'planos':
       return <Planos d={dados as RelPlanos} />;
     case 'agenda':
       return <Agenda d={dados as RelAgenda} impressao={impressao} />;
     case 'financeiro':
-      return <Financeiro d={dados as RelFinanceiro} impressao={impressao} />;
+      return <Financeiro d={dados as RelFinanceiro} impressao={impressao} papel={papel} />;
     case 'ranking':
       return <Ranking d={dados as RelRanking} impressao={impressao} />;
   }

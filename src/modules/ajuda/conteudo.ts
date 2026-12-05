@@ -53,12 +53,12 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'pacientes',
-    versao: 3, // Plano 23 (T11, T12): o filtro "Local" na busca; 2 = Plano 18: abas da lista, Ações e o cadastro em seções
+    versao: 4, // Plano 26 (T9): o convite enviado pela nutricionista, com o e-mail conferido; 3 = Plano 23 (T11, T12): o filtro "Local" na busca; 2 = Plano 18: abas da lista, Ações e o cadastro em seções
     padrao: /^\/painel\/pacientes(\/novo)?$/,
     titulo: 'Pacientes',
     ajuda: {
       resumo: 'A lista dos seus pacientes. Tudo começa aqui: cadastrar, convidar para o app e abrir o prontuário.',
-      secoes: [{ titulo: 'Passo a passo', itens: ['Clique em "Novo paciente" e preencha nome, data de nascimento, sexo e e-mail.', 'Ao salvar, o paciente recebe o convite para o app por e-mail (e por WhatsApp, se você marcar "Enviar convite por WhatsApp" com a autorização). Se o convite vencer, use "Reenviar convite" em "Acesso ao app", na aba Perfil da ficha.', 'Use a busca para achar pelo nome ou pelo e-mail; os arquivados ficam na aba Inativos.', 'Em "Local", veja só os pacientes com consulta naquele local; os locais arquivados com consulta aparecem em "Arquivados".'] }],
+      secoes: [{ titulo: 'Passo a passo', itens: ['Clique em "Novo paciente" e preencha nome, data de nascimento, sexo e e-mail.', 'Ao salvar, o paciente recebe o convite para o app por e-mail (e por WhatsApp, se você marcar "Enviar convite por WhatsApp" com a autorização). Se o convite vencer, use "Reenviar convite" em "Acesso ao app", na aba Perfil da ficha.', 'Paciente cadastrado pela recepção não recebe o convite sozinho: em "Acesso ao app", na aba Perfil, use "Enviar convite" e confira o e-mail na confirmação antes de enviar.', 'Use a busca para achar pelo nome ou pelo e-mail; os arquivados ficam na aba Inativos.', 'Em "Local", veja só os pacientes com consulta naquele local; os locais arquivados com consulta aparecem em "Arquivados".'] }],
     },
     passos: [
       { alvo: 'novo-paciente', titulo: 'Novo paciente', texto: 'Comece cadastrando o paciente. O convite para o app sai por e-mail ao salvar.' },
@@ -840,7 +840,8 @@ export const GUIAS: readonly Guia[] = [
     // Plano 26 (PR 1, spec §6.2): só da nutricionista na v1; a v2 (PR 3, T11a) traz a recepção e a frase do local. Antes
     // do Financeiro, que continua o último da lista (as rotas não se cruzam). A impressão fica em SEM_AJUDA.
     id: 'relatorios',
-    versao: 1,
+    versao: 2, // Plano 26 (T11a, T11b): o filtro de local e a recepção; 1 = PR 1, só a nutricionista
+    papeis: ['nutri', 'recepcao'],
     padrao: /^\/painel\/relatorios(\/(atendimentos|planos|agenda|financeiro|ranking))?$/,
     titulo: 'Relatórios',
     ajuda: {
@@ -851,6 +852,8 @@ export const GUIAS: readonly Guia[] = [
           itens: [
             'Escolha os meses em "De" e "Até" (até 12 meses) e clique em "Aplicar". Sem escolher, os relatórios mostram o mês atual e os 11 anteriores.',
             'Ao trocar de aba, o período escolhido continua o mesmo.',
+            'Com mais de um local, o filtro "Local" mostra só as consultas daquele local; os planos alimentares não têm local.',
+            'A recepção vê as abas Pacientes e Agenda e, com a permissão, Financeiro; as outras são da nutricionista.',
             'Use "Baixar CSV" para abrir os números numa planilha ou "Ver versão para imprimir" para imprimir ou salvar em PDF.',
           ],
         },
@@ -867,7 +870,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       { alvo: 'abas-relatorios', titulo: 'Seções dos relatórios', texto: 'Cada aba mostra um assunto. Os números são do consultório inteiro, sem abrir nenhum prontuário.' },
-      { alvo: 'filtro-periodo', titulo: 'Período', texto: 'Escolha até 12 meses.' },
+      { alvo: 'filtro-periodo', titulo: 'Período', texto: 'Escolha até 12 meses. Com mais de um local, filtre por local.' },
       { alvo: 'exportar', titulo: 'Baixar ou imprimir', texto: 'Baixe em CSV para planilha ou imprima e salve em PDF.' },
     ],
   },
@@ -910,6 +913,146 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },
       { alvo: 'ajuda', titulo: 'Ajuda em cada tela', texto: 'Em qualquer tela, este botão explica o que dá para fazer ali e abre o manual.' },
       { alvo: 'conta', titulo: 'Sua conta', texto: 'Segurança, o manual, este tour e o Sair ficam aqui.' },
+    ],
+  },
+  // Plano 26 (T9, RN-508, RN-515): a lista de pacientes e o cadastro da recepção. Sem Configurações, Realizada, Ver bloqueados,
+  // etiqueta nem arquivar (guarda em conteudo.test.ts).
+  {
+    id: 'recepcao-pacientes',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/pacientes(\/novo)?$/,
+    titulo: 'Pacientes (recepção)',
+    ajuda: {
+      resumo: 'A lista dos pacientes do consultório. A recepção cadastra, corrige os dados de contato e marca consulta; o prontuário é só da nutricionista.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Clique em "Novo paciente" e preencha nome, data de nascimento, sexo e e-mail. O convite para o app é enviado pela nutricionista.',
+            'Use a busca para achar o paciente pelo nome ou pelo e-mail; as abas separam ativos e inativos.',
+            'Clique no nome para abrir o cadastro. Em Ações, escolha "Abrir cadastro" ou "Marcar consulta".',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Para corrigir o e-mail de um paciente, peça à nutricionista.',
+            'Pacientes que pediram a exclusão dos dados não aparecem aqui.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'novo-paciente', titulo: 'Novo paciente', texto: 'Comece cadastrando o paciente. Só nome, nascimento, sexo e e-mail são obrigatórios.' },
+      { alvo: 'busca-pacientes', titulo: 'Busca', texto: 'Ache um paciente pelo nome ou pelo e-mail. As abas separam ativos e inativos.' },
+      { alvo: 'acoes-paciente', titulo: 'Ações', texto: 'Em Ações você abre o cadastro do paciente ou marca uma consulta sem sair da lista.' },
+      { alvo: 'cadastro-paciente', titulo: 'Cadastro do paciente', texto: 'O cadastro fica em seções. O e-mail só a nutricionista corrige.' },
+    ],
+  },
+  {
+    id: 'recepcao-cadastro',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/cadastro\/[^/]+(\/consultas)?$/,
+    titulo: 'Cadastro do paciente (recepção)',
+    ajuda: {
+      resumo: 'O cadastro do paciente: dados de contato, documento e endereço. A aba Consultas lista as consultas dele.',
+      secoes: [
+        {
+          titulo: 'O que dá para fazer aqui',
+          itens: [
+            'Corrigir nome, data de nascimento, sexo, telefone, documento e endereço, e clicar em "Salvar cadastro".',
+            'Abrir a aba Consultas para ver as consultas do paciente e abrir cada uma na agenda.',
+            'Clicar em "Marcar consulta" para marcar um horário para este paciente.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'O e-mail aparece só para leitura: para corrigi-lo, peça à nutricionista.',
+            'O convite para o app é enviado pela nutricionista.',
+            'Tudo o que você altera e cada cadastro que você abre fica no Histórico de acessos do paciente.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'abas-cadastro', titulo: 'Cadastro e Consultas', texto: 'O Cadastro tem os dados do paciente; Consultas lista as consultas dele.' },
+      { alvo: 'cadastro-paciente', titulo: 'Dados do paciente', texto: 'Corrija os dados e clique em Salvar cadastro. O e-mail só a nutricionista corrige.' },
+    ],
+  },
+  // Plano 26 (T10, RN-509): a agenda da recepção. Sem Horários, Locais, Aniversariantes, "Realizada" nem "Iniciar atendimento".
+  {
+    id: 'recepcao-agenda',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/agenda(\/(nova|pendencias|solicitacoes|imprimir|consultas\/[^/]+))?$/,
+    titulo: 'Agenda (recepção)',
+    ajuda: {
+      resumo: 'A agenda do consultório: marcar, remarcar e cancelar consultas, registrar a falta do paciente e responder os pedidos de consulta de quem já é paciente.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Clique em "Nova consulta", escolha o paciente, o local, o dia e a hora e confirme em "Marcar consulta". O paciente recebe o aviso.',
+            'Abra uma consulta para remarcar em "Alterar data e hora" ou para cancelar. Cancelar avisa o paciente.',
+            'Depois do horário, abra a consulta e use "Faltou" quando o paciente não veio. A recepção registra só a falta; o atendimento é registrado pela nutricionista.',
+            'Em Solicitações, aceite ou recuse os pedidos de consulta de pacientes já cadastrados.',
+            'Use "Ver versão para imprimir" para imprimir a agenda ou salvar em PDF.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Pedidos de pessoas ainda sem cadastro ficam com a nutricionista.',
+            'Para ver os dados do paciente, abra o cadastro dele: na consulta, use "Abrir cadastro".',
+            'O motivo de um cancelamento não aparece na recepção.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'nova-consulta', titulo: 'Nova consulta', texto: 'Marque uma consulta: escolha o paciente, o local, o dia e a hora. O paciente recebe o aviso.' },
+      { alvo: 'periodo-agenda', titulo: 'Dia, semana, mês e lista', texto: 'Escolha como ver a agenda e navegue pelos períodos. A lista mostra as consultas com o dia.' },
+      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Filtre por local ou por paciente.' },
+      { alvo: 'abas-agenda', titulo: 'Solicitações e pendências', texto: 'Responda os pedidos de consulta dos pacientes e veja as consultas sem registro de presença.' },
+    ],
+  },
+  // Plano 26 (T11b, RN-506, RE-D61): o Financeiro da recepção (com a permissão). Sem Configurações, cobrança da consulta nem "Realizada".
+  {
+    id: 'recepcao-financeiro',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/financeiro(\/(lancamentos|pendencias|relatorios)(\/.*)?)?$/,
+    titulo: 'Financeiro (recepção)',
+    ajuda: {
+      resumo: 'O caixa do consultório, com a permissão que a nutricionista deu: lançamentos, pagamentos pendentes dos pacientes e relatórios. Os ajustes do caixa e do valor da consulta são só da nutricionista.',
+      secoes: [
+        {
+          titulo: 'O que dá para fazer aqui',
+          itens: [
+            'Lançar uma entrada ou uma saída em "Nova entrada" ou "Nova saída" e marcar como recebido ou pago quando o dinheiro entrar ou sair.',
+            'Ver os pagamentos pendentes dos pacientes, um por paciente, e receber cada um.',
+            'Baixar os lançamentos em CSV, em Relatórios.',
+            'Não escreva informações de saúde na descrição dos lançamentos.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Se o Financeiro ainda não foi configurado, peça à nutricionista para configurar.',
+            'Lançamento não se apaga: "Cancelar lançamento" tira o lançamento dos totais, e ele continua na lista, como Cancelado.',
+            'Se a permissão do Financeiro for tirada, as telas voltam a "Sem permissão".',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'financeiro-secoes', titulo: 'Seções do Financeiro', texto: 'Resumo, Lançamentos, Pagamentos pendentes e Relatórios ficam nesta barra.' },
+      { alvo: 'financeiro-cartoes', titulo: 'Resumo do mês', texto: 'O saldo atual, as entradas e as saídas do mês e os pagamentos pendentes dos pacientes.' },
+      { alvo: 'financeiro-novo', titulo: 'Novo lançamento', texto: 'Informe valor, categoria e vencimento. Marque "Já foi recebido" (ou "Já foi pago") se o dinheiro já entrou ou saiu. Não escreva informações de saúde na descrição.' },
+      { alvo: 'financeiro-pendentes', titulo: 'Pagamentos pendentes', texto: 'As cobranças que os pacientes ainda não pagaram, uma linha por paciente. Clique em "Ver" para receber cada uma.' },
     ],
   },
   // Plano 26 (RE-D20, RN-500, revisão da P26-08): a Segurança da conta da recepção, com o 2FA obrigatório e sem o que é da

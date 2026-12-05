@@ -6,6 +6,7 @@ import { nomeDoMesDoAno } from './calendario';
 import { ROTULO_MODALIDADE } from './constantes';
 import type { TenantAgenda } from './consultas';
 import { inicioDoDia, partesNoFuso, somarDias } from './fuso';
+import { exigirEquipe } from './papel';
 import { ROTULO_STATUS, ROTULO_TIPO_CONSULTA } from './status';
 import { agendaDoPeriodoNaTransacao, type FiltrosDaAgenda } from './visoes';
 
@@ -39,12 +40,12 @@ export async function agendaParaImprimir(
   f: FiltrosDaAgenda,
   deps: { db?: Db; agora?: Date } = {},
 ): Promise<AgendaParaImprimir> {
-  if (ctx.role !== 'nutri') throw new Error('agenda: só a sessão nutri'); // RN-400, antes de abrir a transação
+  exigirEquipe(ctx); // RN-400 (Plano 26: nutricionista ou recepção), antes de abrir a transação
   const agora = deps.agora ?? new Date();
   return withTenant(
     ctx,
     async (tx) => {
-      const a = await agendaDoPeriodoNaTransacao(tx, tenant, { ...f, aniversario: false, retorno: false }, agora);
+      const a = await agendaDoPeriodoNaTransacao(tx, tenant, { ...f, aniversario: false, retorno: false }, agora, ctx.role === 'recepcao' ? 'recepcao' : 'nutri');
       const { fuso } = tenant;
       const hora = (d: Date) => partesNoFuso(d, fuso).hora;
       const dias = a.periodo.dias.flatMap((dia) => {

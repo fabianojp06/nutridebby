@@ -103,7 +103,7 @@ test('"Baixar CSV" da Agenda: o arquivo da RN-494 (BOM, ";", CRLF) com o períod
   const texto = bytes.subarray(3).toString('utf8');
   expect(texto.endsWith('\r\n')).toBe(true);
   const linhas = texto.split('\r\n').slice(0, -1);
-  expect(linhas[0]).toBe('Mês;Marcadas;Realizadas;Faltas;Taxa de faltas;Canceladas pelo paciente;Canceladas pelo consultório;Marcadas pelo paciente;Retornos');
+  expect(linhas[0]).toBe('Mês;Marcadas;Realizadas;Faltas;Taxa de faltas;Canceladas pelo paciente;Canceladas pelo consultório;Marcadas pelo paciente;Retornos;Retornos previstos;Previstos com consulta marcada');
   expect(linhas.slice(1).map((l) => l.split(';')[0])).toEqual([DE, mesAntes(1), ATUAL].map((m) => `${m.slice(5)}/${m.slice(0, 4)}`));
   await expect(nutri).toHaveURL(/\/painel\/relatorios\/agenda/); // a página fica
 });

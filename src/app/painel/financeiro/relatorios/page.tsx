@@ -1,6 +1,5 @@
-import { BotaoLink } from '@/components/ui/botao';
 import { Cartao } from '@/components/ui/cartao';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { OpcoesDoFiltroDeLocal } from '@/components/opcoes-de-local';
 import { MSG_FILTRO_LOCAL } from '@/modules/agenda/constantes';
 import { MSG_FINANCEIRO as M } from '@/modules/financeiro/constantes';
@@ -10,7 +9,7 @@ import { telaDeRelatorios } from '@/modules/financeiro/telas';
 import { SEM_LOCAL } from '@/modules/financeiro/tipos';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { Selecao } from '../lancamentos/comum';
-import { TopoDoFinanceiro } from '../topo';
+import { ConfigurarOuPedir, TopoDoFinanceiro } from '../topo';
 import { AlertaDoCsv } from './alerta-do-csv';
 import { BaixarCsv } from './baixar-csv';
 import { Barras } from './barras';
@@ -41,19 +40,17 @@ const ID_ERRO_FLUXO = 'fluxo-csv-erro-origem';
  * recusou o local (o alerta junto do "Local dos lançamentos").
  */
 export default async function Relatorios({ searchParams }: PageProps<'/painel/financeiro/relatorios'>) {
-  const { ctx, tenant } = await requireNutri('/painel/financeiro/relatorios');
+  const { ctx, tenant, papel } = await requireEquipe('/painel/financeiro/relatorios', { financeiro: true });
   const parametros = await searchParams;
   const um = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
   const tela = await telaDeRelatorios(ctx, tenant, { ano: um(parametros.ano), localId: um(parametros.local) });
   if (!tela.config) {
     return (
       <>
-        <TopoDoFinanceiro titulo={TITULO} parametros={parametros} />
+        <TopoDoFinanceiro papel={papel} titulo={TITULO} parametros={parametros} />
         <Cartao id="comece-titulo" titulo={M.comecePorAqui} className="max-w-2xl">
           <p>{M.comeceTexto}</p>
-          <BotaoLink href="/painel/financeiro/configuracoes" className="mt-4">
-            {M.configurar}
-          </BotaoLink>
+          <ConfigurarOuPedir papel={papel} rotulo={M.configurar} />
         </Cartao>
       </>
     );
@@ -67,7 +64,7 @@ export default async function Relatorios({ searchParams }: PageProps<'/painel/fi
   const erroNoFluxo = erroDeOrigem && parametros.csv === 'fluxo';
   return (
     <>
-      <TopoDoFinanceiro titulo={TITULO} parametros={parametros} />
+      <TopoDoFinanceiro papel={papel} titulo={TITULO} parametros={parametros} />
       <form method="get" className="flex flex-wrap items-end gap-3">
         <div className="min-w-32">
           <Selecao id="ano" rotulo={R.ano} defaultValue={String(ano)}>

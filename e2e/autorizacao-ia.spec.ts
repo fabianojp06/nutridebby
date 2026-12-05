@@ -18,6 +18,7 @@ test('link por e-mail: pedido → página sem login → autorizo → confirmaç�
   const paciente = await pacienteNoPortal(browser, nutri, '10.9.27.52');
   await nutri.goto(`${paciente.prontuario}/privacidade`);
   const antes = new Date();
+  nutri.once('dialog', (d) => d.accept().catch(() => undefined)); // RE-D60: o e-mail é conferido antes de o pedido sair
   await nutri.getByRole('button', { name: 'Enviar pedido de autorização por e-mail' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Pedido enviado. O link vale por 7 dias.' })).toBeVisible();
   expect(await violacoesNoPainel(nutri), 'aba Privacidade com a seção Uso de IA').toEqual([]);
