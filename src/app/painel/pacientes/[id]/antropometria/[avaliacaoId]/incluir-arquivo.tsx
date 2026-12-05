@@ -92,7 +92,7 @@ export function IncluirArquivo({ tipo, patientId, avaliacaoId, ocupadas, temLaud
   });
 
   return (
-    <form ref={form} id={p} onSubmit={enviar} noValidate className="space-y-3 rounded-2xl border border-borda p-4">
+    <form ref={form} id={p} method="post" onSubmit={enviar} noValidate className="space-y-3 rounded-2xl border border-borda p-4">
       {foto && <input type="hidden" name="tipo" value="foto" />}
       {foto && (
         <div className="space-y-1">

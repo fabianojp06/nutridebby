@@ -4,7 +4,7 @@ import { useActionState, useRef, useState } from 'react';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { BotaoLink, classeDoBotao } from '@/components/ui/botao';
 import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
-import { excluirArquivoAction, type ExcluirArquivoState } from './actions';
+import type { ExcluirArquivoState } from './actions';
 import { IncluirArquivo } from './incluir-arquivo';
 
 const M = MSG_ANTROPO;
@@ -22,6 +22,8 @@ export type LinhaDeArquivo = {
 type Props = {
   patientId: string;
   avaliacaoId: string;
+  /** `excluirArquivoAction` já ligada ao paciente e à avaliação por quem renderiza no servidor (SUS-128). */
+  excluirAction: (anterior: ExcluirArquivoState, dados: FormData) => Promise<ExcluirArquivoState>;
   linhas: LinhaDeArquivo[];
   total: string;
   bloqueado: boolean;
@@ -39,8 +41,8 @@ type Props = {
  * não o desmontam) e mostra a mensagem mais recente — "Enviando…", a da inclusão ou a da exclusão; o bloqueio vai em
  * `role="alert"`. Excluir pede a confirmação da spec.
  */
-export function ArquivosDaAvaliacao({ patientId, avaliacaoId, linhas, total, bloqueado, ocupadas, anexos, temLaudo, verFotos }: Props) {
-  const [estado, excluir, excluindo] = useActionState<ExcluirArquivoState, FormData>(excluirArquivoAction.bind(null, patientId, avaliacaoId), {});
+export function ArquivosDaAvaliacao({ patientId, avaliacaoId, excluirAction, linhas, total, bloqueado, ocupadas, anexos, temLaudo, verFotos }: Props) {
+  const [estado, excluir, excluindo] = useActionState<ExcluirArquivoState, FormData>(excluirAction, {});
   // a mensagem mais recente: a do envio (fetch) ou a da exclusão (action); o relógio do servidor não entra na conta
   const [ultima, setUltima] = useState<'inclusao' | 'exclusao' | null>(null);
   const [inclusao, setInclusao] = useState('');

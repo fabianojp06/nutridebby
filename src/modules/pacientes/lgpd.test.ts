@@ -76,6 +76,16 @@ vi.mock('@/modules/ia/nutri-paciente/lgpd', async (importOriginal) => {
 // envios não) ou, uma vez só, `execute` (a rede do cadastro, o primeiro passo do tenant)
 // Plano 29: também `delete`, uma vez só (a rede das tarefas, o primeiro DELETE do tenant)
 const falhas = vi.hoisted(() => ({ porTenant: new Map<string, { metodo: 'select' | 'execute' | 'delete'; umaVez: boolean }>() }));
+vi.mock('./avaliacao-arquivos', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./avaliacao-arquivos')>();
+  return {
+    ...real,
+    apagarArquivosDasAvaliacoes: vi.fn(real.apagarArquivosDasAvaliacoes),
+    arquivosDeAvaliacaoRestantes: vi.fn(real.arquivosDeAvaliacaoRestantes),
+    apagarArquivosDosAnonimizados: vi.fn(real.apagarArquivosDosAnonimizados),
+  };
+});
+
 vi.mock('@/db/tenant', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/db/tenant')>();
   const withTenant: typeof real.withTenant = (ctx, fn, db) => {

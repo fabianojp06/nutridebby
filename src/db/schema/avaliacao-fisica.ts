@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { anthropometry, patients } from './pacientes';
 import { storedFiles, tenants } from './platform';
 
@@ -75,7 +76,7 @@ export const anthropometryVersoes = pgTable(
     patientId: uuid('patient_id').notNull(),
     anthropometryId: uuid('anthropometry_id').notNull(),
     versao: smallint('versao').notNull(),
-    dados: jsonb('dados').$type<Record<string, unknown>>().notNull(),
+    dados: jsonbSeguro('dados').$type<Record<string, unknown>>().notNull(),
     justificativa: text('justificativa').notNull(),
     /** Gatilho: a usuária da sessão. Sem FK. */
     alteradoPor: uuid('alterado_por').notNull(),

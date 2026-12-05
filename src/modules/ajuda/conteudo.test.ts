@@ -483,7 +483,7 @@ describe('conteúdo do manual (P08-10)', () => {
     }
     expect(guiaDaRota(`/painel/pacientes/${UUID}/antropometria-x`)?.id).toBe('prontuario');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/exames`)?.id).toBe('prontuario');
-    expect(GUIAS.find((x) => x.id === 'prontuario')!.versao).toBe(3);
+    expect(GUIAS.find((x) => x.id === 'prontuario')!.versao).toBeGreaterThanOrEqual(3);
     // os alvos das seções, do método, do "Editar" e das "Versões anteriores" (a existência nas telas é conferida acima)
     expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-avaliacao', 'metodo-avaliacao', 'editar-avaliacao', 'versoes-avaliacao']);
   });

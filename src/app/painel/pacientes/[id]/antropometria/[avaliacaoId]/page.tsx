@@ -15,6 +15,7 @@ import { excluirAntropometriaAction } from '../actions';
 import { alturaNaTela, decimalOuTraco, mbNaTela, metodoNaTela, pesoNaTela } from '../apresentacao';
 import { FocoNoTitulo } from '../foco-no-titulo';
 import { ArquivosDaAvaliacao, type LinhaDeArquivo } from './arquivos';
+import { excluirArquivoAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -289,6 +290,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
       <ArquivosDaAvaliacao
         patientId={paciente.id}
         avaliacaoId={a.id}
+        excluirAction={excluirArquivoAction.bind(null, paciente.id, a.id)}
         linhas={linhas}
         total={M.totalArquivos(mbNaTela(r.arquivos.reduce((s, f) => s + f.bytes, 0)))}
         bloqueado={bloqueado}
