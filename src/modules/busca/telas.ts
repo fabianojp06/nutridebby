@@ -83,6 +83,8 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
   tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
   tela('Site profissional', '/painel/site', `${HUB} › Site profissional`, ['meu site', 'página pública', 'apresentação', 'foto do site', 'publicar site']),
   tela('Opiniões dos pacientes', '/painel/site/opinioes', `${HUB} › Site profissional › Opiniões`, ['avaliações', 'depoimentos', 'responder opinião', 'moderar opiniões', 'nota dos pacientes']),
+  // Plano 29 (T8b, TN-D75): o Google Agenda (só a nutricionista; a recepção não vê a integração)
+  tela('Google Agenda', '/painel/configuracoes/google-agenda', `${HUB} › Google Agenda`, ['agenda do Google', 'sincronizar agenda', 'conectar Google', 'horários no Google', 'Google Calendar']),
   // menu da conta
   tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];

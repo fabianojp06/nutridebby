@@ -1186,3 +1186,11 @@ Plano 22 (PR 2), #157. As de tipo Doc entram na próxima versão da spec ou do d
 Plano 23 (24/11/2026): #175 (AG-D82), #198 (AG-D80) e #199 (AG-D81) — eram #168, #191 e #192 antes da renumeração.
 Plano 22 (PR 4): #230 (Comp.).
 Plano 25 (PR 3): #236 (Comp.).
+
+## Plano 29, PR 3: Google Agenda
+
+Sem migration. Conteúdo: [§5.16](05-agenda-portal-conteudo.md#516-google-agenda-conexão-tela-e-varredura-plano-29-pr-3-t8-a-t10-pd-75) (módulo, rotas, tela, varredura, desconexão), [§6.14](06-worker-seguranca-operacao.md#614-google-agenda-no-worker-plano-29-pr-3) (filas, worker, variáveis),
+[§3.19](03-autenticacao-e-acesso.md#319-oauth-do-google-agenda-e-o-refresh-token-plano-29-pr-3) (OAuth e token), [§7.15](07-testes-qualidade-e-processo.md#715-testes-do-plano-29-pr-3-google-agenda) (testes e E2E) e [§8.7](08-sustentacao.md#87-google-agenda-o-que-olhar-quando-algo-não-chega-plano-29-pr-3) (sustentação).
+Divergências spec × código: lista numerada em [§5.16](05-agenda-portal-conteudo.md#divergências-do-plano-29-pr-3-nas-telas-e-no-worker) (404 depois da sessão, `api.ts` e `evento.ts` na T8a, `credenciais` no desconectar, `compartilhamentos.ts`, apagar primeiro, `agendaExiste` com 403, regras duplicadas no `CLAUDE.md`).
+Decisões TN-D3, TN-D44, TN-D54, TN-D69, TN-D70, TN-D71, TN-D73, TN-D79, TN-D80, TN-D82 e TN-D85 estão aplicadas como na spec; "documento.pdf" (TN-D78) é do PR 2.
+Runbook do dono: `docs/operacao/google-agenda.md` (P-T1, "Indisponível", volta atrás).

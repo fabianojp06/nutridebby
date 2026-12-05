@@ -1368,3 +1368,22 @@ medir**: a pilha só roda com a CPU liberada pelo dono). Detalhe geral da carga 
 sessão** (runner ocupado com o CI do #99) — rodar `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/recepcao.spec.ts e2e/equipe.spec.ts e2e/relatorios.spec.ts`
 antes do merge.
 
+## 7.15 Testes do Plano 29, PR 3 (Google Agenda)
+
+| Arquivo | O que prova |
+|---|---|
+| `src/env.test.ts` (bloco "Plano 29 … Google Agenda") | Credenciais juntas ou nenhuma, sem repetir o valor; `GOOGLE_BASE_TESTE` recusada em produção |
+| `src/modules/google-agenda/{oauth,token,conexao}.test.ts` | PKCE, cookie, selo por consultório, gravação sob trava (corrida entre retorno e desconexão com duas conexões), `salvarNome` e o histórico, `lerConexao` sem token |
+| `src/modules/google-agenda/{evento,api}.test.ts` | Chaves fechadas do corpo, títulos, nome só com a opção, id determinístico, cada código HTTP do Google |
+| `src/modules/google-agenda/sincronizar.test.ts` | Varredura contra o banco e um Google falso: janela, teto de 300, prazo de 120 s com relógio injetado, 2.000 origens sem mudança em ≤ 2 s, 409/404, `exportar` só com nome, queda entre a chamada e a gravação, recusas e e-mail, saúde da conexão, `sincronizarTodos`, log |
+| `src/modules/google-agenda/desconectar-job.test.ts` | Os três passos, Google fora do ar, o `DELETE` condicionado ao `calendario_id`, consultório suspenso |
+| `src/modules/google-agenda/guardas.test.ts` | Token só em `token.ts`; IA e portal não importam o módulo; worker sem credenciais; log |
+| `src/app/api/painel/google-agenda/*.test.ts`, `src/app/painel/configuracoes/google-agenda/page.test.ts` | Rotas (cookie `Secure`, 404 sem credenciais, corrida, `/revoke` nunca no retorno recusado) e os estados da tela |
+| `src/modules/pacientes/exportacao.test.ts` (blocos "Plano 29") | `compartilhamentos` nos dois escopos; `sincronizar.ts` e `desconectar-job.ts` fora do grafo do Next |
+| `src/modules/agenda/status-guarda.test.ts` | `evento.ts` (3) e `sincronizar.ts` (1) na tabela fechada de status (R-400) |
+
+**E2E do PR 3 (não rodado nesta sessão)**: `e2e/google-agenda.spec.ts` (conta `E2E_GOOGLE`, IP `10.9.29.130`) e o caso "Google Agenda" de
+`e2e/acessibilidade-painel.spec.ts` (conta `E2E_GOOGLE_AXE`, IP `10.9.29.131`) rodam contra o Google falso (`e2e/google-falso.ts`, terceiro
+`webServer` do `playwright.config.ts`, porta `GOOGLE_FALSO_PORTA`, padrão 4599; app e worker sobem com `GOOGLE_OAUTH_CLIENT_ID=e2e`,
+`GOOGLE_OAUTH_CLIENT_SECRET=e2e-segredo` e `GOOGLE_BASE_TESTE`). A semente apaga conexão e eventos do consultório principal (a `nutri` leva a
+`desconectando`, o `worker` apaga) e cria os dois consultórios do Google a cada execução. Roteiro: `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/google-agenda.spec.ts e2e/acessibilidade-painel.spec.ts e2e/agenda.spec.ts`.

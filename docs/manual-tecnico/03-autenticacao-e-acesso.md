@@ -895,3 +895,12 @@ Só os nomes. Os valores ficam no Easypanel.
 | 10 | Spec do Plano 26, RN-500: o 2FA obrigatório e o termo; não fala do "Esqueci minha senha" | A conta `recepcao` sem senha não recebe o link de redefinição (`sendResetPassword`, revisão da P26-07): sem isso, o `/reset-password` criaria a senha sem o termo | A resposta do endpoint não muda (US-002) |
 | 11 | RE-D70 (decisão da orquestradora, fora da spec do Plano 26 §14): o botão do aviso de inatividade passa a "Continuar na sessão" para toda a equipe | **Resolvida (`bfe38520`):** código, comentário de `src/app/api/sessao/ativa/route.ts`, RNF-06 e US-003 dizem "Continuar na sessão" (`session-rules.ts:49`) | A RE-D70 entra na §14 da spec no fechamento (T12, README) |
 | 12 | Spec do Plano 26, RN-500: aceite "obrigatório" do termo `sigilo-equipe-1.0` no primeiro acesso; versão nova não está prevista | **Resolvida (code review do PR 2):** a sessão exige o aceite da versão **em vigor** (`SIGILO_EQUIPE_TERMO`); a recepção ativa, com o 2FA, sem esse aceite, aceita em `/conta/acesso-desativado` (`aceitarTermoAction` → `aceitarTermoPendente`, `membro-da-equipe.ts`), que grava como o convite (`registrarAceiteDoSigilo`) e leva ao painel; a desativada vê só o aviso dela (§3.12, "Novo aceite do termo") | Textos novos RASCUNHO (`MSG_RECEPCAO.acessoDesativado.aceiteDoTermo`), sem fonte na spec §6.2; como subir a versão no runbook `docs/operacao/recepcao.md` |
+
+## 3.19 OAuth do Google Agenda e o refresh token (Plano 29, PR 3)
+
+O Google Agenda usa o fluxo de código com PKCE S256 e os escopos `openid`, `email` e `calendar.app.created` (só as agendas que o NutriDebby cria).
+O `state` é um nonce de 32 bytes e o verificador vai num cookie `__Host-nd-google` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, 10 min),
+**selado** com a finalidade `google-oauth-estado` e amarrado a consultório e usuária; o retorno apaga o cookie sempre. O refresh token fica
+selado (`sealSecret`, finalidade `google-agenda-refresh:{tenantId}`: outro consultório não o abre) e só `src/modules/google-agenda/token.ts` lê a
+coluna (guarda de grep em `guardas.test.ts`); o access token só vive em memória. O e-mail Google aparece só na tela da conexão. Só a sessão `nutri` conecta,
+reconecta, desconecta ou liga o nome; a recepção (Plano 26) é negada no banco e na tela.

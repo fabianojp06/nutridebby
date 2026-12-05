@@ -1299,3 +1299,20 @@ variável de ambiente nova: continuam as 33 filas da §6.2.3.
 - **Regra 3.** O filtro de local não leva nome de local nem de paciente a log; o CSV só leva o recorte no **nome do
   arquivo** em ASCII (`sufixoDoLocal`, `src/app/api/painel/financeiro/navegacao.ts:82`), nunca texto cru no
   `content-disposition`.
+
+## 6.14 Google Agenda no worker (Plano 29, PR 3)
+
+**Filas** (`src/jobs/queues.ts`, no fim, TN-D79): `google-agenda-varredura` (`retryLimit` 0, 120 s), `google-agenda` (`retryLimit` 0, 300 s,
+`deleteAfterSeconds` 3 600; payload `{ tenantId }`, `singletonKey` = tenantId) e `google-agenda-desconectar` (`retryLimit` 2, `retryDelay` 60).
+**Handlers** (`src/worker/index.ts`, no fim): com `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`, o worker agenda
+`google-agenda-varredura` (`*/2 * * * *`, `America/Sao_Paulo`); **sem elas**, faz `boss.unschedule('google-agenda-varredura')` (um `schedule` gravado
+antes continua no pg-boss) e os handlers de varredura e de `google-agenda` saem sem chamar o Google (RN-629). A varredura
+(`sincronizarTodos`) percorre os consultórios com um `withTenant` `worker` por consultório e enfileira `google-agenda` dos que têm
+conexão `ativa`; consultório suspenso é pulado, a desconexão não (RN-630).
+
+**Variáveis**: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` (app e worker, juntas ou nenhuma; a mensagem de erro do `env.ts` não repete o
+valor) e `GOOGLE_BASE_TESTE` (E2E; recusada em produção por `emProducao`). Nenhuma credencial existe no repositório: a P-T1 é do dono
+([runbook](../operacao/google-agenda.md)). **Segredo e log (RN-633)**: token, código, `state`, e-mail Google, nome de paciente e título de
+evento nunca em log, Sentry ou mensagem de erro; o log da rodada leva `tenantId`, contagens e códigos (testes com espiões em
+`sincronizar.test.ts` e `desconectar-job.test.ts`). **Volta atrás**: desconectar pela tela antes de voltar a imagem; o runbook diz como parar o envio
+tirando as variáveis do Easypanel.

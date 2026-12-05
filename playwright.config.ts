@@ -22,6 +22,11 @@ process.env.E2E_INICIO ??= new Date().toISOString();
 // PF-N16: 3000 é o painel do Easypanel na VPS; 3100 em dev/E2E local, 3000 em CI/containers.
 const baseURL = process.env.APP_URL ?? (process.env.CI ? 'http://localhost:3000' : 'http://localhost:3100');
 
+// Plano 29 (T10b, TN-D54, TN-D65): o "Google" falso do E2E (e2e/google-falso.ts) e as variáveis que apontam o app e o worker para
+// ele. O ID e o segredo são só de teste (nenhuma credencial do Google existe aqui); `GOOGLE_BASE_TESTE` é recusada em produção.
+const googlePorta = process.env.GOOGLE_FALSO_PORTA ?? '4599';
+const GOOGLE_DO_E2E = { GOOGLE_OAUTH_CLIENT_ID: 'e2e', GOOGLE_OAUTH_CLIENT_SECRET: 'e2e-segredo', GOOGLE_BASE_TESTE: `http://127.0.0.1:${googlePorta}`, GOOGLE_FALSO_PORTA: googlePorta };
+
 // SUS-117: os specs do portal do paciente que rodam também no WebKit (Safari do iPhone). Lista explícita, por arquivo:
 // entra o spec cujo assunto é o portal (entrar, Hoje, diário, plano, PWA e offline); os do painel ficam só no Chromium.
 // Fora, de propósito: `lembretes.spec.ts` (3 dos 4 testes são o axe do painel, com o tema da conta da nutricionista),
@@ -70,18 +75,27 @@ export default defineConfig({
       // Plano 14A (A-D4): retenção zero só no E2E/dev, com o sandbox (também no worker, abaixo: app e worker iguais)
       // IA_PROVEDOR=sandbox aqui também (R9, manual técnico 10.10): fora do CI, o .env.local não traz a IA — sem ela, a IA Nutri
       // fica `ausente` e /p/plano/ia/autorizar volta ao plano (o beforeAll do acessibilidade e do acessibilidade-painel)
-      env: { SESSAO_TESTE_MS: '30000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1' },
+      env: { SESSAO_TESTE_MS: '30000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
       // e-mails (Mailpit) são enviados pelo worker
       command: 'pnpm worker',
-      env: { IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1' },
+      env: { IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
       wait: { stdout: /worker iniciado/ },
       reuseExistingServer: false,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+    },
+    {
+      // Plano 29 (T10b): o Google falso, em memória; sobe antes de os dois acima serem usados pelo spec do Google Agenda
+      command: 'node_modules/.bin/tsx e2e/google-falso.ts',
+      env: { GOOGLE_FALSO_PORTA: googlePorta },
+      url: `http://127.0.0.1:${googlePorta}/teste/estado`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
     },
   ],
 });
