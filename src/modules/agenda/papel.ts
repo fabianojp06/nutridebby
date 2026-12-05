@@ -6,7 +6,7 @@ import type { TenantContext } from '@/db/tenant';
  * (`exigirNutri` de cada arquivo). O teste de fonte (`recepcao.test.ts`) fecha as duas listas: quem chama `exigirEquipe` está
  * aqui, quem está aqui chama `exigirEquipe`, e nenhuma delas lê tabela negada à recepção (RE-D62: vazio calado não é recusa).
  */
-export function exigirEquipe(ctx: Pick<TenantContext, 'role'>, mensagem = 'agenda: só a sessão da nutricionista ou da recepção'): void {
+export function exigirEquipe(ctx: Pick<TenantContext, 'role'>, mensagem = 'agenda: só a sessão nutri ou recepcao'): void {
   if (ctx.role !== 'nutri' && ctx.role !== 'recepcao') throw new Error(mensagem); // RN-400, antes de abrir a transação
 }
 
@@ -17,4 +17,16 @@ export function exigirEquipe(ctx: Pick<TenantContext, 'role'>, mensagem = 'agend
 export const FUNCOES_DA_RECEPCAO: readonly string[] = [
   'locais.ts#locaisParaFiltro',
   'consultas.ts#consultasDoPaciente',
+  'locais.ts#locaisDoPainel',
+  'disponibilidade.ts#haBloqueioNoHorario',
+  'visoes.ts#agendaDoPeriodo',
+  'cancelamento.ts#cancelarConsulta',
+  'consultas.ts#agendarPelaNutri',
+  'consultas.ts#moverConsulta',
+  'presenca.ts#registrarPresenca',
+  'solicitacoes.ts#listarSolicitacoes',
+  'solicitacoes.ts#abaDeSolicitacoes',
+  'solicitacoes.ts#aceitarSolicitacao',
+  'solicitacoes.ts#recusarSolicitacao',
+  'impressao.ts#agendaParaImprimir',
 ];

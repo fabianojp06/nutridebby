@@ -693,14 +693,16 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
   });
   it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*`', () => {
     const ids = guiasDoPapel('recepcao').map((g) => g.id);
-    expect(ids).toEqual(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-seguranca']); // o índice do manual dela, exato (T9: pacientes e cadastro)
+    expect(ids).toEqual(['recepcao-inicio', 'recepcao-pacientes', 'recepcao-cadastro', 'recepcao-agenda', 'recepcao-seguranca']); // o índice do manual dela, exato (T9: pacientes e cadastro; T10: agenda)
     expect(ids.filter((id) => !id.startsWith('recepcao-'))).toEqual([]);
     expect(guiaDaRota('/painel/pacientes', 'recepcao')?.id).toBe('recepcao-pacientes');
     expect(guiaDaRota('/painel/pacientes/novo', 'recepcao')?.id).toBe('recepcao-pacientes');
     expect(guiaDaRota(`/painel/cadastro/${UUID}`, 'recepcao')?.id).toBe('recepcao-cadastro');
     expect(guiaDaRota(`/painel/cadastro/${UUID}/consultas`, 'recepcao')?.id).toBe('recepcao-cadastro');
     expect(guiaDaRota(`/painel/cadastro/${UUID}`)).toBeNull(); // a nutricionista: SEM_AJUDA
-    for (const rota of [`/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/agenda', '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
+    for (const rota of ['/painel/agenda', '/painel/agenda/nova', '/painel/agenda/pendencias', '/painel/agenda/solicitacoes', '/painel/agenda/imprimir', `/painel/agenda/consultas/${UUID}`]) expect(guiaDaRota(rota, 'recepcao')?.id, rota).toBe('recepcao-agenda');
+    for (const rota of ['/painel/agenda/horarios', '/painel/agenda/locais', '/painel/agenda/aniversariantes']) expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull(); // só da nutricionista
+    for (const rota of [`/painel/pacientes/${UUID}`, `/painel/pacientes/${UUID}/plano-alimentar`, '/painel/diarios', '/painel/configuracoes', '/painel/financeiro', '/painel/relatorios'])
       expect(guiaDaRota(rota, 'recepcao'), rota).toBeNull();
     expect(guiaDaRota('/conta/seguranca', 'recepcao')?.id).toBe('recepcao-seguranca');
     expect(guiasDoPapel('nutri').map((g) => g.id)).not.toContain('recepcao-inicio');

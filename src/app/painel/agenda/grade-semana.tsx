@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { hhmmDe } from '@/modules/agenda/calendario';
 import { MSG_VISOES as M } from '@/modules/agenda/constantes';
-import type { BloqueioSalvo } from '@/modules/agenda/disponibilidade';
+import type { BloqueioSalvo, BloqueioSemMotivo } from '@/modules/agenda/disponibilidade';
 import { diaCurto, inicioDoDia, partesNoFuso, somarDias } from '@/modules/agenda/fuso';
 import { ROTULO_TIPO_CONSULTA, SELO_PRESENCA_A_REGISTRAR } from '@/modules/agenda/status';
 import type { ItemDaAgenda, Marcador } from '@/modules/agenda/visoes';
@@ -21,7 +21,7 @@ type Props = {
   faixa: { de: number; ate: number };
   caption: string;
   itens: ItemDaAgenda[];
-  bloqueios: BloqueioSalvo[];
+  bloqueios: (BloqueioSalvo | BloqueioSemMotivo)[];
   marcadores: { aniversarios: Marcador[]; retornos: Marcador[] };
 };
 
@@ -49,7 +49,8 @@ function ItemDaGrade({ c, fuso, grande = false }: { c: ItemDaAgenda; fuso: strin
 
 /** O bloqueio recortado ao dia: "Bloqueado: {motivo}" e o horário dentro do dia. */
 type BloqueioDoDia = { id: string; texto: string; horario: string; inicioMin: number };
-function bloqueiosDoDia(bloqueios: BloqueioSalvo[], dia: string, fuso: string): BloqueioDoDia[] {
+/** Plano 26: sem a chave `motivo` (a recepção não a lê), o texto é só "Bloqueado". */
+function bloqueiosDoDia(bloqueios: (BloqueioSalvo | BloqueioSemMotivo)[], dia: string, fuso: string): BloqueioDoDia[] {
   const ini = inicioDoDia(dia, fuso);
   const fim = inicioDoDia(somarDias(dia, 1), fuso);
   return bloqueios
@@ -57,7 +58,7 @@ function bloqueiosDoDia(bloqueios: BloqueioSalvo[], dia: string, fuso: string): 
     .map((b) => {
       const de = b.inicio > ini ? partesNoFuso(b.inicio, fuso).minutos : 0;
       const ate = b.fim < fim ? partesNoFuso(b.fim, fuso).minutos : 24 * 60;
-      return { id: b.id, texto: M.bloqueado(b.motivo), horario: `${hhmmDe(de)}–${hhmmDe(ate)}`, inicioMin: de };
+      return { id: b.id, texto: M.bloqueado('motivo' in b ? b.motivo : ''), horario: `${hhmmDe(de)}–${hhmmDe(ate)}`, inicioMin: de };
     });
 }
 

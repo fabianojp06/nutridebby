@@ -323,20 +323,30 @@ export async function excluirLocal(ctx: TenantContext, id: string, deps: Deps = 
 }
 
 /** O que os seletores de local do painel mostram (Nova consulta, Alterar, Horários). A sala só vai à tela da equipe. */
-export type LocalDoSeletor = Pick<LocalRow, 'id' | 'nome' | 'linkSala' | 'principal'> & { tipo: TipoDeLocal };
+export type LocalDoSeletor = Pick<LocalRow, 'id' | 'nome' | 'linkSala' | 'principal'> & {
+  tipo: TipoDeLocal;
+  /** Plano 26 (RN-509): na sessão da recepção a sala nunca sai do módulo (`linkSala` nulo); `comSala` só diz que há uma ("Vazio = a sala fixa"). */
+  comSala?: boolean;
+};
 
 /**
  * AG-D45 / RN-407: os locais ativos para os seletores do painel, o principal primeiro, depois de garantir os locais iniciais
- * (e o local das regras antigas). Só a sessão `nutri` (nunca passar a sala a um componente do portal).
+ * (e o local das regras antigas). Só a equipe (nunca passar a sala a um componente do portal; a recepção recebe `linkSala` nulo).
  */
 export async function locaisDoPainel(ctx: TenantContext, deps: Deps = {}): Promise<LocalDoSeletor[]> {
-  exigirNutri(ctx);
+  exigirEquipe(ctx, 'locais de atendimento: só a sessão da nutricionista ou da recepção');
+  const recepcao = ctx.role === 'recepcao';
   return withTenant(
     ctx,
     async (tx) => {
-      const [t] = await tx.select({ id: tenants.id, enderecoConsultorio: tenants.enderecoConsultorio }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-      if (t) await garantirLocaisIniciais(tx, t);
-      return locaisDoSeletor(tx);
+      // a recepção não grava locais: o "Consultório" inicial nasce quando a nutricionista abre a agenda (AG-D45)
+      if (!recepcao) {
+        const [t] = await tx.select({ id: tenants.id, enderecoConsultorio: tenants.enderecoConsultorio }).from(tenants).where(eq(tenants.id, ctx.tenantId));
+        if (t) await garantirLocaisIniciais(tx, t);
+      }
+      const locais = await locaisDoSeletor(tx);
+      // RN-509: o link da sala não sai do módulo para a recepção; quem marca online sem informar link herda a sala no servidor
+      return recepcao ? locais.map((l) => ({ ...l, linkSala: null, comSala: !!l.linkSala })) : locais;
     },
     deps.db ?? getDb(),
   );

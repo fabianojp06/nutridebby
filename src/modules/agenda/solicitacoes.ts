@@ -14,12 +14,13 @@ import { travarPedidosDoTenant } from './agendamento-paciente';
 import { aceitarPedidoPublico } from './agendamento-publico';
 import { avisarNutriDaConsulta } from './aviso-nutri';
 import { MSG_AGENDA } from './constantes';
-import { ConsultaError, type TenantAgenda } from './consultas';
+import { COLUNAS_SEM_MOTIVO, ConsultaError, type TenantAgenda } from './consultas';
+import { exigirEquipe } from './papel';
 import { quandoComFuso } from './fuso';
 import { linkDeOutroHorario } from './link-outro-horario';
 import { PedidoMudouError } from './pedido-mudou';
 import { prazoDoPedido } from './status';
-import { tiposDasConsultas } from './visoes';
+import { tiposDasConsultas, tiposDasConsultasDaRecepcao } from './visoes';
 
 export { PedidoMudouError };
 
@@ -39,13 +40,17 @@ export { PedidoMudouError };
  */
 
 export type PedidoNaFila =
-  | { tipo: 'consulta'; id: string; patientId: string; nome: string; inicio: Date; fim: Date; local: string | null; origem: 'app' | 'pagina'; pedidoEm: Date; respondaAte: Date; primeiraOnline: boolean }
+  | { tipo: 'consulta'; id: string; patientId: string; nome: string; inicio: Date; fim: Date; local: string | null; origem: 'app' | 'pagina' | null; pedidoEm: Date; respondaAte: Date; primeiraOnline: boolean }
   | { tipo: 'pessoa_nova'; id: string; nome: string; inicio: Date; fim: Date; local: string | null; origem: 'pagina'; pedidoEm: Date; respondaAte: Date; primeiraOnline: boolean };
 
 type Deps = { db?: Db; agora?: Date; appUrl?: string };
 type Alvo = { tipo: 'consulta' | 'pessoa_nova'; id: string };
 
-/** RN-400: só a sessão da nutricionista responde pedidos; conferido antes de abrir a transação. */
+/**
+ * RN-400: só a equipe responde pedidos — a nutricionista e, Plano 26 (RN-509, RE-D59), a recepção, e esta só os de paciente
+ * cadastrado (`public_booking_requests` e a pessoa nova são só da nutricionista: `exigirNutri` nas funções delas); conferido
+ * antes de abrir a transação.
+ */
 const exigirNutri = (ctx: TenantContext) => {
   if (ctx.role !== 'nutri') throw new Error('agenda: só a sessão nutri');
 };
@@ -66,33 +71,43 @@ const quandoAvisar = (agora: Date, fuso: string) => (emHorarioSilencioso(agora, 
  * aguardar; nunca o e-mail, o telefone nem o IP. Leitura da agenda: sem `auditRead` (RN-414).
  */
 export async function listarSolicitacoes(ctx: TenantContext, tenant: Pick<TenantAgenda, 'antecedenciaMinH'>, deps: Deps = {}): Promise<PedidoNaFila[]> {
-  exigirNutri(ctx);
+  exigirEquipe(ctx);
+  const recepcao = ctx.role === 'recepcao'; // RE-D59: a fila dela só tem pedido de paciente cadastrado; `public_booking_requests` é negada a ela
   const agora = deps.agora ?? new Date();
   return withTenant(
     ctx,
     async (tx) => {
       const rs = await tx
-        .select({ c: appointments, nome: patients.nome, local: locaisAtendimento.nome, daPagina: daPagina.mapWith(Boolean) })
+        .select({
+          c: { id: appointments.id, patientId: appointments.patientId, inicio: appointments.inicio, fim: appointments.fim, modalidade: appointments.modalidade, createdAt: appointments.createdAt },
+          nome: patients.nome,
+          local: locaisAtendimento.nome,
+          // a origem ("pela página") vem de `public_booking_requests`: a recepção não a lê (sem ela, sem rótulo)
+          daPagina: (recepcao ? sql<boolean>`false` : daPagina).mapWith(Boolean),
+        })
         .from(appointments)
         .innerJoin(patients, eq(patients.id, appointments.patientId))
         .leftJoin(locaisAtendimento, and(eq(locaisAtendimento.tenantId, appointments.tenantId), eq(locaisAtendimento.id, appointments.localId)))
         .where(and(eq(appointments.status, 'solicitada'), noPrazo(tenant.antecedenciaMinH, agora)))
         .orderBy(asc(appointments.inicio), asc(appointments.id));
-      const tipos = await tiposDasConsultas(tx, rs.filter((r) => r.c.modalidade === 'online').map((r) => r.c.id));
+      const online = rs.filter((r) => r.c.modalidade === 'online');
+      const tipos = recepcao ? await tiposDasConsultasDaRecepcao(tx, online.map((r) => r.c.inicio), online.map((r) => r.c.id)) : await tiposDasConsultas(tx, online.map((r) => r.c.id));
       const limite = new Date(agora.getTime() + tenant.antecedenciaMinH * 3_600_000);
-      const novas = await tx
-        .select({
-          id: publicBookingRequests.id,
-          nome: publicBookingRequests.nome,
-          inicio: publicBookingRequests.inicio,
-          fim: publicBookingRequests.fim,
-          desde: publicBookingRequests.aguardandoDesde,
-          modalidade: publicBookingRequests.modalidade,
-          local: locaisAtendimento.nome,
-        })
-        .from(publicBookingRequests)
-        .leftJoin(locaisAtendimento, and(eq(locaisAtendimento.tenantId, publicBookingRequests.tenantId), eq(locaisAtendimento.id, publicBookingRequests.localId)))
-        .where(and(aguardandoResposta, gt(publicBookingRequests.inicio, limite)));
+      const novas = recepcao
+        ? []
+        : await tx
+            .select({
+              id: publicBookingRequests.id,
+              nome: publicBookingRequests.nome,
+              inicio: publicBookingRequests.inicio,
+              fim: publicBookingRequests.fim,
+              desde: publicBookingRequests.aguardandoDesde,
+              modalidade: publicBookingRequests.modalidade,
+              local: locaisAtendimento.nome,
+            })
+            .from(publicBookingRequests)
+            .leftJoin(locaisAtendimento, and(eq(locaisAtendimento.tenantId, publicBookingRequests.tenantId), eq(locaisAtendimento.id, publicBookingRequests.localId)))
+            .where(and(aguardandoResposta, gt(publicBookingRequests.inicio, limite)));
       const daPessoaNova = novas.map(
         // T8 (RN-404): a pessoa nova ainda não tem consulta — o pedido online é sempre a primeira consulta online
         (b): PedidoNaFila => ({ tipo: 'pessoa_nova', id: b.id, nome: b.nome, inicio: b.inicio, fim: b.fim ?? b.inicio, local: b.local, origem: 'pagina', pedidoEm: b.desde ?? b.inicio, respondaAte: prazoDoPedido(b.inicio, tenant), primeiraOnline: b.modalidade === 'online' }),
@@ -105,7 +120,7 @@ export async function listarSolicitacoes(ctx: TenantContext, tenant: Pick<Tenant
         inicio: c.inicio,
         fim: c.fim,
         local,
-        origem: pagina ? 'pagina' : 'app',
+        origem: recepcao ? null : pagina ? 'pagina' : 'app',
         pedidoEm: c.createdAt,
         respondaAte: prazoDoPedido(c.inicio, tenant),
         primeiraOnline: tipos.get(c.id) === 'primeira',
@@ -117,8 +132,10 @@ export async function listarSolicitacoes(ctx: TenantContext, tenant: Pick<Tenant
 }
 
 /** "Solicitações ({n})" (abas e Início, T8): quantos pedidos no prazo, na transação de quem chama (sessão `nutri`). */
-export async function contarSolicitacoesNaTransacao(tx: Tx, tenant: Pick<TenantAgenda, 'antecedenciaMinH'>, agora: Date): Promise<number> {
+export async function contarSolicitacoesNaTransacao(tx: Tx, tenant: Pick<TenantAgenda, 'antecedenciaMinH'>, agora: Date, o: { soConsultas?: boolean } = {}): Promise<number> {
   const [r] = await tx.select({ n: count() }).from(appointments).where(and(eq(appointments.status, 'solicitada'), noPrazo(tenant.antecedenciaMinH, agora)));
+  // Plano 26 (RE-D59): a recepção conta só os pedidos de paciente cadastrado (`public_booking_requests` é negada a ela)
+  if (o.soConsultas) return r.n;
   const limite = new Date(agora.getTime() + tenant.antecedenciaMinH * 3_600_000);
   const [b] = await tx.select({ n: count() }).from(publicBookingRequests).where(and(aguardandoResposta, gt(publicBookingRequests.inicio, limite)));
   return r.n + b.n;
@@ -130,8 +147,8 @@ export async function contarSolicitacoesNaTransacao(tx: Tx, tenant: Pick<TenantA
  * lista que já leu). Sessão `nutri` (RN-400).
  */
 export async function abaDeSolicitacoes(ctx: TenantContext, tenant: Pick<TenantAgenda, 'antecedenciaMinH' | 'agendaConfirmarPedidos'>, deps: Deps = {}): Promise<number | null> {
-  exigirNutri(ctx);
-  const n = await withTenant(ctx, (tx) => contarSolicitacoesNaTransacao(tx, tenant, deps.agora ?? new Date()), deps.db ?? getDb());
+  exigirEquipe(ctx);
+  const n = await withTenant(ctx, (tx) => contarSolicitacoesNaTransacao(tx, tenant, deps.agora ?? new Date(), { soConsultas: ctx.role === 'recepcao' }), deps.db ?? getDb());
   return tenant.agendaConfirmarPedidos || n > 0 ? n : null;
 }
 
@@ -163,7 +180,7 @@ async function travarPedido(tx: Tx, id: string) {
   const [antes] = await tx.select({ patientId: appointments.patientId }).from(appointments).where(eq(appointments.id, id));
   if (!antes) throw new PedidoMudouError();
   const [p] = await tx.select({ id: patients.id, nome: patients.nome, status: patients.status }).from(patients).where(eq(patients.id, antes.patientId)).for('no key update');
-  const [c] = await tx.select().from(appointments).where(eq(appointments.id, id)).for('update');
+  const [c] = await tx.select(COLUNAS_SEM_MOTIVO).from(appointments).where(eq(appointments.id, id)).for('update'); // RNF-484 h: sem o motivo
   if (!p || !c || c.patientId !== p.id) throw new PedidoMudouError(); // patient_id não muda (gatilho); se mudar, não segue sem a trava certa
   return { c, p };
 }
@@ -214,9 +231,11 @@ function conferirNoPrazo(c: { status: string; inicio: Date }, tenant: Pick<Tenan
  * nutricionista cadastrou o mesmo e-mail ao mesmo tempo (23505), uma segunda vez — agora o paciente existe.
  */
 export async function aceitarSolicitacao(ctx: TenantContext, tenant: TenantAgenda, alvo: Alvo, deps: Deps = {}): Promise<void> {
-  exigirNutri(ctx);
+  exigirEquipe(ctx);
   const agora = deps.agora ?? new Date();
   if (alvo.tipo === 'pessoa_nova') {
+    // RE-D59: a pessoa nova (cadastro, aceite do termo e consentimento) é só da nutricionista; para a recepção, "já não está na fila"
+    if (ctx.role !== 'nutri') throw new PedidoMudouError();
     const o = { agora, appUrl: deps.appUrl ?? getEnv().APP_URL };
     for (let tentativa = 0; ; tentativa++) {
       try {
@@ -249,8 +268,10 @@ export async function aceitarSolicitacao(ctx: TenantContext, tenant: TenantAgend
  * push nem no portal); o paciente recebe o "não confirmado" por e-mail e push — nada por WhatsApp (RN-428).
  */
 export async function recusarSolicitacao(ctx: TenantContext, tenant: TenantAgenda, alvo: Alvo & { motivo?: unknown }, deps: Deps = {}): Promise<void> {
-  exigirNutri(ctx);
-  const motivo = normalizarTexto(alvo.motivo);
+  exigirEquipe(ctx);
+  // RE-D59: a recusa da pessoa nova é só da nutricionista; RE-D44: o motivo da recusa é só dela (o gatilho da recepção o fixa)
+  if (alvo.tipo === 'pessoa_nova' && ctx.role !== 'nutri') throw new PedidoMudouError();
+  const motivo = ctx.role === 'recepcao' ? '' : normalizarTexto(alvo.motivo);
   if (motivo.length > 300) throw new ConsultaError({ motivo: MSG_AGENDA.motivoCancelamentoLongo });
   const agora = deps.agora ?? new Date();
   if (alvo.tipo === 'pessoa_nova') {
@@ -273,7 +294,7 @@ export async function recusarSolicitacao(ctx: TenantContext, tenant: TenantAgend
       conferirNoPrazo(c, tenant, agora);
       await tx
         .update(appointments)
-        .set({ status: 'cancelada', canceladoPor: 'pedido_recusado', canceladaEm: agora, motivoCancelamento: motivo || null, updatedAt: agora })
+        .set({ status: 'cancelada', canceladoPor: 'pedido_recusado', canceladaEm: agora, ...(ctx.role === 'recepcao' ? {} : { motivoCancelamento: motivo || null }), updatedAt: agora })
         .where(eq(appointments.id, c.id));
       await cancelarLembretes(tx, c.id, agora);
       const sai = quandoAvisar(agora, tenant.fuso); // AG-D75

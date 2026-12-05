@@ -978,6 +978,43 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'cadastro-paciente', titulo: 'Dados do paciente', texto: 'Corrija os dados e clique em Salvar cadastro. O e-mail só a nutricionista corrige.' },
     ],
   },
+  // Plano 26 (T10, RN-509): a agenda da recepção. Sem Horários, Locais, Aniversariantes, "Realizada" nem "Iniciar atendimento".
+  {
+    id: 'recepcao-agenda',
+    versao: 1,
+    papeis: ['recepcao'],
+    padrao: /^\/painel\/agenda(\/(nova|pendencias|solicitacoes|imprimir|consultas\/[^/]+))?$/,
+    titulo: 'Agenda (recepção)',
+    ajuda: {
+      resumo: 'A agenda do consultório: marcar, remarcar e cancelar consultas, registrar a falta do paciente e responder os pedidos de consulta de quem já é paciente.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Clique em "Nova consulta", escolha o paciente, o local, o dia e a hora e confirme em "Marcar consulta". O paciente recebe o aviso.',
+            'Abra uma consulta para remarcar em "Alterar data e hora" ou para cancelar. Cancelar avisa o paciente.',
+            'Depois do horário, abra a consulta e use "Faltou" quando o paciente não veio. A recepção registra só a falta; o atendimento é registrado pela nutricionista.',
+            'Em Solicitações, aceite ou recuse os pedidos de consulta de pacientes já cadastrados.',
+            'Use "Ver versão para imprimir" para imprimir a agenda ou salvar em PDF.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Pedidos de pessoas ainda sem cadastro ficam com a nutricionista.',
+            'Para ver os dados do paciente, abra o cadastro dele: na consulta, use "Abrir cadastro".',
+            'O motivo de um cancelamento não aparece na recepção.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'nova-consulta', titulo: 'Nova consulta', texto: 'Marque uma consulta: escolha o paciente, o local, o dia e a hora. O paciente recebe o aviso.' },
+      { alvo: 'periodo-agenda', titulo: 'Dia, semana, mês e lista', texto: 'Escolha como ver a agenda e navegue pelos períodos. A lista mostra as consultas com o dia.' },
+      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Filtre por local ou por paciente.' },
+      { alvo: 'abas-agenda', titulo: 'Solicitações e pendências', texto: 'Responda os pedidos de consulta dos pacientes e veja as consultas sem registro de presença.' },
+    ],
+  },
   // Plano 26 (RE-D20, RN-500, revisão da P26-08): a Segurança da conta da recepção, com o 2FA obrigatório e sem o que é da
   // nutricionista (assinatura de documentos). RASCUNHO, sem fonte na spec (§6.2): vai à tabela de textos do Plano 26 na T12.
   {

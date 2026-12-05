@@ -7,7 +7,7 @@ import { DURACOES, MSG_LOCAIS, ROTULO_TIPO_LOCAL } from '@/modules/agenda/consta
 import type { ConsultaState } from './actions';
 
 /** Plano 23 (US-402): o local do seletor; a sala fixa só neste formulário do painel. */
-export type LocalDoFormulario = { id: string; nome: string; tipo: TipoDeLocal; linkSala: string | null };
+export type LocalDoFormulario = { id: string; nome: string; tipo: TipoDeLocal; linkSala: string | null; comSala?: boolean };
 
 type Props = {
   acao: (prev: ConsultaState, fd: FormData) => Promise<ConsultaState>;
@@ -82,7 +82,7 @@ export function ConsultaForm({ acao, inicial, pacientes, locais, avisoDoLocal, d
           className="min-h-11 w-full rounded-xl border border-campo bg-cartao p-2 text-texto read-only:bg-linha" />
       ) : local?.tipo === 'online' && (
         <Campo key={local.id} id="linkOnline" rotulo="Link da chamada" type="url" defaultValue={local.id === (state.valores?.localId ?? inicial.localId) ? v.linkOnline : ''} erro={e.linkOnline}
-          placeholder={local.linkSala ?? 'https://…'} dica={local.linkSala ? 'Vazio = a sala fixa do local.' : undefined} />
+          placeholder={local.linkSala ?? 'https://…'} dica={local.linkSala || local.comSala ? 'Vazio = a sala fixa do local.' : undefined} />
       )}
       {erro('geral')}
       <button disabled={pendente} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">{botao}</button>

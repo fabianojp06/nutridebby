@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getEnv } from '@/env';
 import { navegacaoDaPropriaOrigem } from '@/lib/navegacao-propria';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { MSG_VISOES } from '@/modules/agenda/constantes';
 import { diaCurto } from '@/modules/agenda/fuso';
 import { agendaParaImprimir, CAMPOS_DA_IMPRESSAO } from '@/modules/agenda/impressao';
@@ -27,7 +27,7 @@ const M = MSG_VISOES.impressao;
 const CELULA = 'border-b border-borda p-1 text-left align-top';
 
 export default async function ImprimirAgendaPage({ searchParams }: PageProps<'/painel/agenda/imprimir'>) {
-  const { ctx, tenant } = await requireNutri('/painel/agenda/imprimir');
+  const { ctx, tenant } = await requireEquipe('/painel/agenda/imprimir');
   const hoje = hojeNoFuso(tenant.fuso);
   const f = lerFiltros(await searchParams, hoje);
   if (!navegacaoDaPropriaOrigem(await headers(), getEnv().APP_URL)) redirect(hrefDaAgenda(f));

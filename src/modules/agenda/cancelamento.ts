@@ -12,6 +12,7 @@ import { avisarNutri, avisarNutriDaConsulta } from './aviso-nutri';
 import { MSG_AGENDA } from './constantes';
 import { ConsultaError, ConsultaNaoEncontradaError, ehSobreposicao, lerConsultaParaEscrita, type ConsultaTravada, repetirSeDeadlock, STATUS_ATIVOS, type StatusConsulta, type TenantAgenda } from './consultas';
 import { noInicioDoLink, normalizarEmailDoLink } from './link-consulta';
+import { exigirEquipe } from './papel';
 import { STATUS_OCUPA } from './status';
 
 /**
@@ -84,8 +85,10 @@ export async function travarPacienteDaConsulta(tx: Tx, id: string): Promise<stri
  * recebe o aviso (só de consulta que ainda não começou); quando é ele quem cancela, a nutricionista também (D18).
  */
 export async function cancelarConsulta(ctx: TenantContext, tenant: TenantAgenda, id: string, o: { por: 'nutri' | 'paciente'; motivo?: unknown }, deps: Deps = {}): Promise<void> {
-  if (o.por === 'nutri' && ctx.role !== 'nutri') throw new Error('cancelar como a nutricionista exige sessão da nutricionista');
-  const motivo = normalizarTexto(o.motivo);
+  // Plano 26 (RN-509): a recepção cancela "pelo consultório" (`cancelado_por = 'nutri'`), sem motivo — o gatilho dela fixa a coluna
+  if (o.por === 'nutri') exigirEquipe(ctx, 'cancelar como o consultório exige sessão da nutricionista ou da recepção');
+  const recepcao = ctx.role === 'recepcao';
+  const motivo = recepcao ? '' : normalizarTexto(o.motivo);
   if (motivo.length > 300) throw new ConsultaError({ motivo: MSG_AGENDA.motivoCancelamentoLongo });
   const agora = deps.now ?? new Date();
   await withTenant(
@@ -102,7 +105,7 @@ export async function cancelarConsulta(ctx: TenantContext, tenant: TenantAgenda,
       if (o.por === 'paciente' && !podeAlterarPeloPaciente(c.inicio, tenant.cancelamentoMinH, agora)) throw new ConsultaError({ geral: MSG_AGENDA.foraDoPrazo });
       await tx
         .update(appointments)
-        .set({ status: 'cancelada', canceladoPor: o.por, canceladaEm: agora, motivoCancelamento: motivo || null, pedidoRemarcacaoEm: null, updatedAt: agora })
+        .set({ status: 'cancelada', canceladoPor: o.por, canceladaEm: agora, ...(recepcao ? {} : { motivoCancelamento: motivo || null }), pedidoRemarcacaoEm: null, updatedAt: agora })
         .where(eq(appointments.id, id));
       await cancelarLembretes(tx, id, agora);
       await avisarPaciente(tx, { tenantId: ctx.tenantId, patientId: c.patientId, appointmentId: id, inicio: c.inicio }, 'consulta_cancelada', agora);

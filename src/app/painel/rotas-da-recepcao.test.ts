@@ -112,6 +112,19 @@ describe('ROTAS_DA_RECEPCAO (RN-513): negação por padrão no app', () => {
         '/painel/cadastro/[id]/consultas',
         '/painel/pacientes/actions.ts#criarPacienteAction',
         '/painel/pacientes/actions.ts#atualizarPacienteAction',
+        // PR 3, T10
+        '/painel/agenda',
+        '/painel/agenda/nova',
+        '/painel/agenda/consultas/[id]',
+        '/painel/agenda/pendencias',
+        '/painel/agenda/solicitacoes',
+        '/painel/agenda/imprimir',
+        '/painel/agenda/actions.ts#agendarAction',
+        '/painel/agenda/actions.ts#moverAction',
+        '/painel/agenda/actions.ts#cancelarAction',
+        '/painel/agenda/actions.ts#presencaAction',
+        '/painel/agenda/solicitacoes/actions.ts#aceitarAction',
+        '/painel/agenda/solicitacoes/actions.ts#recusarAction',
       ].sort(),
     );
     expect(FORA_DO_PAINEL).toEqual([
