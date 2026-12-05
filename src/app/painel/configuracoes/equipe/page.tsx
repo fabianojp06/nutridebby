@@ -5,7 +5,8 @@ import { listarEquipe, type MembroNaLista } from '@/modules/plataforma/equipe';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { FocoNoAviso } from '../../relatorios/foco';
 import { ConvidarForm } from './convidar-form';
-import { idDaLinha, LinhaDaEquipe, StatusDaEquipe } from './linha';
+import { idDaLinha } from './ids';
+import { LinhaDaEquipe, StatusDaEquipe } from './linha';
 
 export const dynamic = 'force-dynamic';
 

@@ -1,12 +1,14 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MSG_MURAL, type Mural } from '@/modules/portal/mural-regras';
 
 vi.mock('next/navigation', async (orig) => ({ ...(await orig<typeof import('next/navigation')>()), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/signed-url', () => ({ signFileUrl: (c: string) => `/api/arquivos?c=${c}` }));
 vi.mock('../agenda/actions', () => ({ confirmarAction: async () => ({}) }));
 const { MuralLista } = await import('./mural-lista');
+const { ItemConviteOpiniao } = await import('./convite-opiniao');
+const { CARTAO_OPINIAO, dispensado, dispensar } = await import('@/components/portal/cartoes-dispensados');
 
 const quando = new Date('2026-10-08T12:00:00Z');
 const hora = { semFuso: '09:00', comFuso: '09:00 (horário de Brasília)' };
@@ -70,5 +72,54 @@ describe('mural "Hoje" (US-191, RNF-191)', () => {
     const itens = html.match(/<li class="[^"]*"/g) ?? [];
     expect(itens.length).toBe(6);
     for (const li of itens) expect(li).toContain('wrap-break-word');
+  });
+});
+
+describe('Plano 28 (RN-578): o convite da opinião no mural', () => {
+  const OPINIAO = { chave: 'opiniao', tipo: 'opiniao', autor: 'consultorio', quando, hora: null, texto: 'Você pode contar como foi seu atendimento.' } as const;
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  it('o item: autor visível "Aviso do app", o texto, "Dar minha opinião" (para /p/opiniao) e "Agora não", alvos de 44 px', () => {
+    const html = renderToStaticMarkup(createElement(ItemConviteOpiniao, { autor: MSG_MURAL.autor.consultorio, texto: OPINIAO.texto, aoDispensar: () => {} }));
+    expect(html).toMatch(/^<li class="[^"]*wrap-break-word[^"]*">/);
+    expect(html).toContain('<span class="font-semibold text-texto">Aviso do app</span>');
+    expect(html).toContain('Você pode contar como foi seu atendimento.');
+    expect(html).toMatch(/<a[^>]*href="\/p\/opiniao"[^>]*>Dar minha opinião<\/a>/);
+    expect(html).toMatch(/<button type="button"[^>]*>Agora não<\/button>/);
+    for (const alvo of html.match(/<(a|button)[^>]*>/g) ?? []) expect(alvo).toMatch(/\bmin-h-11\b/);
+  });
+
+  it('o "Agora não" mora no aparelho: no servidor o item não sai; sozinho em Hoje, o texto de vazio continua (Hoje nunca fica em branco)', () => {
+    const html = renderToStaticMarkup(createElement(MuralLista, { mural: { ...MURAL, anteriores: [], hoje: [OPINIAO] }, fuso: 'America/Sao_Paulo', dono: 'p1' }));
+    expect(html).not.toContain('Você pode contar como foi seu atendimento.');
+    expect(html).toContain(MSG_MURAL.nadaAgora);
+    // interface M7: sem o convite (no servidor, ou dispensado), nenhuma <ol aria-label="Hoje"> vazia
+    expect(html).not.toContain('aria-label="Hoje"');
+    expect(html).not.toMatch(/<ol[^>]*><\/ol>/);
+    // com outros itens em Hoje, nada de texto de vazio
+    const comOutros = renderToStaticMarkup(createElement(MuralLista, { mural: { ...MURAL, hoje: [...MURAL.hoje, OPINIAO] }, fuso: 'America/Sao_Paulo', dono: 'p1' }));
+    expect(comOutros).not.toContain(MSG_MURAL.nadaAgora);
+  });
+
+  it('"Agora não" esconde por 30 dias NESTE aparelho, pelo vínculo (relógio falso: some no dia 29, volta no 31)', () => {
+    const mapa = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: (k: string) => mapa.get(k) ?? null, setItem: (k: string, v: string) => void mapa.set(k, v), removeItem: (k: string) => void mapa.delete(k), key: () => null, length: 0 },
+    });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-08T12:00:00Z'));
+    expect(CARTAO_OPINIAO).toBe('opiniao');
+    expect(dispensado('p1', CARTAO_OPINIAO)).toBe(false);
+    dispensar('p1', CARTAO_OPINIAO);
+    vi.setSystemTime(new Date('2026-11-06T12:00:00Z')); // dia 29
+    expect(dispensado('p1', CARTAO_OPINIAO)).toBe(true);
+    expect(dispensado('p2', CARTAO_OPINIAO)).toBe(false); // outro vínculo no mesmo aparelho
+    expect(dispensado('p1', 'ia_nutri')).toBe(false); // o convite da IA Nutri é outro cartão
+    vi.setSystemTime(new Date('2026-11-08T12:00:00Z')); // dia 31
+    expect(dispensado('p1', CARTAO_OPINIAO)).toBe(false);
   });
 });

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { SeletorHorarios } from '@/components/seletor-horarios';
 import { TurnstileWidget } from '@/components/turnstile-widget';
+import { Aviso } from '@/components/ui/aviso';
+import { Botao } from '@/components/ui/botao';
 import { MSG_TURNSTILE_FORA, MSG_TURNSTILE_INVALIDO } from '@/lib/turnstile';
 import { MSG_AGENDA, MSG_PUBLICO } from '@/modules/agenda/constantes';
 import type { HorarioVisivel, LocalVisivel } from '@/modules/agenda/horarios';
@@ -20,6 +22,10 @@ type Props = {
   /** O nome da nutricionista para "Pedido enviado. {nome} vai confirmar…" (RN-426). */
   nutri?: string;
   termo: { titulo: string; paragrafos: string[]; rotulo: string; versao: string };
+  /** Plano 28 (RN-570): dentro do site, os links das semanas voltam à seção "Agendar consulta" (`#agendar`). */
+  dentroDoSite?: boolean;
+  /** Plano 28 (§7.2): `h2` na página de agendamento; `h3` dentro do site (o termo desce junto). */
+  nivelTitulo?: 'h2' | 'h3';
 };
 type Resposta = { erro?: string; erros?: Record<string, string>; pedido?: string; confirmarPedidos?: boolean; estado?: 'agendada' | 'pedido' | 'horario_ocupado'; quando?: string; horarios?: HorarioVisivel[]; indisponivel?: boolean };
 type Dados = { nome: string; email: string; telefone: string; whatsapp: boolean; maiorDeIdade: boolean; aceitouTermo: boolean };
@@ -45,13 +51,13 @@ export function EtapaDoCodigo({ email, pontoDeColeta, erroDoCodigo, alerta, envi
     <form method="post" onSubmit={aoEnviar} className="max-w-sm space-y-3">
       <p role="status">{MSG_PUBLICO.enviado(email)}</p>
       <label htmlFor="codigo" className="block font-medium">Código</label>
-      <input id="codigo" name="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required className="w-full rounded border p-2" {...(erroDoCodigo ? { 'aria-invalid': true as const, 'aria-describedby': 'codigo-erro' } : {})} />
-      {erroDoCodigo && <p id="codigo-erro" role="alert" className="text-sm text-red-700">{erroDoCodigo}</p>}
+      <input id="codigo" name="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required className="w-full rounded border border-campo p-2" {...(erroDoCodigo ? { 'aria-invalid': true as const, 'aria-describedby': 'codigo-erro' } : {})} />
+      {erroDoCodigo && <p id="codigo-erro" role="alert" className="text-sm text-erro">{erroDoCodigo}</p>}
       {alerta}
       {pontoDeColeta && <p className="text-sm">{MSG_PUBLICO.pontoDeColeta}</p>}
-      <button disabled={enviando} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-60">
+      <Botao disabled={enviando}>
         Confirmar agendamento
-      </button>
+      </Botao>
     </form>
   );
 }
@@ -61,7 +67,7 @@ export function EtapaDoCodigo({ email, pontoDeColeta, erroDoCodigo, alerta, envi
  * o pedido (já verificado) escolhe outro sem novo código. Plano 23 (I-13): o local escolhido filtra os horários aqui mesmo
  * (nada do que foi digitado se perde) e vai junto no pedido; a semana anterior/próxima o mantém (`?local=`).
  */
-export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horarios, confirmarPedidos = false, nutri = '', termo }: Props) {
+export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horarios, confirmarPedidos = false, nutri = '', termo, dentroDoSite = false, nivelTitulo = 'h2' }: Props) {
   const [etapa, setEtapa] = useState<'dados' | 'codigo' | 'outro' | 'pronto' | 'pedido'>('dados');
   const [local, setLocal] = useState<string | null>(localInicial);
   const [token, setToken] = useState<string | null>(null);
@@ -76,7 +82,7 @@ export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horar
   const [quando, setQuando] = useState('');
   const [enviando, setEnviando] = useState(false);
   const aria = (k: string) => (erros[k] ? { 'aria-invalid': true as const, 'aria-describedby': `${k}-erro` } : {});
-  const msg = (k: string) => erros[k] && <p id={`${k}-erro`} role="alert" className="text-sm text-red-700">{erros[k]}</p>;
+  const msg = (k: string) => erros[k] && <p id={`${k}-erro`} role="alert" className="text-sm text-erro">{erros[k]}</p>;
   /** O token do Turnstile é de uso único: um widget novo gera outro. */
   const novoTurnstile = () => {
     setToken(null);
@@ -148,15 +154,15 @@ export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horar
     tratar(status, r);
   }
 
-  const alerta = erro && <p role="alert" className="text-red-700">{erro}</p>;
+  const alerta = erro && <Aviso tipo="erro">{erro}</Aviso>;
   const botao = (rotulo: string, desligado = enviando) => (
-    <button disabled={desligado} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-60">
+    <Botao disabled={desligado}>
       {rotulo}
-    </button>
+    </Botao>
   );
 
-  if (etapa === 'pronto') return <p role="status" className="rounded bg-emerald-50 p-3">{MSG_PUBLICO.agendada(quando)}</p>;
-  if (etapa === 'pedido') return <p role="status" className="rounded bg-emerald-50 p-3">{MSG_PUBLICO.pedidoEnviado(nutri)}</p>;
+  if (etapa === 'pronto') return <Aviso tipo="ok">{MSG_PUBLICO.agendada(quando)}</Aviso>;
+  if (etapa === 'pedido') return <Aviso tipo="ok">{MSG_PUBLICO.pedidoEnviado(nutri)}</Aviso>;
   if (etapa === 'codigo') {
     return <EtapaDoCodigo email={dados?.email ?? ''} pontoDeColeta={chaveNoCodigo} erroDoCodigo={erros.codigo} alerta={alerta} enviando={enviando} aoEnviar={confirmar} />;
   }
@@ -171,20 +177,22 @@ export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horar
     );
   }
   // o id do local vem da projeção (uuid); encodeURIComponent por garantia
-  const semanaHref = (s: string) => `/n/${slug}?semana=${s}${local ? `&local=${encodeURIComponent(local)}` : ''}`;
+  const semanaHref = (s: string) => `/n/${slug}?semana=${s}${local ? `&local=${encodeURIComponent(local)}` : ''}${dentroDoSite ? '#agendar' : ''}`;
+  const Titulo = nivelTitulo;
+  const Subtitulo = nivelTitulo === 'h3' ? 'h4' : 'h3';
   return (
     <form method="post" onSubmit={pedirCodigo} className="space-y-4">
       <section aria-labelledby="horario" className="space-y-2">
-        <h2 id="horario" className="text-lg font-semibold">Escolha o horário</h2>
-        <nav aria-label="Semana" className="flex gap-3 text-sm">
-          {semana.anterior && <Link href={semanaHref(semana.anterior)} className="underline">Semana anterior</Link>}
+        <Titulo id="horario" className="text-lg font-semibold">Escolha o horário</Titulo>
+        <nav aria-label="Semana" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          {semana.anterior && <Link href={semanaHref(semana.anterior)} className="inline-flex min-h-11 items-center underline">Semana anterior</Link>}
           <span>{semana.rotulo}</span>
-          {semana.proxima && <Link href={semanaHref(semana.proxima)} className="underline">Próxima semana</Link>}
+          {semana.proxima && <Link href={semanaHref(semana.proxima)} className="inline-flex min-h-11 items-center underline">Próxima semana</Link>}
         </nav>
         <SeletorHorarios horarios={horarios} locais={locais} local={local} aoTrocarLocal={setLocal} erro={erros.inicio} />
       </section>
       <section aria-labelledby="dados" className="max-w-md space-y-3">
-        <h2 id="dados" className="text-lg font-semibold">Seus dados</h2>
+        <Titulo id="dados" className="text-lg font-semibold">Seus dados</Titulo>
         {(
           [
             ['nome', 'Nome', 'text', 'name'],
@@ -194,7 +202,7 @@ export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horar
         ).map(([id, rotulo, type, auto]) => (
           <div key={id} className="space-y-1">
             <label htmlFor={id} className="block font-medium">{rotulo}</label>
-            <input id={id} name={id} type={type} autoComplete={auto} required={id !== 'telefone'} maxLength={id === 'email' ? 254 : 120} defaultValue={dados?.[id]} className="w-full rounded border p-2" {...aria(id)} />
+            <input id={id} name={id} type={type} autoComplete={auto} required={id !== 'telefone'} maxLength={id === 'email' ? 254 : 120} defaultValue={dados?.[id]} className="w-full rounded border border-campo p-2" {...aria(id)} />
             {msg(id)}
           </div>
         ))}
@@ -207,8 +215,8 @@ export function AgendarForm({ slug, siteKey, locais, localInicial, semana, horar
           <label htmlFor="maiorDeIdade">Tenho 18 anos ou mais</label>
         </div>
         {msg('maiorDeIdade')}
-        <section aria-labelledby="termo-titulo" className="space-y-2 rounded border p-3 text-sm">
-          <h3 id="termo-titulo" className="font-semibold">{termo.titulo}</h3>
+        <section aria-labelledby="termo-titulo" className="space-y-2 rounded border border-campo p-3 text-sm">
+          <Subtitulo id="termo-titulo" className="font-semibold">{termo.titulo}</Subtitulo>
           {termo.paragrafos.map((p) => (
             <p key={p}>{p}</p>
           ))}

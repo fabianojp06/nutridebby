@@ -1885,3 +1885,383 @@ describe('Plano 26: peças SECURITY DEFINER da recepção com dono NOBYPASSRLS',
     expect(await em(t, RECEPCAO, (q) => q(`select 1 from patient_cadastro where cpf = '11144477735'`))).toEqual([]);
   });
 });
+
+
+// Plano 28 (spec §9.3, SP-D57, SP-D76; T4c): as três funções da custom rls_site_opinioes trocam o papel para `worker` e
+// passam pela RLS FORCE; só aqui (dono NOBYPASSRLS, como em produção) uma troca de contexto errada ou um filtro de tenant
+// esquecido aparece — com o dono superusuário de src/modules/site/banco.test.ts, a função leria tudo sem a troca. A custom é
+// achada pelo sufixo (o §5 de sessoes-paralelas.md renumera). Sem o Plano 26 na base, a sessão `recepcao` não existe: no
+// rebase, os testes dela entram aqui (runbook docs/operacao/site-opinioes.md).
+describe('Plano 28: peças SECURITY DEFINER com dono NOBYPASSRLS', () => {
+  const ARQUIVO = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) => f.endsWith('_rls_site_opinioes.sql'));
+  const CUSTOM = readFileSync(new URL(`../../drizzle/${ARQUIVO}`, import.meta.url), 'utf8');
+  const DEFINER = ['app_opinioes_config', 'app_opinioes_publicadas', 'app_opinioes_resumo'];
+  type Ctx = { role: string; patient?: string; user?: string };
+  type Row = Record<string, unknown>;
+  type Q = (texto: string, params?: unknown[]) => Promise<Row[]>;
+  const NUTRI: Ctx = { role: 'nutri', user: '00000000-0000-4000-8000-0000000028a1' };
+  const WORKER: Ctx = { role: 'worker' };
+  const PUBLICO: Ctx = { role: 'publico' };
+  /** Contexto vazio com o tenant (migrations, semente do teste): o gatilho opinioes_regras deixa gravar as datas e a moderação. */
+  const SEMENTE: Ctx = { role: '' };
+  const VERSAO = 'opiniao-publicar-1.0';
+
+  /** Uma transação no login do app com o contexto de `withTenant`. */
+  const em = async <R>(t: string, x: Ctx, fn: (q: Q) => Promise<R>): Promise<R> => {
+    const c = await app.connect();
+    try {
+      await c.query('begin');
+      await c.query(
+        `select set_config('app.tenant_id', $1, true), set_config('app.role', $2, true), set_config('app.patient_id', $3, true), set_config('app.user_id', $4, true)`,
+        [t, x.role, x.patient ?? '', x.user ?? ''],
+      );
+      const r = await fn(async (texto, params = []) => (await c.query(texto, params)).rows as Row[]);
+      await c.query('commit');
+      return r;
+    } catch (e) {
+      await c.query('rollback').catch(() => undefined);
+      throw e;
+    } finally {
+      c.release();
+    }
+  };
+  const contexto = `select current_setting('app.role', true) as role, current_setting('app.patient_id', true) as patient`;
+  /** Chama a função e devolve as linhas e o contexto logo depois (tem que ser o de antes, §9.3). */
+  const chamar = (t: string, x: Ctx, texto: string) => em(t, x, async (q) => ({ rows: await q(texto), ctx: (await q(contexto))[0] }));
+  const config = (t: string, x: Ctx) => chamar(t, x, 'select * from app_opinioes_config()');
+  /** `mes::text`: o Pool cru converte `date` em meia-noite local, e o teste dependeria do fuso da máquina. */
+  const publicadas = (t: string, x: Ctx, limite = 6) =>
+    chamar(t, x, `select nota, comentario, nome_no_site, mes::text as mes, resposta from app_opinioes_publicadas(${limite})`);
+  const resumo = (t: string, x: Ctx) => chamar(t, x, 'select media::text as media, total from app_opinioes_resumo()');
+
+  const novoTenant = async (o: { crn?: string | null; nome?: string | null } = {}) =>
+    (
+      await app.query(`insert into tenants (slug, nome_exibicao, crn, nome_profissional) values ($1, 'P28', $2, $3) returning id`, [
+        `p28-${crypto.randomUUID().slice(0, 8)}`,
+        o.crn === undefined ? 'CRN-3 12345' : o.crn,
+        o.nome === undefined ? 'Debby Silva' : o.nome,
+      ])
+    ).rows[0].id as string;
+  type Site = { publicado?: boolean; ativas?: boolean; noSite?: boolean };
+  const novoSite = (t: string, s: Site = {}) =>
+    em(t, NUTRI, (q) =>
+      q(
+        `insert into site_profissional (tenant_id, publicado_em, opinioes_ativas, opinioes_no_site, opinioes_aviso_lido_em)
+         values ($1, case when $2 then now() end, $3, $4, case when $4 then now() end)`,
+        [t, s.publicado ?? true, s.ativas ?? true, s.noSite ?? true],
+      ),
+    );
+  type Titular = 'ativo' | 'arquivado' | 'bloqueado' | 'anonimizado' | 'sem_conta';
+  const novoTitular = async (t: string, estado: Titular = 'ativo') => {
+    const conta =
+      estado === 'sem_conta'
+        ? null
+        : ((await app.query(`insert into "user" (name, email, app_role) values ('Ana Souza', $1, 'paciente') returning id`, [`${crypto.randomUUID()}@p28.dev`])).rows[0].id as string);
+    return em(t, WORKER, async (q) => {
+      const p = (await q(`insert into patients (tenant_id, nome, data_nascimento, sexo, email, user_id) values ($1, 'Ana Souza', '1990-01-01', 'F', $2, $3) returning id`, [t, `${crypto.randomUUID()}@p28.dev`, conta]))[0].id as string;
+      if (estado === 'arquivado') await q(`update patients set status = 'arquivado' where id = $1`, [p]);
+      if (estado === 'bloqueado') await q(`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = now() + interval '5 years' where id = $1`, [p]);
+      if (estado === 'anonimizado') await q(`update patients set anonimizado_em = now() where id = $1`, [p]);
+      return p;
+    });
+  };
+  type Op = { nota?: number; situacao?: 'nova' | 'publicada' | 'nao_publicada'; autorizada?: boolean; comentario?: string | null; resposta?: string | null; criada?: string; moderada?: string };
+  /** A semente da opinião no contexto vazio (o gatilho deixa as datas e a moderação; como o isolamento, SP-D51). */
+  const novaOpiniao = (t: string, p: string, o: Op = {}) => {
+    const situacao = o.situacao ?? 'publicada';
+    const criada = o.criada ?? new Date(Date.now() - 86_400_000).toISOString();
+    const moderada = situacao === 'nova' ? null : (o.moderada ?? criada);
+    const autorizada = o.autorizada ?? situacao === 'publicada';
+    return em(t, SEMENTE, async (q) =>
+      (
+        await q(
+          `insert into opinioes (tenant_id, patient_id, nota, comentario, nome_no_site, mostrar_como, autorizacao_versao, autorizou_publicar_em,
+                                 situacao, moderada_por, moderada_em, resposta, respondida_por, respondida_em, created_at, updated_at)
+           values ($1, $2, $3, $4, 'Ana S.', 'iniciais', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13) returning id`,
+          [
+            t, p, o.nota ?? 5, o.comentario === undefined ? 'Atendimento atencioso.' : o.comentario,
+            autorizada ? VERSAO : null, autorizada ? criada : null,
+            situacao, moderada ? NUTRI.user : null, moderada,
+            o.resposta ?? null, o.resposta ? NUTRI.user : null, o.resposta ? (moderada ?? criada) : null, criada,
+          ],
+        )
+      )[0].id as string,
+    );
+  };
+  /** Consultório com o site publicado mostrando opiniões e um titular com acesso ao portal. */
+  const cenario = async (s: Site = {}) => {
+    const t = await novoTenant();
+    await novoSite(t, s);
+    return { t, p: await novoTitular(t) };
+  };
+  const paciente = (p: string, comConta = true): Ctx => ({ role: 'paciente', patient: p, user: comConta ? crypto.randomUUID() : '' });
+
+  it('as três funções de projeção são SECURITY DEFINER do migrator, com search_path fixo, sem EXECUTE para PUBLIC e com EXECUTE para o app; são as únicas SECURITY DEFINER da custom (app_opiniao_apagar_a_pedido é INVOKER)', async () => {
+    const naCustom = [...CUSTOM.matchAll(/CREATE OR REPLACE FUNCTION (\w+)\([^)]*\)[\s\S]*?\$\$/g)].filter((m) => /SECURITY DEFINER/.test(m[0])).map((m) => m[1]);
+    expect(naCustom.sort()).toEqual([...DEFINER].sort());
+    const { rows } = await owner.query(
+      `select p.proname, pg_get_userbyid(p.proowner) as dono, p.prosecdef, array_to_string(p.proconfig, ',') as config,
+              exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as publico,
+              has_function_privilege('nutri_app_role', p.oid, 'EXECUTE') as app
+         from pg_proc p where p.proname = any($1) order by p.proname`,
+      [[...DEFINER, 'app_opiniao_apagar_a_pedido']],
+    );
+    expect(rows.map((r) => r.proname)).toEqual([...DEFINER, 'app_opiniao_apagar_a_pedido'].sort());
+    for (const r of rows) {
+      expect(r, r.proname).toMatchObject({ dono: 'nutri_owner', prosecdef: r.proname !== 'app_opiniao_apagar_a_pedido', config: 'search_path=public, pg_temp', publico: false, app: true });
+    }
+  });
+
+  it('SP-D76: com o consultório suspenso, as três devolvem vazio ou falso (o contexto volta)', async () => {
+    const { t, p } = await cenario();
+    const outros = await Promise.all([1, 2, 3, 4].map(() => novoTitular(t)));
+    for (const x of [p, ...outros]) await novaOpiniao(t, x);
+    // controle positivo: ativo, as três respondem
+    expect((await config(t, paciente(p))).rows).toEqual([{ ativas: true, no_site: true }]);
+    expect((await publicadas(t, PUBLICO)).rows).toHaveLength(5);
+    expect((await resumo(t, PUBLICO)).rows).toEqual([{ media: '5.0', total: 5 }]);
+    await app.query(`update tenants set status = 'suspensa' where id = $1`, [t]);
+    const P = paciente(p);
+    expect(await config(t, P)).toEqual({ rows: [{ ativas: false, no_site: false }], ctx: { role: 'paciente', patient: p } });
+    expect(await publicadas(t, PUBLICO)).toEqual({ rows: [], ctx: { role: 'publico', patient: '' } });
+    expect(await resumo(t, PUBLICO)).toEqual({ rows: [{ media: null, total: null }], ctx: { role: 'publico', patient: '' } });
+  });
+
+  it('app_opinioes_config: no paciente, (ativas, no_site) do próprio consultório; falso e falso sem linha; no_site falso sem publicar, sem CRN, sem nome profissional ou sem "Mostrar opiniões no site"; (false, false) fora da sessão de paciente; o contexto volta', async () => {
+    const casos: [string, () => Promise<string>, { ativas: boolean; no_site: boolean }][] = [
+      ['tudo ligado', async () => (await cenario()).t, { ativas: true, no_site: true }],
+      ['pedido desligado', async () => (await cenario({ ativas: false })).t, { ativas: false, no_site: true }],
+      ['sem linha do site', async () => novoTenant(), { ativas: false, no_site: false }],
+      ['site não publicado', async () => (await cenario({ publicado: false })).t, { ativas: true, no_site: false }],
+      ['"Mostrar opiniões no site" desligada', async () => (await cenario({ noSite: false })).t, { ativas: true, no_site: false }],
+      ['sem CRN', async () => { const t = await novoTenant({ crn: null }); await novoSite(t); return t; }, { ativas: true, no_site: false }],
+      ['sem nome profissional', async () => { const t = await novoTenant({ nome: null }); await novoSite(t); return t; }, { ativas: true, no_site: false }],
+    ];
+    for (const [nome, montar, esperado] of casos) {
+      const t = await montar();
+      const p = await novoTitular(t);
+      expect(await config(t, paciente(p)), nome).toEqual({ rows: [esperado], ctx: { role: 'paciente', patient: p } });
+      // a sessão de paciente sem conta lê a mesma configuração (o gatilho é que exige a conta)
+      expect((await config(t, paciente(p, false))).rows, `${nome} (sem conta)`).toEqual([esperado]);
+    }
+    // o consultório de outro não vaza: lê só o do tenant da sessão
+    const { t: ligado } = await cenario();
+    const vazio = await novoTenant();
+    const p = await novoTitular(vazio);
+    expect((await config(vazio, paciente(p))).rows).toEqual([{ ativas: false, no_site: false }]);
+    for (const x of [NUTRI, PUBLICO, WORKER, SEMENTE]) {
+      expect(await config(ligado, x), x.role || 'vazio').toEqual({ rows: [{ ativas: false, no_site: false }], ctx: { role: x.role, patient: '' } });
+    }
+  });
+
+  it('app_opinioes_publicadas (CS-561, SP-D40): no publico, só as chaves da projeção, só publicada e autorizada de titular com acesso ao portal, na ordem moderada_em desc; o contexto volta', async () => {
+    const { t, p } = await cenario();
+    const dia = (n: number) => `2026-0${n}-15T12:00:00Z`;
+    // publicadas de titulares com acesso: três, moderadas em dias diferentes; uma com resposta
+    const [p2, p3] = [await novoTitular(t), await novoTitular(t)];
+    await novaOpiniao(t, p, { nota: 5, comentario: 'Primeira.', moderada: dia(1), criada: dia(1) });
+    await novaOpiniao(t, p2, { nota: 3, comentario: null, moderada: dia(3), criada: dia(2), resposta: 'Obrigada!' });
+    await novaOpiniao(t, p3, { nota: 4, comentario: 'Segunda.', moderada: dia(2), criada: dia(2) });
+    // fora: nova autorizada, não publicada (retirada), não publicada autorizada e titulares sem acesso
+    await novaOpiniao(t, await novoTitular(t), { situacao: 'nova', autorizada: true });
+    await novaOpiniao(t, await novoTitular(t), { situacao: 'nao_publicada', autorizada: false });
+    await novaOpiniao(t, await novoTitular(t), { situacao: 'nao_publicada', autorizada: true });
+    for (const estado of ['arquivado', 'bloqueado', 'anonimizado', 'sem_conta'] as const) await novaOpiniao(t, await novoTitular(t, estado), { comentario: estado });
+    // outro consultório, publicado, com uma publicada: não vaza
+    const outro = await cenario();
+    await novaOpiniao(outro.t, outro.p, { comentario: 'De outro consultório.' });
+
+    const { rows, ctx } = await publicadas(t, PUBLICO);
+    expect(ctx).toEqual({ role: 'publico', patient: '' });
+    expect(rows.map((r) => Object.keys(r))).toEqual(Array(3).fill(['nota', 'comentario', 'nome_no_site', 'mes', 'resposta']));
+    expect(rows).toEqual([
+      { nota: 3, comentario: null, nome_no_site: 'Ana S.', mes: '2026-02-01', resposta: 'Obrigada!' },
+      { nota: 4, comentario: 'Segunda.', nome_no_site: 'Ana S.', mes: '2026-02-01', resposta: null },
+      { nota: 5, comentario: 'Primeira.', nome_no_site: 'Ana S.', mes: '2026-01-01', resposta: null },
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(new RegExp([p, p2, p3, NUTRI.user!].join('|')));
+
+    // vazio fora do publico (o contexto volta)
+    for (const x of [paciente(p), NUTRI, WORKER, SEMENTE]) {
+      expect(await publicadas(t, x), x.role || 'vazio').toEqual({ rows: [], ctx: { role: x.role, patient: x.patient ?? '' } });
+    }
+  });
+
+  it('app_opinioes_publicadas: p_limite fora de 1..20 corta; vazio com o site não publicado ou "Mostrar opiniões no site" desligada', async () => {
+    const { t, p } = await cenario();
+    const titulares = [p, ...(await Promise.all(Array.from({ length: 21 }, () => novoTitular(t))))];
+    for (const x of titulares) await novaOpiniao(t, x);
+    for (const [limite, n] of [[6, 6], [1, 1], [20, 20], [21, 20], [1000, 20], [0, 1], [-5, 1]] as const) {
+      expect((await publicadas(t, PUBLICO, limite)).rows, String(limite)).toHaveLength(n);
+    }
+    expect((await chamar(t, PUBLICO, 'select * from app_opinioes_publicadas(null)')).rows).toHaveLength(1);
+    await em(t, NUTRI, (q) => q(`update site_profissional set opinioes_no_site = false`));
+    expect((await publicadas(t, PUBLICO)).rows).toEqual([]);
+    await em(t, NUTRI, (q) => q(`update site_profissional set opinioes_no_site = true, publicado_em = null`));
+    expect((await publicadas(t, PUBLICO)).rows).toEqual([]);
+    const semLinha = await novoTenant();
+    expect((await publicadas(semLinha, PUBLICO)).rows).toEqual([]);
+  });
+
+  it('app_opinioes_publicadas: o mês é o de created_at no fuso do consultório (31/10 às 23h30 em São Paulo = outubro)', async () => {
+    const { t, p } = await cenario();
+    await novaOpiniao(t, p, { criada: '2026-11-01T02:30:00Z' }); // 31/10 às 23h30 em São Paulo; em UTC, já novembro
+    const sp = (await publicadas(t, PUBLICO)).rows;
+    expect(sp[0].mes).toBe('2026-10-01');
+    await app.query(`update tenants set fuso = 'UTC' where id = $1`, [t]);
+    const utc = (await publicadas(t, PUBLICO)).rows;
+    expect(utc[0].mes).toBe('2026-11-01');
+  });
+
+  it('app_opinioes_resumo (RN-582): null com 4 notas; média e total com 5; só os últimos 24 meses; todas as notas (publicadas ou não, autorizadas ou não) de titulares com acesso; null fora do publico ou com o site sem opiniões; o contexto volta', async () => {
+    const { t, p } = await cenario();
+    await novaOpiniao(t, p, { nota: 5 });
+    await novaOpiniao(t, await novoTitular(t), { nota: 4, situacao: 'nova', autorizada: false });
+    await novaOpiniao(t, await novoTitular(t), { nota: 2, situacao: 'nao_publicada', autorizada: false });
+    await novaOpiniao(t, await novoTitular(t), { nota: 4, situacao: 'nova', autorizada: true });
+    // fora da conta: titulares sem acesso e opinião de mais de 24 meses
+    for (const estado of ['arquivado', 'bloqueado', 'anonimizado', 'sem_conta'] as const) await novaOpiniao(t, await novoTitular(t, estado), { nota: 1 });
+    await novaOpiniao(t, await novoTitular(t), { nota: 1, criada: new Date(Date.now() - 2 * 366 * 86_400_000).toISOString() });
+    expect(await resumo(t, PUBLICO)).toEqual({ rows: [{ media: null, total: null }], ctx: { role: 'publico', patient: '' } });
+    await novaOpiniao(t, await novoTitular(t), { nota: 3, situacao: 'nao_publicada', autorizada: true });
+    expect(await resumo(t, PUBLICO)).toEqual({ rows: [{ media: '3.6', total: 5 }], ctx: { role: 'publico', patient: '' } });
+    // a borda dos 24 meses: logo dentro conta
+    await novaOpiniao(t, await novoTitular(t), { nota: 1, criada: new Date(Date.now() - (2 * 365 - 1) * 86_400_000).toISOString() });
+    expect((await resumo(t, PUBLICO)).rows).toEqual([{ media: '3.2', total: 6 }]);
+    for (const x of [paciente(p), NUTRI, WORKER, SEMENTE]) {
+      expect(await resumo(t, x), x.role || 'vazio').toEqual({ rows: [{ media: null, total: null }], ctx: { role: x.role, patient: x.patient ?? '' } });
+    }
+    await em(t, NUTRI, (q) => q(`update site_profissional set opinioes_no_site = false`));
+    expect((await resumo(t, PUBLICO)).rows).toEqual([{ media: null, total: null }]);
+    await em(t, NUTRI, (q) => q(`update site_profissional set opinioes_no_site = true, publicado_em = null`));
+    expect((await resumo(t, PUBLICO)).rows).toEqual([{ media: null, total: null }]);
+  });
+
+  it('app_opinioes_publicadas e app_opinioes_resumo: sem CRN ou sem nome profissional (nulo ou em branco), vazio e (null, null), como o no_site da app_opinioes_config', async () => {
+    const { t, p } = await cenario();
+    await novaOpiniao(t, p, { nota: 4 });
+    for (let i = 0; i < 4; i++) await novaOpiniao(t, await novoTitular(t), { nota: 4 });
+    expect((await publicadas(t, PUBLICO)).rows).toHaveLength(5);
+    expect((await resumo(t, PUBLICO)).rows).toEqual([{ media: '4.0', total: 5 }]);
+    // em branco: o CHECK tenants_nome_profissional_tamanho pede 5 a 120 caracteres, então seis espaços
+    for (const [coluna, valor] of [['crn', null], ['crn', '  '], ['nome_profissional', null], ['nome_profissional', '      ']] as const) {
+      await app.query(`update tenants set ${coluna} = $2 where id = $1`, [t, valor]);
+      expect((await publicadas(t, PUBLICO)).rows, `${coluna} = ${JSON.stringify(valor)}`).toEqual([]);
+      expect((await resumo(t, PUBLICO)).rows, `${coluna} = ${JSON.stringify(valor)}`).toEqual([{ media: null, total: null }]);
+      await app.query(`update tenants set crn = 'CRN-3 12345', nome_profissional = 'Debby Silva' where id = $1`, [t]);
+    }
+    expect((await publicadas(t, PUBLICO)).rows).toHaveLength(5);
+  });
+
+  // P28-04, item 23 (decisão provisória da orquestradora de 24/11/2026, até o advogado; LGPD, art. 14): a opinião do titular
+  // que a data de nascimento corrigida deixa menor de 18 anos, ou sem data, sai do site e da média sem ser apagada, e volta.
+  // data nula só em paciente nascido do agendamento público (CHECK patients_nascimento_e_sexo; o anonimizado já sai): a
+  // semente o marca como tal ao anular
+  const nascimento = (t: string, p: string, valor: string | null) =>
+    em(t, WORKER, (q) =>
+      q(`update patients set data_nascimento = $2::date, origem = case when $2::date is null then 'agendamento_publico' else origem end where id = $1`, [p, valor]),
+    );
+  /** A data de quem faz `anos` hoje no fuso do consultório (a mesma conta do gatilho opinioes_regras). */
+  const fezAnosHoje = async (t: string, anos: number) =>
+    (await app.query(`select ((now() at time zone fuso)::date - make_interval(years => $2))::date::text as d from tenants where id = $1`, [t, anos])).rows[0].d as string;
+
+  it('item 23: titular que vira menor de 18 (data corrigida) ou fica sem data sai de app_opinioes_publicadas e da contagem e da média de app_opinioes_resumo; com 18 de novo, volta (a opinião não é apagada)', async () => {
+    const { t, p } = await cenario();
+    await novaOpiniao(t, p, { nota: 1, comentario: 'Do titular que vira menor.' });
+    for (let i = 0; i < 5; i++) await novaOpiniao(t, await novoTitular(t), { nota: 5, comentario: `Adulto ${i}.` });
+    const comentarios = async () => (await publicadas(t, PUBLICO, 20)).rows.map((r) => r.comentario);
+    const todos = async () => {
+      expect(await comentarios()).toHaveLength(6);
+      expect(await comentarios()).toContain('Do titular que vira menor.');
+      expect(await resumo(t, PUBLICO)).toEqual({ rows: [{ media: '4.3', total: 6 }], ctx: { role: 'publico', patient: '' } });
+    };
+    const semEle = async (motivo: string) => {
+      expect(await comentarios(), motivo).toHaveLength(5);
+      expect(await comentarios(), motivo).not.toContain('Do titular que vira menor.');
+      expect(await resumo(t, PUBLICO), motivo).toEqual({ rows: [{ media: '5.0', total: 5 }], ctx: { role: 'publico', patient: '' } });
+    };
+    await todos();
+
+    await nascimento(t, p, await fezAnosHoje(t, 17));
+    await semEle('17 anos');
+    // a opinião continua lá, publicada e autorizada
+    const [linha] = await em(t, WORKER, (q) => q(`select situacao, autorizou_publicar_em is not null as autorizada from opinioes where patient_id = $1`, [p]));
+    expect(linha).toEqual({ situacao: 'publicada', autorizada: true });
+
+    await nascimento(t, p, await fezAnosHoje(t, 18)); // 18 anos hoje: volta
+    await todos();
+
+    await nascimento(t, p, null); // paciente do agendamento público que ganhou conta, sem a data (o envio já exige, RN-574)
+    await semEle('sem data de nascimento');
+    await nascimento(t, p, '1990-01-01');
+    await todos();
+  });
+
+  it('item 23: na véspera do aniversário de 18 anos no fuso do consultório (servidor em UTC), a opinião ainda fica fora do site e da média; no dia, entra', async () => {
+    // molde de src/modules/site/banco.test.ts: um fuso em que a data local difere da data UTC agora — Pago Pago (UTC-11)
+    // de 00h a 10h59 UTC, Kiritimati (UTC+14) depois. A data de nascimento faz 18 anos na data mais adiantada das duas: no
+    // fuso da data mais atrasada é a véspera (fora); no da mais adiantada, o dia (dentro).
+    const [{ hora }] = (await app.query(`select extract(hour from now() at time zone 'UTC')::int as hora`)).rows;
+    const fuso = Number(hora) < 10 ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+    const [{ local, utc }] = (await app.query(`select (now() at time zone $1)::date::text as local, (now() at time zone 'UTC')::date::text as utc`, [fuso])).rows;
+    expect(local).not.toBe(utc); // pré-condição do teste
+    const [atrasado, adiantado] = local < utc ? [fuso, 'UTC'] : ['UTC', fuso];
+    const [{ d }] = (await app.query(`select (greatest($1::date, $2::date) - interval '18 years')::date::text as d`, [local, utc])).rows;
+
+    const { t, p } = await cenario();
+    await novaOpiniao(t, p, { nota: 1, comentario: 'Faz 18 amanhã ou hoje.' });
+    for (let i = 0; i < 5; i++) await novaOpiniao(t, await novoTitular(t), { nota: 5 });
+    await nascimento(t, p, d);
+
+    await app.query(`update tenants set fuso = $2 where id = $1`, [t, atrasado]);
+    expect((await publicadas(t, PUBLICO, 20)).rows.map((r) => r.comentario), `véspera em ${atrasado} (${d})`).not.toContain('Faz 18 amanhã ou hoje.');
+    expect((await resumo(t, PUBLICO)).rows, `véspera em ${atrasado}`).toEqual([{ media: '5.0', total: 5 }]);
+
+    await app.query(`update tenants set fuso = $2 where id = $1`, [t, adiantado]);
+    expect((await publicadas(t, PUBLICO, 20)).rows.map((r) => r.comentario), `dia em ${adiantado} (${d})`).toContain('Faz 18 amanhã ou hoje.');
+    expect((await resumo(t, PUBLICO)).rows, `dia em ${adiantado}`).toEqual([{ media: '4.3', total: 6 }]);
+  });
+
+  it('propriedade (CS-563): para sementes aleatórias, a média é a de todas as notas válidas arredondada a uma casa, e o total, a contagem', async () => {
+    // mulberry32: determinístico por semente (a mensagem do expect leva a semente para reproduzir)
+    const gerador = (semente: number) => () => {
+      semente = (semente + 0x6d2b79f5) | 0;
+      let x = Math.imul(semente ^ (semente >>> 15), 1 | semente);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    const SITUACOES = ['nova', 'publicada', 'nao_publicada'] as const;
+    const ESTADOS: Titular[] = ['ativo', 'ativo', 'ativo', 'arquivado', 'bloqueado', 'anonimizado', 'sem_conta'];
+    for (const semente of Array.from({ length: 6 }, () => Math.floor(Math.random() * 2 ** 31))) {
+      const r = gerador(semente);
+      const { t } = await cenario();
+      const validas: number[] = [];
+      const n = 3 + Math.floor(r() * 12);
+      for (let i = 0; i < n; i++) {
+        const estado = ESTADOS[Math.floor(r() * ESTADOS.length)];
+        const nota = 1 + Math.floor(r() * 5);
+        const antiga = r() < 0.15;
+        const situacao = SITUACOES[Math.floor(r() * SITUACOES.length)];
+        const dias = antiga ? 740 + Math.floor(r() * 200) : Math.floor(r() * 700);
+        await novaOpiniao(t, await novoTitular(t, estado), { nota, situacao, autorizada: situacao === 'publicada' || r() < 0.5, criada: new Date(Date.now() - dias * 86_400_000).toISOString() });
+        if (estado === 'ativo' && !antiga) validas.push(nota);
+      }
+      const soma = validas.reduce((a, b) => a + b, 0);
+      const esperado = validas.length >= 5 ? { media: (Math.round((soma * 10) / validas.length) / 10).toFixed(1), total: validas.length } : { media: null, total: null };
+      expect(await resumo(t, PUBLICO), `semente ${semente}`).toEqual({ rows: [esperado], ctx: { role: 'publico', patient: '' } });
+    }
+  });
+
+  it('T4a-M3 (regra 9): a sessão nutri apaga a site_foto e o ON DELETE SET NULL leva foto_path a nulo, também com o dono sem superusuário (FORCE RLS)', async () => {
+    const t = await novoTenant();
+    const caminho = `${t}/site_foto/${crypto.randomUUID()}.jpg`;
+    await em(t, NUTRI, async (q) => {
+      await q(`insert into stored_files (tenant_id, tipo, caminho, bytes, mime) values ($1, 'site_foto', $2, 10, 'image/jpeg')`, [t, caminho]);
+      await q(`insert into site_profissional (tenant_id, foto_path) values ($1, $2)`, [t, caminho]);
+    });
+    expect(await em(t, NUTRI, (q) => q(`delete from stored_files where caminho = $1 returning caminho`, [caminho]))).toEqual([{ caminho }]);
+    expect(await em(t, NUTRI, (q) => q(`select foto_path from site_profissional`))).toEqual([{ foto_path: null }]);
+    // e então a linha se apaga (site_profissional_sem_apagar_com_foto só recusa com a foto)
+    expect(await em(t, NUTRI, (q) => q(`delete from site_profissional returning tenant_id`))).toEqual([{ tenant_id: t }]);
+  });
+});

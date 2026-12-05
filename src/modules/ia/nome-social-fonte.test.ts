@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
  * `.select({ nomeSocial: patientCadastro.nomeSocial }).from(patientCadastro).where(eq(patientCadastro.patientId, …))`.
  * Pega `select().from(patientCadastro)`, join da linha inteira e qualquer outra coluna. O nome da tabela em SQL cru
  * (`patient_cadastro`) não aparece em código.
+ *
+ * Plano 28 (banco M4 da revisão da T7): a mesma regra em `src/modules/site/**` — as iniciais da opinião ("Ana S.", RN-577)
+ * vêm do nome exibido, só pela projeção do nome social (Plano 18, D7).
  */
 const semComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const IMPORT_DO_SCHEMA = /import\s*(?:type\s*)?\{[^}]*\}\s*from\s*'@\/db\/schema(?:\/[^']*)?';?/g;
@@ -20,10 +23,11 @@ function mencoesProibidas(codigo: string): string[] {
   return [...resto.matchAll(/\bpatientCadastro\b[\w.]*|\bpatient_cadastro\b/g)].map((m) => m[0]);
 }
 
-const fontesDaIa = (): string[] =>
-  readdirSync(path.resolve('src/modules/ia'), { recursive: true, withFileTypes: true })
+const fontesDe = (dir: string): string[] =>
+  readdirSync(path.resolve(dir), { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !/\.test\.tsx?$/.test(d.name))
     .map((d) => path.relative(process.cwd(), path.join(d.parentPath, d.name)).split(path.sep).join('/'));
+const fontesDaIa = () => fontesDe('src/modules/ia');
 
 describe('RN-282: patient_cadastro na IA só pela projeção do nome social', () => {
   it('nenhum arquivo de src/modules/ia lê outra coluna nem a linha inteira de patient_cadastro', () => {
@@ -37,6 +41,14 @@ describe('RN-282: patient_cadastro na IA só pela projeção do nome social', ()
     const mencionam = fontesDaIa().filter((f) => /\bpatientCadastro\b/.test(semComentarios(readFileSync(f, 'utf8'))));
     expect(mencionam).toEqual(['src/modules/ia/nome-social.ts']);
     expect(semComentarios(readFileSync('src/modules/ia/nome-social.ts', 'utf8'))).toMatch(CONSULTA_PERMITIDA);
+  });
+
+  it('Plano 28: nenhum arquivo de src/modules/site lê outra coluna nem a linha inteira; só opinioes.ts menciona patientCadastro', () => {
+    const fontes = fontesDe('src/modules/site');
+    expect(fontes).toContain('src/modules/site/opinioes.ts');
+    expect(fontes.flatMap((f) => mencoesProibidas(readFileSync(f, 'utf8')).map((m) => `${f}: ${m}`))).toEqual([]);
+    expect(fontes.filter((f) => /\bpatientCadastro\b/.test(semComentarios(readFileSync(f, 'utf8'))))).toEqual(['src/modules/site/opinioes.ts']);
+    expect(semComentarios(readFileSync('src/modules/site/opinioes.ts', 'utf8'))).toMatch(new RegExp(CONSULTA_PERMITIDA.source));
   });
 
   it('a guarda reconhece as formas proibidas (não passa por não casar nada)', () => {

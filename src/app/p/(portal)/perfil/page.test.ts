@@ -33,6 +33,15 @@ vi.mock('./actions', () => ({ meusDadosAction: async () => ({}), exclusaoAction:
 // Plano 23 (T10, US-414): o bloco do aniversário — nulo por padrão (sem data de nascimento: sem bloco), para os testes de antes não mudarem
 const aniv = vi.hoisted(() => ({ valor: null as null | { situacao: 'autorizado' | 'nao_autorizado' | 'menor'; autorizadoEm: Date | null } }));
 vi.mock('@/modules/agenda/aniversarios', () => ({ aniversarioNoApp: async () => aniv.valor }));
+// Plano 28 (SP-D41): o link da opinião em "Eu" pela situação sem auditRead (situacaoDoPortal); a regra do link é a do módulo
+const opiniao = vi.hoisted(() => ({ temOpiniao: false, motivo: 'desligado' as string | null, falhar: false }));
+vi.mock('@/modules/site/opinioes', async (orig) => ({
+  ...(await orig<typeof import('@/modules/site/opinioes')>()),
+  situacaoDoPortal: async () => {
+    if (opiniao.falhar) throw new Error('banco fora');
+    return { ativas: opiniao.motivo !== 'desligado', noSite: false, motivo: opiniao.motivo, temOpiniao: opiniao.temOpiniao, ultimoAtendimentoEm: null };
+  },
+}));
 // no servidor o Instalar não renderiza nada (o estado vem do navegador): o marcador deixa a posição da seção conferida
 vi.mock('./instalar-no-eu', () => ({ InstalarNoEu: () => 'Instalar o app' }));
 const { default: Eu } = await import('./page');
@@ -243,5 +252,39 @@ describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
         aniv.valor = null;
       }
     });
+  });
+});
+
+describe('/p/perfil — o link da opinião (Plano 28, SP-D41, RN-578)', () => {
+  const link = /<a[^>]*href="\/p\/opiniao"[^>]*>Sua opinião sobre o atendimento<\/a>/;
+  it('com opinião, sempre — também com o pedido desligado ou fora da elegibilidade (o caminho para alterar, retirar e apagar)', async () => {
+    blocoIa.valor = null;
+    for (const motivo of [null, 'desligado', 'idade', 'sem_atendimento']) {
+      Object.assign(opiniao, { temOpiniao: true, motivo });
+      expect(renderToStaticMarkup(await eu()), String(motivo)).toMatch(link);
+    }
+  });
+  it('sem opinião, só elegível com o pedido ligado; dentro do cartão do consultório, antes de "Meus documentos"', async () => {
+    blocoIa.valor = null;
+    estado.documentos = true;
+    Object.assign(opiniao, { temOpiniao: false, motivo: null });
+    const html = renderToStaticMarkup(await eu());
+    expect(html).toMatch(link);
+    const corpo = html.slice(html.indexOf('<main'));
+    expect(corpo.indexOf('Consultório Debby')).toBeLessThan(corpo.indexOf('Sua opinião sobre o atendimento'));
+    expect(corpo.indexOf('Sua opinião sobre o atendimento')).toBeLessThan(corpo.indexOf('Meus documentos'));
+    for (const motivo of ['desligado', 'idade', 'sem_atendimento']) {
+      Object.assign(opiniao, { temOpiniao: false, motivo });
+      expect(renderToStaticMarkup(await eu()), motivo).not.toContain('/p/opiniao');
+    }
+    Object.assign(opiniao, { temOpiniao: false, motivo: 'desligado' });
+  });
+  it('interface M8 / banco M2: a falha da situação da opinião só esconde o link — "Eu" não cai', async () => {
+    blocoIa.valor = null;
+    Object.assign(opiniao, { temOpiniao: true, motivo: null, falhar: true });
+    const html = renderToStaticMarkup(await eu());
+    expect(html).not.toContain('/p/opiniao');
+    expect(html).toContain('Consultório Debby');
+    Object.assign(opiniao, { temOpiniao: false, motivo: 'desligado', falhar: false });
   });
 });

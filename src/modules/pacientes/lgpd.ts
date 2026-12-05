@@ -11,6 +11,7 @@ import {
   iaAutorizacoes,
   iaTarefas,
   lembretesRotina,
+  opinioes,
   mealPlans,
   metasPaciente,
   notifications,
@@ -233,6 +234,11 @@ export async function atenderPedidoExclusao(
       // (cancelarTarefas, FOR NO KEY UPDATE) — ordem paciente → tenant → linhas, porque o `marcar` do worker dos lembretes
       // segura o tenant FOR SHARE antes de gravar a marca (KEY SHARE no lembrete pela FK); apagar antes faria um ciclo.
       await tx.delete(lembretesRotina).where(eq(lembretesRotina.patientId, p.id));
+      // Plano 28 (RN-580, SP-D39, US-574): a opinião do titular também sai logo — não é prontuário e não tem a guarda da Res. CFN
+      // 594/2017 (LGPD, arts. 16 e 18, VI). Mesma ordem do lembrete: depois do UPDATE que leva a `bloqueado` — o gatilho
+      // opinioes_sem_apagar só deixa a sessão `nutri` apagar com o titular `bloqueado` —; o `excluir` do gatilho de auditoria
+      // fica no Histórico (com o `patient_id`); a opinião sai do site e da média na hora (as projeções só contam titular ativo).
+      await tx.delete(opinioes).where(eq(opinioes.patientId, p.id));
       await recordAudit(tx, {
         acao: 'bloquear',
         entidade: 'patients',
@@ -542,6 +548,8 @@ export async function anonimizarVencidos(
     await apagarCadastrosDosAnonimizados(ctx, db);
     // Plano 29 (TN-D64): a rede das tarefas de titular já anonimizado, também antes da listagem
     await redeDasTarefas(ctx, db);
+    // Plano 28 (RN-580, US-574): a rede das opiniões de titular bloqueado ou anonimizado (imagem antiga no deploy, INSERT concorrente)
+    await redeDasOpinioes(ctx, db);
     // Plano 25 (RN-466, §9.9): a rede da conversa por mensagens de quem a imagem antiga anonimizou sem conhecer o chat
     await apagarConversasDosAnonimizados(ctx, { db, dataDir: deps.dataDir });
     await apagarFotosDosBloqueados(ctx, db, deps);
@@ -650,6 +658,9 @@ export async function anonimizarVencidos(
             // Plano 17 (§5.5): os lembretes de rotina gravados depois do bloqueio também saem (as marcas em cascata) — mesma
             // classificação da exclusão atendida (ajuste do app, não prontuário; ver atenderPedidoExclusao)
             if (r.length) await tx.delete(lembretesRotina).where(eq(lembretesRotina.patientId, id));
+            // Plano 28 (RN-580): a opinião que sobrou também sai (mesma classificação do lembrete) — depois do UPDATE que grava
+            // `anonimizado_em` (o gatilho opinioes_sem_apagar deixa o `worker` apagar com o titular anonimizado)
+            if (r.length) await tx.delete(opinioes).where(eq(opinioes.patientId, id));
             // D15: alvo, visualização ou favorito de conteúdo gravados depois do bloqueio também saem (idempotente)
             if (r.length) await apagarUsoDeConteudo(tx, id);
             // D13: acessos ao portal gravados depois do bloqueio também saem
@@ -744,6 +755,31 @@ async function redeDasTarefas(ctx: TenantContext, db: Db): Promise<void> {
     await withTenant(ctx, (tx) => apagarTarefasDosAnonimizados(tx), db);
   } catch (err) {
     logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar as tarefas de titular anonimizado');
+  }
+}
+
+/**
+ * Plano 28 (RN-580, US-574): rede de segurança das opiniões (molde de `apagarCadastrosDosAnonimizados`) — apaga a opinião de todo
+ * titular `bloqueado` ou anonimizado do consultório do contexto (a imagem anterior ao Plano 28 não conhecia a tabela; um INSERT
+ * concorrente com o bloqueio; idempotente: em dia normal, nada a apagar). Contexto `worker` (o gatilho opinioes_sem_apagar deixa
+ * com o titular bloqueado ou anonimizado). Sem fila nova (C-562); erro só no log, sem dado (regra 3): o motivo e o consultório.
+ * Devolve quantas apagou.
+ */
+export async function apagarOpinioesDosBloqueadosEAnonimizados(tx: Tx): Promise<number> {
+  const apagadas = await tx
+    .delete(opinioes)
+    .where(
+      sql`exists (select 1 from public.patients p where p.tenant_id = ${opinioes.tenantId} and p.id = ${opinioes.patientId} and (p.status = 'bloqueado' or p.anonimizado_em is not null))`,
+    )
+    .returning({ id: opinioes.id });
+  return apagadas.length;
+}
+
+async function redeDasOpinioes(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(ctx, (tx) => apagarOpinioesDosBloqueadosEAnonimizados(tx), db);
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar as opiniões de titular bloqueado ou anonimizado');
   }
 }
 

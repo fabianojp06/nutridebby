@@ -13,6 +13,7 @@ import { detectarRisco } from '@/modules/ia/nutri-paciente/sinais-risco';
 import { ERROS_DO_UPLOAD_PORTAL, MSG_PORTAL_MENSAGENS, RISCO_DO_TEXTO_FIXO, TEXTO_MAX, type CodigoTextoFixo } from '@/modules/mensagens/constantes';
 import { enviarMensagemAction, revalidarConversaAction, type EstadoDoEnvioPortal } from './actions';
 import { Socorro } from './socorro';
+import { ID_AVISO_URGENCIA } from './ids';
 
 const P = MSG_PORTAL_MENSAGENS;
 const nada = () => () => undefined;
@@ -154,8 +155,7 @@ function Foto({
   );
 }
 
-/** Rodada da T7 (I1): o aviso de urgência do topo (RN-450) descreve o campo (`aria-describedby`), junto com o erro. */
-export const ID_AVISO_URGENCIA = 'aviso-urgencia';
+export { ID_AVISO_URGENCIA };
 
 /**
  * Rodada da T7 (CFN M2, CH-D77): a rede caída no envio — o rascunho de volta, o erro genérico e o sinal de risco do texto

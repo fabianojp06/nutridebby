@@ -50,6 +50,7 @@ describe('seções do portal (Plano 16, RN-190, §4.1)', () => {
       [`/p/questionarios/${ID}`, '/p/jornada'],
       // Plano 27 (T8, §4.1): "Minhas metas" marca Plano
       ['/p/metas', '/p/plano'],
+      ['/p/opiniao', '/p/perfil'], // Plano 28 (§4.1): a opinião marca "Eu"
     ];
     for (const [rota, secao] of casos) expect(itemAtual(rota), rota).toBe(secao);
     expect(itemAtual('/p/iniciozinho')).toBeNull();

@@ -4,6 +4,7 @@ import { patients, type TenantRow } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import { contarAniversariantesDeHojeNaTransacao } from '@/modules/agenda/aniversarios';
 import { resumoDoDiaNaTransacao, type ResumoDoDia } from '@/modules/agenda/inicio-dia';
+import { contarOpinioesNovasNaTransacao } from '@/modules/site/opinioes';
 import { contarPendenciasDePresencaNaTransacao, indicadoresDaAgendaNaTransacao, novidadesDaAgendaNaTransacao, type Indicadores, type Novidades } from '@/modules/agenda/presenca';
 import { contarSolicitacoesNaTransacao } from '@/modules/agenda/solicitacoes';
 import { contarAguardandoAssinatura } from '@/modules/documentos/documentos';
@@ -88,6 +89,8 @@ export const CARTOES_DO_INICIO: readonly CartaoDoInicio[] = [
   { id: 'solicitacoes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarSolicitacoesNaTransacao(tx, c.tenant, c.agora); return n > 0 ? n : null; } },
   // Plano 23 (US-412, §4.1): só quando alguém faz aniversário hoje
   { id: 'aniversariantes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarAniversariantesDeHojeNaTransacao(tx, c.tenant.fuso, c.agora); return n > 0 ? n : null; } },
+  // Plano 28 (T8, RN-584, SP-D77): só com opinião nova para moderar
+  { id: 'opinioes-novas', papeis: NUTRI, aparece: sempre, ler: (tx) => contarOpinioesNovasNaTransacao(tx) },
   // US-046 / D17
   { id: 'pedidos-titular', papeis: NUTRI, aparece: sempre, ler: async (tx): Promise<PedidoDoTitularAberto[] | null> => { const p = await pedidosDoTitularAbertosNaTransacao(tx); return p.length ? p : null; } },
   // P-B8 (Plano 10A): só com os documentos liberados (D20) e algo a assinar

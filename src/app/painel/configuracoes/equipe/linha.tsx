@@ -6,11 +6,9 @@ import { classeDoBotao } from '@/components/ui/botao';
 import type { SituacaoNaEquipe } from '@/modules/plataforma/equipe';
 import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { desativarAction, permissaoAction, reativarAction, reenviarAction } from './actions';
+import { idDaLinha } from './ids';
 
 const BOTAO = `${classeDoBotao('secundario')} whitespace-nowrap`;
-
-/** O id da linha (o foco volta a ela depois de uma ação da linha, §7.2). */
-export const idDaLinha = (id: string) => `membro-${id}`;
 
 export type LinhaDaEquipeProps = {
   id: string;
