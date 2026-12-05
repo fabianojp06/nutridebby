@@ -422,6 +422,6 @@ export async function preencherAnamneseDoQuestionario(
  */
 export async function buscarModeloUsavelNaTransacao(tx: Tx, id: string): Promise<AnamnesisTemplateRow | null> {
   if (!idValido(id)) return null;
-  const [m] = await tx.select().from(anamnesisTemplates).where(and(eq(anamnesisTemplates.id, id), isNull(anamnesisTemplates.arquivadoEm), usavel));
+  const [m] = await tx.select().from(anamnesisTemplates).where(and(eq(anamnesisTemplates.id, id), DA_ANAMNESE, isNull(anamnesisTemplates.arquivadoEm), usavel));
   return m ?? null;
 }
