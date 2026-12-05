@@ -35,7 +35,9 @@ test('antropometria: depois do erro, o protocolo continua o escolhido (não volt
   await jp3.check();
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
   await expect(nutri.getByText('A data não pode ser anterior à data de nascimento')).toBeVisible();
-  // logo depois da resposta, antes de qualquer digitação: o método e o protocolo escolhidos continuam marcados
+  // logo depois da resposta, antes de qualquer digitação: o método e o protocolo escolhidos continuam marcados (a seção
+  // remontada volta fechada: abre-a pelo DOM, sem um clique que ressincronizaria o campo)
+  await nutri.evaluate(() => document.querySelector('#secao-composicao')?.setAttribute('open', ''));
   await expect(nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true })).toBeChecked();
   await expect(jp3).toBeChecked();
   // o que um reenvio mandaria
