@@ -136,6 +136,8 @@ export const STAFF_ONLY: Record<string, string> = {
   prescricao_itens_salvos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
   prescricao_modelos: 'Plano 22 (EP-D8, EP-D29, EP-D30): bibliotecas do consultório — só a equipe; sem paciente',
   site_profissional: 'Plano 28 (SP-D3): rascunho do site do consultório — o paciente não vê; o público lê só a linha publicada',
+  anthropometry_files: 'Plano 21 (AF-D14): fotos e anexos da avaliação física — só a equipe; o titular recebe pela exportação',
+  anthropometry_versoes: 'Plano 21 (AF-D31): versões anteriores da avaliação, com a justificativa da equipe; o titular recebe os valores pela exportação',
 };
 
 export async function findStaffOnlyViolations(db: Pool | PoolClient): Promise<RlsViolation[]> {
@@ -523,6 +525,7 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_audit_row_change: { decisao: 'sem mudança', motivo: 'grava o ator de app.user_id para qualquer papel (RN-516)' },
   // anonimização e funções do worker
   app_anonimizar_aceites: { decisao: 'recusa', motivo: SO_WORKER },
+  app_anonimizar_avaliacoes: { decisao: 'recusa', motivo: SO_WORKER },
   app_anonimizar_autorizacoes_aniversario: { decisao: 'recusa', motivo: SO_WORKER },
   app_anonimizar_autorizacoes_ia: { decisao: 'recusa', motivo: SO_WORKER },
   app_anonimizar_consentimentos_ia_nutri: { decisao: 'recusa', motivo: SO_WORKER },
@@ -581,6 +584,12 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_recordatorio_itens_titular_ativo: { decisao: 'não se aplica', motivo: 'Plano 27: recordatorio_itens negada (a recepcao devolve NEW e a recepcao_negada recusa; QP-D35)' },
   app_metas_paciente_regras: { decisao: 'não se aplica', motivo: 'Plano 27: metas_paciente negada (a recepcao devolve NEW e a recepcao_negada recusa; QP-D35)' },
   app_metas_registros_regras: { decisao: 'não se aplica', motivo: 'Plano 27: metas_registros negada (a recepcao devolve NEW e a recepcao_negada recusa; QP-D35)' },
+  // Plano 21 (avaliação física): anthropometry, anthropometry_files e anthropometry_versoes são negadas à recepção (prontuário;
+  // a sessão `recepcao` cai na recepcao_negada, e os gatilhos devolvem a linha sem ler nada para papel que não é a nutricionista)
+  app_anthropometry_colunas_fixas: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry negada à recepção (o ramo da nutricionista não se estende; a recepcao_negada recusa)' },
+  app_anthropometry_files_regras: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_files negada à recepção (a recepcao_negada recusa)' },
+  app_anthropometry_files_sem_apagar: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_files negada à recepção (a recepcao_negada recusa)' },
+  app_anthropometry_versoes_regras: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_versoes negada à recepção (a recepcao_negada recusa)' },
   app_recados_regras: { decisao: 'não se aplica', motivo: 'Plano 25: recados negada (a recepcao devolve NEW e a recepcao_negada recusa; CH-D71)' },
   app_chat_soltar_anexo: { decisao: 'recusa', motivo: 'Plano 25 (§13 da spec do 25): só o contexto `worker` (guarda própria, 42501)' },
   app_chat_apagar_do_titular: { decisao: 'recusa', motivo: 'Plano 25 (§13 da spec do 25): só o contexto `worker` (guarda própria, 42501)' },

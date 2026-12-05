@@ -1,6 +1,6 @@
 import { formatarDecimal } from '@/lib/numero';
 import { formatarData } from '@/modules/pacientes/datas';
-import type { Diferenca, SerieEvolucao } from '@/modules/pacientes/evolucao';
+import type { Diferenca, SerieEvolucao } from '@/modules/pacientes/evolucao-regras';
 
 /**
  * Plano 16 (US-194 "Todas as medidas", molde F-Medidas): uma coluna por avaliação, uma linha por medida e a coluna

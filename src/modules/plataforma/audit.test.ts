@@ -436,3 +436,13 @@ describe('Plano 25 (RN-453, CH-D39) — Mensagens no Histórico de acessos', () 
     expect(h.itens.some((i) => i.entidade === 'chat_conversa')).toBe(false);
   });
 });
+
+describe('Plano 21 — a avaliação física no Histórico de acessos', () => {
+  it('fotos e anexos e versões da avaliação com os rótulos da spec (§9.8)', () => {
+    expect(ENTIDADE_ROTULO.antropometria_arquivos).toBe('Fotos e anexos da avaliação');
+    expect(ENTIDADE_ROTULO.antropometria_versoes).toBe('Versões da avaliação física');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'antropometria_arquivos' })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'excluir', entidade: 'antropometria_arquivos' })).toBe('Excluiu');
+    expect(rotuloDaAcao({ acao: 'ler', entidade: 'antropometria_versoes' })).toBe('Visualizou');
+  });
+});

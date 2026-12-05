@@ -1,12 +1,12 @@
 import { arredondar, casasDecimais, formatarDecimal } from '@/lib/numero';
 import { partesNoFuso } from '@/modules/agenda/fuso';
-import { CIRCUNFERENCIAS } from '@/modules/pacientes/antropometria-constantes';
-import { formatarDiferenca, type Ponto, type SerieEvolucao } from '@/modules/pacientes/evolucao';
+import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
+import { formatarDiferenca, rotuloDaCircunferenciaNoApp, type Ponto, type SerieEvolucao } from '@/modules/pacientes/evolucao-regras';
 import { dataPorExtenso, mesPorExtenso, quandoRelativo, quandoRelativoComFuso } from './datas-portal';
 
 /**
- * Plano 16 (§4.5, US-194): a Jornada e a mini-jornada da faixa. Puro, mas SÓ SERVIDOR (importa pacientes/evolucao, que
- * importa o banco): os componentes de cliente recebem as strings prontas. RN-206: a variação é número com sinal, sem cor,
+ * Plano 16 (§4.5, US-194): a Jornada e a mini-jornada da faixa. Puro (Plano 21, AF-D76: importa só as regras puras de
+ * pacientes/evolucao-regras); os componentes de cliente recebem as strings prontas. RN-206: a variação é número com sinal, sem cor,
  * elogio ou meta. RN-203: com o peso oculto, quem chama já não leu peso nem IMC (pesoKg/imc nulos, pesos vazios) e a
  * Jornada fica sem gráfico de medida corporal em destaque (G-D16 a).
  */
@@ -59,15 +59,19 @@ export type EntradaDaMini = { pesos: readonly Ponto[]; atendimentos: number; pri
 /** "78,6", "86", "27,2": as casas que a medida tem. */
 const g = (n: number) => formatarDecimal(n, casasDecimais(n));
 
-/** P06 D14: peso, IMC, % de gordura (só com a opção do consultório) e circunferências; nunca dobras nem densidade. */
+/**
+ * P06 D14 / Plano 21 (RN-345): peso, IMC, % de gordura (só com a opção do consultório) e as circunferências de
+ * `CIRCUNFERENCIAS_DO_APP`, por id exato; nunca dobras, densidade nem o que o Plano 21 acrescentou. Quem chama já filtrou
+ * (`avaliacoesParaOPortalNaTransacao`): estimados e o IMC da gestante chegam nulos.
+ */
 export function medidasDaAvaliacao(a: AvaliacaoDaJornada, o: { percGordura: boolean }): Medida[] {
   const m: Medida[] = [];
   if (a.pesoKg !== null) m.push({ id: 'peso', texto: `${g(a.pesoKg)} kg` });
   if (a.imc !== null) m.push({ id: 'imc', texto: `IMC ${g(a.imc)}` });
   if (o.percGordura && a.percGordura !== null) m.push({ id: 'perc_gordura', texto: `% de gordura ${g(a.percGordura)}` });
-  for (const c of CIRCUNFERENCIAS) {
-    const v = a.circunferencias[c.id];
-    if (typeof v === 'number') m.push({ id: `circ_${c.id}`, texto: `${c.rotulo.toLocaleLowerCase('pt-BR')} ${g(v)} cm` });
+  for (const id of CIRCUNFERENCIAS_DO_APP) {
+    const v = a.circunferencias[id];
+    if (typeof v === 'number') m.push({ id: `circ_${id}`, texto: `${rotuloDaCircunferenciaNoApp(id).toLocaleLowerCase('pt-BR')} ${g(v)} cm` });
   }
   return m;
 }

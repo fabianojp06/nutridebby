@@ -1016,6 +1016,20 @@
       "when": 1796388129078,
       "tag": "0144_rls_site_opinioes",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796467078072,
+      "tag": "0145_avaliacao_fisica",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796467089881,
+      "tag": "0146_rls_avaliacao_fisica",
+      "breakpoints": true
     }
   ]
 }

@@ -11,7 +11,7 @@ import {
   solicitarExportacao,
   type EstadoExportacao,
 } from '@/modules/pacientes/exportacao';
-import { PRAZO_RESPOSTA_DIAS } from '@/modules/pacientes/lgpd';
+import { PRAZO_RESPOSTA_DIAS } from '@/modules/pacientes/lgpd-prazos';
 import { pacienteDaSessao } from './sessao';
 
 export const MSG_MEUS_DADOS = {

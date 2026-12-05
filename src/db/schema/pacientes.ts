@@ -197,12 +197,57 @@ export const anthropometry = pgTable(
     densidade: numeric('densidade', { precision: 6, scale: 5, mode: 'number' }),
     percGordura: numeric('perc_gordura', { precision: 5, scale: 2, mode: 'number' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Plano 21 (AF-D57): gravado pelo gatilho anthropometry_colunas_fixas (clock_timestamp()) — concorrência otimista. */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Plano 21 (spec §9.1, RN-333, RN-338): nulos = linha anterior ao Plano 21; o serviço novo grava os dois juntos. Quem
+     * precisa do método ou da fase usa `metodoDaAvaliacao`/`faseDaAvaliacao` (`ferramentas-avaliacao.ts`), nunca o valor cru.
+     */
+    metodoComposicao: text('metodo_composicao'),
+    fase: text('fase'),
+    idadeGestacionalDias: integer('idade_gestacional_dias'),
+    pesoPreGestacionalKg: numeric('peso_pre_gestacional_kg', { precision: 5, scale: 2, mode: 'number' }),
+    diametrosCm: jsonbSeguro('diametros_cm').$type<Record<string, number>>().notNull().default({}),
+    bioimpedancia: jsonbSeguro('bioimpedancia').$type<Record<string, number | string | boolean>>().notNull().default({}),
+    weltmanCm: jsonbSeguro('weltman_cm').$type<Record<string, number>>().notNull().default({}),
+    alturaJoelhoCm: numeric('altura_joelho_cm', { precision: 4, scale: 1, mode: 'number' }),
+    alturaEstimada: boolean('altura_estimada').notNull().default(false),
+    pesoEstimado: boolean('peso_estimado').notNull().default(false),
+    /** RN-344: texto livre da equipe; nunca vai à IA nem ao app; anulado na anonimização (app_anonimizar_avaliacoes, AF-D48). */
+    observacao: text('observacao'),
+    /** RN-356: a `versao` do protocolo (ou do Weltman) usado no %G; 1 quando o método não calcula. */
+    versaoFormulas: smallint('versao_formulas').notNull().default(1),
   },
   (t) => [
     check('anthropometry_peso_faixa', sql`${t.pesoKg} between 1 and 400`),
     check('anthropometry_altura_faixa', sql`${t.alturaCm} between 30 and 250`),
-    check('anthropometry_protocolo_valido', sql`${t.protocolo} in ('jp3', 'jp7', 'nenhum')`),
+    check('anthropometry_protocolo_valido', sql`${t.protocolo} in ('jp3', 'jp7', 'guedes3', 'durnin4', 'faulkner4', 'petroski4', 'nenhum')`),
+    // Plano 21 (§9.1, AF-D42, AF-D62): todos aceitam as linhas antigas (método e fase nulos, jsonb vazios, defaults) — expand
+    check('anthropometry_jsonb_objetos', sql`jsonb_typeof(${t.diametrosCm}) = 'object' and jsonb_typeof(${t.bioimpedancia}) = 'object' and jsonb_typeof(${t.weltmanCm}) = 'object'`),
+    check('anthropometry_metodo_valido', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} in ('nenhum', 'dobras', 'bioimpedancia', 'weltman')`),
+    check('anthropometry_metodo_protocolo', sql`${t.metodoComposicao} is null or ((${t.metodoComposicao} = 'dobras') = (${t.protocolo} <> 'nenhum'))`),
+    check('anthropometry_so_dobras', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'dobras' or (${t.dobrasMm} = '{}'::jsonb and ${t.densidade} is null)`),
+    check('anthropometry_so_bioimpedancia', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'bioimpedancia' or ${t.bioimpedancia} = '{}'::jsonb`),
+    check('anthropometry_so_weltman', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'weltman' or ${t.weltmanCm} = '{}'::jsonb`),
+    check('anthropometry_nenhum_sem_gordura', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} <> 'nenhum' or ${t.percGordura} is null`),
+    check('anthropometry_bia_com_gordura', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} <> 'bioimpedancia' or ${t.percGordura} is not null`),
+    check('anthropometry_faulkner_sem_densidade', sql`${t.protocolo} <> 'faulkner4' or ${t.densidade} is null`),
+    check('anthropometry_fase_valida', sql`${t.fase} is null or ${t.fase} in ('adulto', 'idoso', 'gestante')`),
+    check('anthropometry_fase_e_metodo', sql`(${t.fase} is null) = (${t.metodoComposicao} is null)`),
+    check('anthropometry_gestacao_ig', sql`(${t.fase} is not distinct from 'gestante') = (${t.idadeGestacionalDias} is not null)`),
+    check('anthropometry_gestacao_peso_pre', sql`(${t.idadeGestacionalDias} is null) = (${t.pesoPreGestacionalKg} is null)`),
+    // sem NULL no OR: um método nulo não escapa do CHECK (AF-D47)
+    check(
+      'anthropometry_gestante_metodo',
+      sql`${t.fase} is distinct from 'gestante' or ${t.metodoComposicao} is not distinct from 'nenhum' or ${t.metodoComposicao} is not distinct from 'bioimpedancia'`,
+    ),
+    check('anthropometry_ig_faixa', sql`${t.idadeGestacionalDias} is null or ${t.idadeGestacionalDias} between 7 and 300`),
+    check('anthropometry_peso_pre_faixa', sql`${t.pesoPreGestacionalKg} is null or ${t.pesoPreGestacionalKg} between 30 and 300`),
+    check('anthropometry_joelho_faixa', sql`${t.alturaJoelhoCm} is null or ${t.alturaJoelhoCm} between 30 and 70`),
+    check('anthropometry_observacao_tamanho', sql`${t.observacao} is null or char_length(${t.observacao}) between 1 and 2000`),
+    check('anthropometry_versao_formulas_valida', sql`${t.versaoFormulas} >= 1`),
+    // alvo das FKs compostas de anthropometry_files e anthropometry_versoes (Plano 21)
+    unique('anthropometry_tenant_paciente_id_unique').on(t.tenantId, t.patientId, t.id),
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'anthropometry_paciente_fk' }),
     foreignKey({
       columns: [t.tenantId, t.patientId, t.consultationId],
