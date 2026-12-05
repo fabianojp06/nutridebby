@@ -107,8 +107,8 @@ test('primeiro acesso da recepção: o tour é o dela (nunca o boas-vindas), o m
   const tour = page.getByRole('dialog', { name: 'Boas-vindas à recepção' });
   await expect(tour).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toHaveCount(0);
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Próximo' }).click();
-  await expect(page.getByText('7 de 7')).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo' }).click(); // 8 passos: o "Buscar" entrou na Fase B
+  await expect(page.getByText('8 de 8')).toBeVisible();
   await page.getByRole('button', { name: 'Concluir' }).click();
   await expect(page.getByRole('dialog', { name: /Boas-vindas à recepção|Menu do painel|Agenda de hoje|Presença a registrar|Claro ou escuro|Ajuda em cada tela|Sua conta/ })).toBeHidden();
   // o menu dela, com o Financeiro (a permissão), e o menu da conta dela
