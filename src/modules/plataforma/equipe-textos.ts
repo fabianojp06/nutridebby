@@ -69,7 +69,7 @@ export const MSG_RECEPCAO = {
  * e TODA action da Equipe recusa antes de ler a sessão (um POST direto não grava nada). O módulo (`equipe.ts`) não olha a
  * constante: os testes o exercitam desligado. `boolean`, não o literal: o TypeScript não estreita o ramo ligado.
  */
-export const EQUIPE_LIGADA: boolean = true;
+export const EQUIPE_LIGADA: boolean = false; // RE-D52: a Equipe só liga com a decisão do dono (termo de sigilo e CRN-4 da Debby em dia)
 
 /** RN-499, RE-D18: até 3 pessoas ativas na recepção de cada consultório (linhas de equipe_membros sem `desativada_em`). */
 export const LIMITE_DA_EQUIPE = 3;

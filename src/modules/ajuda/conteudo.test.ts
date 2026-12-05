@@ -647,8 +647,7 @@ describe('Plano 26 (T7): o guia da Equipe', () => {
 });
 
 describe('Plano 26 (RE-D52, T11b): o guia da Equipe volta ao manual com a Equipe ligada', () => {
-  it('com EQUIPE_LIGADA = true (o valor do PR 3): o guia está no manual da nutricionista, antes do de Configurações, e nunca no da recepção', () => {
-    expect(EQUIPE_LIGADA).toBe(true);
+  it.runIf(EQUIPE_LIGADA)('com EQUIPE_LIGADA = true: o guia está no manual da nutricionista, antes do de Configurações, e nunca no da recepção', () => {
     const ids = guiasDoPapel('nutri').map((g) => g.id);
     expect(ids).toContain('equipe');
     expect(ids.indexOf('equipe')).toBeLessThan(ids.indexOf('configuracoes'));

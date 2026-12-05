@@ -1,3 +1,4 @@
+import { EQUIPE_LIGADA } from '@/modules/plataforma/equipe-textos';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIAS, guiasDoPapel } from '@/modules/ajuda/conteudo';
@@ -35,7 +36,7 @@ describe('/painel/ajuda por papel (RE-D42)', () => {
       expect(html, id).not.toContain(`id="${id}"`);
     expect(espiao.chamadas).toEqual([]);
   });
-  it('a nutricionista vê o manual dela inteiro (com a Equipe ligada, T11b, o guia `equipe` está nele), sem os guias da recepção', async () => {
+  it.runIf(EQUIPE_LIGADA)('a nutricionista vê o manual dela inteiro (com a Equipe ligada, T11b, o guia `equipe` está nele), sem os guias da recepção', async () => {
     sessao.papel = 'nutri';
     const html = renderToStaticMarkup(await AjudaPage());
     expect(secoes(html)).toEqual(GUIAS.filter((g) => !g.id.startsWith('recepcao-')).map((g) => g.id));
