@@ -79,7 +79,9 @@ test('responder e apagar a resposta: "Resposta salva." e "Resposta apagada." anu
   test.setTimeout(120_000);
   const nutri = await entrarComo(browser, E2E_SITE.email, E2E_SITE.password, '10.9.28.113', { viewport: { width: 1280, height: 900 } });
   try {
+    await expect(nutri).toHaveURL(/\/painel$/); // o login terminou (sem isto o goto cortava a gravação da sessão)
     await nutri.goto('/painel/site/opinioes?situacao=publicada');
+    await expect(nutri.getByRole('heading', { level: 1, name: 'Opiniões dos pacientes' })).toBeVisible();
     await nutri.waitForLoadState('networkidle');
     const cartao = nutri.locator('li[id^="opiniao-"]').filter({ hasText: 'Atendimento atencioso e explicações claras.' });
     await expect(cartao).toBeVisible();

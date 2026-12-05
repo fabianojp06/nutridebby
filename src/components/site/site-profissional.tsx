@@ -115,7 +115,7 @@ export function SiteProfissional({ site, agendar, previa = false, topo }: { site
                   <li key={`${o.mes}-${i}`} className="space-y-1 rounded-2xl border border-borda p-3">
                     <p className="flex flex-wrap items-center gap-x-2">
                       {/* as estrelas são texto ("4 de 5"); os ícones são só enfeite */}
-                      <span aria-hidden="true" className="text-aviso">
+                      <span aria-hidden="true" className="text-texto">
                         {'★'.repeat(o.nota)}
                         {'☆'.repeat(5 - o.nota)}
                       </span>

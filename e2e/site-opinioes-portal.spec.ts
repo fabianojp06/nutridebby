@@ -46,7 +46,7 @@ test('US-565, US-566: o paciente novo opina com autorização, a nutricionista p
     await caixa.check();
     await paciente.getByRole('button', { name: MSG.enviar, exact: true }).click();
     await aviso(paciente, MSG.enviada);
-    await expect(paciente.getByText(COMENTARIO, { exact: true })).toBeVisible();
+    await expect(paciente.locator('p').filter({ hasText: COMENTARIO }).first()).toBeVisible();
     await expect(paciente.getByText(MSG.aindaNaoNoSite)).toBeVisible();
     // antes de a nutricionista publicar, o site não mostra o comentário
     const publico = await paciente.context().newPage();
@@ -67,7 +67,7 @@ test('US-565, US-566: o paciente novo opina com autorização, a nutricionista p
     await paciente.getByLabel(MSG.comentario).fill(COMENTARIO_NOVO);
     await paciente.getByRole('button', { name: MSG.salvarAlteracoes, exact: true }).click();
     await aviso(paciente, MSG.alteradaNoSite);
-    await expect(paciente.getByText(COMENTARIO_NOVO, { exact: true })).toBeVisible();
+    await expect(paciente.locator('p').filter({ hasText: COMENTARIO_NOVO }).first()).toBeVisible();
     await expect(paciente.getByText(MSG.aindaNaoNoSite)).toBeVisible();
     expect(await (await opinioesNoSite(publico, COMENTARIO)).count(), 'comentário antigo fora do site').toBe(0);
     expect(await (await opinioesNoSite(publico, COMENTARIO_NOVO)).count(), 'comentário novo ainda não lido').toBe(0);
@@ -85,7 +85,7 @@ test('US-565, US-566: o paciente novo opina com autorização, a nutricionista p
     await paciente.getByRole('button', { name: MSG.retirar, exact: true }).click();
     await aviso(paciente, MSG.retirada);
     await expect(paciente.getByRole('button', { name: MSG.retirar, exact: true })).toHaveCount(0);
-    await expect(paciente.getByText(COMENTARIO_NOVO, { exact: true })).toBeVisible(); // a opinião continua no app
+    await expect(paciente.locator('p').filter({ hasText: COMENTARIO_NOVO }).first()).toBeVisible(); // a opinião continua no app
     expect(await (await opinioesNoSite(publico, COMENTARIO_NOVO)).count(), 'retirada: fora do site').toBe(0);
 
     // 6. desfaz o efeito: "Apagar minha opinião" deixa o consultório como a semente o deixou (sem opinião)
