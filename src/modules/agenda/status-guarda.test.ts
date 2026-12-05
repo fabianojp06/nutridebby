@@ -63,8 +63,9 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   // Plano 26 (Relatórios, na main antes do 23 PR 3): o pedido não conta em nenhum número (§4.3)
   'src/modules/questionarios/automatico-job.ts': { n: 4, motivo: 'Plano 27: o envio automático só considera consulta agendada ou confirmada e cancela/realinha o envio aberto quando a consulta muda (RN-533 a RN-535); lista literal de status' },
   'src/modules/questionarios/envios.ts': { n: 3, motivo: 'Plano 27: o envio recusa consulta solicitada (pedido não confirmado) ou cancelada (RN-533, RN-539); lista literal de status' },
-  'src/modules/relatorios/agenda.ts': { n: 7, motivo: 'Relatórios › Agenda: realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },
+  'src/modules/relatorios/agenda.ts': { n: 8, motivo: 'Relatórios › Agenda (T11a: mais um, as previstas com consulta marcada excluem cancelada e solicitada, como "Marcadas"): realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },
   'src/modules/relatorios/atendimentos.ts': { n: 1, motivo: 'Relatórios › Atendimentos: só `realizada` (o pedido não conta, §4.3)' },
+  'src/modules/relatorios/pacientes.ts': { n: 1, motivo: 'Relatórios › Pacientes com local (T11a, RN-482): a consulta que liga o paciente ao local não é cancelada nem pedido (§4.3)' },
   'src/modules/relatorios/ranking.ts': { n: 1, motivo: 'Relatórios › Ranking: só `realizada` (o pedido não conta, §4.3)' },
   'src/modules/pacientes/atendimentos.ts': { n: 1, motivo: 'o atendimento leva a consulta a realizada (a regra do pedido mora em motivoParaNaoIniciarAtendimento)' },
   'src/modules/plataforma/metricas-sucesso.ts': { n: 2, motivo: 'métricas do admin: só `realizada` (o pedido nunca é realizado; o recorte do pedido está nas funções SQL da 0131, R-410)' },
