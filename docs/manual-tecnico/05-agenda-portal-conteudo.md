@@ -1965,6 +1965,13 @@ Plano 27, PR 3 (metas, [§4.2.15](04-modulos-clinicos.md#4215-metas-do-paciente-
 - **Teste do manual.** Casos novos fixam o guia `metas-modelos` (versão, título, as três rotas, posição antes de
   `prontuario`, os alvos e a dica fixa), a frase única do atalho dos lembretes com a condição e as duas rotas da ficha no
   `plano-alimentar`.
+Plano 21, PR 2 (avaliação física, [§4.7.5](04-modulos-clinicos.md#475-telas-e-guia)): **guia novo `avaliacao-fisica`**, na
+versão 1 (`conteudo.ts:176`; 19 guias neste branch), **antes** do `prontuario` (que continua na v3), com o padrão
+`^/painel/pacientes/ID/(antropometria|gasto-energetico|evolucao)(/.*)?$`: cobre a lista e o formulário, o detalhe, a edição,
+"Versões anteriores", "Ver fotos", a Evolução e "Comparar fotos" — nada em `SEM_AJUDA` (AF-D54). Passos com os alvos
+`secoes-avaliacao` (`antropometria-form.tsx:636`), `metodo-avaliacao` (`:478`), `editar-avaliacao` e `versoes-avaliacao`
+(os botões do detalhe, `[avaliacaoId]/page.tsx:127`, `:131`); a parte do gasto energético entra na Tarefa 11 (v2). Texto
+marcado como rascunho para o `revisor-interface` e a Debby (AF-P5). Teste "Plano 21 (AF-D54)" em `conteudo.test.ts`.
 
 | Campo | Papel |
 |---|---|

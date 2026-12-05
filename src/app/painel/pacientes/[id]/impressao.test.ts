@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Revisão da T7 (Plano 14A): só o termo da IA impresso sai sem o cabeçalho do paciente e sem as abas (US-108); as outras
 // abas do prontuário (Anamnese, Atendimentos, Antropometria…) continuam saindo no papel com o nome do paciente.
 const PACIENTE = '00000000-0000-4000-8000-0000000000a1';
-const MEDIDAS = { data: '12/10/2026', alturaM: '1,65', pesoKg: '72,4', imc: '26,6', gordura: '28,1' };
+// Plano 21: o peso estimado e o método do %G (RN-340, RN-338) também ficam só na tela
+const MEDIDAS = { data: '12/10/2026', alturaM: '1,65', pesoKg: '72,4', imc: '26,6', gordura: '28,1', alturaEstimada: false, pesoEstimado: true, metodo: 'dobras' };
 // Plano 18 (revisão da P18-03): o peso oculto no app e a ausência de avaliação mudam por caso
 const estado = vi.hoisted(() => ({ pesoOcultoNoAppEm: null as Date | null, cabecalho: null as unknown, nomeSocial: null as string | null }));
 vi.mock('server-only', () => ({}));
@@ -83,7 +84,7 @@ describe('impressão do prontuário', () => {
     expect(dentroDePrintHidden(html, '<h1')).toBe(false);
     expect(dentroDePrintHidden(html, 'data-guia="abas-prontuario"')).toBe(false);
     const medidas = html.match(/<p[^>]*>Última avaliação em [^<]*<\/p>/)?.[0] ?? '';
-    expect(medidas).toContain('Última avaliação em 12/10/2026: altura 1,65 m · peso 72,4 kg · IMC 26,6 · gordura 28,1%');
+    expect(medidas).toContain('Última avaliação em 12/10/2026: altura 1,65 m · peso 72,4 kg (estimado) · IMC 26,6 · gordura 28,1% (dobras)');
     expect(medidas).toMatch(/class="[^"]*\bprint:hidden\b/);
     expect(html.match(/\bprint:hidden\b/g)).toHaveLength(1);
   });

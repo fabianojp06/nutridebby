@@ -61,7 +61,7 @@ export async function jornadaDoPaciente(ctx: TenantContext, tenant: TenantAgenda
 /**
  * RN-202: a mini-jornada da faixa de Hoje, numa transação própria (Hoje usa miniJornadaNaTransacao, dentro de faixaDeHoje,
  * P08-13). Com o peso visível, lê pela leitura única do portal (auditRead de antropometria) e usa só data e peso — sem o
- * peso estimado (Plano 21, RN-345); com o peso oculto, não lê a antropometria (conta atendimentos — sem conteúdo, sem
+ * peso estimado (Plano 21, RN-345); a fase vai junto só para a regra (variação só na mesma fase), nunca para a resposta; com o peso oculto, não lê a antropometria (conta atendimentos — sem conteúdo, sem
  * auditRead).
  */
 export async function miniJornadaDoPaciente(ctx: TenantContext, tenant: TenantAgenda, agora: Date, db: Db = getDb()): Promise<MiniJornada> {
@@ -75,7 +75,7 @@ export async function miniJornadaNaTransacao(tx: Tx, patientId: string, tenant: 
   // a leitura vem da mais recente para a mais antiga; a mini-jornada quer a ordem da data (e do registro) crescente
   const pesos = semPeso
     ? []
-    : (await avaliacoesParaOPortalNaTransacao(tx, patientId, { semPeso: false, auditar: true })).reverse().flatMap((a) => (a.pesoKg === null ? [] : [{ data: a.data, valor: a.pesoKg }]));
+    : (await avaliacoesParaOPortalNaTransacao(tx, patientId, { semPeso: false, auditar: true })).reverse().flatMap((a) => (a.pesoKg === null ? [] : [{ data: a.data, valor: a.pesoKg, fase: a.fase }]));
   const [c] = await tx.select({ n: count(), primeira: min(consultations.data) }).from(consultations).where(eq(consultations.patientId, patientId));
   const d = { pesos, atendimentos: c?.n ?? 0, primeira: c?.primeira ?? null, futuras: await futuras(tx, patientId, agora) };
   return miniJornada(
