@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CIRCUNFERENCIAS } from '@/modules/pacientes/antropometria-constantes';
+import { IDS_DE_CIRCUNFERENCIA, rotuloDaCircunferencia } from '@/modules/pacientes/antropometria-constantes';
 import { DOBRAS } from '@/modules/pacientes/formulas';
 import { MSG_FORMULARIOS } from './constantes';
 import { folhaDeAvaliacao } from './folha-avaliacao';
@@ -16,9 +16,9 @@ describe('folhaDeAvaliacao (RN-628)', () => {
     ]);
   });
 
-  it('toda circunferência de CIRCUNFERENCIAS entra, com a unidade (cm), na ordem da constante', () => {
+  it('toda circunferência de IDS_DE_CIRCUNFERENCIA entra, com a unidade (cm), na ordem da constante', () => {
     const s = secao('Circunferências (cm)');
-    expect(s?.campos.map((c) => c.rotulo)).toEqual(CIRCUNFERENCIAS.map((c) => c.rotulo));
+    expect(s?.campos.map((c) => c.rotulo)).toEqual(IDS_DE_CIRCUNFERENCIA.map((id) => rotuloDaCircunferencia(id)));
     expect(s?.campos.every((c) => c.unidade === 'cm' && c.colunas === undefined)).toBe(true);
   });
 
