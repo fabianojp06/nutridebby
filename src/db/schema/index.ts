@@ -24,3 +24,4 @@ export * from './equipe';
 export * from './prescricao-modelos';
 export * from './avaliacao-fisica';
 export * from './site';
+export * from './biblioteca-plano';

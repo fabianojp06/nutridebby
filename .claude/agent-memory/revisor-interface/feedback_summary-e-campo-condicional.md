@@ -19,3 +19,4 @@ Repetiu no plano do Plano 16 (08/10/2026): a sanfona do `/p/plano` com `<summary
 
 5ª vez no Plano 27, T7b (24/11/2026): `secao.tsx` das metas com `summary` `inline-flex min-h-11 … items-center text-link underline` em "Encerrar" e em
 "Mostrar metas encerradas". O de "Nova meta" (sem flex) estava certo.
+4ª-5ª vez no Plano 19 (revisão final, 17/11/2026): `nutrientes-do-paciente.tsx` ("Escolher nutrientes", "Ver todos os nutrientes") e `alimento-form.tsx` ("Micronutrientes (opcional)") com `<summary className="flex min-h-11 … items-center">`. O molde já estava corrigido em `ligado-ao-plano.tsx` (`min-h-11 cursor-pointer py-2`), mas o autor da T3/T5 não leu. Rodar o grep em toda revisão final.
