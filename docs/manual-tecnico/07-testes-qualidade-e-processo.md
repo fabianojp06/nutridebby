@@ -1326,7 +1326,7 @@ anonimização, dois testes do bloco do `lgpd.test.ts` falham (T5a).
 | `ficha.spec.ts` | — | A expectativa dos grupos do Adicionar passou a `['Avaliações', 'Prescrições', 'Outros']` (efeito da "Tarefa") |
 
 `prepararTelasComId` (`e2e/painel.ts`) cria uma tarefa com paciente e uma nota pela UI (`tarefaCriada`, `notaCriada`; ids
-`tarefa` e `nota` em `IdsDoPainel`). A semente (`scripts/e2e-seed.ts:523-571`, só acréscimos no fim) apaga as tarefas e as notas
+`tarefa` e `nota` em `IdsDoPainel`). A semente (`scripts/e2e-seed.ts:527-574`, só acréscimos no fim) apaga as tarefas e as notas
 do consultório do E2E a cada execução, no contexto `worker` (a lista de notas não pagina, e o preparo do axe cria uma de cada
 por execução), e cria os dois consultórios novos das contas acima; as notas do axe são gravadas na sessão `nutri` da conta (o
 `notas_regras` recusa o `worker`). Bloco de IP do Plano 29: `10.9.29.100`–`.149` (TN-D60; `.100`–`.119` tarefas e notas).
@@ -1371,7 +1371,7 @@ antes do merge.
 
 ---
 
-## 7.15 Testes do Plano 28 (site, opiniões, Início e busca)
+## 7.16 Testes do Plano 28 (site, opiniões, Início e busca)
 
 Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026). Banco em [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2), telas em [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2), Início e busca em [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28).
 
@@ -1418,3 +1418,49 @@ Três cenários novos em `test/carga/cenario.js` e a semente sintética correspo
 | 1 | Plano 28, SP-D61 e T11 | `SEMEADA_PELO_DONO` em `test/isolamento.test.ts` | Não existe: `opinioes` entrou como `'dono'` no `PAPEL_DA_FABRICA` |
 | 2 | Plano 28, SP-D54 | `10.9.28.100`–`.104` para a busca | `busca.spec.ts` usa `10.9.28.60` |
 | 3 | Plano 28, T9b | E2E de site e opiniões rodados antes do merge | Escritos sem rodar (runner único ocupado); a primeira rodada completa é pendência do dono (runbook, "Reconciliação") |
+## 7.15 Testes do Plano 29, PR 2
+
+Conferido no branch `plano-29-c` em `8d370e9b` (24/11/2026). Tela e módulo em
+[§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2), worker em
+[§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2).
+
+### Vitest
+
+| Arquivo | Testes | Cobre |
+|---|---|---|
+| `src/modules/formularios/formularios.test.ts` | 17 | `chaveDoFormulario` (sha256 estável; muda com o layout, o modelo, o nome, o nome profissional, o CRN, o logo e a cor; campos vizinhos não se confundem); `MSG_FORMULARIOS.cota` = `MSG_COTA_ESGOTADA`; `listarFormularios` só com modelos usáveis (sugestão aprovada entra), a situação e a volta a "nunca" com o modelo editado; `pedirFormulario` (pendente e o job na mesma transação, recusas sem gravar linha, reaproveitar `pronto`, não reenfileirar o pendente recente, regravar depois de 2 min ou com o modelo mudado, **a chave do app e a do worker batem**, outra coluna de `tenants` não invalida o PDF, dois pedidos concorrentes → uma linha e um job); `situacaoDoFormulario` e `caminhoDoFormulario` (só `pronto` e só com a chave atual); sessão sem `nutri` → erro antes do banco |
+| `src/modules/formularios/folha-avaliacao.test.ts` | 6 | Toda constante de `CIRCUNFERENCIAS` e `DOBRAS` entra, com a unidade e na ordem; as três colunas das dobras; "Observações" com 6 linhas; nenhum campo da bioimpedância (TN-D83); função pura |
+| `src/modules/formularios/formulario-pdf.test.ts` | 12 | Texto extraído do PDF (`textoDoPdf`, `test/pdf.ts`): a identificação em branco, "Nutricionista: {nome}" e o CRN **uma vez**, o bloco de assinatura, "Página 1 de N"; os textos da revisão de normas da T6 (nome social logo depois do nome, data e horário do atendimento, "Horário" no bloco do fim, "Paciente: ____" contado N vezes em N páginas, "Nutricionista: ________" sem o nome profissional, nunca o nome do consultório); "CRN: ________"; logo PNG; os sete tipos de pergunta e a legenda das obrigatórias; texto fora do WinAnsi; a folha; as chaves de `EntradaDoPdf` e nenhum dado do paciente plantado (CS-604) |
+| `src/modules/formularios/formulario-pdf-job.test.ts` | 14 | Gera e grava `pronto`; **TN-D40** (duas gerações seguidas, cada uma < 5 s, um arquivo só no banco e no disco e a cota de um arquivo); chave mudada durante a renderização (nada gravado, sem `.tmp`); o ponteiro trocado no meio (o arquivo do meio sai junto); `sem_cota`; relança antes da última tentativa e `falhou` na última, sem o nome do modelo no log; modelo arquivado depois do pedido; outro tenant; **RNF-602** (100 perguntas, renderizador de verdade, < 30 s; 794 ms na T6); `expirarFormulariosPendentes` e `limparFormulariosOrfaos` nos dois tenants (31 × 29 dias, 1 h, o apontado fica, sem 23514) e com um tenant em erro |
+| `src/app/painel/configuracoes/formularios/page.test.ts` | 9 | h1, introdução, as duas seções sem a do questionário; `id`/`tabIndex` das linhas e o "Gerar PDF" POST com o nome acessível; cada estado (`pendente` com o componente e o texto sem JS, `pronto` com "Baixar PDF", `falhou` e `sem_cota` com "Tentar de novo"); modelo editado → "Gerar PDF"; sem modelo ativo; `?modelo=` de sugestão, de arquivado e fora da lista → "indisponível" na região com foco; outro consultório |
+| `src/app/painel/configuracoes/formularios/actions.test.ts` | 4 | Anamnese com o modelo e a âncora; avaliação física sem modelo (`#avaliacao-fisica`); recusa → `?modelo=` sem gravar; sessão sem `nutri` não chega ao módulo |
+| `src/app/api/painel/formularios/[id]/route.test.ts`, `…/[id]/pdf/route.test.ts` | 1 + 1 | Situação: só `{ status }`, `no-store`, sem `audit_log`, 404 (outro tenant, id inválido), 401 sem sessão, 403 sem DPA. Download: `pronto` → 302 para a URL assinada de 5 min; pendente, outro tenant, id inválido e chave velha → 404; 401; 403 |
+| `src/app/painel/anamnese/modelos/[modeloId]/page.test.ts` (novo) | 3 | "Imprimir em branco" com a âncora no modelo ativo; ausente na sugestão não aprovada e presente depois de "Aprovar modelo"; editor do arquivado → 404 |
+| `src/modules/pacientes/exportacao.test.ts` (caso "Plano 29 (RN-639)") | 1 + lista | Grafo: `formulario-pdf.tsx` e `formulario-pdf-job.ts` fora de todo `src/` que não seja `src/worker/**` (com controle positivo: o grafo alcança `formularios.ts`) e alcançados pelo worker; os dois também na lista `proibido` do grafo do Next |
+| `src/modules/ajuda/conteudo.test.ts` | caso "Plano 29 (T7)" | Guia `formularios` v1 antes de `configuracoes`, o padrão, os alvos, a frase da guarda do papel; `modelos` v3 e `configuracoes` v10 (os testes antigos dessas versões passaram a `toBeGreaterThanOrEqual`) |
+
+Banco: os testes de `formularios_impressao` e do gatilho são do PR 1 (`src/modules/formularios/banco.test.ts`, §7.14). A guarda
+`src/app/painel/rotas-axe.test.ts` continua com um caminho por `page.tsx`: `/painel/configuracoes/formularios` em
+`ROTAS_DO_PAINEL` (`e2e/painel-rotas.ts`), **80** rotas para 80 `page.tsx` de `src/app/painel`.
+
+### E2E e axe
+
+| Spec | Testes | Cobre |
+|---|---|---|
+| `formularios.spec.ts` (Plano 29, novo) | 5 (`serial`) | Conta `E2E_FORMULARIOS` (consultório **novo** a cada `pnpm e2e:seed`: a linha começa em "Gerar PDF"), IP `10.9.29.120`: o cartão do hub abre a tela (h1, introdução, h2 "Anamnese" e "Avaliação física", os dois "Gerar PDF"); "Gerar PDF" na "Anamnese — Anamnese geral" → foco na linha, `?envio=…#modelo-{id}`, "Gerando o PDF…" e, **com o worker do E2E**, "Baixar PDF" em até 60 s; o download chega como "documento.pdf", `application/pdf`, começando por `%PDF-`; recarregar não gera de novo; do editor, "Imprimir em branco" → a URL com a âncora e o foco na linha, sem o texto "indisponível"; `?modelo=` fora da lista → o texto "indisponível" com o foco; axe nos temas claro e escuro (tela, tela com a âncora e editor) |
+| `acessibilidade-painel.spec.ts` (caso "Plano 29: Formulários para imprimir") | 1 (laço de 3 modos × 2 larguras) | Conta `E2E_FORMULARIOS_AXE`, IP `10.9.29.121`: "Retorno" em `falhou`, "Primeira consulta" em `sem_cota`, a folha em `pendente` sem job; numa segunda aba com `clock.install()`, o relógio adiantado 61 s mostra a demora e "Atualizar: Folha de avaliação física"; o `?modelo=` fora da lista com o foco; axe a 1280 e a 360 px, sem rolagem lateral a 360 px |
+
+A semente (`scripts/e2e-seed.ts:576-623`, só acréscimos no fim) cria os dois consultórios novos (com CRN e nome profissional
+de `DOCUMENTOS`); no do axe, os modelos "Retorno" e "Primeira consulta" (por `salvarModelo`) e os três pedidos gravados **na
+sessão `nutri`** com a chave atual (o gatilho só deixa a nutricionista pedir; com outra chave a lista os mostraria como
+"nunca"), e o `worker` leva dois deles a `falhou` e `sem_cota`. Bloco de IP: `10.9.29.120`–`.129` (TN-D60). São **41**
+arquivos `e2e/*.spec.ts`.
+
+Comando do PR 2 (o E2E de `formularios.spec.ts` precisa do worker do E2E rodando para chegar a "Baixar PDF"):
+`pnpm e2e:seed && pnpm build && APP_URL=http://localhost:<porta da sessão> pnpm test:e2e e2e/formularios.spec.ts e2e/acessibilidade-painel.spec.ts e2e/manual.spec.ts`.
+
+### Divergências do Plano 29 (PR 2) nos testes
+
+| # | Fonte | O que diz | O que o código faz |
+|---|---|---|---|
+| 14 | Plano do Plano 29, Task 7, Step 1 | Com o 26 na `main`, o caso "a recepção abrindo `/painel/configuracoes/formularios` cai em Sem permissão" | Não existe: o Plano 26 não estava na base do branch (entrou na `main` no #73). Pendência do rebase |

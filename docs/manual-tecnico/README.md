@@ -292,8 +292,8 @@ Cada assunto tem um capítulo dono, com o detalhe. Os outros capítulos trazem u
 | Agenda 2, PR 4 e fechamento: filtro "Local" na lista de pacientes e no Financeiro (Lançamentos, 12 meses, CSV com "Sem local"), arquivados com histórico nos filtros (AG-D79), retirar a autorização de aniversário sem confirmação (AG-D80), sem "não confirmado" de horário passado (AG-D81), "Link da chamada" só leitura na consulta do paciente com sala (AG-D82), SUS-108 nos rádios do local | [§5.13](05-agenda-portal-conteudo.md#513-agenda-2-filtro-de-local-fora-da-agenda-e-decisões-do-fechamento-plano-23-pr-4) | §1.6, §1.10, §4.2 (`listarPacientes`, `filtroDaUrl`), [§6.13](06-worker-seguranca-operacao.md#613-agenda-2-fechamento-do-plano-pr-4-e-ag-d81) (AG-D81 no vencimento), [§12.14](12-financeiro.md#1214-filtro-de-local-plano-23-pr-4); `docs/operacao/agenda-2.md` (volta atrás do PR 4) |
 | Exames enviados pelo paciente (envio, rasterização, revisão, memória) | [cap. 11](11-exames-enviados.md) | §6.4 (#3, limites do worker), §7.7 (orçamento da imagem e filtro de documentação); `docs/operacao/exames-enviados.md` (runbook) |
 | Mensagens e recados (liberação com TCLE, pausa, envio, "Lida", caixa e contador, horário, avisos, telas do painel e do app, guias; no PR 3, anexos e foto, varredura, "Responder na conversa" e recados; Plano 25) | [§5.14](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2) | §1.5, §1.6, §1.7, §1.10, §2.5.1, §2.5.14, §2.6.8, §2.7, §2.8, §3.7, §4.2.13 (ficha, exportação, anonimização), §5.7.4, §7.3, §7.4, §7.5, §10.14.10 (fila "Dúvidas da IA Nutri"); `docs/operacao/mensagens.md` (runbook) |
-| Site profissional e opiniões dos pacientes (Plano 28: o banco, o site público, a foto, a autorização, a moderação, a LGPD) | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) e [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) | §3.7, §4.2.8, §6.8.1, §7.15 |
-| Início em registro de cartões e busca do painel (Plano 28, PR 1, Fase B) | [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28) | §3.7, §5.15.1, §7.15 |
+| Site profissional e opiniões dos pacientes (Plano 28: o banco, o site público, a foto, a autorização, a moderação, a LGPD) | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) e [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) | §3.7, §4.2.8, §6.8.1, §7.16 |
+| Início em registro de cartões e busca do painel (Plano 28, PR 1, Fase B) | [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28) | §3.7, §5.15.1, §7.16 |
 
 ---
 
@@ -445,7 +445,7 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Moderação | O ato da nutricionista de "Publicar" ou "Não publicar" uma opinião `nova`; só com autorização de pé. Mudança do paciente (nota, comentário, nome) volta a opinião a `nova` | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
 | Titular com acesso (ao portal) | Paciente `ativo`, não anonimizado e com conta: só a opinião dele vai ao site e à média pública (SP-D40); ele consegue retirar a autorização no app | [§2.13.4](02-banco-de-dados.md#2134-as-funções) |
 | Registro de cartões | `CARTOES_DO_INICIO`: a lista de cartões do Início (`id`, `aparece`, `ler`); plano novo pendura o cartão com uma linha e um componente | [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28) |
-| Catálogo de telas / `FORA_DA_BUSCA` | A lista de telas que a busca do cabeçalho acha (`TELAS_DO_PAINEL`) e a lista, com motivo, das telas que de propósito não entram; a guarda inversa quebra o CI com tela nova que não está em nenhuma | [§7.15](07-testes-qualidade-e-processo.md#715-testes-do-plano-28-site-opiniões-início-e-busca) |
+| Catálogo de telas / `FORA_DA_BUSCA` | A lista de telas que a busca do cabeçalho acha (`TELAS_DO_PAINEL`) e a lista, com motivo, das telas que de propósito não entram; a guarda inversa quebra o CI com tela nova que não está em nenhuma | [§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-28-site-opiniões-início-e-busca) |
 
 ### Isolamento e banco
 
@@ -1237,7 +1237,7 @@ Plano 25 (PR 3): #236 (Comp.).
 
 ### Site, opiniões, Início e busca (Plano 28, fechamento)
 
-Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026), contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-design.md` (v0.3 e a §14 com SP-D53 a SP-D77) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-28-site-opinioes-painel.md`. Números provisórios, como nas outras seções: o rebase de outro plano pode renumerar. Detalhe nos capítulos: [§2.13.6](02-banco-de-dados.md#2136-divergências-do-plano-28-no-banco), [§5.15.2](05-agenda-portal-conteudo.md#5152-divergências-do-plano-28-site-opiniões-início-e-busca-no-código) e [§7.15](07-testes-qualidade-e-processo.md#715-testes-do-plano-28-site-opiniões-início-e-busca).
+Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026), contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-design.md` (v0.3 e a §14 com SP-D53 a SP-D77) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-28-site-opinioes-painel.md`. Números provisórios, como nas outras seções: o rebase de outro plano pode renumerar. Detalhe nos capítulos: [§2.13.6](02-banco-de-dados.md#2136-divergências-do-plano-28-no-banco), [§5.15.2](05-agenda-portal-conteudo.md#5152-divergências-do-plano-28-site-opiniões-início-e-busca-no-código) e [§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-28-site-opiniões-início-e-busca).
 
 | # | Fonte | Diz | Código | Tipo | Cap. |
 |---|---|---|---|---|---|
@@ -1253,3 +1253,73 @@ Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026), contra a spec `
 | 252 | Manual §1.5 | "134 migrations (`0000` a `0133`, em 24/11/2026)" | A `main` tem 147 (`0000` a `0146`); **corrigida no fechamento** | Doc | 1 |
 
 Para decidir com o dono: nenhuma (tipo Comp.). Pendências externas: #248 e #249 com o advogado (pacote E-09, `../.sessoes/pacote-advogado-e09.md`); perguntas ao CRN-3 em `.claude/agent-memory/normas-cfn-lgpd/pendencias-consulta-crn3.md` (P-S1).
+
+---
+
+## Plano 29, PR 2: formulários para imprimir
+
+| Item | Valor |
+|---|---|
+| Conferido contra | Branch `plano-29-c` em `8d370e9b` (T6, T7, os textos do PDF da revisão de normas da T6 em `73f74ef3` e os Minors da revisão de interface da T7; diff `3cf0f9c3..8d370e9b`), em 24/11/2026, antes da revisão final do PR 2, do rebase e do merge |
+| Spec e plano | Os mesmos do PR 1 (Tasks 6 e 7); a spec ganhou os textos provisórios da RN-625, da RN-628, da §6.2 e da US-603 |
+| Escopo do PR 2 | "Formulários para imprimir" (anamnese de cada modelo usável e a folha de avaliação física, em branco, em PDF gerado no worker), as rotas de situação e de download, o "Imprimir em branco" no editor do modelo e o guia `formularios`. O questionário pré-consulta (US-605) é do PR 4, com portão no Plano 27 |
+| Migrations | Nenhuma (usa `formularios_impressao` e `formulario_pdf` do PR 1) |
+| Filas novas | `formulario-pdf` e `expirar-formulario-pdf` (35 filas ao todo) |
+| Variáveis de ambiente novas | Nenhuma |
+
+**O que o PR 2 entrega.**
+
+- Módulo `formularios` ([§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2)): pedido com a
+  **chave** (sha256 de `LAYOUT_VERSAO` = 2, `updated_at` do modelo e dos cinco campos da marca; TN-D48, TN-D77), só modelos
+  usáveis (TN-D49), reaproveitamento do PDF pronto da mesma chave, job na transação do pedido; folha de avaliação física a
+  partir das constantes (RN-628); PDF sem nenhum dado de paciente (CS-604) com a identificação e o bloco de assinatura da
+  RN-625 e os textos provisórios da revisão de normas da T6.
+- Worker ([§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2)): a troca do PDF
+  da TN-D40 (`salvarArquivo` com `substitui`, ponteiro no `registrar`, o anterior apagado **depois** do commit com a
+  conferência, nunca dentro do `registrar`), `sem_cota`, a rede dos pendentes (30 min) e dos órfãos (1 h; modelo arquivado há
+  30 dias); o renderizador e o job só no worker (RN-639); 794 ms para 100 perguntas (RNF-602).
+- Tela `/painel/configuracoes/formularios`, cartão no fim do hub, `GET /api/painel/formularios/[id]` (só `{ status }`) e
+  `GET /api/painel/formularios/[id]/pdf` (302 para a URL assinada de 5 min, só `pronto` com a chave atual), "Imprimir em
+  branco" no editor do modelo, `AtualizarFormulario` (3 s × 20, a demora com "Atualizar").
+- Manual guiado: `formularios` v1, `modelos` v3, `configuracoes` v10 (23 guias).
+- Testes, E2E (`e2e/formularios.spec.ts`) e axe dos estados ([§7.15](07-testes-qualidade-e-processo.md#715-testes-do-plano-29-pr-2)).
+
+**Onde mora.**
+
+| Assunto | Capítulo dono | Citado também em |
+|---|---|---|
+| Formulários para imprimir (módulo, chave, PDF, tela, rotas, guias) | [§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2) | §1.6, §1.10, §2.12, §6.12, §7.15 |
+| Filas `formulario-pdf` e `expirar-formulario-pdf`, troca do PDF, limpeza, volta atrás | [§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2) | §5.12 |
+
+**Só acréscimos; o que fica para o fechamento do plano (T12).** O PR 2 inseriu uma linha no topo de `src/worker/index.ts`
+(o import, `:60`) e 15 no fim (`:330-343`), duas em `src/modules/plataforma/armazenamento.ts` (o tipo, `:19-20`) e 6 + 35 linhas
+no meio de `src/modules/ajuda/conteudo.ts` (guias `modelos` e `formularios`). As citações `index.ts:N` (N ≥ 60: +1; N ≥ 330:
++15), `armazenamento.ts:N` (N ≥ 19: +2) e `conteudo.ts:N` (N ≥ 361) dos caps. 1, 4, 6, 7, 8, 9 e 10 e deste README ficaram
+deslocadas; e "33 filas" no §6.2.3 e nas linhas "Tabela única das 33 filas" e "Filas do worker (33)" deste README. Não foram
+refeitas aqui porque o texto comum é disputado pelos planos paralelos: refazer pelo símbolo no fechamento, depois do rebase.
+
+### Divergências do Plano 29, PR 2
+
+Conferido em `8d370e9b` (24/11/2026); detalhe nas divergências 40–48 do
+[cap. 5](05-agenda-portal-conteudo.md#divergências-do-plano-29-pr-2-nas-telas), 11–13 do
+[cap. 6](06-worker-seguranca-operacao.md#divergências-do-plano-29-pr-2-no-worker) e 14 do
+[cap. 7](07-testes-qualidade-e-processo.md#divergências-do-plano-29-pr-2-nos-testes). Os números colidem com os dos planos
+paralelos, como os do PR 1.
+
+| # | Fonte | Diz | Código | Tipo | Cap. |
+|---|---|---|---|---|---|
+| 180 | Plano, Task 6 | `LAYOUT_VERSAO = 1` | 2 (revisão de normas da T6) | Doc | 5 #40 |
+| 181 | RN-625, RN-628, §6.2; guia | Textos do PDF e a guarda do papel | Provisórios, à espera da Debby, do advogado (E-09 item 28) e do CRN-4 | Pend. | 5 #41 |
+| 182 | US-613, TN-D75, TN-D83, US-605 | Recepção negada, busca do 28, folha do 21, questionário do 27 | Pendências do rebase (o 26 já está na `main`, #73) e do PR 4 | Pend. | 5 #42 |
+| 183 | Spec §7 | `?modelo=` e a âncora | Também `?envio=` e o marcador fixo `indisponivel` | Doc | 5 #43 |
+| 184 | RN-622 | Pendente < 2 min não reenfileira | Só o da mesma chave | Doc | 5 #44 |
+| 185 | RN-626 | Download da linha `pronto` | Também a chave atual e o modelo usável (404 se velha) | Doc | 5 #45 |
+| 186 | Spec §7 | `aria-live="polite"` por linha | `role="status"` | Doc | 5 #46 |
+| 187 | Spec §3, plano | Formas de `TIPOS_DE_FORMULARIO`, do retorno do job, de `EntradaDoPdf` e da folha | Ver cap. 5 | Doc | 5 #47 |
+| 188 | RN-637 | Guarda: a IA não importa `@/modules/formularios` | Ainda não existe (Task 9, PR 3) | Pend. | 5 #48 |
+| 189 | §6.2.3, README | 33 filas | 35 (só no §6.12, até a T12) | Pend. | 6 #11 |
+| 190 | Spec (silente) | Tenant suspenso no job do formulário | `falhou`, sem gerar | Doc | 6 #12 |
+| 191 | RNF-602 | p95 ≤ 30 s | Uma medida (794 ms), sem carga | Pend. | 6 #13 |
+| 192 | Plano, Task 7 | Teste da recepção com o 26 | Ausente (o 26 não estava na base) | Pend. | 7 #14 |
+
+Plano 29, PR 2: nada para decidir com o dono (as pendências são de rebase, de texto e de medida).

@@ -144,3 +144,10 @@ isolamento, divergência #3).
   novo antes de comitar (`conteudo.ts` desloca a cada guia novo).
 - `git diff --check` acusa "new blank line at EOF" quando acrescento seção no fim com `s + '\n'` sobre texto que já termina
   em `\n`: normalizar com `rstrip('\n') + '\n'`.
+
+- Plano 29 PR 2 (24/11/2026), modo "só acrescentar" pedido pela orquestradora: não remapear linhas no texto comum (conflita
+  com o rebase dos planos paralelos); listar no README da seção do PR os arquivos que deslocaram (`index.ts` +1 por import
+  no topo é o caso típico: desloca ~60 citações) para a T12. Antes, rodar o remapeador base × head só para achar o que mudou;
+  corrigir só o que está nas seções do próprio plano. Contagens (filas, guias, rotas) vão na seção nova, não no §6.2.3.
+- Medida de tempo (RNF) que o teste só imprime no console: o número vem de quem rodou (brief); dizer o que o teste mede
+  (aqui, a execução do job, não o pedido) e que é uma execução, não p95.

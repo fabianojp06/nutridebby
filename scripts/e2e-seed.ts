@@ -12,6 +12,7 @@ import {
   examesModelosSolicitacao,
   finCategorias,
   finConfiguracoes,
+  formulariosImpressao,
   iaNutriConsentimentos,
   iaNutriMensagens,
   iaNutriParticipacoes,
@@ -45,12 +46,14 @@ import { chaveDoLimite, liberarLimite } from '@/modules/agenda/limite-ip';
 import { idTaco } from '@/modules/alimentos/taco';
 import { GUIAS } from '@/modules/ajuda/conteudo';
 import { CATEGORIAS_INICIAIS } from '@/modules/financeiro/constantes';
+import { chaveAtual, marcaNaTransacao, modeloDoFormulario } from '@/modules/formularios/formularios';
 import { configIA } from '@/modules/ia/modo';
 import { LIMITE_DIA, RETENCAO_DIAS } from '@/modules/ia/nutri-paciente/constantes';
 import { consentimentoVigente, ultimoEvento } from '@/modules/ia/nutri-paciente/estado';
 import { IA_ADITIVO_VERSAO, IA_NUTRI_TERMO_VERSAO } from '@/modules/ia/textos-legais';
 import { publicarPlano } from '@/modules/plano-alimentar/publicacao';
 import { criarRascunho, salvarRascunho } from '@/modules/plano-alimentar/rascunho';
+import { salvarModelo } from '@/modules/pacientes/anamnese';
 import { cpfValido } from '@/modules/pacientes/cpf';
 import { TERMO_PACIENTE } from '@/modules/pacientes/termo-paciente';
 import { DPA_VERSAO } from '@/modules/plataforma/dpa';
@@ -1454,6 +1457,55 @@ await withTenant(
     db,
   );
   await withTenant({ tenantId: consultorioPortal.id, role: 'paciente', patientId, actorUserId: userId }, (tx) => tx.delete(opinioes).where(eq(opinioes.patientId, patientId)), db);
+}
+
+/**
+ * Plano 29 (T7): Formulários para imprimir. Dois consultórios NOVOS a cada execução, como os de Tarefas: `E2E_FORMULARIOS`
+ * (e2e/formularios.spec.ts: gera a anamnese padrão, baixa o PDF e chega pelo "Imprimir em branco" — a linha começa sempre em
+ * "Gerar PDF") e `E2E_FORMULARIOS_AXE` (os estados do axe em e2e/acessibilidade-painel.spec.ts): o modelo "Retorno" em
+ * `falhou`, o "Primeira consulta" em `sem_cota` e a folha de avaliação física em `pendente` sem job (fica "Gerando o PDF…"
+ * até a expiração de 30 min; o axe adianta o relógio até a demora). Os pedidos nascem na sessão `nutri` (o gatilho
+ * `formularios_impressao_regras` só deixa a nutricionista pedir, com a chave atual — senão a lista os mostraria como "nunca")
+ * e o `worker` leva dois deles a `falhou`/`sem_cota`. Credenciais copiadas nas specs (importar este arquivo roda o seed).
+ */
+export const E2E_FORMULARIOS = { email: 'formularios-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_FORMULARIOS_AXE = { email: 'formularios-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
+for (const [cred, slug, nome] of [
+  [E2E_FORMULARIOS, `e2e-formularios-${sufixo}`, 'Formulários E2E'],
+  [E2E_FORMULARIOS_AXE, `e2e-formularios-axe-${sufixo}`, 'Formulários Axe E2E'],
+] as const) {
+  const [t] = await db.insert(tenants).values({ slug, nomeExibicao: `Consultório ${nome}`, dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), crn: DOCUMENTOS.crn, nomeProfissional: DOCUMENTOS.nomeProfissional }).returning({ id: tenants.id });
+  await db.delete(user).where(eq(user.email, cred.email));
+  const id = randomUUID();
+  await db.insert(user).values({ id, name: nome, email: cred.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(cred.password) });
+  if (cred !== E2E_FORMULARIOS_AXE) continue;
+  const ctxForm: TenantContext = { tenantId: t.id, role: 'nutri', actorUserId: id };
+  const perguntasForm = [{ tipo: 'texto_curto', rotulo: 'Queixa principal', obrigatoria: true }];
+  const retorno = await salvarModelo(ctxForm, null, { nome: 'Retorno', perguntas: perguntasForm }, db);
+  const primeira = await salvarModelo(ctxForm, null, { nome: 'Primeira consulta', perguntas: perguntasForm }, db);
+  const pedidosForm = await withTenant(
+    ctxForm,
+    async (tx) => {
+      const marca = await marcaNaTransacao(tx, t.id);
+      const pedir = async (tipo: 'anamnese' | 'avaliacao_fisica', modeloId: string | null) => {
+        const alvo = await modeloDoFormulario(tx, tipo, modeloId);
+        if (!alvo) throw new Error('seed: modelo do formulário indisponível');
+        const [l] = await tx.insert(formulariosImpressao).values({ tenantId: t.id, tipo, modeloId, chave: chaveAtual(alvo.modelo, marca), status: 'pendente' }).returning({ id: formulariosImpressao.id });
+        return l.id;
+      };
+      return { falhou: await pedir('anamnese', retorno), semCota: await pedir('anamnese', primeira), pendente: await pedir('avaliacao_fisica', null) };
+    },
+    db,
+  );
+  await withTenant(
+    { tenantId: t.id, role: 'worker' },
+    async (tx) => {
+      await tx.update(formulariosImpressao).set({ status: 'falhou', updatedAt: new Date() }).where(eq(formulariosImpressao.id, pedidosForm.falhou));
+      await tx.update(formulariosImpressao).set({ status: 'sem_cota', updatedAt: new Date() }).where(eq(formulariosImpressao.id, pedidosForm.semCota));
+    },
+    db,
+  );
 }
 
 await stopBoss(); // a publicação do plano enfileira o PDF

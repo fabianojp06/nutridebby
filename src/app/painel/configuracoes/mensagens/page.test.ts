@@ -154,7 +154,7 @@ describe('/painel/configuracoes/mensagens (US-446)', () => {
     const cartoes = /const CARTOES = \[([\s\S]*?)\];/.exec(hub)?.[1] ?? '';
     const linhas = cartoes.split('\n').filter((l) => l.includes('href:') && !l.includes('EQUIPE_LIGADA'));
     // o "Prescrição" (Plano 22, T10b) vem depois do "Locais de atendimento": o das mensagens é o 4º do fim (Plano 27: "Questionários pré-consulta" fecha a lista)
-    const [mensagens] = linhas.slice(-6); // Plano 28: "Site profissional" é o último do hub
+    const [mensagens] = linhas.slice(-7); // Plano 28: "Site profissional" e, depois, Plano 29: "Formulários para imprimir" são os últimos do hub
     expect(mensagens).toContain("'/painel/configuracoes/mensagens'");
     expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubTitulo/);
     expect(mensagens).toMatch(/MSG_MENSAGENS\.configuracao\.hubDescricao/);

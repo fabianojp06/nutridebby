@@ -155,7 +155,7 @@ describe('/painel/site (US-560 a US-562)', () => {
     const fonte = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = fonte.slice(fonte.indexOf('const CARTOES'), fonte.indexOf('];', fonte.indexOf('const CARTOES')));
     const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs.at(-1)).toBe('/painel/site');
+    expect(hrefs.at(-2)).toBe('/painel/site'); // Plano 29 (PR 2): "Formulários" fecha a lista depois do site
     expect(cartoes).toContain(`titulo: '${MSG_SITE.cartaoHub.titulo}', texto: '${MSG_SITE.cartaoHub.texto}'`);
     expect(itemAtual('/painel/site')).toBe('/painel/configuracoes');
     expect(itemAtual('/painel/site/opinioes')).toBe('/painel/configuracoes');
