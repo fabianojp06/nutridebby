@@ -451,6 +451,7 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Fase da vida | `anthropometry.fase`: `adulto`, `idoso` ou `gestante` (com idade gestacional e peso antes da gestação). Decide o que a composição aceita (a gestante só `nenhum` ou `bioimpedancia`), agrupa a Evolução e o PDF e impede comparar pontos de fases diferentes. Nula na linha legada: lida por `faseDaAvaliacao` (60 anos ou mais na data = idoso) | [§4.7.1](04-modulos-clinicos.md#471-método-fase-e-a-linha-legada-rn-333-rn-338-rn-341) |
 | Método de composição | `anthropometry.metodo_composicao`: `nenhum`, `dobras` (protocolo de dobras e Siri), `bioimpedancia` (valores digitados do equipamento) ou `weltman` (dois abdomes). Um por avaliação: os resultados de métodos diferentes não se comparam, e o app e a IA só recebem o %G de dobras. Nulo na linha legada: lido por `metodoDaAvaliacao` | [§4.7.1](04-modulos-clinicos.md#471-método-fase-e-a-linha-legada-rn-333-rn-338-rn-341) |
 | Versão da avaliação | Uma linha de `anthropometry_versoes`: a avaliação **como era antes** de uma edição (o OLD das 20 colunas clínicas), com a justificativa, quem alterou e quando. Só de inclusão e exigida pelo banco na mesma transação do UPDATE; só a equipe vê ("Versões anteriores"), e o titular recebe os valores pela exportação | [§2.5.12](02-banco-de-dados.md#2512-avaliação-física-avaliacao-fisicats-plano-21); [§4.7.3](04-modulos-clinicos.md#473-serviço-registrar-editar-com-versão-excluir-detalhe-e-versões-rn-342-rn-343-rn-350-rn-368) |
+| MLG / EER | Massa livre de gordura (calculada pelo servidor da avaliação do próprio paciente, só para Katch-McArdle e Tinsley) / *Estimated Energy Requirement* (IOM 2005, NASEM 2023): dá o GET direto, sem TMB e sem fator | [§4.7.10](04-modulos-clinicos.md#4710-gasto-energético-2-plano-21-pr-3-rn-356-a-rn-366) |
 | Portão por fórmula (`validada`) | Cada protocolo, ferramenta e fórmula do Plano 21 tem `validada`; só os do Apêndice A do MVP (JP 3, JP 7 e Siri) nasceram `true`. Item `false` não aparece na tela e o servidor o recusa ("Protocolo indisponível."). Ligar = PR de uma linha **mais** o exemplo do artigo em `formulas-portao.test.ts` (P-08 da Debby) | [§4.7.2](04-modulos-clinicos.md#472-fórmulas-ferramentas-e-o-portão-af-d34-c-332-rn-339-rn-340-rn-356) |
 | Site profissional | A página de apresentação do consultório em `/n/<slug>` (foto, chamada, apresentação, áreas, formação, contatos, redes, "Onde atendo" e opiniões), em três estilos (Claro, Verde, Areia). Linha de `site_profissional`; só aparece com a linha publicada e o CRN e o nome profissional no Perfil | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
 | Opinião | A nota (1 a 5) e o comentário que um paciente com conta dá sobre o atendimento, uma por paciente (`opinioes`). Nasce anônima ("Paciente"); aparecer no site exige a **autorização** dele (caixa à parte, com o texto versionado `opiniao-publicar-n.n`) **e** a publicação da nutricionista | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) |
@@ -1358,3 +1359,15 @@ paralelos, como os do PR 1.
 | 192 | Plano, Task 7 | Teste da recepção com o 26 | Ausente (o 26 não estava na base) | Pend. | 7 #14 |
 
 Plano 29, PR 2: nada para decidir com o dono (as pendências são de rebase, de texto e de medida).
+
+---
+
+## Plano 21, PR 3: gasto energético 2
+
+| Item | Valor |
+|---|---|
+| Conferido contra | Branch `plano-21-gasto` (a partir da `main` `7c737e1`, 06/12/2026), contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md` e o plano `docs/superpowers/plans/2026-11-17-nutridebby-21-avaliacao-fisica.md` (T9 a T11 e parte da T12) |
+| Escopo | Fórmulas (`formulas-gasto.ts`), `energy_calcs` ampliada e imutável, serviço, tela com filtro Adulto/Atleta, "Usar como meta" e a marca "(estimado)" no editor do plano |
+| Migration | `0157_gasto_energetico_2` (gerada, com o gatilho `energy_calcs_imutavel` como SQL extra); sem custom. O número muda se outra migration entrar antes (§5 de `docs/operacao/sessoes-paralelas.md`) |
+| Detalhe | [§4.7.10 do cap. 4](04-modulos-clinicos.md#4710-gasto-energético-2-plano-21-pr-3-rn-356-a-rn-366) e §2.5.15 do [cap. 2](02-banco-de-dados.md) |
+| Fora do PR | Backlog, spec (decisões AF-D59 em diante), Central de Ajuda, manual do usuário e os pacotes do advogado e do CRN-3 ficam para o fechamento (T12); os textos da tela que a §6.2 não traz estão em `MSG_GASTO_TELA` como rascunho |
