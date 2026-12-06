@@ -1203,7 +1203,7 @@ e onde fica o registro estão no [capítulo 8, Sustentação](08-sustentacao.md)
 | Ciência do aviso de IA por e-mail | Plano 11, D5; decisão do dono A-D21 (07/10/2026) | Gravada no pós-envio, quando o Resend aceita; desfeita se o job desiste | Esperar o webhook de entrega do Resend (backlog P11-19) |
 
 
-**Voltar atrás depois do Plano 19 (plano alimentar 2).** As migrations `0124`–`0133` são só de expansão
+**Voltar atrás depois do Plano 19 (plano alimentar 2).** As migrations `0147`–`0156` são só de expansão
 (`foods.fonte DEFAULT 'propria'` permanente; colunas novas com default; nenhuma coluna removida ou renomeada): a imagem
 anterior sobe contra o schema novo. Mas, enquanto ela estiver no ar:
 

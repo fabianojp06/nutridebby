@@ -1625,7 +1625,7 @@ responde 303 para a URL assinada de 5 min gerada no clique. Fora da audiência, 
 
 A sessão de paciente só vê conteúdo **publicado e da audiência dela**. Quem decide é a política `RESTRICTIVE`
 `paciente_conteudo_visivel`, criada na `drizzle/0083_audiencia_conteudos.sql` e refeita no Plano 19
-(`drizzle/0133_plano19_fks_dias_conteudos.sql`, `DROP`/`CREATE`, RN-253, D24):
+(`drizzle/0156_plano19_fks_dias_conteudos.sql`, `DROP`/`CREATE`, RN-253, D24):
 
 ```sql
 CREATE POLICY paciente_conteudo_visivel ON contents AS RESTRICTIVE FOR SELECT
