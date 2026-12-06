@@ -594,16 +594,22 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'modelos',
-    versao: 2, // Plano 14B: modelos sugeridos pela IA (a marca e a aprovação; quem já viu o tour, vê de novo)
+    versao: 3, // Plano 29: "Imprimir em branco" no editor do modelo de anamnese (+1 sobre a main); 2 = Plano 14B: modelos sugeridos pela IA (a marca e a aprovação; quem já viu o tour, vê de novo)
     padrao: /^\/painel\/(planos\/modelos|anamnese\/modelos)(\/.*)?$/,
     titulo: 'Modelos',
     ajuda: {
       resumo: 'Modelos de plano alimentar e de anamnese para começar mais rápido. Usar um modelo copia o conteúdo; mudar o modelo depois não muda o que já foi criado.',
-      secoes: [{ titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".'] }],
+      secoes: [
+        { titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".'] },
+        // Plano 29 (US-603)
+        { titulo: 'Ficha em branco', itens: ['No editor de um modelo de anamnese, "Imprimir em branco" abre "Formulários para imprimir" na linha do modelo, para gerar a ficha em PDF. Não aparece em sugestão da IA ainda não aprovada.'] },
+      ],
     },
     passos: [
       { titulo: 'Modelos', texto: 'Crie um modelo aqui ou salve um plano pronto como modelo pelo editor do plano.' },
       { titulo: 'Modelos sugeridos pela IA', texto: 'Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".' },
+      // Plano 29 (US-603): o botão só existe no editor do modelo de anamnese; nas outras telas, o passo abre no centro, sem destaque
+      { alvo: 'imprimir-em-branco', titulo: 'Imprimir em branco', texto: 'No editor de um modelo de anamnese, "Imprimir em branco" leva à ficha em PDF, com a sua marca e sem dado de paciente, para preencher à mão na consulta.' },
     ],
   },
   // Plano 26 (US-488, §6.2): a Equipe, antes do guia de Configurações (o padrão `configuracoes(/.*)?` engoliria a rota)
@@ -704,19 +710,55 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
+    // Plano 29 (T7): antes de `configuracoes` (o padrão dele engole /painel/configuracoes/*; o primeiro guia que casa vale)
+    id: 'formularios',
+    versao: 1,
+    padrao: /^\/painel\/configuracoes\/formularios$/,
+    titulo: 'Formulários para imprimir',
+    ajuda: {
+      resumo: 'Fichas em branco com a sua marca, em PDF: a anamnese de cada modelo ativo e a folha de avaliação física. Elas não levam nenhum dado de paciente.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Gerar PDF" na linha do formulário. Em alguns segundos, a linha mostra "Baixar PDF".',
+            'Mudou o modelo, o nome, o nome profissional, o CRN, o logo ou a cor? A linha volta a "Gerar PDF": o PDF anterior não vale mais.',
+            'No editor de um modelo de anamnese, "Imprimir em branco" abre esta tela na linha do modelo.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            // PROVISÓRIO (revisão de normas da T6): pendente do advogado (E-09 item 28) e do CRN-4
+            'Guarde a ficha preenchida junto do prontuário: ela faz parte dele. Escanear não dispensa o papel.',
+            'Modelos sugeridos pela IA só aparecem aqui depois de "Aprovar modelo". Modelos arquivados não aparecem.',
+            'Se o PDF não puder ser gerado, a linha mostra "Tentar de novo". Sem espaço de armazenamento, fale com o suporte.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'formularios-anamnese', titulo: 'Anamnese', texto: 'Uma linha para cada modelo de anamnese ativo. Toque em "Gerar PDF" e, quando aparecer, em "Baixar PDF" para imprimir.' },
+      { alvo: 'formularios-avaliacao', titulo: 'Avaliação física', texto: 'A folha com peso, altura, circunferências, dobras e observações, para anotar as medidas à mão.' },
+      // PROVISÓRIO (revisão de normas da T6): pendente do advogado (E-09 item 28) e do CRN-4
+      { titulo: 'Depois de preenchida', texto: 'Guarde a ficha preenchida junto do prontuário: ela faz parte dele. Escanear não dispensa o papel.' },
+    ],
+  },
+  {
     id: 'configuracoes',
+    // 14 = Plano 29: o cartão "Formulários para imprimir" (+1 sobre a main, no rebase);
     // 13 = Plano 28: o cartão "Site profissional" (+1 sobre a main, no rebase);
     // 12 = Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados; +1 sobre a do Plano 25, no rebase);
     // 11 = Plano 25: o cartão "Atendimento por mensagens" e a fila "Dúvidas da IA Nutri" (+1 sobre a do Plano 23, no rebase);
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 13,
+    versao: 14,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, site profissional, segurança, exames do consultório, prescrição (com os documentos liberados) e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados) e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',
@@ -751,8 +793,8 @@ export const GUIAS: readonly Guia[] = [
       ],
     },
     passos: [
-      // Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
-      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo, faixas e modelos de solicitação. "Locais de atendimento": consultórios e salas de videoconferência. "Atendimento por mensagens": horário e avisos. "Prescrição" (com os documentos liberados): itens salvos e modelos.' },
+      // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
+      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo e modelos de solicitação. "Locais de atendimento": consultórios e salas. "Atendimento por mensagens": horário e avisos. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)

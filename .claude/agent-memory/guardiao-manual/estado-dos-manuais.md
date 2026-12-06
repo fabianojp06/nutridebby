@@ -1,7 +1,6 @@
 ---
 name: estado-dos-manuais
-description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 29 PR 1 (tarefas e notas) em 24/11/2026
-description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = fechamento do Plano 23 (PR 4, AG-D79 a AG-D82, renumeração) em 24/11/2026
+description: Data e commit da última atualização de cada manual (técnico, usuário, guiado) e o que ficou pendente; último = Plano 29 PR 2 (formulários) em 24/11/2026, branch plano-29-c, commit 038560c2
 metadata:
   type: project
 ---
@@ -64,6 +63,27 @@ código (~45 linhas checadas). Apontei: runbook §2 manda procurar `Tipo de e-ma
 (`semDetalhe`); volta atrás sem "não editar modelo de questionário na imagem antiga" nem exportação sem questionários;
 linhas de `worker/index.ts` (caps. 1, 4, 6, 7, 8, 9) só deslocadas, ainda erradas; cap. 12 "financeiro a última chave";
 "Seis fluxos"/"sete arquivos" semConta (caps. 2 e 9). Manual do usuário do questionário ficou para a T10 (PR 4 depende do 19).
+**Último: Plano 29, PR 2 (formulários para imprimir), 24/11/2026.** Branch `plano-29-c` (worktree temporário
+`…/scratchpad/pr2-29`, HEAD destacado), código conferido em `8d370e9b`; commit do manual `038560c2`
+(`docs(manual): Plano 29 PR 2 — formulários para imprimir (P29-07)`). Modo "só acrescentar": §5.12, §6.12, §7.15 no fim
+dos capítulos; README "## Plano 29, PR 2" com divergências **#180–#192**; caps. 1 (linha `formularios` no §1.6, linha 29
+do §1.10) e 2 (§2.12 intro, `stored_files`, §2.12.6) ajustados só nas frases do próprio Plano 29. PR 1 do mesmo plano em
+`66be8ab` (§2.12, §5.11, §7.14, README #161–#179).
+
+**Pendente para a T12 do Plano 29 (fechamento):** citações deslocadas no texto comum — `src/worker/index.ts:N` (N ≥ 60 da
+base: +1; N ≥ 330: +15), `armazenamento.ts:N` (N ≥ 19: +2), `conteudo.ts:N` (N ≥ 361) nos caps. 1, 4, 6, 7, 8, 9, 10 e
+README; "33 filas" (§6.2.3, README linhas "Tabela única das 33 filas" e "Filas do worker (33)") → 35 e as duas linhas na
+tabela do §6.2.3; cap. 4 §4.1.3 diz que `substitui` é só da foto do diário. Numeração (§5.11/§5.12, §6.12, §7.14/§7.15,
+#161+) colide com Planos 23 e 26 (já na `main` #73): renumerar no rebase.
+
+Manual do usuário: proposta do PR 2 em `.superpowers/sdd/2026-11-24-nutridebby-29/manual-usuario-pr2.md` no worktree pr2-29
+(a pasta **não** é ignorada pelo git ali: fica como `??`; nunca `git add -A`). Aplicar só depois do merge. Textos do PDF
+e a guarda do papel provisórios (Debby; advogado E-09 item 28; CRN-4).
+Manual guiado: PR 2 subiu `modelos` v3, `configuracoes` v10, guia novo `formularios` v1 (23 guias).
+
+Histórico: 23 fechamento em 24/11 (branch `plano-23-agenda-2`; README #161–#211; pendência: plano/spec citam #191/#192/#168
+nas AG-D80/81/82, agora #198/#199/#175); 23 PR 3 e PR 2; 20 PR 2 (`f6cd00a`); 18 PR 1 (`d2d69be`); 17 (`59cbf0c`);
+15 (`4f8fade`).
 
 **Why:** o fechamento de cada plano parte do estado anterior; saber a base evita reconferir tudo.
 **How to apply:** comece pelo diff desde o meu último commit e pelas pendências acima. Ver [[onde-os-manuais-envelhecem]].

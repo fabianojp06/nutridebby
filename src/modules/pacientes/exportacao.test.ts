@@ -16,7 +16,7 @@ import { mensagemNoBanco } from '../../../test/ia-nutri';
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
 import { novoConteudo } from '../../../test/conteudos';
 import { makeDb } from '../../../test/db';
-import { caminhoAte, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
+import { caminhoAte, fontesDe, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
 import { metaNoBanco, registroNoBanco } from '../../../test/metas';
@@ -1226,10 +1226,24 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/mensagens/anexo-job.ts',
       // Plano 25 (T8b): a varredura dos anexos do chat (importa o anexo-job) só no worker
       'src/modules/mensagens/varredura.ts',
+      // Plano 29 (RN-639): o PDF do formulário em branco, só no worker
+      'src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }
     for (const pacote of ['@react-pdf/renderer', 'fflate']) expect(g.pacotes.get(pacote), `${pacote} importado (no grafo do Next) por`).toBeUndefined();
+  });
+
+  it('Plano 29 (RN-639): formulario-pdf.tsx e formulario-pdf-job.ts só são alcançados a partir de src/worker/**', () => {
+    const SO_WORKER = ['src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts'];
+    const raizes = fontesDe('src')
+      .map((f) => path.relative(process.cwd(), f).split(path.sep).join('/'))
+      .filter((f) => !f.startsWith('src/worker/') && !SO_WORKER.includes(f));
+    const g = grafoDeImports(raizes);
+    expect(g.arquivos.has('src/modules/formularios/formularios.ts'), 'o grafo anda de verdade').toBe(true);
+    for (const f of SO_WORKER) expect(g.arquivos.has(f), `${f} alcançado por: ${caminhoAte(g, f).join(' → ')}`).toBe(false);
+    const doWorker = grafoDeImports(fontesDe('src/worker').map((f) => path.relative(process.cwd(), f).split(path.sep).join('/')));
+    for (const f of SO_WORKER) expect(doWorker.arquivos.has(f), `${f} registrado no worker`).toBe(true);
   });
 
   it('Plano 16 (§10, RN-204, D6 ★): resposta (código e rótulo) e refeição do plano no diário dos dois escopos; "Não mostrar peso no app" nos dois; o peso continua nos dois', async () => {

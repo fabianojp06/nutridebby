@@ -40,3 +40,8 @@
 - [Select novo: largura, rótulo duplicado, aviso](feedback_select-novo-largura-e-rotulo-duplicado.md) — T11 P23: select sem w-full estoura 360 px; 'Local' duas vezes em Relatórios; guia lista filtros
 - [Spec com painel dentro de form e consentimento sem tela](feedback_spec-painel-dentro-de-form-e-consentimento-sem-tela.md) — 21B: botões submit, file no corpo da action, aditivo sem tela de aceite, guia v+1 opt-in
 - [Axe do painel dividido (SUS-125)](feedback_axe-dividido-tema-forcado.md) — duas partes na mesma conta; garantirTema força data-tema e só anota; IPs por parte
+- [Locais T2 (Plano 23)](feedback_locais-t2-plano23.md) — lista com redirect sem foco no h1 (precedente FocoNoTitulo existe); texto de link padrao velho entre tarefas
+- [Rodapé fixo corta linha na impressão](feedback_impressao-rodape-fixo-corta-linha.md) — print:fixed cobre a última linha por página (verificado em PDF); tfoot resolve
+- [Dialogo: erro some e foco no destrutivo](feedback_dialogo-erro-desmonta-e-foco-no-destrutivo.md) — T8 P23: revalidatePath desmonta o Dialogo com o erro; data-foco-inicial no confirmar; nome publico sem break-words
+- [Select novo: largura, rótulo duplicado, aviso](feedback_select-novo-largura-e-rotulo-duplicado.md) — T11 P23: select sem w-full estoura 360 px; 'Local' duas vezes em Relatórios; guia lista filtros
+- [Formulários P29 T7](feedback_formularios-p29-t7-linha-e-pdf.md) — só Minors: foco do "Atualizar", falha sem cor, "Paciente:" a 14 pt da borda, Gherkin velho

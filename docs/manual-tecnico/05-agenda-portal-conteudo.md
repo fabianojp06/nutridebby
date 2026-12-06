@@ -2372,8 +2372,8 @@ Conferido no branch `plano-29-c` em `b9d8caf` (T2 a T5b e os Minors da revisão 
 `docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md` (v0.3: US-600 a US-602, RN-600 a
 RN-612, §4.1, §6.2, §7) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-29-google-tarefas-formularios.md` (Tasks 2 a
 5). O banco (tabelas, gatilhos, RLS, auditoria) está em [§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1);
-os testes em [§7.14](07-testes-qualidade-e-processo.md#714-testes-do-plano-29-pr-1). Formulários para imprimir (PR 2) e
-Google Agenda (PR 3) ainda não têm código.
+os testes em [§7.14](07-testes-qualidade-e-processo.md#714-testes-do-plano-29-pr-1). Formulários para imprimir (PR 2) estão no
+[§5.16](#516-formulários-para-imprimir-plano-29-pr-2); Google Agenda (PR 3) ainda não tem código.
 
 A tarefa é do **consultório**: qualquer nutricionista dele vê e muda todas (RN-601). Pode ficar ligada a um paciente ou não.
 A nota é só do consultório, nunca de paciente (sem coluna). O paciente não vê nenhuma das duas (RN-611).
@@ -2555,7 +2555,7 @@ guarda que a rede da anonimização mora em `pacientes/lgpd.ts` ([§2.12.5](02-b
 
 | Guia | Versão | O que mudou | Fonte |
 |---|---|---|---|
-| `tarefas` (novo) | 1 | `padrao: /^\/painel\/tarefas(\/.*)?$/` (as seis telas, inclusive as Notas), **antes** de `configuracoes` em `GUIAS`; passos com os alvos `tarefas-filtros`, `tarefas-nova`, `tarefas-lista` e `tarefas-notas` (este só no link "Notas" das abas); gaveta com o passo a passo e as perguntas comuns (dados de saúde fora do título, cópia ao titular, Histórico de acessos, pedido de exclusão, notas sem paciente) | `src/modules/ajuda/conteudo.ts:371` |
+| `tarefas` (novo) | 1 | `padrao: /^\/painel\/tarefas(\/.*)?$/` (as seis telas, inclusive as Notas), **antes** de `configuracoes` em `GUIAS`; passos com os alvos `tarefas-filtros`, `tarefas-nova`, `tarefas-lista` e `tarefas-notas` (este só no link "Notas" das abas); gaveta com o passo a passo e as perguntas comuns (dados de saúde fora do título, cópia ao titular, Histórico de acessos, pedido de exclusão, notas sem paciente) | `src/modules/ajuda/conteudo.ts:377` |
 | `boas-vindas` | 5 | O passo do menu cita "Tarefas" ("Pacientes, Agenda, Tarefas, Diários, Conteúdos, Financeiro e Configurações ficam no topo. …"), sem passo novo (`e2e/manual.spec.ts` conta 6 cliques em "Próximo") | `:20` |
 | `inicio-paciente` | 3 | O passo do Adicionar termina em "…atendimentos, prescrições e tarefas."; duas perguntas comuns novas sobre a seção Tarefas e o "Tarefa" do Adicionar (a segunda: "Na seção Tarefas ficam as três de prazo mais antigo (as atrasadas primeiro; as sem prazo, por último); a data é o prazo ou, sem prazo, o dia da criação."); o passo das seções, o resumo e o passo a passo trocaram "os três mais recentes" por "os três primeiros" (a seção Tarefas ordena pelo prazo, não pela data) | `:154` |
 
@@ -4078,3 +4078,204 @@ impressão). Testes: `src/modules/relatorios/fase-b.test.ts`.
 previsão nele, sem marcador); o da recepção, e o relatório de Agenda das duas sessões, usam a do último atendimento **com**
 previsão (a função `app_previsoes_de_retorno`, RN-510).
 
+
+## 5.16 Formulários para imprimir (Plano 29, PR 2)
+
+Conferido no branch `plano-29-c` em `8d370e9b` (T6, T7, o commit de textos do PDF da revisão de normas da T6, `73f74ef3`, e
+os Minors da revisão de interface da T7; 24/11/2026), contra a spec
+`docs/superpowers/specs/2026-11-17-nutridebby-29-google-tarefas-formularios-design.md` (US-603 a US-605, RN-622 a RN-628,
+RN-639, §4.1, §6.2 e §7) e o plano (Tasks 6 e 7). O PR 2 não tem migration: usa `formularios_impressao` e o tipo
+`formulario_pdf` como o PR 1 os deixou ([§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1)).
+As filas, a troca do PDF e a limpeza estão em [§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2);
+os testes em [§7.15](07-testes-qualidade-e-processo.md#715-testes-do-plano-29-pr-2).
+
+O formulário é uma ficha **em branco** com a marca do consultório (anamnese de cada modelo usável e a folha de avaliação
+física), para preencher à mão na consulta. O PDF não leva nenhum dado de paciente (CS-604, TN-D28): é arquivo do
+consultório (`formulario_pdf`, sem dono, fora de `TIPOS_DO_PACIENTE`), fora da exportação e da anonimização, e o acesso não
+grava auditoria (sem paciente). Só a sessão `nutri` pede, vê e baixa (RN-600); o paciente, o público e a conta não leem a
+tabela (`staff_only`).
+
+### 5.16.1 Módulo `src/modules/formularios/`
+
+| Arquivo | O que faz | Quem importa |
+|---|---|---|
+| `constantes.ts` | Puro: `LAYOUT_VERSAO` (**2**, `:7`), `PEDIDO_RECENTE_MS` (2 min), `PENDENTE_MAX_MS` (30 min), `ARQUIVADO_MAX_MS` (30 dias), `ORFAO_MAX_MS` (1 h) e os textos `MSG_FORMULARIOS` (`:18`) | Tela, módulo, renderizador |
+| `formularios.ts` | Pedidos, lista, situação e caminho do PDF; a chave | App (tela, action, rotas), o job e a semente do E2E |
+| `folha-avaliacao.ts` | Puro: a folha de avaliação física a partir das constantes da antropometria (RN-628) | O job |
+| `formulario-pdf.tsx` | O renderizador `@react-pdf/renderer` (RN-624, RN-625) | **Só o worker** (pelo job) |
+| `formulario-pdf-job.ts` | Geração, expiração e limpeza ([§6.14](06-worker-seguranca-operacao.md#614-formulários-para-imprimir-no-worker-plano-29-pr-2)) | **Só o worker** (`src/worker/index.ts:60`) |
+
+**Regras comuns** (`formularios.ts`). Toda função com `ctx` confere `ctx.role === 'nutri'` **antes** de abrir a transação
+(`exigirNutri`, `:41`: `Error('formularios: só a sessão nutri')`); toda consulta por `withTenant`. Os tipos disponíveis
+são `anamnese` e `avaliacao_fisica` (`TIPOS_DISPONIVEIS`, `:30`): o `questionario` (US-605) espera o Plano 27 (a função de
+modelos de questionário e o filtro de `finalidade`). Modelo arquivado, sugestão da IA não aprovada, de outro consultório,
+id inválido ou tipo indisponível viram `FormularioIndisponivelError` (`:33`, mensagem = `MSG_FORMULARIOS.indisponivel`).
+
+**A chave** (RN-622, TN-D48, TN-D77). `chaveDoFormulario` (`:50`) é o sha256, em hexadecimal, do JSON
+`[layout, modeloAtualizadoEm, nome_exibicao, nome_profissional, crn, logo_path, cor_primaria]` (em JSON, campos vizinhos não
+se confundem: nome profissional vazio × CRN). `modeloAtualizadoEm` é o `toISOString()` do `Date` que o Drizzle lê de
+`anamnesis_templates.updated_at`, igual no pedido (app) e no job (worker), e `null` na folha de avaliação física.
+`chaveAtual(modelo, marca)` (`:80`) monta a chave com `LAYOUT_VERSAO`; `marcaNaTransacao(tx, tenantId)` (`:58`) lê **só**
+os cinco campos da marca (nunca `tenants.updated_at`, que muda com a cota de IA, os avisos, o DPA e a agenda). Mudou o
+modelo, o nome do consultório, o nome profissional, o CRN, o logo ou a cor → a chave muda e o PDF pronto deixa de valer.
+Mudou o desenho do PDF → `LAYOUT_VERSAO` sobe e todo PDF pronto volta a "Gerar PDF" (foi o que a revisão de normas da T6
+fez, de 1 para 2: o comentário em `constantes.ts:7` registra o porquê).
+
+**O modelo usável** (TN-D49, RN-125). `modeloDoFormulario(tx, tipo, modeloId)` (`:71`): a avaliação física só sem modelo
+(`{ modelo: null }`); a anamnese só com `buscarModeloUsavelNaTransacao` (`src/modules/pacientes/anamnese.ts:245`, nova no
+PR 2: a mesma regra de `buscarModeloUsavel` — ativo e, se sugerido pela IA, já aprovado —, na transação de quem chama).
+
+| Função | Linha | O que faz |
+|---|---|---|
+| `listarFormularios(ctx)` | `formularios.ts:96` | As linhas da tela: um item por modelo de `listarModelosUsaveis` (`anamnese.ts:47`, numa transação própria), a folha de avaliação física sempre, `questionario: null` (sem o Plano 27). Para cada linha, o pedido de `formularios_impressao` com o mesmo tipo e modelo; `pronto` ou `pendente` com a chave velha voltam a `nunca` ("Gerar PDF", US-603 "Modelo alterado"); `falhou` e `sem_cota` ficam ("Tentar de novo") |
+| `pedirFormulario(ctx, { tipo, modeloId }, { boss })` | `:139` | "Gerar PDF" e "Tentar de novo". Na mesma transação: confere o modelo (recusa sem gravar linha); calcula a chave; `INSERT … ON CONFLICT DO NOTHING` (a UNIQUE `NULLS NOT DISTINCT` do PR 1) e, se nasceu, enfileira; se já havia, relê a linha `FOR UPDATE`: `pronto` da mesma chave → só devolve; `pendente` da mesma chave com `pedido_em` há menos de 2 min (relógio do banco: `clock_timestamp()`) → devolve sem enfileirar; senão regrava `chave` e `status = 'pendente'` (o gatilho regrava `pedido_por` e `pedido_em`) e enfileira. Um `pendente` recente de **outra** chave também é regravado: o job dele vê a chave nova e sai sem gerar |
+| `situacaoDoFormulario(ctx, id)` | `:189` | Só o `status` (a rota de consulta da tela). Id inválido ou de outro consultório → `null` |
+| `caminhoDoFormulario(ctx, id)` | `:202` | O caminho do PDF e o rótulo, **só** com a linha `pronto` **e** a chave atual (o modelo ainda usável e a marca de agora; revisão da T6). Chave velha, modelo arquivado ou sugestão que deixou de ser usável → `null` (404 na rota), coerente com a lista, que mostra "Gerar PDF" |
+| `nomeDoFormulario(tipo, nome)` | `:84` | O rótulo da linha e o título do PDF: "Anamnese — {modelo}", "Folha de avaliação física", "Questionário — {modelo}" |
+
+O job vai à fila **na transação do pedido** (`boss.send` com `db: fromDrizzle(tx, sql)`): sem commit, sem job. O
+`singletonKey = formularioId` é só rótulo (numa fila standard do pg-boss 12 não deduplica, comentário em `:154-155`); a
+unicidade vem da trava da linha, da regra dos 2 min e da conferência de status e chave no `registrar` do job. A fila que
+recusa o envio (`send` devolve `null`) desfaz o pedido com erro.
+
+### 5.16.2 O PDF (RN-624, RN-625, RN-628, CS-604)
+
+`renderizarFormulario(e: EntradaDoPdf)` (`formulario-pdf.tsx:203`). A entrada tem só três chaves (`:12`): `marca` (`nome`,
+`nutricionista` — o nome profissional do Perfil ou `null` —, `crn`, `logo`, `cor`), `titulo` e `conteudo` (as perguntas do
+modelo ou a folha). Nenhum dado de paciente chega ao renderizador; o teste das chaves e o do texto extraído (com um paciente
+plantado no tenant) provam o CS-604. Todo texto do consultório e do modelo passa por `paraWinAnsi`
+(`src/modules/pacientes/prontuario-pdf`): Helvetica padrão. A4, margens de 36 pt.
+
+- **Topo de toda página**: "Paciente: ______________________" (`fixed`, a 22 pt da borda, à direita, fora da faixa que
+  muitas impressoras não imprimem; Minors da revisão de interface da T7).
+- **Cabeçalho**: o nome do consultório (`nome_exibicao`), "Nutricionista: {nome profissional}" ou, sem o nome profissional,
+  "Nutricionista: ________" (**nunca** o nome do consultório nesse rótulo: o job passa `nomeProfissional || null`,
+  `formulario-pdf-job.ts:102`), o CRN como está no Perfil (`{crn}` sozinho, sem prefixo) ou "CRN: ________", e o logo
+  (imagem PNG lida do disco pelo job; sem logo ou sem arquivo, sem imagem). A borda de baixo do cabeçalho leva a cor do
+  consultório (`cor_primaria` ou `COR_PADRAO`).
+- **Título** (o rótulo da linha) e a **identificação** em branco: "Nome completo:", "Nome social (se houver):", "Data de
+  nascimento:" e "Data: ___/___/______  Horário: ___:___" (data e horário do **atendimento**, não da geração do PDF, que
+  serve a muitas consultas).
+- **Perguntas** (RN-624), cada uma `wrap={false}` (nunca quebra entre páginas): texto curto → 1 linha; texto longo → 4;
+  número → caixa com a unidade; sim/não → dois círculos "Sim"/"Não"; escolha única → "Marque uma opção." e um círculo por
+  opção; múltipla escolha → "Marque quantas quiser." e um quadrado por opção; data → "____/____/______". As marcas de
+  escolha são **desenhadas** (círculo e quadrado de 4 mm), não "( )" e "[ ]" de texto (spec §7). Obrigatória → " *" no
+  rótulo e a legenda "* Resposta obrigatória" (só quando há alguma obrigatória).
+- **Folha de avaliação física** (`folhaDeAvaliacao`, `folha-avaliacao.ts`): "Dados" (Peso kg, Altura cm), "Circunferências
+  (cm)" (uma linha por item de `CIRCUNFERENCIAS`, `antropometria-constantes.ts`), "Dobras cutâneas (mm)" (uma linha por item
+  de `DOBRAS`, `formulas.ts`, com três caixas sob "1ª", "2ª", "3ª") e "Observações" (6 linhas). Cada seção `wrap={false}`.
+  A bioimpedância fica fora (TN-D83). Medida nova nas constantes entra na folha sem mexer no arquivo.
+- **Fim da última página** (`wrap={false}`): o bloco de assinatura, uma linha por parte: "Nutricionista responsável:
+  ______", "CRN (nº e região): ______", "Assinatura e carimbo: ______", "Data: ___/___/______  Horário: ___:___".
+- **Rodapé de toda página** (`fixed`, por `top: 807.89`, molde SUS-99 do `plano-pdf.tsx`): "Depois de preenchido, este
+  formulário faz parte do prontuário e é sigiloso. · Página {n} de {total}".
+- Metadados do PDF: `title` = o rótulo, `author` = o nome do consultório, `creator`/`producer` = "NutriDebby".
+
+**Textos provisórios** (revisão de normas da T6, `73f74ef3`; comentário `PROVISÓRIO (aprovação da Debby)` em
+`constantes.ts` e "(provisório — aprovação da Debby)" na spec, §6.2, RN-625 e RN-628): "Nome social (se houver):", "Data:
+___/___/______  Horário: ___:___" (na identificação e no bloco do fim), "Nutricionista: ________" sem o nome profissional,
+"Paciente: ______________________" em toda página e a introdução da tela ("…para preencher à mão na consulta…"). Base
+citada: Res. CFN 594/2017, art. 4º, § 1º, I (nome social), art. 5º, I (data e horário do atendimento), art. 8º, I, e Res.
+CFN 599/2018, art. 21 (identificação de quem assina). Perguntas ao conselho vão ao **CRN-4** (a Debby é CRN-4/RJ).
+
+### 5.16.3 Tela e rotas
+
+| Rota | O que tem | Arquivo |
+|---|---|---|
+| `/painel/configuracoes/formularios` | h1 "Formulários para imprimir"; a introdução "Fichas em branco com a sua marca, para preencher à mão na consulta. Elas não levam nenhum dado de paciente."; a região `MensagemComFoco` do topo (`tipo="erro"`) com o texto "indisponível"; as seções (h2) "Anamnese" (`data-guia="formularios-anamnese"`; sem modelo, "Nenhum modelo de anamnese ativo." e o link "Criar modelo" para `/painel/anamnese/modelos/novo`) e "Avaliação física" (`data-guia="formularios-avaliacao"`); "Questionário pré-consulta" só com `questionario` não nulo (Plano 27) | `src/app/painel/configuracoes/formularios/page.tsx` |
+| `GET /api/painel/formularios/[id]` | `requireApiNutri(req, { renovar: false })` (polling não é uso da sessão, P12-14); `{ status }` e mais nada, `cache-control: no-store`; outro consultório ou id inválido → 404. Sem auditoria | `src/app/api/painel/formularios/[id]/route.ts` |
+| `GET /api/painel/formularios/[id]/pdf` | `requireApiNutri(req)`; `caminhoDoFormulario` → **302** para `signFileUrl(caminho)` (5 min, gerada no clique); o resto (pendente, chave velha, outro consultório, id inválido) → 404, `no-store`. O arquivo baixa como "documento.pdf", o nome que `/api/arquivos` dá a todo PDF (TN-D78). Sem auditoria | `src/app/api/painel/formularios/[id]/pdf/route.ts` |
+
+**A linha** (`Linha`, `page.tsx`). `<li id="modelo-{id}">` (ou `id="avaliacao-fisica"`) com `tabIndex={-1}` (`ancoraDaLinha`,
+`url.ts`): o nome, a situação numa região `role="status"` própria e a ação do estado:
+
+| Situação | Texto na região | Ação |
+|---|---|---|
+| `nunca` (sem pedido, ou `pronto`/`pendente` de chave velha) | — | "Gerar PDF" (formulário POST) |
+| `pendente` | `AtualizarFormulario` (abaixo) | — |
+| `pronto` | "PDF pronto." | "Baixar PDF": `<a href="/api/painel/formularios/{id}/pdf">` com a classe do botão (não `<Link>`: a rota responde com o 302) |
+| `falhou` | "Não foi possível gerar o PDF." (em `text-erro`) | "Tentar de novo" (formulário POST) |
+| `sem_cota` | "Espaço de armazenamento esgotado. Fale com o suporte." (`MSG_FORMULARIOS.cota`, o mesmo texto de `MSG_COTA_ESGOTADA`, teste em `formularios.test.ts`; em `text-erro`) | "Tentar de novo" |
+
+Todo botão e link repetido tem o nome acessível "{ação}: {linha}" (`MSG_FORMULARIOS.nomeAcessivel`, ex. "Gerar PDF: Anamnese —
+Primeira consulta"; TN-D51).
+
+**`AtualizarFormulario`** (`atualizar-formulario.tsx`, cliente; molde `AtualizarEnquanto` do PDF do plano). O HTML do servidor
+é o de quem está sem JavaScript: "Gerando o PDF… Atualize a página em alguns segundos." (RNF-607). Depois de hidratar,
+"Gerando o PDF…" e uma consulta a `GET /api/painel/formularios/[id]` a cada 3 s (`CONSULTA_AUTOMATICA`) por até 20 ciclos
+(60 s). Quando a situação sai de `pendente`, um `router.refresh()` só (as consultas sobrepostas não recarregam duas vezes).
+No teto: "Está demorando mais que o normal. Atualize a página em alguns minutos." e o botão "Atualizar" (nome acessível
+"Atualizar: {linha}"), que recarrega, move o foco para a linha (o botão some; Minors da revisão de interface da T7) e
+consulta por mais 60 s. Sem rede, tenta de novo no ciclo seguinte.
+
+**`pedirFormularioAction`** (`actions.ts`, Server Action, `requireNutri('/painel/configuracoes/formularios')`). Um
+formulário POST por linha (`tipo` e, na anamnese, `modelo` em campos ocultos; funciona sem JavaScript). O `tipo` é
+conferido contra `TIPOS_DE_FORMULARIO` (`@/db/schema`); chama `pedirFormulario` com `getBoss()` e
+`revalidatePath('/painel/configuracoes/formularios')`. Volta para `?envio=<Date.now()>#{âncora da linha}`: o
+`FocoNaAncora key={marcador}` da página (`src/components/foco-na-ancora.tsx`, do Plano 18) remonta a cada `?envio=` e leva o
+foco à linha. `FormularioIndisponivelError` ou tipo desconhecido → `?modelo={id}&envio=<n>` (id que não é UUID vira o
+marcador fixo `indisponivel`): nada da URL vai para a tela como veio. Outro erro sobe (a página de erro do Next; não há texto
+de erro próprio da tela).
+
+**`?modelo=`** (`page.tsx`). Qualquer valor que não seja o `modeloId` de uma linha listada (arquivado, sugestão da IA não
+aprovada, outro consultório, lixo) mostra "Este modelo não está disponível para impressão (arquivado ou sugestão da IA ainda
+não aprovada)." na região do topo, que recebe o foco (o `marcador` junta o `?modelo=` e o `?envio=`). Do modelo listado,
+nada: a âncora leva o foco à linha.
+
+**Entradas da tela.**
+
+- **Hub de Configurações**: o cartão "Formulários para imprimir" — "Anamnese e avaliação física em branco, em PDF." no
+  **fim** de `CARTOES` (`src/app/painel/configuracoes/page.tsx:22`).
+- **Editor do modelo de anamnese** (`src/app/painel/anamnese/modelos/[modeloId]/page.tsx:36-40`): `<BotaoLink>` "Imprimir em
+  branco" (`variante="secundario"`, `data-guia="imprimir-em-branco"`) para `imprimirEmBranco(id)` =
+  `/painel/configuracoes/formularios?modelo={id}#modelo-{id}` (`url.ts`), só com `!sugestao && !modelo.arquivadoEm`: some na
+  sugestão da IA ainda não aprovada (RN-125) e reaparece depois de "Aprovar modelo"; o editor do modelo arquivado já responde
+  404 (teste em `page.test.ts`).
+
+Sem paciente, nada aqui chama `auditRead` nem grava `recordAudit`, e `formularios_impressao` não tem o gatilho de auditoria
+(§2.12.2). A recepção (Plano 26) não estava na base do branch: a negação da tela e das rotas a ela entra no rebase (#42).
+
+### 5.16.4 Manual guiado
+
+| Guia | Versão | O que mudou | Fonte |
+|---|---|---|---|
+| `formularios` (novo) | 1 | `padrao: /^\/painel\/configuracoes\/formularios$/`, **antes** de `configuracoes` em `GUIAS` (o padrão de `configuracoes` engole `/painel/configuracoes/*`; vale o primeiro que casa). Passos com os alvos `formularios-anamnese` e `formularios-avaliacao` e um terceiro sem alvo, "Depois de preenchida": "Guarde a ficha preenchida junto do prontuário: ela faz parte dele. Escanear não dispensa o papel." (**provisório**, pendente do advogado, E-09 item 28, e do CRN-4). Gaveta: o resumo ("…Elas não levam nenhum dado de paciente."), "Passo a passo" (gerar e baixar; a chave — "Mudou o modelo, o nome, o nome profissional, o CRN, o logo ou a cor? A linha volta a "Gerar PDF": o PDF anterior não vale mais."; o "Imprimir em branco") e "Perguntas comuns" (a guarda do papel, sugestões da IA e arquivados, "Tentar de novo" e o suporte) | `src/modules/ajuda/conteudo.ts:415` |
+| `modelos` | 3 | Seção de ajuda "Ficha em branco" e o passo com o alvo `imprimir-em-branco` (só existe no editor do modelo de anamnese; nas outras telas do guia o passo abre no centro, sem destaque) | `:355` |
+| `configuracoes` | 10 | O resumo cita "formulários para imprimir"; o passo `cartoes-configuracoes` ganhou "Em "Formulários para imprimir", as fichas em branco em PDF." | `:449` |
+
+`/painel/configuracoes/formularios` tem guia próprio (nada em `SEM_AJUDA`); o caso "Plano 29 (T7)" de
+`src/modules/ajuda/conteudo.test.ts` confere a ordem, o padrão (`/painel/configuracoes/perfil` continua em
+`configuracoes`), os alvos, a frase da guarda do papel e as versões. `src/modules/formularios` entrou em `TSX_FORA` (rótulos
+citados pelos guias que moram no módulo). Total: **23** guias em `GUIAS`.
+
+### Divergências do Plano 29 (PR 2) nas telas
+
+Continuação da lista de [Divergências encontradas](#divergências-encontradas). Spec e plano do Plano 29 × código, conferido em
+`8d370e9b` (24/11/2026):
+
+40. **`LAYOUT_VERSAO` = 2.** O plano (Task 6, "Interfaces") diz `LAYOUT_VERSAO = 1`; o código nasce em 2 (revisão de normas
+    da T6, `73f74ef3`: identificação e textos novos). Sem PDF em produção, o efeito é só o número.
+41. **Textos provisórios do PDF e do guia** (§5.16.2, §5.16.4): à espera da aprovação da Debby e, a guarda do papel, do
+    advogado (E-09 item 28) e do CRN-4. A spec já os marca "(provisório — aprovação da Debby)".
+42. **Pendências do rebase.** Plano 26 (recepção: `/painel/configuracoes/formularios` e as duas rotas fora de
+    `ROTAS_DA_RECEPCAO`, o teste "a recepção cai em Sem permissão", US-613; o Plano 26 entrou na `main` no #73), Plano 28 (a
+    tela em `TELAS_DO_PAINEL` da busca, TN-D75), Plano 21 (a folha com `GRUPOS_DE_CIRCUNFERENCIA`, as 9 dobras de
+    `formulas-composicao.ts`, os diâmetros e a altura do joelho, TN-D83) e Plano 27 (a seção "Questionário pré-consulta",
+    US-605, PR 4 com portão). Nenhum estava na base da conferência.
+43. **`?modelo=` também no caminho feliz.** A spec manda o editor para `?modelo={id}#modelo-{id}`; a tela só mostra o texto
+    "indisponível" quando o id não está na lista. A action, na recusa, volta com `?modelo=` (o marcador fixo `indisponivel`
+    quando o valor não é UUID) e o `?envio=` que a spec não cita (o marcador do foco, como nas Tarefas, #32).
+44. **Pendente recente de outra chave.** A RN-622 diz "Pendente há menos de 2 min não enfileira de novo"; o código só poupa o
+    pendente recente **da mesma chave** (o de outra chave é regravado e reenfileirado, e o job velho sai sem gerar ao ver a
+    chave nova).
+45. **Download só com a chave atual.** A RN-626 pede a linha do tenant e `pronto`; o código também exige a chave atual e o
+    modelo usável (revisão da T6): o PDF de chave velha dá 404, coerente com a lista ("Gerar PDF").
+46. **Região da situação.** A spec §7 fala em região `aria-live="polite"` por linha; o código usa `role="status"` (polite
+    implícito), como a US-603 ("Gerando o PDF…" com `role="status"`).
+47. **Formas do código** (sem efeito na tela): `TIPOS_DE_FORMULARIO` mora em `@/db/schema`, não em `constantes.ts` (spec,
+    tabela de arquivos); `gerarFormularioPdf` devolve `'pronto' | 'ignorado' | 'falhou' | 'sem_cota'` (plano: `void`);
+    `EntradaDoPdf.marca.nutricionista` é `string | null` (o "Nutricionista: ________"); `folhaDeAvaliacao()` devolve também
+    `colunasDasMedidas` e `observacoes` fora de `secoes`.
+48. **Guarda da RN-637 ainda não existe.** "`src/modules/ia/**` não importa `@/modules/formularios`" está no plano para o
+    `guardas.test.ts` do Google Agenda (Task 9, PR 3). No PR 2 só a guarda de grafo da RN-639 (o renderizador e o job fora do
+    Next) existe.
