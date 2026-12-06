@@ -36,7 +36,7 @@ test('o cartão do hub abre a tela: h1, a introdução e as seções Anamnese e 
   await nutri.getByRole('link', { name: /Formulários para imprimir/ }).click();
   await expect(nutri).toHaveURL(new RegExp(`${TELA}$`));
   await expect(nutri.getByRole('heading', { level: 1, name: 'Formulários para imprimir' })).toBeVisible();
-  await expect(nutri.getByText('Fichas em branco com a sua marca', { exact: false }).first()).toBeVisible(); // a frase está no resumo da tela e na introdução
+  await expect(nutri.getByText('Fichas em branco com a sua marca, para preencher à mão na consulta')).toBeVisible(); // a introdução visível (a outra frase é só do resumo para leitor de tela)
   await expect(nutri.getByRole('heading', { level: 2 })).toHaveText(['Anamnese', 'Avaliação física']);
   await expect(nutri.getByRole('button', { name: `Gerar PDF: ${LINHA}` })).toBeVisible();
   await expect(nutri.getByRole('button', { name: 'Gerar PDF: Folha de avaliação física' })).toBeVisible();
