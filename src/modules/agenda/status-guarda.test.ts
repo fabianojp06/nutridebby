@@ -61,6 +61,8 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/portal/mural.ts': { n: 2, motivo: 'mural: STATUS_ATIVOS (o pedido não aparece, §4.3) e "Confirmar presença" só agendada' },
   'src/modules/portal/jornada.ts': { n: 1, motivo: 'jornada: STATUS_ATIVOS (o pedido não aparece, §4.3)' },
   // Plano 26 (Relatórios, na main antes do 23 PR 3): o pedido não conta em nenhum número (§4.3)
+  'src/modules/google-agenda/evento.ts': { n: 3, motivo: 'Plano 29 (TN-D73): o pedido `solicitada` nunca leva o nome do paciente (RN-615) e vai como `tentative` ao Google (RN-614); o título é um switch exaustivo sobre o tipo' },
+  'src/modules/google-agenda/sincronizar.ts': { n: 1, motivo: 'Plano 29 (RN-613, TN-D73): as origens do Google são STATUS_OCUPA mais `realizada` e `faltou` (inclui o pedido); a cancelada sai do Google' },
   'src/modules/questionarios/automatico-job.ts': { n: 4, motivo: 'Plano 27: o envio automático só considera consulta agendada ou confirmada e cancela/realinha o envio aberto quando a consulta muda (RN-533 a RN-535); lista literal de status' },
   'src/modules/questionarios/envios.ts': { n: 3, motivo: 'Plano 27: o envio recusa consulta solicitada (pedido não confirmado) ou cancelada (RN-533, RN-539); lista literal de status' },
   'src/modules/relatorios/agenda.ts': { n: 8, motivo: 'Relatórios › Agenda (T11a: mais um, as previstas com consulta marcada excluem cancelada e solicitada, como "Marcadas"): realizadas, faltas e canceladas por status literal; marcadas, iniciadas e Retornos excluem cancelada e solicitada (o pedido não conta, §4.3); retorno pelo `realizada` anterior' },

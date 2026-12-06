@@ -65,5 +65,64 @@ A preencher na T7 (o plano já diz: os PDFs gerados ficam em `/data` até a limp
 
 ## PR 3 (Google Agenda) — P-T1, "Indisponível" e Volta atrás
 
-A preencher na T8b e na T10b (P-T1 em passos, URL de retorno, escopos, "Em produção", "Indisponível", suspensão do
-consultório e saída da nutricionista que conectou; antes de voltar a imagem, desconectar pela tela).
+O PR 3 **não tem migration** (as tabelas vieram no PR 1) e sobe para produção **sem as credenciais**: a tela do Google
+Agenda mostra "Indisponível", os endereços de conectar e de retorno respondem 404, e o worker não agenda a varredura. A
+integração só liga quando o dono faz a **P-T1** (abaixo). Nada do Google é criado, nem em dev, nem pelo código: o ID e o
+segredo do cliente OAuth **nunca** entram no repositório, no chat nem em log.
+
+### Como ver que está "Indisponível"
+
+- Painel do NutriDebby: Configurações, cartão "Google Agenda": aparece "A integração com o Google Agenda ainda não está
+  disponível. Fale com o suporte." e nenhum botão de conectar.
+- No Easypanel, as variáveis `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` não existem (ou estão vazias) no app e no
+  worker. As duas vão **juntas ou nenhuma**: com só uma, o app e o worker **não sobem** (erro de configuração, sem repetir
+  o valor).
+- O worker, sem as duas variáveis, tira o agendamento `google-agenda-varredura` ao subir (`boss.unschedule`).
+
+### P-T1 — credenciais OAuth do Google (passo do dono)
+
+Quem faz: o dono, no Google Cloud Console, com a conta Google do NutriDebby (a empresa), nunca a de uma cliente.
+
+1. Em https://console.cloud.google.com, crie um projeto (ex.: "NutriDebby") ou escolha o da empresa.
+2. **APIs e serviços > Biblioteca**: ative a **Google Calendar API**.
+3. **APIs e serviços > Tela de permissão OAuth**: tipo **Externo**; nome do app "NutriDebby"; e-mail de suporte e de contato
+   do desenvolvedor; domínio autorizado = o domínio do NutriDebby; links da política de privacidade e dos termos do site.
+4. **Escopos** (só estes três): `openid`, `email` e `https://www.googleapis.com/auth/calendar.app.created`. O último só
+   enxerga as agendas que o próprio NutriDebby criou: o app não lê os outros eventos da cliente.
+5. **Publicar o app: "Em produção"** (não deixar em "Teste": em teste, o Google apaga o refresh token em 7 dias e só aceita
+   até 100 contas de teste). Se o Google pedir verificação do app, o escopo `calendar.app.created` não é restrito; confira
+   a conferência de **escopo sensível** que o próprio painel mostrar (vídeo de demonstração e texto de uso) e responda por
+   lá.
+6. **Credenciais > Criar credenciais > ID do cliente OAuth**: tipo "Aplicativo da Web".
+   - **URIs de redirecionamento autorizados**: exatamente `{APP_URL}/api/painel/google-agenda/retorno` (a `APP_URL` de
+     produção, sem barra no fim e sem espaço).
+   - Copie o **ID do cliente** e o **segredo do cliente**. O segredo só aparece na criação (ou ao gerar outro).
+7. **No Easypanel** (regra 1 do servidor: variável muda pelo painel, não por `docker service update`), no serviço do **app**
+   e no do **worker** do NutriDebby, crie `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` e faça o deploy. **Não
+   cole os valores em chat nem em issue.**
+8. Confira: Configurações > Google Agenda mostra o botão "Conectar com o Google". Conecte uma conta de teste, veja a agenda
+   "NutriDebby — Consultas" aparecer no Google e as consultas chegarem em até 3 minutos.
+
+Girar o segredo: gere outro no Google, troque no Easypanel (app e worker) e faça o deploy; as conexões existentes seguem
+(o token de cada cliente não muda).
+
+### Suspensão do consultório e saída da nutricionista que conectou (TN-D84)
+
+- **Consultório suspenso**: a varredura pula o consultório (nada novo vai ao Google, RN-630); a **desconexão roda mesmo
+  assim**. A conexão fica guardada; ao reativar, a varredura volta sozinha.
+- **Nutricionista que conectou saiu**: a conexão é do **consultório**, não da pessoa: continua enviando. Quem fica vê "Conectado
+  por {nome}" e, se precisar trocar de conta Google, usa "Desconectar" e conecta de novo (ou "Conectar de novo" em
+  "Precisa reconectar"). A agenda antiga fica na conta Google de quem conectou; a tela avisa para apagá-la por lá.
+
+### Volta atrás
+
+- **Antes de voltar a imagem do app para uma anterior ao PR 3, desconecte pela tela** (Configurações > Google Agenda >
+  "Desconectar"): sem o código do PR 3, nada atualiza a agenda no Google e nada a apaga. Quem esquecer fica com uma agenda
+  parada no Google e uma conexão `ativa` no banco; ela pode ser desconectada depois, quando a imagem nova voltar, ou a
+  agenda apagada à mão pelo Google.
+- Sem desconectar, a volta é segura para o NutriDebby: as tabelas ficam guardadas (nada a apagar) e o PR 3 não muda o banco.
+- Para só **parar o envio** sem voltar a imagem: tire as duas variáveis do Easypanel (app e worker) e faça o deploy; a
+  tela volta a "Indisponível", o worker tira o agendamento e as conexões ficam guardadas, sem envio. Ao recolocar as
+  variáveis, o envio recomeça.
+- Mudar variável e voltar imagem: pelo Easypanel, com o OK do dono (regra 3: é reiniciar serviço). **Sem snapshot da
+  Hostinger** (congela a VPS); merge e volta nunca das 03h às 07h30 (Brasília).
