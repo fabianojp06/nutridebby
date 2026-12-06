@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { violacoesNoPainel } from './documentos';
+import { violacoes } from './acessibilidade-painel';
 import { entrarComo } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { incluirAlimento, recordatorioPeloPainel } from './recordatorio';
@@ -23,7 +23,7 @@ test('CS-522: novo recordatório com dois alimentos e um item sem cadastro → s
   // a lista vazia e o botão
   await nutri.goto(`${prontuario}/anamnese/recordatorios`);
   await expect(nutri.getByText('Nenhum recordatório.', { exact: true })).toBeVisible();
-  expect(await violacoesNoPainel(nutri), 'lista vazia').toEqual([]);
+  expect(await violacoes(nutri), 'lista vazia').toEqual([]);
 
   await recordatorioPeloPainel(nutri, prontuario);
   const total = nutri.getByRole('complementary');
@@ -56,9 +56,10 @@ test('CS-522: novo recordatório com dois alimentos e um item sem cadastro → s
   await nutri.getByRole('link', { name: /^\d{2}\/\d{2}\/\d{4}$/ }).first().click();
   await nutri.waitForLoadState('networkidle');
   expect(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '360 px sem rolagem lateral').toBe(true);
-  expect(await violacoesNoPainel(nutri), 'recordatório a 360 px').toEqual([]);
+  // a 360 px o menu do painel rola na horizontal: o axe não dá veredito de contraste ao que não cabe inteiro na tela (como nos outros specs)
+  expect(await violacoes(nutri, undefined, { ignorarForaDaTela: true }), 'recordatório a 360 px').toEqual([]);
   await nutri.setViewportSize({ width: 1280, height: 900 });
-  expect(await violacoesNoPainel(nutri), 'recordatório a 1280 px').toEqual([]);
+  expect(await violacoes(nutri), 'recordatório a 1280 px').toEqual([]);
 });
 
 test('o editor pede confirmação ao sair com mudança não salva e valida o dia relatado no servidor', async ({ browser }) => {
