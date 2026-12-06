@@ -135,7 +135,7 @@ test('desconectar: a agenda sai do Google e a tela volta a "Google Agenda descon
   await nutri.goto(tela);
   nutri.once('dialog', (d) => void d.accept());
   await nutri.getByRole('button', { name: 'Desconectar' }).click();
-  await expect(nutri.getByText(/Desconectando… A agenda some do Google em alguns minutos/)).toBeVisible();
+  await expect(nutri.getByText(/Desconectando… A agenda some do Google em alguns minutos/).first()).toBeVisible(); // o aviso aparece no retorno da action e no status da tela
   // a tela consulta a situação (a cada 3 s) e recarrega quando a conexão some
   await expect(mensagem('Google Agenda desconectado.')).toBeVisible({ timeout: 30_000 });
   await expect(nutri.getByRole('link', { name: 'Conectar com o Google' })).toBeVisible();
