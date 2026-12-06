@@ -3,10 +3,11 @@ import { Aviso } from '@/components/ui/aviso';
 import type { TenantRow } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
+import { leituraBiaLiberada } from '@/modules/ia/bioimpedancia/liberacao';
 import { MSG_IA } from '@/modules/ia/constantes';
 import { situacaoDaCotaIa } from '@/modules/ia/cota';
 import { configIA, estadoIaDoTenant } from '@/modules/ia/modo';
-import { aditivoIa, IA_ADITIVO_VERSAO, textoCorrido } from '@/modules/ia/textos-legais';
+import { aditivoIa, IA_BIA_ADITIVO_VERSAO, IA_BIA_ADITIVO_VERSAO_MIN, textoCorrido, versaoAtende, versaoDoAditivoAtual } from '@/modules/ia/textos-legais';
 import type { PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 import { desativarIaAction } from './actions';
 import { IaAtivarForm } from './ia-ativar-form';
@@ -24,10 +25,11 @@ export async function IaSecao({ tenant, ctx, ativada = false, modelosPedido = fa
   const { modo, destino } = configIA(getEnv());
   const estado = estadoIaDoTenant(tenant, modo);
   if (estado === 'ausente' || estado === 'suspensa' || !destino) return null;
-  const texto = aditivoIa(destino); // RN-109: fornecedor, mecanismo da transferência e retenção mudam conforme o provedor em uso (§18.5)
+  const versaoDoAditivo = versaoDoAditivoAtual(); // Plano 21B (LB-D25): 1.3 só com a leitura do relatório liberada
+  const texto = aditivoIa(destino, versaoDoAditivo); // RN-109: fornecedor, mecanismo da transferência e retenção mudam conforme o provedor em uso (§18.5)
   const aditivo = (
     <details className="rounded-2xl border border-borda p-3">
-      <summary className="cursor-pointer font-semibold">{`${texto.titulo} (versão ${IA_ADITIVO_VERSAO})`}</summary>
+      <summary className="cursor-pointer font-semibold">{`${texto.titulo} (versão ${versaoDoAditivo})`}</summary>
       <div className="mt-2 space-y-2">{texto.paragrafos.map((p, i) => <p key={i}>{textoCorrido(p)}</p>)}</div>
     </details>
   );
@@ -35,14 +37,14 @@ export async function IaSecao({ tenant, ctx, ativada = false, modelosPedido = fa
   return (
     <section data-guia="ia-secao" aria-labelledby="ia-titulo" className="max-w-2xl space-y-3 rounded-3xl border border-borda bg-cartao p-5">
       <h2 id="ia-titulo" className="font-titulo text-lg font-semibold">Inteligência artificial (IA)</h2>
-      <p className="text-suave">Leitura de laudos, resumo do histórico, rascunho de plano alimentar e modelos sugeridos: a IA sugere e você confere antes de usar.</p>
+      <p className="text-suave">{`Leitura de laudos${leituraBiaLiberada() ? ' e do relatório da balança' : ''}, resumo do histórico, rascunho de plano alimentar e modelos sugeridos: a IA sugere e você confere antes de usar.`}</p>
       {estado === 'emergencia' && <Aviso tipo="aviso">{MSG_IA.indisponivel}</Aviso>}
       {estado === 'nao_liberada' && <p>{MSG_IA.naoLiberada}</p>}
       {(estado === 'nao_ativada' || estado === 'aditivo_desatualizado') && (
         <>
           {estado === 'aditivo_desatualizado' && <Aviso tipo="aviso">{MSG_IA.aditivoDesatualizado}</Aviso>}
           {aditivo}
-          <IaAtivarForm versao={IA_ADITIVO_VERSAO} rotulo={estado === 'nao_ativada' ? 'Ativar a IA no consultório' : 'Aceitar a versão atual'} />
+          <IaAtivarForm versao={versaoDoAditivo} rotulo={estado === 'nao_ativada' ? 'Ativar a IA no consultório' : 'Aceitar a versão atual'} />
         </>
       )}
       {estado === 'ativa' && cota && (
@@ -52,7 +54,20 @@ export async function IaSecao({ tenant, ctx, ativada = false, modelosPedido = fa
           {cota.nivel === 'aviso' && <Aviso tipo="aviso">{MSG_IA.aviso80}</Aviso>}
           {cota.nivel === 'esgotada' && <Aviso tipo="aviso">{MSG_IA.cotaAcabou}</Aviso>}
           <ModelosIa ctx={ctx} fuso={tenant.fuso} pedido={modelosPedido} />
-          {aditivo}
+          {/* Plano 21B (US-646, RN-657): a IA ativa na 1.2, com a leitura do relatório liberada — o aceite do 1.3 é opcional e só
+              vale para o uso novo; os outros seguem com a versão aceita */}
+          {versaoDoAditivo === IA_BIA_ADITIVO_VERSAO && !versaoAtende(tenant.iaAditivoVersao, IA_BIA_ADITIVO_VERSAO_MIN) ? (
+            <>
+              <Aviso tipo="aviso">{MSG_IA.aditivoBiaConfig}</Aviso>
+              <details className="rounded-2xl border border-borda p-3">
+                <summary className="cursor-pointer font-semibold">{MSG_IA.lerAditivo13}</summary>
+                <div className="mt-2 space-y-2">{texto.paragrafos.map((p, i) => <p key={i}>{textoCorrido(p)}</p>)}</div>
+              </details>
+              <IaAtivarForm versao={versaoDoAditivo} rotulo="Aceitar a versão atual" />
+            </>
+          ) : (
+            aditivo
+          )}
           <form action={desativarIaAction}>
             <ConfirmarBotao mensagem="Desativar a IA? As leituras na fila são canceladas e as sugestões ainda não salvas são descartadas.">Desativar a IA</ConfirmarBotao>
           </form>

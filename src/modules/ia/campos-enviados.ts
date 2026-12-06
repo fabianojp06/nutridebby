@@ -11,7 +11,9 @@ import type { UsoIA } from './constantes';
 export const CATEGORIAS = ['idade', 'sexo', 'medidas', 'gasto', 'exames', 'anamnese', 'orientacoes', 'plano', 'diario', 'notas', 'metas', 'perguntas'] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 
-export const CATEGORIAS_POR_USO: Record<Exclude<UsoIA, 'leitura_laudos'>, readonly Categoria[]> = {
+// Plano 21B (spec §9.6): a leitura do relatório da balança manda o arquivo, não categorias do prontuário (como a leitura de
+// laudos); a frase do que vai está no "O que é enviado" da 1.2.
+export const CATEGORIAS_POR_USO: Record<Exclude<UsoIA, 'leitura_laudos' | 'leitura_bioimpedancia'>, readonly Categoria[]> = {
   resumo_historico: ['idade', 'sexo', 'medidas', 'gasto', 'exames', 'anamnese', 'orientacoes', 'plano', 'diario', 'notas'],
   rascunho_plano: ['idade', 'sexo', 'anamnese', 'metas'],
 };

@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AUTORIZACAO_IA_VERSAO } from '@/modules/ia/textos-legais';
+import { comLeituraBiaLiberada } from '../../../../../../test/liberar-bia';
 
-const estado = vi.hoisted(() => ({ contato: 'contato@debby.test', bloco: { situacao: { tipo: 'nunca' }, podeDecidir: true } as { situacao: { tipo: string }; podeDecidir: boolean } | null }));
+const estado = vi.hoisted(() => ({ contato: 'contato@debby.test', aditivo: '1.2' as string, bloco: { situacao: { tipo: 'nunca' }, podeDecidir: true } as { situacao: { tipo: string; faltamUsos?: string[] }; podeDecidir: boolean } | null }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect ${url}`); } }));
 vi.mock('@/env', () => ({ getEnv: () => ({ IA_PROVEDOR: 'sandbox', IA_MODELO_LEITURA: 'claude-opus-5-5', IA_INFERENCE_GEO: 'us', IA_TETO_GLOBAL_MENSAL_USD: 50 }) }));
 vi.mock('@/lib/paciente-session', () => ({
-  requirePaciente: async () => ({ ctx: {}, tenant: { nomeExibicao: 'Consultório Debby', nomeProfissional: 'Debora Silva', crn: 'CRN-3 12345', get contatoEmail() { return estado.contato; } }, vinculo: { patientId: 'p1' }, vinculos: [], data: { user: { email: 'm@ex.com' } } }),
+  requirePaciente: async () => ({ ctx: {}, tenant: { nomeExibicao: 'Consultório Debby', nomeProfissional: 'Debora Silva', crn: 'CRN-3 12345', get contatoEmail() { return estado.contato; }, get iaAditivoVersao() { return estado.aditivo; } }, vinculo: { patientId: 'p1' }, vinculos: [], data: { user: { email: 'm@ex.com' } } }),
 }));
 vi.mock('@/modules/ia/autorizacao', () => ({ blocoIaDoApp: async () => estado.bloco }));
 vi.mock('../actions', () => ({ autorizarIaAction: async () => undefined }));
@@ -47,7 +48,25 @@ describe('/p/perfil/ia — ler e decidir (US-106)', () => {
     await expect(AutorizacaoIa()).rejects.toThrow('redirect /p/perfil');
     estado.bloco = { situacao: { tipo: 'retirada' }, podeDecidir: false };
     await expect(AutorizacaoIa()).rejects.toThrow('redirect /p/perfil');
-    estado.bloco = { situacao: { tipo: 'vigente' }, podeDecidir: true };
+    estado.bloco = { situacao: { tipo: 'vigente', faltamUsos: [] }, podeDecidir: true };
+    await expect(AutorizacaoIa()).rejects.toThrow('redirect /p/perfil');
+  });
+});
+
+describe('/p/perfil/ia — Plano 21B (RN-656): a versão nova com a 1.1 vigente', () => {
+  it('liberada, aditivo 1.3 e a 1.1 vigente (faltamUsos): não volta a Eu; mostra o texto 1.2 com o uso (4)', async () => {
+    estado.aditivo = '1.3';
+    estado.bloco = { situacao: { tipo: 'vigente', faltamUsos: ['leitura_bioimpedancia'] }, podeDecidir: true };
+    await comLeituraBiaLiberada(async () => {
+      const h = renderToStaticMarkup(await AutorizacaoIa());
+      expect(h).toContain('(4) ler o relatório da balança de bioimpedância');
+      expect(h).toContain('Versão 1.2, de');
+    });
+    estado.aditivo = '1.2';
+  });
+
+  it('liberada false: o mesmo bloco vigente com faltamUsos vazio volta a Eu, como hoje', async () => {
+    estado.bloco = { situacao: { tipo: 'vigente', faltamUsos: [] }, podeDecidir: true };
     await expect(AutorizacaoIa()).rejects.toThrow('redirect /p/perfil');
   });
 });

@@ -8,7 +8,7 @@ import { requirePaciente } from '@/lib/paciente-session';
 import { blocoIaDoApp } from '@/modules/ia/autorizacao';
 import { MSG_AUTORIZACAO } from '@/modules/ia/constantes';
 import { configIA } from '@/modules/ia/modo';
-import { AUTORIZACAO_IA_VERSAO, responsavelDoTenant, textoDaAutorizacao, textoExibido } from '@/modules/ia/textos-legais';
+import { responsavelDoTenant, textoDaAutorizacao, textoExibido, versaoDaAutorizacaoPara } from '@/modules/ia/textos-legais';
 import { autorizarIaAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -25,8 +25,10 @@ export default async function AutorizacaoIa() {
   const ia = configIA(getEnv());
   const bloco = await blocoIaDoApp(ctx, tenant, ia);
   const responsavel = responsavelDoTenant(tenant);
-  if (!bloco?.podeDecidir || bloco.situacao.tipo === 'vigente' || !responsavel || !ia.destino) redirect('/p/perfil');
-  const texto = textoDaAutorizacao(AUTORIZACAO_IA_VERSAO, { ...responsavel, destino: ia.destino, canal: 'app' });
+  // Plano 21B (RN-656): com a 1.2 oferecida, a 1.1 vigente (faltamUsos) ainda pode decidir; sem uso a mais, volta a Eu como sempre
+  const jaTemTudo = bloco?.situacao.tipo === 'vigente' && bloco.situacao.faltamUsos.length === 0;
+  if (!bloco?.podeDecidir || jaTemTudo || !responsavel || !ia.destino) redirect('/p/perfil');
+  const texto = textoDaAutorizacao(versaoDaAutorizacaoPara(tenant).versao, { ...responsavel, destino: ia.destino, canal: 'app' });
   if (!texto) redirect('/p/perfil');
   return (
     <>
@@ -37,7 +39,7 @@ export default async function AutorizacaoIa() {
           <TextoLegalView texto={texto} id="autorizacao-ia" nivel="h2" classeTitulo="font-portal-titulo text-lg font-bold" />
         </section>
         <div className="flex flex-wrap gap-3">
-          <form action={autorizarIaAction.bind(null, tenant.id, textoExibido(ia.destino))}>
+          <form action={autorizarIaAction.bind(null, tenant.id, textoExibido(ia.destino, tenant))}>
             <button className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">{MSG_AUTORIZACAO.autorizo}</button>
           </form>
           <Link href="/p/perfil?ia=agora-nao#eu-ia" className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-4">

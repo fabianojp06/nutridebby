@@ -1,0 +1,20 @@
+ALTER TABLE "ia_autorizacoes" DROP CONSTRAINT "ia_autorizacoes_usos";--> statement-breakpoint
+ALTER TABLE "ia_tarefas" DROP CONSTRAINT "ia_tarefas_tipo_valido";--> statement-breakpoint
+ALTER TABLE "stored_files" DROP CONSTRAINT "stored_files_tipo_valido";--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD COLUMN "laudo_path" text;--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD COLUMN "bia_ia_tarefa_id" uuid;--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD COLUMN "bia_ia_campos" text[];--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD COLUMN "bia_ia_conferido_por" uuid;--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD COLUMN "bia_ia_conferido_em" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_laudo_fk" FOREIGN KEY ("laudo_path") REFERENCES "public"."stored_files"("caminho") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "ia_tarefas_um_relatorio_pendente_idx" ON "ia_tarefas" USING btree ("tenant_id","patient_id") WHERE "ia_tarefas"."laudo_path" is not null;--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_laudo_unico" UNIQUE("laudo_path");--> statement-breakpoint
+ALTER TABLE "ia_autorizacoes" ADD CONSTRAINT "ia_autorizacoes_usos" CHECK (("ia_autorizacoes"."evento" = 'autorizou') = ("ia_autorizacoes"."usos" is not null) and ("ia_autorizacoes"."usos" is null or (cardinality("ia_autorizacoes"."usos") > 0 and "ia_autorizacoes"."usos" <@ array['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia']::text[])));--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_laudo_so_bia" CHECK ("ia_tarefas"."laudo_path" is null or "ia_tarefas"."tipo" = 'leitura_bioimpedancia');--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_bia_com_laudo" CHECK ("ia_tarefas"."tipo" <> 'leitura_bioimpedancia' or "ia_tarefas"."status" not in ('na_fila', 'processando', 'pronta') or "ia_tarefas"."laudo_path" is not null);--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_aplicada_sem_laudo" CHECK ("ia_tarefas"."status" <> 'aplicada' or "ia_tarefas"."laudo_path" is null);--> statement-breakpoint
+ALTER TABLE "ia_tarefas" ADD CONSTRAINT "ia_tarefas_tipo_valido" CHECK ("ia_tarefas"."tipo" in ('leitura_exame', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia'));--> statement-breakpoint
+ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_tipo_valido" CHECK ("stored_files"."tipo" in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf','site_foto','avaliacao_foto','avaliacao_anexo','avaliacao_laudo'));--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD CONSTRAINT "anthropometry_bia_ia_junto" CHECK (("anthropometry"."bia_ia_tarefa_id" is null) = ("anthropometry"."bia_ia_campos" is null) and ("anthropometry"."bia_ia_tarefa_id" is null) = ("anthropometry"."bia_ia_conferido_por" is null) and ("anthropometry"."bia_ia_tarefa_id" is null) = ("anthropometry"."bia_ia_conferido_em" is null));--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD CONSTRAINT "anthropometry_bia_ia_campos" CHECK ("anthropometry"."bia_ia_campos" is null or (cardinality("anthropometry"."bia_ia_campos") between 1 and 14 and "anthropometry"."bia_ia_campos" <@ array['perc_gordura', 'massa_gorda_kg', 'perc_massa_magra', 'massa_magra_kg', 'perc_agua', 'agua_kg', 'peso_osseo_kg', 'peso_residual_kg', 'peso_muscular_kg', 'gordura_visceral_nivel', 'idade_metabolica', 'perc_musculo_esqueletico', 'equipamento', 'peso_kg']::text[]));--> statement-breakpoint
+ALTER TABLE "anthropometry" ADD CONSTRAINT "anthropometry_bia_ia_metodo" CHECK ("anthropometry"."bia_ia_tarefa_id" is null or "anthropometry"."metodo_composicao" = 'bioimpedancia');

@@ -2,6 +2,7 @@ import type { TenantRow } from '@/db/schema';
 import { FRASE_DA_CATEGORIA_IA_NUTRI } from './campos-enviados';
 import type { DestinoIA, UsoIA } from './constantes';
 import { NOME_IA_NUTRI, RETENCAO_DIAS, RISCO_REVOGADO_MAX_DIAS } from './nutri-paciente/constantes';
+import { leituraBiaLiberada } from './bioimpedancia/liberacao';
 
 /**
  * Plano 11 (A-D20) e Plano 14A (A-D23 a A-D25, RN-107, RN-109, §18.5): os textos legais da IA, na redação do parecer
@@ -17,6 +18,15 @@ import { NOME_IA_NUTRI, RETENCAO_DIAS, RISCO_REVOGADO_MAX_DIAS } from './nutri-p
  * frases novas dos itens 2 a 9 vão ao P14A-16). D26: a IA Nutri depende só do consentimento próprio do paciente, nunca da
  * autorização dos usos (a) a (c) — os itens 3, 4, 5 e 8 dizem as duas bases separadas (revisão da T4). Só a IA Nutri exige a 1.2 (IA_NUTRI_ADITIVO_VERSAO_MIN); as
  * outras funções seguem com o mínimo 1.1 — quem aceitou a 1.1 não aceita de novo para laudos, resumo, rascunho e modelos.
+ *
+ * Plano 21B (LB-D4, LB-D25, LB-D26, RN-109, RN-656, RN-657; dono em 24/11/2026: publicados sem esperar o advogado — as
+ * frases novas vão ao P14A-16/E-09-21B-3): a autorização 1.2 (4 usos, com a leitura do relatório da balança) e o aditivo
+ * 1.3 (finalidade (f)) existem ao lado da 1.1 e do 1.2, DORMENTES: só são oferecidos com `leituraBiaLiberada()` (e, a
+ * autorização, só no consultório com o aditivo ≥ 1.3). DESVIO REGISTRADO DA RN-109 (LB-D4): a 1.1 continua valendo para os
+ * 3 usos dela (`AUTORIZACAO_IA_VERSAO_MIN` fica 1.1); o mínimo 1.2 vale só para o uso novo, pelo conjunto de `usos` gravado
+ * (`vigentePara`) — nunca "corrigir" o mínimo para 1.2 (pediria autorização nova de todos). `IA_ADITIVO_VERSAO` e
+ * `AUTORIZACAO_IA_VERSAO` são as versões BASE (aditivo 1.2, autorização 1.1); as telas e as ações perguntam às funções
+ * `versaoDoAditivoAtual()` e `versaoDaAutorizacaoPara(tenant)`, nunca às constantes.
  */
 export const IA_ADITIVO_VERSAO = '1.2';
 export const IA_ADITIVO_VERSAO_MIN = '1.1';
@@ -24,6 +34,15 @@ export const IA_NUTRI_ADITIVO_VERSAO_MIN = '1.2';
 export const IA_ADITIVO_TERMO = `ia-aditivo-${IA_ADITIVO_VERSAO}`;
 /** A data impressa no fim do aditivo 1.2. */
 export const IA_ADITIVO_VERSAO_DATA = '2026-10-14';
+/** Plano 21B (RN-657): o aditivo 1.3 traz a finalidade (f); o mínimo 1.3 vale só para a leitura do relatório da balança. */
+export const IA_BIA_ADITIVO_VERSAO = '1.3';
+export const IA_BIA_ADITIVO_VERSAO_MIN = '1.3';
+export const IA_BIA_ADITIVO_VERSAO_DATA = '2026-12-06';
+/** O aditivo oferecido agora: o 1.3 só com a função liberada (LB-D25); com `false`, o 1.2 de hoje. */
+export function versaoDoAditivoAtual(): '1.2' | '1.3' {
+  return leituraBiaLiberada() ? IA_BIA_ADITIVO_VERSAO : IA_ADITIVO_VERSAO;
+}
+export const termoDoAditivo = (versao: string): string => `ia-aditivo-${versao}`;
 /** F2 / RN-109 (Plano 14B): a versão nova lista os três usos; o mínimo sobe junto — a 1.0 (só leitura) não vale mais. */
 export const AUTORIZACAO_IA_VERSAO = '1.1';
 export const AUTORIZACAO_IA_VERSAO_MIN = '1.1';
@@ -31,18 +50,30 @@ export const AUTORIZACAO_IA_VERSAO_MIN = '1.1';
  * A data impressa em cada versão. US-108 "Data inválida": a da versão atual é também o piso da data do termo em papel. Um
  * termo impresso na 1.0 e assinado depois do deploy da 1.1 não passa pelo código de referência, que inclui a versão.
  */
-export const DATA_DA_VERSAO: Record<string, string> = { '0.1-provisorio': '2026-10-09', '1.0': '2026-10-09', '1.1': '2026-10-09' };
+export const DATA_DA_VERSAO: Record<string, string> = { '0.1-provisorio': '2026-10-09', '1.0': '2026-10-09', '1.1': '2026-10-09', '1.2': '2026-12-06' };
 export const AUTORIZACAO_IA_VERSAO_DATA = DATA_DA_VERSAO[AUTORIZACAO_IA_VERSAO];
 /**
  * F2 (parecer JUR-2026-013, §18.5): a 0.1 e a 1.0 autorizavam só a leitura de laudos; a 1.1 (Plano 14B) traz o resumo do
  * histórico e o rascunho de plano, e por isso subiu o mínimo e pede autorização nova de todos (RN-109).
  */
 export const AUTORIZACAO_IA_USOS: readonly UsoIA[] = ['leitura_laudos', 'resumo_historico', 'rascunho_plano'];
+/** Plano 21B (LB-D4): a 1.2 lista os 4 usos; o uso novo é o único que ela exige a mais que a 1.1. */
+export const AUTORIZACAO_IA_USOS_1_2: readonly UsoIA[] = [...AUTORIZACAO_IA_USOS, 'leitura_bioimpedancia'];
+export const AUTORIZACAO_IA_BIA_VERSAO_MIN = '1.2';
+/**
+ * Plano 21B (LB-D25, RN-656): a versão e os usos da autorização que SE OFERECE a um consultório. A 1.2 (4 usos) só com a
+ * função liberada E o aditivo do consultório ≥ 1.3 (sem o aditivo, o uso novo nunca chegaria a ser exigido); senão a 1.1.
+ */
+export function versaoDaAutorizacaoPara(t: { iaAditivoVersao: string | null }): { versao: '1.1' | '1.2'; usos: UsoIA[] } {
+  if (leituraBiaLiberada() && versaoAtende(t.iaAditivoVersao, IA_BIA_ADITIVO_VERSAO_MIN)) return { versao: '1.2', usos: [...AUTORIZACAO_IA_USOS_1_2] };
+  return { versao: AUTORIZACAO_IA_VERSAO, usos: [...AUTORIZACAO_IA_USOS] };
+}
 /** O que cada uso faz, como no texto 1.1 (e-mail de confirmação, telas). */
 export const DESCRICAO_DO_USO: Record<UsoIA, string> = {
   leitura_laudos: 'ler os laudos dos seus exames e sugerir os valores para o seu prontuário',
   resumo_historico: 'resumir o seu histórico antes da consulta',
   rascunho_plano: 'montar um primeiro rascunho do seu plano alimentar, que a nutricionista revisa',
+  leitura_bioimpedancia: 'ler o relatório da balança de bioimpedância usada na sua avaliação física e sugerir os valores para o seu prontuário',
 };
 
 /**
@@ -52,15 +83,19 @@ export const DESCRICAO_DO_USO: Record<UsoIA, string> = {
  * inclusão, art. 8º, § 2º; informação prévia do art. 33, VIII).
  */
 export type TextoExibido = { versao: string; destino: DestinoIA; usos: readonly UsoIA[] };
-export const textoExibido = (destino: DestinoIA): TextoExibido => ({ versao: AUTORIZACAO_IA_VERSAO, destino, usos: [...AUTORIZACAO_IA_USOS] });
+type TenantDaVersao = { iaAditivoVersao: string | null };
+/** Sem o consultório (testes de texto), a oferta é a de hoje, a 1.1. */
+const SEM_ADITIVO: TenantDaVersao = { iaAditivoVersao: null };
+export const textoExibido = (destino: DestinoIA, t: TenantDaVersao = SEM_ADITIVO): TextoExibido => ({ ...versaoDaAutorizacaoPara(t), destino });
 
 /** O que veio do cliente (não confiável) é o texto de agora para `destino`? Os usos como conjunto, sem repetição. */
-export function conferirTextoExibido(exibido: unknown, destino: DestinoIA): boolean {
+export function conferirTextoExibido(exibido: unknown, destino: DestinoIA, t: TenantDaVersao = SEM_ADITIVO): boolean {
   if (!exibido || typeof exibido !== 'object') return false;
   const e = exibido as Record<string, unknown>;
-  if (e.versao !== AUTORIZACAO_IA_VERSAO || e.destino !== destino || !Array.isArray(e.usos)) return false;
+  const oferta = versaoDaAutorizacaoPara(t);
+  if (e.versao !== oferta.versao || e.destino !== destino || !Array.isArray(e.usos)) return false;
   const usos = e.usos as unknown[];
-  const atuais: readonly unknown[] = AUTORIZACAO_IA_USOS;
+  const atuais: readonly unknown[] = oferta.usos;
   return usos.length === atuais.length && new Set(usos).size === usos.length && usos.every((u) => atuais.includes(u));
 }
 
@@ -283,6 +318,10 @@ function autorizacao(d: DadosDoTexto, v: VarianteDoTexto): TextoLegal {
   };
 }
 
+/** Plano 21B (§10.2, I-5): o "O que é enviado" do uso (4); o sistema garante que as fotos da avaliação nunca saem (RN-661). */
+const ENVIA_RELATORIO_BIA =
+  'Na leitura do relatório da balança, vai o relatório que a nutricionista enviar (uma foto ou até 2 páginas), com o que estiver impresso nele (por exemplo, o seu nome, a sua idade ou data de nascimento, a altura e o sexo). Só são retirados os dados escondidos do arquivo. As fotos da sua avaliação física nunca são enviadas.';
+
 /**
  * As versões do texto. A 0.1 provisória e a 1.0 ficam para mostrar o que quem autorizou nelas leu (a 0.1 com a adaptação
  * (c) da §18.5; a 1.0, da A-D27, com o "Versão 1.0, de {data}" do parecer e a retenção do destino). A 1.1 (Plano 14B) traz
@@ -299,8 +338,23 @@ const AUTORIZACOES_IA: Record<string, (d: DadosDoTexto) => TextoLegal> = {
       rodape: `Versão 1.0, de ${dataBr(DATA_DA_VERSAO['1.0'])}.`,
     }),
   // Plano 14B (F2): os trechos [14B] do parecer, item 4.1, com as adaptações do desvio 10 — P14A-16 (advogado da OAB)
-  '1.1': (d) =>
-    autorizacao(d, {
+  '1.1': (d) => autorizacao(d, variante11(d)),
+  // Plano 21B (LB-D4, LB-D46; §10.2): só acrescenta à 1.1 o uso (4), o que é enviado e o fecho; o resto não muda
+  '1.2': (d) => {
+    const v = variante11(d);
+    return autorizacao(d, {
+      ...v,
+      rodape: `Versão 1.2, de ${dataBr(DATA_DA_VERSAO['1.2'])}.`,
+      paraQueServe: `${v.paraQueServe!.replace(/\.$/, '')}; (4) ${DESCRICAO_DO_USO.leitura_bioimpedancia}. O relatório enviado fica anexado à sua avaliação física, no prontuário.`,
+      fechoParaQueServe: 'A IA não faz diagnóstico, não interpreta os seus exames nem a sua avaliação e não receita. Nestes usos, a IA não fala com você.',
+      oQueEEnviado: `${v.oQueEEnviado} ${ENVIA_RELATORIO_BIA}`,
+    });
+  },
+};
+
+/** A variante da 1.1 (base da 1.2): o `rodape` é o da 1.1. */
+function variante11(d: DadosDoTexto): VarianteDoTexto {
+  return {
       // A-D27: a retenção, a exceção e os riscos do destino não mudam (anthropic-us: até 30 dias)
       retencao: RETENCAO_NA_AUTORIZACAO_1_0[d.destino],
       excecao: EXCECAO_DE_RETENCAO_1_0[d.destino] ?? '',
@@ -315,8 +369,8 @@ const AUTORIZACOES_IA: Record<string, (d: DadosDoTexto) => TextoLegal> = {
       // primeiro nome curto ou da lista PALAVRAS_COMUNS_ALIMENTACAO, qualquer outra parte do nome sem o primeiro — segundo nome
       // (Ana Beatriz → "Beatriz"), sobrenomes —, apelidos; art. 9º, § 1º)
       oQueEEnviado: `${LEITURA_ENVIA} No resumo e no rascunho, vão as informações do seu prontuário necessárias para a tarefa: a sua idade e o seu sexo, medidas e cálculos de gasto energético, exames, anamnese, orientações, plano, diário alimentar sem as fotos e as datas de cada registro; no rascunho, também as metas, as restrições e as preferências que a nutricionista informar; no resumo, se a nutricionista escolher, as anotações dela. O seu nome, e-mail, telefone, endereço e documentos do cadastro não vão. No lugar da data de nascimento, vai a sua idade. Nos textos escritos no prontuário e no pedido do rascunho, o sistema retira o seu nome (completo, com o sobrenome ou só o primeiro nome), e-mail, telefone e CPF. Podem ir junto: o seu primeiro nome sozinho, quando tem menos de três letras ou também é uma palavra comum de alimentação (como Rosa ou Clara); outras partes do seu nome escritas sem o primeiro nome (como um segundo nome ou os sobrenomes); apelidos; e outros dados escritos ali, como o nome de outras pessoas ou um endereço.`,
-    }),
-};
+    };
+}
 
 /** O texto da versão pedida, com o destino em uso e a forma de retirar do canal; versão que não existe → null. */
 export function textoDaAutorizacao(versao: string, d: DadosDoTexto): TextoLegal | null {
@@ -369,7 +423,8 @@ function retencaoDoAditivo(destino: DestinoIA, operador: string): string {
  * 4, 5 e 8, o consentimento da IA Nutri como base própria, independente da autorização — revisão da T4).
  * Sempre a versão atual (não há mapa por versão): quem aceitou uma versão abaixo do mínimo aceita de novo.
  */
-export function aditivoIa(destino: DestinoIA): TextoLegal {
+export function aditivoIa(destino: DestinoIA, versao: '1.2' | '1.3' = versaoDoAditivoAtual()): TextoLegal {
+  const v13 = versao === '1.3';
   const operador = destino === 'bedrock-eu' ? ' No Amazon Web Services, nenhum operador do serviço tem acesso ao conteúdo, e o registro de chamadas fica desligado na conta.' : '';
   return {
     titulo: 'Aditivo de inteligência artificial ao contrato de tratamento de dados',
@@ -377,21 +432,21 @@ export function aditivoIa(destino: DestinoIA): TextoLegal {
       '1. Partes e objeto. Este aditivo complementa o contrato de tratamento de dados (DPA) entre a nutricionista titular da conta (CONTROLADORA) e WEB SMART SISTEMAS+13 LTDA, CNPJ 66.657.250/0001-07 (OPERADORA), para o uso de inteligência artificial (IA) no consultório. Vale a partir do aceite e enquanto a IA estiver ativada.',
       // D27 (Plano 15): a finalidade (e) da IA Nutri; "Nos usos (a) a (d)" restringe a conferência prévia aos usos da
       // nutricionista; no uso (e) o paciente lê sem revisão prévia (modo (d) da D1) — revisão do plano, 14/10/2026 (art. 6º, VI)
-      '2. Finalidades. Com dados de paciente: (a) ler o laudo de exame que a CONTROLADORA escolher e sugerir os valores para o prontuário; (b) resumir o histórico do paciente antes da consulta; (c) montar um rascunho de plano alimentar a partir das metas que a CONTROLADORA informar; (e) responder, no app do paciente, dúvidas sobre o plano alimentar publicado e as orientações que a CONTROLADORA publicou, só para o paciente que ela liberar e que consentir, mostrando trechos do plano e nunca texto escrito pela IA. Sem dados de paciente: (d) sugerir modelos de plano alimentar e de anamnese por área de atendimento. A IA não diagnostica, não interpreta exames e não prescreve. Nos usos (a) a (d), a IA não fala com o paciente, nada entra no prontuário nem chega ao paciente sem a conferência e a ação da CONTROLADORA, e ela avalia criticamente cada sugestão. No uso (e), o paciente lê, sem revisão prévia da CONTROLADORA, só trechos do plano e das orientações que ela publicou e textos fixos da plataforma; a CONTROLADORA decide quem é liberado e acompanha o uso como no item 7. Em todos os usos, ela responde pela conduta profissional, conforme o Código de Ética e de Conduta do Nutricionista.',
+      `2. Finalidades. Com dados de paciente: (a) ler o laudo de exame que a CONTROLADORA escolher e sugerir os valores para o prontuário; (b) resumir o histórico do paciente antes da consulta; (c) montar um rascunho de plano alimentar a partir das metas que a CONTROLADORA informar; ${v13 ? '(f) ler o relatório do equipamento de composição corporal (bioimpedância) anexado à avaliação física que a CONTROLADORA escolher e sugerir os valores para o prontuário; ' : ''}(e) responder, no app do paciente, dúvidas sobre o plano alimentar publicado e as orientações que a CONTROLADORA publicou, só para o paciente que ela liberar e que consentir, mostrando trechos do plano e nunca texto escrito pela IA. Sem dados de paciente: (d) sugerir modelos de plano alimentar e de anamnese por área de atendimento. A IA não diagnostica, não interpreta exames${v13 ? ' nem a avaliação física' : ''} e não prescreve. Nos usos (a) a (d)${v13 ? ' e (f)' : ''}, a IA não fala com o paciente, nada entra no prontuário nem chega ao paciente sem a conferência e a ação da CONTROLADORA, e ela avalia criticamente cada sugestão. No uso (e), o paciente lê, sem revisão prévia da CONTROLADORA, só trechos do plano e das orientações que ela publicou e textos fixos da plataforma; a CONTROLADORA decide quem é liberado e acompanha o uso como no item 7. Em todos os usos, ela responde pela conduta profissional, conforme o Código de Ética e de Conduta do Nutricionista.`,
       `3. Fornecedor e país. O fornecedor em uso aparece no painel, no texto da autorização do paciente e no do consentimento da IA Nutri: ${FORNECEDOR[destino]}. ${SUBOPERADORA[destino]} atua como suboperadora da OPERADORA, além das listadas no DPA. A OPERADORA responde pelo fornecedor perante a CONTROLADORA, nos termos do DPA. A troca de fornecedor é avisada à CONTROLADORA com 15 dias de antecedência e torna necessária uma nova autorização de todos os pacientes e, na IA Nutri, um novo consentimento.`,
-      `4. Transferência internacional. ${MECANISMO[destino]} Em qualquer caso, nenhum dado de paciente vai à IA sem a manifestação vigente dele, registrada na plataforma com a versão, o destino, a data e o canal: nos usos (a) a (c), a autorização, que registra também os usos; na IA Nutri, o consentimento próprio dele, independente da autorização.`,
+      `4. Transferência internacional. ${MECANISMO[destino]} Em qualquer caso, nenhum dado de paciente vai à IA sem a manifestação vigente dele, registrada na plataforma com a versão, o destino, a data e o canal: nos usos (a) a (c)${v13 ? ' e (f)' : ''}, a autorização, que registra também os usos; na IA Nutri, o consentimento próprio dele, independente da autorização.`,
       // P14A-16: adaptação (e) do desvio 10 — "documentos do cadastro", as restrições do rascunho e o limite da máscara, como no texto da autorização;
       // Plano 15 (art. 9º, § 1º): o que vai na conversa da IA Nutri, com o limite da máscara dito no consentimento
-      `5. O que é enviado. Na leitura, só o arquivo do laudo, sem metadados. Os dados impressos nele vão junto. No resumo e no rascunho, os dados do prontuário necessários à tarefa e, no rascunho, as metas, as restrições e as preferências que a CONTROLADORA informar, como descritos no texto da autorização do paciente, sem nome, e-mail, telefone, endereço e documentos do cadastro do paciente, com a idade no lugar da data de nascimento e com os textos livres mascarados (nome, e-mail, telefone e CPF do paciente), com os limites descritos no texto da autorização: o primeiro nome sozinho, quando tem menos de três letras ou também é palavra comum de alimentação, o segundo nome e os sobrenomes sem o primeiro nome, apelidos e dados de terceiros podem ir junto. As anotações privadas da CONTROLADORA só vão quando ela marcar essa opção no pedido. Nos modelos, nenhum dado de paciente. Na IA Nutri, o plano publicado, as orientações dos últimos atendimentos e as perguntas do paciente, ${LIMITE_DA_MASCARA_ADITIVO_IA_NUTRI} A OPERADORA não envia nada além do que o texto da autorização ou, na IA Nutri, o do consentimento descreve. Qualquer mudança gera nova versão e nova autorização ou, na IA Nutri, novo consentimento.`,
+      `5. O que é enviado. ${v13 ? 'Na leitura (usos (a) e (f)), só o arquivo escolhido pela CONTROLADORA, sem metadados; as fotos da avaliação física nunca.' : 'Na leitura, só o arquivo do laudo, sem metadados.'} Os dados impressos nele vão junto. No resumo e no rascunho, os dados do prontuário necessários à tarefa e, no rascunho, as metas, as restrições e as preferências que a CONTROLADORA informar, como descritos no texto da autorização do paciente, sem nome, e-mail, telefone, endereço e documentos do cadastro do paciente, com a idade no lugar da data de nascimento e com os textos livres mascarados (nome, e-mail, telefone e CPF do paciente), com os limites descritos no texto da autorização: o primeiro nome sozinho, quando tem menos de três letras ou também é palavra comum de alimentação, o segundo nome e os sobrenomes sem o primeiro nome, apelidos e dados de terceiros podem ir junto. As anotações privadas da CONTROLADORA só vão quando ela marcar essa opção no pedido. Nos modelos, nenhum dado de paciente. Na IA Nutri, o plano publicado, as orientações dos últimos atendimentos e as perguntas do paciente, ${LIMITE_DA_MASCARA_ADITIVO_IA_NUTRI} A OPERADORA não envia nada além do que o texto da autorização ou, na IA Nutri, o do consentimento descreve. Qualquer mudança gera nova versão e nova autorização ou, na IA Nutri, novo consentimento.`,
       retencaoDoAditivo(destino, operador),
       // Revisão do plano (14/10/2026): os incisos (a) e (d) valem para os usos (a) a (d); os deveres da finalidade (e) (D6, D7,
       // D11, RN-185) ficam escritos, e o consentimento da IA Nutri é do próprio paciente, no app
-      '7. Deveres da CONTROLADORA. Nos usos (a) a (d), antes de usar a IA com os dados de um paciente, a CONTROLADORA: (a) obtém a autorização dele pela plataforma: no app, pelo link enviado por e-mail ou pelo termo impresso, assinado e registrado com a foto ou o PDF de todas as páginas. Guarda o original em papel na pasta do paciente e entrega a ele uma via; (b) não pressiona nem condiciona o atendimento: recusar ou retirar não muda nada; (c) registra a retirada quando o paciente pedir; (d) confere cada sugestão antes de usá-la; (e) só usa a IA com pacientes adultos e com laudos do próprio paciente; (f) mantém o sigilo profissional. No uso (e), a CONTROLADORA: libera a IA Nutri paciente por paciente, avaliando se a ferramenta é adequada para ele, inclusive para quem está com o peso oculto no app; sabe que o consentimento é dado pelo próprio paciente, no app, e registra a desativação quando ele pedir; lê as dúvidas encaminhadas e as mensagens com sinal de risco e segue o protocolo de risco mostrado na fila; revisa todo mês uma amostra das conversas e as respostas marcadas como "Não ajudou"; e cumpre os deveres (b), (e) e (f). Vale a confidencialidade prevista nos contratos da OPERADORA com o fornecedor e neste aditivo.',
-      `8. Bloqueios automáticos. A plataforma não envia à IA dados de paciente: nos usos (a) a (c), sem autorização vigente para aquele uso e destino; na IA Nutri, sem o consentimento próprio dele vigente para aquele destino (a autorização não é exigida), sem a liberação do paciente pela CONTROLADORA ou com a IA Nutri pausada pela OPERADORA; em qualquer uso, de paciente bloqueado, arquivado ou anonimizado, ${destino === 'anthropic-us' ? 'sem a retenção da cláusula 6 confirmada pela OPERADORA' : 'sem retenção zero confirmada'}, nem quando o limite mensal de custo do consultório foi atingido.`,
+      `7. Deveres da CONTROLADORA. Nos usos (a) a (d)${v13 ? ' e (f)' : ''}, antes de usar a IA com os dados de um paciente, a CONTROLADORA: (a) obtém a autorização dele pela plataforma: no app, pelo link enviado por e-mail ou pelo termo impresso, assinado e registrado com a foto ou o PDF de todas as páginas. Guarda o original em papel na pasta do paciente e entrega a ele uma via; (b) não pressiona nem condiciona o atendimento: recusar ou retirar não muda nada; (c) registra a retirada quando o paciente pedir; (d) confere cada sugestão antes de usá-la; (e) só usa a IA com pacientes adultos e com laudos${v13 ? ' e relatórios' : ''} do próprio paciente; (f) mantém o sigilo profissional${v13 ? '; (g) na finalidade (f), envia só o relatório do equipamento do próprio paciente, sem fotos dele nem documentos de outras pessoas' : ''}. No uso (e), a CONTROLADORA: libera a IA Nutri paciente por paciente, avaliando se a ferramenta é adequada para ele, inclusive para quem está com o peso oculto no app; sabe que o consentimento é dado pelo próprio paciente, no app, e registra a desativação quando ele pedir; lê as dúvidas encaminhadas e as mensagens com sinal de risco e segue o protocolo de risco mostrado na fila; revisa todo mês uma amostra das conversas e as respostas marcadas como "Não ajudou"; e cumpre os deveres (b), (e) e (f). Vale a confidencialidade prevista nos contratos da OPERADORA com o fornecedor e neste aditivo.`,
+      `8. Bloqueios automáticos. A plataforma não envia à IA dados de paciente: nos usos (a) a (c)${v13 ? ' e (f)' : ''}, sem autorização vigente para aquele uso e destino; na IA Nutri, sem o consentimento próprio dele vigente para aquele destino (a autorização não é exigida), sem a liberação do paciente pela CONTROLADORA ou com a IA Nutri pausada pela OPERADORA; em qualquer uso, de paciente bloqueado, arquivado ou anonimizado, ${destino === 'anthropic-us' ? 'sem a retenção da cláusula 6 confirmada pela OPERADORA' : 'sem retenção zero confirmada'}, nem quando o limite mensal de custo do consultório foi atingido.`,
       '9. Registro e direitos do paciente. Cada pedido, cada envio de dados ao fornecedor e cada abertura da sugestão aparecem no histórico de acessos do paciente. O paciente que pedir os seus dados recebe as autorizações, a data de cada envio e o nome e o país do fornecedor. Na IA Nutri, a CONTROLADORA lê as conversas dos pacientes liberados e trata as dúvidas encaminhadas fora da plataforma ou na consulta.',
       '10. Selo e transparência. O plano alimentar criado a partir do rascunho da IA leva o selo "Elaborado com apoio de IA e revisado pela nutricionista". A CONTROLADORA observa as regras do CFN sobre informar o uso de ferramentas automatizadas.',
       '11. Desativação e limite. A CONTROLADORA pode desativar a IA a qualquer momento. A OPERADORA pode suspendê-la por motivo de segurança, mudança do fornecedor ou de norma, avisando a CONTROLADORA. O uso tem um limite mensal de custo por consultório, informado no painel.',
-      `Versão 1.2, de ${dataBr(IA_ADITIVO_VERSAO_DATA)}.`,
+      v13 ? `Versão 1.3, de ${dataBr(IA_BIA_ADITIVO_VERSAO_DATA)}.` : `Versão 1.2, de ${dataBr(IA_ADITIVO_VERSAO_DATA)}.`,
     ].map((t) => [n(t)]),
   };
 }

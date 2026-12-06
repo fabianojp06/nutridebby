@@ -23,7 +23,7 @@ const Retorno = ({ s }: { s: PerfilState }) => (
 );
 
 /** US-106 / US-109: o que o bloco de IA mostra, montado no servidor (page.tsx). */
-export type BlocoIaNaTela = { situacao: string; lerEDecidir: boolean; retirar: boolean; retorno: string };
+export type BlocoIaNaTela = { situacao: string; lerEDecidir: boolean; lerRotulo?: string; retirar: boolean; retorno: string };
 /** Plano 15 (§7.8, RN-182): o bloco da IA Nutri, como blocoIaNutriDoApp o devolve (situação já com a data no fuso). */
 export type BlocoIaNutriNaTela = BlocoIaNutriApp;
 
@@ -65,7 +65,7 @@ export function Privacidade({ ia, iaNutri }: { ia: BlocoIaNaTela | null; iaNutri
           <p>{ia.situacao}</p>
           {ia.lerEDecidir && (
             <Link href="/p/perfil/ia" className="inline-flex min-h-11 items-center font-semibold text-link underline">
-              {MSG_AUTORIZACAO.lerEDecidir}
+              {ia.lerRotulo ?? MSG_AUTORIZACAO.lerEDecidir}
             </Link>
           )}
           {ia.retirar && (

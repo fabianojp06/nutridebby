@@ -121,6 +121,26 @@ export const CAMPOS_BIA: readonly {
   { id: 'jejum', rotulo: 'Em jejum?', unidade: null, faixa: null },
 ];
 
+/**
+ * Plano 21B (spec §4.3, §9.2, RN-646): os 14 ids que a IA pode transcrever do relatório da balança (`peso_kg` é a coluna;
+ * `perc_gordura` é coluna e chave; o resto, chaves de `bioimpedancia`; `equipamento` é texto). Igual à lista do CHECK
+ * `anthropometry_bia_ia_campos` (teste em `src/db/leitura-bia-schema.test.ts`) e contida em `CAMPOS_BIA` + `peso_kg`.
+ * `jejum` nunca vem da IA. Sem import: a tela e o servidor podem ler.
+ */
+export const CAMPOS_LIDOS_PELA_IA = [
+  'perc_gordura', 'massa_gorda_kg', 'perc_massa_magra', 'massa_magra_kg', 'perc_agua', 'agua_kg',
+  'peso_osseo_kg', 'peso_residual_kg', 'peso_muscular_kg', 'gordura_visceral_nivel', 'idade_metabolica',
+  'perc_musculo_esqueletico', 'equipamento', 'peso_kg',
+] as const;
+export type CampoLidoPelaIa = (typeof CAMPOS_LIDOS_PELA_IA)[number];
+
+/**
+ * Plano 21B (RN-663): a leitura do relatório da balança pela IA. Muda só no PR 4 (uma linha: `liberada: true`). Lida SÓ
+ * por `leituraBiaLiberada()` (`src/modules/ia/bioimpedancia/liberacao.ts`), na hora da chamada; nunca desestruturada no
+ * carregamento do módulo (o `test/liberar-bia.ts` a liga e restaura) nem importada por arquivo `'use client'` (LB-D39).
+ */
+export const LEITURA_BIOIMPEDANCIA: { liberada: boolean } = { liberada: false };
+
 /** RN-347: uma foto por posição, no máximo 5 por avaliação. */
 export const POSICOES_DE_FOTO = ['frente', 'direita', 'esquerda', 'costas', 'livre'] as const;
 
@@ -461,4 +481,8 @@ export const COLUNAS_DA_VERSAO: readonly { coluna: string; campo: string }[] = [
   { coluna: 'peso_estimado', campo: 'pesoEstimado' },
   { coluna: 'observacao', campo: 'observacao' },
   { coluna: 'versao_formulas', campo: 'versaoFormulas' },
+  // Plano 21B (RN-651): a origem por valor da IA vai à versão (a versão guarda a de antes); quem conferiu não (LB-D10)
+  { coluna: 'bia_ia_tarefa_id', campo: 'biaIaTarefaId' },
+  { coluna: 'bia_ia_campos', campo: 'biaIaCampos' },
+  { coluna: 'bia_ia_conferido_em', campo: 'biaIaConferidoEm' },
 ];

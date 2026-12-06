@@ -18,7 +18,7 @@ import {
   type CanalAutorizacao, type DestinoIA, type EventoAutorizacao, type MotivoFalha, type UsoIA,
 } from './constantes';
 import { estadoIaDoTenant, type ConfigIA, type ModoIA } from './modo';
-import { AUTORIZACAO_IA_USOS, AUTORIZACAO_IA_VERSAO, AUTORIZACAO_IA_VERSAO_DATA, AUTORIZACAO_IA_VERSAO_MIN, conferirTextoExibido, responsavelDoTenant, versaoAtende } from './textos-legais';
+import { AUTORIZACAO_IA_USOS, AUTORIZACAO_IA_VERSAO_MIN, conferirTextoExibido, DATA_DA_VERSAO, responsavelDoTenant, versaoAtende, versaoDaAutorizacaoPara } from './textos-legais';
 
 /**
  * Plano 14A (spec da IA v0.5.1, RN-107 a RN-109, A-D23 a A-D25): a autorização do paciente para o uso de IA. Esta é a parte
@@ -28,7 +28,9 @@ import { AUTORIZACAO_IA_USOS, AUTORIZACAO_IA_VERSAO, AUTORIZACAO_IA_VERSAO_DATA,
  */
 export type SituacaoAutorizacao =
   | { tipo: 'nunca' }
-  | { tipo: 'vigente'; id: string; em: Date; canal: CanalAutorizacao; versao: string; destino: DestinoIA; usos: UsoIA[] }
+  // Plano 21B (RN-656): `faltamUsos` = os usos da versão OFERECIDA que a autorização gravada não tem (a 1.1 vigente diante da
+  // 1.2 oferecida: ['leitura_bioimpedancia']); vazio com a 1.1 oferecida (hoje, sempre). Os 3 usos antigos seguem valendo.
+  | { tipo: 'vigente'; id: string; em: Date; canal: CanalAutorizacao; versao: string; destino: DestinoIA; usos: UsoIA[]; faltamUsos: UsoIA[] }
   | { tipo: 'retirada'; id: string; em: Date; canal: CanalAutorizacao }
   | { tipo: 'versao_antiga'; id: string; em: Date; canal: CanalAutorizacao; versao: string }
   | { tipo: 'outro_destino'; id: string; em: Date; canal: CanalAutorizacao; versao: string; destino: DestinoIA };
@@ -40,7 +42,7 @@ export type EventoDeDecisao = Pick<IaAutorizacaoRow, 'id' | 'evento' | 'versao' 
  * destino do provedor em uso (RN-109); o uso é conferido por `vigentePara`. Com `destino` nulo (IA_PROVEDOR ausente), o
  * destino não é conferido — só a tela usa assim; a RN-100 nunca chega aqui sem provedor.
  */
-export function situacaoDaAutorizacao(ultimo: EventoDeDecisao | null, destino: DestinoIA | null): SituacaoAutorizacao {
+export function situacaoDaAutorizacao(ultimo: EventoDeDecisao | null, destino: DestinoIA | null, oferta: readonly UsoIA[] = AUTORIZACAO_IA_USOS): SituacaoAutorizacao {
   if (!ultimo) return { tipo: 'nunca' };
   const base = { id: ultimo.id, em: ultimo.em, canal: ultimo.canal as CanalAutorizacao };
   if (ultimo.evento === 'retirou') return { tipo: 'retirada', ...base };
@@ -48,7 +50,8 @@ export function situacaoDaAutorizacao(ultimo: EventoDeDecisao | null, destino: D
   if (!versaoAtende(versao, AUTORIZACAO_IA_VERSAO_MIN)) return { tipo: 'versao_antiga', ...base, versao };
   const doEvento = ultimo.destino as DestinoIA;
   if (destino !== null && doEvento !== destino) return { tipo: 'outro_destino', ...base, versao, destino: doEvento };
-  return { tipo: 'vigente', ...base, versao, destino: doEvento, usos: (ultimo.usos ?? []) as UsoIA[] };
+  const usos = (ultimo.usos ?? []) as UsoIA[];
+  return { tipo: 'vigente', ...base, versao, destino: doEvento, usos, faltamUsos: oferta.filter((u) => !usos.includes(u)) };
 }
 
 export const vigentePara = (s: SituacaoAutorizacao, uso: UsoIA): boolean => s.tipo === 'vigente' && s.usos.includes(uso);
@@ -65,8 +68,8 @@ export async function ultimaDecisao(tx: Tx, patientId: string): Promise<EventoDe
 }
 
 /** Dentro de withTenant. Quem decide algo com ela trava o paciente ANTES (a retirada trava o paciente FOR UPDATE). */
-export async function autorizacaoDoPaciente(tx: Tx, patientId: string, destino: DestinoIA | null): Promise<SituacaoAutorizacao> {
-  return situacaoDaAutorizacao(await ultimaDecisao(tx, patientId), destino);
+export async function autorizacaoDoPaciente(tx: Tx, patientId: string, destino: DestinoIA | null, oferta?: readonly UsoIA[]): Promise<SituacaoAutorizacao> {
+  return situacaoDaAutorizacao(await ultimaDecisao(tx, patientId), destino, oferta);
 }
 
 /** A última `retirou` do paciente (por `registrado_em`, o relógio do banco depois da trava; desempate pelo id). */
@@ -166,11 +169,11 @@ function destinoParaPedir(t: TenantRow | undefined, ia: ConfigIA): DestinoIA {
  */
 export async function enfileirarConfirmacao(
   tx: Tx,
-  o: { tenantId: string; patientId: string; autorizacaoId: string; para: string | null; consultorio: string; destino: DestinoIA; appUrl: string },
+  o: { tenantId: string; patientId: string; autorizacaoId: string; para: string | null; consultorio: string; destino: DestinoIA; appUrl: string; versao: string; usos: readonly UsoIA[] },
 ): Promise<void> {
   if (!o.para) return;
   const link = urlDoLinkAutorizacao(o.appUrl, assinarLinkRetirada({ tenantId: o.tenantId, patientId: o.patientId, autorizacaoId: o.autorizacaoId }));
-  await enqueueEmail({ tipo: 'autorizacao_ia_confirmada', para: o.para, consultorio: o.consultorio, destino: DESTINO_ROTULO[o.destino], versao: AUTORIZACAO_IA_VERSAO, usos: [...AUTORIZACAO_IA_USOS], link }, { tenantId: o.tenantId, tx });
+  await enqueueEmail({ tipo: 'autorizacao_ia_confirmada', para: o.para, consultorio: o.consultorio, destino: DESTINO_ROTULO[o.destino], versao: o.versao, usos: [...o.usos], link }, { tenantId: o.tenantId, tx });
 }
 
 /**
@@ -189,13 +192,16 @@ export async function autorizarNoApp(ctx: TenantContext, exibido: unknown, deps:
       if (!p || p.status !== 'ativo' || p.anonimizadoEm) throw new AutorizacaoError({ geral: MSG_IA.indisponivel });
       const [t] = await tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId));
       const destino = destinoParaPedir(t, deps.ia);
-      if (!conferirTextoExibido(exibido, destino)) throw new AutorizacaoError({ geral: MSG_AUTORIZACAO.textoMudou });
-      if ((await autorizacaoDoPaciente(tx, p.id, destino)).tipo === 'vigente') return 'ja_vigente';
+      if (!conferirTextoExibido(exibido, destino, t!)) throw new AutorizacaoError({ geral: MSG_AUTORIZACAO.textoMudou });
+      // Plano 21B (RN-656): com a 1.2 oferecida, a 1.1 vigente NÃO é "já autorizou" — falta o uso novo, e o aceite grava a 1.2
+      const oferta = versaoDaAutorizacaoPara(t!);
+      const atual = await autorizacaoDoPaciente(tx, p.id, destino, oferta.usos);
+      if (atual.tipo === 'vigente' && atual.faltamUsos.length === 0) return 'ja_vigente';
       const [a] = await tx
         .insert(iaAutorizacoes)
-        .values({ tenantId: ctx.tenantId, patientId: p.id, evento: 'autorizou', versao: AUTORIZACAO_IA_VERSAO, usos: [...AUTORIZACAO_IA_USOS], destino, canal: 'app', registradoPor: ctx.actorUserId!, ip: deps.ip ?? null, userAgent: userAgent(deps.userAgent) })
+        .values({ tenantId: ctx.tenantId, patientId: p.id, evento: 'autorizou', versao: oferta.versao, usos: oferta.usos, destino, canal: 'app', registradoPor: ctx.actorUserId!, ip: deps.ip ?? null, userAgent: userAgent(deps.userAgent) })
         .returning({ id: iaAutorizacoes.id });
-      await enfileirarConfirmacao(tx, { tenantId: ctx.tenantId, patientId: p.id, autorizacaoId: a.id, para: p.email, consultorio: t!.nomeExibicao, destino, appUrl: deps.appUrl });
+      await enfileirarConfirmacao(tx, { tenantId: ctx.tenantId, patientId: p.id, autorizacaoId: a.id, para: p.email, consultorio: t!.nomeExibicao, destino, appUrl: deps.appUrl, ...oferta });
       return 'registrada';
     },
     deps.db ?? getDb(),
@@ -258,7 +264,7 @@ export async function enviarPedidoPorEmail(ctx: TenantContext, patientId: string
         .limit(1);
       const aberto = fimDoPedidoAberto(ultimo, hmac);
       if (aberto && aberto > agora) throw new AutorizacaoError({ geral: MSG_AUTORIZACAO.pedidoAberto(formatarDataNoFuso(aberto, t!.fuso)) });
-      await tx.insert(iaAutorizacoes).values({ tenantId: ctx.tenantId, patientId: p.id, evento: 'pedido_email', versao: AUTORIZACAO_IA_VERSAO, canal: 'link', registradoPor: ctx.actorUserId!, emailHmac: hmac });
+      await tx.insert(iaAutorizacoes).values({ tenantId: ctx.tenantId, patientId: p.id, evento: 'pedido_email', versao: versaoDaAutorizacaoPara(t!).versao, canal: 'link', registradoPor: ctx.actorUserId!, emailHmac: hmac });
       const token = assinarLinkPedido({ tenantId: ctx.tenantId, patientId: p.id, emitidoEm: agora, email: p.email });
       await enqueueEmail({ tipo: 'autorizacao_ia', para: p.email, consultorio: t!.nomeExibicao, link: urlDoLinkAutorizacao(deps.appUrl, token) }, { tenantId: ctx.tenantId, tx });
       return { validoAte: new Date(agora.getTime() + VALIDADE_PEDIDO_MS) };
@@ -291,9 +297,10 @@ export async function registrarTermoEmPapel(
   const codigo = normalizarCodigo(input.codigo);
   if (!codigo) erros.codigo = MSG_AUTORIZACAO.faltouCodigo;
   const data = typeof input.data === 'string' ? input.data.trim() : '';
-  if (!t || !dataValida(data) || data > hojeNoFuso(t.fuso, agora) || data < AUTORIZACAO_IA_VERSAO_DATA) erros.data = MSG_AUTORIZACAO.dataInvalida;
+  if (!t || !dataValida(data) || data > hojeNoFuso(t.fuso, agora) || data < DATA_DA_VERSAO[versaoDaAutorizacaoPara(t).versao]) erros.data = MSG_AUTORIZACAO.dataInvalida;
   if (Object.keys(erros).length) throw new AutorizacaoError(erros);
   const destino = destinoParaPedir(t, deps.ia);
+  const oferta = versaoDaAutorizacaoPara(t!);
   let id = '';
   let email: string | null = null;
   try {
@@ -310,7 +317,7 @@ export async function registrarTermoEmPapel(
           // RN-107/RN-109 (revisão final): o código lido no papel é o do texto de agora (versão e destino). O papel impresso
           // antes de uma troca de provedor (ou de versão) não registra o consentimento a um texto que o paciente não leu.
           // Depois do paciente carregado: o de outro consultório continua "não encontrado".
-          if (normalizarCodigo(codigoDeReferencia(ctx.tenantId, p.id, AUTORIZACAO_IA_VERSAO, destino)) !== codigo) throw new AutorizacaoError({ codigo: MSG_AUTORIZACAO.codigoNaoConfere });
+          if (normalizarCodigo(codigoDeReferencia(ctx.tenantId, p.id, oferta.versao, destino)) !== codigo) throw new AutorizacaoError({ codigo: MSG_AUTORIZACAO.codigoNaoConfere });
           // Desvio 12: a decisão mais recente é a de registrado_em (D7), e o termo nasce com o registrado_em do upload. Um
           // termo assinado antes de uma retirada (ou no mesmo dia: critério conservador, a favor do titular) desfaria a
           // retirada; com o paciente travado, nenhuma retirada nova entra entre esta leitura e a linha.
@@ -321,11 +328,11 @@ export async function registrarTermoEmPapel(
         registrar: async (tx, a) => {
           const [r] = await tx
             .insert(iaAutorizacoes)
-            .values({ tenantId: ctx.tenantId, patientId, evento: 'autorizou', versao: AUTORIZACAO_IA_VERSAO, usos: [...AUTORIZACAO_IA_USOS], destino, canal: 'papel', em: inicioDoDia(data, t!.fuso), registradoPor: ctx.actorUserId!, arquivoPath: a.caminho })
+            .values({ tenantId: ctx.tenantId, patientId, evento: 'autorizou', versao: oferta.versao, usos: oferta.usos, destino, canal: 'papel', em: inicioDoDia(data, t!.fuso), registradoPor: ctx.actorUserId!, arquivoPath: a.caminho })
             .returning({ id: iaAutorizacoes.id });
           id = r.id;
           await deps.depoisDaLinha?.(tx);
-          await enfileirarConfirmacao(tx, { tenantId: ctx.tenantId, patientId, autorizacaoId: r.id, para: email, consultorio: t!.nomeExibicao, destino, appUrl: deps.appUrl });
+          await enfileirarConfirmacao(tx, { tenantId: ctx.tenantId, patientId, autorizacaoId: r.id, para: email, consultorio: t!.nomeExibicao, destino, appUrl: deps.appUrl, ...oferta });
         },
       },
       { db, dataDir: deps.dataDir },
@@ -366,6 +373,8 @@ export type PainelAutorizacao = { situacao: SituacaoAutorizacao; eventos: Evento
  */
 export async function painelDaAutorizacao(ctx: TenantContext, paciente: Pick<PatientRow, 'id' | 'email'>, destino: DestinoIA | null, o: { db?: Db; agora?: Date } = {}): Promise<PainelAutorizacao> {
   const agora = o.agora ?? new Date();
+  const [t] = await withTenant(ctx, (tx) => tx.select({ iaAditivoVersao: tenants.iaAditivoVersao }).from(tenants).where(eq(tenants.id, ctx.tenantId)), o.db ?? getDb());
+  const oferta = versaoDaAutorizacaoPara(t ?? { iaAditivoVersao: null });
   const linhas = await withTenant(
     ctx,
     (tx) =>
@@ -377,7 +386,7 @@ export async function painelDaAutorizacao(ctx: TenantContext, paciente: Pick<Pat
     o.db ?? getDb(),
   );
   const decisao = linhas.find((l) => l.evento !== 'pedido_email') ?? null;
-  const situacao = situacaoDaAutorizacao(decisao, destino);
+  const situacao = situacaoDaAutorizacao(decisao, destino, oferta.usos);
   const fim = fimDoPedidoAberto(linhas.find((l) => l.evento === 'pedido_email'), paciente.email ? emailHmac(paciente.email) : null);
   const alertaEmailTrocado =
     situacao.tipo === 'vigente' && decisao!.canal === 'link' &&
@@ -387,7 +396,7 @@ export async function painelDaAutorizacao(ctx: TenantContext, paciente: Pick<Pat
     eventos: linhas.map((l) => ({ id: l.id, evento: l.evento as EventoAutorizacao, canal: l.canal as CanalAutorizacao, versao: l.versao, destino: l.destino as DestinoIA | null, em: l.em, temTermo: !!l.arquivoPath })),
     pedidoAbertoAte: fim && fim > agora ? fim : null,
     alertaEmailTrocado,
-    codigoDeReferencia: destino ? codigoDeReferencia(ctx.tenantId, paciente.id, AUTORIZACAO_IA_VERSAO, destino) : null,
+    codigoDeReferencia: destino ? codigoDeReferencia(ctx.tenantId, paciente.id, oferta.versao, destino) : null,
     temRegistro: linhas.length > 0,
   };
 }
@@ -413,7 +422,7 @@ export async function blocoIaDoApp(ctx: TenantContext, tenant: TenantRow, ia: Co
     async (tx) => {
       const ultimo = await ultimaDecisao(tx, ctx.patientId!);
       const [algum] = ultimo ? [ultimo] : await tx.select({ id: iaAutorizacoes.id }).from(iaAutorizacoes).where(eq(iaAutorizacoes.patientId, ctx.patientId!)).limit(1);
-      return { situacao: situacaoDaAutorizacao(ultimo, ia.destino), temRegistro: !!algum };
+      return { situacao: situacaoDaAutorizacao(ultimo, ia.destino, versaoDaAutorizacaoPara(tenant).usos), temRegistro: !!algum };
     },
     db,
   );

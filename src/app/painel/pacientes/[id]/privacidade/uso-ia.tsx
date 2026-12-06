@@ -23,7 +23,9 @@ export function UsoDeIa(p: { paciente: PatientRow; painel: PainelAutorizacao; po
   const data = (d: Date) => formatarDataNoFuso(d, fuso);
   const s = painel.situacao;
   const somenteLeitura = paciente.status === 'bloqueado' || Boolean(paciente.anonimizadoEm);
-  const semPedidos = somenteLeitura || paciente.status !== 'ativo' || s.tipo === 'vigente';
+  // Plano 21B (RN-656): a 1.1 vigente com a 1.2 oferecida (faltamUsos) ainda aceita o pedido do uso novo
+  const faltaUso = s.tipo === 'vigente' && s.faltamUsos.length > 0;
+  const semPedidos = somenteLeitura || paciente.status !== 'ativo' || (s.tipo === 'vigente' && !faltaUso);
   const aRetirar = s.tipo === 'vigente' || s.tipo === 'versao_antiga' || s.tipo === 'outro_destino';
   return (
     <section aria-labelledby="uso-ia" className="space-y-3">
@@ -39,7 +41,7 @@ export function UsoDeIa(p: { paciente: PatientRow; painel: PainelAutorizacao; po
       )}
       {s.tipo === 'vigente' && (
         <p>
-          {MSG_AUTORIZACAO.autorizou(data(s.em), CANAL_ROTULO[s.canal], s.versao)}{' '}
+          {faltaUso ? MSG_AUTORIZACAO.autorizouSemUsoBia(data(s.em), CANAL_ROTULO[s.canal], s.versao) : MSG_AUTORIZACAO.autorizou(data(s.em), CANAL_ROTULO[s.canal], s.versao)}{' '}
           {s.canal === 'papel' && (
             <a href={`/api/painel/pacientes/${paciente.id}/autorizacao-ia/${s.id}/termo`} target="_blank" rel="noreferrer" className={LINK}>
               {MSG_AUTORIZACAO.verTermo}

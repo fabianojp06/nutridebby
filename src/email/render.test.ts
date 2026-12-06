@@ -334,6 +334,13 @@ describe('Plano 14A — e-mails da autorização de IA', () => {
     const so = renderEmail({ tipo: 'autorizacao_ia_confirmada', para: 'p@x.dev', consultorio: 'Consultório Debby', destino: 'Provedor de teste', versao: '1.0', usos: ['leitura_laudos'], link: 'https://app.test/autorizacao-ia/xyz' });
     expect(so.text).toContain('só para ler os laudos dos seus exames e sugerir os valores para o seu prontuário.');
   });
+
+  it('Plano 21B: autorizacao_ia_confirmada da 1.2 lista os 4 usos (o relatório da balança) e a da 1.1 continua com os 3', () => {
+    const r = renderEmail({ tipo: 'autorizacao_ia_confirmada', para: 'p@x.dev', consultorio: 'Consultório Debby', destino: 'Provedor de teste', versao: '1.2', usos: ['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia'], link: 'https://app.test/autorizacao-ia/xyz' });
+    expect(r.text).toContain('(texto da versão 1.2), só para: ler os laudos dos seus exames e sugerir os valores para o seu prontuário; resumir o seu histórico antes da consulta; montar um primeiro rascunho do seu plano alimentar, que a nutricionista revisa; ler o relatório da balança de bioimpedância usada na sua avaliação física e sugerir os valores para o seu prontuário.');
+    const antiga = renderEmail({ tipo: 'autorizacao_ia_confirmada', para: 'p@x.dev', consultorio: 'Consultório Debby', destino: 'Provedor de teste', versao: '1.1', usos: ['leitura_laudos', 'resumo_historico', 'rascunho_plano'], link: 'https://app.test/autorizacao-ia/xyz' });
+    expect(antiga.text).not.toContain('relatório da balança');
+  });
 });
 
 describe('convite_recepcao (Plano 26, RN-499, §6.2)', () => {

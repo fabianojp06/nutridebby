@@ -13,7 +13,7 @@ import { configIA } from '@/modules/ia/modo';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { estadoIaNutriDoTenant } from '@/modules/ia/nutri-paciente/estado';
 import { TEXTOS_FIXOS, type CodigoTextoFixo } from '@/modules/ia/nutri-paciente/textos';
-import { IA_ADITIVO_VERSAO, IA_NUTRI_TERMO_VERSAO, responsavelDoTenant, textoDoConsentimentoIaNutri } from '@/modules/ia/textos-legais';
+import { IA_NUTRI_TERMO_VERSAO, responsavelDoTenant, textoDoConsentimentoIaNutri, versaoDoAditivoAtual } from '@/modules/ia/textos-legais';
 import { lerPausa, type PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 import { ativarIaNutriAction, desativarIaNutriAction } from './actions';
 import { IaAtivarForm } from './ia-ativar-form';
@@ -75,7 +75,7 @@ export async function IaNutriSecao({ tenant, ctx, retorno = null, pausa }: { ten
       {estado === 'aditivo_desatualizado' && (
         <>
           <Aviso tipo="aviso" papel="nenhum">{MSG_IA_NUTRI.aditivoNovo}</Aviso>
-          <IaAtivarForm versao={IA_ADITIVO_VERSAO} rotulo="Aceitar a versão atual" />
+          <IaAtivarForm versao={versaoDoAditivoAtual()} rotulo="Aceitar a versão atual" />
         </>
       )}
       {!resp && (estado === 'desativada' || estado === 'ativa') && (

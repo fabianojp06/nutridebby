@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMPOS_BIA,
+  CAMPOS_LIDOS_PELA_IA,
+  COLUNAS_DA_VERSAO,
+  LEITURA_BIOIMPEDANCIA,
   CHAVES_DE_DIAMETRO,
   CHAVES_WELTMAN,
   CIRCUNFERENCIAS_DA_IA,
@@ -108,5 +111,22 @@ describe('listas da avaliação física (§9.7)', () => {
     expect(POSICOES_DE_FOTO).toEqual(['frente', 'direita', 'esquerda', 'costas', 'livre']);
     expect(FASES).toEqual(['adulto', 'idoso', 'gestante']);
     expect(METODOS).toEqual(['nenhum', 'dobras', 'bioimpedancia', 'weltman']);
+  });
+});
+
+describe('Plano 21B (T1): a leitura do relatório da balança', () => {
+  it('CAMPOS_LIDOS_PELA_IA: 14 ids, sem repetição, todos em CAMPOS_BIA ou peso_kg, sem `jejum` (a IA não lê o jejum)', () => {
+    expect(CAMPOS_LIDOS_PELA_IA).toHaveLength(14);
+    expect(new Set(CAMPOS_LIDOS_PELA_IA).size).toBe(14);
+    const permitidos = new Set([...CAMPOS_BIA.map((c) => c.id), 'peso_kg']);
+    expect(CAMPOS_LIDOS_PELA_IA.filter((c) => !permitidos.has(c))).toEqual([]);
+    expect(CAMPOS_LIDOS_PELA_IA).not.toContain('jejum');
+  });
+
+  it('a função nasce desligada (RN-663: só o PR 4 liga) e a origem entra em COLUNAS_DA_VERSAO sem quem conferiu', () => {
+    expect(LEITURA_BIOIMPEDANCIA).toEqual({ liberada: false });
+    const colunas = COLUNAS_DA_VERSAO.map((c) => c.coluna);
+    expect(colunas).toEqual(expect.arrayContaining(['bia_ia_tarefa_id', 'bia_ia_campos', 'bia_ia_conferido_em']));
+    expect(colunas).not.toContain('bia_ia_conferido_por');
   });
 });

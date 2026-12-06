@@ -8,6 +8,7 @@ import { MSG_IA } from '@/modules/ia/constantes';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
 import { IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
+import { comLeituraBiaLiberada } from '../../../../test/liberar-bia';
 import type { PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 
 // US-101 "E vejo 'IA ativada.'": a confirmação vem da página (?ia=ativada), não do estado do formulário, que some
@@ -163,5 +164,42 @@ describe('Configurações > IA Nutri (pacientes) (US-170)', () => {
     expect(await nutri(ativa, { retorno: 'ativada' })).toContain(`<h3 id="ia-nutri-titulo" class="font-semibold">IA Nutri (pacientes)</h3><p role="status">${MSG_IA_NUTRI.ativada}</p>`);
     expect(await nutri(ativa)).toContain('<h3 id="ia-nutri-titulo" class="font-semibold">IA Nutri (pacientes)</h3><p role="status"></p>');
     expect(await nutri(ativa, { retorno: 'indisponivel' })).toContain(`<p role="status">${MSG_IA_NUTRI.naoDisponivel}</p>`);
+  });
+});
+
+describe('Plano 21B (US-646, RN-657): o aditivo 1.3 em Configurações, dormente até a liberação', () => {
+  it('liberada false: nada da leitura do relatório — sem aviso, sem "Ler o aditivo (versão 1.3)" e o subtítulo de sempre', async () => {
+    const h = await html(ativa);
+    expect(h).not.toContain(MSG_IA.aditivoBiaConfig);
+    expect(h).not.toContain(MSG_IA.lerAditivo13);
+    expect(h).not.toContain('relatório da balança');
+    expect(h).toContain('Leitura de laudos, resumo do histórico');
+  });
+
+  it('liberada + IA ativa no aditivo 1.2: o aviso, o texto do 1.3 em <details> e "Aceitar a versão atual"', async () => {
+    await comLeituraBiaLiberada(async () => {
+      const h = await html(ativa);
+      expect(h).toContain(MSG_IA.aditivoBiaConfig);
+      expect(h).toContain(`<summary class="cursor-pointer font-semibold">${MSG_IA.lerAditivo13}</summary>`);
+      expect(h).toContain('(f) ler o relatório do equipamento de composição corporal');
+      expect(h).toContain('[IaAtivarForm Aceitar a versão atual]');
+      expect(h).toContain('Leitura de laudos e do relatório da balança');
+    });
+  });
+
+  it('liberada + aditivo 1.3 aceito: sem o aviso, só o texto do aditivo (versão 1.3)', async () => {
+    await comLeituraBiaLiberada(async () => {
+      const h = await html({ ...ativa, iaAditivoVersao: '1.3' });
+      expect(h).not.toContain(MSG_IA.aditivoBiaConfig);
+      expect(h).toContain('(versão 1.3)');
+    });
+  });
+
+  it('liberada + IA ainda não ativada: o botão de ativar com o texto do 1.3', async () => {
+    await comLeituraBiaLiberada(async () => {
+      const h = await html(base);
+      expect(h).toContain('(versão 1.3)');
+      expect(h).toContain('[IaAtivarForm Ativar a IA no consultório]');
+    });
   });
 });

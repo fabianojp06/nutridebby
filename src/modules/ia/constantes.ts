@@ -16,8 +16,11 @@ export type GeoIA = (typeof GEOS_IA)[number];
 export const REGIOES_IA = ['us', 'global', 'eu'] as const;
 export type RegiaoIA = (typeof REGIOES_IA)[number];
 
-/** Plano 14B: o resumo do histórico e o rascunho de plano (o CHECK do banco ganha os tipos na 0113, T7). */
-export const TIPOS_TAREFA = ['leitura_exame', 'resumo_historico', 'rascunho_plano'] as const;
+/**
+ * Plano 14B: o resumo do histórico e o rascunho de plano (o CHECK do banco ganha os tipos na 0113, T7). Plano 21B: a
+ * leitura do relatório da balança (`leitura_bioimpedancia`, 0158); igual à lista do CHECK `ia_tarefas_tipo_valido`.
+ */
+export const TIPOS_TAREFA = ['leitura_exame', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia'] as const;
 export type TipoTarefa = (typeof TIPOS_TAREFA)[number];
 export const STATUS_TAREFA = ['na_fila', 'processando', 'pronta', 'falhou', 'aplicada', 'descartada', 'expirada', 'cancelada'] as const;
 export type StatusTarefa = (typeof STATUS_TAREFA)[number];
@@ -47,10 +50,15 @@ export type StatusGeracao = (typeof STATUS_GERACAO)[number];
  * versões 0.1 e 1.0 do texto autorizavam só `leitura_laudos`; resumo e rascunho entraram com a 1.1 (Plano 14B), que pede
  * autorização nova (RN-109). Os usos da versão atual: AUTORIZACAO_IA_USOS, em textos-legais.ts.
  */
-export const USOS_IA = ['leitura_laudos', 'resumo_historico', 'rascunho_plano'] as const;
+export const USOS_IA = ['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia'] as const;
 export type UsoIA = (typeof USOS_IA)[number];
 /** O uso que cada tipo de tarefa pede na RN-100. */
-export const USO_DA_TAREFA: Record<TipoTarefa, UsoIA> = { leitura_exame: 'leitura_laudos', resumo_historico: 'resumo_historico', rascunho_plano: 'rascunho_plano' };
+export const USO_DA_TAREFA: Record<TipoTarefa, UsoIA> = {
+  leitura_exame: 'leitura_laudos',
+  resumo_historico: 'resumo_historico',
+  rascunho_plano: 'rascunho_plano',
+  leitura_bioimpedancia: 'leitura_bioimpedancia',
+};
 
 /** Plano 14A (RN-109): o destino em código estável (o banco guarda o código; telas, textos e exportação, o rótulo). */
 export const DESTINOS_IA = ['anthropic-us', 'bedrock-eu', 'teste'] as const;
@@ -138,6 +146,9 @@ export const MSG_IA = {
   semAutorizacao: 'Antes de usar a IA, peça a autorização do paciente (Privacidade > Uso de IA).',
   retirouAutorizacao: 'Este paciente retirou a autorização para o uso de IA.',
   aditivoDesatualizado: 'Para continuar usando a IA, aceite a versão atual do aditivo de inteligência artificial.',
+  // Plano 21B (US-646, RN-657, §6.2): só com a leitura do relatório liberada; os outros usos seguem com a versão aceita
+  aditivoBiaConfig: 'Há uma versão nova do aditivo de IA, com a leitura do relatório da balança. Os outros usos continuam valendo com a versão que você aceitou.',
+  lerAditivo13: 'Ler o aditivo (versão 1.3)',
   naoLiberada: 'A IA ainda não foi liberada para o seu consultório.',
   iaAtivada: 'IA ativada.',
   usoDoMes: (p: number) => `Uso da IA neste mês: ${p}% do limite`,
@@ -257,6 +268,11 @@ export const MSG_AUTORIZACAO = {
   retirarAutorizacao: 'Retirar autorização',
   tudoBem: 'Tudo bem. Nada muda no seu atendimento.',
   textoMudou: 'O texto da autorização mudou. Leia e decida de novo.',
+  // Plano 21B (US-645, RN-656, §6.2): a 1.1 vigente diante da 1.2 oferecida (só com a leitura do relatório liberada)
+  autorizouSemUsoBia: (data: string, canal: string, versao: string) =>
+    `Autorizou em ${data} (${canal}, versão ${versao}). Esta versão vale para a leitura de exames, o resumo e o rascunho; não inclui a leitura do relatório da balança.`,
+  versaoNovaApp: 'Há uma versão nova da autorização de IA, com um uso a mais: ler o relatório da balança da sua avaliação física. O que você já autorizou continua valendo. Autorizar a versão nova é opcional.',
+  verVersaoNova: 'Ver a versão nova',
   // US-107 (link do e-mail)
   emailAssunto: (consultorio: string) => `${consultorio}: autorização para uso de inteligência artificial`,
   /** F4 (§18.5): na página do link, abaixo do título, e no e-mail do pedido. */
