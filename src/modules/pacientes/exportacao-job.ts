@@ -650,7 +650,6 @@ async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: stri
     ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
   }));
 }
-const NOME_FORMULA = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]));
 
 /** RN-237: o item congelado, só por `lerCongelados`; congelado fora do formato → null (a exportação sai com os dados atuais). */
 function congeladoDe(n: unknown): Congelado | null {
