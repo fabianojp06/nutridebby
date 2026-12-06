@@ -1872,9 +1872,9 @@ O portal segue o modo do aparelho, **sem botão**: `data-tema="sistema"` fixo (`
 
 ### 5.8.1 Conteúdo
 
-`src/modules/ajuda/conteudo.ts` exporta `GUIAS`: 22 guias tipados (`boas-vindas`, `pacientes`, `plano-alimentar`,
+`src/modules/ajuda/conteudo.ts` exporta `GUIAS`: 23 guias tipados (`boas-vindas`, `pacientes`, `plano-alimentar`,
 `documentos`, `ia-nutri`, `inicio-paciente`, `perfil-paciente`, `questionarios`, `metas-modelos`, `prontuario`, `agenda`, `horarios`, `exames-recebidos`, `duvidas`, `diarios`, `conteudos`, `alimentos`,
-`modelos`, `configuracoes`, `whatsapp`, `seguranca` e `financeiro`; `exames-recebidos` do Plano 12, `ia-nutri` e `duvidas` do Plano 15, `inicio-paciente` e `perfil-paciente` do Plano 18, `financeiro` do Plano 20, `questionarios` e `metas-modelos` do Plano 27). Plano 10A (D18): `documentos` (v1) antes do `prontuario`; `configuracoes` na v2 (seção "Dados para
+`modelos`, `configuracoes`, `whatsapp`, `seguranca`, `biblioteca-do-plano` e `financeiro`; `exames-recebidos` do Plano 12, `ia-nutri` e `duvidas` do Plano 15, `inicio-paciente` e `perfil-paciente` do Plano 18, `biblioteca-do-plano` do Plano 19, `financeiro` do Plano 20, `questionarios` e `metas-modelos` do Plano 27). Plano 10A (D18): `documentos` (v1) antes do `prontuario`; `configuracoes` na v2 (seção "Dados para
 documentos"); `seguranca` (v1) para `/conta/seguranca`, mostrado na própria tela num bloco "Como funciona"
 (`ajuda-seguranca.tsx`), porque a tela fica fora do layout do painel; o teste do manual passou a cobrir `src/app/conta`. Plano 11:
 `configuracoes` na v3 (seção de ajuda "Inteligência artificial (IA)", quatro itens; os passos do tour não mudaram — a

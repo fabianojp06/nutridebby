@@ -2033,7 +2033,7 @@ A plataforma não traz perfil pronto: a lista vazia diz "Nenhum perfil cadastrad
 | `plano_listas_substituicao` 🔒 (Plano 19) | Cópia congelada da lista de substituição ligada ao plano: `nome`, `orientacao`, `conteudo jsonb` (grupos e itens, até 512 KB, CHECK `plano_listas_substituicao_conteudo_valido`), `lista_origem_id` sem FK, `copiada_em`, `ordem`; FKs compostas para `meal_plans` em cascata; auditada (`plano_alimentar`) |
 | `plano_conteudos` 🔒 (Plano 19) | Receita, orientação ou vídeo ligado ao plano: `content_id` (FK composta `ON DELETE SET NULL (content_id)`), `titulo` copiado (1–120), `ordem`; UNIQUE `(plan_id, content_id)`; auditada (`plano_alimentar`) |
 
-Política `paciente_sem_rascunho` (RESTRICTIVE) nas três tabelas: sessão de paciente nunca vê nem grava rascunho (`drizzle/0045_rls_planos_alimentares.sql`; Plano 04, D12). O Plano 19 pôs a mesma política nas duas ligações (`drizzle/0131_rls_plano_listas_substituicao.sql`, `0132_rls_plano_conteudos.sql`): a lista e o conteúdo ligados a um rascunho nunca chegam ao paciente.
+Política `paciente_sem_rascunho` (RESTRICTIVE) nas três tabelas: sessão de paciente nunca vê nem grava rascunho (`drizzle/0045_rls_planos_alimentares.sql`; Plano 04, D12). O Plano 19 pôs a mesma política nas duas ligações (`drizzle/0154_rls_plano_listas_substituicao.sql`, `0155_rls_plano_conteudos.sql`): a lista e o conteúdo ligados a um rascunho nunca chegam ao paciente.
 
 ### 4.4.1 Cálculo RN-02 compartilhado
 
@@ -2310,7 +2310,7 @@ com o conteúdo ligado, inclusive em plano publicado (aceito, como a RN-238 regi
 ## 4.5 Jobs do worker deste capítulo
 
 Filas usadas pelos módulos deste capítulo: `monitor-backup`, `monitor-disco`, `retencao-lgpd`, `exclusao-atendida`,
-`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `expirar-plano-pdf`, `limpar-tmp` e, desde o Plano 27,
+`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `plano-pdf-2` (Plano 19, §4.4.5), `expirar-plano-pdf`, `limpar-tmp` e, desde o Plano 27,
 `questionarios-automaticos` (`src/jobs/queues.ts`, `src/worker/index.ts`). Gatilho, função, novas tentativas, expiração e payload de cada uma
 estão na tabela única de [§6.2.3 Filas](06-worker-seguranca-operacao.md#623-filas). Todas as agendas em `America/Sao_Paulo`.
 
@@ -2575,7 +2575,7 @@ Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a de
 3. **§9.1 "UI … Recharts".** Não há Recharts no `package.json`; os gráficos são SVG de servidor (`ui/grafico-linha.tsx`; Plano 03, "Gráficos").
 4. **§7 `anamnesis_templates`.** A spec lista só `nome` e `schema`; o código tem também `padrao` (índice único parcial) e `arquivado_em`. A US-012 diz que o modelo padrão existe "ao criar a conta"; o código o cria na primeira listagem (`garantirModeloPadrao`, `anamnese.ts:46`) — efeito igual para a usuária, momento diferente.
 5. **§7 `exams.arquivo_path`.** A spec trata como campo livre; o código tem FK para `stored_files.caminho` com `ON DELETE SET NULL` e CHECK `exams_arquivo_do_tenant` (desvio do Plano 03 não refletido na §7).
-6. **US-021, cenário "Alimento em uso".** O cenário diz "Este alimento está em um plano e não pode ser excluído."; o código diz "Este alimento está em um plano ou receita e não pode ser excluído." (`alimentos-constantes.ts`, `MSG_ALIMENTO.emUso`; Plano 07, D12). A nota do Plano 07 (`…-historias.md:1367`) já traz o texto novo; o cenário original não foi corrigido.
+6. **US-021, cenário "Alimento em uso".** O cenário diz "Este alimento está em um plano e não pode ser excluído."; o código diz "Este alimento está em um plano ou receita e não pode ser excluído." (`alimentos-constantes.ts`, `MSG_ALIMENTO.emUso`; Plano 07, D12). A nota do Plano 07 (`…-historias.md:1367`) já traz o texto novo; o cenário original não foi corrigido. **Plano 19 (RN-258):** o texto mudou de novo, para "Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.", porque somaram-se as FKs `RESTRICT` de `refeicoes_modelo_itens` e `listas_substituicao_itens`; está na tabela de textos do Plano 19 das histórias (v1.15), mas o cenário da US-021 continua com o texto original.
 7. **US-018, cenário "Exportar": "dados.json (todas as tabelas de P)".** O código exclui as tabelas `staff_only` (notas privadas, etiquetas) e o motivo de cancelamento escrito pela nutricionista (comentários de `montarDados` e do tipo `DadosExportacao`, `exportacao-job.ts`). É decisão do Plano 03 ("Conteúdo da exportação") e está na US-046, mas o texto da US-018 não diz.
 8. **US-018 "anonimizar_apos = última consulta + prazo".** **Resolvida (JUR-01, 09/10/2026):** o prazo passou a contar da data do bloqueio, o último registro do prontuário (`lgpd.ts:135-137`; migration `0110`), e a US-018 foi corrigida. Antes, o código contava da última data de atendimento registrado (`max(consultations.data)`).
 
