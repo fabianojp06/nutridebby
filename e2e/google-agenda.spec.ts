@@ -81,7 +81,7 @@ test('uma consulta marcada vai ao Google sem o nome do paciente, só com horári
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
   await enviarAgora();
-  await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual(['Consulta']);
+  await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual(['Consulta · Consultório']); // o título leva o nome do local (RN-614), nunca o do paciente
   const [e] = await eventos();
   expect(e.location).toBe('Rua do Google E2E, 29');
   expect(e.description).toMatch(/^Abra no NutriDebby: .*\/painel\/agenda\/consultas\//);
@@ -99,7 +99,7 @@ test('ligar o nome (com a confirmação conferida no servidor): "Consulta · {pr
   await nutri.getByRole('button', { name: 'Salvar' }).click();
   await expect(mensagem('O primeiro nome vai aparecer nos eventos em até 3 minutos.')).toBeVisible();
   await enviarAgora();
-  await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual([expect.stringMatching(/^Consulta · Carla S\.$/)]);
+  await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual([expect.stringMatching(/^Consulta · Carla S\. · Consultório$/)]);
 });
 
 test('"Precisa reconectar": o Google retira o acesso, a tela avisa, o e-mail chega e "Conectar de novo" volta a enviar', async () => {
@@ -107,14 +107,14 @@ test('"Precisa reconectar": o Google retira o acesso, a tela avisa, o e-mail che
   await enviarAgora();
   await expect(async () => {
     await nutri.goto(tela);
-    await expect(nutri.getByText('Precisa reconectar')).toBeVisible();
+    await expect(nutri.getByText('Precisa reconectar', { exact: true })).toBeVisible();
   }).toPass({ timeout: 30_000 });
   await expect(nutri.getByText('O Google recusou o acesso. Conecte de novo para voltar a enviar os horários.')).toBeVisible();
   const email = await esperarEmail(GOOGLE.email, { assunto: 'Reconecte o Google Agenda', depoisDe: inicioDaSpec });
   expect(email.texto).toContain('Abrir as configurações do Google Agenda');
   await nutri.getByRole('link', { name: 'Conectar de novo' }).click();
   await expect(mensagem('Google Agenda conectado.')).toBeVisible();
-  await expect(nutri.getByText('Precisa reconectar')).toHaveCount(0);
+  await expect(nutri.getByText('Precisa reconectar', { exact: true })).toHaveCount(0);
 });
 
 test('desconectar: a agenda sai do Google e a tela volta a "Google Agenda desconectado."', async () => {

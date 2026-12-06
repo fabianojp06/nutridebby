@@ -1200,7 +1200,7 @@ test('Plano 29: Google Agenda — ativa com a confirmação do nome, reconectar 
         await ax.getByRole('button', { name: 'Enviar agora' }).click();
         await expect(async () => {
           await ax.goto(tela);
-          await expect(ax.getByText('Precisa reconectar')).toBeVisible();
+          await expect(ax.getByText('Precisa reconectar', { exact: true })).toBeVisible();
         }).toPass({ timeout: 40_000 });
       },
       pronta: async () => {
