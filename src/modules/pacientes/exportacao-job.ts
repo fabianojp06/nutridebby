@@ -8,6 +8,8 @@ import {
   anamneses,
   aniversarioAutorizacoes,
   anthropometry,
+  anthropometryFiles,
+  anthropometryVersoes,
   appointments,
   consents,
   consultations,
@@ -73,10 +75,12 @@ import { respostaParaCampo, type Pergunta, type Resposta } from './anamnese-tipo
 import { ESCOLARIDADES, ESTADOS_CIVIS, IDENTIDADES_DE_GENERO, type Opcao } from './cadastro-textos';
 import { formatarCep } from './cep';
 import { formatarCpf } from './cpf';
+import { POSICOES_DE_FOTO, type Fase, type MetodoComposicao } from './antropometria-constantes';
 import { ROTULO_MOTIVO_RECUSA, type MotivoRecusa } from './exames-enviados-constantes';
 import { hojeNoFuso } from './datas';
+import { faseDaAvaliacao, metodoDaAvaliacao } from './ferramentas-avaliacao';
 import { EXPORTACAO_VALIDADE_MS, linkDaExportacao } from './exportacao';
-import { FORMULAS_TMB, kcal } from './formulas';
+import { FORMULAS_TMB, kcal, rotuloDoProtocolo } from './formulas';
 import { formatarTelefone } from './telefone';
 import { renderizarProntuario } from './prontuario-pdf';
 
@@ -163,6 +167,61 @@ async function cadastroParaExportacao(tx: Tx, patientId: string): Promise<Cadast
 /** US-046 (Plano 06): `equipe` = pedida pela nutricionista; `titular` = pelo paciente no portal (sem rascunho). */
 export type EscopoExportacao = 'equipe' | 'titular';
 
+/**
+ * Plano 21 (US-342, RN-353, AF-D43): uma versão anterior da avaliação — quando foi alterada, o número e os valores de
+ * antes (`anthropometry_versoes.dados`, o OLD das colunas clínicas, com os nomes do banco). A `justificativa` é texto da
+ * equipe: só no escopo `equipe` (precedentes do motivo de cancelamento da nutricionista e do `motivo_retificacao`); no
+ * `titular`, a chave não existe. Nunca quem alterou.
+ */
+export type VersaoExportada = { data: string; versao: number; valores: Record<string, unknown>; justificativa?: string };
+/**
+ * Plano 21 (RN-353): uma foto, anexo ou laudo do equipamento da avaliação — data, tipo, posição (só a foto), formato, a
+ * concordância do paciente (só a foto) e o caminho no ZIP (`avaliacoes/AAAA-MM-DD_<n>/…`) ou "fora do ZIP" (teto de
+ * memória ou arquivo sumido). Nunca o caminho do disco, o tamanho nem quem incluiu.
+ */
+export type ArquivoExportado = {
+  data: string;
+  tipo: 'foto' | 'anexo' | 'laudo_equipamento';
+  posicao: (typeof POSICOES_DE_FOTO)[number] | null;
+  formato: 'jpg' | 'png' | 'pdf';
+  concordanciaEm: string | null;
+  caminho: string;
+};
+/** O caminho do arquivo da avaliação que não foi no ZIP (US-342: "fora do ZIP" na lista). */
+export const FORA_DO_ZIP = 'fora do ZIP';
+/**
+ * Plano 21 (§9.1, RN-353): a avaliação física com as colunas novas, nos dois escopos e também com o peso oculto (RN-204).
+ * Método e fase pelos helpers (`metodoDaAvaliacao`, `faseDaAvaliacao`: a linha anterior ao Plano 21 tem os dois nulos);
+ * `protocolo` é o id e `protocoloRotulo` o rótulo da fonte única (`rotuloDoProtocolo`, pelo sexo do cadastro). As chaves dos
+ * jsonb são os ids gravados (rótulos em `GRUPOS_DE_CIRCUNFERENCIA`, `DOBRAS` e `CAMPOS_BIA`). Nunca a classificação, a
+ * faixa, o fracionamento ou outra estimativa calculada na leitura (C-333).
+ */
+export type AvaliacaoExportada = {
+  data: string;
+  fase: Fase;
+  pesoKg: number;
+  pesoEstimado: boolean;
+  alturaCm: number;
+  alturaEstimada: boolean;
+  imc: number | null;
+  idadeGestacionalDias: number | null;
+  pesoPreGestacionalKg: number | null;
+  metodoComposicao: MetodoComposicao;
+  protocolo: string;
+  protocoloRotulo: string;
+  densidade: number | null;
+  percGordura: number | null;
+  versaoFormulas: number;
+  circunferencias: Record<string, number>;
+  dobrasMm: Record<string, number>;
+  diametrosCm: Record<string, number>;
+  bioimpedancia: Record<string, number | string | boolean>;
+  weltmanCm: Record<string, number>;
+  alturaJoelhoCm: number | null;
+  observacao: string | null;
+  versoes: VersaoExportada[];
+  arquivos: ArquivoExportado[];
+};
 /** Plano 28 (US-574): a opinião do titular no `dados.json` (datas em ISO). */
 export type OpiniaoExportada = {
   nota: number;
@@ -242,16 +301,7 @@ export type DadosExportacao = {
      */
     origemQuestionario: { respondidoEm: string; diaDaResposta: string } | null;
   }[];
-  antropometria: {
-    data: string;
-    pesoKg: number;
-    alturaCm: number;
-    imc: number | null;
-    percGordura: number | null;
-    protocolo: string;
-    circunferencias: Record<string, number>;
-    dobrasMm: Record<string, number>;
-  }[];
+  antropometria: AvaliacaoExportada[];
   gastoEnergetico: {
     data: string;
     formula: string;
@@ -421,7 +471,10 @@ export type DadosExportacao = {
    */
   conversa: ConversaExportada | null;
   mensagens: MensagemExportada[];
-  /** Os laudos, fotos do diário ou PDFs de documentos passaram do teto de memória da exportação e não foram no ZIP. */
+  /**
+   * Os laudos, fotos do diário, PDFs de documentos, termos ou fotos e anexos da avaliação física passaram do teto de memória da
+   * exportação e não foram no ZIP.
+   */
   laudosForaDoZip: boolean;
   /**
    * Plano 20 (US-307, spec §10, F-D22): os lançamentos do Financeiro com o titular — nos dois escopos, só aqui (o
@@ -501,10 +554,11 @@ export type QuestionarioExportado = {
 /**
  * Arquivo a copiar para o ZIP: laudo (`indice` em `exames`), foto do diário (`indice` em `diario`), PDF assinado de
  * documento (`indice` em `documentos`, Plano 10A), PDF limpo de exame enviado aguardando revisão (`indice` em
- * `examesEnviados`, Plano 12) ou termo em papel da autorização de IA (`indice` em `paciente.autorizacoesIa`, Plano 14A);
- * `nome` sem texto do usuário (data + posição).
+ * `examesEnviados`, Plano 12), termo em papel da autorização de IA (`indice` em `paciente.autorizacoesIa`, Plano 14A) ou
+ * foto, anexo ou laudo do equipamento da avaliação física (`indice` em `antropometria`, `arquivo` em `arquivos` dela,
+ * Plano 21); `nome` sem texto do usuário (data + posição).
  */
-type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem'; indice: number; caminho: string; nome: string };
+type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem' | 'avaliacao'; indice: number; arquivo?: number; caminho: string; nome: string };
 
 /** O ZIP é montado em memória no worker: acima disto, laudos e fotos ficam de fora (com aviso), não a exportação. */
 export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
@@ -626,8 +680,104 @@ async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExporta
 }
 
 /**
+ * Plano 21 (US-342, RN-353): as versões e os arquivos das avaliações do paciente, por avaliação, com consultas próprias na
+ * transação do worker — não as do serviço (`versoesDaAvaliacao`, `arquivosDaAvaliacao`), que conferem a sessão da
+ * nutricionista e auditam: o registro é o "exportar" do pedido. As duas tabelas são staff_only, e a exportação as lê de
+ * propósito (o titular tem direito à cópia, LGPD art. 18, II), sem a justificativa no escopo do titular. A pasta no ZIP é
+ * `avaliacoes/<data>_<n>/` (`n` = a ordem da avaliação no dia) e os nomes são gerados (`frente.jpg`, `anexo-1.pdf`,
+ * `laudo-equipamento.pdf`), sem texto do usuário (regra 9).
+ */
+async function avaliacoesParaExportacao(
+  tx: Tx,
+  patientId: string,
+  an: (typeof anthropometry.$inferSelect)[],
+  p: { sexo: string | null; dataNascimento: string | null },
+  escopo: EscopoExportacao,
+): Promise<{ avaliacoes: AvaliacaoExportada[]; anexos: AnexoParaZip[] }> {
+  const vs = await tx
+    .select({ anthropometryId: anthropometryVersoes.anthropometryId, versao: anthropometryVersoes.versao, dados: anthropometryVersoes.dados, justificativa: anthropometryVersoes.justificativa, alteradoEm: anthropometryVersoes.alteradoEm })
+    .from(anthropometryVersoes)
+    .where(eq(anthropometryVersoes.patientId, patientId))
+    .orderBy(asc(anthropometryVersoes.versao));
+  const linhas = await tx
+    .select({
+      anthropometryId: anthropometryFiles.anthropometryId,
+      tipo: anthropometryFiles.tipo,
+      posicao: anthropometryFiles.posicao,
+      formato: anthropometryFiles.formato,
+      concordanciaEm: anthropometryFiles.concordanciaEm,
+      createdAt: anthropometryFiles.createdAt,
+      caminho: anthropometryFiles.arquivoPath,
+    })
+    .from(anthropometryFiles)
+    .where(eq(anthropometryFiles.patientId, patientId))
+    .orderBy(asc(anthropometryFiles.createdAt), asc(anthropometryFiles.id));
+  // a ordem da tela (arquivosDaAvaliacao): fotos na ordem das posições, depois o laudo e os anexos na ordem em que entraram
+  const grupo = (t: string) => (t === 'foto' ? 0 : t === 'laudo_equipamento' ? 1 : 2);
+  const posicao = (x: string | null) => (x === null ? POSICOES_DE_FOTO.length : (POSICOES_DE_FOTO as readonly string[]).indexOf(x));
+  const sexo = p.sexo === 'F' || p.sexo === 'M' ? p.sexo : null;
+  const noDia = new Map<string, number>();
+  const anexos: AnexoParaZip[] = [];
+  const avaliacoes = an.map((a, i): AvaliacaoExportada => {
+    const n = (noDia.get(a.data) ?? 0) + 1;
+    noDia.set(a.data, n);
+    let nAnexo = 0;
+    const arquivos = linhas
+      .filter((f) => f.anthropometryId === a.id)
+      .toSorted((x, y) => grupo(x.tipo) - grupo(y.tipo) || posicao(x.posicao) - posicao(y.posicao))
+      .map((f, j): ArquivoExportado => {
+        const nome = f.tipo === 'foto' ? (f.posicao ?? 'foto') : f.tipo === 'laudo_equipamento' ? 'laudo-equipamento' : `anexo-${++nAnexo}`;
+        anexos.push({ tipo: 'avaliacao', indice: i, arquivo: j, caminho: f.caminho, nome: `avaliacoes/${a.data}_${n}/${nome}.${f.formato}` });
+        return {
+          data: f.createdAt.toISOString(),
+          tipo: f.tipo as ArquivoExportado['tipo'],
+          posicao: f.posicao as ArquivoExportado['posicao'],
+          formato: f.formato as ArquivoExportado['formato'],
+          concordanciaEm: f.concordanciaEm?.toISOString() ?? null,
+          caminho: FORA_DO_ZIP,
+        };
+      });
+    return {
+      data: a.data,
+      fase: faseDaAvaliacao(a, p.dataNascimento),
+      pesoKg: a.pesoKg,
+      pesoEstimado: a.pesoEstimado,
+      alturaCm: a.alturaCm,
+      alturaEstimada: a.alturaEstimada,
+      imc: a.imc,
+      idadeGestacionalDias: a.idadeGestacionalDias,
+      pesoPreGestacionalKg: a.pesoPreGestacionalKg,
+      metodoComposicao: metodoDaAvaliacao(a),
+      protocolo: a.protocolo,
+      protocoloRotulo: rotuloDoProtocolo(a.protocolo, sexo),
+      densidade: a.densidade,
+      percGordura: a.percGordura,
+      versaoFormulas: a.versaoFormulas,
+      circunferencias: a.circunferencias,
+      dobrasMm: a.dobrasMm,
+      diametrosCm: a.diametrosCm,
+      bioimpedancia: a.bioimpedancia,
+      weltmanCm: a.weltmanCm,
+      alturaJoelhoCm: a.alturaJoelhoCm,
+      observacao: a.observacao,
+      versoes: vs
+        .filter((v) => v.anthropometryId === a.id)
+        .map((v) => ({
+          data: v.alteradoEm.toISOString(),
+          versao: v.versao,
+          valores: v.dados,
+          // texto da equipe: só na cópia da equipe (RN-353; no titular, a chave não existe)
+          ...(escopo === 'equipe' ? { justificativa: v.justificativa } : {}),
+        })),
+      arquivos,
+    };
+  });
+  return { avaliacoes, anexos };
+}
+
+/**
  * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas, fin_lancamentos e `tarefas`
- * — Plano 29, RN-612, `tarefasParaExportacao` — entram por inclusão explícita), salvo `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
+ * — Plano 29, RN-612, `tarefasParaExportacao` — entram por inclusão explícita), salvo as versões e os arquivos da avaliação física (`anthropometry_versoes`, `anthropometry_files`, Plano 21, `avaliacoesParaExportacao`) e `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
  * complementar (`patient_cadastro`, Plano 18, por inclusão explícita: `cadastroParaExportacao`). Consultas em sequência:
  * uma transação é uma conexão só, e consultas paralelas nela geram o aviso de descontinuação do pg 8.23
  * (erro no pg 9).
@@ -661,7 +811,7 @@ export async function montarDados(
     .select()
     .from(anthropometry)
     .where(eq(anthropometry.patientId, patientId))
-    .orderBy(asc(anthropometry.data));
+    .orderBy(asc(anthropometry.data), asc(anthropometry.createdAt), asc(anthropometry.id));
   const gs = await tx
     .select()
     .from(energyCalcs)
@@ -793,6 +943,8 @@ export async function montarDados(
     .from(aniversarioAutorizacoes)
     .where(eq(aniversarioAutorizacoes.patientId, patientId))
     .orderBy(asc(aniversarioAutorizacoes.registradoEm), asc(aniversarioAutorizacoes.id));
+  // Plano 21 (RN-353): as versões e os arquivos da avaliação física (consultas próprias, sem auditRead)
+  const avaliacoes = await avaliacoesParaExportacao(tx, patientId, an, p, escopo);
   // O termo em papel no ZIP: a data do ato (no fuso do consultório, como a escolhida no registro) e a ordem entre os
   // termos — sem texto do usuário (regra 9)
   let nTermo = 0;
@@ -870,16 +1022,7 @@ export async function montarDados(
         origemQuestionario: respondidoEm ? { respondidoEm: respondidoEm.toISOString(), diaDaResposta: hojeNoFuso(fuso, respondidoEm) } : null,
       };
     }),
-    antropometria: an.map((a) => ({
-      data: a.data,
-      pesoKg: a.pesoKg,
-      alturaCm: a.alturaCm,
-      imc: a.imc,
-      percGordura: a.percGordura,
-      protocolo: a.protocolo,
-      circunferencias: a.circunferencias,
-      dobrasMm: a.dobrasMm,
-    })),
+    antropometria: avaliacoes.avaliacoes,
     gastoEnergetico: gs.map((g) => ({
       data: hojeNoFuso(fuso, g.createdAt),
       formula: NOME_FORMULA[g.formula] ?? g.formula,
@@ -1001,11 +1144,12 @@ export async function montarDados(
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));
   // Plano 25 (RN-467, T8b): os anexos `pronto` da conversa em mensagens/, com nome gerado (nunca o anexo_nome)
   const anexosDoChat: AnexoParaZip[] = chat.anexos.map((a) => ({ tipo: 'mensagem', ...a }));
-  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat] };
+  // Plano 21 (RN-353): as fotos e os anexos da avaliação física entram no teto depois de todos os outros
+  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat, ...avaliacoes.anexos] };
 }
 
 /**
- * Lê os anexos (laudos, fotos do diário, PDFs assinados de documentos, PDFs limpos de exames enviados e termos em papel da autorização de IA) de /data para o ZIP e marca em `dados` onde cada um ficou. Acima do teto,
+ * Lê os anexos (laudos, fotos do diário, PDFs assinados de documentos, PDFs limpos de exames enviados, termos em papel da autorização de IA e fotos e anexos da avaliação física) de /data para o ZIP e marca em `dados` onde cada um ficou. Acima do teto,
  * o que não cabe não vai (e `laudosForaDoZip` avisa); arquivo que sumiu do disco fica de fora sem derrubar a exportação.
  */
 async function lerAnexos(
@@ -1049,6 +1193,7 @@ async function lerAnexos(
     else if (l.tipo === 'envio') dados.examesEnviados[l.indice].pdf = l.nome;
     else if (l.tipo === 'termo') dados.paciente.autorizacoesIa[l.indice].termo = l.nome;
     else if (l.tipo === 'mensagem' && dados.mensagens[l.indice].anexo) dados.mensagens[l.indice].anexo!.arquivo = l.nome;
+    else if (l.tipo === 'avaliacao') dados.antropometria[l.indice].arquivos[l.arquivo!].caminho = l.nome;
     total += conteudo.length;
   }
   if (ausentes)

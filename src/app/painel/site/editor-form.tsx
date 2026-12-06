@@ -188,6 +188,11 @@ function Editor({ inicial, contatos }: PropsDoEditor) {
               ))}
             </div>
           </section>
+          <section aria-labelledby="onde-titulo" className={SECAO}>
+            <h2 id="onde-titulo" className={H2}>{MSG_SITE.secaoOnde}</h2>
+            <p id="onde-ajuda" className="text-sm text-suave">{MSG_SITE.ondeAjuda}</p>
+            <Caixa id="mostrarLocais" rotulo={MSG_SITE.mostrarLocais} marcada={v.mostrarLocais} descricao="onde-ajuda" />
+          </section>
         </div>
         <div className="min-w-0 space-y-6">
           <section aria-labelledby="aparencia-titulo" className={SECAO}>

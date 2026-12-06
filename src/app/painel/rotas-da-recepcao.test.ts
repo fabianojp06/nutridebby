@@ -148,6 +148,9 @@ describe('ROTAS_DA_RECEPCAO (RN-513): negação por padrão no app', () => {
         '/painel/relatorios/ranking',
         '/painel/relatorios/imprimir',
         '/api/painel/relatorios/csv',
+        // Plano 28, T10b
+        '/painel/busca',
+        '/api/painel/busca',
       ].sort(),
     );
     expect(FORA_DO_PAINEL).toEqual([

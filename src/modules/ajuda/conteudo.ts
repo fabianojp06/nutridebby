@@ -314,6 +314,41 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
+    // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
+    // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). A parte do gasto energético entra na T11.
+    id: 'avaliacao-fisica',
+    versao: 1,
+    padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
+    titulo: 'Avaliação física',
+    ajuda: {
+      resumo: 'Na aba Antropometria ficam as avaliações do paciente: as medidas, a fase da vida, as circunferências, os diâmetros e a composição corporal, com um método por avaliação.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Preencha "Medidas básicas" e abra só as seções que for usar. A fase da vida vem logo depois, porque decide o que a composição corporal aceita.',
+            'Em "Composição corporal", escolha um método. O % de gordura aparece enquanto você digita, calculado do mesmo jeito que ao salvar.',
+            'Clique em "Salvar avaliação". A avaliação entra na lista; "Abrir" mostra os detalhes.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Para corrigir uma avaliação, abra-a e use "Editar". O sistema pede a justificativa e guarda a versão anterior em "Versões anteriores", que só a equipe vê.',
+            'Sem o sexo ou a data de nascimento no cadastro, o % de gordura não é calculado. Complete o Perfil do paciente.',
+            'Na gestação, o sistema não calcula o % de gordura por dobras: escolha "Bioimpedância" ou "Nenhum".',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'secoes-avaliacao', titulo: 'Seções da avaliação', texto: 'As medidas ficam em seções: abra só as que for usar. "Medidas básicas" já vem aberta, e a fase da vida vem logo depois, porque decide o que a composição corporal aceita.' },
+      { alvo: 'metodo-avaliacao', titulo: 'Método', texto: 'Um método por avaliação: os resultados de métodos diferentes não se comparam. Os campos do método escolhido aparecem logo abaixo, com a prévia do % de gordura.' },
+      { alvo: 'editar-avaliacao', titulo: 'Editar', texto: 'Corrija a avaliação com uma justificativa. A versão anterior fica guardada.' },
+      { alvo: 'versoes-avaliacao', titulo: 'Versões anteriores', texto: 'Quem alterou, quando, a justificativa e o que mudou em cada versão.' },
+    ],
+  },
+  {
     id: 'prontuario',
     // D20 (Plano 10A): sem "documentos" e sem subir a versão — a aba só aparece com o consultório liberado; ela fica descrita no guia `documentos`.
     // Plano 11: o item da IA entra nas perguntas comuns sem subir a versão, pelo mesmo motivo (a IA depende da liberação; os passos não mudam).
@@ -922,7 +957,7 @@ export const GUIAS: readonly Guia[] = [
   // arquivar (guarda em conteudo.test.ts): ela não tem essas telas nem esses botões.
   {
     id: 'recepcao-inicio',
-    versao: 1,
+    versao: 2, // Plano 28 (T10b): + o passo "Buscar" (a busca da recepção)
     papeis: ['recepcao'],
     padrao: /^\/painel$/,
     titulo: 'Início da recepção',
@@ -950,6 +985,7 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { titulo: 'Boas-vindas à recepção', texto: 'Um passeio rápido pelo painel da recepção. Você pode pular agora e rever depois no menu da sua conta.' },
       { alvo: 'menu', titulo: 'Menu do painel', texto: 'Início, Pacientes, Agenda e Relatórios ficam no topo. Com a permissão do Financeiro, o Financeiro aparece também.' },
+      { alvo: 'busca', titulo: 'Buscar', texto: 'Ache pacientes e telas pelo nome. Com o teclado, Ctrl+K (ou Cmd+K no Mac) leva direto ao campo.' },
       { alvo: 'agenda-hoje', titulo: 'Agenda de hoje', texto: 'As consultas de hoje, com o horário, o paciente e a situação. Abra uma consulta para confirmar, remarcar ou cancelar.' },
       { alvo: 'presenca', titulo: 'Presença a registrar', texto: 'Consultas que já passaram e continuam sem registro de presença. A recepção marca a falta; o atendimento é registrado pela nutricionista.' },
       { alvo: 'tema', titulo: 'Claro ou escuro', texto: 'Este botão liga e desliga o modo escuro. A escolha fica salva na sua conta, em qualquer aparelho.' },

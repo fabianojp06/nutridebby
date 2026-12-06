@@ -117,6 +117,10 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   opiniao_nao_publicou: 'Opiniões sobre o atendimento',
   // D1 (decisão do dono de 24/11/2026): o pedido do titular sem acesso ao portal, gravado por app_opiniao_apagar_a_pedido
   opiniao_apagada_a_pedido: 'Opiniões sobre o atendimento',
+  // Plano 21 (§9.8): escritas pelos gatilhos de anthropometry_files e anthropometry_versoes; leituras de foto, comparação,
+  // anexo e "Versões anteriores"
+  antropometria_arquivos: 'Fotos e anexos da avaliação',
+  antropometria_versoes: 'Versões da avaliação física',
 };
 
 export type AccessHistoryItem = {

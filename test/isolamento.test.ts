@@ -291,6 +291,19 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
   prescricao_modelos: (t) =>
     sql`insert into prescricao_modelos (tenant_id, nome, itens) values (${t}, 'Iso ' || gen_random_uuid()::text,
         '[{"tipo":"suplemento","categoria":"nutriente","composicao":[{"nome":"Iso","quantidade":1,"unidade":"mg"}],"forma":"Cápsula","via":"oral","posologia":"1 ao dia","duracao":"","manipulado":false}]')`,
+  // Plano 21 (spec §9.8): a foto precisa da avaliação e do arquivo (stored_files `avaliacao_foto` do mesmo paciente) — os dois
+  // no mesmo comando (COM_MAE); o gatilho anthropometry_files_regras grava criado_por e a concordância com a usuária da sessão
+  anthropometry_files: (t, p) =>
+    sql`with x as (insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm) values (${t}, ${p}, '2026-01-01', 70, 175) returning id),
+             a as (insert into stored_files (tenant_id, patient_id, tipo, caminho, bytes, mime)
+                   values (${t}, ${p}, 'avaliacao_foto', ${t}::text || '/avaliacao_foto/' || gen_random_uuid()::text || '.jpg', 1, 'image/jpeg') returning caminho)
+        insert into anthropometry_files (tenant_id, patient_id, anthropometry_id, tipo, posicao, arquivo_path, formato, bytes, concordancia_em, criado_por)
+        select ${t}, ${p}, x.id, 'foto', 'frente', a.caminho, 'jpg', 1, now(), coalesce(app_current_user(), gen_random_uuid()) from x, a`,
+  // a versão precisa da avaliação (COM_MAE); alterado_por pelo gatilho anthropometry_versoes_regras
+  anthropometry_versoes: (t, p) =>
+    sql`with x as (insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm) values (${t}, ${p}, '2026-01-01', 70, 175) returning id)
+        insert into anthropometry_versoes (tenant_id, patient_id, anthropometry_id, versao, dados, justificativa, alterado_por)
+        select ${t}, ${p}, x.id, 1, '{}', 'Teste de isolamento', coalesce(app_current_user(), gen_random_uuid()) from x`,
   // Plano 28 (spec §9.1): uma linha por tenant — a fábrica roda duas vezes por tenant (on conflict); publicada, para o teste
   // do publico ter o que ler (PUBLICO_LIBERADO); foto nula (FK para stored_files)
   site_profissional: (t) => sql`insert into site_profissional (tenant_id, publicado_em, chamada) values (${t}, now(), 'Chamada') on conflict (tenant_id) do nothing`,
@@ -308,7 +321,7 @@ const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina
 /** Tabelas append-only: UPDATE/DELETE já são negados por permissão. */
 // Plano 22 (EP-D41): exam_interpretacoes e exam_versoes — UPDATE, DELETE e TRUNCATE revogados (rls_exames_catalogo)
 // Plano 25: recados (UPDATE, DELETE e TRUNCATE revogados) e chat_mensagens (UPDATE só das colunas do anexo, GRANT de colunas)
-const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autorizacoes', 'ia_nutri_consentimentos', 'exam_interpretacoes', 'exam_versoes', 'aniversario_autorizacoes', 'recados', 'chat_mensagens']);
+const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autorizacoes', 'ia_nutri_consentimentos', 'exam_interpretacoes', 'exam_versoes', 'aniversario_autorizacoes', 'recados', 'chat_mensagens', 'anthropometry_versoes']);
 /**
  * D9 (Plano 11): UPDATE permitido, DELETE negado à equipe — ia_tarefas pelo gatilho ia_tarefas_sem_apagar (só o worker
  * apaga, na anonimização) e ia_uso por REVOKE. O teste de DELETE do tenant B pula o DELETE e confere que nada sumiu.
@@ -381,6 +394,10 @@ const IMUTAVEIS = new Set([
   'chat_leituras',
   // Plano 26: equipe_membros_regras recusa mudar id/tenant_id/user_id/papel/convidada_por/created_at com 42501 antes da RLS
   'equipe_membros',
+  // Plano 21: anthropometry_files_imutavel (0146) recusa qualquer mudança com 42501 antes da RLS
+  'anthropometry_files',
+  // Plano 21: anthropometry_colunas_fixas (0146) recusa mudar tenant_id/patient_id (colunas fixas) com 42501 antes da RLS
+  'anthropometry',
   // Plano 28 (SP-D51): `opinioes` fica FORA desta lista — mover para outro tenant ou paciente cai na RLS ("row-level
   // security") pelo RETURN NEW antecipado do opinioes_regras; o 42501 do próprio gatilho (a nutri movendo patient_id, id ou
   // created_at dentro do tenant, o caso que a RLS não barra) está em src/modules/site/banco.test.ts
@@ -421,8 +438,10 @@ const SO_APAGA: Record<string, SQL> = {
  * Plano 10A: notas, recibos e códigos apontam para `signed_documents`, que aponta para `stored_files` e `patients`;
  * Plano 17: `lembretes_rotina_envios` aponta para `lembretes_rotina` com cascata — apagar o lembrete antes zeraria as marcas de B;
  * Plano 23: `appointments`, `availability_rules` e `public_booking_requests` apontam para `locais_atendimento` com FK NO ACTION).
+ * Plano 21 (spec §9.8, AF-D55; exceção registrada ao "só acrescentar no fim"): `anthropometry` entra imediatamente antes de
+ * `patients` (FK NO ACTION de `anthropometry_paciente_fk`; a cascata zeraria as versões de B antes da contagem).
  */
-const ULTIMAS = ['meals', 'meal_plans', 'recipes', 'contents', 'anamnesis_templates', 'foods', 'appointments', 'locais_atendimento', 'signed_documents', 'stored_files', 'lembretes_rotina', 'patients'];
+const ULTIMAS = ['meals', 'meal_plans', 'recipes', 'contents', 'anamnesis_templates', 'foods', 'appointments', 'locais_atendimento', 'signed_documents', 'stored_files', 'lembretes_rotina', 'anthropometry', 'patients'];
 
 const app = makeDb(inject('appDatabaseUrl'));
 const owner = makeDb(inject('ownerDatabaseUrl'));
@@ -563,6 +582,10 @@ const COM_MAE = new Set([
   // Plano 22: a recusa dos negativos de INSERT vem de exams; prova própria em src/modules/exames/banco.test.ts
   'exam_interpretacoes',
   'exam_versoes',
+  // Plano 21 (spec §9.8, RNF-333 b): FK NOT NULL para a avaliação — a recusa dos negativos de INSERT vem da RLS de
+  // anthropometry; a prova própria da política das duas tabelas está em src/db/avaliacao-fisica-schema.test.ts
+  'anthropometry_files',
+  'anthropometry_versoes',
 ]);
 /**
  * Plano 26 (spec §9.1): tabelas cujo gatilho recusa (42501, mensagem própria) a escrita da sessão `recepcao` antes da RLS —

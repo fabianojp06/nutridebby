@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { consultaDireta } from '../../../test/agenda';
+import { avaliacaoCheia, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
 import { makeDb } from '../../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant } from '../../../test/pacientes';
 import { planoPublicado } from '../../../test/plano';
 import { closeDb } from '@/db/client';
-import { tenants } from '@/db/schema';
+import { anthropometry, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
@@ -96,5 +97,41 @@ describe('RN-214 (§4.5): com o peso oculto, nenhuma tela mostra que houve medi�
     expect(JSON.stringify(jornada)).not.toContain('Medidas de');
     const medidas = await evolucaoParaPaciente(ctx, tenant, app.db);
     expect(medidas.series).toEqual([]); // a página mostra o texto neutro (page.test.ts), não "Registre mais uma avaliação"
+  });
+});
+
+describe('Plano 21 (CS-332): a avaliação "cheia" com o peso oculto', () => {
+  it('nada muda do comportamento de hoje: nenhum peso ou IMC (nem estimado, nem da gestante) e nada fora da lista fechada', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const ctx = ctxPaciente(T.tenantId, p.id);
+    const base = { tenantId: T.tenantId, patientId: p.id };
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(anthropometry).values([
+          { ...base, data: '2026-03-18', pesoKg: 81.37, alturaCm: 170, circunferencias: { cintura: 92 } },
+          avaliacaoCheia({ ...base, data: '2026-09-22', pesoKg: 78.62, alturaCm: 170, pesoEstimado: false }),
+        ]),
+      app.db,
+    );
+    await definirPesoOculto(T.ctx, p.id, true, { db: app.db });
+    const [tenant] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    const agora = new Date();
+    agora.setUTCSeconds(27, 214);
+    const respostas = {
+      jornada: await jornadaDoPaciente(ctx, { ...tenant, mostrarPercGorduraPaciente: true }, agora, app.db),
+      mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db),
+      medidas: await evolucaoParaPaciente(ctx, { ...tenant, mostrarPercGorduraPaciente: true }, app.db),
+    };
+    for (const [nome, r] of Object.entries(respostas)) {
+      expect(semHorarios(r), nome).not.toMatch(PESO_OU_IMC);
+      for (const x of PROIBIDOS_DA_CHEIA) expect(JSON.stringify(r), `${nome}: ${x}`).not.toContain(x);
+      // Plano 21 (T7): a fase e a marca dos pontos (RN-355) são do painel; nunca saem no portal
+      for (const x of ['Gestante', '"marca"', '"fase"', '"grupo"']) expect(JSON.stringify(r), `${nome}: ${x}`).not.toContain(x);
+    }
+    for (const s of respostas.medidas.series) for (const x of s.pontos) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
+    expect(respostas.medidas.series.map((s) => s.id)).toContain('circ_braco_relaxado_d');
+    expect(respostas.mini.pontos).toEqual([]);
   });
 });

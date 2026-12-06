@@ -62,6 +62,9 @@ export const ROTAS_DA_RECEPCAO: readonly string[] = [
   '/painel/relatorios/ranking',
   '/painel/relatorios/imprimir',
   '/api/painel/relatorios/csv',
+  // Plano 28, T10b (RN-596): a busca do cabeçalho — a página de resultados e a rota das sugestões
+  '/painel/busca',
+  '/api/painel/busca',
 ];
 
 /**

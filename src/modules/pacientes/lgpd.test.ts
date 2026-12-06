@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -45,6 +46,9 @@ import { anexosDoPaciente, anonimizarVencidos, apagarFotosDoDiario, apagarTarefa
 import { gravarCadastro } from './cadastro';
 import { criarPaciente } from './pacientes';
 import { hojeNoFuso, somarDias } from './datas';
+import { anthropometry, anthropometryFiles, anthropometryVersoes } from '@/db/schema';
+import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes, incluirArquivoDaAvaliacao } from './avaliacao-arquivos';
+import type { Tx } from '@/db/client';
 
 // Rodada 2 da T13: a varredura da anonimização (listarTenantsParaVarredura) só passa pelos tenants deste arquivo — os
 // arquivos de teste rodam em paralelo no mesmo banco, cada um com o seu dataDir (implementação real por baixo)
@@ -72,6 +76,16 @@ vi.mock('@/modules/ia/nutri-paciente/lgpd', async (importOriginal) => {
 // envios não) ou, uma vez só, `execute` (a rede do cadastro, o primeiro passo do tenant)
 // Plano 29: também `delete`, uma vez só (a rede das tarefas, o primeiro DELETE do tenant)
 const falhas = vi.hoisted(() => ({ porTenant: new Map<string, { metodo: 'select' | 'execute' | 'delete'; umaVez: boolean }>() }));
+vi.mock('./avaliacao-arquivos', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./avaliacao-arquivos')>();
+  return {
+    ...real,
+    apagarArquivosDasAvaliacoes: vi.fn(real.apagarArquivosDasAvaliacoes),
+    arquivosDeAvaliacaoRestantes: vi.fn(real.arquivosDeAvaliacaoRestantes),
+    apagarArquivosDosAnonimizados: vi.fn(real.apagarArquivosDosAnonimizados),
+  };
+});
+
 vi.mock('@/db/tenant', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/db/tenant')>();
   const withTenant: typeof real.withTenant = (ctx, fn, db) => {
@@ -1551,5 +1565,237 @@ describe('Plano 27 — as metas na LGPD (RN-550; Res. CFN 594/2017, art. 3º, VI
     expect((await ler(T.ctx, p.id)).anonimizadoEm).not.toBeNull();
     expect(await metasDe(p.id)).toEqual(antes);
     expect(await registrosDe(p.id)).toEqual(registros);
+  });
+});
+
+describe('Plano 21 — fotos e anexos da avaliação física na LGPD (RN-352, R-346)', () => {
+  const owner = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => owner.pool.end());
+  const PDF_ANEXO = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300, 0x20)]);
+  const worker = (T: TenantDeTeste) => ({ tenantId: T.tenantId, role: 'worker' as const });
+
+  /**
+   * Uma avaliação com observação, uma versão (justificativa; `dados` com a observação antiga) e uma foto (com a concordância)
+   * e um anexo, gravados pela nutricionista antes do bloqueio (fora de sessão, o gatilho anthropometry_files_regras recusa).
+   */
+  async function avaliacaoComArquivos(T: TenantDeTeste, patientId: string) {
+    const [a] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({ tenantId: T.tenantId, patientId, data: '2026-09-01', pesoKg: 70, alturaCm: 170, metodoComposicao: 'nenhum', fase: 'adulto', observacao: 'Observação da equipe' })
+          .returning({ id: anthropometry.id }),
+      app.db,
+    );
+    await withTenant(
+      T.ctx,
+      async (tx) => {
+        await tx.insert(anthropometryVersoes).values({
+          tenantId: T.tenantId,
+          patientId,
+          anthropometryId: a.id,
+          versao: 1,
+          dados: { peso_kg: 70, observacao: 'Observação antiga' },
+          justificativa: 'Correção do peso medido',
+          alteradoPor: T.nutriId,
+        });
+        await tx.update(anthropometry).set({ pesoKg: 71 }).where(eq(anthropometry.id, a.id));
+      },
+      app.db,
+    );
+    const registrar = (tipo: 'foto' | 'anexo') => async (tx: Tx, f: { caminho: string; bytes: number }) => {
+      await tx.insert(anthropometryFiles).values({
+        tenantId: T.tenantId,
+        patientId,
+        anthropometryId: a.id,
+        tipo,
+        posicao: tipo === 'foto' ? 'frente' : null,
+        arquivoPath: f.caminho,
+        formato: tipo === 'foto' ? 'jpg' : 'pdf',
+        bytes: f.bytes,
+        concordanciaEm: tipo === 'foto' ? new Date() : null,
+        criadoPor: T.nutriId,
+      });
+    };
+    const foto = await salvarArquivo(T.ctx, { tipo: 'avaliacao_foto', conteudo: JPEG, permitidos: ['jpg'], patientId, registrar: registrar('foto') }, { db: app.db, dataDir });
+    const anexo = await salvarArquivo(T.ctx, { tipo: 'avaliacao_anexo', conteudo: PDF_ANEXO, permitidos: ['pdf'], patientId, registrar: registrar('anexo') }, { db: app.db, dataDir });
+    return { id: a.id, caminhos: [foto.caminho, anexo.caminho] };
+  }
+  const linhasDe = (T: TenantDeTeste, patientId: string) =>
+    withTenant(T.ctx, (tx) => tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.patientId, patientId)), app.db);
+  const arquivosGuardados = (T: TenantDeTeste, patientId: string) =>
+    withTenant(T.ctx, (tx) => tx.select({ c: storedFiles.caminho }).from(storedFiles).where(eq(storedFiles.patientId, patientId)), app.db);
+  const bloquearVencido = (T: TenantDeTeste, patientId: string) =>
+    withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-09-30' }).where(eq(patients.id, patientId)), app.db);
+
+  it('a anonimização apaga cada foto e anexo com a linha no naMesmaTransacao, depois dos termos e antes dos anexos; a justificativa vira o marcador e a observação some', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(500)]);
+    await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Hemograma', data: '2026-09-01', valores: [], arquivo: PDF }, deps);
+    const [exame] = await withTenant(T.ctx, (tx) => tx.select().from(exams).where(eq(exams.patientId, p.id)), app.db);
+    const termo = await termoEmPapel(T, p.id);
+    const av = await avaliacaoComArquivos(T, p.id);
+    for (const c of av.caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(true);
+    expect(await withTenant(T.ctx, (tx) => anexosDoPaciente(tx, p.id), app.db), 'anexosDoPaciente não recebe os tipos novos').toEqual([exame.arquivoPath]);
+    await bloquearVencido(T, p.id);
+    vi.mocked(apagarArquivo).mockClear();
+
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+    expect((await ler(T.ctx, p.id)).anonimizadoEm?.toISOString()).toBe(now.toISOString());
+    const chamadas = vi.mocked(apagarArquivo).mock.calls;
+    const caminhos = chamadas.map(([, f]) => ('caminho' in f ? f.caminho : f.id));
+    for (const c of av.caminhos) {
+      const i = caminhos.indexOf(c);
+      expect(i, 'o arquivo da avaliação sai no seu apagarArquivo').toBeGreaterThanOrEqual(0);
+      expect(i, 'depois do termo da autorização de IA').toBeGreaterThan(caminhos.indexOf(termo));
+      expect(i, 'antes do laço de anexosDoPaciente').toBeLessThan(caminhos.indexOf(exame.arquivoPath!));
+      expect(chamadas[i][2]).toMatchObject({ removerAntesDoCommit: true, naMesmaTransacao: expect.any(Function) });
+      expect(existsSync(resolverCaminho(dataDir, c))).toBe(false);
+    }
+    expect(await linhasDe(T, p.id)).toEqual([]);
+    expect(await arquivosGuardados(T, p.id)).toEqual([]);
+    // a avaliação e as versões ficam (prontuário desidentificado), sem os textos livres da equipe (AF-D48)
+    const [aval] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, av.id)), app.db);
+    expect(aval).toMatchObject({ observacao: null, pesoKg: 71 });
+    const versoes = await withTenant(T.ctx, (tx) => tx.select().from(anthropometryVersoes).where(eq(anthropometryVersoes.anthropometryId, av.id)), app.db);
+    expect(versoes).toEqual([expect.objectContaining({ versao: 1, justificativa: 'Texto removido na anonimização.', dados: { peso_kg: 70 } })]);
+  });
+
+  it('um arquivo de avaliação gravado entre o passo próprio e o UPDATE desfaz a anonimização (log só com o código); no dia seguinte, ele sai', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const av = await avaliacaoComArquivos(T, p.id);
+    await bloquearVencido(T, p.id);
+    const intruso = `${T.tenantId}/avaliacao_foto/${randomUUID()}.jpg`;
+    const real = await vi.importActual<typeof import('./avaliacao-arquivos')>('./avaliacao-arquivos');
+    // o gancho: depois do passo próprio, uma foto nova (gravada sem os gatilhos, como uma corrida que eles não pegassem)
+    vi.mocked(apagarArquivosDasAvaliacoes).mockImplementationOnce(async (ctx, id, d) => {
+      const n = await real.apagarArquivosDasAvaliacoes(ctx, id, d);
+      mkdirSync(path.dirname(resolverCaminho(dataDir, intruso)), { recursive: true });
+      writeFileSync(resolverCaminho(dataDir, intruso), JPEG);
+      const c = await owner.pool.connect();
+      try {
+        await c.query('begin');
+        await c.query("set local session_replication_role = 'replica'");
+        await c.query(`insert into stored_files (tenant_id, patient_id, tipo, caminho, bytes, mime) values ($1, $2, 'avaliacao_foto', $3, $4, 'image/jpeg')`, [T.tenantId, id, intruso, JPEG.length]);
+        await c.query(
+          `insert into anthropometry_files (tenant_id, patient_id, anthropometry_id, tipo, posicao, arquivo_path, formato, bytes, concordancia_em, concordancia_por, criado_por)
+           values ($1, $2, $3, 'foto', 'costas', $4, 'jpg', $5, now(), $6, $6)`,
+          [T.tenantId, id, av.id, intruso, JPEG.length, T.nutriId],
+        );
+        await c.query('commit');
+      } finally {
+        c.release();
+      }
+      return n;
+    });
+    vi.mocked(arquivosDeAvaliacaoRestantes).mockClear();
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      expect(await anonimizarSo(T)).toEqual({ anonimizados: 0 });
+      expect(erro).toHaveBeenCalledWith({ motivo: 'erro', tenantId: T.tenantId }, 'falha ao anonimizar paciente');
+      expect(JSON.stringify(erro.mock.calls)).not.toContain(intruso); // RNF-11: só o código do erro
+    } finally {
+      erro.mockRestore();
+    }
+    // quem desfez foi a conferência depois do UPDATE ("arquivo de avaliação novo durante a anonimização")
+    expect(await vi.mocked(arquivosDeAvaliacaoRestantes).mock.results.at(-1)?.value).toBe(true);
+    expect((await ler(T.ctx, p.id)).anonimizadoEm).toBeNull();
+    const [v] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometryVersoes).where(eq(anthropometryVersoes.anthropometryId, av.id)), app.db);
+    expect(v.justificativa, 'desfeito: a versão ainda não foi desidentificada').toBe('Correção do peso medido');
+    expect((await linhasDe(T, p.id)).map((l) => l.arquivoPath)).toEqual([intruso]);
+
+    expect(await anonimizarSo(T)).toEqual({ anonimizados: 1 });
+    expect(await linhasDe(T, p.id)).toEqual([]);
+    expect(await arquivosGuardados(T, p.id)).toEqual([]);
+    expect(existsSync(resolverCaminho(dataDir, intruso))).toBe(false);
+  });
+
+  it('rede de segurança (R-346): já anonimizado com arquivo de avaliação perde arquivo e linha; o bloqueado (guarda não vencida) e o ativo ficam com os deles', async () => {
+    const T = await novoTenant(app.db);
+    const anonimizado = await novoPaciente(app.db, T.ctx);
+    const bloqueado = await novoPaciente(app.db, T.ctx, { nome: 'Carla Dias' });
+    const ativo = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const doAnonimizado = await avaliacaoComArquivos(T, anonimizado.id);
+    const doBloqueado = await avaliacaoComArquivos(T, bloqueado.id);
+    const doAtivo = await avaliacaoComArquivos(T, ativo.id);
+    // volta atrás de imagem: a anonimização da imagem anterior ao PR 1 não conhecia os arquivos da avaliação
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-09-01' }).where(eq(patients.id, anonimizado.id)), app.db);
+    await withTenant(worker(T), (tx) => tx.update(patients).set({ anonimizadoEm: new Date('2026-09-02T09:00:00Z') }).where(eq(patients.id, anonimizado.id)), app.db);
+    // bloqueio (pedido de exclusão atendido): fotos e anexos ficam, como prontuário
+    await atenderPedidoExclusao(T.ctx, T.tenant, bloqueado.id, bloqueado.nome, deps);
+    const [job] = await jobsDaExclusao(bloqueado.id);
+    await concluirExclusaoAtendida(job, { db: app.db, dataDir, ultimaTentativa: false });
+    vi.mocked(apagarArquivosDosAnonimizados).mockClear();
+
+    expect(await anonimizarSo(T)).toEqual({ anonimizados: 0 });
+    expect(vi.mocked(apagarArquivosDosAnonimizados)).toHaveBeenCalledTimes(1);
+    expect(await linhasDe(T, anonimizado.id)).toEqual([]);
+    expect(await arquivosGuardados(T, anonimizado.id)).toEqual([]);
+    for (const c of doAnonimizado.caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(false);
+    for (const [p, av] of [[bloqueado, doBloqueado], [ativo, doAtivo]] as const) {
+      expect(await linhasDe(T, p.id), p.nome).toHaveLength(2);
+      for (const c of av.caminhos) expect(existsSync(resolverCaminho(dataDir, c)), p.nome).toBe(true);
+    }
+    expect((await ler(T.ctx, bloqueado.id)).anonimizadoEm).toBeNull();
+    // a avaliação do anonimizado fica (prontuário desidentificado)
+    expect(await withTenant(T.ctx, (tx) => tx.select({ id: anthropometry.id }).from(anthropometry).where(eq(anthropometry.id, doAnonimizado.id)), app.db)).toHaveLength(1);
+  });
+
+  it('T8: bloqueio (pedido de exclusão atendido) mantém as fotos e os anexos incluídos pela tela (são prontuário); no fim da guarda, a anonimização os apaga', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '170', fase: 'adulto', metodo: 'nenhum' }), deps);
+    const jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#88aa44' } }).jpeg().toBuffer();
+    // pelo serviço da tela (incluirArquivoDaAvaliacao), não direto no banco
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: jpeg }, { db: app.db, dataDir });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'costas', concordou: 'on', conteudo: jpeg }, { db: app.db, dataDir });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'laudo_equipamento', conteudo: PDF_ANEXO }, { db: app.db, dataDir });
+    const caminhos = (await linhasDe(T, p.id)).map((l) => l.arquivoPath);
+    expect(caminhos).toHaveLength(3);
+
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const [job] = await jobsDaExclusao(p.id);
+    await concluirExclusaoAtendida(job, { db: app.db, dataDir, ultimaTentativa: false });
+    expect((await ler(T.ctx, p.id)).status).toBe('bloqueado');
+    expect(await linhasDe(T, p.id), 'o bloqueio mantém as linhas').toHaveLength(3);
+    for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c)), 'e os arquivos').toBe(true);
+
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ anonimizarApos: '2026-09-30' }).where(eq(patients.id, p.id)), app.db);
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+    expect(await linhasDe(T, p.id)).toEqual([]);
+    expect(await arquivosGuardados(T, p.id)).toEqual([]);
+    for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(false);
+    expect(await withTenant(T.ctx, (tx) => tx.select({ id: anthropometry.id }).from(anthropometry).where(eq(anthropometry.id, id)), app.db), 'a avaliação fica (prontuário desidentificado)').toHaveLength(1);
+  });
+
+  it('T8: o texto da aba Privacidade não muda — o que se apaga na hora do bloqueio não inclui a avaliação física', () => {
+    const fonte = readFileSync(path.resolve(__dirname, '../../app/painel/pacientes/[id]/privacidade/page.tsx'), 'utf8');
+    const [texto] = fonte.match(/`Durante o prazo de guarda do prontuário[^`]*`/) ?? [''];
+    expect(texto, 'o texto é lido (controle positivo)').toContain('Na hora são apagadas as fotos do diário, os exames enviados pelo app que ainda não foram aceitos, as autorizações de WhatsApp, as notificações no app, os convites e as conversas com a ${NOME_IA_NUTRI}');
+    expect(texto).not.toMatch(/avalia|antropometr|anexo/i);
+  });
+
+  it('rede de segurança: erro de disco vai para o log só com o código; a linha e o registro do arquivo ficam para o dia seguinte', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const av = await avaliacaoComArquivos(T, p.id);
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-09-01' }).where(eq(patients.id, p.id)), app.db);
+    await withTenant(worker(T), (tx) => tx.update(patients).set({ anonimizadoEm: new Date('2026-09-02T09:00:00Z') }).where(eq(patients.id, p.id)), app.db);
+    const naoPasta = path.join(dataDir, `arquivo-${randomUUID()}`);
+    writeFileSync(naoPasta, 'x'); // o "dataDir" é um arquivo: o rm falha com ENOTDIR
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      vi.mocked(listarTenantsParaVarredura).mockResolvedValueOnce([{ id: T.tenantId, fuso: T.tenant.fuso }]);
+      await anonimizarVencidos(app.db, now, { dataDir: naoPasta });
+      expect(erro).toHaveBeenCalledWith({ motivo: 'ENOTDIR', tenantId: T.tenantId }, 'falha ao apagar arquivos da avaliação física de paciente anonimizado');
+      expect(JSON.stringify(erro.mock.calls)).not.toContain(naoPasta);
+    } finally {
+      erro.mockRestore();
+    }
+    expect(await linhasDe(T, p.id)).toHaveLength(2);
+    expect((await arquivosGuardados(T, p.id)).map((x) => x.c).sort()).toEqual([...av.caminhos].sort());
   });
 });

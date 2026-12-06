@@ -3,6 +3,8 @@ import { closeDb, getDb } from '@/db/client';
 import { getAuth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { MSG_BUSCA } from '@/modules/busca/textos';
+import { recepcaoComLogin } from '../../../../../test/equipe';
+import { novoConteudo } from '../../../../../test/conteudos';
 import { nutriComDpa } from '../../../../../test/nutri';
 import { novoPaciente } from '../../../../../test/pacientes';
 import { criarEEntrar } from '../../../../../test/sessao';
@@ -97,5 +99,35 @@ describe('GET /api/painel/busca (RN-592, RN-595)', () => {
     const log = capturado.join('\n');
     expect(log).toMatch(/Error/); // o registro da falha existe (controle positivo da captura)
     expect(log).not.toMatch(/zuleika|prado|Failed query|params/i);
+  });
+
+  it('T10b: a recepção ativa recebe 200 só com "pacientes" (link do cadastro) e "telas"; conteúdos e modelos vazios; o Financeiro só com a permissão', async () => {
+    const A = await nutriComDpa(db, auth);
+    const p = await novoPaciente(db, A.ctx, { nome: 'Zuleika Prado', email: 'zuleika@ex.com' });
+    await novoConteudo(db, A as unknown as Parameters<typeof novoConteudo>[1], { titulo: 'Zuleika e o café' });
+    const sem = await recepcaoComLogin(db, auth, A.tenantId, { nutriId: A.ctx.actorUserId });
+    const r = await pedir('Zuleika', sem.cookie);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const corpo = (await r.json()) as Record<string, Record<string, unknown>[]>;
+    expect(Object.keys(corpo).sort()).toEqual(['conteudos', 'modelos', 'pacientes', 'telas']);
+    expect(corpo.pacientes).toEqual([{ id: p.id, rotulo: 'Zuleika Prado', detalhe: '', href: `/painel/cadastro/${p.id}` }]);
+    expect(corpo.conteudos).toEqual([]);
+    expect(corpo.modelos).toEqual([]);
+    const hrefs = async (q: string, cookie: string) => ((await (await pedir(q, cookie)).json()) as { telas: { href: string }[] }).telas.map((t) => t.href);
+    expect(await hrefs('agenda', sem.cookie)).toContain('/painel/agenda');
+    expect(await hrefs('site', sem.cookie)).toEqual([]);
+    expect(await hrefs('caixa', sem.cookie)).toEqual([]);
+    const com = await recepcaoComLogin(db, auth, A.tenantId, { financeiro: true, nutriId: A.ctx.actorUserId });
+    expect(await hrefs('caixa', com.cookie)).toContain('/painel/financeiro');
+    expect(capturado.join('\n')).not.toMatch(/zuleika/i);
+  });
+
+  it('T10b: a recepção desativada recebe 403 (e a sem sessão, 401)', async () => {
+    const A = await nutriComDpa(db, auth);
+    const desativada = await recepcaoComLogin(db, auth, A.tenantId, { nutriId: A.ctx.actorUserId, desativada: true });
+    const r = await pedir('ana', desativada.cookie);
+    expect(r.status).toBe(403);
+    expect(r.headers.get('cache-control')).toBe('no-store');
   });
 });

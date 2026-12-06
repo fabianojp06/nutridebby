@@ -7,6 +7,8 @@ import { resumoDoDiaNaTransacao, type ResumoDoDia } from '@/modules/agenda/inici
 import { contarOpinioesNovasNaTransacao } from '@/modules/site/opinioes';
 import { contarPendenciasDePresencaNaTransacao, indicadoresDaAgendaNaTransacao, novidadesDaAgendaNaTransacao, type Indicadores, type Novidades } from '@/modules/agenda/presenca';
 import { contarSolicitacoesNaTransacao } from '@/modules/agenda/solicitacoes';
+import { contadorDeMensagensNaTransacao, haConversaLiberadaNaTransacao } from '@/modules/mensagens/caixa';
+import { tarefasDoInicioNaTransacao } from '@/modules/tarefas/tarefas';
 import { contarAguardandoAssinatura } from '@/modules/documentos/documentos';
 import { pedidosDoTitularAbertosNaTransacao, type PedidoDoTitularAberto } from '@/modules/pacientes/lgpd';
 import { metricasDeSucessoNaTransacao, type MetricasSucesso } from '@/modules/plataforma/metricas-sucesso';
@@ -56,7 +58,9 @@ const NUTRI = ['nutri'] as const;
 
 export type DadosDaAgenda = { indicadores: Indicadores; pendentes: number; novidades: Novidades };
 
-/** Os cartões na ordem de hoje (spec §4.3). Ids reservados, na posição deles: `mensagens` (Plano 25), `tarefas` (29), `opinioes-novas` (28 PR 2). */
+export type DadosDeTarefas = { atrasadas: number; hoje: number };
+
+/** Os cartões na ordem de hoje (spec §4.3): `tarefas` (Plano 29) e `mensagens` (25) depois dos cartões do 23, antes de `opinioes-novas` (28 PR 2). */
 export const CARTOES_DO_INICIO: readonly CartaoDoInicio[] = [
   { id: 'proxima', guia: 'proxima-consulta', papeis: NUTRI, aparece: sempre, ler: (tx, c) => dia(tx, c) },
   { id: 'hoje', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => (await dia(tx, c)).hoje },
@@ -89,6 +93,28 @@ export const CARTOES_DO_INICIO: readonly CartaoDoInicio[] = [
   { id: 'solicitacoes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarSolicitacoesNaTransacao(tx, c.tenant, c.agora); return n > 0 ? n : null; } },
   // Plano 23 (US-412, §4.1): só quando alguém faz aniversário hoje
   { id: 'aniversariantes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarAniversariantesDeHojeNaTransacao(tx, c.tenant.fuso, c.agora); return n > 0 ? n : null; } },
+  // Plano 29 (T10c, RN-585, RN-609): só com tarefa aberta para hoje ou atrasada; só os dois números (o `itens` da variante, com
+  // título e nome do paciente, nem sai do `ler`). A variante `(tx)` mantém a transação única do `lerInicio`.
+  {
+    id: 'tarefas',
+    papeis: NUTRI,
+    aparece: sempre,
+    ler: async (tx, c): Promise<DadosDeTarefas | null> => {
+      const { atrasadas, hoje } = await tarefasDoInicioNaTransacao(tx, c.tenant.fuso, c.agora);
+      return atrasadas + hoje > 0 ? { atrasadas, hoje } : null;
+    },
+  },
+  // Plano 25 (T10c, RN-585): com conversa liberada para algum paciente ou com mensagem não lida; só o número, sem nome nem texto
+  {
+    id: 'mensagens',
+    papeis: NUTRI,
+    aparece: sempre,
+    ler: async (tx) => {
+      const naoLidas = await contadorDeMensagensNaTransacao(tx);
+      if (naoLidas > 0) return naoLidas;
+      return (await haConversaLiberadaNaTransacao(tx)) ? 0 : null;
+    },
+  },
   // Plano 28 (T8, RN-584, SP-D77): só com opinião nova para moderar
   { id: 'opinioes-novas', papeis: NUTRI, aparece: sempre, ler: (tx) => contarOpinioesNovasNaTransacao(tx) },
   // US-046 / D17

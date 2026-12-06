@@ -4,7 +4,7 @@
  * fila de dúvidas, regra 8) e nunca o texto (teste das chaves).
  */
 import { sql, type SQL } from 'drizzle-orm';
-import { getDb, type Db } from '@/db/client';
+import { getDb, type Db, type Tx } from '@/db/client';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { PACIENTES_POR_PAGINA } from './constantes';
 import { exigirNutri } from './sessao';
@@ -105,20 +105,29 @@ export async function caixaDeMensagens(
  */
 export async function contadorDeMensagens(ctx: TenantContext, db: Db = getDb()): Promise<number> {
   exigirNutri(ctx);
-  const r = await withTenant(
-    ctx,
-    (tx) =>
-      tx.execute<{ n: number }>(sql`
-        select count(*)::int as n
-          from chat_conversas c
-          ${MARCADOR_DO_CONSULTORIO}
-         where c.tenant_id = app_current_tenant()
-           and exists (select 1 from chat_mensagens m
-                        where m.tenant_id = c.tenant_id and m.patient_id = c.patient_id and m.autor = 'paciente'
-                          and m.criada_em > lida.ate)`),
-    db,
-  );
+  return withTenant(ctx, (tx) => contadorDeMensagensNaTransacao(tx), db);
+}
+
+/**
+ * Plano 28 (T10c, RN-585): o mesmo número sobre o `tx` do chamador — o cartão "Mensagens" do Início lê na transação única do
+ * `lerInicio`. A sessão (`nutri`) é conferida por quem abriu a transação; a RLS vale como sempre. Só o número, sem auditRead.
+ */
+export async function contadorDeMensagensNaTransacao(tx: Tx): Promise<number> {
+  const r = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n
+      from chat_conversas c
+      ${MARCADOR_DO_CONSULTORIO}
+     where c.tenant_id = app_current_tenant()
+       and exists (select 1 from chat_mensagens m
+                    where m.tenant_id = c.tenant_id and m.patient_id = c.patient_id and m.autor = 'paciente'
+                      and m.criada_em > lida.ate)`);
   return r.rows[0].n;
+}
+
+/** Plano 28 (T10c, RN-585): há conversa liberada para algum paciente (o cartão "Mensagens" aparece mesmo sem não lida). Só um booleano. */
+export async function haConversaLiberadaNaTransacao(tx: Tx): Promise<boolean> {
+  const r = await tx.execute<{ ha: boolean }>(sql`select exists (select 1 from chat_conversas c where c.tenant_id = app_current_tenant() and c.liberada_em is not null) as ha`);
+  return r.rows[0].ha;
 }
 
 /**

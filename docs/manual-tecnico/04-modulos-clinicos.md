@@ -408,7 +408,7 @@ com a autorização vigente; as respostas brutas do questionário nunca.
 
 ### 4.2.4 Antropometria (US-013) e gasto energético (US-014)
 
-**Arquivos:** `formulas.ts` (puro, usado no servidor e na prévia do navegador), `antropometria.ts`, `antropometria-constantes.ts`, `gasto-energetico.ts`.
+**Arquivos:** `formulas.ts` (puro, usado no servidor e na prévia do navegador; desde o Plano 21 só guarda `imc` e o gasto e reexporta `formulas-composicao.ts`), `antropometria.ts`, `antropometria-constantes.ts`, `gasto-energetico.ts`. A avaliação física do Plano 21 (método, fase, protocolos novos, versões, fotos e anexos) está na [§4.7](#47-avaliação-física-plano-21-prs-1-e-2); esta seção descreve o que vem do MVP.
 
 **Tabelas:** `anthropometry` 🔒 (`imc` gerado pelo banco; `densidade numeric(6,5)`; `perc_gordura numeric(5,2)`) e `energy_calcs` 🔒 (entradas e resultado com 6 casas; CHECK idade ≥ 18 e fator 1,00–2,50).
 
@@ -418,34 +418,34 @@ Unidades: peso P em kg, altura A em cm, idade I em anos completos, soma de dobra
 
 | Fórmula | Implementação | Onde |
 |---|---|---|
-| IMC = P / (A/100)² | `imc()` no navegador; no banco, coluna gerada `round(peso_kg / ((altura_cm/100)^2), 2)` | `formulas.ts:28`; `src/db/schema/pacientes.ts` (`anthropometry.imc`) |
-| Harris-Benedict, homem: 66,47 + 13,75·P + 5,003·A − 6,755·I | `tmb('harris_benedict')` | `formulas.ts:89-90` |
-| Harris-Benedict, mulher: 655,1 + 9,563·P + 1,85·A − 4,676·I | idem | `formulas.ts:90` |
-| Mifflin-St Jeor: 10·P + 6,25·A − 5·I + 5 (H) / − 161 (M) | `tmb('mifflin')` | `formulas.ts:91-92` |
-| FAO/OMS 18–29: 15,3·P + 679 (H) / 14,7·P + 496 (M) | `tmb('fao_oms')`; menor de 18 lança erro (RN-17) | `formulas.ts:93-95` |
-| FAO/OMS 30–59: 11,6·P + 879 (H) / 8,7·P + 829 (M) | idem | `formulas.ts:96` |
-| FAO/OMS ≥ 60: 13,5·P + 487 (H) / 10,5·P + 596 (M) | idem | `formulas.ts:97` |
-| GET = TMB × fator (1,00–2,50) | `gastoTotal()`: TMB sem arredondar, resultado limpo em 6 casas (1302,5 × 1,40 daria 1823,4999… em JS) | `formulas.ts:101-108` |
-| Jackson & Pollock: D = a − b·S + c·S² − d·I | `densidadeJP()` com `COEF_JP` | `formulas.ts:34-42` |
-| JP3 homem (peitoral, abdominal, coxa): 1,10938 / 0,0008267 / 0,0000016 / 0,0002574 | `COEF_JP.jp3.M`, `JP3.M` | `formulas.ts:21,35` |
-| JP3 mulher (tríceps, supra-ilíaca, coxa): 1,0994921 / 0,0009929 / 0,0000023 / 0,0001392 | `COEF_JP.jp3.F`, `JP3.F` | `formulas.ts:21,35` |
-| JP7 homem (7 dobras): 1,112 / 0,00043499 / 0,00000055 / 0,00028826 | `COEF_JP.jp7.M` | `formulas.ts:36` |
-| JP7 mulher: 1,097 / 0,00046971 / 0,00000056 / 0,00012828 | `COEF_JP.jp7.F` | `formulas.ts:36` |
-| Siri: %G = 495 / D − 450 | `siri()` | `formulas.ts:45` |
+| IMC = P / (A/100)² | `imc()` no navegador; no banco, coluna gerada `round(peso_kg / ((altura_cm/100)^2), 2)` | `formulas.ts:14`; `src/db/schema/pacientes.ts` (`anthropometry.imc`) |
+| Harris-Benedict, homem: 66,47 + 13,75·P + 5,003·A − 6,755·I | `tmb('harris_benedict')` | `formulas.ts:33` |
+| Harris-Benedict, mulher: 655,1 + 9,563·P + 1,85·A − 4,676·I | idem | `formulas.ts:33` |
+| Mifflin-St Jeor: 10·P + 6,25·A − 5·I + 5 (H) / − 161 (M) | `tmb('mifflin')` | `formulas.ts:35` |
+| FAO/OMS 18–29: 15,3·P + 679 (H) / 14,7·P + 496 (M) | `tmb('fao_oms')`; menor de 18 lança erro (RN-17) | `formulas.ts:37-38` |
+| FAO/OMS 30–59: 11,6·P + 879 (H) / 8,7·P + 829 (M) | idem | `formulas.ts:39` |
+| FAO/OMS ≥ 60: 13,5·P + 487 (H) / 10,5·P + 596 (M) | idem | `formulas.ts:40` |
+| GET = TMB × fator (1,00–2,50) | `gastoTotal()`: TMB sem arredondar, resultado limpo em 6 casas (1302,5 × 1,40 daria 1823,4999… em JS) | `formulas.ts:51` |
+| Jackson & Pollock: D = a − b·S + c·S² − d·I | `densidadeJP()` com `COEF_JP` | `formulas-composicao.ts:188-196` |
+| JP3 homem (peitoral, abdominal, coxa): 1,10938 / 0,0008267 / 0,0000016 / 0,0002574 | `COEF_JP.jp3.M`; as dobras em `PROTOCOLOS` (`jp3`) | `formulas-composicao.ts:60-68,189` |
+| JP3 mulher (tríceps, supra-ilíaca, coxa): 1,0994921 / 0,0009929 / 0,0000023 / 0,0001392 | `COEF_JP.jp3.F`; idem | `formulas-composicao.ts:60-68,189` |
+| JP7 homem (7 dobras): 1,112 / 0,00043499 / 0,00000055 / 0,00028826 | `COEF_JP.jp7.M` | `formulas-composicao.ts:190` |
+| JP7 mulher: 1,097 / 0,00046971 / 0,00000056 / 0,00012828 | `COEF_JP.jp7.F` | `formulas-composicao.ts:190` |
+| Siri: %G = 495 / D − 450 | `siri()` | `formulas-composicao.ts:247` |
 
 Detalhes que mudam o resultado:
 
-- `calcularGordura` grava a densidade com 5 casas e o %G com 2, mas calcula o %G a partir da densidade **sem arredondar** (arredondar antes muda a 2ª casa) (`formulas.ts:66-74`).
-- Dobras fora de [1, 100] mm ficam ausentes; as presentes são arredondadas a 1 casa antes da conta (`dobrasNormalizadas`, `formulas.ts:51`).
-- Exibição de TMB e GET: `kcal(v)` = inteiro, meio para cima, depois de limpar o resíduo de ponto flutuante (RN-14; `formulas.ts:111`).
-- `compararTmb` devolve as três fórmulas lado a lado (`formulas.ts:113`).
+- `calcularGordura` grava a densidade com 5 casas e o %G com 2, mas calcula o %G a partir da densidade **sem arredondar** (arredondar antes muda a 2ª casa) (`formulas-composicao.ts:270-279`; o mesmo vale em `calcularComposicao`, o caminho com o portão do Plano 21).
+- Dobras fora de [1, 100] mm ficam ausentes; as presentes são arredondadas a 1 casa antes da conta (`dobrasNormalizadas`, `formulas-composicao.ts:253`).
+- Exibição de TMB e GET: `kcal(v)` = inteiro, meio para cima, depois de limpar o resíduo de ponto flutuante (RN-14; `formulas.ts:54`).
+- `compararTmb` devolve as três fórmulas lado a lado (`formulas.ts:56`).
 
 #### Serviços
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `registrarAntropometria(ctx, tenant, patientId, input)` | Valida tudo antes (data não futura nem anterior ao nascimento; peso 1–400; altura 30–250; circunferências 5–300; dobras 1–100). Com protocolo `jp3`/`jp7` e dobras completas, grava densidade e %G com a idade **na data da avaliação**. Faltando dobra ou cadastro, salva as medidas e devolve aviso ("Preencha as N dobras…") | `antropometria.ts:64` |
-| `listarAntropometrias`, `excluirAntropometria` | Leitura auditada; exclusão trava o paciente | `antropometria.ts:142,159` |
+| `registrarAntropometria(ctx, tenant, patientId, input)` | Valida tudo antes (data não futura nem anterior ao nascimento; peso 1–400; altura 30–250; circunferências 5–300; dobras 1–100). Com protocolo `jp3`/`jp7` e dobras completas, grava densidade e %G com a idade **na data da avaliação**. Faltando dobra ou cadastro, salva as medidas e devolve aviso ("Preencha as N dobras…"). Plano 21: método, fase, protocolos com portão, bioimpedância, Weltman e o resto da [§4.7](#47-avaliação-física-plano-21-prs-1-e-2) | `antropometria.ts:555` |
+| `listarAntropometrias`, `excluirAntropometria` | Leitura auditada; exclusão trava o paciente e, desde o Plano 21, apaga antes as fotos e os anexos ([§4.7](#47-avaliação-física-plano-21-prs-1-e-2)) | `antropometria.ts:695,722` |
 | `salvarCalculo(ctx, tenant, patientId, input)` | Idade no dia do cálculo no fuso do tenant; sexo e nascimento do cadastro; recusa menor de 18; grava TMB e GET com 6 casas e devolve os inteiros do mesmo valor gravado (sem arredondamento duplo) | `gasto-energetico.ts:33` |
 | `listarCalculos`, `medidasRecentes` | Leituras auditadas; `medidasRecentes` alimenta o cálculo e o g/kg do plano | `gasto-energetico.ts:78,92` |
 
@@ -496,18 +496,18 @@ Cobrança de {valor} criada no Financeiro." ou o aviso de sem valor ([§12.5](12
 
 ### 4.2.7 Evolução em SVG no servidor (US-017)
 
-**Arquivos:** `evolucao.ts`, `ui/grafico-linha.tsx`. Páginas: `src/app/painel/pacientes/[id]/evolucao/page.tsx` e `src/app/p/(portal)/evolucao/page.tsx`.
+**Arquivos:** `evolucao-regras.ts` (puro, desde o Plano 21: o portal e a Jornada importam só dele, AF-D76), `evolucao.ts` (reexporta e fica com a leitura do painel), `ui/grafico-linha.tsx`. Páginas: `src/app/painel/pacientes/[id]/evolucao/page.tsx` e `src/app/p/(portal)/evolucao/page.tsx`. As séries por grupo, o %G por método, as marcas e o filtro de fase do Plano 21 estão na [§4.7.6](#476-evolução-2-e-o-que-o-app-e-a-ia-recebem-rn-345-rn-346-rn-355).
 
 | Função | O que faz | Onde |
 |---|---|---|
-| `seriesDasAvaliacoes(avaliacoes)` | Uma série por medida (peso, IMC, %G, seis circunferências), só com as datas em que foi medida; série vazia some | `evolucao.ts:15` |
-| `diferencas(series)` | Primeiro × último de cada série com ≥ 2 pontos | `evolucao.ts:49` |
-| `formatarDiferenca(v, casas, unidade)` | "−3,2 kg" com sinal de menos tipográfico; arredonda o módulo e aplica o sinal depois | `evolucao.ts:41` |
-| `casasDoMarcador(pontos)` | Casas de exibição do marcador de exame (máximo digitado, teto 3) | `evolucao.ts:36` |
-| `evolucaoDoPaciente(ctx, patientId)` | Junta antropometria e marcadores; as leituras são auditadas pelos serviços de origem | `evolucao.ts:60` |
-| `GraficoLinha` | Componente de servidor: SVG 640×220, eixo com mínimo/meio/máximo, `<title>` por ponto, tabela de dados para leitor de tela e impressão; zero JS | `ui/grafico-linha.tsx:17` |
+| `seriesDasAvaliacoes(avaliacoes)` | Uma série por medida, só com as datas em que foi medida; série vazia some (Plano 21: por grupo, 20 circunferências e as 3 legadas, uma série de %G por método) | `evolucao-regras.ts:86` |
+| `diferencas(series)` | Primeiro × último de cada série com ≥ 2 pontos (Plano 21: "Fases diferentes" quando a primeira e a última são de fases diferentes) | `evolucao-regras.ts:144` |
+| `formatarDiferenca(v, casas, unidade)` | "−3,2 kg" com sinal de menos tipográfico; arredonda o módulo e aplica o sinal depois | `evolucao-regras.ts:133` |
+| `casasDoMarcador(pontos)` | Casas de exibição do marcador de exame (máximo digitado, teto 3) | `evolucao.ts:29` |
+| `evolucaoDoPaciente(ctx, patientId)` | Junta antropometria e marcadores numa transação (Plano 21, RNF-331: `lerAvaliacoes`, `arquivosPorAvaliacao`, `lerExames`); as leituras são auditadas pelos serviços de origem | `evolucao.ts:56` |
+| `GraficoLinha` | Componente de servidor: SVG 640×220, eixo com mínimo/meio/máximo, `<title>` por ponto, tabela de dados para leitor de tela e impressão; zero JS; Plano 21: `marca` por ponto (formato distinto, no `<title>` e na coluna "Observação"; sem marca, a saída de antes) | `ui/grafico-linha.tsx:21` |
 
-Texto com poucos dados: "Registre mais uma avaliação para ver a evolução" (`MSG_POUCOS_DADOS`, `evolucao.ts:8`).
+Texto com poucos dados: "Registre mais uma avaliação para ver a evolução" (`MSG_POUCOS_DADOS`, `evolucao-regras.ts:16`).
 
 Decisão (Plano 03, "Gráficos"): SVG próprio em vez do Recharts previsto na §9.1 — nenhum JS de gráfico no navegador e acessível por tabela.
 
@@ -2105,7 +2105,10 @@ Download: o painel chama `signFileUrl(pdf_path)` (`src/app/painel/pacientes/[id]
 ## 4.4b Início em registro de cartões e busca do painel (Plano 28)
 
 - **Registro de cartões do Início (RN-583, RN-584).** `src/modules/inicio/cartoes.ts` lista `CARTOES_DO_INICIO`; cada item tem `id`, `papeis`, `aparece` e `ler`. `lerInicio` (`src/modules/agenda/inicio.ts`) abre uma transação só, lê os avisos (WhatsApp, cota) e percorre o registro em sequência; devolve `{ whatsapp, cota, cartoes: { id, dados }[] }`. Um `ler` que lança derruba o Início (RN-586). O componente de cada cartão está em `src/app/painel/inicio/<id>.tsx` e o `MAPA_DE_CARTOES` (`mapa.tsx`) liga `id` a componente; `cartoes.test.ts` confere que os dois têm os mesmos ids e que cada `guia` aparece no `.tsx`. Cartão novo = uma linha no registro, um componente e uma linha no mapa.
-- **Busca do cabeçalho (RN-588 a RN-595).** `src/modules/busca/` (`busca.ts`, `telas.ts`, `textos.ts`) lê pacientes, telas, conteúdos e modelos numa transação só, sem gravar leitura no Histórico de acessos. A rota `GET /api/painel/busca?q=` (limite 5 por grupo) e a página `/painel/busca?q=` (limite 20) usam `textoDaBusca`; o `<title>` é fixo, sem o termo. O campo (`busca-cabecalho.tsx`, lógica pura em `busca-logica.ts`) é um combobox da ARIA 1.2 com espera de 250 ms, `AbortController`, região viva sempre montada e atalho só Ctrl+K / Cmd+K (SP-D52). Aparece só na sessão `nutri` com o DPA em dia. Guia `boas-vindas` na versão 8, com o passo `busca`; `/painel/busca` está em `SEM_AJUDA`.
+- **Cartões "Tarefas de hoje" e "Mensagens" (T10c, RN-585).** Entram no registro depois dos cartões do Plano 23 e antes de `opinioes-novas`, com os componentes `tarefas.tsx` e `mensagens.tsx`. O `ler` de cada um usa a variante `(tx)` do plano dono, para o `lerInicio` continuar com uma transação só: `tarefasDoInicioNaTransacao(tx, fuso, agora)` (Plano 29, já existia; o `ler` descarta o `itens` e devolve só `{ atrasadas, hoje }`, e `null` com os dois em zero) e `contadorDeMensagensNaTransacao(tx)` (Plano 25, criada na T10c em `src/modules/mensagens/caixa.ts`; `contadorDeMensagens(ctx)` passou a chamá-la; mais `haConversaLiberadaNaTransacao(tx)`, um booleano). "Mensagens" aparece com mensagem não lida ou com conversa liberada para algum paciente (neste caso mostra "Nenhuma conversa com mensagem não lida"). Textos em `MSG_INICIO_OUTROS` (`src/modules/inicio/textos.ts`). Nenhum nome, texto de mensagem nem título de tarefa chega ao cartão; sem `auditRead`. Testes em `cartoes.test.ts`.
+- **Busca do cabeçalho (RN-588 a RN-595).** `src/modules/busca/` (`busca.ts`, `telas.ts`, `textos.ts`) lê pacientes, telas, conteúdos e modelos numa transação só, sem gravar leitura no Histórico de acessos. A rota `GET /api/painel/busca?q=` (limite 5 por grupo) e a página `/painel/busca?q=` (limite 20) usam `textoDaBusca`; o `<title>` é fixo, sem o termo. O campo (`busca-cabecalho.tsx`, lógica pura em `busca-logica.ts`) é um combobox da ARIA 1.2 com espera de 250 ms, `AbortController`, região viva sempre montada e atalho só Ctrl+K / Cmd+K (SP-D52). Aparece com o DPA em dia na sessão `nutri` e, desde a T10b, na `recepcao` (só pacientes e as telas dela; [§3.7](03-autenticacao-e-acesso.md#37-guardas-por-papel) e [§5.15.1](05-agenda-portal-conteudo.md)). Guia `boas-vindas` na versão 8, com o passo `busca`; `/painel/busca` está em `SEM_AJUDA`.
+
+- **Telas e modelos novos na busca (T10d).** O catálogo (`telas.ts`) ganhou "Imprimir agenda", "Nova conversa", "Prévia do site" e as abas dos Relatórios (atendimentos, planos alimentares, agenda, receitas, ranking; a recepção acha só a da agenda e, com o Financeiro, a de receitas, como `secoesPermitidas`). `FONTES_DE_MODELOS` ganhou cinco fontes, todas só com `nome`/`titulo` e link, sem linha de paciente e sem `auditRead`: modelo de solicitação de exames, modelo de prescrição, item salvo de prescrição, questionário (`anamnesis_templates` com `finalidade = 'questionario'`, sem arquivado, link `/painel/questionarios/{id}`; o de anamnese continua só com `finalidade = 'anamnese'`) e modelo de metas (sem arquivado). A guarda de página de `telas.test.ts` (`paginasDoPainel`) exige que toda `page.tsx` estática de `src/app/painel` esteja no catálogo ou em `FORA_DA_BUSCA`, salvo as de criação (`/novo`, `/nova`): tela ou aba nova que ninguém decidiu quebra o teste. Ainda não estão na `main` e ficam para o rebase dos planos donos: as telas e fontes do 19 (refeições, listas, referências), do 21 (avaliação física) e os "Formulários" do 29.
 
 ## 4.5 Jobs do worker deste capítulo
 
@@ -2130,6 +2133,235 @@ estão na tabela única de [§6.2.3 Filas](06-worker-seguranca-operacao.md#623-f
 | Seção nova no Início da ficha (Plano 18, D14) | Um arquivo em `src/modules/ficha/secoes/` e **uma** linha no fim de `SECOES_DA_FICHA`; rótulos genéricos, sem conteúdo clínico; nunca `auditRead` no arquivo (dado auditado: `leitura: { entidade }`, gravado por `inicio.ts`); `disponivel` monótona no total; imports só da lista fechada de `registro.test.ts`. Passo a passo na [§4.2.10](#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1) |
 | Campo novo no cadastro do paciente (Plano 18) | Dado do titular que não precisa ir ao público nem aos fluxos sem login vai em `patient_cadastro` (nunca em `patients`, que o contexto `publico` e o paciente sem login leem); a regra entra em `validarCadastro` **e** no CHECK (uma fonte: `cadastro-textos.ts`), o rótulo em `MSG_CADASTRO`, e a decisão de exportação, anonimização e IA no mapa de `colunas-decididas.test.ts`. Ler o valor só no Perfil (`cadastroDoPaciente`, com `auditRead`); a lista e o Início, só presença ou o nome social por projeção ([§4.2.11](#4211-cadastro-complementar-lista-e-no-app-do-paciente-plano-18-pr-2)) |
 | Leitura ou escrita nova da nota ou das versões do exame (Plano 22) | Só em `src/modules/exames/` (`detalhe.ts`, `edicao.ts`, `interpretacao.ts`) ou na exportação, nunca em `src/modules/pacientes/exames.ts` nem em arquivo que `src/modules/ia/**` alcance (guarda de grafo e de texto `src/modules/exames/guardas.test.ts`, RN-399, [§10.15](10-ia.md#1015-exames-do-consultório-fora-da-ia-plano-22-rn-399)); `exigirNutri(ctx)` antes da transação (as tabelas são `staff_only`); leitura pelos **dois** ids (exame e paciente) e `auditRead` só quando devolve linha; escrita com `carregarPacienteParaEscrita` → exame `FOR NO KEY UPDATE` → INSERT (nunca UPDATE: só de inclusão) |
+
+---
+
+## 4.7 Avaliação física (Plano 21, PRs 1 e 2)
+
+O Plano 21 transforma a aba Antropometria numa avaliação física completa: fase da vida, 20 circunferências com lado,
+diâmetros ósseos, altura do joelho, composição corporal por **um método por avaliação** (dobras com 6 protocolos,
+bioimpedância digitada ou Weltman), medidas estimadas, observação, edição com versão e justificativa, fotos e anexos, e a
+Evolução por grupo e por fase. Entra em três PRs: o **PR 1** (fundação: banco, listas fechadas do app e da IA, passo da
+anonimização; Tarefas 1a–1c), o **PR 2** (fórmulas, serviço, telas, arquivos, Evolução, exportação e PDF; Tarefas 2–8,
+sem migration) e o PR 3 (gasto energético, Tarefas 9–12, ainda não feito). Spec:
+`docs/superpowers/specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md`; plano:
+`docs/superpowers/plans/2026-11-17-nutridebby-21-avaliacao-fisica.md`; as decisões são as **AF-Dxx** da spec. Banco,
+gatilhos e migrations na [§2.5.15](02-banco-de-dados.md#2515-avaliação-física-avaliacao-fisicats-plano-21); a volta atrás
+na [§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás); arquivos e anonimização na
+[§6.12](06-worker-seguranca-operacao.md#612-arquivos-e-anonimização-da-avaliação-física-plano-21).
+
+| Arquivo (`src/modules/pacientes/`) | Papel |
+|---|---|
+| `antropometria-constantes.ts` | Sem import. Fonte única dos ids e rótulos: `GRUPOS_DE_CIRCUNFERENCIA` e `rotuloDaCircunferencia` (os 20 ids, `braco_relaxado_d`…), `CIRCUNFERENCIAS_LEGADAS` (`braco`, `coxa`, `panturrilha`, só de leitura) e `SUCESSORA_DA_LEGADA`, `CIRCUNFERENCIAS_DO_APP` e `CIRCUNFERENCIAS_DA_IA` (`:87`, `:90`), `CHAVES_DE_DIAMETRO`, `CHAVES_WELTMAN`, `CAMPOS_BIA`, `POSICOES_DE_FOTO`, `FASES`, `METODOS`, `COLUNAS_DA_VERSAO` (`:443`) e os textos `MSG_ANTROPO` |
+| `formulas-composicao.ts` | Puro. `DOBRAS` (9), `PROTOCOLOS` (`:58`), `WELTMAN` (`:133`), `FRACIONAMENTO` (`:142`), `calcularComposicao` (`:298`, com o portão), `avisosDePopulacao`, `rotuloDoProtocolo`, `mlg`, `fracionamento`; `siri`, `densidadeJP` e `calcularGordura` vieram de `formulas.ts`, que os reexporta |
+| `ferramentas-avaliacao.ts` | Puro. `metodoDaAvaliacao`, `faseDaAvaliacao`, `fasePadrao` (`:35-57`); `REFERENCIAS` (`:68`) e as ferramentas: `classificarImc`, `rcq`, `faixaDePesoPeloImc`, `superficieCorporal`, `estimarAlturaChumlea`, `estimarPesoChumlea`, `gestacao` |
+| `antropometria.ts` | Serviço: `entradaDoFormulario`, `registrarAntropometria`, `editarAntropometria`, `lerAvaliacoes`, `listarAntropometrias`, `avaliacoesComArquivos`, `excluirAntropometria`, `avaliacaoDetalhada`, `versoesDaAvaliacao` |
+| `avaliacao-arquivos.ts` | Fotos e anexos: inclusão, leitura, comparação, abertura, exclusão e os passos da anonimização |
+| `evolucao-regras.ts`, `evolucao.ts` | Séries puras (portal e Jornada) e a leitura do painel (§4.2.7) |
+| `src/modules/portal/avaliacoes.ts` | `avaliacoesParaOPortalNaTransacao`: a única leitura de `anthropometry` do portal e da Jornada |
+| `src/lib/semaforo.ts` | `criarSemaforo`: no máximo N ao mesmo tempo por processo, espera limitada (AF-D65) |
+
+Os arquivos puros só importam `@/lib/numero`, `./datas` e os outros puros (nunca `./formulas`, que só reexporta, nem
+módulo de servidor): o formulário `'use client'` calcula a prévia com as mesmas funções do servidor (RNF-334).
+
+### 4.7.1 Método, fase e a linha legada (RN-333, RN-338, RN-341)
+
+- `metodo_composicao` (`nenhum`, `dobras`, `bioimpedancia`, `weltman`) e `fase` (`adulto`, `idoso`, `gestante`) são
+  gravados juntos pelo serviço novo; nulos = linha anterior ao Plano 21 (sem *backfill*). **Todo leitor** decide por
+  `metodoDaAvaliacao(row)` (o gravado vence; nulo → `dobras` com `jp3`/`jp7`, senão `nenhum`) e
+  `faseDaAvaliacao(row, nascimento)` (a gravada vence; nula → `idoso` com 60 anos ou mais na data, senão `adulto`)
+  (`ferramentas-avaliacao.ts:35`, `:45`). Comparar o valor cru só em `ferramentas-avaliacao.ts` e na gravação
+  (`antropometria.ts`): a guarda "RN-338" de `avaliacao-guardas.test.ts` quebra o CI.
+- Um método por avaliação: só os dados do método escolhido são gravados, os outros vão vazios (`montarValores`,
+  `antropometria.ts`; os CHECKs `anthropometry_so_*` repetem no banco). A gestante aceita só `nenhum` ou
+  `bioimpedancia` (`anthropometry_gestante_metodo`, AF-D47) e exige sexo `F` no cadastro, idade gestacional (7 a 300 dias;
+  na tela, semanas e dias) e peso antes da gestação (30 a 300 kg).
+- Fase vazia no formulário = `fasePadrao(nascimento, data)`. Sexo das fórmulas = `patients.sexo` (C-331), nunca a
+  identidade de gênero.
+- Formato antigo do formulário (sem `metodo`): `entradaDoFormulario` deriva `dobras` de `jp3`/`jp7` e `nenhum` do resto.
+- Circunferências legadas (RN-331): só existem na linha antiga; numa avaliação nova são recusadas; na edição, o lado
+  escolhido move o valor para a sucessora (`braco` → `braco_relaxado_<lado>`) ou "Não sei" o mantém como medida antiga.
+  Lado já ocupado → "O lado {lado} já tem {medida}. Apague um dos valores." (`MSG_ANTROPO.legadoLadoOcupado`).
+
+### 4.7.2 Fórmulas, ferramentas e o portão (AF-D34, C-332, RN-339, RN-340, RN-356)
+
+**Portão por fórmula.** Cada protocolo, o Weltman, o fracionamento e cada ferramenta têm `id`, `versao` e `validada`. Só
+nasceram `validada: true` os do Apêndice A do MVP: **Jackson e Pollock 3 e 7 dobras** (com Siri). Guedes 3, Durnin e
+Womersley 4, Faulkner 4, Petroski 4, Weltman, fracionamento e **todas** as `REFERENCIAS` (classificação do IMC pela OMS e por
+Lipschitz, RCQ, faixa de peso, Mosteller, Chumlea altura e peso, ganho gestacional) estão `validada: false`, com o
+comentário "a conferir na P-08 (AF-P1)". Item desligado não aparece na tela e o servidor o recusa
+(`calcularComposicao` → "Protocolo indisponível."). Hoje, portanto, a tela oferece os métodos Nenhum, Dobras (JP 3 e JP 7)
+e Bioimpedância, e o detalhe não mostra classificação, RCQ, faixa de peso, superfície corporal, fracionamento, estimativas
+de Chumlea nem o bloco da gestação (`gestacao` devolve `null` sem `imc_oms`).
+
+Ligar um item = PR de uma linha (`validada: true`) **mais** o exemplo do artigo, com a fonte no comentário, em
+`formulas-portao.test.ts` (chave `<lista>/<id>`; a guarda "portão por fórmula (CS-331)" falha com o id se faltar).
+Mudar um coeficiente = `versao` nova: a avaliação grava `versao_formulas` (a do protocolo ou do Weltman usado; 1 quando o
+método não calcula) e `editarAntropometria` devolve `recalculadoComVersao` quando o %G recalculado sai de outra versão.
+O aviso de população ("Fora da população em que a fórmula foi criada ({população}).", `avisosDePopulacao`) nunca bloqueia.
+
+| Protocolo (`PROTOCOLOS`) | Dobras (homem / mulher) | Densidade | `validada` |
+|---|---|---|---|
+| `jp3` | peitoral, abdominal, coxa / tríceps, supra-ilíaca, coxa | sim | `true` |
+| `jp7` | as 7 (peitoral, axilar média, tríceps, subescapular, abdominal, supra-ilíaca, coxa) | sim | `true` |
+| `guedes3` | tríceps, abdominal, supra-ilíaca / subescapular, supra-ilíaca, coxa | sim (log10) | `false` |
+| `durnin4` | bíceps, tríceps, subescapular, supra-ilíaca (os dois) | sim (por faixa de idade) | `false` |
+| `faulkner4` | tríceps, subescapular, abdominal, supra-ilíaca (os dois) | **não** (CHECK `anthropometry_faulkner_sem_densidade`) | `false` |
+| `petroski4` | tríceps, subescapular, supra-ilíaca, panturrilha medial / axilar média, supra-ilíaca, coxa, panturrilha medial (revisão da T2, F1: dobras e coeficientes da mesma variante) | sim (com peso e altura) | `false` |
+
+Weltman (US-334): média de dois sítios abdominais (`abdome_1`, `abdome_2`, 30 a 250 cm, os dois obrigatórios), sem
+densidade; precisa só do sexo. Bioimpedância (US-333): os valores do equipamento, digitados (`CAMPOS_BIA`: percentuais
+0–100, massas de 0 até o peso, gordura visceral 1–59 como nível do equipamento, idade metabólica 10–120, equipamento 2–60
+caracteres, jejum); o `perc_gordura` do equipamento também vai para a coluna `perc_gordura` (`anthropometry_bia_com_gordura`);
+soma das massas com diferença acima de 1 kg dá aviso, sem bloquear (RN-335). Sem sexo ou nascimento no cadastro, as
+medidas são salvas sem %G, com o aviso `MSG_CADASTRO_INCOMPLETO`; na avaliação nova, Dobras e Weltman ficam desabilitados
+com o motivo (revisão da T5, T5-01); na edição de uma linha antiga com protocolo, o protocolo gravado vai num campo oculto e
+o %G e a densidade ficam nulos (decisão registrada: o número antigo segue em "Versões anteriores").
+
+**Estimativa não é conduta (C-333, RN-339).** Classificação, RCQ, faixa de peso, superfície corporal, fracionamento e a
+faixa de ganho da gestação são calculados **na leitura**, só no painel, "segundo {referência}", nunca gravados, nunca no
+PDF do prontuário, no app ou na IA. `textos-avaliacao.test.ts` recusa em `MSG_ANTROPO` "diagnóstico", "peso ideal",
+"recomendado", "meta", "risco aumentado" sozinho e imperativo de conduta ("use só"). Por isso o aviso de Chumlea é
+factual e por estimativa: "Estimativa de Chumlea ({ano}), criada com {população}, para quando não for possível medir."
+(`MSG_ANTROPO.avisoChumlea`, `antropometria-constantes.ts:228`; altura 1985, pessoas de 60 a 90 anos; peso 1988, pessoas de
+65 a 104 anos, `POPULACAO_CHUMLEA`, `ferramentas-avaliacao.ts:206`). A faixa de ganho total na gestação cita
+"Surita et al. (2023)" (`MSG_ANTROPO.faixaDeGanho`; id `ganho_gestacional`, `REFERENCIAS`), não Kac et al. (2021), cujas curvas
+não são recomendação de ganho (revisão de normas da T3, N-01).
+
+**Medida estimada (RN-340).** Altura e peso estimados entram nos campos da avaliação com `altura_estimada`/`peso_estimado`
+e aparecem com "(estimado)" no painel: lista, detalhe, cabeçalho da ficha (`linhaDoCabecalho`,
+`src/modules/ficha/cabecalho.ts:81`, que também diz o método do %G: "gordura 28,1% (dobras)"), Evolução (ponto marcado),
+PDF do prontuário (peso e altura) e exportação. O app e a IA nunca recebem peso, altura nem IMC dessa avaliação (§4.7.6).
+
+### 4.7.3 Serviço: registrar, editar com versão, excluir, detalhe e versões (RN-342, RN-343, RN-350, RN-368)
+
+| Função | O que faz | Onde |
+|---|---|---|
+| `registrarAntropometria(ctx, tenant, patientId, input)` | Valida tudo antes (nenhum erro = nada salvo); trava o paciente (`carregarPacienteParaEscrita`); confere o atendimento; `montarValores` aplica nascimento, sexo, fase, legados e o %G pelo método; grava. Devolve `aviso` (cadastro incompleto, dobras faltando) e `avisos` (população, soma das massas) | `antropometria.ts:555` |
+| `editarAntropometria(ctx, tenant, patientId, id, input & { justificativa, updatedAt })` | Só sessão `nutri` com usuária. Justificativa de 5 a 500 caracteres, sem NUL. Travas da RN-368: paciente → avaliação (`FOR UPDATE`, filtrada pelo paciente) → versão. O `updatedAt` do formulário é conferido em TS contra a linha travada ("Esta avaliação foi alterada por outra pessoa ou em outra aba…"). "Nada foi alterado." compara a linha gravada (método e fase pelos helpers) com a nova. Grava a versão `max + 1` com o OLD de `COLUNAS_DA_VERSAO` e só então o UPDATE (o gatilho exige a versão, §2.5.12); `consultation_id` e `created_at` não mudam | `antropometria.ts:612` |
+| `lerAvaliacoes(tx, patientId)` / `listarAntropometrias` | Da mais recente para a mais antiga; `auditRead` (`antropometria`) quando há linha. Só o serviço, a Evolução do painel e as telas do painel as importam (guarda RN-345 / AF-D74) | `antropometria.ts:684`, `:695` |
+| `avaliacoesComArquivos(ctx, patientId)` | A lista da aba numa transação: as avaliações (auditadas) e as contagens de fotos e anexos de todas (`arquivosPorAvaliacao`, uma consulta) | `antropometria.ts:704` |
+| `excluirAntropometria(ctx, patientId, id)` | Trava paciente → avaliação. Sem arquivo, DELETE direto (as versões saem pela cascata). Com arquivos, cada um sai no seu `apagarArquivo` (FK `NO ACTION`), com a linha no `naMesmaTransacao` depois de retravar paciente e avaliação (`travarParaExcluir`), e a avaliação sai no `naMesmaTransacao` do último, conferido que não sobrou ponteiro (molde do `excluirConteudo`). Um arquivo incluído no meio faz mais uma volta (até 3). O bloqueio no meio sobe como `PacienteBloqueadoError`: a action volta com `?erro=bloqueado` e a mensagem no `role="alert"` (revisão da T6, T6-01) | `antropometria.ts:722` |
+| `avaliacaoDetalhada(ctx, patientId, id)` | Detalhe e edição: só a avaliação do paciente da URL (outro paciente → `null`, 404 sem `auditRead`); método e fase pelos helpers, sexo do cadastro, idade na data, número de versões e a lista "Fotos e anexos" (sem URL); `auditRead` (`antropometria`, com o id) | `antropometria.ts:784` |
+| `versoesDaAvaliacao(ctx, patientId, id)` | "Versões anteriores": a data da avaliação e as versões, da mais recente para a mais antiga, com quem alterou (`nomesDosAtores`, `src/modules/plataforma/audit.ts:217`, fora da transação; "Usuário removido" sem conta), a justificativa e os campos que mudaram da versão N para a N+1 (ou a linha atual), com método e fase normalizados pelos helpers dos dois lados (revisão da T4, T4-01). `auditRead` (`antropometria_versoes`) mesmo sem versões | `antropometria.ts:909` |
+
+As funções de versões, de arquivos e da lista conferem `ctx.role === 'nutri'` antes de abrir a transação: numa sessão de
+paciente o `staff_only` devolveria vazio em silêncio (`assertNutri`). Erros por campo só com os textos de `MSG_ANTROPO`,
+nunca o valor digitado (regra 3, RN-369; `avaliacao-log.test.ts`).
+
+### 4.7.4 Fotos e anexos (RN-347 a RN-350, AF-D18, AF-D65, AF-D66)
+
+| Peça | O que faz | Onde |
+|---|---|---|
+| `POST /api/painel/pacientes/[id]/avaliacoes/[avaliacaoId]/arquivos` | Multipart (`arquivo`, `tipo` = `foto`/`anexo`/`laudo_equipamento`, `posicao`, `concordou`). Mesma origem antes da sessão; ids fora do formato → 404 sem banco; `content-length` acima de 15 MB + 64 KB → 413 antes de ler; vaga no semáforo de 2 conversões por processo (espera até 10 s, senão 503 "Muitos envios ao mesmo tempo. Tente de novo em instantes."); leitura limitada (`lerCorpoLimitado`, 60 s → 408). Respostas: 200 · 400 · 401 · 403 · 404 · 408 · 409 (bloqueado) · 413 · 415 · 503 · 507 (cota), sempre `no-store`. O nome do arquivo enviado não é lido | `src/app/api/painel/pacientes/[id]/avaliacoes/[avaliacaoId]/arquivos/route.ts:34` |
+| `incluirArquivoDaAvaliacao` | Converte **fora** da transação: o tipo pelo conteúdo; foto JPEG ou PNG → JPEG sem metadados (EXIF, GPS, ICC; `rotate()` antes), lado maior 2.000 px, qualidade 80, 40 MP no máximo; anexo e laudo: PDF como veio, JPEG regravado sem metadados (2.000 px, 85), PNG regravado como PNG. Depois `salvarArquivo` (`avaliacao_foto` ou `avaliacao_anexo`): no `antesDaReserva`, paciente → avaliação (`FOR UPDATE`) e os tetos sob a trava (posição livre, 5 anexos com o laudo, 1 laudo, 8 MB somados com os bytes convertidos); a cota do consultório depois; a linha de `anthropometry_files` no `registrar`, com a concordância da foto gravada pelo gatilho | `avaliacao-arquivos.ts:181` |
+| `fotosDaAvaliacao` | "Ver fotos": fotos na ordem das posições, cada uma com a URL de `signFileUrl` (5 min); `auditRead` (`antropometria_arquivos`) a cada abertura, só com foto | `avaliacao-arquivos.ts:300` |
+| `compararFotos` | "Comparar fotos" (Evolução): opções = avaliações com foto ("{dd/mm/aaaa} · {fase} · {método}"); posição padrão Frente, a primeira e a última com foto nela; a mesma avaliação nos dois → erro sem foto; um `ler` por avaliação mostrada | `avaliacao-arquivos.ts:352` |
+| `GET …/arquivos/[arquivoId]` e `urlDoAnexo` | "Abrir" anexo ou laudo: confere paciente, avaliação e arquivo da URL (foto não), `auditRead` e 303 para a URL assinada; sem casar → 404 sem `auditRead` | `…/arquivos/[arquivoId]/route.ts:12`; `avaliacao-arquivos.ts:421` |
+| `excluirArquivoDaAvaliacao` | `apagarArquivo` com a linha no `naMesmaTransacao`, depois de `travarParaExcluir` (retrava paciente e avaliação `FOR NO KEY UPDATE`; só o paciente ausente vira `false`, o resto sobe — revisão da T6, I1) | `avaliacao-arquivos.ts:473`, `:453` |
+
+Telas só de visualização (RN-349): nenhuma tela monta, baixa ou imprime comparação; sem `<a href>` para a imagem, sem
+`download`; o contêiner das imagens tem `print:hidden` e a impressão mostra só "As fotos não são impressas por esta tela.".
+A concordância ("O paciente concordou com as fotos desta avaliação.") vem desmarcada a cada envio e cada foto grava a
+própria; é registro de que o paciente foi informado, não consentimento LGPD (RN-348). No pedido de exclusão (bloqueio), as
+fotos e os anexos ficam (prontuário); saem na anonimização (§6.12).
+
+### 4.7.5 Telas e guia
+
+| Rota (`/painel/pacientes/[id]/…`) | Tela | Leitura |
+|---|---|---|
+| `antropometria` | Formulário em seções ("Medidas básicas" aberta; "Fase da vida", "Circunferências", "Diâmetros ósseos", "Composição corporal", "Ferramentas", "Observação"), prévia do %G pelas mesmas funções do servidor, e a lista (coluna "Fotos" com a contagem) | `avaliacoesComArquivos` |
+| `antropometria/[avaliacaoId]` | Detalhe: medidas com "(estimado)", método, fase, dados do equipamento sem cor nem classificação, ferramentas validadas, "Fotos e anexos"; "Editar" e "Excluir avaliação" somem com o paciente bloqueado; `?ok=alterada` no `role="status"` sempre montado, foco no h2 | `avaliacaoDetalhada` |
+| `antropometria/[avaliacaoId]/editar` | Edição com "Justificativa da alteração" e o `updatedAt` oculto; paciente bloqueado = só leitura | `avaliacaoDetalhada` |
+| `antropometria/[avaliacaoId]/versoes` | "Versões anteriores": "Versão {n} · {data e hora} · {quem}", a justificativa e o que mudou | `versoesDaAvaliacao` |
+| `antropometria/[avaliacaoId]/fotos` | "Ver fotos" | `fotosDaAvaliacao` |
+| `evolucao` | Evolução 2 (§4.7.6), com o link "Comparar fotos" só quando há foto | `evolucaoDoPaciente` |
+| `evolucao/fotos` | "Comparar fotos" (formulário GET; lado a lado a partir de 768 px) | `compararFotos` |
+
+As actions: `registrarAntropometriaAction`, `editarAntropometriaAction` (sucesso → detalhe com `?ok=alterada`) e
+`excluirAntropometriaAction` (`antropometria/actions.ts`); `excluirArquivoAction` (`[avaliacaoId]/actions.ts`, "Foto
+excluída." / "Anexo excluído."). Guia do manual guiado: `avaliacao-fisica` **v1** (`src/modules/ajuda/conteudo.ts`, antes de
+`prontuario`, que fica na v3; AF-D54), com padrão `^/painel/pacientes/{id}/(antropometria|gasto-energetico|evolucao)(/.*)?$`:
+cobre as telas novas e as subrotas, sem entrada em `SEM_AJUDA`; passos `secoes-avaliacao`, `metodo-avaliacao`,
+`editar-avaliacao` e `versoes-avaliacao` (teste "Plano 21 (AF-D54)" em `conteudo.test.ts`). Os textos novos de
+`MSG_ANTROPO` marcados "rascunho AF-P5" esperam a revisão da Debby.
+
+### 4.7.6 Evolução 2 e o que o app e a IA recebem (RN-345, RN-346, RN-355)
+
+**Painel.** `seriesDasAvaliacoes` monta as séries por grupo — Medidas básicas (peso, IMC), Circunferências (os 20 ids na
+ordem dos grupos e as 3 legadas em séries próprias "{rótulo} (medida antiga)", nunca somadas à sucessora, AF-D51) e
+Composição corporal (uma série de %G por método: `perc_gordura` continua sendo a de dobras, "% de gordura — dobras", mais
+`perc_gordura_bioimpedancia` e `perc_gordura_weltman`). Cada ponto traz a fase; os de gestação e os estimados (o peso com
+peso estimado; o IMC com peso ou altura estimados) trazem a `marca`, que o `GraficoLinha` desenha como losango vazado.
+`diferencas` só compara pontos da mesma fase ("Fases diferentes" no lugar do número). Filtro "Fase" (`?fase=`,
+`faseDoFiltro`) e seletor "Séries"; com o filtro sem nenhuma série de 2 pontos, a tabela dá lugar a "Nenhuma medida tem
+dois registros para comparar." (revisão da T7, C).
+
+**App do paciente e Jornada (RN-345, AF-D41, AF-D74).** A única leitura é `avaliacoesParaOPortalNaTransacao`
+(`src/modules/portal/avaliacoes.ts:43`): colunas explícitas, com peso oculto (RN-203) nem lê peso e IMC; `pesoKg` e `imc`
+nulos quando a avaliação tem peso **ou** altura estimados; `imc` nulo na gestante; `percGordura` só de dobras (a opção
+"Mostrar % de gordura ao paciente" continua no chamador); só as circunferências de `CIRCUNFERENCIAS_DO_APP`, por id exato;
+a fase só para a regra. Um `auditRead` de `antropometria` por requisição. As séries do app são `SERIES_DO_APP` (peso, IMC,
+"% de gordura", as 12 circunferências) com os rótulos de antes ("Braço", "% de gordura"); a diferença só sai quando a
+primeira e a última são da mesma fase (`src/modules/portal/evolucao.ts:61`; sem linha de diferença entre fases, para não
+revelar a fase), e o ponto sai só com `{ data, valor }` (`PontoDoApp`). "Todas as medidas" só mostra
+`MSG_POUCOS_DADOS` quando nenhuma série tem 2 pontos (revisão da T7, A). A mini-jornada só calcula "−X kg desde" com a
+primeira e a última pesagem na mesma fase (`miniJornada`, `src/modules/portal/jornada-regras.ts:147`; revisão da T7, B).
+
+**Resumo da IA (RN-346, AF-D5).** `montarPedidoDoResumo` (`src/modules/ia/resumo-dados.ts:85-101`) manda as mesmas chaves
+de antes: `circunferencias_cm` só com os ids de `CIRCUNFERENCIAS_DA_IA` presentes, `gordura_pct` só de dobras, `peso_kg`,
+`altura_cm` e `imc` nulos com peso **ou** altura estimados (revisão da T1b, NORMAS-T1b-01) e `imc` nulo na gestante; nunca
+diâmetros, bioimpedância, Weltman, fase, gestação, observação, versões, fotos ou anexos. A tabela "Dados usados" sai dos
+mesmos valores enviados (`tabelaDadosUsados`, `:201`; revisão da T1b). Nada muda na autorização (1.1).
+
+### 4.7.7 LGPD: exportação e PDF do prontuário (RN-352 a RN-354)
+
+**Exportação (US-342, RN-353).** `avaliacoesParaExportacao` (`exportacao-job.ts:389`) lê, com consultas próprias na
+transação do worker (sem `auditRead`: o registro é o `exportar` do pedido), as versões e os arquivos — as duas tabelas são
+`staff_only`, e a exportação as inclui de propósito (LGPD art. 18, II). Cada item de `antropometria` no `dados.json`
+(`AvaliacaoExportada`, `:101`) traz as colunas novas, `fase` e `metodoComposicao` pelos helpers, `protocolo` (o id) e
+`protocoloRotulo`, os jsonb com os ids gravados como chave e, **aninhados**, `versoes` (`data`, `versao`, `valores` — o
+`dados` da versão — e a `justificativa` só no escopo `equipe`; nunca quem alterou) e `arquivos` (`data`, `tipo`, `posicao`,
+`formato`, `concordanciaEm` e `caminho` no ZIP ou "fora do ZIP"; nunca o caminho do disco, o tamanho nem quem incluiu). No ZIP,
+`avaliacoes/<AAAA-MM-DD>_<n>/` (`n` = ordem da avaliação no dia) com nomes gerados (`frente.jpg`, `anexo-1.pdf`,
+`laudo-equipamento.pdf`), sem texto do usuário; os arquivos entram no teto de memória **depois** de laudos, fotos do diário,
+envios, PDFs de documentos e termos (`:749`). Vale também com o peso oculto (RN-204). Guardas:
+`avaliacao-colunas-decididas.test.ts` (toda coluna e chave com destino decidido; a exportação de verdade segue o mapa) e
+`rotulos-por-id.test.ts`.
+
+**PDF do prontuário (RN-354).** `prontuario-pdf.tsx` (`Antropometria`, `:121`; `Avaliacao`, `:73`) agrupa por fase
+(Adulto, Idoso, Gestante) e ordena pela data; imprime só o medido ou digitado — peso e altura com "(estimado)", gestação,
+composição (método, protocolo pelo rótulo, densidade, %G), bioimpedância, Weltman, circunferências na ordem dos grupos
+(nunca o id cru), dobras, diâmetros e joelho, a observação (com quebra de linha) e a contagem "N fotos, N anexos". Nunca a
+imagem, a classificação, a faixa de peso, o fracionamento ou a superfície corporal.
+
+Bloqueio e anonimização: §6.12.
+
+### 4.7.8 Guardas e testes
+
+| Teste | O que prende |
+|---|---|
+| `avaliacao-guardas.test.ts` | RN-351: nada da IA, do portal e de `src/app/p` alcança `avaliacao-arquivos.ts`, `antropometria.ts` nem `evolucao.ts` (grafo) nem cita `anthropometry_files`, `anthropometry_versoes`, `avaliacao_foto`, `avaliacao_anexo`; RN-345: "anthropometry" no portal só em `portal/avaliacoes.ts` e `listarAntropometrias`/`lerAvaliacoes` só nos permitidos; RN-338: comparação crua de método e fase só nos dois arquivos |
+| `formulas-portao.test.ts` | Todo item `validada: true` tem o exemplo do artigo com a fonte |
+| `textos-avaliacao.test.ts` | Palavras e imperativos proibidos em `MSG_ANTROPO` |
+| `avaliacao-colunas-decididas.test.ts`, `rotulos-por-id.test.ts` | Destino de cada coluna e chave (exportação, anonimização, IA, portal); rótulo por id, sem mapa local |
+| `avaliacao-log.test.ts` | Nada digitado (nem o nome do arquivo) em log, Sentry ou mensagem de erro (RNF-330, regra 3) |
+| `avaliacao-desempenho.test.ts` | Lista, detalhe, Evolução e `medidasRecentes` com o mesmo número de consultas com 2 e 200 avaliações (RNF-331) |
+| `avaliacao-arquivos.test.ts` e os testes das rotas | Tetos sob a trava, a última vaga disputada, a exclusão, 404 sem `auditRead`, URL assinada, EXIF/GPS fora |
+| `antropometria.test.ts`, `antropometria-versoes.test.ts`, `formulas-composicao.test.ts`, `ferramentas-avaliacao.test.ts` | Serviço, versões e fórmulas |
+| `portal/evolucao.test.ts`, `portal/jornada*.test.ts`, `peso-oculto-portal.test.ts`, `ia/campos-enviados.test.ts`, `ia/resumo.test.ts` | Nenhuma chave nova no app e na IA, com a avaliação "cheia" de `test/avaliacao-cheia.ts` |
+| `src/db/avaliacao-fisica-schema.test.ts`, `test/isolamento.test.ts`, `lgpd.test.ts`, `exportacao.test.ts`, `prontuario-pdf.test.ts` | Banco (§2.5.12), isolamento, anonimização, exportação e PDF |
+| `e2e/avaliacao-fisica.spec.ts` | Ponta a ponta no painel (bloco de IP `10.9.21.x`): dobras só com o teclado a 1280 e 360 px, bioimpedância com laudo PDF e foto PNG sintéticos e concordância, "Ver fotos", edição com "Versões anteriores" e exclusão com os arquivos. Escrito na Tarefa 8 (fase A); a primeira rodada espera a vez de E2E da sessão |
+
+### 4.7.9 Como estender
+
+| Tarefa | Passos |
+|---|---|
+| Ligar um protocolo, o Weltman, o fracionamento ou uma ferramenta (P-08) | `validada: true` na linha do item **e** o exemplo do artigo original, com a fonte no comentário, em `formulas-portao.test.ts`; nada mais muda (a tela e o servidor leem a lista) |
+| Mudar um coeficiente | `versao` nova do item e o teste do exemplo; as linhas antigas continuam reproduzíveis pela versão gravada |
+| Coluna clínica nova em `anthropometry` | Entrar em `COLUNAS_DA_VERSAO` (o gatilho já exige versão por diferença), no mapa de `avaliacao-colunas-decididas.test.ts` (exportação, anonimização, IA, portal) e no `camposDaVersao` de `antropometria.ts`; CHECK *expand* |
+| Circunferência nova no app ou na IA | Só por id em `CIRCUNFERENCIAS_DO_APP`/`CIRCUNFERENCIAS_DA_IA` (decisão de produto; para a IA, conferir o texto da autorização) |
+| Leitor novo de método ou fase | `metodoDaAvaliacao`/`faseDaAvaliacao`, nunca o valor cru |
 
 ---
 
@@ -2328,3 +2560,54 @@ Plano 27, PR 3 (metas; conferido no branch `plano-27-metas` em `82254eb`, 24/11/
 45. **Spec §7, "Componentes": "nada de `bg-destaque text-white` à mão".** Os botões "Cumpri"/"Não cumpri" marcados usam
     a classe à mão (`MARCADO`, `src/app/p/(portal)/metas/registro-do-dia.tsx:92`), fora de `Botao`; o `cores.test.ts` passa.
     Minor da revisão da T8, no backlog.
+Plano 21, PRs 1 e 2 (avaliação física, [§4.7](#47-avaliação-física-plano-21-prs-1-e-2); conferido no branch
+`plano-21-avaliacao-fisica` em `8622137`, 17/11/2026, antes do PR, contra a spec
+`docs/superpowers/specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md` e o plano
+`docs/superpowers/plans/2026-11-17-nutridebby-21-avaliacao-fisica.md`). A numeração continua depois da #19, do Plano 18
+(PR 2), que já está na `main`. As #20 a #23 estão na lista "PARA O FECHAMENTO (T12)" do ledger da sessão
+(`.superpowers/sdd/2026-11-17-nutridebby-21-avaliacao-fisica/progress.md`): emendar a spec e o plano.
+
+20. **US-335, §6.2 (`avisoChumlea`) e a linha 434 da spec: "Estimativa de Chumlea (1985), criada com pessoas de 60 a 90
+    anos. Use só quando não for possível medir."** O código diz "Estimativa de Chumlea ({ano}), criada com {população},
+    para quando não for possível medir." (`antropometria-constantes.ts:228`): **factual**, sem o imperativo, porque a
+    RN-339 proíbe instrução de conduta nos textos do sistema e o teste de textos recusa "use só" (decisão da T3); e a
+    população **por estimativa** (`POPULACAO_CHUMLEA`, `ferramentas-avaliacao.ts:206`): a altura (1985) com pessoas de 60 a
+    90 anos e o peso (1988) com pessoas de 65 a 104 anos (revisão de normas da T3, N-02). Hoje as duas estimativas estão
+    `validada: false` e o aviso não aparece.
+21. **AF-06, AF-D13, US-336, §6.2 (`faixaDeGanho`), AF-P1 e as referências da spec: a faixa de ganho total na gestação
+    "segundo Kac et al. (2021)".** O código cita "Surita et al. (2023)" no texto (`MSG_ANTROPO.faixaDeGanho`) e, em
+    `REFERENCIAS`, "Surita et al. (2023), Rev Bras Ginecol Obstet 45:104–108 (com base em Carrilho et al. e nas curvas de
+    Kac et al., 2021); Ministério da Saúde (2022)": as curvas de Kac 2021 não são recomendação de ganho (revisão de normas
+    da T3, N-01). O id da ferramenta é `ganho_gestacional` (`ferramentas-avaliacao.ts:61`), não o `kac_ganho` do plano
+    (Tarefa 3) e da spec. Desligada (`validada: false`) até a P-08.
+22. **US-336, cenário "Gestante": "IMC antes da gestação: 24,1" (com "Ganho até agora: 6,2 kg").** A spec não dá as
+    medidas; o teste do código usa 60 kg antes, 1,58 m e 66,2 kg agora (ganho 6,2 kg), e 60 ÷ 1,58² = 24,03 sai **24,0**
+    (`ferramentas-avaliacao.test.ts:287`; a classificação usa o valor de 1 casa que a tela mostra). A revisão de normas
+    da T3 (N-05) registrou o exemplo como erro de conta: emendar para 24,0 ou trazer as medidas que dão 24,1.
+23. **RN-353 e o cenário de exportação da US-342: `versoesDaAvaliacao` e `arquivosDaAvaliacao` no `dados.json`.** As
+    chaves são `versoes` e `arquivos`, **aninhadas em cada item** de `antropometria` (`AvaliacaoExportada`,
+    `exportacao-job.ts:101`), com o mesmo conteúdo (justificativa só no escopo `equipe`; caminho no ZIP ou "fora do
+    ZIP"). Os nomes da spec coincidem com as funções do serviço, que a exportação não usa (elas exigem a sessão
+    `nutri` e auditam). Decisão da Tarefa 8 (fica a do brief; T8-M2).
+24. **RN-353: o `dados.json` traz "as colunas novas da §9.1".** Os jsonb (`circunferencias`, `dobrasMm`, `diametrosCm`,
+    `bioimpedancia`, `weltmanCm`) saem com os **ids gravados como chave** (`braco_relaxado_d`, `perc_massa_magra`…), sem
+    rótulo; só o protocolo tem o par `protocolo` + `protocoloRotulo`. O PDF do prontuário usa os rótulos. A spec não diz
+    se o titular deve receber o rótulo: aceitar e documentar na RN-353 ou criar um mapa id → rótulo (T8-M1, para decidir).
+25. **RN-340 ("o app e a IA não recebem o peso, a altura nem o IMC dessa avaliação") e RN-346 ("peso, altura e IMC nulos
+    quando estimados").** Lidas campo a campo, só o valor estimado sairia nulo. O código anula **os três** quando a
+    avaliação tem peso **ou** altura estimados, no resumo da IA (`resumo-dados.ts:85-101`) e no portal
+    (`avaliacoes.ts:68-75`, peso e IMC; o app não tem série de altura), por minimização (revisão da T1b,
+    NORMAS-T1b-01). A RN-345 já diz isso para o app; a RN-340 e a RN-346 devem dizer o mesmo.
+26. **RN-350: o `naMesmaTransacao` "devolve `false` (nada apagado) se o paciente estiver bloqueado".** `travarParaExcluir`
+    (`avaliacao-arquivos.ts:453`) só devolve `false` para o paciente ausente ou a avaliação que já saiu; o bloqueio sobe
+    como `PacienteBloqueadoError` (e o erro de banco também), e a action mostra a mensagem no `role="alert"` (revisão da
+    T6, I1 e T6-01). Efeito igual para quem usa (nada apagado nesse arquivo, erro visível); a exclusão da avaliação com
+    vários arquivos pode ficar parcial, com o aviso.
+27. **RN-345, RN-367 e §5 da spec: `avaliacoesParaOPortal`.** O nome é `avaliacoesParaOPortalNaTransacao(tx, patientId,
+    { semPeso, auditar })` (`src/modules/portal/avaliacoes.ts:43`): roda na transação de quem chama.
+28. **RN-340: "(estimado)" em toda saída do painel, inclusive o PDF do prontuário.** O PDF marca o peso e a altura, mas
+    não o IMC calculado com eles (`prontuario-pdf.tsx`, `Avaliacao`); o painel marca o IMC na Evolução. Menor do PR 2
+    (N1), no backlog.
+29. **RN-340 × o resumo da IA no PR 3 (pendência).** `dados.gasto` manda `tmb_kcal`/`get_kcal` de cálculos de gasto, que
+    podem ter usado peso e altura estimados; com eles a IA poderia inferir o peso estimado. A decisão (anular o gasto de
+    cálculo com estimado) fica para a Tarefa 10, com a marca de estimado em `energy_calcs`.

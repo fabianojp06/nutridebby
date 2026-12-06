@@ -114,6 +114,9 @@ describe('anonimização e rede de segurança (RN-580)', () => {
     const caio = await titular(T, 'Caio Rocha', false);
     await atenderPedidoExclusao(T.ctx, T.tenant, caio.id, caio.nome, { db: app.db, boss: await getBoss(), now });
     await semeadaPeloDono(T, caio);
+    // app_anonimizar_avaliacoes (Plano 21) confere o prazo pelo `now()` do banco, que o `depois` simulado não move: o prazo vai
+    // para o passado de verdade, e o vencimento no JS (`depois`) continua valendo
+    await comoDono(sql`update patients set anonimizar_apos = '2020-01-01' where id = ${caio.id}`);
     const depois = new Date(now.getTime() + 21 * 366 * 86400000); // a guarda do prontuário é de 20 anos (Res. CFN 594/2017)
     vi.mocked(listarTenantsParaVarredura).mockResolvedValueOnce([{ id: T.tenantId, fuso: T.tenant.fuso }]);
     expect((await anonimizarVencidos(app.db, depois, { dataDir })).anonimizados).toBe(1);

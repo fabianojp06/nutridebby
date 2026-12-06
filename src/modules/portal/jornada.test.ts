@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { and, count, eq, sql } from 'drizzle-orm';
 import { consultaDireta, pedidoDireto } from '../../../test/agenda';
+import { avaliacaoCheia, PERC_GORDURA_BIA, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
 import { makeDb } from '../../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
-import { auditLog, tenants } from '@/db/schema';
+import { anthropometry, auditLog, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
+import { CIRCUNFERENCIAS_DO_APP } from '@/modules/pacientes/antropometria-constantes';
 import { definirPesoOculto } from '@/modules/pacientes/peso-oculto';
 import { jornadaDoPaciente, miniJornadaDoPaciente } from './jornada';
 
@@ -80,6 +82,54 @@ describe('jornadaDoPaciente / miniJornadaDoPaciente (Plano 16, US-194, RN-202, R
     expect(j).toMatchObject({ vazia: true, titulo: 'Sua jornada' });
     await expect(jornadaDoPaciente(T.ctx, await tenantDe(T.tenantId), new Date(), app.db)).rejects.toThrow(/sessão de paciente/);
     expect(ctx.role).toBe('paciente');
+  });
+
+  it('Plano 21 (CS-332, RN-345): com a avaliação "cheia", a Jornada não lista medida fora da lista, nem %G de bioimpedância, peso estimado ou IMC da gestante; um "ler" cada, como hoje', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const ctx = ctxPaciente(T.tenantId, p.id);
+    const base = { tenantId: T.tenantId, patientId: p.id };
+    await withTenant(
+      T.ctx,
+      async (tx) => {
+        const [c] = (await tx.execute<{ id: string }>(sql`insert into consultations (tenant_id, patient_id, data) values (${T.tenantId}, ${p.id}, '2026-08-01') returning id`)).rows;
+        await tx.insert(anthropometry).values([
+          { ...base, data: '2026-07-01', pesoKg: 80.4, alturaCm: 170, protocolo: 'jp3', percGordura: 30.5, circunferencias: { cintura: 90 } },
+          avaliacaoCheia({ ...base, consultationId: c.id, data: '2026-08-01', pesoKg: 77.77, alturaCm: 170 }),
+          { ...base, data: '2026-09-01', pesoKg: 79.3, alturaCm: 170, metodoComposicao: 'nenhum', fase: 'gestante', idadeGestacionalDias: 180, pesoPreGestacionalKg: 58 },
+        ]);
+      },
+      app.db,
+    );
+    const tenant = { ...(await tenantDe(T.tenantId)), mostrarPercGorduraPaciente: true };
+    const agora = new Date('2026-10-08T14:05:00Z');
+    const j = await jornadaDoPaciente(ctx, tenant, agora, app.db);
+    const mini = await miniJornadaDoPaciente(ctx, tenant, agora, app.db);
+    const medidas = j.marcos.flatMap((m) => (m.tipo === 'proxima' ? [] : m.medidas));
+    const permitidas = new Set(['peso', 'imc', 'perc_gordura', ...CIRCUNFERENCIAS_DO_APP.map((id) => `circ_${id}`)]);
+    expect(medidas.filter((m) => !permitidas.has(m.id))).toEqual([]);
+    // a cheia (no atendimento): só as 12 circunferências do app — sem peso (estimado), IMC nem %G (bioimpedância)
+    const doAtendimento = j.marcos.find((m) => m.tipo === 'atendimento');
+    expect(doAtendimento?.tipo === 'atendimento' && doAtendimento.medidas.map((m) => m.id)).toEqual(CIRCUNFERENCIAS_DO_APP.map((id) => `circ_${id}`));
+    // a gestante: o peso fica (RN-203 à parte), o IMC não; a legada jp3: peso, IMC e %G
+    const textos = medidas.map((m) => m.texto);
+    expect(textos).toContain('79,3 kg');
+    expect(textos).toContain('% de gordura 30,5');
+    expect(textos.filter((t) => t.startsWith('IMC'))).toEqual(['IMC 27,82']);
+    expect(j.grafico?.pontos.map((x) => x.valor)).toEqual([80.4, 79.3]);
+    const json = JSON.stringify({ j, mini });
+    for (const x of PROIBIDOS_DA_CHEIA) expect(json, x).not.toContain(x);
+    for (const x of ['77,77', '77.77', '26,91', '27,44', String(PERC_GORDURA_BIA).replace('.', ','), String(PERC_GORDURA_BIA)]) expect(json, x).not.toContain(x);
+    // a mini-jornada não mostra o peso estimado
+    expect(mini.pontos).toEqual([80.4, 79.3]);
+    expect(mini.complemento).toBe('79,3 kg na última consulta');
+    // revisão da T7: o primeiro peso é de adulto e o último de gestante — sem "−1,1 kg desde julho"; volta às consultas
+    expect(mini.linha1).toBe('1 consulta desde agosto');
+    expect(await leituras(T, p.id)).toEqual({ atendimentos: 1, antropometria: 2 }); // um da Jornada, um da mini, como hoje
+    // Plano 21 (T7): com uma gestante e um peso estimado, o gráfico só com { data, valor } — nem fase, nem marca, nem grupo
+    expect(Object.keys(j.grafico ?? {}).sort()).toEqual(['casas', 'id', 'pontos', 'rotulo', 'unidade']);
+    for (const x of j.grafico?.pontos ?? []) expect(Object.keys(x).sort()).toEqual(['data', 'valor']);
+    for (const x of ['Gestante', '"marca"', '"fase"', '"grupo"']) expect(json, x).not.toContain(x);
   });
 });
 
