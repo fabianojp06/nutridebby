@@ -446,3 +446,11 @@ describe('Plano 21 — a avaliação física no Histórico de acessos', () => {
     expect(rotuloDaAcao({ acao: 'ler', entidade: 'antropometria_versoes' })).toBe('Visualizou');
   });
 });
+
+describe('nomesDosAtores (Plano 21, AF-D63; a mesma consulta do Histórico de acessos)', () => {
+  it('devolve nome e papel por id e ignora ids inexistentes, repetidos ou que não são uuid', async () => {
+    const m = await nomesDosAtores(app.db, [nutriId, nutriId, randomUUID(), 'nao-e-uuid']);
+    expect([...m.entries()]).toEqual([[nutriId, { nome: 'Debby Silva', papel: 'nutri' }]]);
+    expect((await nomesDosAtores(app.db, [])).size).toBe(0);
+  });
+});

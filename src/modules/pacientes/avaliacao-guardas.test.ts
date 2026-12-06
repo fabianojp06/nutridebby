@@ -50,15 +50,17 @@ describe('RN-345 / AF-D74: leitor único do portal', () => {
     expect(arquivos.filter((f) => ler(f).includes('anthropometry'))).toEqual(['src/modules/portal/avaliacoes.ts']);
   });
 
-  it('ninguém importa listarAntropometrias fora do serviço, da Evolução do painel e das telas do painel', () => {
+  it('ninguém importa listarAntropometrias (nem lerAvaliacoes, a mesma leitura na transação de quem chama, T7) fora do serviço, da Evolução do painel e das telas do painel', () => {
     const PERMITIDOS = new Set(['src/modules/pacientes/antropometria.ts', 'src/modules/pacientes/evolucao.ts']);
-    // a declaração de import (ou de reexportação) que traz listarAntropometrias, também em várias linhas; comentário não conta
-    const importa = /\b(import|export)\s+(type\s+)?\{[^}]*\blistarAntropometrias\b[^}]*\}\s*from\b/;
+    // a declaração de import (ou de reexportação) que traz listarAntropometrias ou lerAvaliacoes, também em várias linhas;
+    // comentário não conta
+    const importa = /\b(import|export)\s+(type\s+)?\{[^}]*\b(listarAntropometrias|lerAvaliacoes)\b[^}]*\}\s*from\b/;
     const fora = fontes('src').filter((f) => !PERMITIDOS.has(f) && !f.startsWith('src/app/painel/') && importa.test(ler(f)));
     expect(fora).toEqual([]);
     // controle positivo: a Evolução do painel ainda a usa; a forma em várias linhas também é pega
     expect(importa.test(ler('src/modules/pacientes/evolucao.ts'))).toBe(true);
     expect(importa.test("import {\n  excluirAntropometria,\n  listarAntropometrias,\n} from '@/modules/pacientes/antropometria';")).toBe(true);
+    expect(importa.test("import { lerAvaliacoes } from '@/modules/pacientes/antropometria';")).toBe(true);
     expect(importa.test('// como listarAntropometrias hoje')).toBe(false);
   });
 });

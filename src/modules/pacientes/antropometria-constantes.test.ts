@@ -3,7 +3,6 @@ import {
   CAMPOS_BIA,
   CHAVES_DE_DIAMETRO,
   CHAVES_WELTMAN,
-  CIRCUNFERENCIAS,
   CIRCUNFERENCIAS_DA_IA,
   CIRCUNFERENCIAS_DO_APP,
   CIRCUNFERENCIAS_LEGADAS,
@@ -63,7 +62,8 @@ describe('listas da avaliação física (§9.7)', () => {
   });
 
   it('CIRCUNFERENCIAS_DO_APP e CIRCUNFERENCIAS_DA_IA (AF-D4, AF-D5): as 6 de hoje e as 6 sucessoras com lado, nada mais', () => {
-    const HOJE = CIRCUNFERENCIAS.map((c) => c.id as string);
+    // os 6 ids de antes do Plano 21 (a lista antiga das 6 saiu na T8: os rótulos vêm de rotuloDaCircunferencia)
+    const HOJE = ['braco', 'cintura', 'abdome', 'quadril', 'coxa', 'panturrilha'];
     const esperada = ['braco', 'cintura', 'abdome', 'quadril', 'coxa', 'panturrilha', 'braco_relaxado_d', 'braco_relaxado_e', 'coxa_d', 'coxa_e', 'panturrilha_d', 'panturrilha_e'];
     for (const [nome, lista] of [
       ['CIRCUNFERENCIAS_DO_APP', CIRCUNFERENCIAS_DO_APP],
