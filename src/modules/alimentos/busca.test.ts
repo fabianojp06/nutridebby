@@ -134,7 +134,10 @@ describe('busca de alimentos (US-020, D6)', () => {
     const limpo = (await buscarAlimentos(T.ctx, 'feijao carioca', app.db)).map((a) => a.id);
     expect(limpo.length).toBeGreaterThan(0);
     expect((await buscarAlimentos(T.ctx, 'fei\u0000jao\ud800 carioca\udfff', app.db)).map((a) => a.id)).toEqual(limpo);
+    // a ferramenta da IA nunca devolve USDA (Plano 19, Review Focus 5): o mesmo termo, só nas fontes brasileiras e próprias
+    const limpoDaIa = (await buscarAlimentos(T.ctx, 'feijao carioca', app.db, { fontes: ['taco', 'propria'] })).map((a) => a.id);
+    expect(limpoDaIa.length).toBeGreaterThan(0);
     const daIa = buscaDoTenant(T.tenantId, app.db);
-    expect((await daIa('fei\u0000jao\ud800 carioca')).map((a) => a.id)).toEqual(limpo);
+    expect((await daIa('fei\u0000jao\ud800 carioca')).map((a) => a.id)).toEqual(limpoDaIa);
   });
 });

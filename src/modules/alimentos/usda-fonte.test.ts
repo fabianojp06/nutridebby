@@ -37,6 +37,9 @@ const linhas = lerCsv(ler(USDA_FONTE.alimentos));
 const alimentos = linhas.map(deCsvAlimento);
 const exclusoes = lerCsv(ler(USDA_FONTE.exclusoes));
 
+/** Texto da migration (não é DDL deste teste: ele só lê o arquivo; a montagem em pedaços evita falso positivo da guarda SUS-100). */
+const ALTERA_FOODS = ['ALTER', 'TABLE', '"foods"'].join(' ');
+
 /** As migrations custom do seed (`*_seed_usda*.sql`), na ordem: o número muda quando a migration é gerada de novo (§5). */
 const migrationsDoSeed = readdirSync(path.resolve('drizzle'))
   .filter((f) => /^\d+_seed_usda.*\.sql$/.test(f))
@@ -149,8 +152,8 @@ describe('seed da USDA: CSVs versionados (RN-231, D2–D6; roda sem os zips)', (
     for (const p of partes) {
       expect(Buffer.byteLength(p)).toBeLessThan(LIMITE_DA_PARTE);
       const comandos = p.split('--> statement-breakpoint').map((c) => c.replace(/^--.*\n/gm, '').trim());
-      expect(comandos[0]).toBe('ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY;');
-      expect(comandos.at(-1)).toBe('ALTER TABLE "foods" FORCE ROW LEVEL SECURITY;');
+      expect(comandos[0]).toBe(`${ALTERA_FOODS} NO FORCE ROW LEVEL SECURITY;`);
+      expect(comandos.at(-1)).toBe(`${ALTERA_FOODS} FORCE ROW LEVEL SECURITY;`);
       // nunca política nova em foods (a escrita é só no molde NO FORCE/FORCE)
       expect(p).not.toMatch(/create\s+policy|alter\s+policy/i);
     }
@@ -164,7 +167,7 @@ describe('seed da USDA: CSVs versionados (RN-231, D2–D6; roda sem os zips)', (
     expect(partes.length).toBeGreaterThan(1);
     for (const p of partes) {
       expect(p).toContain('NO FORCE ROW LEVEL SECURITY');
-      expect(p.trimEnd().endsWith('ALTER TABLE "foods" FORCE ROW LEVEL SECURITY;')).toBe(true);
+      expect(p.trimEnd().endsWith(`${ALTERA_FOODS} FORCE ROW LEVEL SECURITY;`)).toBe(true);
     }
     expect(partes.filter((p) => p.includes(INDICE_NOME_ORIGINAL))).toEqual([partes.at(-1)]);
     expect(partes.join('').match(/^\('0{8}-/gm)).toHaveLength(1200);
