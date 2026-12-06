@@ -195,6 +195,8 @@ tabelas com `tenant_id` sob RLS — `chat_conversas`, `chat_mensagens`, `chat_le
 
 Plano 22 (PR 4): mais `prescricao_itens_salvos` e `prescricao_modelos`, as duas sob RLS ([§2.5.14](#2514-itens-salvos-e-modelos-de-prescrição-prescricao-modelosts-plano-22-pr-4)): **84** tabelas, 72 com `tenant_id`, 68 delas sob RLS (contagem dos `pgTable(` de `src/db/schema/*.ts`, conferida no rebase sobre a `main` `a0d85bf1`, 02/12/2026).
 
+Plano 28 (PR 2): mais `site_profissional` e `opinioes`, as duas com `tenant_id` sob RLS ([§2.13](#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2)); a contagem acima não as inclui (some 2 ao total e 2 às sob RLS da `main` do momento).
+
 Legenda da coluna "Proteção":
 **T** `tenant_isolation` · **P** `patient_isolation` · **S** `staff_only` · **Pub** comandos liberados ao contexto `publico` · **PE** comandos que a sessão de paciente grava · **A** gatilho de auditoria (entidade) · **X** política própria (ver §2.6.5) · **Rec** comandos liberados à sessão `recepcao` (Plano 26, §2.6.9).
 
@@ -303,6 +305,8 @@ Desde o Plano 26 (PR 2, `0139`), toda tabela da matriz tem também `recepcao_neg
 | Tabela | Proteção | Migration da RLS |
 |---|---|---|
 | `equipe_membros` (Plano 26) | T, S, Rec `select` com `recepcao_cond_propria_linha` (sem `patient_id`, fora da auditoria por gatilho: o módulo grava `recordAudit` da entidade `equipe`); `REVOKE DELETE, TRUNCATE`; gatilho `equipe_membros_regras` | 0133 (tabela na 0132) |
+| `site_profissional` (Plano 28) | T, S, Pub `select` (`app_allow_publico`) com a RESTRICTIVE `site_so_publicado_ao_publico` (`FOR SELECT`: o `publico` só vê a linha com `publicado_em`; o nome **não** começa com `publico`, SP-D50), Rec `recepcao_negada`; sem `patient_id`, fora da auditoria por gatilho (RN-599); gatilho `site_profissional_sem_apagar_com_foto`; `REVOKE TRUNCATE` | 0144 |
+| `opinioes` (Plano 28) | T, P, A `opinioes`, PE `insert`/`update`/`delete`, X `paciente_opiniao_com_conta` (RESTRICTIVE `FOR ALL`: a sessão de paciente sem conta não lê nem grava), `publico_negado` (o `publico` só lê pelas funções de projeção), Rec `recepcao_negada`; gatilhos `opinioes_regras`, `opinioes_eventos` e `opinioes_sem_apagar`; `REVOKE TRUNCATE` | 0144 |
 
 ### 2.5.2 Convenção das chaves: FK composta pelo tenant
 
@@ -1905,3 +1909,65 @@ Plano 18 (PR 2), que já está na `main` e entra neste capítulo no rebase.
 | 12 | Plano 21, "Global Constraints": migrations do PR 1 com o número que o `db:generate` der | Neste branch, `0124`/`0125`; a `main` já usa esses números para o `patient_cadastro` (Plano 18, PR #56). **Pendência**: o §5 de `docs/operacao/sessoes-paralelas.md` renumera antes do PR 1, refazendo à mão o UNIQUE antes das FKs e a política `paciente_arquivos` da `main` + os dois tipos novos; depois, trocar `0124`/`0125` neste manual (`grep -rn "012[45]" docs/manual-tecnico`) | §2.5.12; `drizzle/0124_avaliacao_fisica.sql`, `drizzle/0125_rls_avaliacao_fisica.sql` |
 | 13 | AF-D57 / RN-342: a edição exige a versão gravada **na mesma transação** | O gatilho confere a versão máxima com `alterado_em >= transaction_timestamp()`: uma versão de outra transação, confirmada depois do início desta, também passa. Quem segura a edição concorrente é a trava `FOR UPDATE` da avaliação e a conferência do `updatedAt` em `editarAntropometria` (backlog T1a-01) | `drizzle/0125_rls_avaliacao_fisica.sql:108-116`; `src/modules/pacientes/antropometria.ts:612` |
 | 14 | RN-342 e a revisão da T1a: o banco confere o titular bloqueado ou anonimizado na versão, na edição e nos arquivos | O INSERT de `anthropometry` (avaliação nova) não tem gatilho de titular: só o módulo recusa, por `carregarPacienteParaEscrita` (backlog da T1a) | `src/modules/pacientes/antropometria.ts:555` |
+
+
+---
+
+## 2.13 Site profissional e opiniões no banco (Plano 28, PR 2)
+
+Spec `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-design.md` §9 (v0.3; decisões SP-D3, SP-D40 a SP-D51, SP-D57, SP-D64 a SP-D68, SP-D76). Migrations `0143_site_opinioes` (gerada) e `0144_rls_site_opinioes` (custom, colada de novo a cada regeneração; `sessoes-paralelas.md` §5). Só **expandem** o banco (RNF-566): a imagem anterior ao PR 2 continua de pé contra ele ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás)). Código e telas em [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2); runbook em `docs/operacao/site-opinioes.md`.
+
+### 2.13.1 As duas tabelas e o `stored_files`
+
+`src/db/schema/site.ts`.
+
+- **`site_profissional`** (PK `tenant_id`, uma linha por consultório, criada no primeiro "Salvar" ou na primeira foto): `publicado_em` (nulo = não publicado), `indexavel`, `estilo` (`claro`, `verde`, `areia`), `foto_path` (FK para `stored_files.caminho`, `ON DELETE SET NULL`, `UNIQUE`), `chamada` (até 80), `apresentacao` (até 1.500), `areas_atuacao` e `formacao` (`text[]`, até 8 itens cada; o tamanho de cada item é do `siteSchema`), os seis links (`link_instagram` … `link_site`, CHECK `^https://\S+$` e até 200), `mostrar_email`, `mostrar_telefone`, `mostrar_whatsapp` (padrão desligados), `mostrar_locais` (padrão ligado), `opinioes_ativas`, `opinioes_no_site` e `opinioes_aviso_lido_em`. CHECKs: `site_profissional_foto_do_tenant` (`starts_with(foto_path, tenant_id || '/site_foto/')`, não `like`: o `_` seria curinga) e `site_profissional_opinioes_aviso_lido` (`opinioes_no_site` só com o aviso lido).
+- **`opinioes`** (uma por paciente: `UNIQUE (tenant_id, patient_id)`, FK composta `opinioes_paciente_fk` para `patients (tenant_id, id)`): `nota` (1 a 5), `comentario` (até 600), `autorizou_publicar_em` e `autorizacao_versao` (os dois ou nenhum; a versão no formato `opiniao-publicar-{n}.{n}`, SP-D67), `mostrar_como` (`iniciais` ou `anonimo`, padrão `anonimo`), `nome_no_site` (até 40), `situacao` (`nova`, `publicada`, `nao_publicada`), `moderada_por`/`moderada_em`, `resposta` (até 600) com `respondida_por`/`respondida_em` (os três juntos ou nenhum), `versao` e as datas. `moderada_por` e `respondida_por` são a usuária da sessão **sem FK** para `user` (molde `criado_por` do Plano 20: a semente do E2E recria contas). CHECKs que repetem as regras: `opinioes_publicada_autorizada`, `opinioes_moderada_em_situacao` (`nova` é a única sem `moderada_em`) e `opinioes_moderada_por_com_data`. Índices `opinioes_situacao_idx (tenant_id, situacao, created_at desc)` (lista e contador) e `opinioes_criada_idx (tenant_id, created_at)` (as estatísticas de 24 meses).
+- **`stored_files`**: o tipo `site_foto` entra em `stored_files_tipo_valido` e em `stored_files_dono` (arquivo do consultório, sem `patient_id`). Os dois CHECKs foram refeitos por `DROP`/`ADD`, sem `NOT VALID`/`VALIDATE` (SP-D64): o migrador do Drizzle roda as migrations pendentes numa transação só, e o `DROP CONSTRAINT` já pega `ACCESS EXCLUSIVE` até o commit.
+
+### 2.13.2 RLS e listas das guardas
+
+| Tabela | Aplicado em `0144` |
+|---|---|
+| `site_profissional` | `app_enable_tenant_rls`, `app_enable_staff_only` (o rascunho não é do paciente), `app_allow_publico('select')` + a RESTRICTIVE `site_so_publicado_ao_publico`. O nome fora do prefixo `publico` (SP-D50, molde AG-D64) é por causa de `findPublicoViolations`, que lê toda política `publico%` e, em tabela de `PUBLICO_LIBERADO`, aceita só `publico_sem_<comando>`. `FOR SELECT` basta: INSERT, UPDATE e DELETE do `publico` já caem em `publico_sem_*`, e o `SELECT … FOR UPDATE` também |
+| `opinioes` | `app_enable_tenant_rls`, `app_enable_patient_rls` (o paciente vê a própria), `app_enable_audit('opinioes', 'opinioes')`, `app_allow_paciente_escrita('insert', 'update', 'delete')` e a RESTRICTIVE `paciente_opiniao_com_conta`. Fora de `staff_only` e de `PUBLICO_LIBERADO` |
+
+Listas de `src/db/rls-guard.ts` que ganharam entrada: `STAFF_ONLY` (`site_profissional`), `PUBLICO_LIBERADO` (`site_profissional`, `select`), `PACIENTE_ESCREVE` (`opinioes`: `insert`, `update`, `delete`) e, pelo Plano 26 (já na `main`), `recepcao_negada` nas duas tabelas (nenhuma entra em `RECEPCAO_LIBERADO`) e as seis funções em `FUNCOES_COM_PAPEL` ([§2.7](#27-guardas-no-ci)):
+
+| Função | Decisão | Motivo da lista |
+|---|---|---|
+| `app_opinioes_regras`, `app_opinioes_sem_apagar`, `app_opiniao_apagar_a_pedido` | `recusa` | `opinioes` é negada à recepção; o gatilho e a função a recusam com 42501 |
+| `app_opinioes_config`, `app_opinioes_publicadas`, `app_opinioes_resumo` | `recusa` | Devolvem vazio ou falso fora de `paciente`/`publico` |
+
+`app_opinioes_eventos` e `app_site_profissional_sem_apagar_com_foto` não olham o papel e ficam fora da lista. Em `test/isolamento.test.ts`: fábricas das duas tabelas (`site_profissional` com `publicado_em = now()`, para o teste do `publico` ter o que ler; `opinioes`), `opinioes` semeada pelo dono (`'dono'` em `PAPEL_DA_FABRICA`), em `SEM_DELETE`, fora de `COM_MAE` e em `RECUSA_DA_RECEPCAO_NO_GATILHO` ([§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-28-site-opiniões-início-e-busca)).
+
+### 2.13.3 Os gatilhos
+
+- **`opinioes_regras`** (`BEFORE INSERT OR UPDATE`, `SECURITY INVOKER`, `search_path` fixo). Decide o papel **antes de ler qualquer outra tabela** (SP-D51): tenant de fora, `publico`, `conta` e paciente gravando para outro titular saem por `RETURN NEW` e a RLS recusa ("row-level security"); contexto vazio (migrations, semente de teste pelo dono) passa. **INSERT**: só o paciente com conta, com o pedido ligado (`app_opinioes_config().ativas`), titular `ativo` e não anonimizado, 18 anos ou mais no fuso do consultório com data de nascimento e atendimento (uma consulta `realizada` ou um atendimento registrado); a autorização só com `no_site`; o gatilho zera moderação e resposta, fixa `versao = 1` e as datas, grava "Paciente" em `nome_no_site` quando `anonimo` e **ignora** a `autorizou_publicar_em` que o cliente mande. **UPDATE do paciente**: lista branca de colunas (`nota`, `comentario`, `mostrar_como`, `nome_no_site`, `autorizacao_versao`, `autorizou_publicar_em`, `updated_at`), comparada por `to_jsonb(NEW) - lista` contra o `OLD`; só a `autorizacao_versao` decide (nula retira; diferente autoriza com a data do relógio; igual mantém a data); mudar nota, comentário ou nome sobe a `versao` e volta a `nova` (SP-D66); retirar leva a `nao_publicada`; reautorizar depois de `nao_publicada` volta a `nova` e anula a moderação (SP-D68). **UPDATE da nutricionista**: só `situacao` (`publicada` ou `nao_publicada`) e `resposta`, com usuária na sessão; publicar sem autorização, 42501. Qualquer outro papel (`worker`, `recepcao`), 42501. As recusas são do gatilho (42501) antes de qualquer CHECK ou NOT NULL, para o 23514/23502 não levar a linha, com o comentário, ao log do Postgres.
+- **`opinioes_eventos`** (`AFTER INSERT OR UPDATE`): grava no `audit_log`, com `patient_id = NEW.patient_id` (SP-D63; sem ele a `patient_isolation` recusaria o evento do paciente e o da nutricionista sumiria do Histórico) e `clock_timestamp()`, os eventos `opiniao_autorizou` (`'{id}|{versão}'`), `opiniao_retirou`, `opiniao_publicou` (`'{id}|v{versão}'`) e `opiniao_nao_publicou` (só quando há `moderada_por`, ou seja, não na retirada pelo paciente). O `alterar` do gatilho de auditoria do mesmo UPDATE continua visível ao lado. Rótulos no Histórico em `rotuloDaAcao` (`src/modules/plataforma/audit.ts`): "Autorizou publicar", "Retirou a autorização", "Publicou no site", "Não publicou", entidade "Opiniões sobre o atendimento".
+- **`opinioes_sem_apagar`** (`BEFORE DELETE`): passa o contexto vazio e a sessão `paciente` (a RLS limita à própria); a `nutri` só com o titular `bloqueado` (a exclusão atendida, na mesma transação) ou, a pedido do titular **sem acesso ao portal** (não `ativo`, anonimizado ou sem conta; SP-D40), só dentro de `app_opiniao_apagar_a_pedido`, que liga o marcador local `app.opiniao_a_pedido` com o id; o `worker` só com o titular bloqueado ou anonimizado; o resto, 42501.
+- **`site_profissional_sem_apagar_com_foto`** (`BEFORE DELETE`, M4 da revisão da T4a): a linha com `foto_path` não se apaga (a foto ficaria órfã em `stored_files`, contada na cota). A foto sai antes por `removerFotoDoSite`; a FK `SET NULL` solta o ponteiro e só então a linha. A semente do E2E faz exatamente isso.
+
+### 2.13.4 As funções
+
+| Função | Tipo | Faz |
+|---|---|---|
+| `app_opinioes_config()` | `SECURITY DEFINER` (molde 0083: troca para `worker`, devolve `app.role` e `app.patient_id`) | Na sessão `paciente` com tenant, devolve `(ativas, no_site)` lendo só as duas chaves do consultório: `ativas` = pedido ligado; `no_site` = site publicado, com CRN e nome profissional, e "Mostrar opiniões no site". Falso e falso sem linha, com o consultório suspenso (SP-D76) e fora do papel. O gatilho `opinioes_regras` a chama no INSERT |
+| `app_opinioes_publicadas(p_limite)` | `SECURITY DEFINER` | Só no `publico`: até `p_limite` (cortado a 1..20; nulo = 1) opiniões `publicada` e autorizadas de titular `ativo`, não anonimizado, com conta e 18 anos ou mais no fuso do consultório, com site publicado e "Mostrar opiniões no site", consultório `ativa` com CRN e nome profissional. Chaves fechadas: `nota`, `comentario`, `nome_no_site`, `mes` (primeiro dia do mês de `created_at` no fuso) e `resposta`; ordem `moderada_em desc, id`. O site mostra 6 (`OPINIOES_NO_SITE`) |
+| `app_opinioes_resumo()` | `SECURITY DEFINER` | Sempre uma linha: a média (uma casa) e o total de **todas** as opiniões dos últimos 24 meses (publicadas ou não, autorizadas ou não: a média não conta só as boas; CDC, art. 37) dos mesmos titulares e das mesmas condições; `(null, null)` abaixo de 5 notas (o agregado menor identificaria alguém; LGPD, art. 12) e em toda recusa. O `pg` entrega `media` como texto |
+| `app_opiniao_apagar_a_pedido(p_opiniao, p_canal)` | **`SECURITY INVOKER`** (desde a T4c) | Só a sessão `nutri` com usuária; o canal de uma lista fechada (`whatsapp`, `email`, `telefone`, `presencial`, `outro`; nunca texto livre, regra 3); titular ativo, não anonimizado e com conta → 42501 (ele apaga no app); trava paciente (`FOR SHARE`) e depois a opinião (`FOR UPDATE`), grava o evento `opiniao_apagada_a_pedido` (`'{id}|{canal}'`) e apaga com o marcador. Roda como a sessão da `nutri`, com a RLS e o gatilho dela; `search_path` fixo, `REVOKE ALL … FROM PUBLIC` e `EXECUTE` só para `nutri_app_role` |
+
+As três `SECURITY DEFINER` são provadas com o dono `NOBYPASSRLS` em `src/db/migrate-owner.test.ts` (`describe('Plano 28: peças SECURITY DEFINER com dono NOBYPASSRLS')`, SP-D57; um teste confere que nenhuma outra função da custom é `SECURITY DEFINER`). A guarda `findPapelEmFuncoesViolations` pede decisão para toda função que **cita o papel**, não só para as `SECURITY DEFINER`: por isso `app_opiniao_apagar_a_pedido` continua em `FUNCOES_COM_PAPEL`.
+
+### 2.13.5 LGPD no banco
+
+A exclusão atendida apaga as opiniões do titular na mesma transação do bloqueio (a opinião não é prontuário: sem a guarda da Res. CFN 594/2017; SP-D39); `anonimizarVencidos` apaga o que sobrar depois do UPDATE que grava `anonimizado_em`; e a rede de segurança `apagarOpinioesDosBloqueadosEAnonimizados` (`src/modules/pacientes/lgpd.ts`, contexto `worker`, sem fila nova) roda dentro de `anonimizarVencidos`, no job `retencao-lgpd` das 04h BRT ([§6.2.3](06-worker-seguranca-operacao.md#623-filas)). O `dados.json` da exportação ganhou a chave `opinioes`, por inclusão explícita (sem quem moderou nem quem respondeu). Retenção além disso (opinião de titular arquivado ou sem conta): a v1 guarda a linha e a tira do site e da média; o prazo é pergunta ao advogado (pacote E-09, P-S2).
+
+### 2.13.6 Divergências do Plano 28 no banco
+
+| # | Fonte | O que diz | O que o código faz |
+|---|---|---|---|
+| 1 | Manual §5.15, como o PR 2 o deixou | `app_opiniao_apagar_a_pedido` entre as funções `SECURITY DEFINER` | `SECURITY INVOKER` desde a T4c (a versão `SECURITY DEFINER` furava a RLS no banco de teste com dono superusuário); continua em `FUNCOES_COM_PAPEL` porque cita o papel. Corrigido no §5.15 |
+| 2 | Spec §9.6 | "não se aplica" para as funções dos gatilhos | No Plano 26, "não se aplica" é tabela negada **sem ramo próprio**; estas têm o ramo que recusa com 42501, então a decisão é `recusa` (molde `app_ia_nutri_revogar`) |
+| 3 | Spec §9.2 (silente sobre a FK de autoria) | — | Sem FK para `user` (molde do Plano 20): a semente do E2E recria as contas |
+| 4 | Spec (silente; decisão posterior) | — | O filtro de idade do site é provisório, por decisão da orquestradora de 24/11/2026 até o advogado (E-09, item 23; LGPD, art. 14): `data_nascimento` nula ou menor de 18 tira a opinião do site e da média pública sem apagá-la; a média do painel (RN-582) não usa o filtro |

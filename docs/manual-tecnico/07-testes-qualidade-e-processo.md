@@ -1368,6 +1368,56 @@ medir**: a pilha só roda com a CPU liberada pelo dono). Detalhe geral da carga 
 sessão** (runner ocupado com o CI do #99) — rodar `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/recepcao.spec.ts e2e/equipe.spec.ts e2e/relatorios.spec.ts`
 antes do merge.
 
+
+---
+
+## 7.16 Testes do Plano 28 (site, opiniões, Início e busca)
+
+Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026). Banco em [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2), telas em [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2), Início e busca em [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28).
+
+### Vitest
+
+| Arquivo | Cobre |
+|---|---|
+| `src/modules/site/banco.test.ts` | As duas tabelas e os gatilhos no banco, por papel: `site_profissional` (CHECKs, FK da foto, a RESTRICTIVE `site_so_publicado_ao_publico`, o gatilho da foto), `opinioes_regras` no INSERT, no UPDATE do paciente (SP-D66, SP-D68) e no da equipe e do `worker`, `opinioes_eventos` (SP-D63), `opinioes_sem_apagar`, `app_opiniao_apagar_a_pedido`, "toda coluna de `opinioes` está decidida" e as listas (§9.6) |
+| `src/modules/site/opinioes.test.ts`, `opinioes-corrida.test.ts` | O módulo do paciente e da nutricionista (elegibilidade, versão da autorização, conferência da `versao`, limites por code point, regra 3); **duas conexões**: publicar × o paciente alterar, em 10 rodadas, sem 40P01 e sem publicar versão que a nutricionista não leu (RN-579, SP-D47), e o envio que espera a trava do paciente depois do bloqueio (ordem paciente → opinião) |
+| `src/modules/site/site.test.ts`, `foto.test.ts`, `estilos.test.ts`, `textos.test.ts` | `siteSchema` e links por host, publicar e "Tirar do ar", ordem de travas linha do site → tenant com duas conexões (40P01), foto (JPG e PNG, PDF, HEIC e WebP recusados, foto antes do primeiro "Salvar", dois envios ao mesmo tempo sem linha, falha ao apagar a anterior, cota), contraste dos três estilos nos dois temas, tabelas de casos de `sinaisDeResultado`, `sinaisNaOpiniao`, `nomeNaOpiniao` (partículas, uma palavra, emoji) |
+| `src/modules/site/publico.test.ts` | `carregarSitePublico` (chaves fechadas, só publicado, contatos, "Onde atendo", opiniões e o limiar de 5 notas, titular sem acesso, menor de 18, sem data) e o mesmo objeto na prévia e no site; nenhuma consulta a `audit_log` |
+| `src/modules/site/lgpd.test.ts` | Exclusão atendida (apaga na mesma transação, o `excluir` fica no Histórico), anonimização e a rede de segurança (imagem antiga simulada pelo dono), e a seção `opinioes` do `dados.json` |
+| `src/db/migrate-owner.test.ts` (`describe('Plano 28: peças SECURITY DEFINER com dono NOBYPASSRLS')`) | Único cluster com dono `NOBYPASSRLS`, como em produção (SP-D57): as três funções de projeção, a troca de papel e a restauração do contexto, o filtro de idade (item 23), o consultório suspenso (SP-D76) e a foto do site |
+| `src/modules/busca/busca.test.ts`, `telas.test.ts` | `normalizarTermo`, `buscar` por papel (nutricionista e recepção), o mesmo conjunto de `listarPacientes`, `%`, `_` e NUL, limites 5 e 20, **uma transação por pesquisa e nenhuma linha em `audit_log`** (CS-565), o arquivo sem `auditRead`; o catálogo de telas (rotas existem, sinônimos, condições) e as **guardas do catálogo** (abaixo) |
+| `src/modules/inicio/cartoes.test.ts` | O registro: ids únicos na ordem de hoje, ids × `MAPA_DE_CARTOES`, `data-guia` literal no `.tsx`, títulos de antes, `ler` que lança derruba o Início, os cartões de Tarefas e Mensagens (só números) e uma transação só |
+| `src/app/painel/busca-logica.test.ts`, `busca-cabecalho.test.ts`, `src/app/api/painel/busca/route.test.ts`, `src/app/api/painel/site/foto/route.test.ts` | Combobox (`organizar`, região viva, Ctrl+K/Cmd+K, sem tecla sozinha), a rota (401, 403, chaves fechadas, 500 sem o termo no log, recepção) e a rota da foto (origem, 413, 415, 507) |
+| `src/app/painel/site/**/*.test.ts`, `src/app/p/(portal)/opiniao/*.test.ts`, `src/app/p/termo-pendente.test.ts` | Editor, prévia, lista de opiniões, formulário do paciente e a guarda de `permitirTermoPendente` |
+| `src/modules/ia/guardas-site.test.ts` | RN-597: nada alcançável a partir de `src/modules/ia/**` é de `src/modules/site/**` (grafo de imports), com controle positivo (o módulo do site alcança o banco: a guarda não passa por não enxergar nada) |
+| `src/modules/ajuda/conteudo.test.ts` (`TSX_FORA` com `site`, `busca` e `inicio`) | Todo rótulo citado entre aspas nos guias existe num `.tsx` ou numa pasta de `TSX_FORA`; guias `site` e `opinioes` v1, `recepcao-inicio` v2 (passo "Buscar"), `boas-vindas` v8 (passo `busca`) |
+
+**Guarda inversa do catálogo (SP-D71, RN-590).** O teste de RN-590 só pega link morto (href sem `page.tsx`), não tela esquecida; a guarda inversa (`telas.test.ts`) lê os destinos do menu (`itensDoMenu` com todas as condições ligadas), de `DO_HUB` e de `CARTOES` e exige cada um no catálogo **ou** em `FORA_DA_BUSCA`, com motivo não vazio e sem estar também no catálogo; tem controle positivo (um destino novo quebra a guarda). Desde a T10d há também a guarda de página (`paginasDoPainel`): toda `page.tsx` estática de `src/app/painel` está no catálogo ou em `FORA_DA_BUSCA`, salvo as de criação (`/novo`, `/nova`). As abas não têm fonte comum e ficam à mão. Para a recepção: toda tela com `recepcao` em `papeis` está em `ROTAS_DA_RECEPCAO` e, no sentido inverso, toda página estática de `ROTAS_DA_RECEPCAO` que está no catálogo é achada por ela. **Tela nova do painel quebra o CI até alguém decidir.**
+
+**Isolamento.** `test/isolamento.test.ts`: fábricas de `site_profissional` (com `publicado_em = now()`, para o teste do `publico` ter o que ler) e de `opinioes`; `opinioes` é semeada pelo dono (`'dono'` em `PAPEL_DA_FABRICA`: o gatilho `opinioes_regras` recusa a equipe e a sessão de paciente exigiria site ligado, idade e atendimento) e fica **fora** de `COM_MAE` (mover para outro tenant ou paciente cai na RLS pelo `RETURN NEW` antecipado do gatilho, SP-D51), em `SEM_DELETE` (o gatilho `opinioes_sem_apagar`) e em `RECUSA_DA_RECEPCAO_NO_GATILHO`.
+
+### E2E, semente e axe
+
+| Spec | Cobre |
+|---|---|
+| `site-opinioes.spec.ts` (consultório `e2e-site`; IPs `10.9.28.111` a `.114`) | CS-560 e US-569: o visitante vê o site com as opiniões, a média e o aviso a 375 px sem rolagem horizontal; a nutricionista lê as opiniões (média, distribuição, filtros) sem erro de acessibilidade e sem leitura no Histórico; responder e apagar a resposta anunciados |
+| `site-opinioes-portal.spec.ts` (consultório `e2e-site-portal`; `.118` e `.119`) | US-565 e US-566: o paciente novo opina com autorização, a nutricionista publica, ele altera, retira a autorização e apaga |
+| `busca.spec.ts` (`10.9.28.60`) | Ctrl+K foca o campo, setas, Esc e Enter, "Nada encontrado", o celular a menos de 768 px |
+| `acessibilidade.spec.ts` (caso do site, `.110`; estados do portal, `.111` a `.117`), `acessibilidade-painel.spec.ts` | axe no site (`/n/e2e-site`) nos modos claro e escuro e a 320 px com texto a 200%; `/p/opiniao` nos estados da §7.4 da spec; as rotas novas do painel em `e2e/painel-rotas.ts` (a guarda `rotas-axe.test.ts` pede uma por `page.tsx`) |
+
+**Semente (`scripts/e2e-seed.ts`, SP-D72).** O consultório `e2e-site` (`/n/e2e-site`, nutricionista `E2E_SITE`) é semeado **pelas sessões de cada papel** (a nutricionista grava o site e a consulta, cada paciente a própria opinião, o `worker` o que só ele pode), com o site publicado, um paciente por estado do portal (`E2E_SITE_PACIENTES`: formulário, publicada, respondida, sem atendimento, 16 anos, sem data de nascimento) e cinco pacientes só com opinião (`E2E_SITE_MEDIA`) para a média aparecer; a linha do site volta ao estado de partida a cada execução, sem tocar em `foto_path`, e a foto sai por `removerFotoDoSite` antes de a linha ser apagada (o gatilho da foto). O `e2e-site-portal` (`E2E_SITE_PORTAL`) existe à parte porque a publicação de uma opinião aparece no site público e mudaria as contagens das outras specs. No `e2e-consultorio` a semente só apaga a linha do site, para o `agenda.spec.ts` ter a página de agendamento sem site.
+
+### Carga
+
+Três cenários novos em `test/carga/cenario.js` e a semente sintética correspondente em `test/carga/seed.ts` ([§6.6](06-worker-seguranca-operacao.md#66-teste-de-carga-k6)): Início com todos os cartões (p95 ≤ 800 ms), busca com 3.000 pacientes (p95 ≤ 300 ms) e site público com opiniões (p95 ≤ 600 ms). **Escritos e não rodados** no fechamento (o host é compartilhado com o CI).
+
+### Divergências do Plano 28 nos testes
+
+| # | Fonte | O que diz | O que o código faz |
+|---|---|---|---|
+| 1 | Plano 28, SP-D61 e T11 | `SEMEADA_PELO_DONO` em `test/isolamento.test.ts` | Não existe: `opinioes` entrou como `'dono'` no `PAPEL_DA_FABRICA` |
+| 2 | Plano 28, SP-D54 | `10.9.28.100`–`.104` para a busca | `busca.spec.ts` usa `10.9.28.60` |
+| 3 | Plano 28, T9b | E2E de site e opiniões rodados antes do merge | Escritos sem rodar (runner único ocupado); a primeira rodada completa é pendência do dono (runbook, "Reconciliação") |
 ## 7.15 Testes do Plano 29, PR 2
 
 Conferido no branch `plano-29-c` em `8d370e9b` (24/11/2026). Tela e módulo em

@@ -202,3 +202,24 @@ Se o PR 2 der problema em produção:
   de `anonimizarVencidos`) apaga a de titular bloqueado ou anonimizado; `dados.json` leva a seção `opinioes` (nos dois escopos).
 - **Pendente de conferência (T9b):** `e2e/site-opinioes.spec.ts` foi escrito sem rodar (um E2E de cada vez no runner único) e as
   capturas e artigos do manual do usuário (SP-D75) ficam para o fechamento do plano (T11).
+
+## Fechamento do Plano 28 (T11, 06/12/2026)
+
+- **Volta atrás por parte.** PR 1 (Início em registro de cartões e busca) e Fase B (recepção na busca, "Onde atendo", cartões de
+  Tarefas e Mensagens, telas e modelos novos na busca): sem migration e sem job; a imagem anterior volta ao Início e ao
+  cabeçalho de antes, sem dado órfão. PR 2: seção "Volta atrás" acima (banco só expandido). Resumo no manual técnico, §6.8.1.
+- **Retenção das opiniões.** Sem prazo próprio na v1: a opinião vive enquanto o titular tem acesso ao portal; arquivado ou sem
+  conta, sai do site e da média pública e a linha fica; é apagada pelo paciente, a pedido dele (`app_opiniao_apagar_a_pedido`), na
+  exclusão atendida (na hora), na anonimização e pela rede diária dentro do `retencao-lgpd` (04h BRT). O prazo depois do fim do
+  acompanhamento é pergunta ao advogado (E-09, P-S2).
+- **Conferência no manual técnico (T11).** `app_opiniao_apagar_a_pedido` é `SECURITY INVOKER` (o manual §5.15 a listava como
+  `SECURITY DEFINER`: corrigido); o convite do mural vale 14 dias depois do atendimento; o IP do E2E da busca é `10.9.28.60`.
+- **Carga (não medida).** Três cenários novos em `test/carga/cenario.js` e a semente sintética em `test/carga/seed.ts`
+  (`docs/operacao/carga.md`, seção "Plano 28"): rodar só com o host livre e OK do dono.
+- **Conferência da Debby (CS-560).** Antes de liberar o site: ela publica o site em menos de 15 minutos, sem ajuda, num consultório
+  de teste (Perfil com CRN e nome profissional, foto, apresentação, publicar, prévia, ver `/n/<slug>` no celular nos três estilos),
+  e confere os textos, os guias "Site profissional" e "Opiniões dos pacientes", os estilos e a tabela de casos das duas listas do
+  detector (P-S4). Resultado e tempo registrados aqui; a conferência é refeita se os textos mudarem. **Pendente**: ainda não feita.
+- **Pendências externas.** P-S1 (perguntas ao CRN-3, `.claude/agent-memory/normas-cfn-lgpd/pendencias-consulta-crn3.md`), P-S2
+  (pacote do advogado E-09: texto da autorização, aviso do site, base legal da opinião não publicada, retenção), P-S3 (conferir o
+  DOU em dezembro) e P-S4 (Debby). Antes de ligar para clientes: opiniões e site desligados por padrão (já são).
