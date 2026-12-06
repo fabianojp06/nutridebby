@@ -181,3 +181,10 @@ describe('US-111 — descartar', () => {
     expect(await descartarSugestao(P.T.ctx, P.p.id, P.tarefaId, { db: app.db, agora })).toBe(false);
   });
 });
+
+describe('Plano 21B: a conferência do exame não lê o resultado do relatório da balança (T4)', () => {
+  it('ehLeitura é falso para ResultadoBioimpedancia', async () => {
+    const { ehLeitura } = await import('./tipos');
+    expect(ehLeitura({ tipo: 'bioimpedancia', versao: 1, linhas: [], equipamento: null, dataMedicao: null })).toBe(false);
+  });
+});
