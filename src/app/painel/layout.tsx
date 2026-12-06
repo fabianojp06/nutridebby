@@ -27,7 +27,8 @@ export const metadata: Metadata = METADADOS_DO_PAINEL;
  * papel: o menu dela (`itensDoMenu`, com o Financeiro só com a permissão), o menu da conta e o manual guiado dela (RE-D42).
  * Os contadores clínicos (`contarEnviosRecebidos`, `contadorDeDuvidas` e os de outros planos) são SÓ da nutricionista: a
  * recepção nem chega a chamá-los (espião de leituras negadas em layout.test.ts, R-482). Contador novo de outro plano fica
- * dentro do ramo `nutri` por padrão.
+ * dentro do ramo `nutri` por padrão. Plano 28 (T10b, RN-596): o campo "Buscar" vai também à recepção (o cabeçalho só o mostra com
+ * o DPA em dia); a busca dela lê só pacientes (RLS dela) e o catálogo de telas dela.
  */
 export default async function PainelLayout({ children }: LayoutProps<'/painel'>) {
   const { data, tenant, ctx, papel, financeiro } = await requireEquipe('/painel', { permitirDpaPendente: true });
@@ -52,7 +53,7 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   const tarefas = { mostrar: nutri, pendentes: doDia };
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
-      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} busca={papel === 'nutri'} papel={papel} financeiro={financeiro} />
+      <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} busca papel={papel} financeiro={financeiro} />
       {children}
       {/* P12-14: aviso de inatividade e saída automática (30 min sem uso, 8 h de limite) */}
       <VigiaDeSessao />

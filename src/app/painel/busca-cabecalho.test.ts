@@ -12,6 +12,11 @@ const { BuscaCabecalho } = await import('./busca-cabecalho');
 describe('BuscaCabecalho (marcação)', () => {
   const html = renderToStaticMarkup(createElement(BuscaCabecalho));
 
+  it('T10b: o campo da recepção diz "Pacientes e telas"; o da nutricionista, os quatro grupos', () => {
+    expect(renderToStaticMarkup(createElement(BuscaCabecalho, { papel: 'recepcao' }))).toContain('placeholder="Pacientes e telas"');
+    expect(html).toContain('placeholder="Pacientes, telas, conteúdos e modelos"');
+  });
+
   it('formulário GET para /painel/busca, com o papel de busca, o campo "q" e o rótulo "Buscar" (funciona sem JS)', () => {
     expect(html).toMatch(/<form [^>]*role="search"/);
     expect(html).toMatch(/<form [^>]*action="\/painel\/busca"/);

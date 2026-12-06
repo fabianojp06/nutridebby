@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { requireNutri } from '@/lib/tenant-session';
+import { requireEquipe } from '@/lib/tenant-session';
 import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { buscar, normalizarTermo } from '@/modules/busca/busca';
 import { MSG_BUSCA } from '@/modules/busca/textos';
@@ -20,10 +20,10 @@ const GRUPOS = ['pacientes', 'telas', 'conteudos', 'modelos'] as const;
  */
 export default async function BuscaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const { ctx } = await requireNutri('/painel/busca');
+  const { ctx, financeiro } = await requireEquipe('/painel/busca');
   const q = textoDaBusca(sp, 'q');
   const termo = normalizarTermo(q);
-  const r = termo ? await buscar(ctx, termo, { limite: 20 }) : null;
+  const r = termo ? await buscar(ctx, termo, { limite: 20, financeiro }) : null;
   const total = r ? GRUPOS.reduce((n, g) => n + r[g].length, 0) : 0;
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">

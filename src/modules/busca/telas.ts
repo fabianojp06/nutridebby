@@ -6,9 +6,10 @@ import type { ItemDaBusca } from './busca';
  * destino do menu, do `DO_HUB` e dos `CARTOES` de Configurações está aqui ou em `FORA_DA_BUSCA`, com motivo.
  *
  * Ponto de extensão: o plano que criar tela nova no menu, no hub ou numa aba principal acrescenta a linha dela no fim do
- * grupo (só acrescentar). A recepção (Plano 26) entra na T10b com `papeis` e o filtro de `ROTAS_DA_RECEPCAO`.
+ * grupo (só acrescentar). A recepção (Plano 26, T10b, RN-596) acha só as telas de `TELAS_DA_RECEPCAO`, todas em
+ * `ROTAS_DA_RECEPCAO` (guarda em `telas.test.ts`); tela nova nasce só da nutricionista.
  */
-export type PapelDaBusca = 'nutri';
+export type PapelDaBusca = 'nutri' | 'recepcao';
 /** As condições do menu (`itensDoMenu`): a tela só aparece com o recurso ligado. */
 export type CondicaoDaTela = 'exames' | 'duvidas';
 export type TelasLigadas = Readonly<Record<CondicaoDaTela, boolean>>;
@@ -21,6 +22,8 @@ export type TelaDoPainel = {
   sinonimos: readonly string[];
   papeis: readonly PapelDaBusca[];
   condicao?: CondicaoDaTela;
+  /** A recepção só acha com a permissão do Financeiro (como o item do menu, `itensDoMenu`). */
+  exigeFinanceiro?: true;
 };
 
 const NUTRI: readonly PapelDaBusca[] = ['nutri'];
@@ -34,7 +37,7 @@ const tela = (rotulo: string, href: string, caminho: string, sinonimos: readonly
 });
 const HUB = 'Configurações';
 
-export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
+const TELAS_BASE: readonly TelaDoPainel[] = [
   // menu do painel (ITENS_DO_MENU, ITEM_EXAMES, ITEM_DUVIDAS) e as telas de ação mais procuradas
   tela('Início', '/painel', 'Início', ['página inicial', 'painel', 'seu dia', 'hoje']),
   tela('Pacientes', '/painel/pacientes', 'Pacientes', ['lista de pacientes', 'prontuário', 'prontuários', 'ficha', 'clientes']),
@@ -83,9 +86,48 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = [
   tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
   tela('Site profissional', '/painel/site', `${HUB} › Site profissional`, ['meu site', 'página pública', 'apresentação', 'foto do site', 'publicar site']),
   tela('Opiniões dos pacientes', '/painel/site/opinioes', `${HUB} › Site profissional › Opiniões`, ['avaliações', 'depoimentos', 'responder opinião', 'moderar opiniões', 'nota dos pacientes']),
+  // T10d: telas e abas que entraram depois do PR 1 (Planos 23, 25, 26 e 28), conferidas contra as `page.tsx` de src/app/painel
+  tela('Imprimir agenda', '/painel/agenda/imprimir', 'Agenda › Imprimir', ['agenda em papel', 'imprimir o dia', 'agenda do dia para imprimir', 'pdf da agenda']),
+  tela('Nova conversa', '/painel/mensagens/nova', 'Mensagens › Nova conversa', ['começar conversa', 'escolher paciente para conversar', 'iniciar conversa']),
+  tela('Prévia do site', '/painel/site/previa', `${HUB} › Site profissional › Prévia`, ['ver como o site fica', 'pré-visualizar site', 'visualizar site']),
+  tela('Relatório de atendimentos', '/painel/relatorios/atendimentos', 'Relatórios › Atendimentos', ['consultas realizadas', 'atendimentos do mês', 'atendimentos por período']),
+  tela('Relatório de planos alimentares', '/painel/relatorios/planos', 'Relatórios › Planos alimentares', ['planos criados', 'planos por período', 'relatório de dietas']),
+  tela('Relatório da agenda', '/painel/relatorios/agenda', 'Relatórios › Agenda', ['taxa de faltas', 'faltas e cancelamentos', 'ocupação da agenda', 'consultas por período']),
+  tela('Relatório de receitas', '/painel/relatorios/financeiro', 'Relatórios › Financeiro', ['receita por período', 'faturamento por mês', 'recebimentos no período']),
+  tela('Ranking de pacientes', '/painel/relatorios/ranking', 'Relatórios › Ranking', ['mais consultas', 'maior receita', 'pacientes que mais consultam']),
   // menu da conta
   tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];
+
+/**
+ * RN-596 (T10b): as telas que a recepção acha, por `href` — o menu dela (Início, Pacientes, Agenda, Financeiro, Relatórios),
+ * as telas de ação do cadastro e da agenda e o manual. Todas estão em `ROTAS_DA_RECEPCAO` (a guarda de `telas.test.ts` confere
+ * nos dois sentidos). Só acrescentar quando a rota entrar lá. Telas do Financeiro: só com a permissão (`exigeFinanceiro`).
+ */
+export const TELAS_DA_RECEPCAO: readonly string[] = [
+  '/painel',
+  '/painel/pacientes',
+  '/painel/pacientes/novo',
+  '/painel/agenda',
+  '/painel/agenda/nova',
+  '/painel/agenda/pendencias',
+  '/painel/agenda/solicitacoes',
+  '/painel/agenda/imprimir',
+  '/painel/relatorios/agenda',
+  '/painel/financeiro',
+  '/painel/financeiro/lancamentos',
+  '/painel/financeiro/pendencias',
+  '/painel/financeiro/relatorios',
+  '/painel/relatorios/financeiro',
+  '/painel/relatorios',
+  '/painel/ajuda',
+];
+const COM_FINANCEIRO: readonly string[] = ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios', '/painel/relatorios/financeiro'];
+
+/** O catálogo: as telas da nutricionista, com `recepcao` em `papeis` só nas de `TELAS_DA_RECEPCAO`. */
+export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
+  TELAS_DA_RECEPCAO.includes(t.href) ? { ...t, papeis: ['nutri', 'recepcao'], ...(COM_FINANCEIRO.includes(t.href) ? { exigeFinanceiro: true as const } : {}) } : t,
+);
 
 /**
  * SP-D71: destinos do menu, do `DO_HUB` ou dos `CARTOES` que ficam fora do catálogo, com o motivo (a guarda inversa de
@@ -96,6 +138,12 @@ export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
   '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
   '/painel/exames':
     'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
+  // T10d: páginas de `src/app/painel` que não são destino de busca (a guarda de página de `telas.test.ts` exige uma decisão por página estática)
+  '/painel/busca': 'A própria página de resultados da busca.',
+  '/painel/dpa': 'Aceite do contrato (DPA): a nutricionista cai nela sozinha quando falta; não é tela para procurar.',
+  '/painel/contrato-pendente': 'Aviso da recepção quando o contrato do consultório está pendente; não é tela para procurar.',
+  '/painel/sem-permissao': 'Aviso de recusa de acesso; não é tela para procurar.',
+  '/painel/relatorios/imprimir': 'Versão para impressão de uma seção dos Relatórios (precisa de ?secao e do período); o destino é a seção, que está no catálogo.',
 };
 
 /** Sem acento e sem diferença de maiúsculas, como o `unaccent(…) ilike` do banco (aqui, para o catálogo em código). */
@@ -122,11 +170,12 @@ function pontos(t: TelaDoPainel, termo: string): number | null {
 }
 
 /** As telas que casam com o termo (já normalizado), para o papel e com os recursos ligados; na ordem dos pontos e do catálogo. */
-export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: TelasLigadas; limite: number }): ItemDaBusca[] {
+export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: TelasLigadas; limite: number; financeiro?: boolean }): ItemDaBusca[] {
+  // `financeiro` só vale para a recepção (a nutricionista sempre tem); ausente = sem a permissão (falha fechada)
   const t = semAcento(termo);
   if (!t) return [];
   return TELAS_DO_PAINEL.flatMap((tela, i) => {
-    if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao])) return [];
+    if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao]) || (tela.exigeFinanceiro && o.papel === 'recepcao' && o.financeiro !== true)) return [];
     const p = pontos(tela, t);
     return p === null ? [] : [{ p, i, tela }];
   })

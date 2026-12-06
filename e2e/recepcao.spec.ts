@@ -107,8 +107,8 @@ test('primeiro acesso da recepção: o tour é o dela (nunca o boas-vindas), o m
   const tour = page.getByRole('dialog', { name: 'Boas-vindas à recepção' });
   await expect(tour).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toHaveCount(0);
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Próximo' }).click();
-  await expect(page.getByText('7 de 7')).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo' }).click(); // 8 passos: o "Buscar" entrou na Fase B
+  await expect(page.getByText('8 de 8')).toBeVisible();
   await page.getByRole('button', { name: 'Concluir' }).click();
   await expect(page.getByRole('dialog', { name: /Boas-vindas à recepção|Menu do painel|Agenda de hoje|Presença a registrar|Claro ou escuro|Ajuda em cada tela|Sua conta/ })).toBeHidden();
   // o menu dela, com o Financeiro (a permissão), e o menu da conta dela
@@ -256,4 +256,26 @@ test('a recepção com a permissão do Financeiro lança e recebe, sem as Config
   await page.goto('/painel/relatorios');
   await expect(page.getByRole('navigation', { name: 'Seções dos relatórios' }).getByRole('link')).toHaveText(['Pacientes', 'Agenda', 'Financeiro']);
   await page.context().close();
+});
+
+// Plano 28 (T10b, RN-596, US-573, CS-566): a busca da recepção — só "Pacientes" (link do cadastro) e "Telas"; sem conteúdos nem modelos.
+test('Buscar na recepção: o paciente leva ao cadastro (nunca ao prontuário) e as telas são só as dela; "Site profissional" não aparece (T10b)', async () => {
+  const campo = recepcao.getByRole('combobox', { name: 'Buscar' });
+  await recepcao.goto('/painel');
+  await campo.fill(`Aaa Recepção ${sufixo}`);
+  const lista = recepcao.getByRole('listbox', { name: 'Buscar' });
+  const opcao = lista.getByRole('option', { name: new RegExp(`Aaa Recepção ${sufixo}`) });
+  await expect(opcao).toBeVisible();
+  // a opção é um item do combobox (sem <a>): escolher leva ao cadastro, nunca ao prontuário
+  await opcao.click();
+  await expect(recepcao).toHaveURL(/\/painel\/cadastro\/[0-9a-f-]{36}$/);
+  await recepcao.goto('/painel');
+  await campo.fill('site');
+  await expect(recepcao.locator('[data-busca-status]')).toContainText('Nada encontrado para “site”.');
+  await expect(campo).toHaveAttribute('placeholder', 'Pacientes e telas');
+  await recepcao.goto('/painel/busca?q=agen');
+  await expect(recepcao.getByRole('heading', { level: 1, name: 'Resultados para “agen”' })).toBeVisible();
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Telas' })).toBeVisible();
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Conteúdos' })).toHaveCount(0);
+  await expect(recepcao.getByRole('heading', { level: 2, name: 'Modelos' })).toHaveCount(0);
 });

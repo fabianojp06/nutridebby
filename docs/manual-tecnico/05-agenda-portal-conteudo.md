@@ -2272,6 +2272,12 @@ Spec: `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-desi
 
 **Testes.** `opinioes.test.ts`, `opinioes-corrida.test.ts` (duas conexões), `lgpd.test.ts`, `banco.test.ts`; E2E em `e2e/site-opinioes.spec.ts` (IPs 10.9.28.110 a .129, consultório `e2e-site`). Runbook: `docs/operacao/site-opinioes.md`.
 
+**"Onde atendo" (Plano 28, T10a, RN-572, SP-D74).** A coluna `site_profissional.mostrar_locais` (padrão ligada) vira a chave "Mostrar onde atendo" do editor. `carregarSitePublico` lê os locais na mesma transação do contexto `publico`, só por `app_locais_para_agendamento()` (`locaisParaAgendamento`), e `locaisDoSite` (`src/modules/site/publico.ts`) filtra os que aceitam agendamento pelo paciente (`locaisVisiveis`), na ordem da projeção, com as chaves fechadas `{ nome, cidade, endereco }`: o presencial leva cidade e o endereço que a projeção liberou (só com `mostrar_endereco`); o online vira "{nome} · Online", sem cidade nem endereço. Nunca `link_sala` nem local arquivado. A prévia (sessão `nutri`, para a qual a projeção não responde) monta os mesmos campos dos `locaisAtivos` e passa pela mesma `locaisDoSite`. Chave desligada ou site não publicado: `locais` vazio e a seção não aparece. Sem migration nem função nova. Testes: `publico.test.ts` ("Onde atendo") e `page.test.ts` do editor.
+
+### 5.15.1 Busca da recepção (Plano 28, T10b)
+
+O campo "Buscar" do cabeçalho (`BuscaCabecalho`, `src/app/painel/busca-cabecalho.tsx`) e a página `/painel/busca` atendem também a recepção. Ela recebe só os grupos "Pacientes" (nome, nome social ou e-mail; projeção sem e-mail nem telefone; link do cadastro) e "Telas" (as de `TELAS_DA_RECEPCAO`, o Financeiro só com a permissão); "Conteúdos" e "Modelos" vêm vazios e nem são lidos. O resumo por papel está em [§3.7](03-autenticacao-e-acesso.md#37-guardas-por-papel). O guia `recepcao-inicio` foi para a versão 2, com o passo "Buscar" (alvo `busca` do cabeçalho). Sem migration. E2E: `e2e/recepcao.spec.ts` ("Buscar na recepção").
+
 ## Divergências encontradas
 
 Spec × código (o código é a referência):
