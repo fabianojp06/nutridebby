@@ -1121,6 +1121,20 @@
       "when": 1796594131209,
       "tag": "0159_rls_leitura_bioimpedancia",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1796600290233,
+      "tag": "0160_fecha_revisao_leitura_bia",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1796600315629,
+      "tag": "0161_rls_fecha_revisao_leitura_bia",
+      "breakpoints": true
     }
   ]
 }

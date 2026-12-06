@@ -15,7 +15,10 @@ import {
   editarAntropometria,
   entradaDoFormulario,
   excluirAntropometria,
+  ImportacaoRecusada,
   registrarAntropometria,
+  type DesfechoDaImportacao,
+  type Importacao,
 } from '@/modules/pacientes/antropometria';
 import { MSG_CADASTRO_INCOMPLETO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
@@ -28,7 +31,29 @@ export type AntropometriaState = {
   ok?: boolean;
   /** Muda a cada resposta: o formulário se remonta com os valores de volta (erro) ou vazio (sucesso). */
   envio?: number;
+  /** Plano 21B (T7, LB-D41): o texto do desfecho do relatório importado, escolhido aqui pelo `importacao.desfecho` do serviço. */
+  mensagemDaImportacao?: string;
+  /** Plano 21B (RN-670): a recusa do "Salvar" — a tela limpa os campos que ainda tinham o valor da IA (e o texto vem em `erros.geral`). */
+  limparCamposDaIa?: boolean;
 };
+
+/** Plano 21B (RN-669): os três campos ocultos do formulário, só com o método bioimpedância; `ia_campos` = ids separados por vírgula. */
+function importacaoDoFormulario(v: Record<string, string>): Importacao | undefined {
+  if (!v.importacao || v.metodo !== 'bioimpedancia') return undefined;
+  return { tarefaId: v.importacao, iaCampos: (v.ia_campos ?? '').split(',').map((x) => x.trim()).filter(Boolean), anexarRelatorio: v.anexar_relatorio === '1' };
+}
+
+const TEXTO_DO_DESFECHO: Record<DesfechoDaImportacao, string | undefined> = {
+  anexado: MSG_LEITURA_BIA.salvoComRelatorio,
+  anexado_sem_origem: MSG_LEITURA_BIA.salvoComRelatorio,
+  cancelada_ao_salvar: MSG_LEITURA_BIA.canceladaAoSalvar,
+  indisponivel: MSG_LEITURA_BIA.relatorioIndisponivel,
+  removido: undefined,
+  remocao_pendente: undefined,
+};
+
+/** O nome do campo do formulário de cada id da IA (para esvaziar o que ainda era o valor da IA depois da recusa). */
+const nomeNoFormulario = (id: string) => (id === 'peso_kg' ? 'pesoKg' : `bia_${id}`);
 
 const textos = (f: FormData) => Object.fromEntries([...f.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
 const lista = (patientId: string) => `/painel/pacientes/${patientId}/antropometria`;
@@ -36,11 +61,19 @@ const lista = (patientId: string) => `/painel/pacientes/${patientId}/antropometr
 export async function registrarAntropometriaAction(patientId: string, _prev: AntropometriaState, formData: FormData): Promise<AntropometriaState> {
   const { ctx, tenant } = await requireNutri(lista(patientId));
   const valores = textos(formData);
+  const importacao = importacaoDoFormulario(valores);
   try {
-    const r = await registrarAntropometria(ctx, tenant, patientId, entradaDoFormulario(valores));
+    const r = await registrarAntropometria(ctx, tenant, patientId, entradaDoFormulario(valores), { importacao, destino: configIA(getEnv()).destino });
     revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
-    return { ok: true, aviso: r.aviso, avisos: r.avisos, envio: Date.now() };
+    return { ok: true, aviso: r.aviso, avisos: r.avisos, envio: Date.now(), ...(r.importacao ? { mensagemDaImportacao: TEXTO_DO_DESFECHO[r.importacao.desfecho] } : {}) };
   } catch (e) {
+    if (e instanceof ImportacaoRecusada) {
+      // RN-670: nada foi gravado; os campos que ainda tinham o valor da IA voltam vazios (os editados ficam como digitados)
+      const limpos = { ...valores };
+      for (const id of importacao?.iaCampos ?? []) delete limpos[nomeNoFormulario(id)];
+      const geral = e.motivo === 'autorizacao' ? MSG_LEITURA_BIA.autorizacaoRetiradaAoSalvar : MSG_LEITURA_BIA.sugestaoIndisponivelAoSalvar;
+      return { erros: { geral }, valores: limpos, limparCamposDaIa: true, envio: Date.now() };
+    }
     if (e instanceof AntropometriaError) return { erros: e.erros, valores, envio: Date.now() };
     if (e instanceof PacienteBloqueadoError) return { erros: { geral: e.message }, valores, envio: Date.now() };
     if (e instanceof PacienteNaoEncontradoError) notFound();

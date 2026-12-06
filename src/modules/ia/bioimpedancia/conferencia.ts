@@ -34,6 +34,21 @@ export async function travarImportacao(tx: Tx, o: { tenantId: string; patientId:
   return (t as TarefaBia | undefined) ?? null;
 }
 
+/**
+ * Como `travarImportacao`, mas acha a tarefa mesmo SEM ponteiro (o "Salvar" precisa distinguir a tarefa de outro paciente
+ * ou tipo — ignorada — da do próprio paciente cujo relatório já saiu — `indisponivel`, RN-670). Tenant `FOR NO KEY UPDATE` →
+ * tarefa `FOR UPDATE` (RN-664: o paciente já está travado por quem chama).
+ */
+export async function travarTarefaBia(tx: Tx, o: { tenantId: string; patientId: string; tarefaId: string }): Promise<IaTarefaRow | null> {
+  await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, o.tenantId)).for('no key update');
+  const [t] = await tx
+    .select()
+    .from(iaTarefas)
+    .where(and(eq(iaTarefas.id, o.tarefaId), eq(iaTarefas.patientId, o.patientId), eq(iaTarefas.tipo, 'leitura_bioimpedancia')))
+    .for('update');
+  return t ?? null;
+}
+
 const FINAIS = new Set(['falhou', 'aplicada', 'descartada', 'expirada', 'cancelada']);
 
 /**

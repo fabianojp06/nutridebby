@@ -37,14 +37,18 @@ vi.mock('@/modules/plataforma/armazenamento', async (orig) => {
 vi.mock('@/modules/ia/modo', async (orig) => ({ ...(await orig<typeof import('@/modules/ia/modo')>()), configIA: () => ({ modo: 'fake', destino: 'teste', modelo: 'claude-opus-5-5', modeloAssistente: 'claude-sonnet-5-5', geo: 'us', tetoGlobalMicroUsd: 50_000_000_000, tetoRascunhoMicroUsd: 1_000_000, retencao: 'zero', modeloPaciente: 'claude-haiku-5-5', nutriDesligada: false }) }));
 const { entradaDoFormulario, registrarAntropometria } = await import('@/modules/pacientes/antropometria');
 const { incluirArquivoDaAvaliacao } = await import('@/modules/pacientes/avaliacao-arquivos');
-const { excluirAntropometriaAction, abrirLeituraBiaAction, descartarLeituraBiaAction, lerDeNovoBiaAction, relatorioPendenteAction, removerRelatorioAction } = await import('./actions');
+const { registrarAntropometriaAction, excluirAntropometriaAction, abrirLeituraBiaAction, descartarLeituraBiaAction, lerDeNovoBiaAction, relatorioPendenteAction, removerRelatorioAction } = await import('./actions');
 const { cenaDeBia, relatorioPendente } = await import('../../../../../../test/bia');
 const { comLeituraBiaLiberada } = await import('../../../../../../test/liberar-bia');
 const { MSG_LEITURA_BIA } = await import('@/modules/pacientes/antropometria-constantes');
 const { MSG_IA } = await import('@/modules/ia/constantes');
 
 const db = getDb();
-afterAll(() => closeDb());
+const dono = new (await import('pg')).Pool({ connectionString: (await import('vitest')).inject('ownerDatabaseUrl') });
+afterAll(async () => {
+  await dono.end();
+  await closeDb();
+});
 const now = new Date('2026-11-17T15:00:00Z');
 
 async function cenario() {
@@ -119,5 +123,56 @@ describe('Plano 21B (T6): as ações do painel de leitura do relatório da balan
     await bloquear(C.T, C.p.id);
     const r = await removerRelatorioAction(C.p.id, tarefaId);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('registrarAntropometriaAction com a importação (T7, LB-D41, RN-670)', () => {
+  const fd = (campos: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(campos)) f.set(k, v);
+    return f;
+  };
+  const FORM = { data: '2026-09-01', pesoKg: '81,2', alturaCm: '170', fase: 'adulto', metodo: 'bioimpedancia', bia_equipamento: 'Balança fictícia B-100', bia_perc_gordura: '24,4' };
+  async function comPronta(o: { retirada?: boolean } = {}) {
+    const { validarRespostaBia } = await import('@/modules/ia/bioimpedancia/resposta');
+    const { RESPOSTA_SANDBOX_BIA } = await import('@/modules/ia/provedor-sandbox');
+    const { autorizacaoNoBanco } = await import('../../../../../../test/ia');
+    const v = validarRespostaBia(JSON.parse(JSON.stringify(RESPOSTA_SANDBOX_BIA)), { hoje: '2026-12-06' });
+    if (!v.ok) throw new Error('sandbox inválido');
+    const C = await cenaDeBia(db);
+    h.sessao = { ctx: C.T.ctx, tenant: C.tenant };
+    const r = await relatorioPendente(db, C.T.ctx, C.p.id, { status: 'pronta', extra: { resultado: v.resultado, expiraEm: new Date(Date.now() + 86_400_000) } });
+    if (o.retirada) await autorizacaoNoBanco(db, C.T.tenantId, C.p.id, { evento: 'retirou' });
+    return { C, ...r };
+  }
+  it('a mensagem de sucesso vem do desfecho do serviço: salvoComRelatorio; sem importação, nada de mensagem', async () => {
+    const { C, tarefaId } = await comPronta();
+    const r = await registrarAntropometriaAction(C.p.id, {}, fd({ ...FORM, importacao: tarefaId, ia_campos: 'perc_gordura,peso_kg' }));
+    expect(r).toMatchObject({ ok: true, mensagemDaImportacao: MSG_LEITURA_BIA.salvoComRelatorio });
+    const D = await cenaDeBia(db);
+    h.sessao = { ctx: D.T.ctx, tenant: D.tenant };
+    const r2 = await registrarAntropometriaAction(D.p.id, {}, fd(FORM));
+    expect(r2.ok).toBe(true);
+    expect(r2.mensagemDaImportacao).toBeUndefined();
+  });
+  it('autorização retirada: erro do formulário com o texto exato, limparCamposDaIa, os campos da IA voltam vazios e os editados ficam; nada gravado', async () => {
+    const { C, tarefaId } = await comPronta({ retirada: true });
+    const r = await registrarAntropometriaAction(C.p.id, {}, fd({ ...FORM, importacao: tarefaId, ia_campos: 'perc_gordura,peso_kg' }));
+    expect(r.ok).toBeUndefined();
+    expect(r.erros).toEqual({ geral: MSG_LEITURA_BIA.autorizacaoRetiradaAoSalvar });
+    expect(r.limparCamposDaIa).toBe(true);
+    expect(r.valores).toMatchObject({ bia_equipamento: 'Balança fictícia B-100', alturaCm: '170' });
+    expect(r.valores?.bia_perc_gordura).toBeUndefined();
+    expect(r.valores?.pesoKg).toBeUndefined();
+    const linhas = await withTenant(C.T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.patientId, C.p.id)), db);
+    expect(linhas).toEqual([]);
+  });
+  it('sugestão vencida: sugestaoIndisponivelAoSalvar; o método dobras ignora os campos ocultos', async () => {
+    const { C, tarefaId } = await comPronta();
+    await dono.query('update ia_tarefas set expira_em = now() - interval \'1 minute\' where id = $1', [tarefaId]);
+    const r = await registrarAntropometriaAction(C.p.id, {}, fd({ ...FORM, importacao: tarefaId, ia_campos: 'perc_gordura' }));
+    expect(r.erros).toEqual({ geral: MSG_LEITURA_BIA.sugestaoIndisponivelAoSalvar });
+    const ok = await registrarAntropometriaAction(C.p.id, {}, fd({ data: '2026-09-01', pesoKg: '70', alturaCm: '170', fase: 'adulto', metodo: 'nenhum', importacao: tarefaId, ia_campos: 'perc_gordura' }));
+    expect(ok.ok).toBe(true);
   });
 });

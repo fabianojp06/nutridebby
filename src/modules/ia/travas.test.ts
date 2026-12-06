@@ -204,3 +204,73 @@ describe('Plano 21B (T3, RN-664): a ordem paciente → tenant → tarefa do rela
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// PR 2 (T6 e T7): o "um dono só" nos caminhos reais — paciente → tenant → tarefa em todo lugar (revisão do PR 1, itens 3 e 4)
+describe('Plano 21B (PR 2, RN-664): "Salvar", "Remover" e "Desativar a IA" com os serviços de verdade', () => {
+  async function cena() {
+    const { cenaDeBia, reservaDaTarefa } = await import('../../../test/bia');
+    const { pdfDeTeste } = await import('../../../test/ia');
+    const C = await cenaDeBia(app.db);
+    const r = await relatorioPendente(app.db, C.T.ctx, C.p.id, { conteudo: await pdfDeTeste({ paginas: 1 }), status: 'falhou', extra: { erro: 'provedor_indisponivel' } });
+    await reservaDaTarefa(app.db, C.T.ctx, r.tarefaId);
+    return { C, ...r };
+  }
+  const FORM = { data: '2026-09-01', pesoKg: '81,2', alturaCm: '170', fase: 'adulto', metodo: 'bioimpedancia', bia_equipamento: 'Balança fictícia', bia_perc_gordura: '24,4' };
+  const sinais = (res: PromiseSettledResult<unknown>[]) => res.map((x) => (x.status === 'rejected' ? (codigo(x.reason) ?? (x.reason as Error).name) : 'ok'));
+  const semDono = async (T: Awaited<ReturnType<typeof cena>>['C']['T']) => {
+    const r = await dono.pool.query(
+      `select count(*)::int as n from stored_files s where s.tenant_id = $1 and s.tipo = 'avaliacao_laudo'
+         and not exists (select 1 from anthropometry_files f where f.arquivo_path = s.caminho)
+         and not exists (select 1 from ia_tarefas t where t.laudo_path = s.caminho)`,
+      [T.tenantId],
+    );
+    const dois = await dono.pool.query(
+      `select count(*)::int as n from stored_files s where s.tenant_id = $1 and s.tipo = 'avaliacao_laudo'
+         and exists (select 1 from anthropometry_files f where f.arquivo_path = s.caminho)
+         and exists (select 1 from ia_tarefas t where t.laudo_path = s.caminho)`,
+      [T.tenantId],
+    );
+    return { semDono: r.rows[0].n as number, comDoisDonos: dois.rows[0].n as number };
+  };
+
+  it('"Salvar" com importação × "Desativar a IA", nas duas ordens: as duas terminam, sem deadlock e sem relatório sem dono', async () => {
+    const { registrarAntropometria, entradaDoFormulario } = await import('@/modules/pacientes/antropometria');
+    for (const primeiro of ['desativar', 'salvar'] as const) {
+      const { C, tarefaId } = await cena();
+      const salvar = () => registrarAntropometria(C.T.ctx, C.T.tenant, C.p.id, entradaDoFormulario(FORM), { db: app.db, now: agora, destino: 'teste', importacao: { tarefaId, iaCampos: [], anexarRelatorio: false } });
+      if (primeiro === 'desativar') {
+        // o "Desativar" já travou o tenant; o "Salvar" trava o paciente e espera o tenant
+        const a = await parada(C.T.ctx, (tx) => tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, C.T.tenantId)).for('no key update'), async () => undefined);
+        const b = salvar();
+        await esperarBloqueadoPor(a.pid);
+        a.soltar();
+        expect(sinais(await Promise.allSettled([a.fim, b]))).toEqual(['ok', 'ok']);
+      } else {
+        const res = await Promise.allSettled([salvar(), desativarIa(C.T.ctx, { db: app.db, agora })]);
+        expect(sinais(res)).toEqual(['ok', 'ok']);
+      }
+      expect(await semDono(C.T)).toEqual({ semDono: 0, comDoisDonos: 0 });
+    }
+  });
+
+  it('"Remover" × "Salvar" do MESMO relatório (o paciente travado por uma terceira transação): serializam, um dono só, nenhum arquivo sem dono', async () => {
+    const { registrarAntropometria, entradaDoFormulario } = await import('@/modules/pacientes/antropometria');
+    const { removerRelatorio } = await import('./bioimpedancia/pedido');
+    for (const quemChega of ['remover', 'salvar'] as const) {
+      const { C, tarefaId } = await cena();
+      const dataDir = (await import('node:os')).tmpdir();
+      const trava = await parada(C.T.ctx, (tx) => tx.execute(sql`select 1 from patients where id = ${C.p.id} for update`), async () => undefined);
+      const remover = () => removerRelatorio(C.T.ctx, C.p.id, tarefaId, { db: app.db, dataDir, agora });
+      const salvar = () => registrarAntropometria(C.T.ctx, C.T.tenant, C.p.id, entradaDoFormulario(FORM), { db: app.db, now: agora, dataDir, destino: 'teste', importacao: { tarefaId, iaCampos: [], anexarRelatorio: true } });
+      const fila = quemChega === 'remover' ? [remover(), salvar()] : [salvar(), remover()];
+      await new Promise((r) => setTimeout(r, 300));
+      await esperarBloqueadoPor(trava.pid);
+      trava.soltar();
+      expect(sinais(await Promise.allSettled([trava.fim, ...fila]))).toEqual(['ok', 'ok', 'ok']);
+      expect(await semDono(C.T)).toEqual({ semDono: 0, comDoisDonos: 0 });
+      const t = await tarefaDe(app.db, C.T.ctx, tarefaId);
+      expect(t.laudoPath).toBeNull();
+    }
+  });
+});
