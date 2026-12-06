@@ -121,7 +121,7 @@ const CORRIGIDOS: Record<string, 'ref' | 'ref+defaultValue' | 'defaultChecked'> 
   'src/app/p/(portal)/perfil/whatsapp-form.tsx': 'defaultChecked',
   'src/app/p/termo/termo-form.tsx': 'defaultChecked',
   'src/app/painel/conteudos/conteudo-form.tsx': 'defaultChecked',
-  'src/app/painel/pacientes/[id]/gasto-energetico/calculo-form.tsx': 'defaultChecked',
+  'src/app/painel/pacientes/[id]/gasto-energetico/calculo-form.tsx': 'ref', // Plano 21 (T11): todos os campos controlados e o reset cancelado (a fórmula marcada e o filtro não voltam ao padrão depois do erro)
   'src/app/painel/pacientes/[id]/plano-alimentar/rascunho-ia/metas-form.tsx': 'defaultChecked',
 };
 

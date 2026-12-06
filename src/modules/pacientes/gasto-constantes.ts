@@ -87,3 +87,19 @@ export const MSG_GASTO = {
   opcaoObjetivo: (formula: string, data: string, n: number | string) => `Energia para o objetivo (estimativa) · ${formula} · ${data} · ${n} kcal`,
   opcaoGet: (formula: string, data: string, n: number | string) => `${formula} · ${data} · ${n} kcal`,
 } as const;
+
+/**
+ * RASCUNHO FORA DA SPEC (T11): textos da tela do gasto que a §6.2 não traz (estado vazio, rótulos de opção, linhas de
+ * apoio). Ficam fora de `MSG_GASTO`, cujas chaves o teste de texto trava contra a spec; entram na spec no fechamento do
+ * plano, depois da revisão do `revisor-interface` e da Debby (AF-P5). Mesmas regras de `MSG_GASTO`: nenhuma conduta.
+ */
+export const MSG_GASTO_TELA = {
+  semAvaliacao: 'Este paciente ainda não tem avaliação física. Informe peso e altura à mão ou registre uma avaliação.',
+  origemMlgSemProtocolo: (x: string, data: string, metodo: string) => `Massa livre de gordura: ${x} kg, da avaliação de ${data} (${metodo})`,
+  pesoDeAvaliacao: (data: string) => `Peso e altura da avaliação de ${data}; você pode editar.`,
+  idadeUsada: (n: number | string) => `Idade usada: ${n} anos.`,
+  fatorFaixa: (min: string, max: string) => `Fator de ${min} a ${max}.`,
+  nivelVazio: 'Escolha o nível',
+  injuriaMotivoVazio: 'Escolha o motivo',
+  atividadeVazia: 'Escolha a atividade',
+} as const;
