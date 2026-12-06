@@ -53,6 +53,10 @@ import { tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { expirarPdfsPendentes, gerarPdfDoPlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
+import { credenciaisDoGoogle } from '@/modules/google-agenda/ambiente';
+import { enderecosGoogle } from '@/modules/google-agenda/constantes';
+import { desconectarTenant } from '@/modules/google-agenda/desconectar-job';
+import { sincronizarTenant, sincronizarTodos } from '@/modules/google-agenda/sincronizar';
 import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
@@ -362,6 +366,33 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     } finally {
       await limparFormulariosOrfaos(getDb(), agora, { dataDir: env.DATA_DIR });
     }
+  });
+
+  // Plano 29 (RN-616, RN-629, TN-D79): a varredura do Google Agenda de 2 em 2 min — só com as credenciais. Sem elas, tira o
+  // agendamento (um `schedule` gravado antes continua no pg-boss) e os dois handlers saem sem chamar o Google
+  const google = credenciaisDoGoogle(env);
+  if (google) await boss.schedule('google-agenda-varredura', '*/2 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  else await boss.unschedule('google-agenda-varredura');
+  await work('google-agenda-varredura', async () => {
+    if (!google) return;
+    await sincronizarTodos(getDb(), new Date(), { boss });
+  });
+  // um consultório por job (singletonKey = tenantId): o retorno do OAuth, o "Enviar agora" e a varredura enfileiram
+  await work('google-agenda', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string }>[]) => {
+    if (!google) return;
+    const { tenantId } = job.data;
+    if (!(await tenantIsActive(getDb(), tenantId))) return; // RN-630: consultório suspenso não envia
+    await sincronizarTenant(getDb(), tenantId, new Date(), { enderecos: google.enderecos, clientId: google.clientId, clientSecret: google.clientSecret, appUrl: env.APP_URL });
+  });
+  // RN-620, RN-630 (T10a): a desconexão roda com o consultório suspenso e, sem credenciais, só apaga o que é do banco
+  await work('google-agenda-desconectar', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string }>[]) => {
+    const r = await desconectarTenant(job.data, {
+      db: getDb(),
+      enderecos: google?.enderecos ?? enderecosGoogle(env.GOOGLE_BASE_TESTE),
+      credenciais: google ? { clientId: google.clientId, clientSecret: google.clientSecret } : null,
+      ultimaTentativa: job.retryCount >= job.retryLimit,
+    });
+    if (r === 'tentar_de_novo') throw new Error('google-agenda-desconectar: tentar de novo'); // o pg-boss repete (2 vezes)
   });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir

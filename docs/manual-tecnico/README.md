@@ -1358,3 +1358,11 @@ paralelos, como os do PR 1.
 | 192 | Plano, Task 7 | Teste da recepção com o 26 | Ausente (o 26 não estava na base) | Pend. | 7 #14 |
 
 Plano 29, PR 2: nada para decidir com o dono (as pendências são de rebase, de texto e de medida).
+
+## Plano 29, PR 3: Google Agenda
+
+Sem migration. Conteúdo: [§5.17](05-agenda-portal-conteudo.md#517-google-agenda-conexão-tela-e-varredura-plano-29-pr-3-t8-a-t10-pd-75) (módulo, rotas, tela, varredura, desconexão), [§6.15](06-worker-seguranca-operacao.md#615-google-agenda-no-worker-plano-29-pr-3) (filas, worker, variáveis),
+[§3.19](03-autenticacao-e-acesso.md#319-oauth-do-google-agenda-e-o-refresh-token-plano-29-pr-3) (OAuth e token), [§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-29-pr-3-google-agenda) (testes e E2E) e [§8.7](08-sustentacao.md#87-google-agenda-o-que-olhar-quando-algo-não-chega-plano-29-pr-3) (sustentação).
+Divergências spec × código: lista numerada em [§5.17](05-agenda-portal-conteudo.md#divergências-do-plano-29-pr-3-nas-telas-e-no-worker) (404 depois da sessão, `api.ts` e `evento.ts` na T8a, `credenciais` no desconectar, `compartilhamentos.ts`, apagar primeiro, `agendaExiste` com 403, regras duplicadas no `CLAUDE.md`).
+Decisões TN-D3, TN-D44, TN-D54, TN-D69, TN-D70, TN-D71, TN-D73, TN-D79, TN-D80, TN-D82 e TN-D85 estão aplicadas como na spec; "documento.pdf" (TN-D78) é do PR 2.
+Runbook do dono: `docs/operacao/google-agenda.md` (P-T1, "Indisponível", volta atrás).

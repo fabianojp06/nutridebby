@@ -535,6 +535,16 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         [E.validade(msg.validoAte.data, msg.validoAte.hora)],
       );
     }
+    case 'google_agenda_reconectar':
+      // Plano 29 (RN-619, §6.2): sem dado nenhum além do link da tela
+      return simples(
+        'Reconecte o Google Agenda',
+        [
+          'O Google recusou o acesso do NutriDebby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".',
+          'Suas consultas continuam normais no NutriDebby.',
+        ],
+        { href: msg.link, rotulo: 'Abrir as configurações do Google Agenda' },
+      );
     default: {
       const nunca: never = msg;
       throw new Error(`Tipo de e-mail desconhecido: ${String((nunca as { tipo?: string }).tipo)}`);

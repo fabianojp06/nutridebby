@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
+import { MSG_GOOGLE } from '@/modules/google-agenda/constantes';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { MSG_METAS } from '@/modules/metas/constantes';
@@ -39,6 +40,8 @@ const CARTOES = [
   { href: '/painel/site', titulo: 'Site profissional', texto: 'Sua página com apresentação, foto e opiniões de pacientes.' },
   // Plano 29 (spec §4.1, §6.2): no fim
   { href: '/painel/configuracoes/formularios', titulo: 'Formulários para imprimir', texto: 'Anamnese e avaliação física em branco, em PDF.' },
+  // Plano 29 (T8b, §4.1): no fim
+  { href: '/painel/configuracoes/google-agenda', titulo: MSG_GOOGLE.cartao.titulo, texto: MSG_GOOGLE.cartao.texto },
 ];
 
 /** D20: hub de Configurações. */

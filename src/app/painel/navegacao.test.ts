@@ -165,7 +165,7 @@ describe('Plano 25 (RN-459): o item "Mensagens" do menu', () => {
     const pagina = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = /const CARTOES = \[([\s\S]*?)\n\];/.exec(pagina)?.[1] ?? '';
     const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs.slice(-4, -2)).toEqual(['/painel/questionarios', '/painel/metas']); // Plano 28: "Site profissional" e, no Plano 29, "Formulários" fecham a lista
+    expect(hrefs.slice(-5, -3)).toEqual(['/painel/questionarios', '/painel/metas']); // Plano 28: "Site profissional" e, no Plano 29, "Formulários" vêm depois; "Google Agenda" fecha a lista
     expect(cartoes).toContain('titulo: MSG_QUESTIONARIO.titulo, texto: MSG_QUESTIONARIO.cartaoConfiguracoes');
     expect(cartoes).toContain("{ href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto }");
     expect(MSG_METAS.configuracoes).toEqual({ titulo: 'Modelos de metas', texto: 'Metas prontas para dar aos pacientes.' });

@@ -12,8 +12,9 @@ export type EventoAgenda = Extract<EmailMessage, { tipo: 'aviso_agenda' }>['even
 /**
  * D18 / CLAUDE.md regra 1: a tabela `user` do Better Auth é lida aqui, fora do withTenant, só para o e-mail
  * da(s) nutricionista(s) do tenant nos avisos da agenda e do WhatsApp — e, no Plano 25 (RN-458), no aviso "Mensagens novas
- * de pacientes" (`avisarNutriDeMensagem`, src/modules/mensagens/avisos.ts, na transação do envio do paciente). Nada além do
- * e-mail sai daqui.
+ * de pacientes" (`avisarNutriDeMensagem`, src/modules/mensagens/avisos.ts, na transação do envio do paciente) e, no Plano 29
+ * (RN-619), no aviso "Reconecte o Google Agenda" (`src/modules/google-agenda/sincronizar.ts`, na transação que leva a conexão a
+ * `reconectar`). Nada além do e-mail sai daqui.
  */
 export async function emailsDaNutri(tx: Tx, tenantId: string): Promise<string[]> {
   const us = await tx.select({ email: user.email }).from(user).where(and(eq(user.tenantId, tenantId), eq(user.appRole, 'nutri')));

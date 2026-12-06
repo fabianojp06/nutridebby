@@ -100,6 +100,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Perfis de referência', '/painel/planos/referencias', `${HUB} › Perfis de referência`, ['metas de nutrientes', 'valores de referência', 'DRI', 'ingestão recomendada', 'micronutrientes']),
   tela('Minhas refeições', '/painel/planos/refeicoes', `${HUB} › Minhas refeições`, ['refeições prontas', 'refeição salva', 'carregar refeição', 'modelo de refeição']),
   tela('Listas de substituição', '/painel/planos/listas', `${HUB} › Listas de substituição`, ['trocas', 'equivalentes', 'substituições', 'grupos de alimentos', 'lista de trocas']),
+  // Plano 29 (T8b, TN-D75): o Google Agenda (só a nutricionista; a recepção não vê a integração)
+  tela('Google Agenda', '/painel/configuracoes/google-agenda', `${HUB} › Google Agenda`, ['agenda do Google', 'sincronizar agenda', 'conectar Google', 'horários no Google', 'Google Calendar']),
   // menu da conta
   tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];

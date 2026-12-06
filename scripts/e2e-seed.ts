@@ -741,6 +741,55 @@ for (const [cred, slug, nome] of [
     db,
   );
 }
+/**
+ * Plano 29 (T10b, TN-D54): Google Agenda. (a) O consultório principal do E2E começa sem conexão e sem eventos do Google a cada
+ * execução, pelo caminho que o banco permite: a sessão `nutri` leva a conexão a `desconectando` e o `worker` apaga a conexão
+ * (só nesse estado) e os eventos — rodar `pnpm e2e:seed` duas vezes seguidas não deixa "Este consultório já tem um Google
+ * Agenda conectado." (b) Dois consultórios NOVOS a cada execução, como os de Tarefas, para o spec e o axe do Google não
+ * dependerem das outras specs: `E2E_GOOGLE` (e2e/google-agenda.spec.ts, que conecta pelo Google falso) e `E2E_GOOGLE_AXE` (os
+ * estados do axe). Nenhuma credencial do Google existe aqui: o servidor falso (e2e/google-falso.ts) responde a tudo.
+ */
+export const E2E_GOOGLE = { email: 'google-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_GOOGLE_AXE = { email: 'google-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
+await withTenant(
+  ctxNutri,
+  (tx) => tx.execute(sql`update google_agenda_conexoes set estado = 'desconectando', motivo = null where tenant_id = ${consultorio.id} and estado in ('ativa', 'reconectar')`),
+  db,
+);
+await withTenant(
+  { tenantId: consultorio.id, role: 'worker' },
+  async (tx) => {
+    await tx.execute(sql`delete from google_agenda_conexoes where tenant_id = ${consultorio.id} and estado = 'desconectando'`);
+    await tx.execute(sql`delete from google_agenda_eventos where tenant_id = ${consultorio.id}`);
+  },
+  db,
+);
+for (const [cred, slug, nome] of [
+  [E2E_GOOGLE, `e2e-google-${sufixo}`, 'Google E2E'],
+  [E2E_GOOGLE_AXE, `e2e-google-axe-${sufixo}`, 'Google Axe E2E'],
+] as const) {
+  const [t] = await db.insert(tenants).values({ slug, nomeExibicao: `Consultório ${nome}`, dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date() }).returning({ id: tenants.id });
+  await db.delete(user).where(eq(user.email, cred.email));
+  const id = randomUUID();
+  await db.insert(user).values({ id, name: nome, email: cred.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(cred.password) });
+  if (cred !== E2E_GOOGLE) continue;
+  // o "Consultório" principal e os horários da semana inteira (07:00–19:00): o spec marca uma consulta sem aviso de "fora do horário"
+  const { availabilityRules } = await import('@/db/schema');
+  const ctxGoogle: TenantContext = { tenantId: t.id, role: 'nutri', actorUserId: id };
+  const localId = await withTenant(
+    ctxGoogle,
+    async (tx) => {
+      const [novo] = await tx
+        .insert(locaisAtendimento)
+        .values({ tenantId: t.id, nome: 'Consultório', tipo: 'presencial', endereco: 'Rua do Google E2E, 29', cidade: 'Recife', mostrarEndereco: true, principal: true, agendamentoOnline: true })
+        .returning({ id: locaisAtendimento.id });
+      return novo.id;
+    },
+    db,
+  );
+  await withTenant(ctxGoogle, (tx) => tx.insert(availabilityRules).values([0, 1, 2, 3, 4, 5, 6].map((diaSemana) => ({ tenantId: t.id, diaSemana, inicio: '07:00', fim: '19:00', duracaoMin: 60, modalidade: 'presencial', localId }))), db);
+}
 // Plano 22 (T6, US-375, PM-E14): um exame liberado no app ("Mostrar no app") da paciente MULTI no "Consultório E2E 2" —
 // consultório sem o recebimento de exames pelo app e sem envio dela, para o app-paciente.spec ver "Resultados liberados" e
 // o item "Exames" do menu só pelo exame liberado (RN-386). Uma linha fora da faixa do laudo ("Fora da referência") e uma
