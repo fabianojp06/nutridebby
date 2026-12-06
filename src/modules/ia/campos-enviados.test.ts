@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { avaliacaoCheia, PERC_GORDURA_BIA, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
 import { makeDb } from '../../../test/db';
+import { comItem } from '../../../test/formulas';
 import { caminhoAte, fontesDe, grafoDeImports } from '../../../test/grafo-de-imports';
 import { cadastroCompletoNoBanco, pacienteAutorizado, PROIBIDOS_DO_CADASTRO, prontuarioCompleto } from '../../../test/ia';
 import { mensagemNoBanco } from '../../../test/ia-nutri';
@@ -31,6 +32,7 @@ import { stopBoss } from '@/jobs/boss';
 import { idTaco } from '@/modules/alimentos/taco';
 import { CIRCUNFERENCIAS_DA_IA } from '@/modules/pacientes/antropometria-constantes';
 import { hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
+import { FORMULAS } from '@/modules/pacientes/formulas-gasto';
 import { ligarLista } from '@/modules/plano-alimentar/ligados';
 import { salvarLista } from '@/modules/plano-alimentar/listas';
 import { publicarPlano } from '@/modules/plano-alimentar/publicacao';
@@ -395,5 +397,108 @@ describe('Plano 27 (RN-552, QP-D24): nada do questionário, do recordatório nem
     expect(LEITURA.test('tx.select().from(questionarioEnvios)')).toBe(true);
     expect(LEITURA.test('sql`select 1 from questionario_envios where …`')).toBe(true);
     expect(LEITURA.test('// o envio (gatilho de questionario_envios) e a resposta')).toBe(false);
+  });
+});
+
+describe('Plano 21 (RN-346, RN-340, AF-D70): o gasto no resumo — as chaves de hoje, sem TMB no EER e sem kcal de cálculo com medida estimada', () => {
+  it('EER → tmb_kcal e fator_atividade nulos; peso ou altura estimados → tmb_kcal e get_kcal nulos; nenhuma chave nova', async () => {
+    const T = await novoTenant(app.db);
+    const p = await pacienteAutorizado(app.db, T.ctx, { dataNascimento: '1980-05-17', sexo: 'F' });
+    const base = { tenantId: T.tenantId, patientId: p.id, pesoKg: 70, alturaCm: 165, idade: 46, sexo: 'F' };
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(energyCalcs).values([
+          { ...base, formula: 'mifflin', fatorAtividade: 1.5, tmb: 1401.25, get: 2101.875, createdAt: new Date('2026-09-01T15:00:00Z') },
+          {
+            ...base,
+            formula: 'eer_2005',
+            fatorAtividade: null,
+            tmb: null,
+            get: 2233.4,
+            nivelAtividade: 'ativo',
+            createdAt: new Date('2026-09-02T15:00:00Z'),
+          },
+          {
+            ...base,
+            formula: 'mifflin',
+            fatorAtividade: 1.4,
+            tmb: 1388.75,
+            get: 1944.25,
+            pesoEstimado: true,
+            fatorInjuria: 1.2,
+            injuriaMotivo: 'sepse',
+            pesoDesejadoKg: 65,
+            prazoDias: 90,
+            energiaObjetivo: 1516.472222,
+            atividades: [{ id: 'caminhada_moderada', met: 3.5, minutosDia: 30, diasSemana: 5 }],
+            createdAt: new Date('2026-09-03T15:00:00Z'),
+          },
+        ]),
+      app.db,
+    );
+    const w = { tenantId: T.tenantId, role: 'worker' as const };
+    const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
+    const r = await withTenant(w, (tx) => montarPedidoDoResumo(tx, pp, { notasPrivadas: true, agora, fuso }), app.db);
+    const gasto = r.dados.gasto as Record<string, unknown>[];
+    expect(gasto).toHaveLength(3);
+    for (const g of gasto) expect(Object.keys(g).sort()).toEqual(['data', 'fator_atividade', 'formula', 'get_kcal', 'indice', 'tmb_kcal']);
+    const [mifflin, eer, estimado] = gasto;
+    expect(mifflin).toMatchObject({ formula: 'mifflin', fator_atividade: 1.5, tmb_kcal: 1401, get_kcal: 2102 });
+    expect(eer).toMatchObject({ formula: 'eer_2005', fator_atividade: null, tmb_kcal: null, get_kcal: 2233 });
+    // RN-340: a TMB e o GET deixariam a IA inferir o peso estimado
+    expect(estimado).toMatchObject({ formula: 'mifflin', fator_atividade: null, tmb_kcal: null, get_kcal: null });
+    const json = JSON.stringify(r.dados);
+    for (const x of ['ativo', 'sepse', 'caminhada', '1516', '1944', '1389', '65', 'nivel', 'mlg', 'objetivo', 'injuria', 'atividades']) expect(json, x).not.toContain(x);
+  });
+});
+
+describe('Plano 21 (revisão da T10, T10-N1): a conta do gasto não entrega a MLG, a injúria nem as atividades à IA', () => {
+  it('Katch-McArdle com MLG de bioimpedância → tmb_kcal e get_kcal nulos; Mifflin com injúria ou com atividades → tmb_kcal e fator_atividade nulos, get_kcal presente', async () => {
+    const T = await novoTenant(app.db);
+    const p = await pacienteAutorizado(app.db, T.ctx, { dataNascimento: '1980-05-17', sexo: 'F' });
+    const base = { tenantId: T.tenantId, patientId: p.id, pesoKg: 70, alturaCm: 165, idade: 46, sexo: 'F' };
+    await comItem(FORMULAS, 'katch_mcardle', { validada: true }, async () => {
+      await withTenant(
+        T.ctx,
+        (tx) =>
+          tx.insert(energyCalcs).values([
+            {
+              ...base,
+              formula: 'katch_mcardle',
+              fatorAtividade: 1.5,
+              tmb: 1449.4,
+              get: 2174.1,
+              mlgKg: 50,
+              mlgMetodo: 'bioimpedancia',
+              mlgAnthropometryId: randomUUID(),
+              createdAt: new Date('2026-09-01T15:00:00Z'),
+            },
+            { ...base, formula: 'mifflin', fatorAtividade: 1.5, tmb: 1401.25, get: 2312.0625, fatorInjuria: 1.1, injuriaMotivo: 'sepse', createdAt: new Date('2026-09-02T15:00:00Z') },
+            {
+              ...base,
+              formula: 'mifflin',
+              fatorAtividade: 1.3,
+              tmb: 1401.25,
+              get: 1884.1,
+              atividades: [{ id: 'caminhada_moderada', met: 3.5, minutosDia: 30, diasSemana: 5 }],
+              createdAt: new Date('2026-09-03T15:00:00Z'),
+            },
+          ]),
+        app.db,
+      );
+      const w = { tenantId: T.tenantId, role: 'worker' as const };
+      const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
+      const r = await withTenant(w, (tx) => montarPedidoDoResumo(tx, pp, { notasPrivadas: true, agora, fuso }), app.db);
+      const [katch, injuria, atividades] = r.dados.gasto as Record<string, unknown>[];
+      for (const g of [katch, injuria, atividades]) expect(Object.keys(g).sort()).toEqual(['data', 'fator_atividade', 'formula', 'get_kcal', 'indice', 'tmb_kcal']);
+      // TMB = 370 + 21,6 × MLG: a TMB ou o GET (com o fator) entregariam a MLG e, com o peso de `medidas`, o %G
+      expect(katch).toMatchObject({ formula: 'katch_mcardle', fator_atividade: 1.5, tmb_kcal: null, get_kcal: null });
+      // GET = TMB × fator × injúria + atividades: só o GET vai
+      expect(injuria).toMatchObject({ formula: 'mifflin', fator_atividade: null, tmb_kcal: null, get_kcal: 2312 });
+      expect(atividades).toMatchObject({ formula: 'mifflin', fator_atividade: null, tmb_kcal: null, get_kcal: 1884 });
+      const json = JSON.stringify(r.dados);
+      for (const n of ['1449', '2174', '1401', '1.1', '1.3']) expect(json, n).not.toContain(n);
+    });
   });
 });

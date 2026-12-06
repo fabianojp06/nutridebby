@@ -266,7 +266,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
 
       <FiltroDias filtro={filtro} aoEscolher={escolherFiltro} legenda={legenda} />
 
-      {!livre && <PainelTotais total={totais.total} perfis={totais.perfis} meta={meta} pesoKg={contexto?.pesoKg ?? null} mostrarGkg={comPaciente} />}
+      {!livre && <PainelTotais total={totais.total} perfis={totais.perfis} meta={meta} pesoKg={contexto?.pesoKg ?? null} pesoEstimado={contexto?.pesoEstimado ?? false} mostrarGkg={comPaciente} />}
       {/* US-233 (RN-243): some no modo livre; no publicado, o perfil é a cópia congelada (RN-238) */}
       {!livre && (
         <NutrientesDoPaciente

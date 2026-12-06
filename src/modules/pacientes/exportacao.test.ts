@@ -28,7 +28,7 @@ import { varreduraSo } from '../../../test/varredura';
 import { closeDb } from '@/db/client';
 import { logger } from '@/lib/logger';
 import * as schema from '@/db/schema';
-import { anthropometry, appointments, auditLog, consents, dataExports, diaryEntries, exams, foods, iaNutriConsentimentos, notifications, patients, planoListasSubstituicao, pushSubscriptions, referenciasNutrientes, storedFiles, tenants, user } from '@/db/schema';
+import { anthropometry, appointments, auditLog, consents, energyCalcs, dataExports, diaryEntries, exams, foods, iaNutriConsentimentos, notifications, patients, planoListasSubstituicao, pushSubscriptions, referenciasNutrientes, storedFiles, tenants, user } from '@/db/schema';
 import { idTaco } from '@/modules/alimentos/taco';
 import { financeiroParaExportacao } from '@/modules/financeiro/titular';
 import { concluirTarefa, criarTarefa } from '@/modules/tarefas/tarefas';
@@ -2204,6 +2204,71 @@ describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no
     const dados = JSON.parse(strFromU8(zip['dados.json']));
     expect(dados.laudosForaDoZip).toBe(true);
     expect(dados.antropometria[0].arquivos).toEqual([expect.objectContaining({ tipo: 'foto', posicao: 'frente', caminho: 'fora do ZIP' })]);
+  });
+});
+
+describe('Plano 21 (T10, RN-353, RN-354, §9.4): o gasto 2 na exportação e no PDF do prontuário', () => {
+  it('gastoEnergetico com as colunas novas e o nome com o ano (nos dois escopos); no PDF, o EER sem TMB e sem fator, e nada de atividades, injúria ou objetivo', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const base = { tenantId: T.tenantId, patientId: p.id, pesoKg: 70, alturaCm: 165, idade: 35, sexo: 'F' };
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(energyCalcs).values([
+          {
+            ...base,
+            formula: 'mifflin',
+            fatorAtividade: 1.2,
+            tmb: 1395.25,
+            get: 1828.871429,
+            pesoEstimado: true,
+            atividades: [{ id: 'caminhada_moderada', met: 3.5, minutosDia: 30, diasSemana: 5 }],
+            fatorInjuria: 1.1,
+            injuriaMotivo: 'cirurgia_eletiva',
+            pesoDesejadoKg: 65,
+            prazoDias: 90,
+            energiaObjetivo: 1401.093651,
+            createdAt: new Date('2026-09-01T15:00:00Z'),
+          },
+          { ...base, formula: 'eer_2005', fatorAtividade: null, tmb: null, get: 2233.4, nivelAtividade: 'ativo', fase: 'gestante', idadeGestacionalDias: 140, createdAt: new Date('2026-09-02T15:00:00Z') },
+        ]),
+      app.db,
+    );
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.gastoEnergetico).toEqual([
+        {
+          data: '2026-09-01',
+          formula: 'Mifflin-St Jeor (1990)',
+          pesoKg: 70,
+          alturaCm: 165,
+          idade: 35,
+          fatorAtividade: 1.2,
+          tmbKcal: 1395,
+          getKcal: 1829,
+          nivelAtividade: null,
+          mlgKg: null,
+          mlgMetodo: null,
+          pesoEstimado: true,
+          alturaEstimada: false,
+          atividades: [{ id: 'caminhada_moderada', met: 3.5, minutosDia: 30, diasSemana: 5 }],
+          fatorInjuria: 1.1,
+          injuriaMotivo: 'cirurgia_eletiva',
+          fase: null,
+          idadeGestacionalDias: null,
+          pesoDesejadoKg: 65,
+          prazoDias: 90,
+          energiaObjetivoKcal: 1401,
+          versaoFormula: 1,
+        },
+        expect.objectContaining({ data: '2026-09-02', formula: 'EER/IOM (2005)', fatorAtividade: null, tmbKcal: null, getKcal: 2233, nivelAtividade: 'ativo', fase: 'gestante', idadeGestacionalDias: 140 }),
+      ]);
+      const texto = textoDoPdf(await renderizarProntuario(dados, 'Debby Silva'));
+      expect(texto).toContain('01/09/2026: Mifflin-St Jeor (1990) · fator 1,20 · TMB 1395 kcal · GET 1829 kcal');
+      expect(texto).toContain('02/09/2026: EER/IOM (2005) · GET 2233 kcal');
+      for (const x of ['undefined', 'null', 'caminhada', 'cirurgia', '1401', 'objetivo', 'injúria']) expect(texto, x).not.toContain(x);
+    }
   });
 });
 

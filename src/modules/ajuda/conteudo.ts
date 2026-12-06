@@ -351,9 +351,10 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
-    // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). A parte do gasto energético entra na T11.
+    // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). Versão 2 (T11): o gasto energético (filtro Adulto/Atleta,
+    // comparação das fórmulas); só acrescenta itens e passos.
     id: 'avaliacao-fisica',
-    versao: 1,
+    versao: 2,
     padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
@@ -373,6 +374,8 @@ export const GUIAS: readonly Guia[] = [
             'Para corrigir uma avaliação, abra-a e use "Editar". O sistema pede a justificativa e guarda a versão anterior em "Versões anteriores", que só a equipe vê.',
             'Sem o sexo ou a data de nascimento no cadastro, o % de gordura não é calculado. Complete o Perfil do paciente.',
             'Na gestação, o sistema não calcula o % de gordura por dobras: escolha "Bioimpedância" ou "Nenhum".',
+            'Em Gasto energético, a tabela "Comparação das fórmulas" mostra só as fórmulas liberadas. A fórmula que não se aplica mostra o motivo no lugar dos números. O que você digita na tela só vale depois de "Salvar cálculo": o servidor refaz a conta.',
+            'O peso e a altura vêm da avaliação mais recente e podem ser editados; "(estimado)" some quando o valor muda. A massa livre de gordura vem sempre de uma avaliação do próprio paciente com composição corporal.',
           ],
         },
       ],
@@ -382,6 +385,8 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'metodo-avaliacao', titulo: 'Método', texto: 'Um método por avaliação: os resultados de métodos diferentes não se comparam. Os campos do método escolhido aparecem logo abaixo, com a prévia do % de gordura.' },
       { alvo: 'editar-avaliacao', titulo: 'Editar', texto: 'Corrija a avaliação com uma justificativa. A versão anterior fica guardada.' },
       { alvo: 'versoes-avaliacao', titulo: 'Versões anteriores', texto: 'Quem alterou, quando, a justificativa e o que mudou em cada versão.' },
+      { alvo: 'filtro-gasto', titulo: 'Fórmulas por aba', texto: 'Em "Mostrar fórmulas para", escolha Adulto ou Atleta. A tabela muda na hora, sem perder o que você digitou; a fórmula marcada que sair da lista é desmarcada.' },
+      { alvo: 'comparacao-formulas', titulo: 'Comparação das fórmulas', texto: 'As fórmulas lado a lado, com TMB, GET e a referência de cada uma. Marque "Usar" na fórmula que quer guardar e toque em "Salvar cálculo".' },
     ],
   },
   {

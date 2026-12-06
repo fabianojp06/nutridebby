@@ -3,6 +3,7 @@
 import { distribuicaoMacros, gTexto, indicadorMeta, kcalTexto, type Nutrientes } from '@/modules/plano-alimentar/calculo';
 import { MSG_DIAS, MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { formatarDecimal } from '@/lib/numero';
+import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
 
 const COR = { verde: 'bg-ok-fundo text-ok', amarelo: 'bg-aviso-fundo text-aviso', vermelho: 'bg-erro-fundo text-erro' } as const;
 
@@ -10,6 +11,8 @@ type Props = {
   total: Nutrientes;
   meta: number | null;
   pesoKg: number | null;
+  /** Plano 21 (AF-D52): o peso do paciente vem de uma estimativa (Chumlea); "(estimado)" junto do peso dos g/kg. */
+  pesoEstimado?: boolean;
   mostrarGkg: boolean;
   /**
    * Plano 19 (RN-247 a): em "Todos", com perfis de dia diferentes, o total de cada perfil ("seg a sex") no lugar do
@@ -19,7 +22,7 @@ type Props = {
 };
 
 /** US-022: total do dia × meta (RN-02, com texto, não só cor) e distribuição de macros. */
-export function PainelTotais({ total, meta, pesoKg, mostrarGkg, perfis = [] }: Props) {
+export function PainelTotais({ total, meta, pesoKg, pesoEstimado = false, mostrarGkg, perfis = [] }: Props) {
   if (perfis.length > 1) return <TotaisDosPerfis perfis={perfis} meta={meta} />;
   const ind = indicadorMeta(total.kcal, meta);
   const d = distribuicaoMacros(total, pesoKg);
@@ -55,6 +58,9 @@ export function PainelTotais({ total, meta, pesoKg, mostrarGkg, perfis = [] }: P
         </tbody>
       </table>
       {mostrarGkg && pesoKg === null && <p className="text-sm text-suave">{MSG_PLANO.semPeso}</p>}
+      {mostrarGkg && pesoKg !== null && pesoEstimado && (
+        <p className="text-sm text-suave">{`g/kg calculados com o peso de ${formatarDecimal(pesoKg, 2)} kg ${MSG_ANTROPO.estimado}`}</p>
+      )}
     </section>
   );
 }

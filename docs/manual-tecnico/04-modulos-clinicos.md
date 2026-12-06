@@ -2653,6 +2653,46 @@ Bloqueio e anonimização: §6.12.
 
 ---
 
+### 4.7.10 Gasto energético 2 (Plano 21, PR 3: RN-356 a RN-366)
+
+**Arquivos.** `formulas-gasto.ts` e `gasto-constantes.ts` (puros; `MSG_GASTO` com as chaves da §6.2 e, fora dela, o
+rascunho `MSG_GASTO_TELA`, que entra na spec no fechamento), `gasto-energetico.ts` (serviço), a tela em
+`src/app/painel/pacientes/[id]/gasto-energetico/` (`page.tsx`, `calculo-form.tsx`, `actions.ts`) e `meta.ts` (opção "Usar
+como meta" do editor do plano).
+
+**Banco.** Migration gerada `0157_gasto_energetico_2` (sem custom: `energy_calcs` já tem RLS desde a `0024`): `tmb` e
+`fator_atividade` passam a aceitar nulo (EER), 17 colunas novas (nível, MLG e método, ids das avaliações sem FK, marcas de
+estimado, `atividades` jsonb ≤ 10, injúria, fase, idade gestacional, objetivo, `versao_formula`), CHECKs com os nomes da
+AF-D62 e, como SQL extra no fim do mesmo arquivo, o gatilho `energy_calcs_imutavel` (`app_energy_calcs_imutavel`, BEFORE
+UPDATE, `NEW IS DISTINCT FROM OLD` → 42501): o cálculo é um retrato e não se edita. Número gerado sobre a `main` de
+06/12/2026 (a anterior era a `0156`); muda quando outra migration entrar antes (§5 de `docs/operacao/sessoes-paralelas.md`).
+
+**Serviço.** `salvarCalculo` confere tudo de novo no servidor: fórmula `validada: false` → "Fórmula indisponível."; EER
+com nível e sem fator, atividades ou injúria; MLG só da avaliação do próprio paciente com %G, calculada lá (valor do
+formulário ignorado); fase, idade gestacional e marcas de estimado pela avaliação mais recente; gestante só no `eer_2005`.
+`medidasRecentes` e `ultimaComComposicao` alimentam a tela.
+
+**Tela (T11).** Formulário todo controlado, com `ref={semResetAutomatico}` (SUS-108). O filtro "Mostrar fórmulas para"
+(Adulto/Atleta) é um `radiogroup` que só esconde linhas no cliente e grava `?aba=` por `history.replaceState` (AF-D53); a
+fórmula marcada que sai da lista é desmarcada e anunciada em `role="status"`, sempre montado. A tabela "Comparação das
+fórmulas" mostra só as fórmulas `validada: true`, calculadas pelas mesmas funções puras do servidor, com o motivo no lugar
+dos números quando não se aplica (RN-357). "Atividades físicas", "Fator de injúria" e "Regra de bolso" só aparecem com a
+lista e o teto validados; "Energia para o objetivo" some no EER. Peso e altura vêm da avaliação, com "(estimado)" até o
+valor ser editado (rótulo com o texto visível no nome acessível, WCAG 2.5.3). Na tela do plano (AF-D52), `PainelTotais`
+recebe `pesoEstimado` de `ContextoPaciente` e marca o peso dos g/kg. "Cálculos salvos" mostra o nome com ano, kcal inteiros,
+atividades, injúria e objetivo num contêiner rolável focável.
+
+**O que não sai do painel.** A IA nunca recebe MLG, injúria, atividades, nível nem objetivo (`resumo-dados.ts`,
+`campos-enviados.test.ts`); o PDF do prontuário não imprime atividades, injúria nem objetivo (RN-354); o app não os lê.
+
+**Estado das fórmulas.** Só `harris_benedict`, `mifflin` e `fao_oms` estão `validada: true`; as outras oito fórmulas, as
+atividades, o teto do fator, os motivos de injúria e a regra de bolso aguardam a P-08. O EER só liga depois do PR 3 estável
+em produção (R-338).
+
+**Testes.** `src/db/gasto-energetico-schema.test.ts`, `gasto-energetico.test.ts`, `formulas-gasto.test.ts`,
+`formulas-portao.test.ts`, `textos-gasto.test.ts`, `leitores-gasto.test.ts`, `rotulos-por-id.test.ts`, `meta.test.ts`,
+`calculo-form.test.ts`, `painel-totais.test.ts` e o bloco do gasto em `e2e/avaliacao-fisica.spec.ts` (IPs 10.9.21.20 a .29).
+
 ## Divergências encontradas
 
 Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a decisão confirmada):

@@ -214,3 +214,53 @@ test.describe('bioimpedância, laudo, foto, edição com versão e exclusão (US
     await expect(nutri.getByText('Nenhuma avaliação registrada.')).toBeVisible();
   });
 });
+
+// Plano 21 (T11/T12, RN-356 a RN-363): o gasto energético. IP 10.9.21.20. Só fórmulas validadas (Mifflin): Katch-McArdle,
+// EER, atividades, injúria e regra de bolso entram no caso feliz no PR que ligar cada uma (AF-D67). NÃO rodado no PR 3
+// (sem runner de e2e na sessão): conferir no CI.
+test.describe('gasto energético: Mifflin salvo com objetivo, filtro Atleta e "Cálculos salvos" (US-343, US-345)', () => {
+  let nutri: Page;
+  let prontuario = '';
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(120_000);
+    nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.21.20', { viewport: { width: 1280, height: 900 } });
+    await expect(nutri).toHaveURL(/\/painel$/);
+    prontuario = await criarPacientePeloFormulario(nutri, { nome: `Gasto ${sufixo}`, email: `gasto-${sufixo}@nutridebby.test`, nascimento: '1985-02-20' });
+  });
+  test.afterAll(async () => {
+    await nutri?.context().close();
+  });
+
+  test('sem avaliação: o estado vazio tem o link "Registrar avaliação" e a tabela mostra as fórmulas liberadas', async () => {
+    await nutri.goto(`${prontuario}/gasto-energetico`);
+    await expect(nutri.getByRole('link', { name: 'Registrar avaliação' })).toBeVisible();
+    await expect(nutri.getByRole('table', { name: 'Comparação das fórmulas' })).toBeVisible();
+    await expect(nutri.getByRole('rowheader', { name: 'Mifflin-St Jeor (1990)' })).toBeVisible();
+  });
+
+  test('o filtro "Atleta" troca as linhas sem recarregar e sem perder o que foi digitado', async () => {
+    await nutri.getByLabel('Peso (kg)').fill('76');
+    await nutri.getByRole('radio', { name: 'Atleta', exact: true }).check();
+    await expect(nutri.getByRole('rowheader', { name: 'Mifflin-St Jeor (1990)' })).toHaveCount(0);
+    await expect(nutri.getByRole('status').filter({ hasText: 'A fórmula marcada não é desta lista e foi desmarcada.' })).toBeVisible();
+    await expect(nutri.getByLabel('Peso (kg)')).toHaveValue('76');
+    await nutri.getByRole('radio', { name: 'Adulto', exact: true }).check();
+    await expect(nutri.getByRole('rowheader', { name: 'Mifflin-St Jeor (1990)' })).toBeVisible();
+  });
+
+  test('salva Mifflin com o objetivo: "Cálculos salvos" mostra o nome com o ano e o objetivo', async () => {
+    await nutri.getByLabel('Altura (cm)').fill('172');
+    await nutri.getByLabel('Fator de atividade').fill('1,40');
+    await nutri.getByRole('radio', { name: 'Usar: Mifflin-St Jeor (1990)' }).check();
+    await nutri.locator('summary', { hasText: 'Energia para o objetivo' }).click();
+    await nutri.getByLabel('Peso desejado (kg)').fill('70');
+    await nutri.getByLabel('Prazo (dias)').fill('90');
+    await expect(nutri.getByText(/Energia para chegar a 70,00 kg em 90 dias: \d+ kcal\/dia \(estimativa\)/)).toBeVisible();
+    await nutri.getByRole('button', { name: 'Salvar cálculo' }).click();
+    await expect(nutri.getByRole('status').filter({ hasText: /^Cálculo salvo: TMB \d+ kcal, GET \d+ kcal\.$/ })).toBeVisible();
+    const salvos = nutri.getByRole('region', { name: 'Cálculos salvos' });
+    await expect(salvos.getByRole('cell', { name: 'Mifflin-St Jeor (1990)' })).toBeVisible();
+    await expect(salvos.getByText(/Energia para chegar a 70,00 kg em 90 dias/)).toBeVisible();
+  });
+});

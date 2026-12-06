@@ -1100,6 +1100,13 @@
       "when": 1796559856909,
       "tag": "0156_plano19_fks_dias_conteudos",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1796568658563,
+      "tag": "0157_gasto_energetico_2",
+      "breakpoints": true
     }
   ]
 }

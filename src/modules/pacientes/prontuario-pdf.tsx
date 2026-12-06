@@ -302,10 +302,18 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
 
         <Text style={s.secao}>Gasto energético</Text>
         {d.gastoEnergetico.length === 0 && <Text>Nenhum.</Text>}
+        {/* Plano 21 (RN-354): nome com o ano; o EER sai sem fator e sem TMB; atividades, injúria e objetivo nunca são impressos */}
         {d.gastoEnergetico.map((g, i) => (
-          <Text
-            key={i}
-          >{`${br(g.data)}: ${g.formula} · fator ${num(g.fatorAtividade, 2)} · TMB ${g.tmbKcal} kcal · GET ${g.getKcal} kcal`}</Text>
+          <Text key={i}>
+            {[
+              `${br(g.data)}: ${g.formula}`,
+              g.fatorAtividade === null ? null : `fator ${num(g.fatorAtividade, 2)}`,
+              g.tmbKcal === null ? null : `TMB ${g.tmbKcal} kcal`,
+              `GET ${g.getKcal} kcal`,
+            ]
+              .filter((x) => x !== null)
+              .join(' · ')}
+          </Text>
         ))}
 
         <Text style={s.secao}>Exames</Text>

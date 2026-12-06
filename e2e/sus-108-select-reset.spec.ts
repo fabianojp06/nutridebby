@@ -92,15 +92,18 @@ test('lembrete de água: depois do erro, o intervalo e os dias continuam os esco
   await expect(domingo).toBeChecked({ checked: !marcado });
 });
 
-test('gasto energético: depois do erro, a fórmula continua a escolhida (não volta a "Mifflin-St Jeor")', async () => {
+test('gasto energético: depois do erro, a fórmula continua a escolhida (não volta a "Mifflin-St Jeor (1990)")', async () => {
   await nutri.goto(`${prontuario}/gasto-energetico`);
   await nutri.waitForLoadState('networkidle');
   await nutri.getByLabel('Peso (kg)').fill('70');
   await nutri.getByLabel('Altura (cm)').fill('170');
   await nutri.getByLabel('Fator de atividade').fill('9'); // fora da faixa: erro do servidor
-  await nutri.getByLabel('Harris-Benedict').check();
+  // Plano 21 (T11): o radio de cada fórmula da tabela "Comparação das fórmulas" tem o nome "Usar: <fórmula com o ano>"
+  const harris = nutri.getByRole('radio', { name: /Usar: Harris e Benedict/ });
+  const mifflin = nutri.getByRole('radio', { name: /Usar: Mifflin-St Jeor/ });
+  await harris.check();
   await nutri.getByRole('button', { name: 'Salvar cálculo' }).click();
   await expect(nutri.locator('form [role="alert"]').first()).toBeVisible();
-  await expect(nutri.getByLabel('Harris-Benedict')).toBeChecked();
-  await expect(nutri.getByLabel('Mifflin-St Jeor')).not.toBeChecked();
+  await expect(harris).toBeChecked();
+  await expect(mifflin).not.toBeChecked();
 });
