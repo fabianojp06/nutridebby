@@ -91,6 +91,7 @@ export default async function SitePage({ searchParams }: PageProps<'/painel/site
             mostrarEmail: site.mostrarEmail,
             mostrarTelefone: site.mostrarTelefone,
             mostrarWhatsapp: site.mostrarWhatsapp,
+            mostrarLocais: site.mostrarLocais,
           }}
           contatos={{ email: !!tenant.contatoEmail, telefone: !!tenant.contatoTelefoneE164 }}
         />

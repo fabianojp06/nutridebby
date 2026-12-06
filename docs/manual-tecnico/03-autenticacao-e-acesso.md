@@ -333,6 +333,8 @@ aceitam a recepção pela lista de papéis de `requireUser`/`requireApiUser`/`le
 `/conta/acesso-desativado`, `/inicio`, `/conta/outro-papel` e `/api/sessao/ativa`. Guardas de fonte: `rotas-da-recepcao.test.ts`
 e `papeis-fora-do-painel.test.ts` ([§7.4.3](07-testes-qualidade-e-processo.md#743-guardas-de-código-leitura-do-fonte)).
 
+**A busca por papel (Plano 28, T10b, RN-596).** `buscar(ctx, q, { limite, financeiro })` (`src/modules/busca/busca.ts`) aceita só `nutri` e `recepcao` (outro papel: `Error` antes da transação). Cada fonte de `FONTES_DA_BUSCA` declara `papeis`: a recepção tem só `pacientes` (a RLS dela já esconde bloqueado e anonimizado; o link é `/painel/cadastro/{id}`, não o prontuário) e `telas`; `conteudos` e `modelos` não têm a recepção e as tabelas (`contents`, `meal_plans`, `anamnesis_templates`) nem são consultadas; `tenants` também não (o catálogo dela é fixo). As telas vêm de `TELAS_DA_RECEPCAO` (`src/modules/busca/telas.ts`: menu dela, cadastro, agenda e manual), todas em `ROTAS_DA_RECEPCAO`; as do Financeiro têm `exigeFinanceiro` e só aparecem com a permissão (`financeiro` ausente = sem). `/painel/busca` chama `requireEquipe` e `/api/painel/busca`, `requireApiEquipe` (as duas entradas estão em `ROTAS_DA_RECEPCAO`); o layout passa `busca` a nutricionista e recepção, e o campo da recepção diz "Pacientes e telas". Sem `auditRead` (o espião de leituras negadas de `layout.test.ts` segue valendo). Guardas: `telas.test.ts` ("telas da recepção": `papeis` e `ROTAS_DA_RECEPCAO` nos dois sentidos), `busca.test.ts` (sessão `recepcao` no banco, com o SQL espiado), `route.test.ts`.
+
 **Telas de aviso da recepção** (sem guia, em `SEM_AJUDA`; textos em `MSG_RECEPCAO`, `src/modules/plataforma/equipe-textos.ts:7-42`):
 
 | Tela | Guarda | Texto |

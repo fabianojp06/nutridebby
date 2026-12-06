@@ -32,6 +32,7 @@ const entrada = (extra: Partial<EntradaDoSite> = {}): EntradaDoSite => ({
   mostrarEmail: false,
   mostrarTelefone: false,
   mostrarWhatsapp: false,
+  mostrarLocais: true,
   ...extra,
 });
 const links = (l: Partial<EntradaDoSite['links']>) => ({ ...entrada().links, ...l });
