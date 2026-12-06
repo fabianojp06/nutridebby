@@ -26,7 +26,7 @@ import type { Guia } from './conteudo';
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 8,
+  versao: 9,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -38,7 +38,8 @@ export const GUIA_PORTAL: Guia = {
           'Hoje: o que importa no dia — a próxima refeição, o que você registrou, os comentários da sua nutricionista e os avisos do consultório. O diário completo fica em "Ver todo o diário".',
           // RN-203/RN-214: igual para todos e sem a palavra "peso" (quem tem o peso oculto não pode ler aqui que ele existe)
           'Jornada: suas consultas, as medidas e as orientações de cada atendimento, "Todas as medidas" e "Minhas consultas".',
-          `Plano: as refeições do dia, o PDF, a lista de compras, os conteúdos e, quando liberada, a ${NOME_IA_NUTRI}.`,
+          // Plano 19 (RN-247 c): a página Plano abre no dia de hoje; os outros dias ficam em "Ver outros dias"
+          `Plano: as refeições de hoje (as dos outros dias em "Ver outros dias"), o PDF, a lista de compras, os conteúdos e, quando liberada, a ${NOME_IA_NUTRI}.`,
           // Plano 22 (T6): os resultados liberados pela nutricionista ("Mostrar no app")
           'Exames: enviar um exame (quando o consultório recebe exames pelo app), acompanhar os que você enviou e ver os resultados que a sua nutricionista liberar.',
           'Eu: sua conta, documentos, notificações, privacidade, a mensagem de aniversário, este manual e o Sair.',
@@ -55,6 +56,8 @@ export const GUIA_PORTAL: Guia = {
           `Se o seu consultório usar IA, você pode receber dois pedidos separados: um para os exames (em Eu › Privacidade) e outro para a ${NOME_IA_NUTRI} (em Plano). Cada um é opcional. Recusar ou retirar não muda nada no seu atendimento.`,
           // Plano 17: depende da nutricionista ter configurado (o guia é o mesmo para todos os pacientes)
           'Se a sua nutricionista configurou lembretes, eles ficam em Eu › Lembretes, e você pode desligar qualquer um.',
+          // Plano 19 (RN-252, RN-253): depende da nutricionista ter ligado (o guia é o mesmo para todos os pacientes)
+          'Quando a sua nutricionista ligar listas de substituição, receitas ou materiais ao seu plano, eles ficam em Plano, em "Ligado ao seu plano".',
           // Plano 25, PR 3 (versão 6): a foto do paciente e os recados, com os rótulos da tela. PROVISÓRIO — texto sem revisão da
           // Debby nem do guardião (o guardião não deixou texto pronto em .sessoes/plano25-ajuda-pr3.md).
           `Quando a conversa estiver liberada, em Mensagens você pode tocar em "${MSG_PORTAL_MENSAGENS.enviarFoto}" para mandar uma foto à sua nutricionista. Os recados do consultório também chegam em Mensagens, marcados como "Recado do consultório".`,

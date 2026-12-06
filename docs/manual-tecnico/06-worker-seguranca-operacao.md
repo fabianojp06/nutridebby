@@ -134,25 +134,25 @@ exportação ⇔ job `exportacao-paciente` (`src/modules/pacientes/exportacao.ts
 
 ### 6.2.3 Filas
 
-São **35 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
+São **36 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
 e `expirar-exame-envio`, descritas no [§11.2](11-exames-enviados.md#112-peças) —, 1 do Plano 14A, `ia-retirada`, 1 do
 Plano 14B-1, `ia-assistente`, e 5 do Plano 15 — `ia-paciente`, `expirar-ia-paciente`, `ia-nutri-risco`, `ia-nutri-revogacao`
 e `ia-nutri-retencao`, descritas no [§10.14.8](10-ia.md#10148-filas-e-varreduras-dp-6-dp-9-dp-10) —, e 1 do Plano 17,
-`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17), e 2 do Plano 25
+`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17), 1 do Plano 19, `plano-pdf-2`, a mesma geração do PDF do plano numa fila que só o worker novo registra ([§4.4.5](04-modulos-clinicos.md#445-pdf-do-plano-no-worker-us-026-plano-04-d13-d14)), e 2 do Plano 25
 (PR 3), `chat-anexo` e `expirar-chat-anexo`, descritas no [§5.14.12](05-agenda-portal-conteudo.md#51412-anexos-da-nutricionista-e-foto-do-paciente-plano-25-pr-3-us-441-us-443-rn-447-rn-454-rn-455-ch-d60-ch-d78-ch-d80)
 e no [§5.14.13](05-agenda-portal-conteudo.md#51413-varredura-dos-anexos-plano-25-pr-3-rn-474-ch-d59-ch-d81)), todas em
 `QUEUES` (`src/jobs/queues.ts`) e todas registradas em `src/worker/index.ts` pelo `work` embrulhado (seção 6.2.7). A guarda
 `src/worker/sem-detalhe.test.ts` exige pelo menos 17 registros (`await work(`; o piso não subiu com os Planos 10A, 11, 12 e
-14A, 14B-1, 15, 17 e 25, e hoje são 35 — uma por fila).
-São **34 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
+14A, 14B-1, 15, 17, 19 e 25, e hoje são 36 filas em 35 chamadas: `plano-pdf` e `plano-pdf-2` são registradas num laço, `src/worker/index.ts:219`).
+São **35 filas** (17 até o Plano 08, 3 do Plano 10A, 2 do Plano 11, 3 do Plano 12 — `exame-envio`, `exame-envio-limpar`
 e `expirar-exame-envio`, descritas no [§11.2](11-exames-enviados.md#112-peças) —, 1 do Plano 14A, `ia-retirada`, 1 do
 Plano 14B-1, `ia-assistente`, e 5 do Plano 15 — `ia-paciente`, `expirar-ia-paciente`, `ia-nutri-risco`, `ia-nutri-revogacao`
 e `ia-nutri-retencao`, descritas no [§10.14.8](10-ia.md#10148-filas-e-varreduras-dp-6-dp-9-dp-10) —, e 1 do Plano 17,
-`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17), e 1 do
+`lembretes-rotina`, descrita no [§5.3.9](05-agenda-portal-conteudo.md#539-lembretes-de-rotina-por-push-plano-17), 1 do Plano 19, `plano-pdf-2`, a mesma geração do PDF do plano numa fila que só o worker novo registra ([§4.4.5](04-modulos-clinicos.md#445-pdf-do-plano-no-worker-us-026-plano-04-d13-d14)), e 1 do
 Plano 27, `questionarios-automaticos`, descrita no [§4.2.14](04-modulos-clinicos.md#4214-questionário-pré-consulta-plano-27-pr-2)), todas em
 `QUEUES` (`src/jobs/queues.ts`) e todas registradas em `src/worker/index.ts` pelo `work` embrulhado (seção 6.2.7). A guarda
 `src/worker/sem-detalhe.test.ts` exige pelo menos 17 registros (`await work(`; o piso não subiu com os Planos 10A, 11, 12 e
-14A, 14B-1, 15, 17 e 27, e hoje são 34 — uma por fila).
+14A, 14B-1, 15, 17, 19 e 27, e hoje são 35 filas em 34 chamadas: `plano-pdf` e `plano-pdf-2` são registradas num laço, `src/worker/index.ts:219`).
 
 Legenda das colunas de tentativa (opções do pg-boss 12, `package.json:39`): **retry** = `retryLimit` (número de
 **novas** tentativas, leitura da INT-02 no Plano 02, linha "Fila de e-mail"); **atraso** = `retryDelay` em segundos,
@@ -183,6 +183,8 @@ execução); **apaga** = `deleteAfterSeconds`.
 | `expirar-diario-foto` | cron `*/15 * * * *` (`index.ts:222`) | Foto "processando" há mais de 30 min sem job vivo → "falhou" e o original sai (`expirarFotosPendentes`) | 1 / 60 / 300 / — | `{}` |
 | `expirar-plano-pdf` | cron `*/15 * * * *` (`index.ts:226`) | PDF "pendente" há mais de 1 h → "falhou" (`expirarPdfsPendentes`) | 1 / 60 / 120 / — | `{}` |
 | `limpar-tmp` | cron `0 4 * * *` (`index.ts:330`) | Apaga `.tmp` órfãos de `salvarArquivo` com mais de 24 h (`limparTmpOrfaos`) | 1 / 600 / 300 / — | `{}` |
+| `plano-pdf` | Desde o Plano 19, nenhum produtor no app novo: só os jobs que a imagem antiga enfileirou (janela do deploy, volta atrás) | Gera o PDF do plano publicado (`gerarPdfDoPlano`), o mesmo handler da `plano-pdf-2` (`FILAS_DO_PDF_DO_PLANO`, `src/worker/index.ts:207-214`) | 2 / 30↗ / 120 / 86 400 | `{ tenantId, planId }` |
+| `plano-pdf-2` | Produtor na publicação e no "Gerar o PDF de novo" (`publicarPlano`, `pedirNovoPdf`, `src/modules/plano-alimentar/publicacao.ts:72,187`; `FILA_DO_PDF_DO_PLANO`, `src/jobs/queues.ts:106`) | Plano 19 (R-244): a mesma geração, numa fila que só o worker novo registra — o worker antigo geraria um PDF sem dias nem texto livre para um plano publicado no app novo e o marcaria `pronto` ([§4.4.5](04-modulos-clinicos.md#445-pdf-do-plano-no-worker-us-026-plano-04-d13-d14)); teste `src/worker/filas-plano-pdf.test.ts` | 2 / 30↗ / 120 / 86 400 | `{ tenantId, planId }` |
 | `documento-pdf` | Produtor no preparo e no "Gerar o PDF de novo" (`src/modules/documentos/documentos.ts`, `prepararParaAssinatura`, `pedirNovoPdfDocumento`) | PDF preparado da receita com marca, carimbo, quadro "Assinatura digital", código e QR (`gerarPdfDoDocumento`; Plano 10A) | 2 / 30↗ / 120 / 86 400 | `{ tenantId, documentoId }` |
 | `documento-digitalizado` | Produtor no envio das fotos (`receberDigitalizada`, `src/modules/documentos/digitalizada.ts`) | Normaliza as fotos, monta o PDF e assina como "digitalizada" (`montarPdfDigitalizado`); foto ilegível ou cota: falha sem nova tentativa | 2 / 30↗ / 180 / 86 400 | `{ tenantId, documentoId, userId }` |
 | `expirar-documento-pdf` | cron `*/15 * * * *` (`index.ts:243`) | PDF `pendente` ou digitalização `recebendo`/`pendente` há mais de 1 h → `falhou` (`expirarPdfsDeDocumentoPendentes`); PDF base e fotos sem referência há mais de 1 h e ponteiros que sobraram num documento emitido → apagados (`limparArquivosOrfaosDeDocumentos`) | 1 / 60 / 300 / — | `{}` |
@@ -192,7 +194,7 @@ execução); **apaga** = `deleteAfterSeconds`.
 | `expirar-ia` | cron `*/15 * * * *` (`index.ts:264`) | `processando` há mais de 15 min → `falhou` (`interrompida`; estorno se nada saiu); `na_fila` há mais de 30 min → `falhou` com estorno; `pronta` vencida (7 dias) → `expirada`, conteúdo esvaziado (`expirarTarefasIA`, com o destino em uso). Desde o Plano 14A (D15), também cancela as tarefas ativas de paciente sem autorização vigente para o uso da tarefa ou criadas antes da última retirada (fila com estorno; `processando` com estorno ou incerta; pronta esvaziada); loga `varredura das tarefas de IA` só quando mexeu em algo, com `canceladas`. Desde o Plano 14B-1 (D20), no mesmo job e mesmo se a das tarefas falhar (`finally`), a varredura das gerações de modelos sugeridos (`expirarGeracoesIA`, `modelos-job.ts`): `processando` há mais de 15 min → `falhou` (`interrompida`; estorno se nada saiu, reserva incerta se saiu); `na_fila` há mais de 30 min → `falhou` com estorno; trava o tenant antes das gerações | 1 / 60 / 300 / — | `{}` |
 | `ia-retirada` | Produtor na retirada da autorização pelo paciente (`retirarNoApp`, `src/modules/ia/autorizacao.ts`; `retirarPeloLink`, `autorizacao-link.ts`), na mesma transação do evento `retirou` | Plano 14A (RN-108, D14): no contexto `worker`, trava o paciente, confere que a retirada é dele, relê a situação e cancela a fila (estorno) e as sugestões prontas (esvaziadas); com o paciente já autorizado de novo, só as tarefas criadas antes da retirada (`processarRetiradaIa`, `index.ts:276`); loga só o tenant e a contagem | 3 / 30↗ / 120 / 86 400 | `{ tenantId, patientId, retiradaId }` |
 | `ia-assistente` | Produtor no pedido de um pacote de modelos sugeridos (`pedirModelos`, `src/modules/ia/modelos-sugeridos.ts`, na transação que cria a geração e reserva US$ 1,00) e, desde o Plano 14B-2, no pedido do resumo e do rascunho (`criarTarefaDoAssistente`, `src/modules/ia/tarefas.ts:87`, chamada por `pedirResumo` e `pedirRascunhoIa`, na transação que cria a tarefa e reserva a cota) | Plano 14B-1 (D3): o roteador `processarJobAssistente` (`assistente-job.ts:15`) chama `processarGeracaoModelos` (`modelos-job.ts`): portão sem paciente, laço de ferramentas (até 24 voltas, 12 min e o teto da reserva) e a gravação dos 3 modelos juntos ([§10.12.4](10-ia.md#10124-pedido-fila-job-e-varredura-d3-d19-d20)). Plano 14B-2: com `tarefaId`, lê só o `tipo` da tarefa e chama `processarResumo` (`resumo-job.ts`: portão do paciente que monta o pedido pseudonimizado, uma chamada sem ferramentas) ou `processarRascunho` (`rascunho-job.ts`: portão do paciente e o laço de até 12 voltas com a autorização reconferida a cada volta); tarefa inexistente ou de outro tipo → ignorada ([§10.13](10-ia.md#1013-ia-nutri--resumo-e-rascunho-plano-14b-2)). Só a 1ª volta (ou a única chamada do resumo) repete (D4); `abortado` = sinal do pg-boss | 2 / 30↗ / 900 / 86 400 | `{ tenantId, geracaoId }` ou `{ tenantId, tarefaId }` |
-| `ia-paciente` | Produtor na pergunta do paciente à IA Nutri (`perguntar`, `src/modules/ia/nutri-paciente/conversa.ts`, na transação em que `app_ia_nutri_perguntar` grava a pergunta, com o `criar` de "Perguntou à IA") | Plano 15 (§4.2, RN-180): `processarPerguntaIaNutri` (`job.ts`): reconfere a RN-170 e reserva no escopo `paciente` → contexto na sessão de paciente → portão do envio → `gerar` sem ferramentas, 45 s → validação e releitura dos trechos → grava a resposta montada ou o texto fixo ([§10.14.1](10-ia.md#10141-o-fluxo-42-com-os-nomes-reais)). **Duas por vez** (`localConcurrency: 2`, `index.ts:300`) e no máximo 3 em andamento por consultório (DP-9); a nova tentativa só antes do envio | 1 / 5 / 120 / 86 400 | `{ tenantId, mensagemId }` |
+| `ia-paciente` | Produtor na pergunta do paciente à IA Nutri (`perguntar`, `src/modules/ia/nutri-paciente/conversa.ts`, na transação em que `app_ia_nutri_perguntar` grava a pergunta, com o `criar` de "Perguntou à IA") | Plano 15 (§4.2, RN-180): `processarPerguntaIaNutri` (`job.ts`): reconfere a RN-170 e reserva no escopo `paciente` → contexto na sessão de paciente → portão do envio → `gerar` sem ferramentas, 45 s → validação e releitura dos trechos → grava a resposta montada ou o texto fixo ([§10.14.1](10-ia.md#10141-o-fluxo-42-com-os-nomes-reais)). Plano 19: o contexto leva os dias de cada refeição e o dia de hoje, o texto livre e a lista de substituição ligada (`#L`), mascarados, e cabe na reserva por prioridade, com o marcador "(resumido: detalhes não incluídos)" no que fica de fora (R-239); instruções `conversa-2026-11-17` ([§10.14.3](10-ia.md#10143-o-que-vai-e-o-que-não-vai-ao-provedor-73-d9--a-pm-3)). **Duas por vez** (`localConcurrency: 2`, `index.ts:300`) e no máximo 3 em andamento por consultório (DP-9); a nova tentativa só antes do envio | 1 / 5 / 120 / 86 400 | `{ tenantId, mensagemId }` |
 | `expirar-ia-paciente` | cron `* * * * *` (`index.ts:307`) | Plano 15 (RN-180, DP-10): pergunta `na_fila`/`processando` há mais de 3 min → `falhou` (`interrompida`) com a resposta de texto fixo `falha`, estorno se não saiu e `incerto` se saiu; conciliação de `ia_uso` `reservado` de pergunta já `falhou`/`cancelada`; trava o paciente com `SKIP LOCKED` antes da mensagem (`expirarPerguntasIaNutri`, `varredura.ts`); loga `varredura da IA Nutri` só quando mexeu | 0 / — / 50 / — | `{}` |
 | `ia-nutri-risco` | Produtor na pergunta com sinal de risco (`perguntar`) e no job `ia-paciente` quando o modelo classifica `risco`, na mesma transação | Plano 15 (D10 = a, DP-6): o e-mail genérico `risco_ia_nutri` às nutricionistas, no máximo 1 a cada 15 min por tenant (`ia_nutri_risco_aviso_em`, tenant `FOR NO KEY UPDATE`); dentro da janela, um job adiado (`startAfter`, `singletonKey` = tenant, só se `findJobs` não achar outro pendente, R7) (`avisarRiscoIaNutri`, `risco-job.ts`) | 3 / 30↗ / 60 / 86 400 | `{ tenantId }` |
 | `ia-nutri-revogacao` | Produtor na revogação da IA Nutri (`desativarNoApp`, `desativarPelaNutri`, `consentimento.ts`), na transação de `app_ia_nutri_revogar` | Plano 15 (RN-182, D30): o estorno das reservas das perguntas canceladas pela revogação (a que saiu fica `incerto`), no contexto `worker`, paciente → tenant → mensagens → `ia_uso` (`processarRevogacaoIaNutri`, `revogacao-job.ts`, `index.ts:280`) | 3 / 30↗ / 120 / 86 400 | `{ tenantId, patientId, revogacaoId }` |
@@ -206,7 +208,7 @@ execução); **apaga** = `deleteAfterSeconds`.
 Ordem do dia (BRT): 03h backup no host → 04h `retencao-lgpd` e `limpar-tmp` → 04h15 `ia-nutri-retencao` (Plano 15) → 04h30 `agenda-limpeza` → 07h
 `monitor-backup`. A retenção roda **depois** do backup de propósito (comentário em `src/jobs/queues.ts:16`).
 
-**`notificacoes` não tem retry** (`src/jobs/queues.ts:35-37`; nem `lembretes-rotina`, `:38-41`): o estado fica na tabela `notifications`; o que falhou
+**`notificacoes` não tem retry** (`src/jobs/queues.ts:41-43`; nem `lembretes-rotina`, `:44-47`): o estado fica na tabela `notifications`; o que falhou
 volta como "pendente" com a próxima tentativa na varredura seguinte. É uma fila **serial** — um job por vez no worker
 (padrão `localConcurrency 1`; D16 do Plano 05, comentário em `src/worker/index.ts:108`).
 
@@ -1199,6 +1201,25 @@ e onde fica o registro estão no [capítulo 8, Sustentação](08-sustentacao.md)
 | Travas do tenant na IA | Plano 11, revisão final | `FOR NO KEY UPDATE` (serializa com outros pedidos e com o `UPDATE tenants`, não com o `FOR KEY SHARE` das FKs e da auditoria) | `FOR UPDATE` (deadlock com o worker gravando a auditoria) |
 | Ciência do aviso de IA por e-mail | Plano 11, D5; decisão do dono A-D21 (07/10/2026) | Gravada no pós-envio, quando o Resend aceita; desfeita se o job desiste | Esperar o webhook de entrega do Resend (backlog P11-19) |
 
+
+**Voltar atrás depois do Plano 19 (plano alimentar 2).** As migrations `0147`–`0156` são só de expansão
+(`foods.fonte DEFAULT 'propria'` permanente; colunas novas com default; nenhuma coluna removida ou renomeada): a imagem
+anterior sobe contra o schema novo. Mas, enquanto ela estiver no ar:
+
+- **Dias da semana:** ela não lê `meals.dias_semana`, então mostra todas as refeições todo dia (no app, no mural, no
+  PDF e nos lembretes) e soma os dois "Almoço" (seg–sex e sáb–dom) no total do dia.
+- **Texto livre:** o plano em texto livre aparece **vazio** (ela não lê `meals.descricao_livre` nem `meal_plans.modo`).
+- **"Editar":** a cópia feita pela imagem anterior **perde** `dias_semana` (as refeições voltam aos 7 dias pelo default),
+  `descricao_livre` e as listas e conteúdos ligados (`plano_listas_substituicao`, `plano_conteudos`).
+- **Publicar:** um rascunho com `referencia_id` publicado na imagem antiga cai em **23514**
+  (`meal_plans_referencia_so_rascunho`), porque ela não zera o ponteiro.
+- **PDF:** os jobs `plano-pdf-2` enfileirados pelo app novo ficam **esperando o worker novo** (o antigo só registra
+  `plano-pdf`); o PDF fica `pendente` e a varredura `expirar-plano-pdf` o marca `falhou` depois de 1 h, com "Gerar o PDF
+  de novo".
+
+**Depois do seed da USDA (Tarefa 12, PR seguinte), não voltar abaixo do PR do código: corrigir para a frente** (passo 5),
+porque a imagem anterior decide a origem por `tenant_id`, rotula a USDA como "TACO" na tela e congela `origem: 'TACO'`
+no plano publicado (imutável), além de entregar a USDA às ferramentas da IA sem o filtro de fonte (spec D29, R-244).
 ---
 
 ## 6.12 Arquivos e anonimização da avaliação física (Plano 21)

@@ -429,11 +429,11 @@ describe('noAppDoPaciente (Plano 18, D16, RN-281)', () => {
     const c = await oCenario();
     const ana = await noAppDoPaciente(c.T.ctx, c.ana.id, {}, { db: app.db, agora: AGORA });
     expect(ana.plano).toEqual({ publicadoEm: '2026-11-09', listaDeCompras: true });
-    expect((await listaDoPlano(c.ctxAna, 7, app.db))!.grupos.length > 0).toBe(true);
+    expect((await listaDoPlano(c.ctxAna, FUSO, 7, { db: app.db }))!.grupos.length > 0).toBe(true);
     // plano publicado sem item principal: sem lista (no app, a lista vem vazia)
     const caio = await noAppDoPaciente(c.T.ctx, c.caio.id, {}, { db: app.db, agora: AGORA });
     expect(caio.plano).toEqual({ publicadoEm: hojeNoFuso(FUSO, new Date('2026-11-05T15:00:00Z')), listaDeCompras: false });
-    expect((await listaDoPlano(c.ctxCaio, 7, app.db))!.grupos).toEqual([]);
+    expect((await listaDoPlano(c.ctxCaio, FUSO, 7, { db: app.db }))!.grupos).toEqual([]);
   });
 
   it('lembretes e aparelhos: os mesmos números da seção "Lembretes no app" do Plano 17; sem lembrete → null', async () => {

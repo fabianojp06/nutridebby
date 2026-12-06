@@ -96,6 +96,10 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Relatório da agenda', '/painel/relatorios/agenda', 'Relatórios › Agenda', ['taxa de faltas', 'faltas e cancelamentos', 'ocupação da agenda', 'consultas por período']),
   tela('Relatório de receitas', '/painel/relatorios/financeiro', 'Relatórios › Financeiro', ['receita por período', 'faturamento por mês', 'recebimentos no período']),
   tela('Ranking de pacientes', '/painel/relatorios/ranking', 'Relatórios › Ranking', ['mais consultas', 'maior receita', 'pacientes que mais consultam']),
+  // Plano 19 (§4.6, US-232, US-237, US-238): a biblioteca do plano alimentar, cartões do hub Configurações (só a nutricionista)
+  tela('Perfis de referência', '/painel/planos/referencias', `${HUB} › Perfis de referência`, ['metas de nutrientes', 'valores de referência', 'DRI', 'ingestão recomendada', 'micronutrientes']),
+  tela('Minhas refeições', '/painel/planos/refeicoes', `${HUB} › Minhas refeições`, ['refeições prontas', 'refeição salva', 'carregar refeição', 'modelo de refeição']),
+  tela('Listas de substituição', '/painel/planos/listas', `${HUB} › Listas de substituição`, ['trocas', 'equivalentes', 'substituições', 'grupos de alimentos', 'lista de trocas']),
   // Plano 29 (T8b, TN-D75): o Google Agenda (só a nutricionista; a recepção não vê a integração)
   tela('Google Agenda', '/painel/configuracoes/google-agenda', `${HUB} › Google Agenda`, ['agenda do Google', 'sincronizar agenda', 'conectar Google', 'horários no Google', 'Google Calendar']),
   // menu da conta

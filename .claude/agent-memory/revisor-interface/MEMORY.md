@@ -45,3 +45,8 @@
 - [Dialogo: erro some e foco no destrutivo](feedback_dialogo-erro-desmonta-e-foco-no-destrutivo.md) — T8 P23: revalidatePath desmonta o Dialogo com o erro; data-foco-inicial no confirmar; nome publico sem break-words
 - [Select novo: largura, rótulo duplicado, aviso](feedback_select-novo-largura-e-rotulo-duplicado.md) — T11 P23: select sem w-full estoura 360 px; 'Local' duas vezes em Relatórios; guia lista filtros
 - [Formulários P29 T7](feedback_formularios-p29-t7-linha-e-pdf.md) — só Minors: foco do "Atualizar", falha sem cor, "Paciente:" a 14 pt da borda, Gherkin velho
+- [Limite mudado, E2E literal esquecido](feedback_constante-de-limite-e-e2e-literal.md) — MAX_REFEICOES/MSG de limite: grep e2e/ pelo número e texto antigos; aviso da action fica velho
+- [Filtro esconde o que edita](feedback_filtro-esconde-o-que-edita.md) — filtro de dia some o cartão ao desmarcar o dia; link de erro por hash não repete; vazio sem role=status
+- [Painel que fecha e sucesso mudo](feedback_painel-que-fecha-e-sucesso-mudo.md) — ação imediata: foco cai no body ao fechar o painel; sem role=status no sucesso
+- [Lista derivada vazia sem texto](feedback_lista-derivada-vazia-sem-texto.md) — filtro/janela válido com resultado vazio: só a dica de rodapé aparece (compras do 19)
+- [Axe não prova foco do diálogo](feedback_axe-nao-prova-foco-do-dialogo.md) — diálogo/abas só com axe; sem toBeFocused/setas; teto rígido de INP no E2E

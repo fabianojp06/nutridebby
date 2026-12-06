@@ -125,7 +125,7 @@ export function MuralLista({ mural, fuso, dono = '' }: { mural: Mural; fuso: str
       )}
       {/* decide pelo dia, não pelo mural todo: com itens só em "Dias anteriores" (toda manhã de quem já usa o app), Hoje
           ainda diz o texto da spec (§4.3) em vez de ficar em branco */}
-      {(mural.hoje.length === 0 || soConvite) && <p>{mural.semPlano ? MSG_MURAL.vazio : MSG_MURAL.nadaAgora}</p>}
+      {(mural.hoje.length === 0 || soConvite) && <p>{mural.semPlano ? MSG_MURAL.vazio : mural.semRefeicaoHoje ? MSG_MURAL.semRefeicaoHoje : MSG_MURAL.nadaAgora}</p>}
       {/* interface M7: o convite sozinho pode sumir no aparelho ("Agora não"): ele traz a própria lista, que some junto */}
       {soConvite &&
         mural.hoje.map((i) => (i.tipo === 'opiniao' ? <ConviteOpiniao key={i.chave} dono={dono} autor={MSG_MURAL.autor.consultorio} texto={i.texto} lista="Hoje" /> : null))}

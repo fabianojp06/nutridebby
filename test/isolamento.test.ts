@@ -310,6 +310,33 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
   // Plano 28 (spec §9.2, SP-D51): semeada pelo dono (PAPEL_DA_FABRICA); nos testes negativos a recusa vem da política da
   // própria tabela (fora de COM_MAE)
   opinioes: (t, p) => sql`insert into opinioes (tenant_id, patient_id, nota, nome_no_site) values (${t}, ${p}, 5, 'Paciente')`,
+  // Plano 19: biblioteca do consultório (staff_only). Nome único por tenant e a fábrica roda duas vezes por tenant: nome aleatório.
+  // As filhas criam a mãe no mesmo comando (COM_MAE); os itens usam o alimento 3 da TACO (FK RESTRICT para foods).
+  referencias_nutrientes: (t) =>
+    sql`insert into referencias_nutrientes (tenant_id, nome, fonte, valores) values (${t}, ${`Iso ${randomUUID().slice(0, 8)}`}, 'Iso', '{}')`,
+  refeicoes_modelo: (t) => sql`insert into refeicoes_modelo (tenant_id, nome, tipo) values (${t}, 'Iso', 'Almoço')`,
+  refeicoes_modelo_itens: (t) =>
+    sql`with r as (insert into refeicoes_modelo (tenant_id, nome, tipo) values (${t}, 'Iso', 'Almoço') returning id)
+        insert into refeicoes_modelo_itens (tenant_id, refeicao_id, food_id, quantidade_g, ordem)
+        select ${t}, r.id, '00000000-0000-4000-8000-000000000003', 100, 0 from r`,
+  listas_substituicao: (t) => sql`insert into listas_substituicao (tenant_id, nome) values (${t}, ${`Iso ${randomUUID().slice(0, 8)}`})`,
+  listas_substituicao_grupos: (t) =>
+    sql`with l as (insert into listas_substituicao (tenant_id, nome) values (${t}, ${`Iso ${randomUUID().slice(0, 8)}`}) returning id)
+        insert into listas_substituicao_grupos (tenant_id, lista_id, nome, ordem) select ${t}, l.id, 'Iso', 0 from l`,
+  listas_substituicao_itens: (t) =>
+    sql`with l as (insert into listas_substituicao (tenant_id, nome) values (${t}, ${`Iso ${randomUUID().slice(0, 8)}`}) returning id),
+             g as (insert into listas_substituicao_grupos (tenant_id, lista_id, nome, ordem) select ${t}, l.id, 'Iso', 0 from l returning lista_id, id)
+        insert into listas_substituicao_itens (tenant_id, lista_id, grupo_id, food_id, quantidade_g, ordem)
+        select ${t}, g.lista_id, g.id, '00000000-0000-4000-8000-000000000003', 100, 0 from g`,
+  // Plano 19: ligações ao plano, com a mãe no mesmo comando (COM_MAE) e ARQUIVADA, como em meals: rascunho deixaria a paciente
+  // sem linhas (paciente_sem_rascunho) e publicado bateria em meal_plans_um_publicado_idx. content_id nulo (regra 9: FK anulável
+  // fica de fora).
+  plano_listas_substituicao: (t, p) =>
+    sql`with pl as (insert into meal_plans (tenant_id, patient_id, titulo, status) values (${t}, ${p}, 'Iso', 'arquivado') returning id)
+        insert into plano_listas_substituicao (tenant_id, patient_id, plan_id, nome, conteudo, ordem) select ${t}, ${p}, pl.id, 'Iso', '{}', 0 from pl`,
+  plano_conteudos: (t, p) =>
+    sql`with pl as (insert into meal_plans (tenant_id, patient_id, titulo, status) values (${t}, ${p}, 'Iso', 'arquivado') returning id)
+        insert into plano_conteudos (tenant_id, patient_id, plan_id, content_id, titulo, ordem) select ${t}, ${p}, pl.id, null, 'Iso', 0 from pl`,
 };
 /**
  * Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). `'dono'`: o laço
@@ -437,11 +464,12 @@ const SO_APAGA: Record<string, SQL> = {
  * as filhas de conteúdo, Plano 07, apontam para `contents`/`recipes` com cascata: apagar a mãe antes zeraria as linhas de B que o teste ainda conta;
  * Plano 10A: notas, recibos e códigos apontam para `signed_documents`, que aponta para `stored_files` e `patients`;
  * Plano 17: `lembretes_rotina_envios` aponta para `lembretes_rotina` com cascata — apagar o lembrete antes zeraria as marcas de B;
+ * Plano 19: grupos e itens das listas e itens de "Minhas refeições" apontam para a mãe com cascata, como as de conteúdo.
  * Plano 23: `appointments`, `availability_rules` e `public_booking_requests` apontam para `locais_atendimento` com FK NO ACTION).
  * Plano 21 (spec §9.8, AF-D55; exceção registrada ao "só acrescentar no fim"): `anthropometry` entra imediatamente antes de
  * `patients` (FK NO ACTION de `anthropometry_paciente_fk`; a cascata zeraria as versões de B antes da contagem).
  */
-const ULTIMAS = ['meals', 'meal_plans', 'recipes', 'contents', 'anamnesis_templates', 'foods', 'appointments', 'locais_atendimento', 'signed_documents', 'stored_files', 'lembretes_rotina', 'anthropometry', 'patients'];
+const ULTIMAS = ['meals', 'meal_plans', 'recipes', 'contents', 'anamnesis_templates', 'foods', 'appointments', 'locais_atendimento', 'signed_documents', 'stored_files', 'lembretes_rotina', 'anthropometry', 'patients', 'listas_substituicao_grupos', 'listas_substituicao', 'refeicoes_modelo'];
 
 const app = makeDb(inject('appDatabaseUrl'));
 const owner = makeDb(inject('ownerDatabaseUrl'));
@@ -586,6 +614,11 @@ const COM_MAE = new Set([
   // anthropometry; a prova própria da política das duas tabelas está em src/db/avaliacao-fisica-schema.test.ts
   'anthropometry_files',
   'anthropometry_versoes',
+  'refeicoes_modelo_itens',
+  'listas_substituicao_grupos',
+  'listas_substituicao_itens',
+  'plano_listas_substituicao',
+  'plano_conteudos',
 ]);
 /**
  * Plano 26 (spec §9.1): tabelas cujo gatilho recusa (42501, mensagem própria) a escrita da sessão `recepcao` antes da RLS —
