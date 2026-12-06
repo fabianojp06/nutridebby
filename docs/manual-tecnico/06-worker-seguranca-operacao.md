@@ -1368,6 +1368,126 @@ variável de ambiente nova: continuam as 33 filas da §6.2.3.
     estimado); no resumo da IA, `circunferencias_cm` com o `jsonb` inteiro e os mesmos valores (o PR 1 fechou essas duas
     aberturas, RN-345 e RN-346). Registrado na §6.8.1; a decisão (aceitar a janela ou só corrigir para a frente) é do dono.
 
+## 6.14 Formulários para imprimir no worker (Plano 29, PR 2)
+
+Conferido no branch `plano-29-c` em `8d370e9b` (24/11/2026). Tela, módulo e PDF em
+[§5.16](05-agenda-portal-conteudo.md#516-formulários-para-imprimir-plano-29-pr-2); banco (`formularios_impressao`, o gatilho
+`formularios_impressao_regras` e o tipo `formulario_pdf` de `stored_files`) em
+[§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1). Nenhuma variável de
+ambiente nova; nenhuma migration.
+
+### 6.14.1 Filas
+
+São **35 filas** com o PR 2 (as 33 do [§6.2.3](#623-filas), mais duas). As duas entram no **fim** de `QUEUES` e o registro
+no fim de `startWorker`, logo depois de `limpar-tmp`, como pede o plano (arquivos disputados):
+
+| Fila | Gatilho | O que faz | retry / atraso / expira / apaga | Payload |
+|---|---|---|---|---|
+| `formulario-pdf` | Produtor no "Gerar PDF"/"Tentar de novo" (`pedirFormulario`, `src/modules/formularios/formularios.ts:139`, na transação do pedido, `singletonKey` = id só como rótulo) | Gera o PDF do formulário em branco e grava `pronto` (`gerarFormularioPdf`, `formulario-pdf-job.ts:58`; §6.14.2), com `ultimaTentativa: job.retryCount >= job.retryLimit` (`src/worker/index.ts:332-334`) | 2 / 30↗ / 120 / 86 400 (`src/jobs/queues.ts:96`) | `{ tenantId, formularioId }` |
+| `expirar-formulario-pdf` | cron `*/15 * * * *`, `tz: 'America/Sao_Paulo'` (`index.ts:335`) | `expirarFormulariosPendentes` e, num `finally` (roda mesmo se a primeira falhar), `limparFormulariosOrfaos` (`index.ts:336-343`; §6.14.3) | 0 / — / 300 / — (`queues.ts:98`) | `{}` |
+
+O import do job em `src/worker/index.ts:60` é o único caminho até `formulario-pdf.tsx` e `formulario-pdf-job.ts` (e, com eles,
+`@react-pdf/renderer`): a guarda de grafo da RN-639 em `src/modules/pacientes/exportacao.test.ts` (caso "Plano 29 (RN-639)")
+percorre todo `src/` fora de `src/worker/**` e confere que nenhum dos dois é alcançado, e que o grafo do worker os alcança; a
+lista `proibido` do teste do grafo do Next também ganhou os dois. `formularios.ts` (sem o renderizador) é importado pelo app,
+pelo job e pela semente do E2E.
+
+**Redes** (continuação da tabela do [§6.2.4](#624-novas-tentativas-última-tentativa-e-redes-de-segurança)):
+
+| Estado esquecido | Quem resolve | Limite |
+|---|---|---|
+| Formulário `pendente` (worker caiu na última tentativa, job expirado) | `expirar-formulario-pdf` → `expirarFormulariosPendentes` | 30 min pelo `pedido_em` (`PENDENTE_MAX_MS`) |
+| `formulario_pdf` sem linha apontando (troca interrompida) | `expirar-formulario-pdf` → `limparFormulariosOrfaos` | 1 h pelo `created_at` de `stored_files` (`ORFAO_MAX_MS`) |
+| Linha e PDF de modelo de anamnese arquivado | `expirar-formulario-pdf` → `limparFormulariosOrfaos` | 30 dias pelo `arquivado_em` (`ARQUIVADO_MAX_MS`) |
+
+### 6.14.2 Geração e troca do PDF (RN-623, TN-D40, regra 9)
+
+`gerarFormularioPdf(d, { db, dataDir, ultimaTentativa })` (`src/modules/formularios/formulario-pdf-job.ts:58`), no contexto
+`worker`, nesta ordem:
+
+1. **Tenant suspenso** (`tenantIsActive` falso) → a linha `pendente` vai a `falhou` e o job termina (`ignorado`).
+2. **Leitura curta** (uma transação): a linha (só `pendente`; outra situação ou outro tenant → `ignorado`), o modelo pela
+   mesma regra do pedido (`modeloDoFormulario`: modelo que deixou de ser usável → `falhou`, só se a chave ainda é a lida) e
+   a marca (`marcaNaTransacao`). Chave recalculada diferente da do pedido (o modelo ou a marca mudaram entre o pedido e o
+   job) → `ignorado`: o pedido novo gera.
+3. **Renderiza fora da transação** (o logo lido do disco por `resolverCaminho`; falha de leitura = sem logo).
+4. **`salvarArquivo`** com `tipo: 'formulario_pdf'`, `permitidos: ['pdf']` e **`substitui`** = o `pdf_path` da primeira
+   leitura (a cota confere pela diferença: trocar um PDF não dobra o consumo). O `registrar` (`:117`) trava a linha `FOR
+   UPDATE`, confere de novo `pendente` e a chave (senão `PedidoMudouError` → nada gravado e o `salvarArquivo` desfaz o
+   arquivo novo e o `.tmp`), **guarda o `pdf_path` lido sob a trava** e grava só o ponteiro novo, `status = 'pronto'` e
+   `gerado_em`. A linha-dona é travada **depois** da reserva do tenant (o inverso da ordem dono → tenant de
+   `armazenamento.ts`): vale só porque nenhum caminho trava `formularios_impressao` e depois `tenants` em modo conflitante; o
+   comentário em `:114-116` pede a quem criar um que trave a linha no `antesDaReserva` (revisor-rls, T6).
+5. **Depois do commit**, o anterior sai: para cada caminho distinto entre o lido sob a trava e o da primeira leitura
+   (`:131`; se o ponteiro trocou no meio, o arquivo do meio também sai já, sem esperar a rede de 1 h), `apagarSeSolto`
+   (`:34`) chama `apagarArquivo` com o `naMesmaTransacao` que confere que **nenhuma** linha de `formularios_impressao` aponta
+   para ele (a FK `NO ACTION` é a última defesa). Falha aí só vai ao log ("PDF de formulário anterior não apagado (fica
+   para a limpeza)", com `tenantId`, `motivo` e o nome do erro); a rede de órfãos apaga depois.
+
+**Nunca `apagarArquivo` dentro do `registrar`**: ele abre o próprio `withTenant` numa segunda conexão, que esperaria a trava
+da primeira (a FK `NO ACTION` e a linha do tenant da cota) enquanto a primeira espera a segunda no JS — um impasse que o
+PostgreSQL não detecta e que prenderia o job até o `expireInSeconds` (achado I1 da revisão da spec; RN-623). O teste "duas
+gerações seguidas (modelo editado entre elas) terminam em menos de 5 s cada, com um arquivo só no banco e no disco e a cota
+de um arquivo" prova a troca sem impasse e sem sobra.
+
+**Erros.** `CotaEsgotadaError` → `sem_cota` em qualquer tentativa (TN-D50: "Espaço de armazenamento esgotado…" e "Tentar de
+novo"). Outro erro antes da última tentativa → relança (o pg-boss tenta de novo; o erro sai do worker só com a fila e o
+código, §6.2.7); na última → `falhou`. O `marcar` só muda linha ainda `pendente` e com a chave lida (um pedido novo não é
+sobrescrito).
+
+**Regra 3.** O log leva só ids, contagens, o motivo (`cota` ou o nome do erro) e códigos: nunca o nome do modelo, as
+perguntas, a marca nem a mensagem de um erro (teste "sem o nome do modelo no log", com espião no `logger`).
+
+**Tempo (RNF-602, R-614).** O teste "RNF-602: o PDF de um modelo de 100 perguntas fica pronto em menos de 30 s (renderizador
+de verdade)" (`formulario-pdf-job.test.ts:223`) imprime `[RNF-602] PDF de 100 perguntas em N ms`; na execução da T6 a medida
+foi **794 ms** (a execução do job — leitura, renderização, gravação e troca — até o `pronto`, no Vitest da sessão, com o Postgres do Testcontainers). Folga larga sobre os 30 s e
+sobre o `expireInSeconds` de 120 s.
+
+### 6.14.3 Expiração e limpeza (RN-623, RN-627)
+
+As duas percorrem `listarTenantsParaVarredura` com um `withTenant` `worker` por tenant (sem tenant, a RLS devolveria 0
+linhas); erro num tenant só vai ao log (o nome do erro e o `tenantId`) e a varredura segue.
+
+- `expirarFormulariosPendentes(db, agora)` (`formulario-pdf-job.ts:148`): `pendente` com `pedido_em` há mais de 30 min →
+  `falhou` ("Tentar de novo"). Loga `PDFs de formulário pendentes há mais de 30 min marcados como falhou` com a contagem, só
+  quando mexeu.
+- `limparFormulariosOrfaos(db, agora, { dataDir })` (`:179`), por tenant: (a) as linhas de modelo com `arquivado_em` há mais
+  de 30 dias, cada uma num `DELETE … RETURNING pdf_path` próprio — a linha sai **com** o ponteiro (anular `pdf_path` de uma
+  linha `pronto` violaria o CHECK `formularios_impressao_pdf`, 23514, e o gatilho não deixa o `worker` fazer isso) — e depois
+  o PDF por `apagarSeSolto`; (b) todo `formulario_pdf` do tenant sem linha que aponte para ele e criado há mais de 1 hora,
+  por `apagarSeSolto`. Devolve quantas linhas e órfãos saíram.
+
+### 6.14.4 Regra 9 e LGPD
+
+`formulario_pdf` é arquivo do consultório (fora de `TIPOS_DO_PACIENTE`, `src/modules/plataforma/armazenamento.ts:16-20`): conta
+na cota do tenant, não entra no ZIP da exportação nem na anonimização, e o `rclone sync` do backup não o exclui (pequeno, do
+consultório; spec §9.3). Grava só `gerarFormularioPdf`, por `salvarArquivo({ …, substitui })` com o ponteiro no `registrar`;
+apaga só `apagarSeSolto` (troca e rede), por `apagarArquivo` com a conferência no `naMesmaTransacao`, sempre **fora** de outra
+transação; serve só a rota `GET /api/painel/formularios/[id]/pdf`, por `signFileUrl` (5 min). Até o PR 2, o `substitui` de
+`salvarArquivo` só tinha um uso (a foto do diário, tabela de parâmetros do [§4.1.3](04-modulos-clinicos.md#413-armazenamento-com-cota-e-url-assinada-rn-18-regra-9-do-claudemd)); o formulário é o
+segundo.
+
+### 6.14.5 Volta atrás
+
+Sem migration: a imagem do PR 1 roda sobre o banco do PR 2 sem mudança. Com ela, a tela, as duas rotas e o cartão do hub somem
+(404), e o `ensureQueues` dela não conhece as duas filas novas (não as cria nem as apaga). Os jobs `formulario-pdf` que
+estiverem na fila ficam sem consumidor e as linhas `pendente` ficam paradas; voltando o PR 2, o worker processa o que ainda
+estiver na fila (só age com `pendente` e a mesma chave) e o `expirar-formulario-pdf` leva a `falhou` o que passou de 30 min.
+Os `formulario_pdf` já gravados ficam no disco e na cota (o CHECK de `stored_files` do PR 1 já aceita o tipo) até a rede de
+órfãos ou a troca seguinte.
+
+### Divergências do Plano 29 (PR 2) no worker
+
+Continuação da lista de [Divergências encontradas](#divergências-encontradas):
+
+11. **Contagem de filas fora desta seção.** O §6.2.3 e o README ("Tabela única das 33 filas", "Filas do worker (33)") ainda
+    dizem 33: o PR 2 é documentado só com acréscimos (arquivos disputados entre planos paralelos), e o número e as duas linhas
+    entram na tabela do §6.2.3 no fechamento do plano (T12), depois do rebase. Pendência de documento.
+12. **Tenant suspenso.** A spec não diz o que o job do formulário faz com o tenant suspenso (a RN-630 é do Google Agenda); o
+    código leva o pedido a `falhou` e não gera.
+13. **Tempo medido.** A RNF-602 pede p95 ≤ 30 s; há uma medida só (794 ms, uma execução do Vitest), não um p95 de carga. O
+    cenário de carga do Plano 29 não mede o formulário.
+
 ## 6.15 Google Agenda no worker (Plano 29, PR 3)
 
 **Filas** (`src/jobs/queues.ts`, no fim, TN-D79): `google-agenda-varredura` (`retryLimit` 0, 120 s), `google-agenda` (`retryLimit` 0, 300 s,

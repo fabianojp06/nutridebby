@@ -178,6 +178,8 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/site/previa': () => '/painel/site/previa',
   // Plano 28 (T8): as opiniões dos pacientes (a lista "Novas" do filtro padrão; o consultório do E2E tem o pedido desligado)
   '/painel/site/opinioes': () => '/painel/site/opinioes',
+  // Plano 29 (T7): Formulários para imprimir (hub Configurações)
+  '/painel/configuracoes/formularios': () => '/painel/configuracoes/formularios',
   // Plano 29 (T8b): o Google Agenda (hub Configurações); o E2E sem credenciais abre em "Indisponível"
   '/painel/configuracoes/google-agenda': () => '/painel/configuracoes/google-agenda',
 };

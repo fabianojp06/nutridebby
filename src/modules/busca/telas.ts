@@ -84,6 +84,7 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Modelos de prescrição', '/painel/prescricao/modelos', `${HUB} › Prescrição › Modelos`, ['modelo de receita', 'receita pronta', 'fórmula']),
   tela('Questionários pré-consulta', '/painel/questionarios', `${HUB} › Questionários pré-consulta`, ['questionário', 'formulário antes da consulta', 'envio automático do questionário', 'pré-consulta']),
   tela('Modelos de metas', '/painel/metas', `${HUB} › Modelos de metas`, ['metas', 'metas do paciente', 'hábitos', 'objetivos do paciente']),
+  tela('Formulários para imprimir', '/painel/configuracoes/formularios', `${HUB} › Formulários para imprimir`, ['formulário em branco', 'ficha em branco', 'anamnese para imprimir', 'folha de avaliação', 'questionário em branco', 'pdf em branco']),
   tela('Site profissional', '/painel/site', `${HUB} › Site profissional`, ['meu site', 'página pública', 'apresentação', 'foto do site', 'publicar site']),
   tela('Opiniões dos pacientes', '/painel/site/opinioes', `${HUB} › Site profissional › Opiniões`, ['avaliações', 'depoimentos', 'responder opinião', 'moderar opiniões', 'nota dos pacientes']),
   // T10d: telas e abas que entraram depois do PR 1 (Planos 23, 25, 26 e 28), conferidas contra as `page.tsx` de src/app/painel

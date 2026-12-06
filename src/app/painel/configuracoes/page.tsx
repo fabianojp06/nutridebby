@@ -34,6 +34,8 @@ const CARTOES = [
   { href: '/painel/metas', titulo: MSG_METAS.configuracoes.titulo, texto: MSG_METAS.configuracoes.texto },
   // Plano 28 (T5, §4.1): no fim
   { href: '/painel/site', titulo: 'Site profissional', texto: 'Sua página com apresentação, foto e opiniões de pacientes.' },
+  // Plano 29 (spec §4.1, §6.2): no fim
+  { href: '/painel/configuracoes/formularios', titulo: 'Formulários para imprimir', texto: 'Anamnese e avaliação física em branco, em PDF.' },
   // Plano 29 (T8b, §4.1): no fim
   { href: '/painel/configuracoes/google-agenda', titulo: MSG_GOOGLE.cartao.titulo, texto: MSG_GOOGLE.cartao.texto },
 ];

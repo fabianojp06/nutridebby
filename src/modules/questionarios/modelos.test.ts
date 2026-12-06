@@ -233,7 +233,7 @@ describe('guarda de fonte (RN-520): toda leitura de anamnesis_templates filtra a
 
   it('cada select/update/insert em anamnesisTemplates leva a finalidade no mesmo comando; nenhum SQL cru com anamnesis_templates', () => {
     const usam = arquivos.filter((f) => /anamnesisTemplates|\b(from|update|into|join)\s+anamnesis_templates\b/i.test(readFileSync(f, 'utf8')));
-    expect(usam.sort()).toEqual(['src/modules/busca/busca.ts', 'src/modules/pacientes/anamnese.ts', 'src/modules/questionarios/modelos.ts']); // Plano 28 (T2): a busca lê só a finalidade 'anamnese'
+    expect(usam.sort()).toEqual(['src/modules/busca/busca.ts', 'src/modules/formularios/formulario-pdf-job.ts', 'src/modules/formularios/formularios.ts', 'src/modules/pacientes/anamnese.ts', 'src/modules/questionarios/modelos.ts']); // Plano 28 (T2): a busca lê só a finalidade 'anamnese'; Plano 29 (PR 2): os formulários em branco só da anamnese
     const semFiltro: string[] = [];
     for (const f of usam) {
       const fonte = readFileSync(f, 'utf8');

@@ -24,7 +24,7 @@ const TSX = ['src/app/painel', 'src/app/conta', 'src/components']
   .join('\n');
 
 // Rótulos que vêm de módulos (opções da agenda, filtros): citados no manual, desenhados fora do .tsx
-const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site', 'src/modules/busca', 'src/modules/inicio', 'src/modules/google-agenda']
+const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/documentos', 'src/modules/ia', 'src/modules/pacientes', 'src/modules/ficha', 'src/modules/financeiro', 'src/modules/exames', 'src/modules/tarefas', 'src/modules/questionarios', 'src/modules/recordatorio', 'src/modules/metas', 'src/modules/relatorios', 'src/modules/mensagens', 'src/modules/site', 'src/modules/formularios', 'src/modules/google-agenda', 'src/modules/busca', 'src/modules/inicio']
   .flatMap((p) => readdirSync(path.resolve(p), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')).map((d) => path.join(d.parentPath, d.name)))
   // Plano 16: os rótulos da resposta do diário ("Comeu como no plano") vêm de uma constante do portal (sem import de servidor)
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
@@ -121,7 +121,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 14B-1: os modelos sugeridos pela IA nos guias de Modelos e de Configurações, com a versão nova (quem já viu o tour, vê de novo)', () => {
     const modelos = GUIAS.find((x) => x.id === 'modelos')!;
-    expect(modelos.versao).toBe(2);
+    expect(modelos.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 29 ("Imprimir em branco", abaixo)
     const textosModelos = [...modelos.ajuda.secoes.flatMap((s) => s.itens), ...modelos.passos.map((p) => p.texto)];
     expect(textosModelos).toContain('Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".');
     // revisão da T5F: o paciente nunca vê um modelo; aprovar só o libera para uso com pacientes
@@ -531,7 +531,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota('/painel/exames-recebidos')?.id).toBe('exames-recebidos');
     expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-exames', 'nomes-para-comecar', 'novo-exame-catalogo', 'faixas-consultorio', 'modelos-nota']);
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBeGreaterThanOrEqual(9); // 9 desde o Plano 22 (o cartão "Exames"); 10 desde o Plano 23; 11 desde o Plano 25; 12 desde a T10b do Plano 22 (abaixo)
+    expect(config.versao).toBeGreaterThanOrEqual(9); // 9 desde o Plano 22 (o cartão "Exames"); 10 desde o Plano 23; 11 desde o Plano 25; 12 desde a T10b do Plano 22 (abaixo); 14 desde o Plano 29
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Exames"');
   });
 
@@ -599,7 +599,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 14, // 14 com o "Google Agenda" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      configuracoes: 15, // 15 com o "Google Agenda" e 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 2,
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
@@ -737,12 +737,12 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(chamadas.length).toBeGreaterThan(0);
     expect(chamadas.filter((c) => !c.args.includes(',')).map((c) => `${c.f}: guiaDaRota(${c.args})`)).toEqual([]);
   });
-  it('Plano 28 (T5): o guia do site vale no editor e na prévia; Configurações sobe para 13 com o site profissional no resumo', () => {
+  it('Plano 28 (T5): o guia do site vale no editor e na prévia; Configurações sobe para 13 com o site profissional no resumo (14 com o Plano 29)', () => {
     expect(guiaDaRota('/painel/site')?.id).toBe('site');
     expect(guiaDaRota('/painel/site/previa')?.id).toBe('site');
     expect(guiaDaRota('/painel/sitex')).toBeNull();
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(14); // 13 = +1 exato sobre a main (12) com o cartão "Site profissional"; 14 no Plano 29 (T8b: o cartão "Google Agenda")
+    expect(config.versao).toBeGreaterThanOrEqual(13); // 13 = +1 exato sobre a main (12) com o cartão "Site profissional"; 14 com o Plano 29
     expect(config.ajuda.resumo).toContain('site profissional');
     expect(GUIAS.find((x) => x.id === 'site')!.passos.map((p) => p.alvo)).toEqual(['site-situacao', 'site-foto', 'site-editor', 'site-publicar', 'site-abas']);
   });
@@ -752,5 +752,25 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     for (const p of g.passos) expect(p.texto).not.toMatch(/\baqui\b/i);
     expect(g.passos.find((p) => p.alvo === 'site-situacao')!.texto).toMatch(/^No topo do editor, /);
     expect(g.passos.find((p) => p.alvo === 'site-editor')!.texto).toMatch(/^No editor, /);
+  });
+
+  it('Plano 29 (T7): "Formulários para imprimir" tem guia próprio (versão 1, antes de "configuracoes") com a guarda do papel preenchido; "modelos" e "configuracoes" sobem (+1)', () => {
+    const g = GUIAS.find((x) => x.id === 'formularios')!;
+    expect(g.versao).toBe(1);
+    expect(GUIAS.findIndex((x) => x.id === 'formularios')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'configuracoes'));
+    expect(guiaDaRota('/painel/configuracoes/formularios')?.id).toBe('formularios');
+    expect(guiaDaRota('/painel/configuracoes/perfil')?.id).toBe('configuracoes');
+    expect(g.passos.map((p) => p.alvo)).toEqual(['formularios-anamnese', 'formularios-avaliacao', undefined]);
+    // provisório (revisão de normas da T6): a ficha preenchida faz parte do prontuário e o papel fica guardado
+    const guarda = 'Guarde a ficha preenchida junto do prontuário: ela faz parte dele. Escanear não dispensa o papel.';
+    expect(g.passos.map((p) => p.texto)).toContain(guarda);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens)).toContain(guarda);
+    expect(g.ajuda.resumo).toContain('não levam nenhum dado de paciente');
+    const modelos = GUIAS.find((x) => x.id === 'modelos')!;
+    expect(modelos.versao).toBe(3); // +1 sobre a main
+    expect(modelos.passos.find((p) => p.alvo === 'imprimir-em-branco')?.texto).toContain('"Imprimir em branco"');
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.versao).toBe(15); // +1 sobre a main (Plano 28 fechou em 13; 14 com o cartão "Formulários"; 15 com o "Google Agenda")
+    expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Formulários para imprimir"');
   });
 });
