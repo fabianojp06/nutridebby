@@ -272,7 +272,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     const agora = new Date();
     // Plano 14B (D20, R9): as gerações de modelos na mesma varredura, mesmo se a das tarefas falhar
     try {
-      await expirarTarefasIA(getDb(), agora, ia.destino);
+      await expirarTarefasIA(getDb(), agora, ia.destino, { dataDir: env.DATA_DIR });
     } finally {
       await expirarGeracoesIA(getDb(), agora);
     }

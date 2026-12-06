@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { recordAudit } from '@/modules/plataforma/audit';
 import { resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { buscarTenant, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
+import { soltarRelatoriosEncerrados } from './bioimpedancia/varredura';
 import { avisarCredencialInvalida, avisarTetoGlobal } from './alertas';
 import { autorizacaoDaTarefa, autorizacaoDoPaciente, motivoDoPaciente, situacaoParaTarefa, ultimaRetirada, vigentePara, type SituacaoAutorizacao } from './autorizacao';
 import { PRAZO_SUGESTAO_DIAS, USO_DA_TAREFA, type DestinoIA, type ModeloIA, type MotivoFalha, type RegiaoIA, type TipoTarefa } from './constantes';
@@ -324,7 +325,7 @@ export async function expirarTarefasDoTenant(tx: Tx, agora: Date, destino: Desti
  * (D15): tarefas de paciente sem autorização vigente (`destino` = o do provedor em uso). Um tenant com erro não para os
  * outros.
  */
-export async function expirarTarefasIA(db: Db, agora: Date, destino: DestinoIA | null): Promise<{ interrompidas: number; expiradas: number; canceladas: number }> {
+export async function expirarTarefasIA(db: Db, agora: Date, destino: DestinoIA | null, deps: { dataDir?: string } = {}): Promise<{ interrompidas: number; expiradas: number; canceladas: number }> {
   let interrompidas = 0;
   let expiradas = 0;
   let canceladas = 0;
@@ -336,6 +337,13 @@ export async function expirarTarefasIA(db: Db, agora: Date, destino: DestinoIA |
       canceladas += r.canceladas;
     } catch (err) {
       logger.error({ tenantId: t.id, err: err instanceof Error ? err.name : 'erro' }, 'falha na varredura das tarefas de IA');
+    }
+    // Plano 21B (RN-667): solta o relatório da balança que ficou sem uso (depois da varredura, fora da transação dela: o
+    // apagarArquivo abre a sua, com paciente → tenant → tarefa). Um tenant com erro não para os outros.
+    try {
+      await soltarRelatoriosEncerrados({ tenantId: t.id, role: 'worker' }, { db, dataDir: deps.dataDir, agora });
+    } catch (err) {
+      logger.error({ tenantId: t.id, err: err instanceof Error ? err.name : 'erro' }, 'falha ao soltar relatórios da balança');
     }
   }
   if (interrompidas || expiradas || canceladas) logger.info({ interrompidas, expiradas, canceladas }, 'varredura das tarefas de IA');

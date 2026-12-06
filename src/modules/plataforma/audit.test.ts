@@ -160,6 +160,10 @@ describe('Plano 11 (RN-101) — a IA no Histórico de acessos', () => {
     expect(rotuloDaAcao({ acao: 'criar', entidade: 'ia', tipoIa: 'rascunho_plano' })).toBe('Pediu rascunho à IA');
     expect(rotuloDaAcao({ acao: 'exportar', entidade: 'ia', tipoIa: 'resumo_historico' })).toBe('Dados enviados à IA');
     expect(rotuloDaAcao({ acao: 'exportar', entidade: 'ia', tipoIa: 'rascunho_plano' })).toBe('Dados enviados à IA');
+    // Plano 21B (LB-D18): o relatório da balança tem rótulo próprio; o tipo desconhecido continua genérico
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'ia', tipoIa: 'leitura_bioimpedancia' })).toBe('Pediu leitura do relatório da balança à IA');
+    expect(rotuloDaAcao({ acao: 'exportar', entidade: 'ia', tipoIa: 'leitura_bioimpedancia' })).toBe('Relatório da balança enviado à IA');
+    expect(rotuloDaAcao({ acao: 'exportar', entidade: 'ia', tipoIa: 'tipo_futuro' })).toBe('Dados enviados à IA');
     // tarefa já apagada (anonimização): o tipo não é mais conhecido
     expect(rotuloDaAcao({ acao: 'criar', entidade: 'ia', tipoIa: null })).toBe('Pediu uso da IA');
     expect(rotuloDaAcao({ acao: 'exportar', entidade: 'ia', tipoIa: null })).toBe('Dados enviados à IA');
