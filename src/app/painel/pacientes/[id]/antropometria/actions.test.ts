@@ -34,9 +34,14 @@ vi.mock('@/modules/plataforma/armazenamento', async (orig) => {
     }),
   };
 });
+vi.mock('@/modules/ia/modo', async (orig) => ({ ...(await orig<typeof import('@/modules/ia/modo')>()), configIA: () => ({ modo: 'fake', destino: 'teste', modelo: 'claude-opus-5-5', modeloAssistente: 'claude-sonnet-5-5', geo: 'us', tetoGlobalMicroUsd: 50_000_000_000, tetoRascunhoMicroUsd: 1_000_000, retencao: 'zero', modeloPaciente: 'claude-haiku-5-5', nutriDesligada: false }) }));
 const { entradaDoFormulario, registrarAntropometria } = await import('@/modules/pacientes/antropometria');
 const { incluirArquivoDaAvaliacao } = await import('@/modules/pacientes/avaliacao-arquivos');
-const { excluirAntropometriaAction } = await import('./actions');
+const { excluirAntropometriaAction, abrirLeituraBiaAction, descartarLeituraBiaAction, lerDeNovoBiaAction, relatorioPendenteAction, removerRelatorioAction } = await import('./actions');
+const { cenaDeBia, relatorioPendente } = await import('../../../../../../test/bia');
+const { comLeituraBiaLiberada } = await import('../../../../../../test/liberar-bia');
+const { MSG_LEITURA_BIA } = await import('@/modules/pacientes/antropometria-constantes');
+const { MSG_IA } = await import('@/modules/ia/constantes');
 
 const db = getDb();
 afterAll(() => closeDb());
@@ -76,5 +81,43 @@ describe('excluirAntropometriaAction (RN-350, T6-01)', () => {
     const b = await cenario();
     await expect(excluirAntropometriaAction(b.p.id, b.id, 'detalhe')).rejects.toThrow(`redirect /painel/pacientes/${b.p.id}/antropometria?ok=excluida`);
     expect(await restantes(b.T, b.id)).toEqual({ avaliacao: [], arquivos: [] });
+  });
+});
+
+
+describe('Plano 21B (T6): as ações do painel de leitura do relatório da balança', () => {
+  async function comRelatorio(status: 'falhou' | 'pronta' = 'falhou') {
+    const C = await cenaDeBia(db);
+    h.sessao = { ctx: C.T.ctx, tenant: C.tenant };
+    const r = await relatorioPendente(db, C.T.ctx, C.p.id, { status, extra: status === 'falhou' ? { erro: 'provedor_indisponivel' } : { resultado: {} as never, expiraEm: new Date(Date.now() + 86_400_000) } });
+    return { C, ...r };
+  }
+  it('remover: "Relatório removido." e, na segunda vez, indisponível; retomar devolve a situação', async () => {
+    const { C, tarefaId } = await comRelatorio();
+    expect(await relatorioPendenteAction(C.p.id)).toMatchObject({ tarefaId, status: 'falhou', motivo: 'provedor_indisponivel' });
+    expect(await removerRelatorioAction(C.p.id, tarefaId)).toEqual({ ok: true, mensagem: MSG_LEITURA_BIA.removido });
+    expect(await removerRelatorioAction(C.p.id, tarefaId)).toEqual({ ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel });
+    expect(await relatorioPendenteAction(C.p.id)).toBeNull();
+  });
+  it('descartar: ok com "Sugestão descartada…" só com a tarefa pronta', async () => {
+    const pronta = await comRelatorio('pronta');
+    expect(await descartarLeituraBiaAction(pronta.C.p.id, pronta.tarefaId)).toEqual({ ok: true, mensagem: MSG_LEITURA_BIA.descartada });
+    expect(await descartarLeituraBiaAction(pronta.C.p.id, pronta.tarefaId)).toEqual({ ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel });
+  });
+  it('abrir: sugestão indisponível devolve o texto; com a função desligada também', async () => {
+    const { C, tarefaId } = await comRelatorio();
+    expect(await abrirLeituraBiaAction(C.p.id, tarefaId)).toEqual({ ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel });
+  });
+  it('ler de novo: com a função desligada devolve o texto de indisponível; ligada, a tarefa nova', async () => {
+    const { C, tarefaId } = await comRelatorio();
+    expect(await lerDeNovoBiaAction(C.p.id, tarefaId)).toEqual({ ok: false, erro: MSG_IA.indisponivel });
+    const r = await comLeituraBiaLiberada(() => lerDeNovoBiaAction(C.p.id, tarefaId));
+    expect(r).toMatchObject({ ok: true, novaCota: false, tarefaId: expect.any(String) });
+  });
+  it('paciente bloqueado: o texto do bloqueio, não erro', async () => {
+    const { C, tarefaId } = await comRelatorio();
+    await bloquear(C.T, C.p.id);
+    const r = await removerRelatorioAction(C.p.id, tarefaId);
+    expect(r.ok).toBe(false);
   });
 });

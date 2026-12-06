@@ -8,6 +8,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { getBoss } from '@/jobs/boss';
 import { getEnv } from '@/env';
 import { logger } from '@/lib/logger';
+import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base';
 import { avisarTetoGlobal } from './alertas';
 import { autorizacaoDoPaciente, motivoDoPaciente, type SituacaoAutorizacao } from './autorizacao';
@@ -16,6 +17,7 @@ import { CotaIaError, reservar } from './cota';
 import { PROMPT_VERSAO_LEITURA } from './instrucoes/leitura';
 import { estadoIaComPaciente, type EstadoIaTenant, type ConfigIA } from './modo';
 import { reservaDaLeitura } from './precos';
+import { versaoAtende } from './textos-legais';
 
 /** Erro com texto pronto para a tela (texto da spec). */
 export class PedidoIaError extends Error {
@@ -65,9 +67,15 @@ export function usuariaDoPedido(ctx: TenantContext, tenant: TenantRow, patientId
 
 /** A tarefa do assistente que o pedido cria (o que muda entre o resumo e o rascunho). */
 export type TarefaDoAssistente = {
-  tipo: 'resumo_historico' | 'rascunho_plano';
+  tipo: 'resumo_historico' | 'rascunho_plano' | 'leitura_bioimpedancia';
   /** dado de saúde (as notas do resumo, as metas do rascunho): fica até a tarefa ser esvaziada (CHECK ia_tarefas_conteudo_esvaziado) */
-  parametros: Record<string, unknown>;
+  parametros: Record<string, unknown> | null;
+  /**
+   * Plano 21B (T6, m13): a leitura do relatório da balança reaproveita este miolo (tenant travado → limites → reserva → INSERT →
+   * job) em vez de um terceiro padrão: o modelo é o da leitura, o job vai à fila `ia` (não `ia-assistente`), a tarefa leva o
+   * ponteiro do relatório e o aditivo do consultório tem de ser >= `aditivoMin`, decidido com a linha travada.
+   */
+  leitura?: { modelo: ConfigIA['modelo']; laudoPath: string; aditivoMin: string };
   /** só o resumo (CHECK ia_tarefas_carimbo_so_resumo) */
   carimbo: string | null;
   microUsd: number;
@@ -98,16 +106,18 @@ export async function criarTarefaDoAssistente(
     .for('no key update');
   const travado = tn ? estadoIaComPaciente(tn, x.ia) : 'suspensa';
   if (travado !== 'ativa') throw new PedidoIaError(mensagemDoEstado(travado));
+  if (o.leitura && !versaoAtende(tn?.iaAditivoVersao ?? null, o.leitura.aditivoMin)) throw new PedidoIaError(MSG_LEITURA_BIA.aditivoBia);
   await conferirLimites(tx, x.usuaria, x.agora);
   await o.antesDaReserva?.();
   const tarefaId = randomUUID();
-  const modelo = x.ia.modeloAssistente;
+  const modelo = o.leitura?.modelo ?? x.ia.modeloAssistente;
   await reservar(tx, { tenantId: ctx.tenantId, tarefaId, tipo: o.tipo, modelo, promptVersao: o.promptVersao, microUsd: o.microUsd, agora: x.agora, tetoGlobalMicroUsd: x.ia.tetoGlobalMicroUsd });
   await tx.insert(iaTarefas).values({
     id: tarefaId, tenantId: ctx.tenantId, patientId, tipo: o.tipo, status: 'na_fila', pedidoPor: x.usuaria, parametros: o.parametros,
     carimboDados: o.carimbo, modelo, promptVersao: o.promptVersao, reservaMicroUsd: o.microUsd, criadoEm: sql`clock_timestamp()`, updatedAt: x.agora,
+    ...(o.leitura ? { laudoPath: o.leitura.laudoPath } : {}),
   });
-  const job = await x.boss.send('ia-assistente', { tenantId: ctx.tenantId, tarefaId }, { db: fromDrizzle(tx, sql) });
+  const job = await x.boss.send(o.leitura ? 'ia' : 'ia-assistente', { tenantId: ctx.tenantId, tarefaId }, { db: fromDrizzle(tx, sql) });
   if (!job) throw new Error('A fila recusou o pedido de IA');
   return tarefaId;
 }
@@ -206,10 +216,13 @@ export async function pedirLeituraExame(ctx: TenantContext, tenant: TenantRow, p
 }
 
 /** RNF-100: a situação para o painel (GET a cada 3 s) — sem auditoria, sem conteúdo. */
-export async function estadoDaTarefa(ctx: TenantContext, tarefaId: string, db: Db = getDb()): Promise<{ status: StatusTarefa; erro: MotivoFalha | null } | null> {
+export async function estadoDaTarefa(ctx: TenantContext, tarefaId: string, db: Db = getDb()): Promise<{ status: StatusTarefa; erro: MotivoFalha | null; comRelatorio?: boolean } | null> {
   if (!idValido(tarefaId)) return null;
-  const [t] = await withTenant(ctx, (tx) => tx.select({ status: iaTarefas.status, erro: iaTarefas.erro }).from(iaTarefas).where(eq(iaTarefas.id, tarefaId)), db);
-  return t ? { status: t.status as StatusTarefa, erro: (t.erro as MotivoFalha | null) ?? null } : null;
+  const [t] = await withTenant(ctx, (tx) => tx.select({ status: iaTarefas.status, erro: iaTarefas.erro, tipo: iaTarefas.tipo, laudoPath: iaTarefas.laudoPath }).from(iaTarefas).where(eq(iaTarefas.id, tarefaId)), db);
+  if (!t) return null;
+  const base = { status: t.status as StatusTarefa, erro: (t.erro as MotivoFalha | null) ?? null };
+  // Plano 21B (I-6, RN-659): só no tipo novo, um booleano (o relatório ainda é da tarefa?), sem conteúdo e sem auditRead
+  return t.tipo === 'leitura_bioimpedancia' ? { ...base, comRelatorio: t.laudoPath !== null } : base;
 }
 
 export type SituacaoDoExame = { id: string; status: StatusTarefa; erro: MotivoFalha | null; expiraEm: Date | null };

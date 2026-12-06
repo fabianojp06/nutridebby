@@ -2,7 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
+import { getEnv } from '@/env';
 import { requireNutri } from '@/lib/tenant-session';
+import { abrirLeituraBia, descartarLeituraBia, relatorioPendente, type LeituraBiaAberta, type RelatorioPendente } from '@/modules/ia/bioimpedancia/conferencia';
+import { lerDeNovo, removerRelatorio } from '@/modules/ia/bioimpedancia/pedido';
+import { configIA } from '@/modules/ia/modo';
+import { PedidoIaError } from '@/modules/ia/tarefas';
+import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import {
   AntropometriaError,
   AvaliacaoNaoEncontradaError,
@@ -85,4 +91,69 @@ export async function excluirAntropometriaAction(patientId: string, id: string, 
   }
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
   redirect(excluida ? `${lista(patientId)}?ok=excluida` : lista(patientId));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Plano 21B (T6, RN-649, RN-653, RN-669): as ações do painel de leitura do relatório da balança. São chamadas do `onClick`
+// dos botões `type="button"` (nunca de um `<form>` aninhado) e devolvem dados para a tela; só a sessão `nutri`
+// (`requireNutri` primeiro, SUS-128). Nada do relatório em log.
+
+export type ResultadoDaLeituraBia = { ok: true; leitura: LeituraBiaAberta } | { ok: false; erro: string };
+
+/** "Ver valores lidos": a sugestão e a URL assinada da imagem (`auditRead` uma vez). */
+export async function abrirLeituraBiaAction(patientId: string, tarefaId: string): Promise<ResultadoDaLeituraBia> {
+  const { ctx } = await requireNutri(lista(patientId));
+  const leitura = await abrirLeituraBia(ctx, patientId, tarefaId);
+  return leitura ? { ok: true, leitura } : { ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel };
+}
+
+export type RespostaSimples = { ok: true; mensagem: string } | { ok: false; erro: string };
+
+/** "Descartar a sugestão": o relatório continua e será anexado ao salvar. */
+export async function descartarLeituraBiaAction(patientId: string, tarefaId: string): Promise<RespostaSimples> {
+  const { ctx } = await requireNutri(lista(patientId));
+  try {
+    const ok = await descartarLeituraBia(ctx, patientId, tarefaId);
+    return ok ? { ok: true, mensagem: MSG_LEITURA_BIA.descartada } : { ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel };
+  } catch (e) {
+    if (e instanceof PacienteBloqueadoError) return { ok: false, erro: e.message };
+    if (e instanceof PacienteNaoEncontradoError) notFound();
+    throw e;
+  }
+}
+
+/** "Remover o relatório": o arquivo sai, o espaço volta e a tarefa é encerrada (RN-653). */
+export async function removerRelatorioAction(patientId: string, tarefaId: string): Promise<RespostaSimples> {
+  const { ctx } = await requireNutri(lista(patientId));
+  try {
+    const ok = await removerRelatorio(ctx, patientId, tarefaId);
+    return ok ? { ok: true, mensagem: MSG_LEITURA_BIA.removido } : { ok: false, erro: MSG_LEITURA_BIA.relatorioIndisponivelPainel };
+  } catch (e) {
+    if (e instanceof PacienteBloqueadoError) return { ok: false, erro: e.message };
+    if (e instanceof PacienteNaoEncontradoError) notFound();
+    throw e;
+  }
+}
+
+export type RespostaLerDeNovo = { ok: true; tarefaId: string; novaCota: boolean } | { ok: false; erro: string };
+
+/** "Tentar de novo" e "Ler de novo com IA": a tarefa nova com o mesmo relatório. */
+export async function lerDeNovoBiaAction(patientId: string, tarefaId: string): Promise<RespostaLerDeNovo> {
+  const { ctx, tenant } = await requireNutri(lista(patientId));
+  try {
+    const r = await lerDeNovo(ctx, tenant, patientId, tarefaId, { ia: configIA(getEnv()) });
+    revalidatePath(lista(patientId));
+    return { ok: true, ...r };
+  } catch (e) {
+    if (e instanceof PedidoIaError) return { ok: false, erro: e.mensagem };
+    if (e instanceof PacienteBloqueadoError) return { ok: false, erro: e.message };
+    if (e instanceof PacienteNaoEncontradoError) notFound();
+    throw e;
+  }
+}
+
+/** "Retomar": o relatório pendente do paciente, sem `auditRead`. */
+export async function relatorioPendenteAction(patientId: string): Promise<RelatorioPendente | null> {
+  const { ctx } = await requireNutri(lista(patientId));
+  return relatorioPendente(ctx, patientId);
 }

@@ -235,6 +235,16 @@ async function converter(tipo: TipoDaLinha, conteudo: Buffer): Promise<{ conteud
 }
 
 /**
+ * Plano 21B (I-2, RN-643): a conversão do relatório da balança importado — a mesma do laudo da AF-04 (PDF como veio; JPEG
+ * sem metadados, 2.000 px, qualidade 85; PNG regravado sem metadados). Mora aqui (e não em `src/modules/ia`, que não pode
+ * importar este arquivo) para a rota de importação a chamar na vaga do semáforo `conversoesDaAvaliacao`. Tipo fora de PDF,
+ * JPEG e PNG → `AvaliacaoArquivoError`.
+ */
+export async function converterRelatorioDaBalanca(conteudo: Buffer): Promise<{ conteudo: Buffer; formato: 'jpg' | 'png' | 'pdf' }> {
+  return converter('laudo_equipamento', conteudo);
+}
+
+/**
  * US-338 (RN-347, RN-348, RN-368): converte fora da transação e grava por `salvarArquivo`. No `antesDaReserva`, na ordem da
  * RN-368: paciente (`carregarPacienteParaEscrita`: bloqueado ou anonimizado → `PacienteBloqueadoError`) → avaliação
  * (`FOR UPDATE`, do paciente da URL) → os tetos conferidos sob a trava (posição livre, 5 anexos, 1 laudo, 8 MB somados com
