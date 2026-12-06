@@ -1276,6 +1276,14 @@ test('Plano 29: Google Agenda — ativa com a confirmação do nome, reconectar 
       nome: 'precisa reconectar',
       preparar: async () => {
         await fetch(`${FALSO}/teste/revogar`);
+        // a varredura só renova o token quando há o que enviar: um bloqueio novo na agenda dá o que enviar e revela a recusa
+        const dia = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+        await ax.goto('/painel/agenda/horarios');
+        await ax.getByLabel('Data inicial').fill(dia);
+        await ax.getByLabel('Data final').fill(dia);
+        await ax.getByLabel('Motivo (opcional)').fill('Bloqueio do axe do Google');
+        await ax.getByRole('button', { name: 'Adicionar bloqueio' }).click();
+        await expect(ax.getByText(/Bloqueio do axe do Google/)).toBeVisible();
         await ax.goto(tela);
         await ax.getByRole('button', { name: 'Enviar agora' }).click();
         await expect(async () => {

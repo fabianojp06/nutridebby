@@ -42,6 +42,14 @@ test.beforeAll(async ({ browser }) => {
   await fetch(`${FALSO}/teste/reiniciar`);
   nutri = await entrarComo(browser, GOOGLE.email, GOOGLE.senha, '10.9.29.130', { viewport: { width: 1280, height: 900 } });
   await expect(nutri).toHaveURL(/\/painel$/);
+  // retry do grupo serial: a tentativa anterior pode ter deixado o consultório conectado; começa sempre desconectado
+  await nutri.goto(tela);
+  const desconectar = nutri.getByRole('button', { name: 'Desconectar' });
+  if (await desconectar.isVisible()) {
+    nutri.once('dialog', (d) => void d.accept());
+    await desconectar.click();
+    await expect(mensagem('Google Agenda desconectado.')).toBeVisible({ timeout: 45_000 });
+  }
 });
 test.afterAll(async () => {
   await nutri?.context().close();
@@ -104,6 +112,12 @@ test('ligar o nome (com a confirmação conferida no servidor): "Consulta · {pr
 
 test('"Precisa reconectar": o Google retira o acesso, a tela avisa, o e-mail chega e "Conectar de novo" volta a enviar', async () => {
   await fetch(`${FALSO}/teste/revogar`);
+  // a varredura só renova o token quando há o que enviar (nada a mudar = nenhuma chamada, RNF-601): desligar o nome muda o
+  // título do evento, então a rodada precisa do Google e descobre a recusa
+  await nutri.goto(tela);
+  await nutri.getByLabel('Mostrar o primeiro nome do paciente no Google Agenda').uncheck();
+  await nutri.getByRole('button', { name: 'Salvar' }).click();
+  await expect(mensagem('Os nomes saem dos eventos em até 3 minutos.')).toBeVisible();
   await enviarAgora();
   await expect(async () => {
     await nutri.goto(tela);
