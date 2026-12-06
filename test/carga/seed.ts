@@ -16,9 +16,14 @@
  * e de ontem, pela sessão do paciente) e 1 questionário aberto (`semearMetasEQuestionario`) — os dois cards de Hoje leem na
  * transação da faixa. Uma vez por consultório (na segunda rodada, só onde ainda não há meta; o `.sessoes.json` antigo fica
  * sem os ids das metas e o k6 pula o registro).
+ * Plano 28 (T11, CS-564, CS-565, RNF-560): opiniões sintéticas em todos os consultórios (30 `nova` e 10 `publicada`, pelo dono,
+ * como a semente do teste: o gatilho opinioes_regras só aceita o contexto vazio) para o cartão "Opiniões novas" do Início; o
+ * site publicado (com as opiniões ligadas) só no primeiro consultório (`carga-00`), que o cenário "site público com opiniões"
+ * abre; e o consultório `carga-busca` com 3.000 pacientes (CARGA_PACIENTES_BUSCA) para o cenário "busca". Dado sintético,
+ * nunca real; na segunda rodada tudo é refeito só onde falta (`on conflict do nothing`) e o `.sessoes.json` ganha `busca` e `site`.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -70,7 +75,7 @@ const hash = await hashPassword(SENHA_TESTE); // um hash para todas as contas (a
 const fuso = 'America/Sao_Paulo';
 const agora = new Date();
 type Inscricao = { endpoint: string; keys: { p256dh: string; auth: string } };
-const sessoes: { pacientes: { cookie: string; conteudo: string; inscricao: Inscricao; metas: string[] }[]; nutris: { cookie: string; pacientes: string[]; planos: { id: string; paciente: string }[] }[]; slugs: string[] } = { pacientes: [], nutris: [], slugs: [] };
+const sessoes: { pacientes: { cookie: string; conteudo: string; inscricao: Inscricao; metas: string[] }[]; busca?: { cookie: string; termos: string[] }; site?: { slug: string }; nutris: { cookie: string; pacientes: string[]; planos: { id: string; paciente: string }[] }[]; slugs: string[] } = { pacientes: [], nutris: [], slugs: [] };
 const tenantIds: string[] = [];
 let alimentos: string[] = []; // TACO (tenant_id nulo), lida na sessão do primeiro consultório (RLS de foods)
 const slugDo = (t: number) => `carga-${String(t).padStart(2, '0')}`;
@@ -409,6 +414,91 @@ async function semearMetasEQuestionario(T: TenantDeTeste, pacientes: { id: strin
 // serem consultadas (como num consultório que usa tudo); só a admin muda, então fora de withTenant, como o insert do tenant
 const TUDO_LIGADO = { documentosLiberados: true, examesPacienteAtivadoEm: agora } as const;
 
+// Plano 28 (T11, CS-564, RNF-560): as opiniões do cartão "Opiniões novas" do Início e do site público. Pelo dono (fora de
+// `withTenant`), como a semente de `publico.test.ts`: o gatilho `opinioes_regras` devolve a linha no contexto vazio e recusa a
+// equipe; a RLS é do paciente. Os ids vêm do chamador (nada de SELECT em `patients` fora do contexto). 40 por consultório: 30
+// `nova` (o cartão conta) e 10 `publicada` e autorizada (a média só aparece com 5 notas e o site mostra até 6). Os pacientes da
+// semente têm conta, nascimento em 1990 e status ativo (titulares com acesso, maiores de idade). Nenhum comentário real.
+const OPINIOES_POR_TENANT = 40;
+const PUBLICADAS_POR_TENANT = 10;
+async function semearOpinioes(tenantId: string, pacientes: string[], comSite: boolean): Promise<number> {
+  const linhas = pacientes.slice(0, OPINIOES_POR_TENANT).map((patient_id, i) => ({ patient_id, nota: 3 + (i % 3), publicada: i < PUBLICADAS_POR_TENANT, dias: i }));
+  const r = await db.execute(sql`
+    insert into opinioes (tenant_id, patient_id, nota, comentario, autorizou_publicar_em, autorizacao_versao, nome_no_site, situacao, moderada_em)
+    select ${tenantId}, x.patient_id, x.nota, 'Atendimento sintético da pilha de carga.',
+           case when x.publicada then now() end, case when x.publicada then 'opiniao-publicar-1.0' end, 'Paciente',
+           case when x.publicada then 'publicada' else 'nova' end, case when x.publicada then now() - make_interval(days => x.dias) end
+      from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x(patient_id uuid, nota smallint, publicada boolean, dias int)
+    on conflict (tenant_id, patient_id) do nothing`);
+  if (comSite) {
+    // RN-569/RN-570: o site só existe com o CRN e o nome profissional no Perfil (valores fictícios)
+    await db.update(tenants).set({ crn: 'CRN-3 00000', nomeProfissional: 'Nutricionista de Carga' }).where(eq(tenants.id, tenantId));
+    await db.execute(sql`
+      insert into site_profissional (tenant_id, publicado_em, estilo, chamada, apresentacao, areas_atuacao, formacao, mostrar_locais, opinioes_ativas, opinioes_no_site, opinioes_aviso_lido_em)
+      values (${tenantId}, now(), 'claro', 'Nutrição com acompanhamento', 'Texto sintético da pilha de carga: apresentação do consultório para o site público.',
+              ${['Emagrecimento', 'Esporte']}::text[], ${['Graduação em Nutrição']}::text[], true, true, true, now())
+      on conflict (tenant_id) do nothing`);
+  }
+  return r.rowCount ?? 0;
+}
+
+// Plano 28 (T11, CS-565): o consultório da busca — 3.000 pacientes (nome, nome social em 1 de 10, e-mail), todos ativos, sem
+// conta no app (a busca não lê o usuário). Um consultório à parte para não encarecer a lista de pacientes dos outros cenários.
+// Idempotente: com o consultório e os pacientes já gravados, só abre uma sessão nova.
+const SLUG_BUSCA = 'carga-busca';
+const PACIENTES_NA_BUSCA = Number(process.env.CARGA_PACIENTES_BUSCA ?? 3000);
+async function semearBusca(): Promise<{ cookie: string; termos: string[] }> {
+  const emailNutri = `nutri-${SLUG_BUSCA}@carga.test`;
+  const [existente] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, SLUG_BUSCA));
+  let tenantId: string;
+  let nutriId: string;
+  if (!existente) {
+    [{ id: tenantId }] = await db.insert(tenants).values({ slug: SLUG_BUSCA, nomeExibicao: 'Consultório Carga Busca', dpaVersao: DPA_VERSAO, dpaAceitoEm: agora, ...TUDO_LIGADO }).returning({ id: tenants.id });
+    nutriId = randomUUID();
+    await db.insert(user).values({ id: nutriId, name: 'Nutri Busca', email: emailNutri, emailVerified: true, appRole: 'nutri', tenantId });
+    await db.insert(account).values({ id: randomUUID(), userId: nutriId, accountId: nutriId, providerId: 'credential', password: hash });
+  } else {
+    tenantId = existente.id;
+    const [n] = await db.select({ id: user.id }).from(user).where(eq(user.email, emailNutri));
+    if (!n) throw new Error(`${SLUG_BUSCA} sem a nutricionista: recrie a pilha (down -v) e rode de novo`);
+    nutriId = n.id;
+  }
+  const ctx: TenantContext = { tenantId, role: 'nutri', actorUserId: nutriId, ip: '127.0.0.1' };
+  const ids = await withTenant(ctx, (tx) => tx.select({ id: patients.id, email: patients.email }).from(patients), db);
+  let pacientes: string[];
+  if (ids.length >= PACIENTES_NA_BUSCA) {
+    pacientes = new Array<string>(PACIENTES_NA_BUSCA);
+    for (const l of ids) {
+      const m = new RegExp(`^b(\\d+)-${SLUG_BUSCA}@carga\\.test$`).exec(l.email);
+      if (m && Number(m[1]) < PACIENTES_NA_BUSCA) pacientes[Number(m[1])] = l.id;
+    }
+  } else {
+    pacientes = Array.from({ length: PACIENTES_NA_BUSCA }, () => randomUUID());
+    await withTenant(
+      ctx,
+      async (tx) => {
+        for (let i = 0; i < pacientes.length; i += 500) {
+          await tx.insert(patients).values(
+            pacientes.slice(i, i + 500).map((id, j) => ({ id, tenantId, nome: `Paciente ${i + j} ${SLUG_BUSCA}`, email: `b${i + j}-${SLUG_BUSCA}@carga.test`, dataNascimento: '1990-01-01', sexo: (i + j) % 2 ? 'F' : 'M' })),
+          );
+        }
+      },
+      db,
+    );
+  }
+  const comCadastro = await semearCadastro(ctx, TENANTS, pacientes); // nome social em 1 de 10 (upsert, mesmos valores na segunda rodada)
+  console.log(`${SLUG_BUSCA}: ${pacientes.length} pacientes (${comCadastro} com cadastro) para o cenário busca (Plano 28)`);
+  // termos que o k6 digita: prefixo comum (casa quase todos, o pior caso do `limit`), parte do nome, nome social, sem resultado
+  return { cookie: await entrar(auth, emailNutri), termos: ['pac', 'paciente 29', 'paciente 2999', 'social 1', 'carga-busca', 'zzzz'] };
+}
+
+// Plano 28 (T11): o `.sessoes.json` da segunda rodada ganha `busca` e `site` (os cookies antigos ficam como estão)
+function acrescentarSessoes(extra: { busca: { cookie: string; termos: string[] }; site: { slug: string } }): void {
+  const arquivo = 'test/carga/.sessoes.json';
+  if (!existsSync(arquivo)) return console.log('sem test/carga/.sessoes.json: rode a semente de uma pilha nova (down -v) para gerar as sessões');
+  writeFileSync(arquivo, JSON.stringify({ ...JSON.parse(readFileSync(arquivo, 'utf8')), ...extra }), { mode: 0o600 });
+}
+
 // Segunda rodada na mesma pilha: o cadastro (upsert), pelos mesmos índices (o `p` do e-mail `p<p>-<slug>@carga.test`), e o
 // registro clínico só se o consultório ainda não tiver (pilha semeada antes da P18-12b)
 const [jaSemeado] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slugDo(0)));
@@ -436,10 +526,12 @@ if (jaSemeado) {
     const T: TenantDeTeste = { tenantId: tn.id, nutriId: nutri.id, ctx, tenant: { fuso, nomeExibicao: slug } };
     const novas = await semearMetasEQuestionario(T, deSessao.map((x) => ({ id: x.id, userId: x.userId! })));
     console.log(`${slug}: metas e questionário em ${Object.keys(novas).length} pacientes de sessão (0 = já tinha)`);
+    console.log(`${slug}: ${await semearOpinioes(tn.id, pacientes, t === 0)} opiniões novas (Plano 28)${t === 0 ? ' e o site publicado' : ''}`);
   }
+  acrescentarSessoes({ busca: await semearBusca(), site: { slug: slugDo(0) } });
   await stopBoss();
   await pool.end();
-  console.log('pronto: cadastro refeito e registro clínico conferido (a pilha já estava semeada; .sessoes.json mantido)');
+  console.log('pronto: cadastro refeito e registro clínico conferido (a pilha já estava semeada; .sessoes.json mantido, com busca e site acrescentados)');
   process.exit(0);
 }
 
@@ -532,7 +624,10 @@ for (let t = 0; t < TENANTS; t++) {
   console.log(`${slug}: ${PACIENTES} pacientes (${comCadastro} com cadastro), ${registros} registros clínicos, ${acessos.length} acessos, 100 conteúdos`);
   console.log(`${slug}: ${await semearTarefas(ctx, ids.map((x) => x.id))} tarefas e ${NOTAS_POR_TENANT} notas (Plano 29)`);
   console.log(`${slug}: ${doRelatorio} consultas e lançamentos dos 12 meses (relatórios, Plano 26)`);
+  console.log(`${slug}: ${await semearOpinioes(tn.id, ids.map((x) => x.id), t === 0)} opiniões (Plano 28)${t === 0 ? ' e o site publicado' : ''}`);
 }
+sessoes.busca = await semearBusca(); // Plano 28 (CS-565)
+sessoes.site = { slug: slugDo(0) }; // Plano 28 (RNF-560): o site publicado e com opiniões
 
 // D4: parte dos lembretes vence DURANTE a rodada (o job `notificacoes` varre e envia de verdade, para o Mailpit).
 // CARGA_VENCER_EM_MIN: minutos entre o fim da semente e o início da rodada; os vencimentos se espalham por 12 min.

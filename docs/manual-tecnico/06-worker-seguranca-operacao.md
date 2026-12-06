@@ -170,7 +170,7 @@ execução); **apaga** = `deleteAfterSeconds`.
 | `agenda-limpeza` | cron `30 4 * * *` (`index.ts:134`) | Apaga pedidos da página pública com mais de 24 h, contadores de limite com mais de 1 dia, `access_events` com mais de 400 dias (D13 do Plano 08) e, desde o Plano 10A, os códigos do link do documento vencidos há mais de 1 dia (`limparCodigosDeDocumentoVencidos`; campo `codigos` no log "limpeza da agenda pública", `index.ts:139-140`) | 2 / 600 / 300 / — | `{}` |
 | `monitor-backup` | cron `0 7 * * *` (`index.ts:150`) | Confere `backup_runs` e avisa os admins por e-mail (seção 6.5.6) | 2 / 300 / 120 / — | `{}` |
 | `monitor-disco` | cron `0 * * * *` (`index.ts:160`) | Mede o disco de `DATA_DIR`; ≥ 70% → e-mail aos admins, no máximo 1 a cada 24 h (RNF-13) | 0 / — / 60 / — | `{}` |
-| `retencao-lgpd` | cron `0 4 * * *` (`index.ts:172`) | Anonimiza bloqueados com prazo de guarda vencido (`anonimizarVencidos`) e, mesmo se falhar, apaga exportações vencidas (`expirarExportacoesVencidas`) | 2 / 600 / 900 / — | `{}` |
+| `retencao-lgpd` | cron `0 4 * * *` (`index.ts:172`) | Anonimiza bloqueados com prazo de guarda vencido (`anonimizarVencidos`; desde o Plano 28, a rede dela também apaga a opinião de titular bloqueado ou anonimizado, `apagarOpinioesDosBloqueadosEAnonimizados`) e, mesmo se falhar, apaga exportações vencidas (`expirarExportacoesVencidas`) | 2 / 600 / 900 / — | `{}` |
 | `exportacao-paciente` | Produtor no pedido (`src/modules/pacientes/exportacao.ts:113`) | Gera o ZIP (JSON + PDF), marca "pronta", enfileira o e-mail e o `expirar-exportacao`, tudo na transação do arquivo (`gerarExportacao`) | 2 / 60↗ / 300 / 86 400 | `{ tenantId, exportId }` |
 | `expirar-exportacao` | Produtor com `startAfter` = 24 h (`exportacao-job.ts:984-985`) | Apaga o ZIP e marca "expirada" (`expirarExportacao`) | 3 / 300 / 120 / — | `{ tenantId, exportId }` |
 | `exclusao-atendida` | Produtor no atendimento do pedido (`src/modules/pacientes/lgpd.ts:213`) | Apaga as fotos do diário e só depois manda "pedido de exclusão atendido"; na última tentativa o aviso sai assim mesmo (`concluirExclusaoAtendida`) | 5 / 60↗ / 300 / 86 400 | `{ tenantId, patientId }` |
@@ -861,6 +861,17 @@ aberto, uma vez por consultório (com alguma meta já gravada, não grava nada; 
 ainda não tem); o `.sessoes.json` ganha `metas`. **Não medido**:
 fica para antes do merge do PR 3, com o roteiro de sempre (runbook `questionario-metas.md`, seção 3).
 
+
+**Plano 28 (T11; CS-564, CS-565, RNF-560): Início completo, busca e site com opiniões.** `cenario.js` ganhou três cenários, com thresholds próprios (a rodada passa de 108 para 121 VUs):
+
+| Cenário (`exec`) | VUs | Mede | Meta | Threshold |
+|---|---|---|---|---|
+| `inicioCompleto` | 5 | `/painel` da nutricionista (o registro de cartões numa transação), tag `/painel (Início com todos os cartões)` | p95 ≤ 800 ms (CS-564) | `http_req_duration{nome:/painel (Início com todos os cartões)}` |
+| `buscaDoCabecalho` | 5 | `GET /api/painel/busca?q=` com 3 termos por iteração, no consultório `carga-busca` (3.000 pacientes) | p95 ≤ 300 ms (CS-565) | `http_req_duration{nome:/api/painel/busca}` (a rota entrou em `ROTAS`) |
+| `siteComOpinioes` | 3 | `/n/carga-00` (site publicado, 40 opiniões, 10 publicadas: uma transação no contexto `publico`), sem sessão, tag `/n/:slug (site com opiniões)` | p95 ≤ 600 ms (RNF-560) | `http_req_duration{nome:/n/:slug (site com opiniões)}` |
+
+A semente (`seed.ts`) é sintética: 40 opiniões por consultório (30 `nova` e 10 `publicada`, gravadas pelo dono, que o gatilho `opinioes_regras` aceita com o contexto vazio), o site publicado e o CRN e o nome profissional fictícios só em `carga-00`, e o consultório `carga-busca` com 3.000 pacientes (`CARGA_PACIENTES_BUSCA`; nome social em 1 de 10). Na segunda rodada da semente, tudo é refeito só onde falta (`on conflict do nothing`) e o `.sessoes.json` ganha `busca` e `site` (o antigo, sem eles, faz os dois cenários pularem). O Início "com todos os cartões" tem dado para documentos, tarefas, aniversariantes, opiniões novas, agenda e métricas; `solicitacoes`, `mensagens` e `pedidos-titular` voltam `null` na semente (só a leitura delas é medida). Se a busca passar de 300 ms, o índice trigram sobre a expressão de `pacientesDaBusca` vira migration de um plano seguinte (SP-D33), registrado no backlog. **Não medido** no fechamento do Plano 28: o host é compartilhado com o CI; rodar com o roteiro de sempre e OK do dono.
+
 ---
 
 ## 6.7 Checklist do go-live
@@ -1044,6 +1055,18 @@ Constraints" (PM-AF13, RLS-08):
   avaliação nova gravada, prefira **corrigir para a frente** (passo 5).
 - **PR 3** (gasto energético, ainda não feito): voltar para antes dele com cálculos EER gravados mostra TMB 0 nos leitores
   antigos (`Math.round(null)`); por isso o EER só liga na tela depois do PR 3 estável em produção (R-338).
+
+
+**Voltar atrás depois do Plano 28 (site, opiniões, Início em registro e busca).** Runbook completo: `docs/operacao/site-opinioes.md`.
+
+- **PR 1 (Início em registro e busca) e Fase B:** sem migration e sem job. A imagem anterior volta ao Início de antes do registro de cartões (sem os cartões de Tarefas e de Mensagens do Plano 28 na nutricionista) e sem o campo "Buscar" nem a página `/painel/busca` (a recepção também volta sem busca); nada fica no banco que ela não entenda.
+- **PR 2 (site e opiniões; migrations `0143` e `0144`):** só de expansão (duas tabelas novas e o tipo `site_foto` nos CHECKs de `stored_files`), então a imagem anterior roda sobre o banco novo (RNF-566). **Voltar é seguro; não apague tabela nem desfaça migration à mão.** O que muda na janela:
+  - **Página pública.** `/n/<slug>` volta a ser a página de agendamento de hoje, mesmo com o site publicado; o site reaparece como estava quando a imagem nova voltar.
+  - **Opiniões.** A imagem anterior não mostra nem grava; as que existem ficam intactas. Some o convite do mural, o link "Sua opinião" e a tela de moderação.
+  - **Exportação e LGPD.** O `dados.json` gerado na janela sai **sem** a seção `opinioes` (refazer a do titular que tiver opinião), e a exclusão atendida e a anonimização da imagem anterior **não apagam** as opiniões dele: a rede `apagarOpinioesDosBloqueadosEAnonimizados`, dentro do `retencao-lgpd` das 04h, apaga o que sobrou na primeira execução com a imagem nova. Se a volta atrás passar de um dia, avisar o dono.
+  - **Foto do site.** Continua em `DATA_DIR` e em `stored_files` (conta na cota, entra no backup como o logo); a imagem anterior não a serve nem a apaga.
+  - Corrija para a frente com um PR de correção (passo 5 do roteiro). **Sem snapshot da Hostinger com a produção no ar** (aviso de 06/11/2026); o backup diário cobre o banco.
+- **Retenção das opiniões:** sem prazo próprio na v1. A opinião vive enquanto o titular tem acesso ao portal; arquivado ou sem conta, sai do site e da média pública, mas a linha fica até ele pedir (apagar a pedido, `app_opiniao_apagar_a_pedido`) ou ser bloqueado ou anonimizado (apagada, [§4.2.8](04-modulos-clinicos.md#428-lgpd-arquivar-pedido-de-exclusão-e-anonimização-us-018-rnf-08)). O prazo depois do fim do acompanhamento é pergunta ao advogado (pacote E-09, P-S2).
 
 ---
 
