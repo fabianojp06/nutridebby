@@ -133,3 +133,15 @@ cada passo com a VPS); o resultado entra no relatório da rodada (`carga-AAAA-MM
   (`… where tenant_id = … and concluida_em is null order by prazo nulls last limit 50`).
 - **Reprovado:** p95 acima de 800 ms em `/painel/tarefas` ou `/painel/tarefas/notas`, ou o `{tipo:pagina,area:painel}`
   pior que o da rodada anterior sem o Plano 29 por mais de 10% → item no backlog com o plano de execução da consulta.
+
+## Plano 28 (CS-564, CS-565, RNF-560): Início completo, busca e site com opiniões
+
+`cenario.js` ganhou os cenários `inicioCompleto` (5 VUs, `/painel`, p95 < 800 ms, tag `/painel (Início com todos os cartões)`),
+`buscaDoCabecalho` (5 VUs, `/api/painel/busca?q=` no consultório `carga-busca` com 3.000 pacientes, p95 < 300 ms) e
+`siteComOpinioes` (3 VUs, `/n/carga-00` com o site publicado e 40 opiniões, p95 < 600 ms, tag `/n/:slug (site com opiniões)`); a rodada
+passa a 121 VUs. A semente (`seed.ts`, sintética) cria o consultório `carga-busca` (`CARGA_PACIENTES_BUSCA`, padrão 3000), 40
+opiniões por consultório e o site publicado em `carga-00`; a segunda rodada completa só o que falta e acrescenta `busca` e `site` ao
+`.sessoes.json`. Na semente, solicitações, mensagens e pedidos do titular não têm dado (o cartão volta `null`). Se a busca passar de
+300 ms: índice trigram sobre a expressão de `pacientesDaBusca` em migration de um plano seguinte (SP-D33). **Não medido** no
+fechamento (host compartilhado com o CI). Linhas do relatório: `{nome:/painel (Início com todos os cartões)}`,
+`{nome:/api/painel/busca}` e `{nome:/n/:slug (site com opiniões)}`.

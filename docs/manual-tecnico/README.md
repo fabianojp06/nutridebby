@@ -292,6 +292,8 @@ Cada assunto tem um capítulo dono, com o detalhe. Os outros capítulos trazem u
 | Agenda 2, PR 4 e fechamento: filtro "Local" na lista de pacientes e no Financeiro (Lançamentos, 12 meses, CSV com "Sem local"), arquivados com histórico nos filtros (AG-D79), retirar a autorização de aniversário sem confirmação (AG-D80), sem "não confirmado" de horário passado (AG-D81), "Link da chamada" só leitura na consulta do paciente com sala (AG-D82), SUS-108 nos rádios do local | [§5.13](05-agenda-portal-conteudo.md#513-agenda-2-filtro-de-local-fora-da-agenda-e-decisões-do-fechamento-plano-23-pr-4) | §1.6, §1.10, §4.2 (`listarPacientes`, `filtroDaUrl`), [§6.13](06-worker-seguranca-operacao.md#613-agenda-2-fechamento-do-plano-pr-4-e-ag-d81) (AG-D81 no vencimento), [§12.14](12-financeiro.md#1214-filtro-de-local-plano-23-pr-4); `docs/operacao/agenda-2.md` (volta atrás do PR 4) |
 | Exames enviados pelo paciente (envio, rasterização, revisão, memória) | [cap. 11](11-exames-enviados.md) | §6.4 (#3, limites do worker), §7.7 (orçamento da imagem e filtro de documentação); `docs/operacao/exames-enviados.md` (runbook) |
 | Mensagens e recados (liberação com TCLE, pausa, envio, "Lida", caixa e contador, horário, avisos, telas do painel e do app, guias; no PR 3, anexos e foto, varredura, "Responder na conversa" e recados; Plano 25) | [§5.14](05-agenda-portal-conteudo.md#514-mensagens-e-recados-plano-25-pr-2) | §1.5, §1.6, §1.7, §1.10, §2.5.1, §2.5.14, §2.6.8, §2.7, §2.8, §3.7, §4.2.13 (ficha, exportação, anonimização), §5.7.4, §7.3, §7.4, §7.5, §10.14.10 (fila "Dúvidas da IA Nutri"); `docs/operacao/mensagens.md` (runbook) |
+| Site profissional e opiniões dos pacientes (Plano 28: o banco, o site público, a foto, a autorização, a moderação, a LGPD) | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) e [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) | §3.7, §4.2.8, §6.8.1, §7.16 |
+| Início em registro de cartões e busca do painel (Plano 28, PR 1, Fase B) | [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28) | §3.7, §5.15.1, §7.16 |
 
 ---
 
@@ -438,6 +440,12 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Método de composição | `anthropometry.metodo_composicao`: `nenhum`, `dobras` (protocolo de dobras e Siri), `bioimpedancia` (valores digitados do equipamento) ou `weltman` (dois abdomes). Um por avaliação: os resultados de métodos diferentes não se comparam, e o app e a IA só recebem o %G de dobras. Nulo na linha legada: lido por `metodoDaAvaliacao` | [§4.7.1](04-modulos-clinicos.md#471-método-fase-e-a-linha-legada-rn-333-rn-338-rn-341) |
 | Versão da avaliação | Uma linha de `anthropometry_versoes`: a avaliação **como era antes** de uma edição (o OLD das 20 colunas clínicas), com a justificativa, quem alterou e quando. Só de inclusão e exigida pelo banco na mesma transação do UPDATE; só a equipe vê ("Versões anteriores"), e o titular recebe os valores pela exportação | [§2.5.12](02-banco-de-dados.md#2512-avaliação-física-avaliacao-fisicats-plano-21); [§4.7.3](04-modulos-clinicos.md#473-serviço-registrar-editar-com-versão-excluir-detalhe-e-versões-rn-342-rn-343-rn-350-rn-368) |
 | Portão por fórmula (`validada`) | Cada protocolo, ferramenta e fórmula do Plano 21 tem `validada`; só os do Apêndice A do MVP (JP 3, JP 7 e Siri) nasceram `true`. Item `false` não aparece na tela e o servidor o recusa ("Protocolo indisponível."). Ligar = PR de uma linha **mais** o exemplo do artigo em `formulas-portao.test.ts` (P-08 da Debby) | [§4.7.2](04-modulos-clinicos.md#472-fórmulas-ferramentas-e-o-portão-af-d34-c-332-rn-339-rn-340-rn-356) |
+| Site profissional | A página de apresentação do consultório em `/n/<slug>` (foto, chamada, apresentação, áreas, formação, contatos, redes, "Onde atendo" e opiniões), em três estilos (Claro, Verde, Areia). Linha de `site_profissional`; só aparece com a linha publicada e o CRN e o nome profissional no Perfil | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
+| Opinião | A nota (1 a 5) e o comentário que um paciente com conta dá sobre o atendimento, uma por paciente (`opinioes`). Nasce anônima ("Paciente"); aparecer no site exige a **autorização** dele (caixa à parte, com o texto versionado `opiniao-publicar-n.n`) **e** a publicação da nutricionista | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) |
+| Moderação | O ato da nutricionista de "Publicar" ou "Não publicar" uma opinião `nova`; só com autorização de pé. Mudança do paciente (nota, comentário, nome) volta a opinião a `nova` | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
+| Titular com acesso (ao portal) | Paciente `ativo`, não anonimizado e com conta: só a opinião dele vai ao site e à média pública (SP-D40); ele consegue retirar a autorização no app | [§2.13.4](02-banco-de-dados.md#2134-as-funções) |
+| Registro de cartões | `CARTOES_DO_INICIO`: a lista de cartões do Início (`id`, `aparece`, `ler`); plano novo pendura o cartão com uma linha e um componente | [§4.4b](04-modulos-clinicos.md#44b-início-em-registro-de-cartões-e-busca-do-painel-plano-28) |
+| Catálogo de telas / `FORA_DA_BUSCA` | A lista de telas que a busca do cabeçalho acha (`TELAS_DO_PAINEL`) e a lista, com motivo, das telas que de propósito não entram; a guarda inversa quebra o CI com tela nova que não está em nenhuma | [§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-28-site-opiniões-início-e-busca) |
 
 ### Isolamento e banco
 
@@ -531,6 +539,8 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | US-40x, RN-4xx, RNF-40x, CS-40x, R-40x, C-40x, AG-Dn, AG-Pn, I-n, P23-… | Histórias, regras, requisitos, critérios, riscos, restrições, decisões e pendências da spec da Agenda 2 (faixa 400; AG-D1 a AG-D82; as AG-D79 a AG-D82 são do fechamento, em [§5.13.4](05-agenda-portal-conteudo.md#5134-decisões-ag-d79-a-ag-d82); I-n e P23-… são achados das revisões da spec e do plano) | `2026-11-17-nutridebby-23-agenda-2-design.md`; detalhe no código em [§5.11](05-agenda-portal-conteudo.md#511-agenda-2-locais-de-atendimento-local-fora-do-painel-e-visões-plano-23-pr-2) |
 | Regra n | Regra obrigatória n do `CLAUDE.md` do projeto (1 a 10) | [§7.9](07-testes-qualidade-e-processo.md#79-as-10-regras-do-claudemd-com-o-porquê) |
 | EP-Dn, US-37x/38x, RN-37x a 39x, R-37x/38x, PM-En | Decisões (EP-D1 a EP-D44 da spec, EP-D45 a EP-D64 do plano), histórias, regras, riscos e pontos menores do Plano 22 (exames e prescrição; bloco 370) | Spec e plano do Plano 22 |
+| US-560 a US-574, RN-560 a RN-599, RNF-560 a RNF-567, CS-560 a CS-566, C-560 a C-570, R-560 a R-571, DEP-Sn, PM-Sn, SP-D1 a SP-D77 | Histórias, regras, requisitos, critérios, riscos, dependências, pontos menores e decisões do Plano 28 (site profissional, opiniões, Início em registro e busca); SP-D1 a SP-D52 na spec, SP-D53 a SP-D77 vieram do plano e foram para a §14 da spec no fechamento (T11) | `2026-11-17-nutridebby-28-site-opinioes-painel-design.md` |
+| P-S1 a P-S4 | Pendências externas do Plano 28: P-S1 perguntas ao CRN-3 (`pendencias-consulta-crn3.md`), P-S2 pacote do advogado (E-09: texto da autorização, aviso do site, base legal da opinião não publicada, retenção), P-S3 conferir o DOU em dezembro, P-S4 a Debby confere textos, guias, estilos e a tabela de casos do detector | Plano 28, "Task 11"; runbook `docs/operacao/site-opinioes.md` |
 
 ---
 
@@ -1223,6 +1233,26 @@ Plano 22 (PR 2), #157. As de tipo Doc entram na próxima versão da spec ou do d
 Plano 23 (24/11/2026): #175 (AG-D82), #198 (AG-D80) e #199 (AG-D81) — eram #168, #191 e #192 antes da renumeração.
 Plano 22 (PR 4): #230 (Comp.).
 Plano 25 (PR 3): #236 (Comp.).
+
+
+### Site, opiniões, Início e busca (Plano 28, fechamento)
+
+Conferido na `main` depois dos PRs #98, #99 e #103 (05/12/2026), contra a spec `docs/superpowers/specs/2026-11-17-nutridebby-28-site-opinioes-painel-design.md` (v0.3 e a §14 com SP-D53 a SP-D77) e o plano `docs/superpowers/plans/2026-11-17-nutridebby-28-site-opinioes-painel.md`. Números provisórios, como nas outras seções: o rebase de outro plano pode renumerar. Detalhe nos capítulos: [§2.13.6](02-banco-de-dados.md#2136-divergências-do-plano-28-no-banco), [§5.15.2](05-agenda-portal-conteudo.md#5152-divergências-do-plano-28-site-opiniões-início-e-busca-no-código) e [§7.16](07-testes-qualidade-e-processo.md#716-testes-do-plano-28-site-opiniões-início-e-busca).
+
+| # | Fonte | Diz | Código | Tipo | Cap. |
+|---|---|---|---|---|---|
+| 243 | Manual §5.15 (PR 2) | `app_opiniao_apagar_a_pedido` é `SECURITY DEFINER` | `SECURITY INVOKER` desde a T4c; continua em `FUNCOES_COM_PAPEL` porque cita o papel. **Corrigida no fechamento** | Doc | 5 #1, 2 #1 |
+| 244 | Spec §9.6 | "não se aplica" para as funções dos gatilhos no `FUNCOES_COM_PAPEL` | `recusa` (a decisão do Plano 26 para função com ramo que recusa com 42501) | Doc | 2 #2 |
+| 245 | Plano 28, SP-D54 | IP do E2E da busca em `10.9.28.100`–`.104` | `e2e/busca.spec.ts` usa `10.9.28.60`, fora do bloco | Doc | 5 #2, 7 #2 |
+| 246 | Plano 28, SP-D61 e T11 | Lista `SEMEADA_PELO_DONO` em `test/isolamento.test.ts` | `opinioes: 'dono'` dentro de `PAPEL_DA_FABRICA`; nenhuma lista nova | Doc | 5 #3, 7 #1 |
+| 247 | Plano 28, T11 (CS-564) | Início com todos os cartões ligados na carga | A semente alimenta documentos, tarefas, aniversariantes, opiniões novas, agenda e métricas; solicitações, mensagens e pedidos do titular voltam `null` | Pend. | 5 #4 |
+| 248 | Spec (silente) e decisão da orquestradora de 24/11/2026 | Idade mínima e data de nascimento nas projeções do site | Filtro provisório de 18 anos e data não nula nas duas funções de projeção, até o advogado (E-09, item 23; LGPD, art. 14) | Pend. | 2 #4 |
+| 249 | E-09 (P-S2) | Redação final da autorização de publicar a opinião, do aviso do site, da base legal da opinião não publicada e da retenção | Textos provisórios na versão `opiniao-publicar-1.0` (nunca foi à produção); a redação do advogado vira a 1.1 | Pend. | 5, 6 |
+| 250 | Plano 28, T9b | E2E de site e opiniões e carga rodados antes do merge | Escritos sem rodar (runner único; host compartilhado); a primeira rodada completa é do dono | Pend. | 6 §6.6, 7 #3 |
+| 251 | Manual §1.5 a §1.7 (Planos 22, 23, 25) | Uma linha por módulo, por rota e por arquivo | Linhas duplicadas por merge (`src/lib/` na §1.5; `agenda` e `exames` ×3 na §1.6; `Painel` e `Portal do paciente` na §1.7); não são do Plano 28 e **ficaram como estão** | Doc | 1 |
+| 252 | Manual §1.5 | "134 migrations (`0000` a `0133`, em 24/11/2026)" | A `main` tem 147 (`0000` a `0146`); **corrigida no fechamento** | Doc | 1 |
+
+Para decidir com o dono: nenhuma (tipo Comp.). Pendências externas: #248 e #249 com o advogado (pacote E-09, `../.sessoes/pacote-advogado-e09.md`); perguntas ao CRN-3 em `.claude/agent-memory/normas-cfn-lgpd/pendencias-consulta-crn3.md` (P-S1).
 
 ---
 

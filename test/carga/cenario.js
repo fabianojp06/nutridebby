@@ -22,7 +22,7 @@ const ROTAS = [
   '/painel', '/painel/agenda', '/painel/pacientes', '/painel/pacientes/:id', '/painel/pacientes/:id/antropometria', '/painel/conteudos',
   '/painel/pacientes/:id/perfil', '/painel/pacientes/:id/app',
   '/painel/tarefas', '/painel/tarefas/notas', // Plano 29 (RNF-603)
-  '/n/:slug',
+  '/n/:slug', '/api/painel/busca', // Plano 28 (CS-565): a busca do cabeçalho
   '/api/p/acesso', '/api/p/push', '/api/p/metas/:id', '/api/painel/planos/:id', '/api/painel/planos/:id/revisao', '/api/painel/alimentos',
   // Plano 26 (CS-483): as seis seções dos Relatórios
   '/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda',
@@ -32,6 +32,12 @@ const STATUS_PUSH = [204, 409, 429]; // 204 inscrito; 409 inscrição de outra c
 
 // Plano 23 (CS-402): a tag própria do Mês com marcadores (a rota é /painel/agenda, que já está em ROTAS sem query)
 const MES_COM_MARCADORES = '/painel/agenda (mês com marcadores)';
+// Plano 28 (T11): tags próprias dos três cenários novos (as rotas já estão em ROTAS ou são o mesmo `/painel`)
+const INICIO_COMPLETO = '/painel (Início com todos os cartões)'; // CS-564
+const SITE_COM_OPINIOES = '/n/:slug (site com opiniões)'; // RNF-560
+// o `.sessoes.json` anterior ao Plano 28 não tem `busca` nem `site`: os cenários 'busca' e 'site' pulam
+const busca = S.busca || null;
+const siteSlug = S.site ? S.site.slug : null;
 const rampa = (alvo) => [{ duration: '2m', target: alvo }, { duration: '10m', target: alvo }, { duration: '1m', target: 0 }];
 export const options = {
   scenarios: {
@@ -44,6 +50,11 @@ export const options = {
     relatorios: { executor: 'ramping-vus', exec: 'relatorios', stages: rampa(3) },
     // Plano 23 (CS-402): 5 nutricionistas a mais, só no Mês com os marcadores ligados (a rodada passa a 105 VUs)
     mes: { executor: 'ramping-vus', exec: 'mesComMarcadores', stages: rampa(5) },
+    // Plano 28 (T11): 5 nutricionistas no Início com todos os cartões, 5 digitando na busca (3.000 pacientes) e 3 visitantes
+    // no site com opiniões, além dos 100 e dos de cima (a rodada passa a 121 VUs)
+    inicioCompleto: { executor: 'ramping-vus', exec: 'inicioCompleto', stages: rampa(5) },
+    busca: { executor: 'ramping-vus', exec: 'buscaDoCabecalho', stages: rampa(5) },
+    site: { executor: 'ramping-vus', exec: 'siteComOpinioes', stages: rampa(3) },
   },
   thresholds: {
     // O resumo do k6 (tela e --summary-export) só mostra a sub-métrica que tem threshold: `[]` cria a linha sem meta.
@@ -71,6 +82,12 @@ export const options = {
     'http_req_duration{nome:/p/inicio}': ['p(95)<800'],
     'http_req_duration{nome:/p/metas}': ['p(95)<800'],
     'http_req_duration{nome:/api/p/metas/:id}': ['p(95)<300'],
+    // Plano 28 (CS-564, RNF-01): o Início com todos os cartões ligados (o registro lê em sequência, numa transação só)
+    [`http_req_duration{nome:${INICIO_COMPLETO}}`]: ['p(95)<800'],
+    // Plano 28 (CS-565): a busca com 3.000 pacientes (sem `audit_log`; o `tipo:api` já cobra 300 ms, aqui a linha própria)
+    'http_req_duration{nome:/api/painel/busca}': ['p(95)<300'],
+    // Plano 28 (RNF-560): /n/<slug> do consultório de carga com o site publicado e as opiniões (uma transação, contexto `publico`)
+    [`http_req_duration{nome:${SITE_COM_OPINIOES}}`]: ['p(95)<600'],
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
   },
@@ -182,6 +199,42 @@ export function mesComMarcadores() {
   }
 }
 
+// Plano 28 (CS-564, RNF-01, R-568): o Início (`/painel`) com os cartões que a semente alimenta ligados — o registro lê cada um
+// em sequência numa transação só. A semente dá: opiniões novas (cartão do Plano 28), tarefas atrasadas e de hoje (29),
+// aniversariantes (o Mês com marcadores espalha o nascimento pelo ano), documentos liberados, a agenda e as métricas do
+// consultório; solicitações, mensagens e pedidos do titular ficam sem linha (o cartão volta `null`, só a leitura é medida).
+// Sem aviso de rota nova: `/painel` já é a rota do perfil `nutri`; a tag separa a linha do resumo.
+export function inicioCompleto() {
+  const n = nutris[(__VU * 3 + __ITER) % nutris.length];
+  const r = http.get(`${BASE}/painel`, { headers: { cookie: n.cookie }, redirects: 0, tags: { tipo: 'pagina', area: 'painel', nome: INICIO_COMPLETO } });
+  check(r, { 'página 200 (sessão válida)': (x) => x.status === 200 });
+  pausa();
+}
+
+// Plano 28 (CS-565, RN-593): quem digita no campo do cabeçalho — uma pesquisa por termo (o cliente espera 250 ms sem digitar
+// antes de enviar), com os cinco por grupo, no consultório de 3.000 pacientes (`carga-busca`, semente). A rota nunca grava
+// `audit_log` (teste de integração). Sem termo da semente (`.sessoes.json` antigo), pula. Se o p95 passar de 300 ms: o índice
+// trigram sobre a expressão de `pacientesDaBusca` vira migration de um plano seguinte (SP-D33), registrado no backlog.
+export function buscaDoCabecalho() {
+  if (!busca) return;
+  for (let i = 0; i < 3; i++) {
+    const q = encodeURIComponent(busca.termos[(__VU + __ITER + i) % busca.termos.length]);
+    api('GET', `/api/painel/busca?q=${q}`, busca.cookie);
+    sleep(0.3 + Math.random() * 0.5);
+  }
+  pausa();
+}
+
+// Plano 28 (RNF-560, US-563, US-569): o site público (`/n/<slug>`) do consultório de carga com o site publicado e as opiniões
+// ligadas (semente: 40 opiniões, 10 publicadas) — a página lê o site e as duas projeções das opiniões numa transação no
+// contexto `publico`. Sem sessão. Tag própria porque `/n/:slug` dos outros consultórios é a página de agendamento.
+export function siteComOpinioes() {
+  if (!siteSlug) return;
+  const r = http.get(`${BASE}/n/${siteSlug}`, { redirects: 0, tags: { tipo: 'pagina', area: 'n', nome: SITE_COM_OPINIOES } });
+  check(r, { 'página 200 (sessão válida)': (x) => x.status === 200 });
+  pausa();
+}
+
 // Fumaça (`--vus 3 --duration 30s` na linha de comando troca os cenários por um só, que roda o `default`): os quatro perfis
 export default function fumaca() {
   paciente();
@@ -190,4 +243,7 @@ export default function fumaca() {
   publico();
   relatorios(); // Plano 26
   mesComMarcadores();
+  inicioCompleto(); // Plano 28
+  buscaDoCabecalho();
+  siteComOpinioes();
 }
