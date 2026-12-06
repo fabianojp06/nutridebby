@@ -12,6 +12,7 @@ import { secaoMensagens } from './mensagens';
 import { secaoMetas } from './metas';
 import { secaoPlanoAlimentar } from './plano-alimentar';
 import { secaoQuestionarios } from './questionarios';
+import { secaoRecordatorios } from './recordatorios';
 import { secaoTarefas } from './tarefas';
 
 /**
@@ -31,6 +32,7 @@ export const SECOES_DA_FICHA: readonly SecaoDaFicha[] = [
   secaoMensagens, // Plano 25 (§4.4)
   secaoTarefas, // Plano 29 (RN-608)
   secaoQuestionarios,
+  secaoRecordatorios, // Plano 27 PR 4: na ordem da spec (Questionários, Recordatórios, Metas)
   secaoMetas,
   secaoConsultas,
 ];

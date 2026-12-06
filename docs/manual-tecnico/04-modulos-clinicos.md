@@ -1903,6 +1903,93 @@ a RLS dela esconde (`recepcao_cond_paciente_visivel`). O banco já nasceu assim 
   = "não encontrado", guarda de fonte "sem `select()`/`.returning()` sem colunas" com a marca `// nutri`), os `page.test.ts` da lista,
   do Novo e do Perfil, e a guarda de rotas (`carregarCadastro` conta como `requireEquipe`).
 
+
+### 4.2.17 Recordatório alimentar de 24 h (Plano 27, PR 4)
+
+A nutricionista registra o que o paciente comeu em um dia (recordatório de 24 h), com a mesma conta do plano alimentar e os
+valores dos alimentos **congelados** ao salvar; o paciente não vê (QP-D16: instrumento de avaliação aplicado na consulta),
+mas o recordatório entra na cópia dos dados e no `prontuario.pdf`. Spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionario-recordatorio-metas-design.md`
+(US-526, US-530, US-531, RN-540 a RN-544, RN-553, RN-555; QP-D13, QP-D14, QP-D16, QP-D17, QP-D31, QP-D32, QP-D37, QP-D38);
+tarefas P27-09a e P27-09b no branch `plano-27-recordatorio` (depois do Plano 19, #57). **Sem migration** e sem fila nova: o banco é
+o do PR 1 (`recordatorios`, `recordatorio_itens`, gatilhos `recordatorios_regras`, `recordatorio_itens_colunas_fixas`,
+`recordatorio_itens_sem_worker`, `recordatorio_itens_titular_ativo`, política `paciente_recordatorio_com_conta`;
+[§2.5.14](02-banco-de-dados.md#2514-questionário-recordatório-e-metas-questionarios-metasts-plano-27-pr-1)). Runbook:
+`docs/operacao/questionario-metas.md`, seção 4.
+
+#### Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `src/modules/recordatorio/constantes.ts` | Textos da §6.2 (`MSG_RECORDATORIO`) e limites (12 refeições, 80 itens, 30 dias para trás, observação 2.000, preparo 200); sem import de servidor |
+| `calculo.ts` | **Puro.** `totalDoRecordatorio` (chama `totalDosItens` do plano: o mesmo `Nutrientes`, CS-522; conta os itens "sem cálculo" e o `semValor` por nutriente), `porRefeicao`, `microsDoRecordatorio` (`totalMicros` do plano, catálogo do Plano 19) e `comparacaoDoRecordatorio` (RN-543: `indicadorMeta` e a diferença para o GET) |
+| `itens.ts` | A linha do banco como a tela, a exportação e o PDF a leem (`agruparRefeicoes`, `comoItem`, `itensParaCalculo`): o congelado sai por `lerCongelados` (RN-237) |
+| `recordatorios.ts` | `salvarRecordatorio` (RN-540, RN-541), `listarRecordatorios` e `abrirRecordatorio` (RN-544), `referenciasDoPaciente` (RN-543) |
+| `src/modules/ficha/secoes/recordatorios.ts` | Seção "Recordatórios 24 h" do Início, sem `auditRead` e sem "No app" |
+| `src/app/painel/pacientes/[id]/anamnese/recordatorios/` | Lista (`page.tsx`), `novo/page.tsx`, `[recordatorioId]/page.tsx`, `actions.ts`, `editor-recordatorio.tsx` (cliente, controlado) e `estado.ts` (puro: estado, `paraEnvio`, `paraCalculo`) |
+
+Todas as funções conferem `ctx.role === 'nutri'` **antes** de abrir a transação (`Error('recordatorio: só a sessão nutri')`) e
+estão em `LEITURAS_NEGADAS` (`src/app/painel/leituras-negadas.ts`): a recepção nunca lê recordatório. Nenhum texto que sai do app
+(log, Sentry, `audit_log`, mensagem de erro, `<title>`, URL) leva alimento, preparo ou observação (RN-551): os erros levam só os
+textos da spec (`logs.test.ts`).
+
+#### Gravação (RN-540, RN-541, QP-D37)
+
+- `salvarRecordatorio(ctx, patientId, id | null, entrada, tenant, deps)` valida **tudo antes de abrir a transação** (dia relatado
+  de hoje a 30 dias atrás pelo `hojeNoFuso` do consultório, refeição na lista de `REFEICOES_DO_DIARIO`, "Outro" com nome de 2 a 40,
+  horário `HH:MM`, local 2–60, quantidade 0,1–5.000 g pela mesma leitura do plano — `lerQuantidade` e `medidaSchema` —, item sem
+  cadastro 2–120, preparo até 200, observação até 2.000, no máximo 12 refeições e 80 itens): nenhum CHECK chega ao Postgres. Os
+  erros saem por campo (`diaRelatado`, `observacao`, `refeicao:{n}:…`, `item:{id}:…`, `geral`).
+- Sob `carregarPacienteParaEscrita` (`FOR UPDATE`; `ativo` ou `arquivado` grava, bloqueado ou anonimizado é só leitura): o `foods`
+  é lido pela RLS (TACO/USDA públicas ou "Meu alimento" do consultório); o alimento que a RLS esconde (ex.: um "Meu alimento" de
+  outro consultório) vira "Escolha um alimento da lista" e nada é gravado. O nome copiado (`alimento_nome`) vem desse mesmo `SELECT`.
+- Itens **por diferença** (molde de `salvarRascunho`): o mapa dos itens deste recordatório; o id fora do mapa vira `INSERT` (um id
+  de outro recordatório cai na PK `recordatorio_itens_pkey` e vira `RecordatorioError({ geral })`, com a transação desfeita);
+  `UPDATE` só do que mudou; `DELETE` só dos que saíram; nunca `ON CONFLICT DO UPDATE`.
+- **Congelar:** `UPDATE recordatorio_itens … FROM foods` só dos itens novos ou com alimento ou quantidade alterados, com o formato
+  de `publicarPlano` (nome, `origem`, `fonte`, `fonteVersao`, `fonteOrigem`, macros e `micros`, **por 100 g**, `lerCongelados` os
+  lê); a contagem de linhas atualizadas tem de bater com a dos itens a congelar. Editar o "Meu alimento" depois não muda o salvo.
+  A divergência com a spec (RN-541 diz "calculado para a quantidade do item") está na lista abaixo.
+- `recordatorios.updated_at` é gravado a cada salvamento: o Histórico mostra um "Alterou — Recordatório alimentar" por salvamento;
+  os itens (`recordatorio_item`) ficam fora dele e nunca há "Excluiu" por item removido (QP-D36).
+- `excluirAlimento` de um "Meu alimento" usado cai na FK `RESTRICT` (`recordatorio_itens.food_id`, QP-D38) e responde
+  `MSG_ALIMENTO.emUso`, que passou a citar o recordatório.
+
+#### Leitura e comparação (RN-543, RN-544)
+
+- `listarRecordatorios`: dia relatado, nº de itens e kcal do total (nulo sem nenhum item calculável); **um** `auditRead` de lista
+  (entidade `recordatorio`) quando há linhas. `abrirRecordatorio`: `auditRead` com o id; devolve também o peso, a meta do plano
+  **publicado** (`meal_plans.meta_kcal`) e o último GET, lidos por `referenciasDoPaciente` (`contextoDoPaciente` do plano, que já
+  audita as duas leituras). "Meta do plano: {kcal} kcal · {rótulo} ({desvio})" e "Último gasto energético: {kcal} kcal ({diferença} kcal)"
+  são calculados na leitura e na tela; nada é gravado e a linha some sem plano publicado ou sem GET. `kcalTexto` não agrupa milhar em
+  4 dígitos (o `Intl` pt-BR só agrupa a partir de 5): "1800 kcal", não "1.800 kcal".
+
+#### Telas (US-526, §7)
+
+- **Lista** (`anamnese/recordatorios`): tabela com `caption` e `th scope` a 1280 px e cartões a 360 px; "Fora do comum" em texto;
+  "Novo recordatório" some com o paciente bloqueado ou anonimizado ("Paciente bloqueado: só consulta."). A navegação da aba Anamnese
+  ganhou "Recordatórios" (`nav-anamnese.tsx`).
+- **Editor** (`editor-recordatorio.tsx`, cliente): estado **controlado** (`estado.ts`); um `fieldset` por refeição, cartões por item,
+  busca pelo `BuscaAlimento` do Plano 19 (não o diálogo avançado) e "Item sem cadastro"; o "Total do dia" é recalculado no cliente
+  pela mesma função de `calculo.ts`, **sem** `aria-live` (a região viva é só a mensagem de salvo, montada antes do texto); erro do
+  servidor junto do campo (`role="alert"`) e resumo no topo com links e foco; depois de "Remover" o foco vai ao item seguinte (ou à
+  busca da refeição); com mudança não salva, `beforeunload` e a confirmação própria ao clicar num link interno (`ehNavegacaoInterna`).
+  Salvar é por botão, nunca por autosave (QP-D32). Quem salva um recordatório novo vai para `…/{id}?ok=salvo`.
+- **Seção do Início** (`secaoRecordatorios`, entre Questionários e Metas, na ordem da spec): rótulo genérico "Recordatório" e o dia
+  relatado, `podeAdicionar: false` só com bloqueado ou anonimizado (o arquivado grava), sem `noApp`; Adicionar "Recordatório 24 h"
+  em Avaliações → `anamnese/recordatorios/novo`.
+- **Exportação e PDF** (`exportacao-job.ts`, `prontuario-pdf.tsx`): `dados.json` ganhou `recordatorios` (nos dois escopos; `criadoPor` só
+  na equipe) e o PDF a seção "Recordatórios 24 h" com os itens, "Sem cálculo" no item sem cadastro e o total do dia (mesma conta).
+- **Guia** `recordatorio` v1 (`/painel/pacientes/{id}/anamnese/recordatorios…`), antes de `prontuario`; alvos `recordatorio-incluir-refeicao`
+  e `recordatorio-total`. `prontuario` não sobe de versão neste PR (T10).
+
+#### Testes
+
+`recordatorio/{calculo,recordatorios,logs}.test.ts` (o banco de verdade: CS-522, congelado, PK de outro recordatório, `foods` de outro
+consultório, auditoria, janela do dia às 22h BRT, limites, papéis), `anamnese/recordatorios/{estado,page}.test.ts`,
+`ficha/secoes/recordatorios.test.ts`, os blocos novos de `pacientes/exportacao.test.ts`, os guias em `ajuda/conteudo.test.ts` e
+`e2e/recordatorio.spec.ts` (IP `10.9.127.50`–`.51`; não rodado no PR, runner de CI único). `recordatorio/banco.test.ts` (PR 1) segue
+valendo para o banco. A guarda RN-552 (`ia/campos-enviados.test.ts`) já cobria `src/modules/recordatorio`.
+
 ## 4.3 Alimentos
 
 Desde o Plano 19 (Plano alimentar 2, RN-230 a RN-242), `foods` guarda a **fonte** de cada alimento (`taco`, `usda`,
@@ -2761,6 +2848,29 @@ Plano 27, PR 3 (metas; conferido no branch `plano-27-metas` em `82254eb`, 24/11/
 45. **Spec §7, "Componentes": "nada de `bg-destaque text-white` à mão".** Os botões "Cumpri"/"Não cumpri" marcados usam
     a classe à mão (`MARCADO`, `src/app/p/(portal)/metas/registro-do-dia.tsx:92`), fora de `Botao`; o `cores.test.ts` passa.
     Minor da revisão da T8, no backlog.
+Plano 27, PR 4 (recordatório 24 h; branch `plano-27-recordatorio`, sobre a `main` com o Plano 19; 06/12/2026; sem migration; mesma spec). Os números 46 a 50 são provisórios: renumerar se outro plano fechar antes.
+
+46. **RN-541: "nutrientes … calculado para a quantidade do item".** O código congela os valores **por 100 g** do alimento (o formato
+    de `meal_items.nutrientes`, que `lerCongelados` lê), e a quantidade vem de `quantidade_g`: assim `totalDosItens` do plano e
+    `totalDoRecordatorio` fazem a mesma conta, com o mesmo arredondamento (CS-522). O congelado continua imune a mudança posterior
+    do alimento.
+47. **RN-543 e §6.2: "Meta do plano: 1.800 kcal …".** `kcalTexto` (a do plano) não agrupa milhar de 4 dígitos no `Intl` pt-BR do Node:
+    sai "1800 kcal" e "2050 kcal". O texto da spec é ilustrativo; o recordatório usa a mesma função do plano.
+48. **RN-555 e #40: "Recordatórios no fim de `SECOES_DA_FICHA`".** **Resolvida (ruling da T7b):** entrou **antes** de Metas (ordem da
+    spec: Questionários, Recordatórios, Metas); os testes de posição dos outros planos (`at(-n)`) subiram um e a ordem de
+    `registro.test.ts` ganhou `recordatorios`.
+49. **§6.2, lista fechada dos textos.** Textos novos fora da spec, à espera da Debby (T10): "Inclua pelo menos um alimento.", "Inclua
+    pelo menos um alimento nesta refeição.", "O recordatório pode ter até 12 refeições e 80 itens.", "Este recordatório foi alterado
+    em outra aba…" (sem uso hoje), "Não foi possível salvar estes dados. Recarregue a página.", "Continuar editando" e "Sair" no
+    diálogo, "Remover refeição", "Descrição do item", "Como foi preparado", e os rótulos do editor ("Refeição", "Nome da refeição",
+    "Horário", "Local").
+50. **US-526: o editor usa o `BuscaAlimento` (combobox) e não o diálogo de busca avançada do Plano 19.** O diálogo
+    (`DialogoBuscaAlimento`, abas Nutrientes e Equivalentes, equivalentes de um item do plano) depende do destino "refeição do plano"
+    e fica para o backlog; a busca por nome já cobre TACO, USDA e "Meu alimento". As medidas caseiras só aparecem para o alimento
+    escolhido na sessão de edição: o item reaberto mostra a medida gravada (e os gramas), sem a lista das outras.
+51. **RNF-525 / QP-D41: manual guiado.** O guia `recordatorio` (v1) cobre as três rotas; `prontuario` não subiu de versão (T10) e o guia
+    do portal não muda (o paciente não vê o recordatório).
+
 Plano 21, PRs 1 e 2 (avaliação física, [§4.7](#47-avaliação-física-plano-21-prs-1-e-2); conferido no branch
 `plano-21-avaliacao-fisica` em `8622137`, 17/11/2026, antes do PR, contra a spec
 `docs/superpowers/specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md` e o plano

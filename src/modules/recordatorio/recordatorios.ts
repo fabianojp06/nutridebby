@@ -12,10 +12,11 @@ import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base'
 import { dataValida, formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import { auditRead } from '@/modules/plataforma/audit';
 import { lerQuantidade } from '@/modules/plano-alimentar/calculo';
-import { lerCongelados, type Congelado } from '@/modules/plano-alimentar/congelados';
 import { medidaSchema } from '@/modules/plano-alimentar/item-entrada';
 import { contextoDoPaciente } from '@/modules/plano-alimentar/meta';
-import { comparacaoDoRecordatorio, totalDoRecordatorio, type ItemDoRecordatorio } from './calculo';
+import { comparacaoDoRecordatorio, totalDoRecordatorio } from './calculo';
+import { agruparRefeicoes, comoItem, itensParaCalculo, type RefeicaoAberta } from './itens';
+export { agruparRefeicoes, itensParaCalculo, type ItemAberto, type RefeicaoAberta } from './itens';
 import {
   DIAS_PARA_TRAS_MAX, LOCAL, MAX_ITENS_RECORDATORIO, MAX_REFEICOES_RECORDATORIO, MSG_RECORDATORIO, OBSERVACAO_MAX, PREPARO_MAX, REFEICAO_NOME, REFEICOES_DO_DIARIO, SEM_CADASTRO,
 } from './constantes';
@@ -278,55 +279,6 @@ export async function salvarRecordatorio(
   }
 }
 
-/** O item como a tela e o PDF o leem: o congelado (por 100 g) já no formato do plano. `congelado` nulo = item sem cadastro. */
-export type ItemAberto = {
-  id: string;
-  foodId: string | null;
-  /** Item com alimento: o nome copiado ao salvar; sem cadastro: nulo (o texto está em `descricao`). */
-  alimentoNome: string | null;
-  quantidadeG: number | null;
-  medida: MedidaDoItem | null;
-  medidaCaseiraTxt: string | null;
-  /** Sem cadastro: o item; com alimento: o preparo. */
-  descricao: string | null;
-  congelado: Congelado | null;
-};
-export type RefeicaoAberta = { refeicao: string; refeicaoNome: string | null; horario: string | null; local: string | null; itens: ItemAberto[] };
-
-const comoCalculo = (i: ItemAberto): ItemDoRecordatorio => ({
-  id: i.id,
-  quantidadeG: i.quantidadeG,
-  porCem: i.congelado ? { kcal: i.congelado.kcal, proteinaG: i.congelado.proteinaG, carboidratoG: i.congelado.carboidratoG, lipidioG: i.congelado.lipidioG, fibraG: i.congelado.fibraG } : null,
-  micros: i.congelado?.micros ?? null,
-});
-/** A entrada das funções puras de `calculo.ts` a partir do que o banco devolveu (o editor e o PDF usam a mesma). */
-export const itensParaCalculo = (itens: ItemAberto[]): ItemDoRecordatorio[] => itens.map(comoCalculo);
-
-function comoItem(i: typeof recordatorioItens.$inferSelect): ItemAberto {
-  return {
-    id: i.id,
-    foodId: i.foodId,
-    alimentoNome: i.alimentoNome,
-    quantidadeG: i.quantidadeG,
-    medida: i.medida ?? null,
-    medidaCaseiraTxt: i.medidaCaseiraTxt,
-    descricao: i.descricao,
-    congelado: i.foodId && i.nutrientes ? lerCongelados(i.nutrientes) : null,
-  };
-}
-
-/** Agrupa os itens (já na ordem gravada) em refeições: itens seguidos com a mesma refeição, nome, horário e local. */
-export function agruparRefeicoes(linhas: (typeof recordatorioItens.$inferSelect)[]): RefeicaoAberta[] {
-  const out: RefeicaoAberta[] = [];
-  for (const l of [...linhas].sort((a, b) => a.ordem - b.ordem)) {
-    const horario = l.horario?.slice(0, 5) ?? null;
-    const ultima = out[out.length - 1];
-    if (ultima && ultima.refeicao === l.refeicao && ultima.refeicaoNome === l.refeicaoNome && ultima.horario === horario && ultima.local === l.local) ultima.itens.push(comoItem(l));
-    else out.push({ refeicao: l.refeicao, refeicaoNome: l.refeicaoNome, horario, local: l.local, itens: [comoItem(l)] });
-  }
-  return out;
-}
-
 export type RecordatorioNaLista = { id: string; diaRelatado: string; diaAtipico: boolean; itens: number; kcal: number | null };
 
 /** RN-544: a lista da aba (dia relatado, nº de itens, kcal total). Com linhas, grava UM `auditRead` de lista (entidade `recordatorio`). */
@@ -355,51 +307,59 @@ export async function listarRecordatorios(ctx: TenantContext, patientId: string,
   );
 }
 
-export type RecordatorioAberto = {
+/** O que a tela compara com o total (RN-543): o peso (g/kg), a meta do plano **publicado** e o cálculo de GET mais recente. */
+export type ReferenciasDoPaciente = { pesoKg: number | null; metaKcal: number | null; getKcal: number | null };
+
+/**
+ * RN-543: o peso e o GET pela função existente `contextoDoPaciente` (as duas leituras já são auditadas, como em "Usar como
+ * meta do plano") e a meta do plano publicado (`meal_plans.meta_kcal`). Sem plano ou sem GET, nulo. Não grava nada.
+ */
+export async function referenciasDoPaciente(ctx: TenantContext, patientId: string, tenant: { fuso: string }, deps: Deps = {}): Promise<ReferenciasDoPaciente> {
+  soNutri(ctx);
+  if (!idValido(patientId)) return { pesoKg: null, metaKcal: null, getKcal: null };
+  const db = deps.db ?? getDb();
+  const [contexto, plano] = await Promise.all([
+    contextoDoPaciente(ctx, patientId, tenant.fuso, db),
+    withTenant(ctx, async (tx) => (await tx.select({ meta: mealPlans.metaKcal }).from(mealPlans).where(and(eq(mealPlans.patientId, patientId), eq(mealPlans.status, 'publicado'))))[0], db),
+  ]);
+  return { pesoKg: contexto.pesoKg, metaKcal: plano?.meta ?? null, getKcal: contexto.calculos[0]?.kcal ?? null };
+}
+
+export type RecordatorioAberto = ReferenciasDoPaciente & {
   id: string;
   diaRelatado: string;
   diaAtipico: boolean;
   observacao: string | null;
   refeicoes: RefeicaoAberta[];
-  /** O peso da última antropometria (g/kg) e as duas linhas da RN-543 (calculadas na leitura, nunca gravadas). */
-  pesoKg: number | null;
-  metaKcal: number | null;
-  getKcal: number | null;
   comparacao: ReturnType<typeof comparacaoDoRecordatorio>;
 };
 
-/** RN-544: abre um recordatório (com o id no `auditRead`) e traz o peso, a meta do plano publicado e o último GET (RN-543). Outro paciente ou consultório → nulo. */
+/** RN-544: abre um recordatório (com o id no `auditRead`) e traz as referências da RN-543. Outro paciente ou consultório → nulo. */
 export async function abrirRecordatorio(ctx: TenantContext, patientId: string, id: string, tenant: { fuso: string }, deps: Deps = {}): Promise<RecordatorioAberto | null> {
   soNutri(ctx);
   if (!idValido(patientId) || !idValido(id)) return null;
-  const db = deps.db ?? getDb();
   const lido = await withTenant(
     ctx,
     async (tx) => {
       const [r] = await tx.select().from(recordatorios).where(and(eq(recordatorios.id, id), eq(recordatorios.patientId, patientId)));
       if (!r) return null;
       const itens = await tx.select().from(recordatorioItens).where(eq(recordatorioItens.recordatorioId, id));
-      const [plano] = await tx.select({ meta: mealPlans.metaKcal }).from(mealPlans).where(and(eq(mealPlans.patientId, patientId), eq(mealPlans.status, 'publicado')));
       await auditRead(tx, { entidade: 'recordatorio', entidadeId: id, patientId });
-      return { r, itens, metaKcal: plano?.meta ?? null };
+      return { r, itens };
     },
-    db,
+    deps.db ?? getDb(),
   );
   if (!lido) return null;
-  // peso e GET pela função do plano (as duas leituras já são auditadas, como em "Usar como meta do plano")
-  const contexto = await contextoDoPaciente(ctx, patientId, tenant.fuso, db);
+  const ref = await referenciasDoPaciente(ctx, patientId, tenant, deps);
   const refeicoes = agruparRefeicoes(lido.itens);
   const total = totalDoRecordatorio(itensParaCalculo(refeicoes.flatMap((x) => x.itens)));
-  const getKcal = contexto.calculos[0]?.kcal ?? null;
   return {
     id: lido.r.id,
     diaRelatado: lido.r.diaRelatado,
     diaAtipico: lido.r.diaAtipico,
     observacao: lido.r.observacao,
     refeicoes,
-    pesoKg: contexto.pesoKg,
-    metaKcal: lido.metaKcal,
-    getKcal,
-    comparacao: comparacaoDoRecordatorio(total.total.kcal, lido.metaKcal, getKcal),
+    ...ref,
+    comparacao: comparacaoDoRecordatorio(total.total.kcal, ref.metaKcal, ref.getKcal),
   };
 }

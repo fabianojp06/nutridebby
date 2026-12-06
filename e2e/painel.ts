@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import type { IdsDoPainel } from './painel-rotas';
 import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { avaliar, marcarParaPaciente, pacienteNoPortal, publicarPlanoSimples } from './portal';
+import { recordatorioPeloPainel } from './recordatorio';
 
 type IncompletoDoAxe = Awaited<ReturnType<AxeBuilder['analyze']>>['incomplete'][number];
 
@@ -335,6 +336,8 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
       expect(id, `link "Ver registro" da meta: ${href}`).not.toBeNull();
       return id![1];
     })(),
+    // Plano 27 (US-526): o recordatório pelo caminho real (a busca de alimento do editor e "Salvar recordatório")
+    recordatorio: await recordatorioPeloPainel(nutri, p),
     duvida: await duvidaDiretaDaSegunda(browser, nutri, ipIaNutri),
     envio: await (async () => {
       await expect

@@ -45,6 +45,7 @@ export const MSG_RECORDATORIO = {
   voltar: 'Voltar para Anamnese',
   bloqueado: 'Paciente bloqueado: só consulta.',
   sairSemSalvar: 'Sair sem salvar? As mudanças serão perdidas.',
+  sair: { sair: 'Sair', continuar: 'Continuar editando' },
   resumoErros: (n: number) => (n === 1 ? 'Corrija 1 campo para salvar.' : `Corrija ${n} campos para salvar.`),
   erro: {
     dia: (de: string) => `Escolha um dia entre ${de} e hoje`,

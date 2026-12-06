@@ -46,6 +46,7 @@ export const LEITURAS_NEGADAS: readonly LeituraNegada[] = [
   { modulo: '@/modules/financeiro/cobranca', funcoes: 'todas', motivo: 'a Cobrança da consulta é só da nutricionista (RE-D61)' },
   { modulo: '@/modules/agenda/presenca', funcoes: ['consultaParaIniciarAtendimento'], motivo: '"Iniciar atendimento" lê consultations (vazio calado na sessão dela)' },
   { modulo: '@/modules/agenda/consultas', funcoes: ['motivoDoCancelamentoDaNutri'], motivo: 'o motivo do cancelamento é só da nutricionista (RE-D44)' },
+  { modulo: '@/modules/recordatorio/recordatorios', funcoes: ['listarRecordatorios', 'abrirRecordatorio', 'referenciasDoPaciente', 'salvarRecordatorio'], motivo: 'o recordatório 24 h é registro clínico só da nutricionista (Plano 27, RN-540 a RN-544, QP-D16)' },
 ];
 
 /** RN-515: a única leitura auditada que a recepção faz é a do cadastro do paciente (entidade `patients`). */

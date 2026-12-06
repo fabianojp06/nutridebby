@@ -44,15 +44,15 @@ describe('totalDoRecordatorio (CS-522, RN-542)', () => {
 
 describe('microsDoRecordatorio (RN-235, RN-236)', () => {
   it('soma pelo catálogo do plano e conta os itens sem valor do nutriente', () => {
-    const itens = [item('a', 200, pao, { calcio: 10, ferro: null }), item('b', 50, cafe, { calcio: 4 }), item('c', null, null)];
-    const m = microsDoRecordatorio(itens, ['calcio', 'ferro'] as const);
+    const itens = [item('a', 200, pao, { calcio_mg: 10, ferro_mg: null }), item('b', 50, cafe, { calcio_mg: 4 }), item('c', null, null)];
+    const m = microsDoRecordatorio(itens, ['calcio_mg', 'ferro_mg'] as const);
     const doPlano = totalMicros(
       [{ itens: itens.slice(0, 2).map((i) => ({ id: i.id, quantidadeG: i.quantidadeG, porCem: i.porCem!, substituiItemId: null, micros: i.micros })) }],
-      ['calcio', 'ferro'] as const,
+      ['calcio_mg', 'ferro_mg'] as const,
     );
     expect(m).toEqual(doPlano);
-    expect(m.calcio.total).toBe(22);
-    expect(m.ferro.semValor).toBe(2);
+    expect(m.calcio_mg.total).toBe(22);
+    expect(m.ferro_mg.semValor).toBe(2);
   });
 });
 

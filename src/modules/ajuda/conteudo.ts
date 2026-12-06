@@ -316,6 +316,40 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
+    // Plano 27 (T9b, RNF-525): o recordatório 24 h da aba Anamnese; antes do `prontuario` (a ordem decide)
+    id: 'recordatorio',
+    versao: 1,
+    padrao: new RegExp(`^/painel/pacientes/${ID}/anamnese/recordatorios(/.*)?$`),
+    titulo: 'Recordatório 24 h',
+    ajuda: {
+      resumo: 'O que o paciente comeu em um dia, registrado por você na consulta, com o cálculo de energia e nutrientes pronto.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Novo recordatório" e escolha o "Dia relatado": normalmente, o dia anterior à consulta. Marque "Dia fora do comum" se não foi um dia típico.',
+            'Em cada refeição, use "Incluir alimento" para buscar o alimento e informe a quantidade em gramas ou em medida caseira. Para o que não está na lista, use "Item sem cadastro": ele fica sem cálculo.',
+            'O "Total do dia" muda enquanto você digita. Para ver os micronutrientes, toque em "Ver todos os nutrientes".',
+            'Use "Salvar recordatório" para guardar. O recordatório não é salvo sozinho.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Os valores ficam guardados como estavam ao salvar: mudar um "Meu alimento" depois não muda um recordatório já salvo.',
+            'A comparação mostra a meta do plano publicado e o último gasto energético; a linha some quando não há plano ou cálculo.',
+            'O recordatório é só seu: o paciente não o vê no app, mas ele entra na cópia dos dados e no prontuário em PDF.',
+            'Recordatório não é apagado: para corrigir, abra-o e salve de novo. O paciente arquivado também recebe recordatório; o bloqueado só pode ser consultado.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'recordatorio-incluir-refeicao', titulo: 'Incluir refeição', texto: 'Cada refeição tem o horário, o local e os alimentos. Inclua quantas o paciente relatar (até 12).' },
+      { alvo: 'recordatorio-total', titulo: 'Total do dia', texto: 'Energia, proteína, carboidrato, lipídio e fibra do dia, com a comparação com a meta do plano e o gasto energético. Itens sem cadastro ficam fora da conta e são contados.' },
+    ],
+  },
+  {
     // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
     // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). A parte do gasto energético entra na T11.
     id: 'avaliacao-fisica',
