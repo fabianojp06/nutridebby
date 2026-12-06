@@ -106,7 +106,7 @@ export async function listarFormularios(
       const marca = await marcaNaTransacao(tx, ctx.tenantId);
       const ids = modelos.map((m) => m.id);
       const atualizados = new Map(
-        (ids.length ? await tx.select({ id: anamnesisTemplates.id, updatedAt: anamnesisTemplates.updatedAt }).from(anamnesisTemplates).where(inArray(anamnesisTemplates.id, ids)) : []).map(
+        (ids.length ? await tx.select({ id: anamnesisTemplates.id, updatedAt: anamnesisTemplates.updatedAt }).from(anamnesisTemplates).where(and(inArray(anamnesisTemplates.id, ids), eq(anamnesisTemplates.finalidade, 'anamnese'))) : []).map(
           (m) => [m.id, m],
         ),
       );
