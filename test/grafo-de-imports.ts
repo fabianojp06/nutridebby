@@ -9,6 +9,14 @@ const CODIGO = /\.(tsx?|mts|cts|jsx?|mjs|cjs)$/;
 const tipoDoScript = (arquivo: string) =>
   /\.tsx$/.test(arquivo) ? ts.ScriptKind.TSX : /\.jsx$/.test(arquivo) ? ts.ScriptKind.JSX : /\.(js|mjs|cjs)$/.test(arquivo) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
 
+/** O especificador de `import('…')` ou `require('…')` (com texto literal) no nó, ou null se o nó não é um deles. */
+export function especificadorDinamico(n: ts.Node): string | null {
+  if (!ts.isCallExpression(n)) return null;
+  const chamada = n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === 'require');
+  const [arg] = n.arguments;
+  return chamada && arg && ts.isStringLiteralLike(arg) ? arg.text : null;
+}
+
 /**
  * Especificadores importados em tempo de execução (pela árvore sintática do TypeScript): `import`, `export … from`,
  * `import('…')` e `require('…')`. `import type`/`export type` (a declaração inteira) somem na compilação e não contam;
@@ -22,10 +30,9 @@ function especificadores(fonte: string, arquivo: string): string[] {
       if (!n.importClause?.isTypeOnly && ts.isStringLiteral(n.moduleSpecifier)) out.push(n.moduleSpecifier.text);
     } else if (ts.isExportDeclaration(n)) {
       if (!n.isTypeOnly && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) out.push(n.moduleSpecifier.text);
-    } else if (ts.isCallExpression(n)) {
-      const chamada = n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === 'require');
-      const [arg] = n.arguments;
-      if (chamada && arg && ts.isStringLiteralLike(arg)) out.push(arg.text);
+    } else {
+      const dinamico = especificadorDinamico(n);
+      if (dinamico !== null) out.push(dinamico);
     }
     ts.forEachChild(n, visitar);
   };
@@ -34,7 +41,7 @@ function especificadores(fonte: string, arquivo: string): string[] {
 }
 
 /** Arquivo do projeto que o especificador aponta (alias `@/` = `src/`), ou null para pacote (node_modules, node:). */
-function resolver(spec: string, de: string, raiz: string): string | null {
+export function resolver(spec: string, de: string, raiz: string = RAIZ): string | null {
   const base = spec.startsWith('@/') ? path.join(raiz, 'src', spec.slice(2)) : spec.startsWith('.') ? path.resolve(path.dirname(de), spec) : null;
   if (!base) return null;
   for (const c of [base, ...EXTENSOES.map((e) => base + e)]) if (existsSync(c) && statSync(c).isFile()) return c;

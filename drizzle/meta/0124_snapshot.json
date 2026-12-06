@@ -1,5 +1,5 @@
 {
-  "id": "975a33cc-249a-4aea-b442-82e3de9aecba",
+  "id": "9de0987c-48fd-4277-999b-0b042f482d11",
   "prevId": "6af1ca8c-8353-4e3b-8e7b-95ef2934777d",
   "version": "7",
   "dialect": "postgresql",
@@ -1851,25 +1851,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "fonte": {
-          "name": "fonte",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'propria'"
-        },
-        "fonte_ref": {
-          "name": "fonte_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nome_original": {
-          "name": "nome_original",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1891,21 +1872,6 @@
           "columns": [
             {
               "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "foods_grupo_idx": {
-          "name": "foods_grupo_idx",
-          "columns": [
-            {
-              "expression": "grupo",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1940,21 +1906,13 @@
           "columns": [
             "taco_id"
           ]
-        },
-        "foods_fonte_ref_unique": {
-          "name": "foods_fonte_ref_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "fonte",
-            "fonte_ref"
-          ]
         }
       },
       "policies": {},
       "checkConstraints": {
         "foods_origem_valida": {
           "name": "foods_origem_valida",
-          "value": "(\"foods\".\"tenant_id\" is null) = (\"foods\".\"fonte\" <> 'propria') and (\"foods\".\"fonte\" = 'propria') = (\"foods\".\"fonte_ref\" is null) and (\"foods\".\"taco_id\" is not null) = (\"foods\".\"fonte\" = 'taco')"
+          "value": "(\"foods\".\"tenant_id\" is null) = (\"foods\".\"taco_id\" is not null)"
         },
         "foods_proprio_completo": {
           "name": "foods_proprio_completo",
@@ -1962,7 +1920,7 @@
         },
         "foods_valores_faixa": {
           "name": "foods_valores_faixa",
-          "value": "coalesce(\"foods\".\"kcal\", 0) between 0 and 1000 and coalesce(\"foods\".\"proteina_g\", 0) between 0 and 100 and coalesce(\"foods\".\"carboidrato_g\", 0) between 0 and 100 and coalesce(\"foods\".\"lipidio_g\", 0) between 0 and 100 and coalesce(\"foods\".\"fibra_g\", 0) between 0 and 100"
+          "value": "coalesce(\"foods\".\"kcal\", 0) between 0 and 900 and coalesce(\"foods\".\"proteina_g\", 0) between 0 and 100 and coalesce(\"foods\".\"carboidrato_g\", 0) between 0 and 100 and coalesce(\"foods\".\"lipidio_g\", 0) between 0 and 100 and coalesce(\"foods\".\"fibra_g\", 0) between 0 and 100"
         },
         "foods_grupo_valido": {
           "name": "foods_grupo_valido",
@@ -1971,18 +1929,6 @@
         "foods_nome_tamanho": {
           "name": "foods_nome_tamanho",
           "value": "char_length(\"foods\".\"nome\") between 2 and 120"
-        },
-        "foods_fonte_valida": {
-          "name": "foods_fonte_valida",
-          "value": "\"foods\".\"fonte\" in ('taco', 'usda', 'tbca', 'propria')"
-        },
-        "foods_fonte_ref_tamanho": {
-          "name": "foods_fonte_ref_tamanho",
-          "value": "\"foods\".\"fonte_ref\" is null or char_length(\"foods\".\"fonte_ref\") between 1 and 40"
-        },
-        "foods_nome_original_valido": {
-          "name": "foods_nome_original_valido",
-          "value": "\"foods\".\"nome_original\" is null or (\"foods\".\"fonte\" = 'usda' and char_length(\"foods\".\"nome_original\") between 2 and 200)"
         }
       },
       "isRLSEnabled": false
@@ -2549,765 +2495,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.listas_substituicao": {
-      "name": "listas_substituicao",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "orientacao": {
-          "name": "orientacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "listas_substituicao_tenant_id_tenants_id_fk": {
-          "name": "listas_substituicao_tenant_id_tenants_id_fk",
-          "tableFrom": "listas_substituicao",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "listas_substituicao_tenant_id_unique": {
-          "name": "listas_substituicao_tenant_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        },
-        "listas_substituicao_nome_unique": {
-          "name": "listas_substituicao_nome_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "nome"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "listas_substituicao_textos_tamanho": {
-          "name": "listas_substituicao_textos_tamanho",
-          "value": "char_length(\"listas_substituicao\".\"nome\") between 1 and 80 and char_length(\"listas_substituicao\".\"orientacao\") <= 1000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.listas_substituicao_grupos": {
-      "name": "listas_substituicao_grupos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lista_id": {
-          "name": "lista_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "listas_substituicao_grupos_lista_idx": {
-          "name": "listas_substituicao_grupos_lista_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lista_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "listas_substituicao_grupos_lista_fk": {
-          "name": "listas_substituicao_grupos_lista_fk",
-          "tableFrom": "listas_substituicao_grupos",
-          "tableTo": "listas_substituicao",
-          "columnsFrom": [
-            "tenant_id",
-            "lista_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "listas_substituicao_grupos_tenant_lista_id_unique": {
-          "name": "listas_substituicao_grupos_tenant_lista_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "lista_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "listas_substituicao_grupos_nome_tamanho": {
-          "name": "listas_substituicao_grupos_nome_tamanho",
-          "value": "char_length(\"listas_substituicao_grupos\".\"nome\") between 1 and 60"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.listas_substituicao_itens": {
-      "name": "listas_substituicao_itens",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lista_id": {
-          "name": "lista_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grupo_id": {
-          "name": "grupo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "food_id": {
-          "name": "food_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantidade_g": {
-          "name": "quantidade_g",
-          "type": "numeric(7, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "medida": {
-          "name": "medida",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "listas_substituicao_itens_grupo_idx": {
-          "name": "listas_substituicao_itens_grupo_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "grupo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "listas_substituicao_itens_alimento_idx": {
-          "name": "listas_substituicao_itens_alimento_idx",
-          "columns": [
-            {
-              "expression": "food_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "listas_substituicao_itens_food_id_foods_id_fk": {
-          "name": "listas_substituicao_itens_food_id_foods_id_fk",
-          "tableFrom": "listas_substituicao_itens",
-          "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "listas_substituicao_itens_grupo_fk": {
-          "name": "listas_substituicao_itens_grupo_fk",
-          "tableFrom": "listas_substituicao_itens",
-          "tableTo": "listas_substituicao_grupos",
-          "columnsFrom": [
-            "tenant_id",
-            "lista_id",
-            "grupo_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "lista_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "listas_substituicao_itens_quantidade_faixa": {
-          "name": "listas_substituicao_itens_quantidade_faixa",
-          "value": "\"listas_substituicao_itens\".\"quantidade_g\" between 0.1 and 5000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.refeicoes_modelo": {
-      "name": "refeicoes_modelo",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tipo": {
-          "name": "tipo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "horario": {
-          "name": "horario",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "modo": {
-          "name": "modo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'calculado'"
-        },
-        "descricao_livre": {
-          "name": "descricao_livre",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "observacao": {
-          "name": "observacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "refeicoes_modelo_tenant_idx": {
-          "name": "refeicoes_modelo_tenant_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tipo",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "refeicoes_modelo_tenant_id_tenants_id_fk": {
-          "name": "refeicoes_modelo_tenant_id_tenants_id_fk",
-          "tableFrom": "refeicoes_modelo",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "refeicoes_modelo_tenant_id_unique": {
-          "name": "refeicoes_modelo_tenant_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "refeicoes_modelo_tipo_valido": {
-          "name": "refeicoes_modelo_tipo_valido",
-          "value": "\"refeicoes_modelo\".\"tipo\" in ('Café da manhã', 'Lanche da manhã', 'Almoço', 'Lanche da tarde', 'Jantar', 'Ceia', 'Outra')"
-        },
-        "refeicoes_modelo_modo_valido": {
-          "name": "refeicoes_modelo_modo_valido",
-          "value": "\"refeicoes_modelo\".\"modo\" in ('calculado', 'livre')"
-        },
-        "refeicoes_modelo_textos_tamanho": {
-          "name": "refeicoes_modelo_textos_tamanho",
-          "value": "char_length(\"refeicoes_modelo\".\"nome\") between 1 and 60 and char_length(\"refeicoes_modelo\".\"observacao\") <= 2000 and (\"refeicoes_modelo\".\"descricao_livre\" is null or char_length(\"refeicoes_modelo\".\"descricao_livre\") <= 2000)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.refeicoes_modelo_itens": {
-      "name": "refeicoes_modelo_itens",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refeicao_id": {
-          "name": "refeicao_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "food_id": {
-          "name": "food_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantidade_g": {
-          "name": "quantidade_g",
-          "type": "numeric(7, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "medida": {
-          "name": "medida",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "substitui_item_id": {
-          "name": "substitui_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "refeicoes_modelo_itens_refeicao_idx": {
-          "name": "refeicoes_modelo_itens_refeicao_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "refeicao_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "refeicoes_modelo_itens_alimento_idx": {
-          "name": "refeicoes_modelo_itens_alimento_idx",
-          "columns": [
-            {
-              "expression": "food_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "refeicoes_modelo_itens_food_id_foods_id_fk": {
-          "name": "refeicoes_modelo_itens_food_id_foods_id_fk",
-          "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "refeicoes_modelo_itens_refeicao_fk": {
-          "name": "refeicoes_modelo_itens_refeicao_fk",
-          "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "refeicoes_modelo",
-          "columnsFrom": [
-            "tenant_id",
-            "refeicao_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "refeicoes_modelo_itens_principal_fk": {
-          "name": "refeicoes_modelo_itens_principal_fk",
-          "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "refeicoes_modelo_itens",
-          "columnsFrom": [
-            "tenant_id",
-            "refeicao_id",
-            "substitui_item_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "refeicao_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "refeicoes_modelo_itens_tenant_refeicao_id_unique": {
-          "name": "refeicoes_modelo_itens_tenant_refeicao_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "refeicao_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "refeicoes_modelo_itens_quantidade_faixa": {
-          "name": "refeicoes_modelo_itens_quantidade_faixa",
-          "value": "\"refeicoes_modelo_itens\".\"quantidade_g\" between 0.1 and 5000"
-        },
-        "refeicoes_modelo_itens_nao_substitui_a_si": {
-          "name": "refeicoes_modelo_itens_nao_substitui_a_si",
-          "value": "\"refeicoes_modelo_itens\".\"substitui_item_id\" is null or \"refeicoes_modelo_itens\".\"substitui_item_id\" <> \"refeicoes_modelo_itens\".\"id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.referencias_nutrientes": {
-      "name": "referencias_nutrientes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fonte": {
-          "name": "fonte",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valores": {
-          "name": "valores",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "referencias_nutrientes_tenant_id_tenants_id_fk": {
-          "name": "referencias_nutrientes_tenant_id_tenants_id_fk",
-          "tableFrom": "referencias_nutrientes",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "referencias_nutrientes_tenant_id_unique": {
-          "name": "referencias_nutrientes_tenant_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        },
-        "referencias_nutrientes_nome_unique": {
-          "name": "referencias_nutrientes_nome_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "nome"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "referencias_nutrientes_textos_tamanho": {
-          "name": "referencias_nutrientes_textos_tamanho",
-          "value": "char_length(\"referencias_nutrientes\".\"nome\") between 1 and 80 and char_length(\"referencias_nutrientes\".\"fonte\") between 2 and 300"
-        },
-        "referencias_nutrientes_valores_objeto": {
-          "name": "referencias_nutrientes_valores_objeto",
-          "value": "jsonb_typeof(\"referencias_nutrientes\".\"valores\") = 'object'"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.content_audience": {
@@ -9981,6 +9168,271 @@
       },
       "isRLSEnabled": false
     },
+    "public.patient_cadastro": {
+      "name": "patient_cadastro",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "patient_id": {
+          "name": "patient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cpf": {
+          "name": "cpf",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nome_social": {
+          "name": "nome_social",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identidade_genero": {
+          "name": "identidade_genero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "estado_civil": {
+          "name": "estado_civil",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "escolaridade": {
+          "name": "escolaridade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ocupacao": {
+          "name": "ocupacao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nacionalidade": {
+          "name": "nacionalidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "naturalidade": {
+          "name": "naturalidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "telefone_fixo_e164": {
+          "name": "telefone_fixo_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cep": {
+          "name": "cep",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logradouro": {
+          "name": "logradouro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "numero": {
+          "name": "numero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "complemento": {
+          "name": "complemento",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bairro": {
+          "name": "bairro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cidade": {
+          "name": "cidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uf": {
+          "name": "uf",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "observacao": {
+          "name": "observacao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "patient_cadastro_cpf_unico": {
+          "name": "patient_cadastro_cpf_unico",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cpf",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"patient_cadastro\".\"cpf\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "patient_cadastro_paciente_fk": {
+          "name": "patient_cadastro_paciente_fk",
+          "tableFrom": "patient_cadastro",
+          "tableTo": "patients",
+          "columnsFrom": [
+            "tenant_id",
+            "patient_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "patient_cadastro_paciente_unique": {
+          "name": "patient_cadastro_paciente_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "patient_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "patient_cadastro_cpf_check": {
+          "name": "patient_cadastro_cpf_check",
+          "value": "\"patient_cadastro\".\"cpf\" ~ '^[0-9]{11}$'"
+        },
+        "patient_cadastro_nome_social_check": {
+          "name": "patient_cadastro_nome_social_check",
+          "value": "char_length(\"patient_cadastro\".\"nome_social\") between 2 and 120"
+        },
+        "patient_cadastro_identidade_genero_check": {
+          "name": "patient_cadastro_identidade_genero_check",
+          "value": "\"patient_cadastro\".\"identidade_genero\" in ('mulher', 'homem', 'nao_binario', 'outra', 'prefere_nao_informar')"
+        },
+        "patient_cadastro_estado_civil_check": {
+          "name": "patient_cadastro_estado_civil_check",
+          "value": "\"patient_cadastro\".\"estado_civil\" in ('solteiro', 'casado', 'uniao_estavel', 'separado', 'divorciado', 'viuvo')"
+        },
+        "patient_cadastro_escolaridade_check": {
+          "name": "patient_cadastro_escolaridade_check",
+          "value": "\"patient_cadastro\".\"escolaridade\" in ('sem_escolaridade', 'fundamental_incompleto', 'fundamental_completo', 'medio_incompleto', 'medio_completo', 'superior_incompleto', 'superior_completo', 'pos_graduacao')"
+        },
+        "patient_cadastro_ocupacao_check": {
+          "name": "patient_cadastro_ocupacao_check",
+          "value": "char_length(\"patient_cadastro\".\"ocupacao\") between 2 and 80"
+        },
+        "patient_cadastro_nacionalidade_check": {
+          "name": "patient_cadastro_nacionalidade_check",
+          "value": "char_length(\"patient_cadastro\".\"nacionalidade\") between 2 and 60"
+        },
+        "patient_cadastro_naturalidade_check": {
+          "name": "patient_cadastro_naturalidade_check",
+          "value": "char_length(\"patient_cadastro\".\"naturalidade\") between 2 and 80"
+        },
+        "patient_cadastro_telefone_fixo_e164_check": {
+          "name": "patient_cadastro_telefone_fixo_e164_check",
+          "value": "\"patient_cadastro\".\"telefone_fixo_e164\" ~ '^\\+[1-9][0-9]{7,14}$'"
+        },
+        "patient_cadastro_cep_check": {
+          "name": "patient_cadastro_cep_check",
+          "value": "\"patient_cadastro\".\"cep\" ~ '^[0-9]{8}$'"
+        },
+        "patient_cadastro_logradouro_check": {
+          "name": "patient_cadastro_logradouro_check",
+          "value": "char_length(\"patient_cadastro\".\"logradouro\") between 2 and 120"
+        },
+        "patient_cadastro_numero_check": {
+          "name": "patient_cadastro_numero_check",
+          "value": "char_length(\"patient_cadastro\".\"numero\") between 1 and 10"
+        },
+        "patient_cadastro_complemento_check": {
+          "name": "patient_cadastro_complemento_check",
+          "value": "char_length(\"patient_cadastro\".\"complemento\") between 1 and 60"
+        },
+        "patient_cadastro_bairro_check": {
+          "name": "patient_cadastro_bairro_check",
+          "value": "char_length(\"patient_cadastro\".\"bairro\") between 2 and 60"
+        },
+        "patient_cadastro_cidade_check": {
+          "name": "patient_cadastro_cidade_check",
+          "value": "char_length(\"patient_cadastro\".\"cidade\") between 2 and 60"
+        },
+        "patient_cadastro_uf_check": {
+          "name": "patient_cadastro_uf_check",
+          "value": "\"patient_cadastro\".\"uf\" in ('AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO')"
+        },
+        "patient_cadastro_observacao_check": {
+          "name": "patient_cadastro_observacao_check",
+          "value": "char_length(\"patient_cadastro\".\"observacao\") between 1 and 1000"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.patient_tag_links": {
       "name": "patient_tag_links",
       "schema": "",
@@ -10986,45 +10438,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "modo": {
-          "name": "modo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'calculado'"
-        },
-        "referencia_id": {
-          "name": "referencia_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nutrientes_exibidos": {
-          "name": "nutrientes_exibidos",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "referencia_congelada": {
-          "name": "referencia_congelada",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "macros_prescritos": {
-          "name": "macros_prescritos",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mostrar_micros_pdf": {
-          "name": "mostrar_micros_pdf",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11236,26 +10649,6 @@
         "meal_plans_ia_origem_so_paciente": {
           "name": "meal_plans_ia_origem_so_paciente",
           "value": "\"meal_plans\".\"ia_origem_em\" is null or not \"meal_plans\".\"is_template\""
-        },
-        "meal_plans_modo_valido": {
-          "name": "meal_plans_modo_valido",
-          "value": "\"meal_plans\".\"modo\" in ('calculado', 'livre')"
-        },
-        "meal_plans_nutrientes_exibidos_limite": {
-          "name": "meal_plans_nutrientes_exibidos_limite",
-          "value": "cardinality(\"meal_plans\".\"nutrientes_exibidos\") <= 12"
-        },
-        "meal_plans_referencia_so_rascunho": {
-          "name": "meal_plans_referencia_so_rascunho",
-          "value": "\"meal_plans\".\"referencia_id\" is null or \"meal_plans\".\"status\" = 'rascunho'"
-        },
-        "meal_plans_referencia_congelada_publicada": {
-          "name": "meal_plans_referencia_congelada_publicada",
-          "value": "\"meal_plans\".\"referencia_congelada\" is null or \"meal_plans\".\"status\" <> 'rascunho'"
-        },
-        "meal_plans_macros_so_livre": {
-          "name": "meal_plans_macros_so_livre",
-          "value": "\"meal_plans\".\"macros_prescritos\" is null or \"meal_plans\".\"modo\" = 'livre'"
         }
       },
       "isRLSEnabled": false
@@ -11316,19 +10709,6 @@
         "recipe_content_id": {
           "name": "recipe_content_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dias_semana": {
-          "name": "dias_semana",
-          "type": "smallint[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{0,1,2,3,4,5,6}'::smallint[]"
-        },
-        "descricao_livre": {
-          "name": "descricao_livre",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -11449,330 +10829,6 @@
         "meals_textos_tamanho": {
           "name": "meals_textos_tamanho",
           "value": "char_length(\"meals\".\"nome\") between 1 and 60 and char_length(\"meals\".\"observacao\") <= 2000"
-        },
-        "meals_descricao_livre_tamanho": {
-          "name": "meals_descricao_livre_tamanho",
-          "value": "\"meals\".\"descricao_livre\" is null or char_length(\"meals\".\"descricao_livre\") <= 2000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.plano_conteudos": {
-      "name": "plano_conteudos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_id": {
-          "name": "plan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_id": {
-          "name": "content_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "titulo": {
-          "name": "titulo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "plano_conteudos_plano_idx": {
-          "name": "plano_conteudos_plano_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "plan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "plano_conteudos_conteudo_idx": {
-          "name": "plano_conteudos_conteudo_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "content_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"plano_conteudos\".\"content_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "plano_conteudos_plano_fk": {
-          "name": "plano_conteudos_plano_fk",
-          "tableFrom": "plano_conteudos",
-          "tableTo": "meal_plans",
-          "columnsFrom": [
-            "tenant_id",
-            "plan_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "plano_conteudos_plano_paciente_fk": {
-          "name": "plano_conteudos_plano_paciente_fk",
-          "tableFrom": "plano_conteudos",
-          "tableTo": "meal_plans",
-          "columnsFrom": [
-            "tenant_id",
-            "plan_id",
-            "patient_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id",
-            "patient_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "plano_conteudos_unique": {
-          "name": "plano_conteudos_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "plan_id",
-            "content_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "plano_conteudos_titulo_tamanho": {
-          "name": "plano_conteudos_titulo_tamanho",
-          "value": "char_length(\"plano_conteudos\".\"titulo\") between 1 and 120"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.plano_listas_substituicao": {
-      "name": "plano_listas_substituicao",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "patient_id": {
-          "name": "patient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_id": {
-          "name": "plan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lista_origem_id": {
-          "name": "lista_origem_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "orientacao": {
-          "name": "orientacao",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "conteudo": {
-          "name": "conteudo",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "copiada_em": {
-          "name": "copiada_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ordem": {
-          "name": "ordem",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "plano_listas_substituicao_plano_idx": {
-          "name": "plano_listas_substituicao_plano_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "plan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ordem",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "plano_listas_substituicao_plano_fk": {
-          "name": "plano_listas_substituicao_plano_fk",
-          "tableFrom": "plano_listas_substituicao",
-          "tableTo": "meal_plans",
-          "columnsFrom": [
-            "tenant_id",
-            "plan_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "plano_listas_substituicao_plano_paciente_fk": {
-          "name": "plano_listas_substituicao_plano_paciente_fk",
-          "tableFrom": "plano_listas_substituicao",
-          "tableTo": "meal_plans",
-          "columnsFrom": [
-            "tenant_id",
-            "plan_id",
-            "patient_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id",
-            "patient_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "plano_listas_substituicao_textos_tamanho": {
-          "name": "plano_listas_substituicao_textos_tamanho",
-          "value": "char_length(\"plano_listas_substituicao\".\"nome\") between 1 and 80 and char_length(\"plano_listas_substituicao\".\"orientacao\") <= 1000"
-        },
-        "plano_listas_substituicao_conteudo_valido": {
-          "name": "plano_listas_substituicao_conteudo_valido",
-          "value": "jsonb_typeof(\"plano_listas_substituicao\".\"conteudo\") = 'object' and octet_length(\"plano_listas_substituicao\".\"conteudo\"::text) <= 524288"
         }
       },
       "isRLSEnabled": false

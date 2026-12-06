@@ -9,8 +9,9 @@ import { DIA_CURTO, diaDaSemanaNoFuso, ORDEM_DIAS, refeicoesDoDia, rotuloDosDias
 import type { ItemDaListaLigada, ItemPlano, ListaLigada, PlanoCompleto, RefeicaoPlano } from '@/modules/plano-alimentar/tipos';
 import { kcalDo, quantidadeDoItem } from '@/modules/portal/plano';
 import type { CATEGORIAS_DA_IA_NUTRI } from '../campos-enviados';
+import { nomeSocialParaMascara } from '../nome-social-worker';
 import { TOKENS_ENTRADA_TETO_CONVERSA, TOKENS_INSTRUCOES_TETO, tokensDeBytes } from '../precos';
-import { mascarar, type AlvoDaMascara } from '../pseudonimizar';
+import { comNomeSocial, mascarar, type AlvoDaMascara } from '../pseudonimizar';
 import { ATENDIMENTOS_NO_CONTEXTO, ULTIMAS_MENSAGENS_DA_SESSAO, type TipoResposta } from './constantes';
 import { INSTRUCAO_CONVERSA, SISTEMA_CONVERSA } from './instrucoes';
 import { cortarParaCaber, type Trecho } from './montar-resposta';
@@ -19,11 +20,13 @@ import { cortarParaCaber, type Trecho } from './montar-resposta';
  * Plano 15 (§4.2 passo 2, §7.3, RNF-163): o contexto da pergunta, lido na SESSÃO DE PACIENTE sem conta (`semConta`, N7):
  * a RLS do portal isola o paciente, barra rascunho e STAFF_ONLY; o "só o publicado" é filtro explícito (a RLS do paciente
  * vê o `arquivado`). `auditar: false`: a montagem não grava "ler" (o registro é o `exportar` do portão). Índices locais
- * (#R refeição, #I item, #S substituição, #L{lista}-{grupo} grupo da lista de substituição ligada, #O orientação do
- * plano, #A orientação de atendimento); o mapa índice → linha fica no worker. Texto livre mascarado (nome, e-mail,
- * telefone e CPF do paciente; nomes da equipe; nome do consultório). ÚNICO arquivo novo que lê a tabela `user` (regra 1):
- * só `user.name` das contas de nutricionista do tenant. Só o worker importa (o job `ia-paciente`; guarda de grafo, T13).
- * Sem escrita: só leitura nas duas funções.
+ * (#R refeição, #I item, #S substituição, #L{lista}-{grupo} grupo da lista de substituição ligada, #O orientação do plano, #A orientação de atendimento); o mapa índice → linha
+ * fica no worker. Texto livre mascarado (nome, e-mail, telefone e CPF do paciente; nomes da equipe; nome do consultório).
+ * ÚNICO arquivo novo que lê a tabela `user` (regra 1): só `user.name` das contas de nutricionista do tenant. Só o worker
+ * importa (o job `ia-paciente`; guarda de grafo, T13). Sem escrita: só leitura nas duas funções.
+ * Plano 18 (RN-282, D19): o nome social do paciente também sai pela máscara (`outrosNomes`). A sessão de paciente sem
+ * login não lê `patient_cadastro`: o nome social é lido por `nomeSocialParaMascara` (contexto worker próprio) ANTES e fora
+ * desta transação; falhou a leitura, a montagem falha (nada sai sem a máscara).
  *
  * Plano 19 (RN-255, D25; RN-247 (h); RN-240): cada refeição vai com os dias em que vale e o contexto diz o dia de hoje no
  * fuso do consultório; "kcal do dia" é a do perfil de hoje (só com "mostrar calorias" no plano com alimentos: no texto
@@ -95,18 +98,24 @@ export function corpoDaConversa(
   return `${INSTRUCAO_CONVERSA}\n${JSON.stringify({ contexto: { plano: contexto.plano, orientacoes: contexto.orientacoes, indices: fontes.map((f) => f.indice) }, historico, pergunta })}`;
 }
 
-/** PM-3: o paciente (nome, e-mail, telefone), a equipe (só `user.name` das nutricionistas do tenant) e o consultório. */
-async function alvoDaMascara(tx: Tx, tenantId: string, patientId: string): Promise<AlvoDaMascara> {
+/**
+ * PM-3: o paciente (nome, e-mail, telefone), a equipe (só `user.name` das nutricionistas do tenant) e o consultório.
+ * Plano 18: e o nome social do paciente (já lido no contexto worker).
+ */
+async function alvoDaMascara(tx: Tx, tenantId: string, patientId: string, nomeSocial: string | null): Promise<AlvoDaMascara> {
   const [p] = await tx.select({ nome: patients.nome, email: patients.email, telefone: patients.telefoneE164 }).from(patients).where(eq(patients.id, patientId));
   const [t] = await tx.select({ nomeExibicao: tenants.nomeExibicao, nomeProfissional: tenants.nomeProfissional }).from(tenants).where(eq(tenants.id, tenantId));
   const equipe = await tx.select({ nome: user.name }).from(user).where(and(eq(user.tenantId, tenantId), eq(user.appRole, 'nutri')));
-  return {
-    nome: p?.nome ?? '',
-    email: p?.email ?? null,
-    telefone: p?.telefone ?? null,
-    outrosNomes: [...equipe.map((u) => u.nome), ...(t?.nomeProfissional ? [t.nomeProfissional] : [])].filter(Boolean),
-    frasesExatas: t?.nomeExibicao ? [t.nomeExibicao] : [],
-  };
+  return comNomeSocial(
+    {
+      nome: p?.nome ?? '',
+      email: p?.email ?? null,
+      telefone: p?.telefone ?? null,
+      outrosNomes: [...equipe.map((u) => u.nome), ...(t?.nomeProfissional ? [t.nomeProfissional] : [])].filter(Boolean),
+      frasesExatas: t?.nomeExibicao ? [t.nomeExibicao] : [],
+    },
+    nomeSocial,
+  );
 }
 
 /** O item como a tela do plano mostra (nome — quantidade · kcal); serve ao item da refeição e ao da lista. */
@@ -266,6 +275,7 @@ export function turnoDaConversa(o: {
 }
 
 export async function montarContexto(db: Db, d: { tenantId: string; patientId: string; mensagemId: string; agora?: Date }): Promise<ContextoDaConversa | null> {
+  const nomeSocial = await nomeSocialParaMascara(db, d.tenantId, d.patientId);
   return withTenant(
     sessaoDoPaciente(d.tenantId, d.patientId),
     async (tx) => {
@@ -278,7 +288,7 @@ export async function montarContexto(db: Db, d: { tenantId: string; patientId: s
       if (!pub) return null;
       const plano = await lerPlanoNaTransacao(tx, pub.id, { auditar: false, comMedidas: false });
       if (!plano || plano.status !== 'publicado') return null;
-      const alvo = await alvoDaMascara(tx, d.tenantId, d.patientId);
+      const alvo = await alvoDaMascara(tx, d.tenantId, d.patientId, nomeSocial);
       // RN-246: o dia de hoje no fuso do consultório (o mesmo dos lembretes e do portal)
       const [t] = await tx.select({ fuso: tenants.fuso }).from(tenants).where(eq(tenants.id, d.tenantId));
       const hoje = diaDaSemanaNoFuso(d.agora ?? new Date(), t?.fuso ?? 'America/Sao_Paulo');

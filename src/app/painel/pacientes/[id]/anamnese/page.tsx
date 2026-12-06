@@ -3,6 +3,7 @@ import { FocoNaAncora } from '@/components/foco-na-ancora';
 import { listarAnamneses, listarModelosUsaveis } from '@/modules/pacientes/anamnese';
 import { formatarData } from '@/modules/pacientes/datas';
 import { carregarProntuario } from '../prontuario';
+import { NavAnamnese } from './nav-anamnese';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,8 @@ export default async function AnamnesesPage({ params }: PageProps<'/painel/pacie
     <div className="space-y-8">
       {/* Plano 18 (RN-280): "Adicionar → Anamnese" chega em #modelo — o foco vai ao seletor de modelo */}
       <FocoNaAncora />
+      {/* Plano 27 (§4.1): Anamneses · Questionários (Recordatórios entra com a Tarefa 9a) */}
+      <NavAnamnese patientId={paciente.id} atual="anamneses" />
       {paciente.status !== 'bloqueado' && (
         <form method="get" action={`/painel/pacientes/${paciente.id}/anamnese/nova`} className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">

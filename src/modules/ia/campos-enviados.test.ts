@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
+import { avaliacaoCheia, PERC_GORDURA_BIA, PROIBIDOS_DA_CHEIA } from '../../../test/avaliacao-cheia';
 import { makeDb } from '../../../test/db';
-import { pacienteAutorizado, prontuarioCompleto } from '../../../test/ia';
+import { caminhoAte, fontesDe, grafoDeImports } from '../../../test/grafo-de-imports';
+import { cadastroCompletoNoBanco, pacienteAutorizado, PROIBIDOS_DO_CADASTRO, prontuarioCompleto } from '../../../test/ia';
 import { mensagemNoBanco } from '../../../test/ia-nutri';
+import { app as appConversa, depsApp, fecharHarnessDaConversa, pronto } from '../../../test/ia-nutri-conversa';
 import { novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { planoEmRascunho } from '../../../test/plano';
 import { closeDb } from '@/db/client';
@@ -24,12 +29,14 @@ import {
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { idTaco } from '@/modules/alimentos/taco';
+import { CIRCUNFERENCIAS_DA_IA } from '@/modules/pacientes/antropometria-constantes';
 import { hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
 import { ligarLista } from '@/modules/plano-alimentar/ligados';
 import { salvarLista } from '@/modules/plano-alimentar/listas';
 import { publicarPlano } from '@/modules/plano-alimentar/publicacao';
 import { CATEGORIAS, CATEGORIAS_DA_IA_NUTRI, CATEGORIAS_POR_USO, FRASE_DA_CATEGORIA, FRASE_DA_CATEGORIA_IA_NUTRI } from './campos-enviados';
 import { montarContexto } from './nutri-paciente/contexto';
+import { perguntar } from './nutri-paciente/conversa';
 import { montarPedidoDoRascunho, validarMetas } from './rascunho-dados';
 import { montarPedidoDoResumo } from './resumo-dados';
 
@@ -40,6 +47,9 @@ afterAll(async () => {
   await closeDb();
   await app.pool.end();
 });
+afterAll(fecharHarnessDaConversa);
+/** Plano 18 (RN-282): o nome social do paciente do cenário — só para a máscara; nunca sai. */
+const NOME_SOCIAL = 'Rosalinda Prado';
 const agora = new Date();
 const fuso = 'America/Sao_Paulo';
 
@@ -47,7 +57,14 @@ async function cenario() {
   const T = await novoTenant(app.db);
   const p = await pacienteAutorizado(app.db, T.ctx, { nome: 'Marcadora Silvestre', email: 'marcadora@teste.dev', telefoneE164: '+5511999990000', dataNascimento: '1980-05-17', sexo: 'F' });
   await prontuarioCompleto(app.db, T.ctx, p.id);
+  // Plano 18 (RN-282): o cadastro complementar com TODOS os campos preenchidos e um texto livre que cita o nome social
+  await cadastroCompletoNoBanco(app.db, T.ctx, p.id, NOME_SOCIAL);
   const w = { tenantId: T.tenantId, role: 'worker' as const };
+  await withTenant(
+    w,
+    (tx) => tx.update(consultations).set({ orientacoesPaciente: 'Rosalinda deve beber mais água (3).' }).where(and(eq(consultations.patientId, p.id), eq(consultations.data, '2026-09-01'))),
+    app.db,
+  );
   const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
   return { T, p: pp, w };
 }
@@ -73,6 +90,9 @@ const proibidos = (p: { id: string; tenantId: string; nome: string; email: strin
   'MARCADOR-REFEICAO-PLANO',
   '/exame/',
   '/diario_foto',
+  // Plano 18 (RN-282): o cadastro complementar nunca vai à IA; o nome social só serve para a máscara
+  'Rosalinda',
+  ...PROIBIDOS_DO_CADASTRO,
 ];
 
 /**
@@ -129,6 +149,7 @@ describe('F2 (parecer 3.2 (ii)) / D8: o que sai bate com o texto da autorizaçã
       expect((pedido.dados.diario as { resposta: string | null }[]).map((d) => d.resposta)).toContain('outra_coisa');
       expect(pedido.dados.exames).toHaveLength(2);
       expect(json).toContain('[removido]');
+      expect(json).toContain('[removido] deve beber mais água (3).'); // o nome social mascarado no texto livre (RN-282)
       expect(pedido.bytes).toBe(Buffer.byteLength(json, 'utf8'));
     }
     expect(sem.dados).not.toHaveProperty('notas');
@@ -183,7 +204,7 @@ describe('F2 (parecer 3.2 (ii)) / D8: o que sai bate com o texto da autorizaçã
 
   it('rascunho: só idade, sexo, metas e — com a caixa — a anamnese; restrições mascaradas', async () => {
     const { p, w } = await cenario();
-    const v = validarMetas({ metaKcal: '1800', proteinaPct: '20', carboidratoPct: '50', lipidioPct: '30', refeicoes: [{ nome: 'Almoço', horario: '12:00' }], restricoes: 'Marcadora não come carne.', considerarAnamnese: false });
+    const v = validarMetas({ metaKcal: '1800', proteinaPct: '20', carboidratoPct: '50', lipidioPct: '30', refeicoes: [{ nome: 'Almoço', horario: '12:00' }], restricoes: 'Marcadora não come carne. Rosalinda Prado evita lactose.', considerarAnamnese: false });
     if (!v.ok) throw new Error('metas');
     const ids = await idsDoProntuario(w, p.id);
     const sem = await withTenant(w, (tx) => montarPedidoDoRascunho(tx, p, v.metas, { agora, fuso }), app.db);
@@ -195,7 +216,7 @@ describe('F2 (parecer 3.2 (ii)) / D8: o que sai bate com o texto da autorizaçã
     for (const k of Object.keys(com.dados)) expect(CATEGORIAS_POR_USO.rascunho_plano).toContain(k);
     for (const x of proibidos(p)) expect(JSON.stringify(com.dados), x).not.toContain(x);
     for (const id of ids) expect(JSON.stringify(com.dados), id).not.toContain(id);
-    expect(JSON.stringify(com.dados)).toContain('[removido] não come carne.');
+    expect(JSON.stringify(com.dados)).toContain('[removido] não come carne. [removido] evita lactose.');
     expect(JSON.stringify(com.dados)).toContain('[removido] trabalha à noite.');
     expect(com.bytes).toBe(Buffer.byteLength(JSON.stringify(com.dados), 'utf8'));
   });
@@ -262,5 +283,117 @@ describe('Plano 15 (§7.3): o contrato do que sai na conversa da IA Nutri', () =
     });
     expect(Object.values(CATEGORIAS_POR_USO).flat()).not.toContain('perguntas');
     expect(FRASE_DA_CATEGORIA.perguntas).toBe(FRASE_DA_CATEGORIA_IA_NUTRI.perguntas);
+  });
+});
+
+describe('Plano 21 (RN-346, AF-D5, C-339, CS-332): a avaliação "cheia" no resumo — lista fechada, nada novo', () => {
+  it('circunferencias_cm só com CIRCUNFERENCIAS_DA_IA; gordura_pct só de dobras; peso, altura e IMC nulos quando estimados; IMC nulo na gestante; nenhuma chave nova', async () => {
+    const T = await novoTenant(app.db);
+    const p = await pacienteAutorizado(app.db, T.ctx, { dataNascimento: '1980-05-17', sexo: 'F' });
+    const base = { tenantId: T.tenantId, patientId: p.id };
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(anthropometry).values([
+          { ...base, data: '2026-06-01', pesoKg: 80.4, alturaCm: 170, protocolo: 'jp3', percGordura: 30.5, circunferencias: { braco: 31, cintura: 90, pescoco: 34 } },
+          avaliacaoCheia({ ...base, data: '2026-07-01', pesoKg: 77.77, alturaCm: 170 }),
+          { ...base, data: '2026-08-01', pesoKg: 79.3, alturaCm: 170, metodoComposicao: 'nenhum', fase: 'gestante', idadeGestacionalDias: 180, pesoPreGestacionalKg: 58 },
+          { ...base, data: '2026-09-01', pesoKg: 76, alturaCm: 168.5, alturaEstimada: true, metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', percGordura: 28.1, dobrasMm: { triceps: 18 } },
+          { ...base, data: '2026-09-02', pesoKg: 75.5, alturaCm: 170, metodoComposicao: 'weltman', fase: 'adulto', percGordura: 33.3, weltmanCm: { abdome_1: 96, abdome_2: 98 } },
+        ]),
+      app.db,
+    );
+    const w = { tenantId: T.tenantId, role: 'worker' as const };
+    const [pp] = await withTenant(w, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db);
+    const r = await withTenant(w, (tx) => montarPedidoDoResumo(tx, pp, { notasPrivadas: true, agora, fuso }), app.db);
+    type Medida = { indice: string; data: string; peso_kg: number | null; altura_cm: number | null; imc: number | null; gordura_pct: number | null; circunferencias_cm: Record<string, number> };
+    const medidas = r.dados.medidas as Medida[];
+    expect(medidas.map((m) => m.data)).toEqual(['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02']);
+    for (const m of medidas) {
+      expect(Object.keys(m).sort(), m.data).toEqual(['altura_cm', 'circunferencias_cm', 'data', 'gordura_pct', 'imc', 'indice', 'peso_kg']);
+      for (const k of Object.keys(m.circunferencias_cm)) expect(CIRCUNFERENCIAS_DA_IA, `${m.data}: ${k}`).toContain(k);
+    }
+    const [legada, cheia, gestante, dobras, weltman] = medidas;
+    expect(legada).toMatchObject({ peso_kg: 80.4, altura_cm: 170, imc: 27.82, gordura_pct: 30.5, circunferencias_cm: { braco: 31, cintura: 90 } });
+    expect(legada.circunferencias_cm).not.toHaveProperty('pescoco');
+    // a cheia: gestante, bioimpedância, peso estimado → peso, altura e IMC nulos (RN-340), mesmo com a altura medida
+    expect(cheia).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: null });
+    expect(Object.keys(cheia.circunferencias_cm).sort()).toEqual([...CIRCUNFERENCIAS_DA_IA].sort());
+    expect(gestante).toMatchObject({ peso_kg: 79.3, altura_cm: 170, imc: null, gordura_pct: null, circunferencias_cm: {} });
+    // peso ou altura estimados: peso, altura e IMC nulos (RN-340, minimização), mesmo com o peso medido
+    expect(dobras).toMatchObject({ peso_kg: null, altura_cm: null, imc: null, gordura_pct: 28.1 });
+    expect(weltman).toMatchObject({ peso_kg: 75.5, altura_cm: 170, imc: 26.12, gordura_pct: null });
+    const json = JSON.stringify(r.dados);
+    for (const x of PROIBIDOS_DA_CHEIA) expect(json, x).not.toContain(x);
+    // 170 não entra na varredura: é a altura medida das outras avaliações (a da cheia é conferida no objeto acima)
+    for (const n of [PERC_GORDURA_BIA, 33.3, 77.77, 26.91, 27.44, 168.5, 76]) expect(json, String(n)).not.toMatch(new RegExp(`:${n}[,}]`));
+    expect(Object.keys(r.dados).sort()).toEqual(['idade', 'medidas', 'sexo']);
+  });
+});
+
+describe('Plano 18 (RN-282): o contexto da IA Nutri com o cadastro complementar preenchido', () => {
+  it('nada do cadastro sai; o nome social citado na pergunta e nas orientações sai mascarado', async () => {
+    const { T, p, ctxP } = await pronto();
+    await cadastroCompletoNoBanco(appConversa.db, T.ctx, p.id, 'Joana Prado');
+    await withTenant(
+      T.ctx,
+      (tx) => tx.update(consultations).set({ orientacoesPaciente: 'Joana, caminhe 30 minutos por dia.' }).where(and(eq(consultations.patientId, p.id), eq(consultations.data, '2026-08-01'))),
+      appConversa.db,
+    );
+    const { mensagemId } = await perguntar(ctxP, 'sou a Joana Prado, posso trocar a banana?', depsApp);
+    const c = (await montarContexto(appConversa.db, { tenantId: T.tenantId, patientId: p.id, mensagemId: mensagemId! }))!;
+    for (const saida of [JSON.stringify(c.dados), c.corpo]) {
+      for (const x of ['Joana', ...PROIBIDOS_DO_CADASTRO]) expect(saida, x).not.toContain(x);
+    }
+    expect(c.corpo).toContain('sou a [removido], posso trocar a banana?');
+    expect(c.dados.orientacoes).toContainEqual({ indice: '#A2', data: '2026-08-01', texto: '[removido], caminhe 30 minutos por dia.' });
+  });
+});
+
+describe('Plano 27 (RN-552, QP-D24): nada do questionário, do recordatório nem das metas vai à IA', () => {
+  /** Os módulos e as tabelas do Plano 27 (os módulos do recordatório e das metas entram nas Tarefas 7 a 9). */
+  const MODULO = /(^|\/)(questionarios|recordatorio|metas)(\/|$)/;
+  const TABELAS = /questionario_envios|questionarioEnvios|recordatorio_itens|recordatorioItens|\brecordatorios\b|metas_(modelos|paciente|registros)|metas(Modelos|Paciente|Registros)\b/;
+  /**
+   * Leitura das tabelas novas fora de src/modules/ia (no grafo): a tabela do Drizzle ou o SQL cru que a usa — o nome solto
+   * num comentário (os rótulos de `plataforma/audit.ts`) não é leitura.
+   */
+  const LEITURA = /\b(questionarioEnvios|recordatorioItens|metasModelos|metasPaciente|metasRegistros)\b|\b(from|join|update|into)\s+"?(questionario_envios|recordatorios|recordatorio_itens|metas_modelos|metas_paciente|metas_registros)\b/i;
+  /** Só texto (constantes e limites, sem banco): a IA alcança `questionarios/constantes.ts` por `anamnese-tipos.ts` (RN-521). */
+  const SO_TEXTO = new Set(['src/modules/questionarios/constantes.ts', 'src/modules/recordatorio/constantes.ts', 'src/modules/metas/constantes.ts']);
+  const fontes = readdirSync('src/modules/ia', { recursive: true, encoding: 'utf8' })
+    .map((f) => path.join('src/modules/ia', f))
+    .filter((f) => /\.(tsx?|jsx?|mjs|cjs|sql)$/.test(f) && !f.endsWith('campos-enviados.test.ts'));
+
+  it('nenhum arquivo de src/modules/ia/** (testes incluídos) importa os módulos do Plano 27 nem cita as tabelas novas', () => {
+    expect(fontes.length).toBeGreaterThan(10);
+    const importam = fontes.filter((f) => [...readFileSync(f, 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].some((m) => MODULO.test(m[1])));
+    expect(importam).toEqual([]);
+    expect(fontes.filter((f) => TABELAS.test(readFileSync(f, 'utf8')))).toEqual([]);
+  });
+
+  it('pelo grafo (também por caminho indireto): a IA só alcança as constantes de texto, e nenhum arquivo alcançado lê as tabelas novas', () => {
+    const g = grafoDeImports(fontesDe('src/modules/ia'));
+    expect(g.arquivos.has('src/db/tenant.ts')).toBe(true); // o grafo anda de verdade
+    const modulos = [...g.arquivos.keys()].filter((a) => /^src\/modules\/(questionarios|recordatorio|metas)\//.test(a) && !SO_TEXTO.has(a));
+    expect(modulos.map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+    const leem = [...g.arquivos.keys()].filter((a) => !a.startsWith('src/db/schema/') && !SO_TEXTO.has(a) && LEITURA.test(readFileSync(a, 'utf8')));
+    expect(leem.map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+  });
+
+  it('as regras pegam o que deveriam', () => {
+    expect(MODULO.test('@/modules/questionarios/envios')).toBe(true);
+    expect(MODULO.test('../metas/registro')).toBe(true);
+    // T7b: as metas da equipe (equipe.ts) e a seção do Início (ficha/secoes/metas.ts) leem metas_paciente e metas_registros
+    expect(MODULO.test('@/modules/metas/equipe')).toBe(true);
+    expect(LEITURA.test('tx.select(COLUNAS).from(metasPaciente)')).toBe(true);
+    expect(LEITURA.test('.from(metasRegistros)')).toBe(true);
+    expect(LEITURA.test('// a meta (metas_paciente) é dado de saúde')).toBe(false);
+    expect(MODULO.test('./questionarios-de-outra-coisa')).toBe(false);
+    expect(TABELAS.test('select * from questionario_envios')).toBe(true);
+    expect(TABELAS.test('tx.select().from(metasRegistros)')).toBe(true);
+    expect(LEITURA.test('tx.select().from(questionarioEnvios)')).toBe(true);
+    expect(LEITURA.test('sql`select 1 from questionario_envios where …`')).toBe(true);
+    expect(LEITURA.test('// o envio (gatilho de questionario_envios) e a resposta')).toBe(false);
   });
 });

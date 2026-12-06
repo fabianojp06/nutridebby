@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation';
 import { AprovarModelo } from '@/app/painel/planos/modelos/aprovar-modelo';
+import { imprimirEmBranco } from '@/app/painel/configuracoes/formularios/url';
 import { Aviso } from '@/components/ui/aviso';
+import { BotaoLink } from '@/components/ui/botao';
 import { requireNutri } from '@/lib/tenant-session';
+import { MSG_FORMULARIOS } from '@/modules/formularios/constantes';
 import { buscarModelo, itensDescartadosDoModelo } from '@/modules/pacientes/anamnese';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { MSG_MODELO_IA } from '@/modules/plano-alimentar/constantes';
@@ -29,6 +32,12 @@ export default async function EditarModeloPage({ params }: PageProps<'/painel/an
           </>
         )}
         {modelo.aprovadoEm && <p className="text-suave">{MSG_MODELO_IA.aprovadoEm(formatarDataNoFuso(modelo.aprovadoEm, tenant.fuso))}</p>}
+        {/* Plano 29 (US-603): a ficha em branco, em PDF — some na sugestão da IA ainda não aprovada (RN-125) e no arquivado */}
+        {!sugestao && !modelo.arquivadoEm && (
+          <BotaoLink href={imprimirEmBranco(modelo.id)} variante="secundario" data-guia="imprimir-em-branco">
+            {MSG_FORMULARIOS.acoes.imprimir}
+          </BotaoLink>
+        )}
         <p className="text-sm text-suave">As anamneses já preenchidas continuam com as perguntas de quando foram respondidas.</p>
         <ModeloEditor acao={salvarModeloAction.bind(null, modelo.id)} inicial={{ nome: modelo.nome, perguntas: modelo.schema.perguntas }} />
       </main>

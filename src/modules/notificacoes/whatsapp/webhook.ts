@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, desc, eq, gt, gte, inArray, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { appointments, notifications, type AppointmentRow } from '@/db/schema';
+import { appointments, notifications } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { getBoss } from '@/jobs/boss';
@@ -10,6 +10,7 @@ import { CorpoGrandeError, lerCorpoLimitado } from '@/lib/corpo';
 import { sealSecret } from '@/lib/crypto';
 import { logger } from '@/lib/logger';
 import { confirmarPresenca, ConsultaMudouError, pedirRemarcacao } from '@/modules/agenda/cancelamento';
+import type { ConsultaTravada } from '@/modules/agenda/consultas';
 import { chaveDoLimite, consumirLimite } from '@/modules/agenda/limite-ip';
 import { buscarTenant } from '@/modules/plataforma/tenant-status';
 import { dispararEnvio, fallbackPorEmail } from '../agendar';
@@ -245,7 +246,7 @@ async function tratarResposta(tenantId: string, ev: Extract<EventoWhatsapp, { ti
   if (!alvo?.appointmentId || !alvo.inicio) return;
   const comoPaciente: TenantContext = { tenantId, role: 'paciente', patientId: alvo.patientId, semConta: true };
   const tipo = ev.intencao === 'confirmar' ? 'resposta_confirmacao' : 'resposta_remarcar';
-  const responder = async (tx: Tx, c: AppointmentRow, mudou: boolean) => {
+  const responder = async (tx: Tx, c: ConsultaTravada, mudou: boolean) => {
     // as respostas já gravadas para este horário da consulta (a trava da consulta está com esta transação)
     const anteriores = await tx
       .select({ canal: notifications.canal, tipo: notifications.tipo, createdAt: notifications.createdAt })

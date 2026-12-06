@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
 
 const estado = vi.hoisted(() => ({ vinculos: 2, documentos: true, lembretes: true }));
 const blocoIa = vi.hoisted(() => ({ valor: null as null | { situacao: { tipo: string; em?: Date; versao?: string }; podeDecidir: boolean } }));
@@ -28,7 +29,19 @@ vi.mock('@/modules/ia/nutri-paciente/estado', () => ({ blocoIaNutriDoApp: async 
 // Plano 17 (Tarefa 6, revisão T6-01): a seção Lembretes com algum lembrete ligado pela equipe (temLembretesNaTela) — também
 // quando o paciente desligou todos; temLembretes (ligado pelas duas partes) é do cartão de Hoje e não decide nada aqui
 vi.mock('@/modules/lembretes/paciente', () => ({ temLembretesNaTela: async () => estado.lembretes, temLembretes: async () => false }));
-vi.mock('./actions', () => ({ meusDadosAction: async () => ({}), exclusaoAction: async () => ({}), whatsappAction: async () => ({}), retirarIaAction: async () => ({}), desativarIaNutriAction: async () => ({}) }));
+vi.mock('./actions', () => ({ meusDadosAction: async () => ({}), exclusaoAction: async () => ({}), whatsappAction: async () => ({}), retirarIaAction: async () => ({}), desativarIaNutriAction: async () => ({}), autorizarAniversarioAction: async () => ({}), retirarAniversarioAction: async () => ({}) }));
+// Plano 23 (T10, US-414): o bloco do aniversário — nulo por padrão (sem data de nascimento: sem bloco), para os testes de antes não mudarem
+const aniv = vi.hoisted(() => ({ valor: null as null | { situacao: 'autorizado' | 'nao_autorizado' | 'menor'; autorizadoEm: Date | null } }));
+vi.mock('@/modules/agenda/aniversarios', () => ({ aniversarioNoApp: async () => aniv.valor }));
+// Plano 28 (SP-D41): o link da opinião em "Eu" pela situação sem auditRead (situacaoDoPortal); a regra do link é a do módulo
+const opiniao = vi.hoisted(() => ({ temOpiniao: false, motivo: 'desligado' as string | null, falhar: false }));
+vi.mock('@/modules/site/opinioes', async (orig) => ({
+  ...(await orig<typeof import('@/modules/site/opinioes')>()),
+  situacaoDoPortal: async () => {
+    if (opiniao.falhar) throw new Error('banco fora');
+    return { ativas: opiniao.motivo !== 'desligado', noSite: false, motivo: opiniao.motivo, temOpiniao: opiniao.temOpiniao, ultimoAtendimentoEm: null };
+  },
+}));
 // no servidor o Instalar não renderiza nada (o estado vem do navegador): o marcador deixa a posição da seção conferida
 vi.mock('./instalar-no-eu', () => ({ InstalarNoEu: () => 'Instalar o app' }));
 const { default: Eu } = await import('./page');
@@ -178,5 +191,100 @@ describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
         expect(b).toMatch(/\bborder\b/);
       }
     });
+  });
+
+  it('Plano 20 (US-307, spec §6.2): a confirmação de "Pedir a exclusão" cita os registros de pagamento das consultas', async () => {
+    const { CONFIRMAR_EXCLUSAO } = await import('./privacidade');
+    expect(CONFIRMAR_EXCLUSAO).toBe(
+      'Pedir a exclusão? Sua nutricionista tem até 15 dias para responder. O prontuário clínico e os registros de pagamento das consultas são guardados pelo prazo legal.',
+    );
+    expect(CONFIRMAR_EXCLUSAO).toBe(MSG_FINANCEIRO.lgpd.confirmarExclusaoPortal);
+  });
+
+  describe('Plano 23 (T10, US-414, §6.2): "Receber mensagem de aniversário da sua nutricionista"', () => {
+    const AJUDA = 'Uma mensagem por ano, por e-mail (e, se a sua nutricionista quiser, pelo WhatsApp dela), no dia do seu aniversário. Usamos seu nome, sua data de nascimento, seu e-mail e seu telefone. Você pode desligar quando quiser, aqui ou pelo link no próprio e-mail.';
+    it('não autorizado: o h2, a ajuda fixa, "Não autorizado" e o botão explícito "Autorizar" (nada marcado por padrão); depois de Privacidade e antes de "Como usar o app"', async () => {
+      blocoIa.valor = null;
+      aniv.valor = { situacao: 'nao_autorizado', autorizadoEm: null };
+      try {
+        const html = renderToStaticMarkup(await eu());
+        expect(html).toMatch(/<section aria-labelledby="eu-aniversario"[^>]*><h2 id="eu-aniversario"[^>]*>Receber mensagem de aniversário da sua nutricionista<\/h2>/);
+        expect(html).toContain(AJUDA);
+        expect(html).toContain('Não autorizado');
+        // revisão final do PR 3 (I-3): a situação é região de status montada sempre (a troca de texto depois do envio é anunciada)
+        expect(html).toMatch(/<p id="eu-aniversario-situacao" role="status"[^>]*>Não autorizado<\/p>/);
+        expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Autorizar<\/button>/);
+        expect(html).not.toMatch(/<button[^>]*(aria-)?disabled=[^>]*>Autorizar<\/button>/); // fora do envio, nada
+        expect(html).not.toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
+        const ordem = ['>Privacidade<', 'Receber mensagem de aniversário da sua nutricionista', 'Como usar o app'];
+        const pos = ordem.map((t) => html.indexOf(t));
+        expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+      } finally {
+        aniv.valor = null;
+      }
+    });
+
+    it('autorizado: "Autorizado em {dd/mm/aaaa}" no fuso do consultório e "Retirar autorização"', async () => {
+      blocoIa.valor = null;
+      aniv.valor = { situacao: 'autorizado', autorizadoEm: new Date('2026-11-21T01:30:00Z') }; // 20/11 às 22h30 em São Paulo
+      try {
+        const html = renderToStaticMarkup(await eu());
+        expect(html).toContain('Autorizado em 20/11/2026');
+        expect(html).toMatch(/<button[^>]*>Retirar autorização<\/button>/);
+        expect(html).not.toMatch(/<button[^>]*>Autorizar<\/button>/);
+      } finally {
+        aniv.valor = null;
+      }
+    });
+
+    it('menor de 18: "Autorizar" desabilitado, com "Menor de idade"; sem data de nascimento: sem bloco', async () => {
+      blocoIa.valor = null;
+      aniv.valor = { situacao: 'menor', autorizadoEm: null };
+      try {
+        const html = renderToStaticMarkup(await eu());
+        // revisão final do PR 3 (I-3): aria-disabled (o foco fica no botão e lê "Menor de idade" pelo aria-describedby), nunca `disabled`
+        expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Autorizar<\/button>/);
+        expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Autorizar<\/button>/);
+        expect(html).toContain('Menor de idade');
+        aniv.valor = null;
+        expect(renderToStaticMarkup(await eu())).not.toContain('eu-aniversario');
+      } finally {
+        aniv.valor = null;
+      }
+    });
+  });
+});
+
+describe('/p/perfil — o link da opinião (Plano 28, SP-D41, RN-578)', () => {
+  const link = /<a[^>]*href="\/p\/opiniao"[^>]*>Sua opinião sobre o atendimento<\/a>/;
+  it('com opinião, sempre — também com o pedido desligado ou fora da elegibilidade (o caminho para alterar, retirar e apagar)', async () => {
+    blocoIa.valor = null;
+    for (const motivo of [null, 'desligado', 'idade', 'sem_atendimento']) {
+      Object.assign(opiniao, { temOpiniao: true, motivo });
+      expect(renderToStaticMarkup(await eu()), String(motivo)).toMatch(link);
+    }
+  });
+  it('sem opinião, só elegível com o pedido ligado; dentro do cartão do consultório, antes de "Meus documentos"', async () => {
+    blocoIa.valor = null;
+    estado.documentos = true;
+    Object.assign(opiniao, { temOpiniao: false, motivo: null });
+    const html = renderToStaticMarkup(await eu());
+    expect(html).toMatch(link);
+    const corpo = html.slice(html.indexOf('<main'));
+    expect(corpo.indexOf('Consultório Debby')).toBeLessThan(corpo.indexOf('Sua opinião sobre o atendimento'));
+    expect(corpo.indexOf('Sua opinião sobre o atendimento')).toBeLessThan(corpo.indexOf('Meus documentos'));
+    for (const motivo of ['desligado', 'idade', 'sem_atendimento']) {
+      Object.assign(opiniao, { temOpiniao: false, motivo });
+      expect(renderToStaticMarkup(await eu()), motivo).not.toContain('/p/opiniao');
+    }
+    Object.assign(opiniao, { temOpiniao: false, motivo: 'desligado' });
+  });
+  it('interface M8 / banco M2: a falha da situação da opinião só esconde o link — "Eu" não cai', async () => {
+    blocoIa.valor = null;
+    Object.assign(opiniao, { temOpiniao: true, motivo: null, falhar: true });
+    const html = renderToStaticMarkup(await eu());
+    expect(html).not.toContain('/p/opiniao');
+    expect(html).toContain('Consultório Debby');
+    Object.assign(opiniao, { temOpiniao: false, motivo: 'desligado', falhar: false });
   });
 });

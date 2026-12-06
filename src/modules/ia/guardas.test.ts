@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { caminhoAte, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
+import { caminhoAte, fontesDe, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
 
 const fontes = (dir: string): string[] =>
   readdirSync(path.resolve(dir), { recursive: true, withFileTypes: true })
@@ -109,6 +109,9 @@ describe('RNF-103 / RNF-105: o SDK, o pdf-lib e o que o provedor pode usar', () 
       'src/modules/ia/nutri-paciente/retencao.ts',
       'src/modules/ia/avaliacao/conversas-ficticias.ts',
       'src/modules/ia/avaliacao/avaliar-conversa.ts',
+      // Plano 18 (RN-282): a leitura do nome social para a máscara da IA Nutri abre o contexto worker sozinho (sem sessão
+      // nem auditRead) — só o contexto da IA Nutri (worker) a importa
+      'src/modules/ia/nome-social-worker.ts',
     ]) {
       expect(existsSync(proibido), `${proibido} existe (a guarda não confere arquivo que sumiu)`).toBe(true);
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
@@ -116,5 +119,33 @@ describe('RNF-103 / RNF-105: o SDK, o pdf-lib e o que o provedor pode usar', () 
     expect(g.pacotes.get('@anthropic-ai/sdk'), '@anthropic-ai/sdk importado (no grafo do Next) por').toBeUndefined();
     expect(g.pacotes.get('@anthropic-ai/bedrock-sdk'), '@anthropic-ai/bedrock-sdk importado (no grafo do Next) por').toBeUndefined();
     expect(g.pacotes.get('pdf-lib'), 'pdf-lib importado (no grafo do Next) por').toBeUndefined();
+  });
+});
+
+describe('RN-597 (Plano 28): a busca do painel fica fora da IA', () => {
+  it('nada alcançável a partir de src/modules/ia/** é de src/modules/busca/**', () => {
+    const daIa = fontesDe('src/modules/ia');
+    expect(daIa.length).toBeGreaterThan(10);
+    const g = grafoDeImports(daIa);
+    const alcancados = [...g.arquivos.keys()].filter((a) => a.startsWith('src/modules/busca/'));
+    expect(alcancados.map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+  });
+
+  it('a busca não importa src/modules/ia/** (a marca "Sugestão da IA — revise" mora em MSG_BUSCA); só a infraestrutura do banco chega lá', () => {
+    const daBusca = fontesDe('src/modules/busca');
+    expect(daBusca.length).toBeGreaterThanOrEqual(3);
+    const g = grafoDeImports(daBusca);
+    expect(g.arquivos.has('src/db/tenant.ts'), 'o grafo anda (a busca alcança o banco)').toBe(true);
+    // src/db/client.ts → src/env.ts → src/modules/ia/constantes.ts é da infraestrutura (todo módulo com banco passa por ali):
+    // o que a busca alcança da IA tem de ser só o que o banco e o tenant já alcançam sozinhos
+    const daIa = (gr: ReturnType<typeof grafoDeImports>) => [...gr.arquivos.keys()].filter((a) => a.startsWith('src/modules/ia/'));
+    const infra = new Set(daIa(grafoDeImports(['src/db/client.ts', 'src/db/tenant.ts', 'src/db/schema/index.ts', 'src/lib/text.ts'])));
+    expect(daIa(g).filter((a) => !infra.has(a)).map((a) => caminhoAte(g, a).join(' → '))).toEqual([]);
+    // e nenhum arquivo da busca cita a IA num import (qualquer forma: @/, ../ ou import dinâmico)
+    const importaIa = /(?:from\s+|import\(\s*)'(?:@\/modules\/ia|[^']*\/ia)(?:\/[^']*)?'/;
+    expect(daBusca.filter((f) => importaIa.test(readFileSync(f, 'utf8')))).toEqual([]);
+    expect(importaIa.test("import { MSG_MODELO_IA } from '@/modules/ia/constantes';")).toBe(true);
+    expect(importaIa.test("import { x } from '../ia/constantes';")).toBe(true);
+    expect(importaIa.test("import { x } from './telas';")).toBe(false);
   });
 });

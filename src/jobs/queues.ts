@@ -57,6 +57,14 @@ export const QUEUES = {
   'documento-pdf': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // Plano 10A (RN-157, D4): PDF montado com as fotos da digitalizada. Payload { tenantId, documentoId, userId }
   'documento-digitalizado': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 180, deleteAfterSeconds: 86_400 },
+  /**
+   * Plano 22 (EP-D34, R-375): as mesmas gerações, em filas que só o worker novo registra. O worker antigo, de pé até o
+   * novo subir (e na volta atrás), desenharia uma solicitação de exames como receita (e o título da digitalizada sairia
+   * `undefined`). O app novo enfileira só aqui; o worker novo consome as quatro (`FILAS_DO_PDF_DO_DOCUMENTO`,
+   * `FILAS_DA_DIGITALIZADA`).
+   */
+  'documento-pdf-2': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'documento-digitalizado-2': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 180, deleteAfterSeconds: 86_400 },
   // Plano 10A: PDF pendente há mais de 1 h → falhou; digitalização "recebendo"/"pendente" há mais de 1 h → falhou; PDF base e
   // fotos da digitalizada sem referência → apagados (de 15 em 15 min)
   'expirar-documento-pdf': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
@@ -98,10 +106,31 @@ export const QUEUES = {
   'exame-envio-limpar': { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // RN-163/RN-167: processando parado > 30 min sem job vivo → falhou; recebido há 90 dias → expirado; sobras de arquivo (15 em 15 min)
   'expirar-exame-envio': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 25 (RN-454, RNF-446): a imagem anexada à conversa vira JPEG sem metadados (lado maior 1.600 px, 40 MP no máximo) e
+  // o original sai. Payload { tenantId, mensagemId } (só ids). Um por vez (padrão do boss.work); molde `diario-foto`
+  'chat-anexo': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // Plano 25 (RN-474): anexo em processamento há mais de 1 h → falhou; original que sobrou → apagado; arquivo chat_* sem
+  // mensagem há mais de 1 h → apagado (de 15 em 15 min)
+  'expirar-chat-anexo': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 27 (RN-533 a RN-535, QP-D52): de 30 em 30 min, cria os envios automáticos do questionário pré-consulta e expira,
+  // cancela, remarca e realinha os abertos. Uma nova tentativa só; a rodada seguinte retoma o que faltou
+  'questionarios-automaticos': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (anamnese, avaliação física). Payload { tenantId, formularioId }
+  'formulario-pdf': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // RN-623/RN-627: pendente há mais de 30 min → falhou; linha de modelo arquivado há 30 dias e PDF sem linha há 1 h → apagados (15 em 15 min)
+  'expirar-formulario-pdf': { retryLimit: 0, expireInSeconds: 300 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;
 
+/** Plano 22 (EP-D34): onde o preparo e "Gerar o PDF de novo" enfileiram o PDF preparado do documento. */
+export const FILA_DO_PDF_DO_DOCUMENTO = 'documento-pdf-2' satisfies QueueName;
+/** EP-D34: o worker novo consome as duas com o mesmo handler (`documento-pdf`: jobs do app antigo na janela do deploy). */
+export const FILAS_DO_PDF_DO_DOCUMENTO = ['documento-pdf', FILA_DO_PDF_DO_DOCUMENTO] as const satisfies readonly QueueName[];
+/** EP-D34: onde o envio das fotos da digitalizada enfileira a montagem do PDF assinado. */
+export const FILA_DA_DIGITALIZADA = 'documento-digitalizado-2' satisfies QueueName;
+/** EP-D34: o worker novo consome as duas com o mesmo handler (`documento-digitalizado`: jobs do app antigo). */
+export const FILAS_DA_DIGITALIZADA = ['documento-digitalizado', FILA_DA_DIGITALIZADA] as const satisfies readonly QueueName[];
 /** R-244: onde a publicação e "Gerar o PDF de novo" enfileiram o PDF do plano. */
 export const FILA_DO_PDF_DO_PLANO = 'plano-pdf-2' satisfies QueueName;
 /** R-244: o worker novo consome as duas com o mesmo handler (`plano-pdf`: jobs do app antigo na janela do deploy). */

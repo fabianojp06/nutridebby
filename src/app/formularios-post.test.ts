@@ -13,13 +13,26 @@ import { describe, expect, it } from 'vitest';
  */
 const RAIZES = ['src/app', 'src/components'];
 const GET_PERMITIDOS: Record<string, string> = {
+  'src/app/painel/busca-cabecalho.tsx': 'Plano 28 (T3): o campo "Buscar" do cabeçalho — só o termo vai à URL, como o ?busca= da lista de pacientes',
   'src/app/v/page.tsx': 'US-147: código impresso no documento, verificação pública sem JavaScript',
   'src/app/painel/pacientes/page.tsx': 'busca e filtros da lista de pacientes (link que se guarda e compartilha no painel)',
   'src/app/painel/pacientes/[id]/anamnese/page.tsx': 'escolha do modelo de anamnese (id do modelo)',
+  'src/app/painel/pacientes/[id]/evolucao/page.tsx': 'Plano 21: filtros da Evolução (fase e método) — só opções de <select>, nada digitado',
+  'src/app/painel/pacientes/[id]/evolucao/fotos/page.tsx': 'Plano 21: "Comparar fotos" — só opções de <select> (avaliações e posição), nada digitado',
   'src/app/p/(portal)/compras/page.tsx': 'número de dias da lista de compras',
   'src/app/p/(portal)/conteudos/page.tsx': 'busca e filtro da biblioteca de conteúdos',
   'src/app/painel/planos/refeicoes/page.tsx': 'US-237: filtro das minhas refeições pelo tipo (Café da manhã, Almoço…; sem dado de paciente)',
   'src/app/admin/page.tsx': 'P09-07: busca da lista de consultórios do admin (nome, endereço, e-mail da nutricionista — sem dado de saúde)',
+  'src/app/painel/financeiro/lancamentos/filtros.tsx':
+    'Plano 20 (§4.1, RN-306): filtros da lista de lançamentos — mês, tipo, categoria, situação, forma e o id do paciente, só opções de <select> (nada digitado)',
+  'src/app/painel/financeiro/relatorios/page.tsx': 'Plano 20 (US-306): o "Ano" dos relatórios, só opção de <select> (nada digitado)',
+  'src/app/painel/financeiro/relatorios/baixar-csv.tsx':
+    'Plano 20 (§4.1, RN-321): o download do CSV é navegação GET para a rota do arquivo — só as datas "De"/"Até" e a caixa "Incluir o nome dos pacientes", sem dado de saúde nem texto livre',
+  'src/app/painel/relatorios/filtros.tsx':
+    'Plano 26 (§4.1, RN-481): o período dos Relatórios ("De"/"Até", meses AAAA-MM) e o critério do Ranking, só opções de <select> e campo oculto (nada digitado); o link se guarda e as abas o levam',
+  'src/app/painel/mensagens/page.tsx': 'Plano 25 (§4.1): busca e filtro da caixa de mensagens (nome do paciente e "Não lidas"), como a lista de pacientes — nunca texto de mensagem',
+  'src/app/painel/mensagens/nova/page.tsx': 'Plano 25 (CH-D66): busca da "Nova conversa" (nome do paciente), como a lista de pacientes',
+  'src/app/painel/agenda/filtros.tsx': "Plano 23 (AG-D52): filtros e 'Ir para data' da agenda: datas, ids de local e de paciente, sem dado sensível",
 };
 
 type Achado = { arquivo: string; linha: number; motivo: string };

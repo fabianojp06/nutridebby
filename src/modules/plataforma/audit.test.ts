@@ -11,7 +11,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { provedorFake } from '@/modules/ia/provedor-fake';
 import { perguntar } from '@/modules/ia/nutri-paciente/conversa';
 import { processarPerguntaIaNutri } from '@/modules/ia/nutri-paciente/job';
-import { auditRead, ENTIDADE_ROTULO, HISTORICO_POR_PAGINA, listAccessHistory, recordAudit, rotuloDaAcao } from './audit';
+import { auditRead, ENTIDADE_ROTULO, HISTORICO_POR_PAGINA, listAccessHistory, nomesDosAtores, recordAudit, rotuloDaAcao } from './audit';
 
 const app = makeDb(inject('appDatabaseUrl'));
 let A: string;
@@ -201,6 +201,21 @@ describe('Plano 11 (RN-101) — a IA no Histórico de acessos', () => {
   it('Plano 17: a configuração dos lembretes de rotina aparece como "Lembretes no app"', () => {
     expect(ENTIDADE_ROTULO.lembretes).toBe('Lembretes no app');
   });
+
+  it('Plano 18: o "criar" do cadastro complementar (entidade_id ≠ titular) aparece como "Alterou — Cadastro do paciente"', () => {
+    const titular = randomUUID();
+    const cadastro = randomUUID();
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'patients', entidadeId: cadastro, patientId: titular })).toBe('Alterou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'patients', entidadeId: titular, patientId: titular })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'patients', entidadeId: cadastro, patientId: titular })).toBe('Alterou');
+    // a anonimização (worker) apaga o cadastro complementar: continua "Excluiu"
+    expect(rotuloDaAcao({ acao: 'excluir', entidade: 'patients', entidadeId: cadastro, patientId: titular })).toBe('Excluiu');
+    // sem o titular (item montado fora de listAccessHistory), o rótulo de sempre
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'patients', entidadeId: cadastro })).toBe('Criou');
+    // outra entidade com entidade_id ≠ titular não muda
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'antropometria', entidadeId: cadastro, patientId: titular })).toBe('Criou');
+    expect(ENTIDADE_ROTULO.patients).toBe('Cadastro do paciente');
+  });
 });
 
 describe('Plano 20 (RN-319) — o Financeiro no Histórico de acessos', () => {
@@ -209,6 +224,13 @@ describe('Plano 20 (RN-319) — o Financeiro no Histórico de acessos', () => {
     expect(rotuloDaAcao({ acao: 'criar', entidade: 'financeiro' })).toBe('Criou');
     expect(rotuloDaAcao({ acao: 'alterar', entidade: 'financeiro' })).toBe('Alterou');
     expect(ENTIDADE_ROTULO.financeiro_configuracoes).toBeUndefined();
+  });
+});
+
+describe('Plano 29 (RN-604, RN-612) — as tarefas no Histórico de acessos', () => {
+  it('a entidade tarefas aparece como "Tarefas"', () => {
+    expect(ENTIDADE_ROTULO.tarefas).toBe('Tarefas');
+    expect(rotuloDaAcao({ acao: 'excluir', entidade: 'tarefas' })).toBe('Excluiu');
   });
 });
 
@@ -258,5 +280,177 @@ describe('Plano 15 (RN-183) — a IA Nutri no Histórico de acessos', () => {
     ]);
     expect(daIaNutri.map((i) => i.entidadeId).slice(1, 3)).toEqual([mensagemId, mensagemId]);
     expect(h.total).toBe(h.itens.length); // a contagem também esconde
+  });
+});
+
+describe('Plano 27 (QP-D36) — questionário, recordatório e metas no Histórico de acessos', () => {
+  it('rótulos: "Enviou questionário", "Respondeu questionário", "Registrou meta"; as entidades novas', () => {
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'questionario' })).toBe('Enviou questionário');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'questionario' })).toBe('Alterou');
+    expect(rotuloDaAcao({ acao: 'ler', entidade: 'questionario' })).toBe('Visualizou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'questionario_resposta' })).toBe('Respondeu questionário');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'metas_registro' })).toBe('Registrou meta');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'metas_registro' })).toBe('Registrou meta');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'metas' })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'recordatorio' })).toBe('Alterou');
+    expect(ENTIDADE_ROTULO.questionario).toBe('Questionário pré-consulta');
+    expect(ENTIDADE_ROTULO.questionario_resposta).toBe('Questionário pré-consulta');
+    expect(ENTIDADE_ROTULO.recordatorio).toBe('Recordatório alimentar');
+    expect(ENTIDADE_ROTULO.metas).toBe('Metas');
+    expect(ENTIDADE_ROTULO.metas_registro).toBe('Metas');
+    // os itens do recordatório ficam só no audit_log (fora do Histórico): sem rótulo
+    expect(ENTIDADE_ROTULO.recordatorio_item).toBeUndefined();
+  });
+
+  it('o Histórico esconde o alterar de questionario sem ator e o do mesmo ator e envio de uma resposta, e os itens do recordatório; mostra o da nutricionista', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const worker: TenantContext = { tenantId: T.tenantId, role: 'worker' };
+    const ctxP: TenantContext = { tenantId: T.tenantId, role: 'paciente', patientId: p.id, actorUserId: randomUUID() };
+    const [e1, e2, e3, r] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const grava = (ctx: TenantContext, acao: 'criar' | 'alterar' | 'excluir', entidade: string, entidadeId: string) =>
+      withTenant(ctx, (tx) => recordAudit(tx, { acao, entidade, entidadeId, patientId: p.id }), app.db);
+    await grava(T.ctx, 'criar', 'questionario', e1); // a nutricionista enviou (gatilho)
+    await grava(worker, 'criar', 'questionario', e2); // envio automático (ator nulo)
+    await grava(T.ctx, 'criar', 'questionario', e3);
+    // resposta pelo app: o gatilho grava o alterar com o ator do paciente; o módulo, o criar de questionario_resposta
+    await grava(ctxP, 'alterar', 'questionario', e1);
+    await grava(ctxP, 'criar', 'questionario_resposta', e1);
+    // o mesmo paciente num envio sem resposta: o alterar aparece (o critério é o envio, não o ator)
+    await grava(ctxP, 'alterar', 'questionario', e3);
+    // resposta pelo link: ator nulo nos dois
+    await grava(worker, 'alterar', 'questionario', e2);
+    await grava(worker, 'criar', 'questionario_resposta', e2);
+    // a nutricionista copia para a anamnese (alterar com ator, sem resposta dela): aparece
+    await grava(T.ctx, 'alterar', 'questionario', e1);
+    // recordatório: a mãe aparece; o item, nunca
+    await grava(T.ctx, 'criar', 'recordatorio', r);
+    await grava(T.ctx, 'criar', 'recordatorio_item', randomUUID());
+    await grava(T.ctx, 'excluir', 'recordatorio_item', randomUUID());
+
+    const h = await listAccessHistory(T.ctx, p.id, 1, app.db);
+    const doPlano27 = h.itens.filter((i) => i.entidade !== 'patients'); // o criar do paciente (novoPaciente) fica de fora
+    expect(doPlano27.map((i) => [rotuloDaAcao(i), i.entidade, i.entidadeId, i.ator ? 'ator' : 'Sistema'])).toEqual([
+      ['Criou', 'recordatorio', r, 'ator'],
+      ['Alterou', 'questionario', e1, 'ator'],
+      ['Respondeu questionário', 'questionario_resposta', e2, 'Sistema'],
+      ['Alterou', 'questionario', e3, 'ator'],
+      ['Respondeu questionário', 'questionario_resposta', e1, 'ator'],
+      ['Enviou questionário', 'questionario', e3, 'ator'],
+      ['Enviou questionário', 'questionario', e2, 'Sistema'],
+      ['Enviou questionário', 'questionario', e1, 'ator'],
+    ]);
+    expect(h.total).toBe(h.itens.length); // a contagem também esconde
+    // o audit_log guarda tudo
+    const brutos = await withTenant(worker, (tx) => tx.execute(sql`select count(*)::int as n from audit_log where patient_id = ${p.id}`), app.db);
+    expect(brutos.rows[0].n).toBe(13);
+  });
+});
+
+describe('Plano 22 (RN-378, RN-383, EP-D61) — versões e nota do exame no Histórico de acessos', () => {
+  it('ENTIDADE_ROTULO.exames_versoes é "Versões do exame" e ENTIDADE_ROTULO.exames_nota é "Nota de interpretação do exame"', () => {
+    expect(ENTIDADE_ROTULO.exames_versoes).toBe('Versões do exame');
+    expect(ENTIDADE_ROTULO.exames_nota).toBe('Nota de interpretação do exame');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'exames_nota' })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'exames_versoes' })).toBe('Criou');
+  });
+});
+
+describe('Plano 22 (T4, EP-D53) — nomesDosAtores', () => {
+  it('nomesDosAtores devolve nome e papel e ignora ids inexistentes', async () => {
+    const paciente = randomUUID();
+    await app.db.insert(user).values({ id: paciente, name: 'Ana Souza', email: `aud-p-${paciente.slice(0, 8)}@teste.dev`, appRole: 'paciente' });
+    const sumido = randomUUID();
+    const m = await nomesDosAtores(app.db, [nutriId, paciente, nutriId, sumido, 'nao-uuid']);
+    expect([...m.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(
+      [
+        [nutriId, { nome: 'Debby Silva', papel: 'nutri' }],
+        [paciente, { nome: 'Ana Souza', papel: 'paciente' }],
+      ].sort(([a], [b]) => (a as string).localeCompare(b as string)),
+    );
+    expect(m.has(sumido)).toBe(false);
+    expect(await nomesDosAtores(app.db, [])).toEqual(new Map());
+    expect(await nomesDosAtores(app.db, ['nao-uuid'])).toEqual(new Map());
+  });
+
+  it('listAccessHistory continua com ator.papel (sem mudança)', async () => {
+    const pac = randomUUID();
+    await withTenant(ctxA(), (tx) => auditRead(tx, { entidade: 'exames', entidadeId: null, patientId: pac }), app.db);
+    const h = await listAccessHistory(ctxA(), pac, 1, app.db);
+    expect(h.itens.map((i) => i.ator)).toEqual([{ nome: 'Debby Silva', papel: 'nutri' }]);
+  });
+});
+
+describe('Plano 26 (RN-493) — os Relatórios no Histórico de acessos', () => {
+  it('a entidade relatorios aparece como "Relatórios"; o download é "Exportou"', () => {
+    expect(ENTIDADE_ROTULO.relatorios).toBe('Relatórios');
+    expect(rotuloDaAcao({ acao: 'exportar', entidade: 'relatorios' })).toBe('Exportou');
+  });
+});
+
+describe('Plano 22 (T6, RN-385, EP-D45) — "Mostrar no app" no Histórico de acessos', () => {
+  it('a ação sai na coluna Ação ("Liberou exame no app"/"Retirou exame do app") e a entidade é "Exames"', () => {
+    expect(ENTIDADE_ROTULO.exame_no_app_liberado).toBe('Exames');
+    expect(ENTIDADE_ROTULO.exame_no_app_retirado).toBe('Exames');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exame_no_app_liberado' })).toBe('Liberou exame no app');
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exame_no_app_retirado' })).toBe('Retirou exame do app');
+    // o `alterar` do gatilho de exams continua "Alterou — Exames"
+    expect(rotuloDaAcao({ acao: 'alterar', entidade: 'exames' })).toBe('Alterou');
+  });
+});
+
+describe('Plano 25 (RN-453, CH-D39) — Mensagens no Histórico de acessos', () => {
+  it('rótulos: as entidades do chat e os atos de liberar, pausar e retomar (recordAudit do módulo)', () => {
+    expect(ENTIDADE_ROTULO.chat).toBe('Mensagens (conversa com o paciente)');
+    expect(ENTIDADE_ROTULO.chat_conversa).toBe('Mensagens — conversa');
+    for (const e of ['chat_liberacao', 'chat_pausa', 'chat_retomada']) expect(ENTIDADE_ROTULO[e]).toBe('Mensagens (conversa com o paciente)');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_liberacao' })).toBe('Liberou a conversa por mensagens');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_pausa' })).toBe('Pausou a conversa por mensagens');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat_retomada' })).toBe('Retomou a conversa por mensagens');
+    // a leitura e as escritas das mensagens ficam com os rótulos de sempre
+    expect(rotuloDaAcao({ acao: 'ler', entidade: 'chat' })).toBe('Visualizou');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'chat' })).toBe('Criou');
+  });
+
+  it('a entidade neutra chat_conversa (gatilho da linha da conversa) fica no audit_log, fora da tela e da contagem', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const conversaId = randomUUID();
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        recordAudit(tx, [
+          { acao: 'criar', entidade: 'chat_conversa', entidadeId: conversaId, patientId: p.id },
+          { acao: 'alterar', entidade: 'chat_conversa', entidadeId: conversaId, patientId: p.id },
+          { acao: 'criar', entidade: 'chat_liberacao', entidadeId: conversaId, patientId: p.id },
+          { acao: 'ler', entidade: 'chat', entidadeId: null, patientId: p.id },
+        ]),
+      app.db,
+    );
+    const brutos = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.patientId, p.id)), app.db);
+    expect(brutos.filter((l) => l.entidade === 'chat_conversa')).toHaveLength(2);
+    const h = await listAccessHistory(T.ctx, p.id, 1, app.db);
+    const doChat = h.itens.filter((i) => i.entidade.startsWith('chat'));
+    expect(doChat.map((i) => i.entidade).sort()).toEqual(['chat', 'chat_liberacao']);
+    expect(h.total).toBe(h.itens.length);
+    expect(h.itens.some((i) => i.entidade === 'chat_conversa')).toBe(false);
+  });
+});
+
+describe('Plano 21 — a avaliação física no Histórico de acessos', () => {
+  it('fotos e anexos e versões da avaliação com os rótulos da spec (§9.8)', () => {
+    expect(ENTIDADE_ROTULO.antropometria_arquivos).toBe('Fotos e anexos da avaliação');
+    expect(ENTIDADE_ROTULO.antropometria_versoes).toBe('Versões da avaliação física');
+    expect(rotuloDaAcao({ acao: 'criar', entidade: 'antropometria_arquivos' })).toBe('Criou');
+    expect(rotuloDaAcao({ acao: 'excluir', entidade: 'antropometria_arquivos' })).toBe('Excluiu');
+    expect(rotuloDaAcao({ acao: 'ler', entidade: 'antropometria_versoes' })).toBe('Visualizou');
+  });
+});
+
+describe('nomesDosAtores (Plano 21, AF-D63; a mesma consulta do Histórico de acessos)', () => {
+  it('devolve nome e papel por id e ignora ids inexistentes, repetidos ou que não são uuid', async () => {
+    const m = await nomesDosAtores(app.db, [nutriId, nutriId, randomUUID(), 'nao-e-uuid']);
+    expect([...m.entries()]).toEqual([[nutriId, { nome: 'Debby Silva', papel: 'nutri' }]]);
+    expect((await nomesDosAtores(app.db, [])).size).toBe(0);
   });
 });

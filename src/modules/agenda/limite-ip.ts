@@ -7,6 +7,7 @@ import { encryptionKey } from '@/lib/crypto';
 /**
  * RN-16: contadores da página pública e marcas anti-repetição do webhook do WhatsApp (D4 b). Plano 10A: verificação
  * pública por IP, código do link por IP (pedido e confirmação) e por documento, tentativas e repetição do código do 2FA.
+ * Plano 27 (RN-527): aberturas e respostas do link do questionário por IP (`questionario`).
  * `public_rate_limits` não tem tenant_id nem RLS: só este arquivo a acessa (CLAUDE.md regra 1).
  */
 
@@ -15,7 +16,7 @@ const chaveDosLimites = () => (chave ??= Buffer.from(hkdfSync('sha256', encrypti
 
 /** RN-16 / LGPD: a linha guarda o HMAC do IP, do e-mail ou do pedido do webhook (JWT + corpo), nunca o valor. */
 export function chaveDoLimite(
-  tipo: 'ip' | 'email-hora' | 'webhook' | 'verificacao-ip' | 'documento-ip' | 'documento-envio' | 'documento-codigo-ip' | 'totp-erro' | 'totp-usado' | 'autorizacao-ia-ip',
+  tipo: 'ip' | 'email-hora' | 'webhook' | 'verificacao-ip' | 'documento-ip' | 'documento-envio' | 'documento-codigo-ip' | 'totp-erro' | 'totp-usado' | 'autorizacao-ia-ip' | 'pedido-link-ip' | 'questionario' | 'aniversario-sair',
   valor: string,
 ): string {
   return `${tipo}:${createHmac('sha256', chaveDosLimites()).update(valor).digest('base64url')}`;

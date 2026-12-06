@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, jsonb, numeric, pgTable, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, numeric, pgTable, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { Fonte } from '../../modules/alimentos/fontes'; // relativo: o drizzle-kit não resolve o alias @/
 import type { ChaveNutriente } from '../../modules/alimentos/nutrientes';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { foods } from './alimentos';
 import type { ValoresDaReferencia } from './biblioteca-plano';
 import { iaGeracoesModelos } from './ia';
@@ -77,8 +78,8 @@ export const mealPlans = pgTable(
     referenciaId: uuid('referencia_id'),
     /** Plano 19 (RN-239): até 12 chaves do catálogo de nutrientes (conferidas no código). */
     nutrientesExibidos: text('nutrientes_exibidos').array().notNull().default(sql`'{}'::text[]`),
-    referenciaCongelada: jsonb('referencia_congelada').$type<ReferenciaCongelada>(),
-    macrosPrescritos: jsonb('macros_prescritos').$type<MacrosPrescritos>(),
+    referenciaCongelada: jsonbSeguro('referencia_congelada').$type<ReferenciaCongelada>(),
+    macrosPrescritos: jsonbSeguro('macros_prescritos').$type<MacrosPrescritos>(),
     /** Plano 19 (RN-239, D12): o PDF mostra os nutrientes escolhidos (só com `mostrar_calorias` também ligado). */
     mostrarMicrosPdf: boolean('mostrar_micros_pdf').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -163,12 +164,12 @@ export const mealItems = pgTable(
     mealId: uuid('meal_id').notNull(),
     foodId: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'restrict' }),
     quantidadeG: numeric('quantidade_g', { precision: 7, scale: 2, mode: 'number' }).notNull(),
-    medida: jsonb('medida').$type<MedidaDoItem>(),
+    medida: jsonbSeguro('medida').$type<MedidaDoItem>(),
     medidaCaseiraTxt: text('medida_caseira_txt'),
     /** D9: item principal que esta substituição troca (mesma refeição). Nulo = item principal. */
     substituiItemId: uuid('substitui_item_id'),
     ordem: smallint('ordem').notNull(),
-    nutrientes: jsonb('nutrientes').$type<NutrientesCongelados>(),
+    nutrientes: jsonbSeguro('nutrientes').$type<NutrientesCongelados>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -201,7 +202,7 @@ export const planoListasSubstituicao = pgTable(
     listaOrigemId: uuid('lista_origem_id'),
     nome: text('nome').notNull(),
     orientacao: text('orientacao').notNull().default(''),
-    conteudo: jsonb('conteudo').$type<Record<string, unknown>>().notNull(),
+    conteudo: jsonbSeguro('conteudo').$type<Record<string, unknown>>().notNull(),
     copiadaEm: timestamp('copiada_em', { withTimezone: true }).notNull().defaultNow(),
     ordem: smallint('ordem').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

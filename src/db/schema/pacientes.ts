@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, date, foreignKey, index, integer, numeric, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { user } from './auth';
 import { storedFiles, tenants } from './platform';
 import type { ModeloSchema, Resposta, SnapshotModelo } from '@/modules/pacientes/anamnese-tipos';
@@ -140,6 +141,8 @@ export const consultations = pgTable(
     appointmentId: uuid('appointment_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Plano 23 (RN-430): previsão de retorno; não vai ao portal nem à IA. */
+    retornoPrevistoEm: date('retorno_previsto_em', { mode: 'string' }),
   },
   (t) => [
     unique('consultations_tenant_paciente_id_unique').on(t.tenantId, t.patientId, t.id),
@@ -147,6 +150,7 @@ export const consultations = pgTable(
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'consultations_paciente_fk' }),
     check('consultations_orientacoes_tamanho', sql`char_length(${t.orientacoesPaciente}) <= 5000`),
     index('consultations_paciente_data_idx').on(t.tenantId, t.patientId, t.data),
+    check('consultations_retorno_previsto_faixa', sql`${t.retornoPrevistoEm} is null or ${t.retornoPrevistoEm} between ${t.data} and ${t.data} + 730`),
   ],
 );
 
@@ -187,18 +191,63 @@ export const anthropometry = pgTable(
     pesoKg: numeric('peso_kg', { precision: 5, scale: 2, mode: 'number' }).notNull(),
     alturaCm: numeric('altura_cm', { precision: 5, scale: 1, mode: 'number' }).notNull(),
     imc: numeric('imc', { precision: 6, scale: 2, mode: 'number' }).generatedAlwaysAs(sql`round(peso_kg / ((altura_cm / 100) * (altura_cm / 100)), 2)`),
-    circunferencias: jsonb('circunferencias').$type<Record<string, number>>().notNull().default({}),
-    dobrasMm: jsonb('dobras_mm').$type<Record<string, number>>().notNull().default({}),
+    circunferencias: jsonbSeguro('circunferencias').$type<Record<string, number>>().notNull().default({}),
+    dobrasMm: jsonbSeguro('dobras_mm').$type<Record<string, number>>().notNull().default({}),
     protocolo: text('protocolo').notNull().default('nenhum'),
     densidade: numeric('densidade', { precision: 6, scale: 5, mode: 'number' }),
     percGordura: numeric('perc_gordura', { precision: 5, scale: 2, mode: 'number' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Plano 21 (AF-D57): gravado pelo gatilho anthropometry_colunas_fixas (clock_timestamp()) — concorrência otimista. */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Plano 21 (spec §9.1, RN-333, RN-338): nulos = linha anterior ao Plano 21; o serviço novo grava os dois juntos. Quem
+     * precisa do método ou da fase usa `metodoDaAvaliacao`/`faseDaAvaliacao` (`ferramentas-avaliacao.ts`), nunca o valor cru.
+     */
+    metodoComposicao: text('metodo_composicao'),
+    fase: text('fase'),
+    idadeGestacionalDias: integer('idade_gestacional_dias'),
+    pesoPreGestacionalKg: numeric('peso_pre_gestacional_kg', { precision: 5, scale: 2, mode: 'number' }),
+    diametrosCm: jsonbSeguro('diametros_cm').$type<Record<string, number>>().notNull().default({}),
+    bioimpedancia: jsonbSeguro('bioimpedancia').$type<Record<string, number | string | boolean>>().notNull().default({}),
+    weltmanCm: jsonbSeguro('weltman_cm').$type<Record<string, number>>().notNull().default({}),
+    alturaJoelhoCm: numeric('altura_joelho_cm', { precision: 4, scale: 1, mode: 'number' }),
+    alturaEstimada: boolean('altura_estimada').notNull().default(false),
+    pesoEstimado: boolean('peso_estimado').notNull().default(false),
+    /** RN-344: texto livre da equipe; nunca vai à IA nem ao app; anulado na anonimização (app_anonimizar_avaliacoes, AF-D48). */
+    observacao: text('observacao'),
+    /** RN-356: a `versao` do protocolo (ou do Weltman) usado no %G; 1 quando o método não calcula. */
+    versaoFormulas: smallint('versao_formulas').notNull().default(1),
   },
   (t) => [
     check('anthropometry_peso_faixa', sql`${t.pesoKg} between 1 and 400`),
     check('anthropometry_altura_faixa', sql`${t.alturaCm} between 30 and 250`),
-    check('anthropometry_protocolo_valido', sql`${t.protocolo} in ('jp3', 'jp7', 'nenhum')`),
+    check('anthropometry_protocolo_valido', sql`${t.protocolo} in ('jp3', 'jp7', 'guedes3', 'durnin4', 'faulkner4', 'petroski4', 'nenhum')`),
+    // Plano 21 (§9.1, AF-D42, AF-D62): todos aceitam as linhas antigas (método e fase nulos, jsonb vazios, defaults) — expand
+    check('anthropometry_jsonb_objetos', sql`jsonb_typeof(${t.diametrosCm}) = 'object' and jsonb_typeof(${t.bioimpedancia}) = 'object' and jsonb_typeof(${t.weltmanCm}) = 'object'`),
+    check('anthropometry_metodo_valido', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} in ('nenhum', 'dobras', 'bioimpedancia', 'weltman')`),
+    check('anthropometry_metodo_protocolo', sql`${t.metodoComposicao} is null or ((${t.metodoComposicao} = 'dobras') = (${t.protocolo} <> 'nenhum'))`),
+    check('anthropometry_so_dobras', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'dobras' or (${t.dobrasMm} = '{}'::jsonb and ${t.densidade} is null)`),
+    check('anthropometry_so_bioimpedancia', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'bioimpedancia' or ${t.bioimpedancia} = '{}'::jsonb`),
+    check('anthropometry_so_weltman', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} = 'weltman' or ${t.weltmanCm} = '{}'::jsonb`),
+    check('anthropometry_nenhum_sem_gordura', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} <> 'nenhum' or ${t.percGordura} is null`),
+    check('anthropometry_bia_com_gordura', sql`${t.metodoComposicao} is null or ${t.metodoComposicao} <> 'bioimpedancia' or ${t.percGordura} is not null`),
+    check('anthropometry_faulkner_sem_densidade', sql`${t.protocolo} <> 'faulkner4' or ${t.densidade} is null`),
+    check('anthropometry_fase_valida', sql`${t.fase} is null or ${t.fase} in ('adulto', 'idoso', 'gestante')`),
+    check('anthropometry_fase_e_metodo', sql`(${t.fase} is null) = (${t.metodoComposicao} is null)`),
+    check('anthropometry_gestacao_ig', sql`(${t.fase} is not distinct from 'gestante') = (${t.idadeGestacionalDias} is not null)`),
+    check('anthropometry_gestacao_peso_pre', sql`(${t.idadeGestacionalDias} is null) = (${t.pesoPreGestacionalKg} is null)`),
+    // sem NULL no OR: um método nulo não escapa do CHECK (AF-D47)
+    check(
+      'anthropometry_gestante_metodo',
+      sql`${t.fase} is distinct from 'gestante' or ${t.metodoComposicao} is not distinct from 'nenhum' or ${t.metodoComposicao} is not distinct from 'bioimpedancia'`,
+    ),
+    check('anthropometry_ig_faixa', sql`${t.idadeGestacionalDias} is null or ${t.idadeGestacionalDias} between 7 and 300`),
+    check('anthropometry_peso_pre_faixa', sql`${t.pesoPreGestacionalKg} is null or ${t.pesoPreGestacionalKg} between 30 and 300`),
+    check('anthropometry_joelho_faixa', sql`${t.alturaJoelhoCm} is null or ${t.alturaJoelhoCm} between 30 and 70`),
+    check('anthropometry_observacao_tamanho', sql`${t.observacao} is null or char_length(${t.observacao}) between 1 and 2000`),
+    check('anthropometry_versao_formulas_valida', sql`${t.versaoFormulas} >= 1`),
+    // alvo das FKs compostas de anthropometry_files e anthropometry_versoes (Plano 21)
+    unique('anthropometry_tenant_paciente_id_unique').on(t.tenantId, t.patientId, t.id),
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'anthropometry_paciente_fk' }),
     foreignKey({
       columns: [t.tenantId, t.patientId, t.consultationId],
@@ -242,7 +291,16 @@ export const energyCalcs = pgTable(
 
 export type EnergyCalcRow = typeof energyCalcs.$inferSelect;
 
-/** US-012. "Excluir" = arquivar (as anamneses preenchidas guardam o snapshot). Um só modelo padrão por tenant. */
+/** Plano 27 (spec §9.1): o modelo serve à anamnese (a nutricionista preenche) ou ao questionário pré-consulta (o paciente). */
+export const FINALIDADES_MODELO = ['anamnese', 'questionario'] as const;
+export type FinalidadeModelo = (typeof FINALIDADES_MODELO)[number];
+export const ENVIOS_AUTOMATICOS = ['primeira', 'todas'] as const;
+export type EnvioAutomatico = (typeof ENVIOS_AUTOMATICOS)[number];
+
+/**
+ * US-012. "Excluir" = arquivar (as anamneses preenchidas guardam o snapshot). Um só modelo padrão por tenant e finalidade
+ * (Plano 27). STAFF_ONLY desde o Plano 27 (QP-D25): o paciente recebe as perguntas pela cópia em questionario_envios.
+ */
 export const anamnesisTemplates = pgTable(
   'anamnesis_templates',
   {
@@ -251,7 +309,7 @@ export const anamnesisTemplates = pgTable(
       .notNull()
       .references(() => tenants.id),
     nome: text('nome').notNull(),
-    schema: jsonb('schema').$type<ModeloSchema>().notNull(),
+    schema: jsonbSeguro('schema').$type<ModeloSchema>().notNull(),
     padrao: boolean('padrao').notNull().default(false),
     arquivadoEm: timestamp('arquivado_em', { withTimezone: true }),
     /**
@@ -265,14 +323,33 @@ export const anamnesisTemplates = pgTable(
     aprovadoPor: uuid('aprovado_por'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Plano 27 (spec §9.1): default permanente — a imagem anterior (boot e volta atrás) grava sem a coluna e continua
+     * criando modelo de anamnese.
+     */
+    finalidade: text('finalidade').$type<FinalidadeModelo>().notNull().default('anamnese'),
+    /** Plano 27 (RN-533): envio automático do questionário antes da consulta (um modelo por tenant). */
+    envioAuto: text('envio_auto').$type<EnvioAutomatico>(),
+    /** Dias antes da consulta (1 a 7). */
+    envioAutoDias: smallint('envio_auto_dias'),
   },
   (t) => [
     unique('anamnesis_templates_tenant_id_unique').on(t.tenantId, t.id),
-    uniqueIndex('anamnesis_templates_padrao_idx').on(t.tenantId).where(sql`${t.padrao}`),
+    uniqueIndex('anamnesis_templates_padrao_idx').on(t.tenantId, t.finalidade).where(sql`${t.padrao}`),
     check('anamnesis_templates_nome_tamanho', sql`char_length(${t.nome}) between 1 and 80`),
     check('anamnesis_templates_aprovacao_coerente', sql`(${t.aprovadoEm} is null) = (${t.aprovadoPor} is null) and (${t.aprovadoEm} is null or ${t.iaGeracaoId} is not null)`),
     // RN-125: o modelo de anamnese sugerido e não aprovado nunca é o padrão (defesa: o código não tem "tornar padrão", desvio 9)
     check('anamnesis_templates_padrao_aprovado', sql`not ${t.padrao} or ${t.iaGeracaoId} is null or ${t.aprovadoEm} is not null`),
+    // Plano 27 (spec §9.1)
+    check('anamnesis_templates_finalidade_valida', sql`${t.finalidade} in ('anamnese', 'questionario')`),
+    check('anamnesis_templates_envio_auto_valido', sql`${t.envioAuto} in ('primeira', 'todas')`),
+    check('anamnesis_templates_envio_auto_dias_faixa', sql`${t.envioAutoDias} between 1 and 7`),
+    check(
+      'anamnesis_templates_envio_auto_coerente',
+      sql`(${t.envioAuto} is null) = (${t.envioAutoDias} is null) and (${t.envioAuto} is null or (${t.finalidade} = 'questionario' and ${t.arquivadoEm} is null))`,
+    ),
+    check('anamnesis_templates_questionario_sem_ia', sql`${t.finalidade} = 'anamnese' or ${t.iaGeracaoId} is null`),
+    uniqueIndex('anamnesis_templates_envio_auto_idx').on(t.tenantId).where(sql`${t.envioAuto} is not null`),
   ],
 );
 
@@ -283,8 +360,8 @@ export const anamneses = pgTable(
     tenantId: uuid('tenant_id').notNull(),
     patientId: uuid('patient_id').notNull(),
     templateId: uuid('template_id'),
-    templateSnapshot: jsonb('template_snapshot').$type<SnapshotModelo>().notNull(),
-    respostas: jsonb('respostas').$type<Record<string, Resposta>>().notNull().default({}),
+    templateSnapshot: jsonbSeguro('template_snapshot').$type<SnapshotModelo>().notNull(),
+    respostas: jsonbSeguro('respostas').$type<Record<string, Resposta>>().notNull().default({}),
     data: date('data', { mode: 'string' }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -293,6 +370,8 @@ export const anamneses = pgTable(
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'anamneses_paciente_fk' }),
     foreignKey({ columns: [t.tenantId, t.templateId], foreignColumns: [anamnesisTemplates.tenantId, anamnesisTemplates.id], name: 'anamneses_modelo_fk' }),
     index('anamneses_paciente_idx').on(t.tenantId, t.patientId, t.data),
+    // Plano 27 (spec §9.2): alvo da FK composta questionario_envios → anamneses (mesmo tenant e mesmo paciente)
+    unique('anamneses_tenant_paciente_id_unique').on(t.tenantId, t.patientId, t.id),
   ],
 );
 
@@ -309,12 +388,16 @@ export const exams = pgTable(
     data: date('data', { mode: 'string' }).notNull(),
     titulo: text('titulo').notNull(),
     arquivoPath: text('arquivo_path').references(() => storedFiles.caminho, { onDelete: 'set null' }),
-    valores: jsonb('valores')
-      .$type<{ nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string }[]>()
+    valores: jsonbSeguro('valores')
+      // Plano 22 (RN-376, C-378): refMin/refMax opcionais (faixa numérica do laudo)
+      .$type<{ nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string; refMin?: number; refMax?: number }[]>()
       .notNull()
       .default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    // Plano 22 (RN-385, EP-D22): "Mostrar no app" — o paciente só lê o exame com a marca (política paciente_exame_liberado);
+    // quem ligou e quem retirou ficam no audit_log. Anulável, sem default; não mexe em updated_at
+    mostrarNoAppEm: timestamp('mostrar_no_app_em', { withTimezone: true }),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'exams_paciente_fk' }),
@@ -376,3 +459,82 @@ export const dataExports = pgTable(
     index('data_exports_paciente_idx').on(t.tenantId, t.patientId, t.createdAt),
   ],
 );
+
+/** Listas fechadas do cadastro complementar (US-260); os rótulos ficam em `src/modules/pacientes/cadastro-textos.ts`. */
+export const IDENTIDADES_DE_GENERO = ['mulher', 'homem', 'nao_binario', 'outra', 'prefere_nao_informar'] as const;
+export const ESTADOS_CIVIS = ['solteiro', 'casado', 'uniao_estavel', 'separado', 'divorciado', 'viuvo'] as const;
+export const ESCOLARIDADES = [
+  'sem_escolaridade',
+  'fundamental_incompleto',
+  'fundamental_completo',
+  'medio_incompleto',
+  'medio_completo',
+  'superior_incompleto',
+  'superior_completo',
+  'pos_graduacao',
+] as const;
+export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'] as const;
+
+const naLista = (lista: readonly string[]) => sql.raw(lista.map((v) => `'${v}'`).join(', '));
+
+/**
+ * Plano 18 (spec D1, §9.1, US-260): cadastro complementar do paciente (Res. CFN 594/2017), 1:1 com `patients`, só com o
+ * que a ficha precisa além do cadastro de sempre. Tabela filha para que o contexto de paciente sem login (convite, links,
+ * webhook, contexto da IA Nutri, "No app") nunca leia CPF, endereço nem observação: política RESTRICTIVE
+ * `patient_cadastro_paciente_com_conta`. Auditada como `patients` ("Cadastro do paciente"; o `criar` aparece como "Alterou").
+ * Gatilhos: `patient_cadastro_colunas_fixas` (id, tenant e paciente não mudam), `patient_cadastro_sem_apagar` (só o worker
+ * apaga, com o titular anonimizado) e `patient_cadastro_titular_ativo` (titular anonimizado não ganha INSERT nem UPDATE). Toda regra dos CHECKs é conferida no servidor antes de gravar (D23: o 23514 leva a
+ * linha inteira ao log do Postgres).
+ */
+export const patientCadastro = pgTable(
+  'patient_cadastro',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull(),
+    patientId: uuid('patient_id').notNull(),
+    /** Só dígitos; o dígito verificador é conferido no servidor (RN-261). Nunca na lista, no cabeçalho, em URL nem em log. */
+    cpf: text('cpf'),
+    nomeSocial: text('nome_social'),
+    identidadeGenero: text('identidade_genero'),
+    estadoCivil: text('estado_civil'),
+    escolaridade: text('escolaridade'),
+    ocupacao: text('ocupacao'),
+    nacionalidade: text('nacionalidade'),
+    naturalidade: text('naturalidade'),
+    telefoneFixoE164: text('telefone_fixo_e164'),
+    cep: text('cep'),
+    logradouro: text('logradouro'),
+    numero: text('numero'),
+    complemento: text('complemento'),
+    bairro: text('bairro'),
+    cidade: text('cidade'),
+    uf: text('uf'),
+    observacao: text('observacao'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('patient_cadastro_paciente_unique').on(t.tenantId, t.patientId),
+    foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'patient_cadastro_paciente_fk' }),
+    uniqueIndex('patient_cadastro_cpf_unico').on(t.tenantId, t.cpf).where(sql`${t.cpf} is not null`),
+    check('patient_cadastro_cpf_check', sql`${t.cpf} ~ '^[0-9]{11}$'`),
+    check('patient_cadastro_nome_social_check', sql`char_length(${t.nomeSocial}) between 2 and 120`),
+    check('patient_cadastro_identidade_genero_check', sql`${t.identidadeGenero} in (${naLista(IDENTIDADES_DE_GENERO)})`),
+    check('patient_cadastro_estado_civil_check', sql`${t.estadoCivil} in (${naLista(ESTADOS_CIVIS)})`),
+    check('patient_cadastro_escolaridade_check', sql`${t.escolaridade} in (${naLista(ESCOLARIDADES)})`),
+    check('patient_cadastro_ocupacao_check', sql`char_length(${t.ocupacao}) between 2 and 80`),
+    check('patient_cadastro_nacionalidade_check', sql`char_length(${t.nacionalidade}) between 2 and 60`),
+    check('patient_cadastro_naturalidade_check', sql`char_length(${t.naturalidade}) between 2 and 80`),
+    check('patient_cadastro_telefone_fixo_e164_check', sql`${t.telefoneFixoE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('patient_cadastro_cep_check', sql`${t.cep} ~ '^[0-9]{8}$'`),
+    check('patient_cadastro_logradouro_check', sql`char_length(${t.logradouro}) between 2 and 120`),
+    check('patient_cadastro_numero_check', sql`char_length(${t.numero}) between 1 and 10`),
+    check('patient_cadastro_complemento_check', sql`char_length(${t.complemento}) between 1 and 60`),
+    check('patient_cadastro_bairro_check', sql`char_length(${t.bairro}) between 2 and 60`),
+    check('patient_cadastro_cidade_check', sql`char_length(${t.cidade}) between 2 and 60`),
+    check('patient_cadastro_uf_check', sql`${t.uf} in (${naLista(UFS)})`),
+    check('patient_cadastro_observacao_check', sql`char_length(${t.observacao}) between 1 and 1000`),
+  ],
+);
+
+export type PatientCadastroRow = typeof patientCadastro.$inferSelect;

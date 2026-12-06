@@ -4,6 +4,7 @@ import { MSG_FALHA, MSG_IA, type MotivoFalha } from '@/modules/ia/constantes';
 import type { SituacaoCotaIa } from '@/modules/ia/cota';
 import type { EstadoIaTenant } from '@/modules/ia/modo';
 import type { SituacaoDoExame } from '@/modules/ia/tarefas';
+import { pedirLeituraAction } from './actions';
 import { EstadoIa } from './estado-ia';
 import { PedirLeituraForm } from './pedir-leitura-form';
 
@@ -64,7 +65,7 @@ function ConteudoDaIa({ patientId, exame, situacao, ia, agora }: Props) {
   return (
     <div className="space-y-1">
       {situacao?.status === 'falhou' && situacao.erro && <p className="text-sm">{MSG_FALHA[situacao.erro]}</p>}
-      <PedirLeituraForm patientId={patientId} examId={exame.id} titulo={exame.titulo} />
+      <PedirLeituraForm acao={pedirLeituraAction.bind(null, patientId, exame.id)} examId={exame.id} titulo={exame.titulo} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 
@@ -14,7 +15,8 @@ export async function pacienteNoPortal(
   aoAbrir?: (page: Page) => void,
   opcoes: BrowserContextOptions = {}, // ex.: { hasTouch: true } para o toque do Chrome no celular (revisão da T11 do Plano 16)
 ): Promise<{ page: Page; nome: string; email: string; senha: string; prontuario: string }> {
-  const sufixo = `${Date.now().toString(36)}${++seq}`;
+  // SUS-125: com o índice do worker — o `seq` recomeça em cada worker, e dois no mesmo ms dariam o mesmo e-mail
+  const sufixo = `${Date.now().toString(36)}w${process.env.TEST_WORKER_INDEX ?? 0}s${++seq}`;
   const nome = `Paula Portal ${sufixo}`;
   const email = `paula-${sufixo}@nutridebby.test`;
   const senha = `Paula${sufixo}2026`;
@@ -29,7 +31,7 @@ export async function pacienteNoPortal(
   await page.getByLabel('Repita a senha').fill(senha);
   await page.getByLabel(/^Li e aceito o Termo de Uso e Privacidade \(versão /).check();
   await page.getByRole('button', { name: 'Continuar' }).click();
-  await expect(page).toHaveURL(/\/p\/inicio$/);
+  await expect(page).toHaveURL(/\/p\/inicio$/, { timeout: ESPERA_DO_SERVIDOR });
   return { page, nome, email, senha, prontuario };
 }
 
@@ -88,12 +90,16 @@ export async function avaliar(nutri: Page, prontuario: string, data: string, pes
   await nutri.getByLabel('Data da avaliação').fill(data);
   await nutri.getByLabel('Peso (kg)').fill(peso);
   await nutri.getByLabel('Altura (cm)').fill('170');
-  await nutri.getByLabel('Protocolo de dobras').selectOption('jp3');
+  // Plano 21: o método e o protocolo ficam na seção "Composição corporal" (fechada ao abrir a página)
+  await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+  await nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true }).check();
+  await nutri.getByRole('radio', { name: 'Jackson, Pollock e Ward, 3 dobras (1980)', exact: true }).check();
   await nutri.getByLabel('Tríceps').fill('20');
   await nutri.getByLabel('Supra-ilíaca').fill('20');
-  await nutri.getByLabel('Coxa', { exact: true }).last().fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).fill('20');
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
-  await expect(nutri.getByRole('status')).toHaveText('Avaliação salva.');
+  // a página tem outras regiões role="status" (a da lista e a do método); a do formulário pode trazer avisos depois do texto
+  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible();
 }
 
 /** Liga ou desliga "Mostrar % de gordura ao paciente" em Perfil e marca (o tenant do E2E é compartilhado: sempre voltar a desligar). */
@@ -108,19 +114,21 @@ let seqHora = 0;
 /**
  * A nutricionista marca uma consulta para o paciente numa quarta-feira a ~7 semanas daqui, num horário que não repete na
  * mesma execução. R11 (rodada 1 da revisão da T12): cada spec usa uma `semana` só sua — portal.spec 0, acessibilidade.spec
- * 1, painel.ts 2 a 51, nada-some.spec −1 (Plano 16) — e a quarta é a primeira depois de hoje + 49 dias, mais 7 dias por `semana`: dois specs nunca caem no mesmo dia,
+ * 1, painel.ts 2 a 51, nada-some.spec −1 (Plano 16), questionario.spec −2 a −6 (Plano 27) — e a quarta é a primeira depois de hoje + 49 dias, mais 7 dias por `semana`: dois specs nunca caem no mesmo dia,
  * qualquer que seja o dia da execução (com "dias à frente" 50 e 54, o arredondamento para a quarta juntava os dois em
- * 3 de cada 7 dias). Dentro de um spec, a hora sai de um contador do módulo.
+ * 3 de cada 7 dias). Dentro de um spec, a hora sai de um contador do módulo — ou de `hora` ("HH:MM"), quando o spec
+ * escolhe o horário por execução (questionario.spec: o seed não roda a cada `playwright test` e não apaga consultas
+ * com envio de questionário, e repetir dia e hora da execução anterior dava "Conflito com a consulta de …").
  */
-export async function marcarParaPaciente(nutri: Page, nome: string, email: string, semana: number): Promise<void> {
+export async function marcarParaPaciente(nutri: Page, nome: string, email: string, semana: number, hora?: string): Promise<void> {
   const d = new Date(Date.now() + 49 * 86_400_000);
   d.setUTCDate(d.getUTCDate() + ((10 - d.getUTCDay()) % 7 || 7) + 7 * semana); // a quarta-feira seguinte, + `semana` semanas
-  const hora = `${String(8 + (++seqHora % 9)).padStart(2, '0')}:00`;
+  hora ??= `${String(8 + (++seqHora % 9)).padStart(2, '0')}:00`;
   await nutri.goto(`/painel/agenda/nova?data=${d.toISOString().slice(0, 10)}`);
   await nutri.getByLabel('Paciente').selectOption({ label: `${nome} (${email})` });
   await nutri.getByLabel('Hora').fill(hora);
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
 }
 
 /** Quantas páginas há no cache do "Meu plano" no aparelho (0 se o cache nem existe). */

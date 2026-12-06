@@ -46,7 +46,7 @@ describe('MSG_IA_NUTRI (textos de tela)', () => {
   // 74 do plano + 2 da T11 (aviso80 no painel e a confirmação de desativar no consultório) + 3 da revisão da T11
   // (perfilIncompleto e completarPerfil, I1; riscoRevogadoNaFicha, I2) + 1 da revisão da T12 (mostrarAnteriores, I4)
   // + 1 da revisão final (ajudouSelo, US-175)
-  it('as 81 chaves, nem mais nem menos (+ ajudouSelo, revisão final)', () => expect(Object.keys(MSG_IA_NUTRI)).toHaveLength(81));
+  it('as 82 chaves, nem mais nem menos (+ ajudouSelo, revisão final; + respondidaEmMensagens, Plano 25 T9)', () => expect(Object.keys(MSG_IA_NUTRI)).toHaveLength(82));
 
   it('D37 / DP-18: o protocolo do "Sinal de risco" é texto final e não há trava de texto na ativação', () => {
     for (const linha of MSG_IA_NUTRI.protocoloRisco) {

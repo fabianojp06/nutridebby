@@ -1,6 +1,7 @@
 import { Aviso } from '@/components/ui/aviso';
 import type { DocumentoLido } from '@/modules/documentos/documentos';
 import { MSG_ENTREGA, situacaoDaEntrega } from '@/modules/documentos/entrega';
+import { MSG_ENVIO_DE_LINK } from '@/modules/pacientes/envio-de-link';
 import { entreguePessoalmenteAction, reenviarLinkAction } from '../actions';
 import { AcaoDocumento } from './acao-documento';
 
@@ -33,7 +34,7 @@ export function Entrega({
         <AcaoDocumento acao={entreguePessoalmenteAction.bind(null, paciente.id, d.id)} rotulo="Entregue pessoalmente" confirmar="Marcar como entregue pessoalmente?" />
       )}
       {d.status === 'assinado' && paciente.status === 'ativo' && !paciente.userId && paciente.email && (
-        <AcaoDocumento acao={reenviarLinkAction.bind(null, paciente.id, d.id)} rotulo="Reenviar link por e-mail" confirmar="Reenviar o link do documento para o e-mail do paciente?" />
+        <AcaoDocumento acao={reenviarLinkAction.bind(null, paciente.id, d.id)} rotulo="Reenviar link por e-mail" confirmar={MSG_ENVIO_DE_LINK.link(paciente.email)} />
       )}
     </section>
   );

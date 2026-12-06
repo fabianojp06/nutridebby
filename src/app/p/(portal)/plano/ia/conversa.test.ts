@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { redirect } from 'next/navigation';
 import { CONSULTA_LENTA_MS, CONSULTA_RAPIDA_MS, MAX_PERGUNTA, MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
+import { MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 import type { MensagemDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
 
 // (Os testes do projeto são `.ts`, sem JSX: createElement. Sem DOM: a lógica pura da tela e o HTML do servidor.)
@@ -18,7 +19,7 @@ vi.mock('./actions', () => ({
   avaliarAction: async () => ({}),
   encaminharAction: async () => ({}),
 }));
-const { Conversa, MENSAGENS_NA_TELA, alvoDoFoco, chamar, chegouResposta, encaminharNoItem, estadoDoRetorno, inicioVisivel, proximoIntervalo, textoDoStatus } = await import('./conversa');
+const { Conversa, MENSAGENS_NA_TELA, alvoDoFoco, avisoAoVoltarARede, chamar, chegouResposta, encaminharNoItem, estadoDoRetorno, inicioVisivel, proximoIntervalo, textoDoStatus } = await import('./conversa');
 const tela = (o: { mensagens?: MensagemDoPaciente[]; textoInicial?: string | null; podePerguntar?: boolean } = {}) =>
   renderToStaticMarkup(createElement(Conversa, { tenantId: 't1', mensagens: o.mensagens ?? [], podePerguntar: o.podePerguntar ?? true, sessaoNova: false, textoInicial: o.textoInicial ?? null }));
 
@@ -180,10 +181,42 @@ describe('a conversa no app (US-172, RNF-160, RNF-167)', () => {
     for (const b of html.match(/<button[^>]*>/g) ?? []) expect(b).toMatch(/\bmin-h-11\b/);
   });
 
+  it('Plano 25, T9 (RN-461, US-447): sob a dúvida respondida pela conversa, "Sua nutricionista respondeu em Mensagens." com o link "Abrir Mensagens" (/p/mensagens, sem prefetch); sem o "Pronto!…" nem o "vista"', () => {
+    const P = MSG_PORTAL_MENSAGENS.iaNutri;
+    const h = tela({ mensagens: [msg({ texto: 'Posso trocar o arroz?', status: 'respondida', duvida: 'respondida' })] });
+    expect(h).toContain(P.respondeuEmMensagens);
+    expect(h).toMatch(new RegExp(`<a [^>]*href="/p/mensagens"[^>]*>${P.abrirMensagens}</a>`));
+    expect(h).not.toContain(MSG_IA_NUTRI.encaminhada);
+    expect(h).not.toContain(MSG_IA_NUTRI.duvidaVista);
+    // também na pergunta com sinal de risco respondida pela conversa
+    expect(tela({ mensagens: [msg({ texto: 'x', status: 'respondida', risco: true, duvida: 'respondida' })] })).toContain(P.respondeuEmMensagens);
+    // rodada da T9 (revisão CFN): a de risco respondida pela conversa continua aberta até "Marcar como vista" — nunca "respondeu"
+    expect(tela({ mensagens: [msg({ texto: 'x', status: 'respondida', risco: true, duvida: 'aberta' })] })).not.toContain(P.respondeuEmMensagens);
+    const fonte = readFileSync(path.join(process.cwd(), 'src/app/p/(portal)/plano/ia/conversa.tsx'), 'utf8');
+    const links = fonte.match(/<Link\b[^>]*\/p\/mensagens[^>]*>/g) ?? [];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('prefetch={false}');
+  });
+
   it('/code-review do PR #37: conversa.tsx tem exatamente UM router.refresh() — o da consulta automática, quando a resposta chega — e a consulta manda o cabeçalho de consulta automática', () => {
     const fonte = readFileSync(path.resolve('src/app/p/(portal)/plano/ia/conversa.tsx'), 'utf8');
     expect(fonte.match(/router\.refresh\(\)/g)).toHaveLength(1);
     expect(fonte).toMatch(/fetch\('\/api\/p\/ia-nutri\/situacao', CONSULTA_AUTOMATICA\)/);
     expect(fonte).not.toMatch(/localStorage|sessionStorage/); // nada da pergunta guardado no aparelho
+  });
+});
+
+// SUS-112: o portal não recarrega mais a página viva quando a rede volta — o "Sem conexão…" da pergunta que falhou sem rede
+// (chamar) sairia só com o reload; agora sai quando useOnline() volta a true
+describe('SUS-112: o aviso "Sem conexão…" sai quando a rede volta', () => {
+  it('avisoAoVoltarARede: só o "Sem conexão…" sai; os outros avisos ficam', async () => {
+    const semRede = await chamar(async () => Promise.reject(new TypeError('Failed to fetch')), () => false);
+    expect(semRede.aviso).toBe(MSG_IA_NUTRI.semConexao);
+    expect(avisoAoVoltarARede(semRede.aviso!)).toBe('');
+    for (const a of [MSG_IA_NUTRI.naoDisponivel, MSG_IA_NUTRI.respostaChegou, MSG_IA_NUTRI.pensando, '']) expect(avisoAoVoltarARede(a)).toBe(a);
+  });
+  it('a tela compara o online na renderização e limpa o aviso só na volta a true', () => {
+    const fonte = readFileSync(path.resolve('src/app/p/(portal)/plano/ia/conversa.tsx'), 'utf8');
+    expect(fonte).toMatch(/const \[onlineAntes, setOnlineAntes\] = useState\(online\);\n  if \(onlineAntes !== online\) \{\n    setOnlineAntes\(online\);\n    if \(online && aviso !== avisoAoVoltarARede\(aviso\)\) setAviso\(avisoAoVoltarARede\(aviso\)\);/);
   });
 });

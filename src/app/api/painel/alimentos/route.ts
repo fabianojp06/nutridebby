@@ -1,4 +1,5 @@
 import { requireApiNutri } from '@/lib/tenant-session';
+import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { buscarAlimentos } from '@/modules/alimentos/busca';
 import { buscarPorNutriente } from '@/modules/alimentos/busca-avancada';
 import { ehChaveDoCriterio, ehDirecao, lerFiltrosDaBusca } from '@/modules/alimentos/busca-avancada-constantes';
@@ -24,6 +25,6 @@ export async function GET(req: Request) {
   if (nutriente !== null && ehChaveDoCriterio(nutriente) && ehDirecao(direcao)) {
     return Response.json(await buscarPorNutriente(acesso.ctx, { chave: nutriente, direcao, ...filtros }), { headers: SEM_CACHE });
   }
-  const resultados = await buscarAlimentos(acesso.ctx, p.get('q') ?? '', undefined, filtros);
+  const resultados = await buscarAlimentos(acesso.ctx, textoDaBusca(p, 'q'), undefined, filtros);
   return Response.json({ resultados }, { headers: SEM_CACHE });
 }

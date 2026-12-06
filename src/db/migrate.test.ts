@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
@@ -73,6 +73,16 @@ describe('migrations de base', () => {
     await expect(app.pool.query('select count(*) from drizzle.__drizzle_migrations')).rejects.toMatchObject({ code: '42501' });
   });
 
+  it('Plano 29 (até o SUS-116): os CHECKs de stored_files da migration gerada do plano vêm NOT VALID — edição à mão a reaplicar no §5 (sem ela o boot varre stored_files segurando ACCESS EXCLUSIVE)', () => {
+    const pasta = new URL('../../drizzle/', import.meta.url);
+    const arquivo = readdirSync(pasta).find((f) => f.endsWith('_tarefas_google_formularios.sql'));
+    expect(arquivo, 'a migration gerada do Plano 29').toBeDefined();
+    const sqlDaMigration = readFileSync(new URL(arquivo!, pasta), 'utf8');
+    for (const nome of ['stored_files_tipo_valido', 'stored_files_dono']) {
+      expect(sqlDaMigration, nome).toMatch(new RegExp(`ADD CONSTRAINT "${nome}" CHECK \\(.*\\) NOT VALID;`));
+    }
+  });
+
   // Plano 20 (spec §9, §5 de docs/operacao/sessoes-paralelas.md): o migrador do Drizzle só aplica a migration cujo `when` é
   // maior que o da última aplicada — uma migration de branch paralelo com `when` antigo seria pulada em silêncio em produção
   it('journal: when estritamente crescente e idx sem buraco', () => {
@@ -89,6 +99,19 @@ describe('migrations de base', () => {
       `select has_table_privilege('nutri_app', 'admin_actions', 'INSERT') as i, has_table_privilege('nutri_app', 'admin_actions', 'UPDATE') as u, has_table_privilege('nutri_app', 'admin_actions', 'DELETE') as d`,
     );
     expect(rows[0]).toEqual({ i: true, u: false, d: false });
+  });
+
+  // Plano 26 (RE-D64): o migrador aplica todas as pendentes numa transação só (drizzle-orm pg-core/dialect.js); o limite vale
+  // para cada espera de trava, em todos os comandos — a gerada (CHECK e coluna em "user") e o laço da rls_recepcao
+  it('RE-D64: a conexão do migrador tem lock_timeout de 10 s', async () => {
+    const { poolDoMigrador } = await import('./migrate');
+    const pool = poolDoMigrador(inject('ownerDatabaseUrl'));
+    try {
+      const { rows } = await pool.query<{ lock_timeout: string }>('show lock_timeout');
+      expect(rows[0].lock_timeout).toBe('10s');
+    } finally {
+      await pool.end();
+    }
   });
 
   it('rodar as migrations de novo é seguro (idempotente)', async () => {

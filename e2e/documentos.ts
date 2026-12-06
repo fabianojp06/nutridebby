@@ -67,6 +67,9 @@ export async function assinarDigitalizada(page: Page, opcoes: { noFormulario?: (
   for (let recusas = 0, ocupados = 0; ; ) {
     await page.getByLabel('Fotos das páginas (JPEG ou PNG, até 5)').setInputFiles(foto);
     await page.getByLabel('Código da verificação em duas etapas').fill(await codigoParaAssinar());
+    // RE-D60: com a entrega por link, o e-mail é conferido antes (sem o diálogo, nada é enviado). Sem e-mail do link não há diálogo; e um
+    // `once` de outro trecho do spec pode já ter tratado o mesmo diálogo: o `catch` evita "already handled"
+    page.once('dialog', (d) => d.accept().catch(() => undefined));
     const [resposta] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/digitalizada')),
       page.getByRole('button', { name: 'Enviar', exact: true }).click(),
@@ -91,7 +94,7 @@ export async function emitirReceita(page: Page, prontuario: string, opcoes: { no
   await page.goto(`${prontuario}/documentos`);
   await page.getByRole('button', { name: 'Nova receita' }).click();
   await expect(page).toHaveURL(/\/documentos\/[0-9a-f-]{36}$/);
-  await page.getByRole('button', { name: 'Adicionar item' }).click();
+  await page.getByRole('button', { name: 'Adicionar item', exact: true }).click();
   await page.getByLabel('Componente 1').fill('Vitamina D3');
   await page.getByLabel('Quantidade').fill('2000');
   await page.getByLabel('Unidade').selectOption('UI');

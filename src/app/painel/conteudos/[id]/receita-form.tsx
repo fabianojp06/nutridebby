@@ -7,7 +7,7 @@ import { nutrientesPorPorcao, textoPorPorcao } from '@/modules/conteudo/receita-
 import type { ReceitaLida } from '@/modules/conteudo/receitas';
 import { lerQuantidade } from '@/modules/plano-alimentar/calculo';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
-import { salvarReceitaAction, type ReceitaState } from '../actions';
+import type { ReceitaState } from '../actions';
 
 type Linha = ReceitaLida['ingredientes'][number] & { chave: string; gramasTexto: string; medidaTexto: string };
 const num = (n: number) => formatarDecimal(n, casasDecimais(n));
@@ -17,8 +17,15 @@ const positivo = (t: string) => {
 };
 
 /** US-051: rendimento, porção, tempo, modo de preparo e ingredientes (tabelas públicas + "Meu alimento", RN-230), com a conta por porção ao vivo. */
-export function ReceitaForm({ id, inicial }: { id: string; inicial: ReceitaLida | null }) {
-  const [s, enviar, enviando] = useActionState<ReceitaState, FormData>(salvarReceitaAction.bind(null, id), {});
+export function ReceitaForm({
+  acao,
+  inicial,
+}: {
+  /** SUS-128: a action já ligada, na página (servidor) — `.bind` no render deste componente cliente pendurava o POST sem JS. */
+  acao: (anterior: ReceitaState, dados: FormData) => Promise<ReceitaState>;
+  inicial: ReceitaLida | null;
+}) {
+  const [s, enviar, enviando] = useActionState<ReceitaState, FormData>(acao, {});
   const [rendimento, setRendimento] = useState(inicial ? num(inicial.rendimentoG) : '');
   const [porcao, setPorcao] = useState(inicial ? num(inicial.porcaoG) : '');
   const [tempo, setTempo] = useState(inicial?.tempoMin ? String(inicial.tempoMin) : '');

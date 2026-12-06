@@ -73,6 +73,84 @@ isolamento, divergência #3).
   ficou para o fechamento do plano (T12c).
 
 
+- Revisão do PR 2 do Plano 18 (17/11/2026, HEAD `7911508`): o remapeador por símbolo do fechamento só pegou `arq:N`
+  com nome; as citações **soltas** `` `:N` `` depois do arquivo (ex.: `convite-paciente.ts:52`, `:102`; `exportacao-job.ts`
+  … `:113`; `audit.ts` … `:173`; `tenant.ts:15`, recusa em `:49`) ficaram velhas. Checar também `` `:N` `` herdando o
+  último arquivo citado na linha (script `bare.py`: compara base × head só nas linhas do manual que o PR não tocou).
+- Plano 20 (17/11/2026): as linhas de `lgpd.ts`, `exportacao-job.ts`, `dpa.ts`, `atendimentos.ts` e `test/isolamento.test.ts`
+  citadas nos caps. 2, 4, 5, 6, 7 e 8 estavam velhas desde planos anteriores; refiz pelas funções (`grep -n "^export"`), não
+  pelo remapeador. Rodar o remapeador DEPOIS de editar trata os números novos como base: só use antes. Laço de substituição
+  de linhas (`:415`→`:437`, `:437`→`:459`) colide: aplique em ordem decrescente.
+- Versão nova de texto legal (DPA, termo): conferir a volta atrás — `registrarAceiteDpa` não regrava o tenant se o aceite da
+  versão antiga já existe (onConflictDoNothing), e a imagem anterior prende o painel em `/painel/dpa`.
+- Runbook que manda "procurar a mensagem X no log do worker": erro de job passa por `semDetalhe` (vira `falha no job
+  <fila> (<código>)` no pg-boss e vai ao Sentry com a mensagem filtrada) — nenhuma linha de log tem o texto. Conferir se
+  há `logger.*` com a frase antes de aceitar a checagem; senão, Sentry pela tag `fila` (P27 PR 2, 24/11/2026).
+- Chave "a última" de `DadosExportacao` muda a cada plano que acrescenta seção (Plano 27 pôs `questionarios` depois de
+  `financeiro`): `grep -n "a última" docs/manual-tecnico/*.md`.
+- Plano com prefixo próprio de decisões (F-Dn, F-Pn no Plano 20) entra na tabela "Identificadores" do README.
+- Material do manual do usuário sem acesso ao Docs: na coluna "trecho atual", usar o texto antigo da tela tirado do código
+  (`git show <base>:arquivo`), e dizer isso no topo do material.
+- Rebase entre planos paralelos (Plano 20 sobre o PR 2 do Plano 18, 17/11/2026): os dois fechamentos numeraram
+  divergências do README a partir do mesmo último número (#138–#141 dos dois lados). Renumerar as do plano que entra
+  depois (e as referências "#N a #M" do capítulo dele e das memórias), e a linha da divergência no cap. 2 que mudou de número.
+
+- Plano 29 PR 1 (24/11/2026), sessões paralelas: a orquestradora pediu "só acrescentar" nos arquivos disputados (o manual
+  é um deles). Escrever seções novas no FIM de cada capítulo (com a própria lista de divergências continuando a numeração
+  do capítulo) e, no cap. 1, só linhas no fim das tabelas §1.6 e §1.10. Não corrigir citações velhas no meio: listar no
+  relatório (script `velhas.py` no scratchpad: compara base × head as linhas do manual que já existiam na base).
+- Migration com número provisório (a `main` já tinha o número): citar sempre o nome inteiro (`NNNN_nome`, também em
+  `….sql:N`), nunca o número sozinho, para a renumeração do §5 ser um find/replace; avisar no README.
+- Vários planos em paralelo numeram as divergências do README a partir do mesmo número (161 em 24/11): avisar no README e
+  renumerar no rebase.
+- Enquanto eu escrevo, a orquestradora pode estar corrigindo `src/` sem commit (vi `templates.tsx` e `conteudo.ts`
+  mudando): `git status` antes do commit, `git add` só dos meus arquivos, e citar texto que pode mudar pela função ou com
+  "…" no trecho instável.
+- P27 PR 3 (24/11/2026): o remapeador precisa resolver nomes ambíguos (`lgpd.ts` = pacientes × `ia/nutri-paciente`,
+  `conteudo.ts`, `route.ts`, `index.ts`, `paciente.ts`) por uma tabela de preferência, senão casa o arquivo errado do diff;
+  citações com vírgula (`exportacao-job.ts:616,624,923-924`) e `:N` solto **antes** do arquivo na linha escapam — conferir à
+  mão. Runbook de volta atrás que diz "a Debby encerra/edita pela ficha": conferir `carregarPacienteParaEscrita` (bloqueado
+  é só consulta) e o "No app" (bloqueado não conta nada). Contagens de `test(` no cap. 7 estavam velhas: contar com
+  `grep -c '^\s*test('`.
+- Revisão final do PR 3 do P27 (24/11/2026): a `origin/main` andou (Planos 22 PR 2/3 e 23 mesclados) e já ocupa §4.2.12,
+  §4.2.13, §5.5.15, README #154–#160 e cap. 4 até #30, e as migrations 0127–0131. Antes de numerar seção/divergência num
+  branch de plano longo, conferir `git show origin/main:docs/manual-tecnico/README.md` (a `main` local do worktree pode
+  estar velha: usar `origin/main`). O "remapeamento" de citações do fechamento preservou erros antigos de novo
+  (`exportacao-job.ts:97/:503/:118`, `lgpd.ts:584`, `exportacao.test.ts:1133`): conferir pelo símbolo, não pelo deslocamento.
+
+- Plano 23 PR 2 (23/11/2026): o brief dizia que o PR 1 "já tinha a parte no manual" e não tinha (`grep` do nome da tabela
+  nova em `docs/manual-tecnico` antes de assumir). Arquivo disputado (cap. 5): seções no fim, e as frases velhas das
+  seções antigas ajustadas só na linha (MAX_REGRAS, `link_online_padrao`, visões). O remapeador casa `constantes.ts`,
+  `inicio.ts`, `paciente.ts`, `job.ts` pelo nome-base e dá falso positivo (lembretes/, ficha/, ia/): conferir o contexto.
+  `exportacao-job.ts` muda em quase todo plano — refazer por símbolo nos caps. 4, 5, 6, 10 e 12.
+
+- Plano 23 PR 3 (24/11/2026): o worktree tinha alterações não commitadas de **outra sessão** (código do PR 4) — `git add`
+  só por caminho (`docs/manual-tecnico/…`, memória), nunca `-A`. Remapeador: herdar o arquivo até o próximo título (não
+  até a linha em branco) e ler o texto do manual de `HEAD` (antes de editar); falsos positivos quando o parágrafo cita dois
+  arquivos (`horarios.ts` × `agendamento-publico.ts`, `botao-imprimir.tsx` × `page.tsx`).
+- Volta atrás de tipo novo de notificação: na imagem anterior, `emailDaNotificacao` devolve `null` → `falhou`/`sem_modelo`
+  (não "sai sem reconferir"); conferir com `git show <commit do PR anterior>:src/modules/notificacoes/enviar.ts`.
+- Números de divergência: antes de numerar, `git show origin/main:docs/manual-tecnico/<cap>.md | grep "^| [0-9]* |"` —
+  outro plano pode já ter ocupado os próximos números na `main`.
+
+- Fechamento do Plano 23 (24/11/2026): remapeador por **blame** (base por commit do manual: linhas da `main` → `main`;
+  linhas dos meus commits → o head pré-rebase delas) funcionou bem; mas o resolvedor de nome-base errou em silêncio
+  (`pacientes.ts` → `src/db/schema/pacientes.ts`; tabela de §5.11 herdando `constantes.ts` em vez de `locais.ts`). Antes de
+  aplicar, listar as citações cujo nome-base é ambíguo **e** algum candidato mudou no plano, e decidir à mão.
+- As listas de `src/db/rls-guard.ts`, `test/isolamento.test.ts` (tabela do §7.4.2) e as funções do cap. 12 estavam velhas
+  na própria `main` (o PR 1 de um plano entra sem mexer no texto comum): refazer pelo símbolo (`grep -n "^const \|^export"`),
+  não pelo remapeador, que preserva o erro.
+- Outro agente comitou código (guias) no meio da minha tarefa: refazer o remapeamento do head que eu conferi para o head
+  novo antes de comitar (`conteudo.ts` desloca a cada guia novo).
+- `git diff --check` acusa "new blank line at EOF" quando acrescento seção no fim com `s + '\n'` sobre texto que já termina
+  em `\n`: normalizar com `rstrip('\n') + '\n'`.
+
+- Plano 29 PR 2 (24/11/2026), modo "só acrescentar" pedido pela orquestradora: não remapear linhas no texto comum (conflita
+  com o rebase dos planos paralelos); listar no README da seção do PR os arquivos que deslocaram (`index.ts` +1 por import
+  no topo é o caso típico: desloca ~60 citações) para a T12. Antes, rodar o remapeador base × head só para achar o que mudou;
+  corrigir só o que está nas seções do próprio plano. Contagens (filas, guias, rotas) vão na seção nova, não no §6.2.3.
+- Medida de tempo (RNF) que o teste só imprime no console: o número vem de quem rodou (brief); dizer o que o teste mede
+  (aqui, a execução do job, não o pedido) e que é uma execução, não p95.
 - Plano 19 (17/11/2026): no worktree, `grep` é o ugrep (sintaxe diferente; `--include` falha em silêncio): usar
   `/usr/bin/grep`. Remapeador útil: para cada `src/...:N` citado em arquivo do diff, comparar a linha N em
   `origin/main` × HEAD e procurar a linha antiga no HEAD (pegou ~40 citações velhas, inclusive sem prefixo de pasta nas

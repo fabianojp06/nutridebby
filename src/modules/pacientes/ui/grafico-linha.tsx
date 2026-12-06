@@ -1,7 +1,8 @@
 import { arredondar, formatarDecimal } from '@/lib/numero';
+import { MSG_ANTROPO } from '../antropometria-constantes';
 import { formatarData } from '../datas';
 
-type Props = { id: string; titulo: string; unidade: string; casas: number; pontos: { data: string; valor: number }[] };
+type Props = { id: string; titulo: string; unidade: string; casas: number; pontos: { data: string; valor: number; marca?: string }[] };
 
 const L = 640;
 const A = 220;
@@ -13,6 +14,9 @@ const LARGURA_CARACTERE = 7.5;
  * Linha de uma série só (o título nomeia a série; sem legenda). SVG renderizado no servidor, sem JS:
  * linha de 2 px, marcadores de 8 px com dica nativa (<title>) e área de toque maior; grade recessiva;
  * a tabela com os mesmos dados atende leitor de tela e impressão. Cor por classe (claro/escuro).
+ * Plano 21 (RN-355): o ponto com `marca` ("Gestante", "estimado") vira um losango vazado — forma e preenchimento
+ * distintos, não só cor —, com a marca no `<title>` e na coluna "Observação" da tabela. Sem nenhuma `marca`, a saída é
+ * idêntica à de antes (as chamadas do portal e da Jornada não mudam; teste do markup).
  */
 export function GraficoLinha({ id, titulo, unidade, casas, pontos }: Props) {
   if (pontos.length === 0) return null;
@@ -34,6 +38,7 @@ export function GraficoLinha({ id, titulo, unidade, casas, pontos }: Props) {
   const y = (v: number) => M.topo + (1 - (v - v0) / (v1 - v0)) * (A - M.topo - M.baixo);
   const fmt = (v: number) => `${formatarDecimal(v, casas)}${unidade ? ` ${unidade}` : ''}`;
   const nome = unidade ? `${titulo} (${unidade})` : titulo;
+  const comMarca = asc.some((p) => p.marca);
   return (
     <figure className="space-y-2 text-suave">
       <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-labelledby={`${id}-titulo ${id}-desc`} className="h-auto w-full max-w-2xl">
@@ -54,14 +59,22 @@ export function GraficoLinha({ id, titulo, unidade, casas, pontos }: Props) {
           strokeLinejoin="round"
           className="stroke-marca"
         />
-        {asc.map((p, i) => (
-          <g key={p.data + i}>
-            <circle cx={x(tempo[i])} cy={y(p.valor)} r={4} strokeWidth={2} className="fill-marca stroke-cartao" />
-            <circle cx={x(tempo[i])} cy={y(p.valor)} r={12} fill="transparent">
-              <title>{`${formatarData(p.data)}: ${fmt(p.valor)}`}</title>
-            </circle>
-          </g>
-        ))}
+        {asc.map((p, i) => {
+          const cx = x(tempo[i]);
+          const cy = y(p.valor);
+          return (
+            <g key={p.data + i}>
+              {p.marca ? (
+                <rect x={cx - 5} y={cy - 5} width={10} height={10} transform={`rotate(45 ${cx} ${cy})`} strokeWidth={2} className="fill-cartao stroke-marca" />
+              ) : (
+                <circle cx={cx} cy={cy} r={4} strokeWidth={2} className="fill-marca stroke-cartao" />
+              )}
+              <circle cx={cx} cy={cy} r={12} fill="transparent">
+                <title>{`${formatarData(p.data)}: ${fmt(p.valor)}${p.marca ? ` (${p.marca})` : ''}`}</title>
+              </circle>
+            </g>
+          );
+        })}
       </svg>
       <details>
         <summary className="cursor-pointer text-sm">Ver os dados em tabela</summary>
@@ -71,6 +84,7 @@ export function GraficoLinha({ id, titulo, unidade, casas, pontos }: Props) {
             <tr>
               <th scope="col">Data</th>
               <th scope="col">Valor</th>
+              {comMarca && <th scope="col">{MSG_ANTROPO.colunaObservacao}</th>}
             </tr>
           </thead>
           <tbody>
@@ -78,6 +92,7 @@ export function GraficoLinha({ id, titulo, unidade, casas, pontos }: Props) {
               <tr key={p.data + i}>
                 <td>{formatarData(p.data)}</td>
                 <td>{fmt(p.valor)}</td>
+                {comMarca && <td>{p.marca ?? ''}</td>}
               </tr>
             ))}
           </tbody>

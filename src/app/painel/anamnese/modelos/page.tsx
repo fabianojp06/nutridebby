@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
+import { Selo } from '@/components/ui/selo';
 import { requireNutri } from '@/lib/tenant-session';
 import { listarModelos } from '@/modules/pacientes/anamnese';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
@@ -22,7 +23,9 @@ export default async function ModelosPage() {
           {modelos.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
               <span className="flex flex-wrap items-baseline gap-2">
-                <span>{`${m.nome}${m.padrao ? ' (padrão)' : ''} · ${m.perguntas} ${m.perguntas === 1 ? 'pergunta' : 'perguntas'}`}</span>
+                <span>{m.nome}</span>
+                {m.padrao && <Selo>Padrão</Selo>}
+                <span>{`· ${m.perguntas} ${m.perguntas === 1 ? 'pergunta' : 'perguntas'}`}</span>
                 {/* US-123: a origem em texto (não só cor) */}
                 {m.sugestaoIa && <span className="rounded-full border border-aviso bg-aviso-fundo px-2 text-sm text-aviso">{MSG_MODELO_IA.marca}</span>}
                 {m.aprovadoEm && <span className="text-sm text-suave">{MSG_MODELO_IA.aprovadoEm(formatarDataNoFuso(m.aprovadoEm, tenant.fuso))}</span>}

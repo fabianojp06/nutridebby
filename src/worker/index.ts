@@ -7,8 +7,9 @@ import type { EmailJobData } from '@/email/types';
 import { getWorkerEnv, type WorkerEnv } from '@/env';
 import { useBoss } from '@/jobs/boss';
 import { ensureQueues, FILAS_DO_PDF_DO_PLANO } from '@/jobs/queues';
+import { FILAS_DA_DIGITALIZADA, FILAS_DO_PDF_DO_DOCUMENTO } from '@/jobs/queues';
 import { encryptionKey, openSecret } from '@/lib/crypto';
-import { logger } from '@/lib/logger';
+import { camposDoErro, logger } from '@/lib/logger';
 import { encerrarSentry, iniciarSentry } from '@/lib/sentry';
 import { limparPedidosPublicos } from '@/modules/agenda/agendamento-publico';
 import { limparLimites } from '@/modules/agenda/limite-ip';
@@ -52,11 +53,15 @@ import { tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { expirarPdfsPendentes, gerarPdfDoPlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
+import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
 import { esperarVersaoDoSchema, versaoAplicada, versaoEsperada } from './versao-schema';
 import { urlDoApp } from '@/lib/url-do-app';
+import { converterAnexo, type DadosChatAnexo } from '@/modules/mensagens/anexo-job';
+import { varrerAnexosDoChat } from '@/modules/mensagens/varredura';
+import { expirarFormulariosPendentes, gerarFormularioPdf, limparFormulariosOrfaos, type DadosJobFormulario } from '@/modules/formularios/formulario-pdf-job';
 
 export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<() => Promise<void>> {
   iniciarSentry({ dsn: env.SENTRY_DSN, ambiente: env.SENTRY_ENVIRONMENT ?? 'producao', papel: 'worker' });
@@ -70,7 +75,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     schema: 'pgboss',
     createSchema: false,
   });
-  boss.on('error', (err) => logger.error({ err }, 'pg-boss erro'));
+  boss.on('error', (err) => logger.error(camposDoErro(err), 'pg-boss erro')); // regra 3: nunca o erro cru
   await boss.start();
   await ensureQueues(boss);
   // eslint-disable-next-line react-hooks/rules-of-hooks -- não é hook do React: registra a instância do pg-boss
@@ -225,13 +230,18 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     await expirarPdfsPendentes(getDb(), new Date());
   });
   // Plano 10A (US-143): PDF preparado da receita; a cada 15 min, pendente esquecido (PDF ou digitalização) → falhou e PDF base/fotos órfãos apagados
-  await work('documento-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string; documentoId: string }>[]) => {
+  // Plano 22 (EP-D34): o app novo enfileira em `documento-pdf-2`, que só este worker registra; `documento-pdf` continua
+  // consumida (jobs do app antigo na janela do deploy), com o mesmo handler
+  const pdfDoDocumento = async ([job]: JobWithMetadata<{ tenantId: string; documentoId: string }>[]) => {
     await gerarPdfDoDocumento(job.data, { db: getDb(), dataDir: env.DATA_DIR, appUrl: env.APP_URL, ultimaTentativa: job.retryCount >= job.retryLimit });
-  });
-  // RN-157 (D4): o PDF novo com as fotos da digitalizada, assinado como "digitalizada" (foto ilegível ou cota: falha já)
-  await work('documento-digitalizado', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string; documentoId: string; userId: string }>[]) => {
+  };
+  for (const fila of FILAS_DO_PDF_DO_DOCUMENTO) await work(fila, { includeMetadata: true }, pdfDoDocumento);
+  // RN-157 (D4): o PDF novo com as fotos da digitalizada, assinado como "digitalizada" (foto ilegível ou cota: falha já).
+  // Plano 22 (EP-D34): `documento-digitalizado-2` (app novo) e `documento-digitalizado` (app antigo), o mesmo handler
+  const pdfDaDigitalizada = async ([job]: JobWithMetadata<{ tenantId: string; documentoId: string; userId: string }>[]) => {
     await montarPdfDigitalizado(job.data, { db: getDb(), dataDir: env.DATA_DIR, appUrl: env.APP_URL, ultimaTentativa: job.retryCount >= job.retryLimit });
-  });
+  };
+  for (const fila of FILAS_DA_DIGITALIZADA) await work(fila, { includeMetadata: true }, pdfDaDigitalizada);
   await boss.schedule('expirar-documento-pdf', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('expirar-documento-pdf', async () => {
     await expirarPdfsDeDocumentoPendentes(getDb(), new Date());
@@ -323,6 +333,35 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await work('limpar-tmp', async () => {
     const n = await limparTmpOrfaos(env.DATA_DIR, new Date());
     if (n) logger.info({ apagados: n }, 'arquivos .tmp órfãos removidos');
+  });
+  // Plano 25 (RN-454): a imagem anexada à conversa vira JPEG sem metadados e o original sai (um por vez)
+  await work('chat-anexo', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosChatAnexo>[]) => {
+    await converterAnexo(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
+  });
+  // Plano 25 (RN-474): a varredura dos anexos do chat, de 15 em 15 min
+  await boss.schedule('expirar-chat-anexo', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('expirar-chat-anexo', async () => {
+    await varrerAnexosDoChat({ db: getDb(), dataDir: env.DATA_DIR, boss }, new Date());
+  });
+  // Plano 27 (RN-533 a RN-535, spec §4.8): o envio automático do questionário pré-consulta e a manutenção dos envios abertos
+  // (remarcação, consulta movida, vencidos, consulta cancelada), em duas transações por tenant (QP-D52). Um job por vez
+  await boss.schedule('questionarios-automaticos', '*/30 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('questionarios-automaticos', async () => {
+    await processarQuestionariosAutomaticos(getDb(), new Date(), { appUrl: env.APP_URL });
+  });
+  // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (o job nasce na transação do pedido); a cada 15 min, pendente há
+  // mais de 30 min → falhou, depois a limpeza (linha de modelo arquivado há 30 dias e PDF sem linha há 1 h, RN-627)
+  await work('formulario-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosJobFormulario>[]) => {
+    await gerarFormularioPdf(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
+  });
+  await boss.schedule('expirar-formulario-pdf', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('expirar-formulario-pdf', async () => {
+    const agora = new Date();
+    try {
+      await expirarFormulariosPendentes(getDb(), agora);
+    } finally {
+      await limparFormulariosOrfaos(getDb(), agora, { dataDir: env.DATA_DIR });
+    }
   });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir

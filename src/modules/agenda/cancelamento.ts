@@ -1,17 +1,19 @@
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { appointments, patients, type AppointmentRow } from '@/db/schema';
+import { appointments, patients } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { normalizarTexto } from '@/lib/text';
 import { avisarPaciente, cancelarLembretes, dispararEnvio } from '@/modules/notificacoes/agendar';
 import { primeiroNome } from '@/modules/notificacoes/mensagens';
 import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base';
-import { escolherHorario, gravarConsultaDoPaciente } from './agendamento-paciente';
+import { conferirAguardando, escolherHorario, gravarConsultaDoPaciente, localRecusado, travarPedidosDoTenant } from './agendamento-paciente';
 import { avisarNutri, avisarNutriDaConsulta } from './aviso-nutri';
 import { MSG_AGENDA } from './constantes';
-import { ConsultaError, ConsultaNaoEncontradaError, ehSobreposicao, lerConsultaParaEscrita, repetirSeDeadlock, STATUS_ATIVOS, type StatusConsulta, type TenantAgenda } from './consultas';
+import { ConsultaError, ConsultaNaoEncontradaError, ehSobreposicao, lerConsultaParaEscrita, type ConsultaTravada, repetirSeDeadlock, STATUS_ATIVOS, type StatusConsulta, type TenantAgenda } from './consultas';
 import { noInicioDoLink, normalizarEmailDoLink } from './link-consulta';
+import { exigirEquipe } from './papel';
+import { STATUS_OCUPA } from './status';
 
 /**
  * `inicioDoLink` (D20, revisão da T5): o início que o link assinado carrega — ou o do lembrete do WhatsApp respondido
@@ -25,7 +27,7 @@ import { noInicioDoLink, normalizarEmailDoLink } from './link-consulta';
  * `emailDoLink` (decisão do dono, fechamento): o e-mail (normalizado) com que o link assinado conferiu. Sob a trava do
  * paciente, a ação confere de novo — a nutricionista pode corrigir o e-mail entre abrir o link e clicar.
  */
-type Deps = { db?: Db; now?: Date; appUrl?: string; inicioDoLink?: Date; emailDoLink?: string; naMesmaTransacao?: (tx: Tx, c: AppointmentRow, mudou: boolean) => Promise<void> };
+type Deps = { db?: Db; now?: Date; appUrl?: string; inicioDoLink?: Date; emailDoLink?: string; naMesmaTransacao?: (tx: Tx, c: ConsultaTravada, mudou: boolean) => Promise<void> };
 
 /** D20: a consulta mudou de horário depois de o link sair — o link antigo expirou para ela ("Este link expirou."). */
 export class ConsultaMudouError extends Error {
@@ -43,7 +45,7 @@ function conferirEmailDoLink(email: string, deps: Deps): void {
   if (deps.emailDoLink !== undefined && normalizarEmailDoLink(email) !== deps.emailDoLink) throw new LinkRevogadoError();
 }
 
-function conferirInicioDoLink(c: AppointmentRow, deps: Deps): void {
+function conferirInicioDoLink(c: ConsultaTravada, deps: Deps): void {
   if (deps.inicioDoLink && !noInicioDoLink(c.inicio, deps.inicioDoLink)) throw new ConsultaMudouError();
 }
 
@@ -83,8 +85,10 @@ export async function travarPacienteDaConsulta(tx: Tx, id: string): Promise<stri
  * recebe o aviso (só de consulta que ainda não começou); quando é ele quem cancela, a nutricionista também (D18).
  */
 export async function cancelarConsulta(ctx: TenantContext, tenant: TenantAgenda, id: string, o: { por: 'nutri' | 'paciente'; motivo?: unknown }, deps: Deps = {}): Promise<void> {
-  if (o.por === 'nutri' && ctx.role !== 'nutri') throw new Error('cancelar como a nutricionista exige sessão da nutricionista');
-  const motivo = normalizarTexto(o.motivo);
+  // Plano 26 (RN-509): a recepção cancela "pelo consultório" (`cancelado_por = 'nutri'`), sem motivo — o gatilho dela fixa a coluna
+  if (o.por === 'nutri') exigirEquipe(ctx, 'cancelar como o consultório exige sessão da nutricionista ou da recepção');
+  const recepcao = ctx.role === 'recepcao';
+  const motivo = recepcao ? '' : normalizarTexto(o.motivo);
   if (motivo.length > 300) throw new ConsultaError({ motivo: MSG_AGENDA.motivoCancelamentoLongo });
   const agora = deps.now ?? new Date();
   await withTenant(
@@ -101,7 +105,7 @@ export async function cancelarConsulta(ctx: TenantContext, tenant: TenantAgenda,
       if (o.por === 'paciente' && !podeAlterarPeloPaciente(c.inicio, tenant.cancelamentoMinH, agora)) throw new ConsultaError({ geral: MSG_AGENDA.foraDoPrazo });
       await tx
         .update(appointments)
-        .set({ status: 'cancelada', canceladoPor: o.por, canceladaEm: agora, motivoCancelamento: motivo || null, pedidoRemarcacaoEm: null, updatedAt: agora })
+        .set({ status: 'cancelada', canceladoPor: o.por, canceladaEm: agora, ...(recepcao ? {} : { motivoCancelamento: motivo || null }), pedidoRemarcacaoEm: null, updatedAt: agora })
         .where(eq(appointments.id, id));
       await cancelarLembretes(tx, id, agora);
       await avisarPaciente(tx, { tenantId: ctx.tenantId, patientId: c.patientId, appointmentId: id, inicio: c.inicio }, 'consulta_cancelada', agora);
@@ -119,12 +123,15 @@ export async function cancelarConsulta(ctx: TenantContext, tenant: TenantAgenda,
  * (cancelarLembretes, R11) e a nutricionista recebe UM aviso (D18; só o primeiro nome e quantas, sem dado de saúde).
  * Quem chama já segura o paciente (`carregarPacienteParaEscrita`): travas paciente → consultas (por id) → notificações.
  * As escritas em `appointments` são auditadas pelo gatilho (entidade "agenda"), com o ator do pedido. Devolve quantas.
+ * Plano 23 (RN-422, §4.3, critério do /code-review do #59): o pedido (`solicitada`) futuro também é cancelado, com o mesmo
+ * `sistema` — o gatilho appointments_regras_pedido só aceita esse par na sessão `nutri` com o titular já `bloqueado`
+ * (`atenderPedidoExclusao` bloqueia antes) — e libera o horário.
  */
 export async function cancelarFuturasPelaExclusao(tx: Tx, o: { tenantId: string; patientId: string; nome: string }, agora: Date): Promise<number> {
   const futuras = await tx
     .select({ id: appointments.id })
     .from(appointments)
-    .where(and(eq(appointments.patientId, o.patientId), inArray(appointments.status, [...STATUS_ATIVOS]), gt(appointments.inicio, agora)))
+    .where(and(eq(appointments.patientId, o.patientId), inArray(appointments.status, [...STATUS_OCUPA]), gt(appointments.inicio, agora)))
     .orderBy(asc(appointments.id))
     .for('update');
   if (!futuras.length) return 0;
@@ -144,8 +151,10 @@ export async function cancelarFuturasPelaExclusao(tx: Tx, o: { tenantId: string;
  * Review Focus 6 (rodada 1): `escolherHorario` abre a própria transação (contexto publico) — por isso roda ANTES desta,
  * nunca dentro (seria uma segunda conexão com a trava do paciente e da consulta presa; pool max: 10). Dentro, o
  * EXCLUDE revalida o horário (outro paciente pode ter marcado no meio: "Esse horário acabou de ser ocupado").
+ * Plano 23 (US-403): o horário novo vem com o local (`localId`); trocar de local na remarcação vale. O pedido (`solicitada`)
+ * não remarca (desiste e pede outro, AG-D24). Trava do tenant no começo, antes da do paciente (AG-D65).
  */
-export async function remarcarComoPaciente(ctx: TenantContext, tenant: TenantAgenda, id: string, novo: { inicio: unknown; modalidade: unknown }, deps: Deps = {}): Promise<{ id: string; inicio: Date }> {
+export async function remarcarComoPaciente(ctx: TenantContext, tenant: TenantAgenda, id: string, novo: { inicio: unknown; localId: unknown }, deps: Deps = {}): Promise<{ id: string; inicio: Date }> {
   if (ctx.role !== 'paciente' || !ctx.patientId) throw new Error('remarcarComoPaciente exige sessão de paciente');
   if (tenant.status !== 'ativa') throw new ConsultaError({ geral: MSG_AGENDA.contaIndisponivel });
   const db = deps.db ?? getDb();
@@ -153,10 +162,11 @@ export async function remarcarComoPaciente(ctx: TenantContext, tenant: TenantAge
   try {
     // 40P01 na corrida do EXCLUDE: a escolha do horário e a transação de novo, uma vez (repetirSeDeadlock)
     return await repetirSeDeadlock(async () => {
-      const h = await escolherHorario(tenant, novo.inicio, novo.modalidade, agora, { db, ignorarConsultaId: id });
+      const h = await escolherHorario(tenant, novo.inicio, novo.localId, agora, { db, ignorarConsultaId: id });
       return withTenant(
         ctx,
         async (tx) => {
+          await travarPedidosDoTenant(tx, tenant.id); // Plano 23 (AG-D65): tenant → paciente → consulta
           const p = await carregarPacienteParaEscrita(tx, ctx.patientId!); // bloqueado/anonimizado → PacienteBloqueadoError
           conferirEmailDoLink(p.email, deps);
           if (p.status !== 'ativo') throw new ConsultaError({ geral: MSG_AGENDA.naoAgendavel }); // RN-08
@@ -169,14 +179,17 @@ export async function remarcarComoPaciente(ctx: TenantContext, tenant: TenantAge
             .set({ status: 'cancelada', canceladoPor: 'paciente', canceladaEm: agora, motivoCancelamento: 'Remarcada pelo paciente', pedidoRemarcacaoEm: null, updatedAt: agora })
             .where(eq(appointments.id, id));
           await cancelarLembretes(tx, id, agora);
-          const novoId = await gravarConsultaDoPaciente(tx, tenant, p, h, { agora, appUrl: deps.appUrl ?? getEnv().APP_URL, evento: 'remarcada', remarcadaDe: id });
-          return { id: novoId, inicio: h.inicio };
+          await conferirAguardando(tx, h); // Plano 23 (RN-425): pedido de pessoa nova aguardando no horário novo
+          // Plano 23 (AG-D24): o cancelamento acima liga o marcador da remarcação; a nova nasce agendada mesmo com a chave ligada
+          const nova = await gravarConsultaDoPaciente(tx, tenant, p, h, { agora, appUrl: deps.appUrl ?? getEnv().APP_URL, evento: 'remarcada', remarcadaDe: id });
+          return { id: nova.id, inicio: h.inicio };
         },
         db,
       );
     });
   } catch (e) {
     if (ehSobreposicao(e)) throw new ConsultaError({ inicio: MSG_AGENDA.ocupado });
+    if (localRecusado(e)) throw new ConsultaError({ inicio: MSG_AGENDA.indisponivel }); // Plano 23: local mudou no meio (portal e link)
     throw e;
   }
 }

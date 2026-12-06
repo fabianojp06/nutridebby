@@ -873,71 +873,232 @@
     {
       "idx": 124,
       "version": "7",
-      "when": 1794895443827,
-      "tag": "0124_plano19_plano_alimentar_2",
+      "when": 1794894960365,
+      "tag": "0124_patient_cadastro",
       "breakpoints": true
     },
     {
       "idx": 125,
       "version": "7",
-      "when": 1794895451456,
-      "tag": "0125_rls_referencias_nutrientes",
+      "when": 1794894965076,
+      "tag": "0125_rls_patient_cadastro",
       "breakpoints": true
     },
     {
       "idx": 126,
       "version": "7",
-      "when": 1794895453738,
-      "tag": "0126_rls_refeicoes_modelo",
+      "when": 1795450693968,
+      "tag": "0126_tenants_gatilho_update",
       "breakpoints": true
     },
     {
       "idx": 127,
       "version": "7",
-      "when": 1794895456403,
-      "tag": "0127_rls_refeicoes_modelo_itens",
+      "when": 1795463948278,
+      "tag": "0127_exames_catalogo",
       "breakpoints": true
     },
     {
       "idx": 128,
       "version": "7",
-      "when": 1794895458535,
-      "tag": "0128_rls_listas_substituicao",
+      "when": 1795463961440,
+      "tag": "0128_rls_exames_catalogo",
       "breakpoints": true
     },
     {
       "idx": 129,
       "version": "7",
-      "when": 1794895460703,
-      "tag": "0129_rls_listas_substituicao_grupos",
+      "when": 1795468212566,
+      "tag": "0129_lembretes_rotina_regras_2",
       "breakpoints": true
     },
     {
       "idx": 130,
       "version": "7",
-      "when": 1794895462879,
-      "tag": "0130_rls_listas_substituicao_itens",
+      "when": 1795468628986,
+      "tag": "0130_agenda_2",
       "breakpoints": true
     },
     {
       "idx": 131,
       "version": "7",
-      "when": 1794895465007,
-      "tag": "0131_rls_plano_listas_substituicao",
+      "when": 1795468658592,
+      "tag": "0131_rls_agenda_2",
       "breakpoints": true
     },
     {
       "idx": 132,
       "version": "7",
-      "when": 1794895467327,
-      "tag": "0132_rls_plano_conteudos",
+      "when": 1795477945475,
+      "tag": "0132_mensagens",
       "breakpoints": true
     },
     {
       "idx": 133,
       "version": "7",
-      "when": 1794895469580,
-      "tag": "0133_plano19_fks_dias_conteudos",
+      "when": 1795477953236,
+      "tag": "0133_rls_mensagens",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1795506648581,
+      "tag": "0134_prescricao_modelos",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795506654773,
+      "tag": "0135_rls_prescricao_modelos",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796290173760,
+      "tag": "0136_questionario_recordatorio_metas",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796290178687,
+      "tag": "0137_rls_questionario_recordatorio_metas",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796294391032,
+      "tag": "0138_recepcao",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796294396600,
+      "tag": "0139_rls_recepcao",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796309659485,
+      "tag": "0140_tarefas_google_formularios",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796309679542,
+      "tag": "0141_rls_tarefas_google_formularios",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796348614178,
+      "tag": "0142_rls_questionario_envios_solicitada",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1796388116654,
+      "tag": "0143_site_opinioes",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1796388129078,
+      "tag": "0144_rls_site_opinioes",
+      "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796467078072,
+      "tag": "0145_avaliacao_fisica",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796467089881,
+      "tag": "0146_rls_avaliacao_fisica",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796559799501,
+      "tag": "0147_plano19_plano_alimentar_2",
+      "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796559834116,
+      "tag": "0148_rls_referencias_nutrientes",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796559836521,
+      "tag": "0149_rls_refeicoes_modelo",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796559838970,
+      "tag": "0150_rls_refeicoes_modelo_itens",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796559844007,
+      "tag": "0151_rls_listas_substituicao",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796559846823,
+      "tag": "0152_rls_listas_substituicao_grupos",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796559849346,
+      "tag": "0153_rls_listas_substituicao_itens",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796559851874,
+      "tag": "0154_rls_plano_listas_substituicao",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796559854393,
+      "tag": "0155_rls_plano_conteudos",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796559856909,
+      "tag": "0156_plano19_fks_dias_conteudos",
       "breakpoints": true
     }
   ]

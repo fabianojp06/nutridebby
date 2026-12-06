@@ -2,10 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Jornada } from '@/modules/portal/jornada-regras';
 
-const estado = vi.hoisted(() => ({ jornada: null as unknown as Jornada }));
+const estado = vi.hoisted(() => ({ jornada: null as unknown as Jornada, questionarios: 0 }));
 vi.mock('@/lib/paciente-session', () => ({ requirePaciente: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo', mostrarPercGorduraPaciente: false } }) }));
 vi.mock('@/app/p/moldura', () => ({ molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [] }) }));
 vi.mock('@/modules/portal/jornada', () => ({ jornadaDoPaciente: async () => estado.jornada }));
+// Plano 27 (QP-D41): a contagem do botão "Meus questionários" (sem auditRead; o teste do módulo confere)
+vi.mock('@/modules/questionarios/paciente', () => ({ contarQuestionariosDoPaciente: async () => estado.questionarios }));
 const { default: Jornada } = await import('./page');
 
 describe('/p/jornada (US-194)', () => {
@@ -46,5 +48,16 @@ describe('/p/jornada (US-194)', () => {
     const html = renderToStaticMarkup(await Jornada());
     expect(html).toContain('Sua jornada começa na primeira consulta.');
     expect(html).not.toContain('href="/p/agenda/nova"');
+  });
+
+  it('Plano 27 (QP-D41): "Meus questionários" no grupo de botões só com algum envio visível', async () => {
+    estado.jornada = { titulo: 'Sua jornada', podeAgendar: true, vazia: true, grafico: null, marcos: [] };
+    estado.questionarios = 0;
+    expect(renderToStaticMarkup(await Jornada())).not.toContain('Meus questionários');
+    estado.questionarios = 2;
+    const html = renderToStaticMarkup(await Jornada());
+    expect(html).toMatch(/<a[^>]*href="\/p\/questionarios"[^>]*>Meus questionários<\/a>/);
+    // no grupo de botões, depois de "Agendar consulta"
+    expect(html.indexOf('href="/p/questionarios"')).toBeGreaterThan(html.indexOf('href="/p/agenda/nova"'));
   });
 });

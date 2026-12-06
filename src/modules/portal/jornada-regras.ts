@@ -1,12 +1,12 @@
 import { arredondar, casasDecimais, formatarDecimal } from '@/lib/numero';
 import { partesNoFuso } from '@/modules/agenda/fuso';
-import { CIRCUNFERENCIAS } from '@/modules/pacientes/antropometria-constantes';
-import { formatarDiferenca, type Ponto, type SerieEvolucao } from '@/modules/pacientes/evolucao';
+import { CIRCUNFERENCIAS_DO_APP, type Fase } from '@/modules/pacientes/antropometria-constantes';
+import { formatarDiferenca, rotuloDaCircunferenciaNoApp, type PontoDoApp, type SerieDoApp } from '@/modules/pacientes/evolucao-regras';
 import { dataPorExtenso, mesPorExtenso, quandoRelativo, quandoRelativoComFuso } from './datas-portal';
 
 /**
- * Plano 16 (§4.5, US-194): a Jornada e a mini-jornada da faixa. Puro, mas SÓ SERVIDOR (importa pacientes/evolucao, que
- * importa o banco): os componentes de cliente recebem as strings prontas. RN-206: a variação é número com sinal, sem cor,
+ * Plano 16 (§4.5, US-194): a Jornada e a mini-jornada da faixa. Puro (Plano 21, AF-D76: importa só as regras puras de
+ * pacientes/evolucao-regras); os componentes de cliente recebem as strings prontas. RN-206: a variação é número com sinal, sem cor,
  * elogio ou meta. RN-203: com o peso oculto, quem chama já não leu peso nem IMC (pesoKg/imc nulos, pesos vazios) e a
  * Jornada fica sem gráfico de medida corporal em destaque (G-D16 a).
  */
@@ -43,7 +43,7 @@ export type Marco =
   | { tipo: 'proxima'; consultaId: string; quando: Quando; modalidade: string }
   | { tipo: 'atendimento'; data: string; titulo: string; primeira: boolean; medidas: Medida[]; orientacao: string | null }
   | { tipo: 'medidas'; data: string; titulo: string; medidas: Medida[] };
-export type Jornada = { titulo: string; grafico: SerieEvolucao | null; marcos: Marco[]; vazia: boolean; podeAgendar: boolean };
+export type Jornada = { titulo: string; grafico: SerieDoApp | null; marcos: Marco[]; vazia: boolean; podeAgendar: boolean };
 export type EntradaDaJornada = {
   atendimentos: readonly AtendimentoDaJornada[];
   avaliacoes: readonly AvaliacaoDaJornada[];
@@ -54,20 +54,29 @@ export type EntradaDaJornada = {
   pesoOculto: boolean;
 };
 export type MiniJornada = { linha1: string; linha2: Quando; complemento: string | null; pontos: number[]; podeAgendar: boolean };
-export type EntradaDaMini = { pesos: readonly Ponto[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
+/**
+ * Plano 21 (revisão da T7, RN-345): cada peso da mini-jornada traz a fase da avaliação, só para a regra (a variação só
+ * compara a mesma fase); a resposta (`MiniJornada`) nunca a leva.
+ */
+export type PesoDaMini = PontoDoApp & { fase: Fase };
+export type EntradaDaMini = { pesos: readonly PesoDaMini[]; atendimentos: number; primeiroAtendimento: string | null; proxima: { inicio: Date } | null; podeAgendar: boolean };
 
 /** "78,6", "86", "27,2": as casas que a medida tem. */
 const g = (n: number) => formatarDecimal(n, casasDecimais(n));
 
-/** P06 D14: peso, IMC, % de gordura (só com a opção do consultório) e circunferências; nunca dobras nem densidade. */
+/**
+ * P06 D14 / Plano 21 (RN-345): peso, IMC, % de gordura (só com a opção do consultório) e as circunferências de
+ * `CIRCUNFERENCIAS_DO_APP`, por id exato; nunca dobras, densidade nem o que o Plano 21 acrescentou. Quem chama já filtrou
+ * (`avaliacoesParaOPortalNaTransacao`): estimados e o IMC da gestante chegam nulos.
+ */
 export function medidasDaAvaliacao(a: AvaliacaoDaJornada, o: { percGordura: boolean }): Medida[] {
   const m: Medida[] = [];
   if (a.pesoKg !== null) m.push({ id: 'peso', texto: `${g(a.pesoKg)} kg` });
   if (a.imc !== null) m.push({ id: 'imc', texto: `IMC ${g(a.imc)}` });
   if (o.percGordura && a.percGordura !== null) m.push({ id: 'perc_gordura', texto: `% de gordura ${g(a.percGordura)}` });
-  for (const c of CIRCUNFERENCIAS) {
-    const v = a.circunferencias[c.id];
-    if (typeof v === 'number') m.push({ id: `circ_${c.id}`, texto: `${c.rotulo.toLocaleLowerCase('pt-BR')} ${g(v)} cm` });
+  for (const id of CIRCUNFERENCIAS_DO_APP) {
+    const v = a.circunferencias[id];
+    if (typeof v === 'number') m.push({ id: `circ_${id}`, texto: `${rotuloDaCircunferenciaNoApp(id).toLocaleLowerCase('pt-BR')} ${g(v)} cm` });
   }
   return m;
 }
@@ -103,7 +112,7 @@ export function montarJornada(e: EntradaDaJornada, agora: Date, fuso: string): J
     ? [{ tipo: 'proxima', consultaId: e.proxima.id, quando: { semFuso: quandoRelativo(e.proxima.inicio, agora, fuso), comFuso: quandoRelativoComFuso(e.proxima.inicio, agora, fuso) }, modalidade: MSG_JORNADA.modalidade[e.proxima.modalidade] }]
     : [];
   const asc = [...e.avaliacoes].sort((a, b) => a.data.localeCompare(b.data));
-  const pontos = (valor: (a: AvaliacaoDaJornada) => number | null | undefined): Ponto[] =>
+  const pontos = (valor: (a: AvaliacaoDaJornada) => number | null | undefined): PontoDoApp[] =>
     asc.flatMap((a) => {
       const v = valor(a);
       return typeof v === 'number' ? [{ data: a.data, valor: v }] : [];
@@ -111,7 +120,7 @@ export function montarJornada(e: EntradaDaJornada, agora: Date, fuso: string): J
   const pesos = pontos((a) => a.pesoKg);
   const cinturas = pontos((a) => a.circunferencias.cintura);
   // §4.5: com o peso visível e menos de 2 pesos, a cintura assume o gráfico; com o peso oculto, nenhum (G-D16 a)
-  const grafico: SerieEvolucao | null =
+  const grafico: SerieDoApp | null =
     pesos.length >= 2
       ? { id: 'peso', rotulo: MSG_JORNADA.pesoNasConsultas, unidade: 'kg', casas: 1, pontos: pesos }
       : !e.pesoOculto && cinturas.length >= 2
@@ -131,13 +140,15 @@ export function miniJornada(e: EntradaDaMini, agora: Date, fuso: string): MiniJo
   const hoje = partesNoFuso(agora, fuso).data;
   let linha1: string = MSG_JORNADA.comeca;
   let complemento: string | null = null;
-  if (e.pesos.length >= 2) {
-    const [primeiro, ultimo] = [e.pesos[0], e.pesos[e.pesos.length - 1]];
+  const [primeiro, ultimo] = [e.pesos[0], e.pesos[e.pesos.length - 1]];
+  if (e.pesos.length >= 2) complemento = `${g(ultimo.valor)} kg na última consulta`;
+  // Plano 21 (RN-345): a variação só entre o primeiro e o último peso da mesma fase (adulto × gestante não se compara);
+  // em fases diferentes, o texto das consultas (ou o do começo), como sem pesos
+  if (e.pesos.length >= 2 && primeiro.fase === ultimo.fase) {
     const mes = mesPorExtenso(primeiro.data, hoje);
     const diferenca = ultimo.valor - primeiro.valor;
     const modulo = arredondar(Math.abs(diferenca), 1);
     linha1 = modulo === 0 ? MSG_JORNADA.semMudanca(mes) : MSG_JORNADA.variacao(formatarDiferenca(diferenca, 1, 'kg'), mes);
-    complemento = `${g(ultimo.valor)} kg na última consulta`;
   } else if (e.atendimentos > 0 && e.primeiroAtendimento) {
     linha1 = MSG_JORNADA.consultas(e.atendimentos, mesPorExtenso(e.primeiroAtendimento, hoje));
   }

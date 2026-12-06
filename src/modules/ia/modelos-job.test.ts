@@ -72,7 +72,8 @@ describe('processarGeracaoModelos (US-123, RN-124, D6)', () => {
     const itens = await withTenant(P.T.ctx, (tx) => tx.select().from(mealItems).where(eq(mealItems.planId, planos[0].id)), app.db);
     expect(itens).toHaveLength(1); // o A77 (não buscado) foi descartado
     const [a] = await withTenant(P.T.ctx, (tx) => tx.select().from(anamnesisTemplates).where(eq(anamnesisTemplates.iaGeracaoId, P.d.geracaoId)), app.db);
-    expect(a).toMatchObject({ nome: 'Diabetes: Anamnese de diabetes', padrao: false, aprovadoEm: null });
+    // Plano 27 (RN-520): o job da 14B continua só com anamnese — o modelo sugerido nunca é questionário
+    expect(a).toMatchObject({ nome: 'Diabetes: Anamnese de diabetes', padrao: false, aprovadoEm: null, finalidade: 'anamnese', envioAuto: null });
     const g = await geracao(P);
     expect(g).toMatchObject({ status: 'pronta', itensDescartados: 2, voltas: 2 });
     const u = await uso(P);

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { entrarComo } from './helpers';
+import { criarPacientePeloFormulario } from './pacientes-form';
 
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 test.describe.configure({ mode: 'serial' });
@@ -151,14 +152,9 @@ test('editor: cálculo ao vivo, medida caseira, meta por faixa e salvamento auto
   await nutri.getByRole('button', { name: 'Salvar alimento' }).click();
   await expect(nutri.getByRole('heading', { name: ALIMENTO_130 })).toBeVisible();
 
-  await nutri.goto('/painel/pacientes/novo');
-  await nutri.getByLabel('Nome').fill(`Paciente Plano ${sufixo}`);
-  await nutri.getByLabel('Data de nascimento').fill('1991-03-10');
-  await nutri.getByLabel('Feminino').check();
-  await nutri.getByLabel('E-mail').fill(`plano-${sufixo}@nutridebby.test`);
-  await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
+  // Plano 18 (RNF-263 g): pelo helper único do formulário (rótulos do cadastro em seções)
+  prontuario = await criarPacientePeloFormulario(nutri, { nome: `Paciente Plano ${sufixo}`, email: `plano-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   await expect(nutri.getByRole('heading', { level: 1, name: `Paciente Plano ${sufixo}` })).toBeVisible();
-  prontuario = new URL(nutri.url()).pathname;
 
   await nutri.goto(`${prontuario}/plano-alimentar`);
   await nutri.getByRole('button', { name: 'Criar plano' }).click();
@@ -235,14 +231,9 @@ test('editor: limites de 50 refeições e 400 itens bloqueiam "Adicionar" com o 
   test.setTimeout(90_000);
   const LIMITE = 'O plano pode ter até 50 refeições e 400 itens.'; // RN-249 (Plano 19)
   // Paciente próprio: o plano do teste anterior segue como as próximas tarefas esperam
-  await nutri.goto('/painel/pacientes/novo');
-  await nutri.getByLabel('Nome').fill(`Paciente Limites ${sufixo}`);
-  await nutri.getByLabel('Data de nascimento').fill('1991-03-10');
-  await nutri.getByLabel('Feminino').check();
-  await nutri.getByLabel('E-mail').fill(`limites-${sufixo}@nutridebby.test`);
-  await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
+  // Plano 18 (RNF-263 g): pelo helper único do formulário (rótulos do cadastro em seções)
+  const pront = await criarPacientePeloFormulario(nutri, { nome: `Paciente Limites ${sufixo}`, email: `limites-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   await expect(nutri.getByRole('heading', { level: 1, name: `Paciente Limites ${sufixo}` })).toBeVisible();
-  const pront = new URL(nutri.url()).pathname;
   await nutri.goto(`${pront}/plano-alimentar`);
   await nutri.getByRole('button', { name: 'Criar plano' }).click();
   await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 1' })).toBeVisible();
@@ -318,9 +309,10 @@ test('editor: limites de 50 refeições e 400 itens bloqueiam "Adicionar" com o 
   await nutri.getByRole('button', { name: 'Recarregar' }).click();
   await expect(nutri.getByLabel('Título')).toHaveValue('Plano com resposta perdida'); // nada foi gravado sem sessão
 
-  // O texto de observação tem teto de 2000 caracteres na própria caixa (o servidor recusaria acima disso)
-  await expect(nutri.getByLabel('Observação').first()).toHaveAttribute('maxlength', '2000');
-  await expect(nutri.getByLabel('Orientações gerais')).toHaveAttribute('maxlength', '2000');
+  // O texto de observação tem teto na própria caixa; o servidor confere os 2000 caracteres por code point e o maxlength do
+  // navegador conta UTF-16, então o teto é o dobro (SUS-114: 2000 emojis cabem)
+  await expect(nutri.getByLabel('Observação').first()).toHaveAttribute('maxlength', '4000');
+  await expect(nutri.getByLabel('Orientações gerais')).toHaveAttribute('maxlength', '4000');
 });
 
 test('substituições: ligadas ao principal, fora do total, com kcal própria e diferença (US-023)', async () => {
@@ -532,14 +524,9 @@ test('salvar como modelo e abrir o modelo (US-024)', async () => {
 
 test('criar a partir de modelo: rascunho do paciente com as refeições do modelo; excluir o modelo não muda o plano (US-024)', async () => {
   // Paciente próprio: o rascunho compartilhado das próximas tarefas não pode ser tocado
-  await nutri.goto('/painel/pacientes/novo');
-  await nutri.getByLabel('Nome').fill(`Paciente Modelo ${sufixo}`);
-  await nutri.getByLabel('Data de nascimento').fill('1991-03-10');
-  await nutri.getByLabel('Feminino').check();
-  await nutri.getByLabel('E-mail').fill(`modelo-${sufixo}@nutridebby.test`);
-  await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
+  // Plano 18 (RNF-263 g): pelo helper único do formulário (rótulos do cadastro em seções)
+  const pront = await criarPacientePeloFormulario(nutri, { nome: `Paciente Modelo ${sufixo}`, email: `modelo-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   await expect(nutri.getByRole('heading', { level: 1, name: `Paciente Modelo ${sufixo}` })).toBeVisible();
-  const pront = new URL(nutri.url()).pathname;
 
   await nutri.goto(`${pront}/plano-alimentar`);
   await nutri.getByLabel('Modelo', { exact: true }).selectOption({ label: `Modelo ${sufixo}` });
@@ -569,14 +556,9 @@ test('criar a partir de modelo: rascunho do paciente com as refeições do model
 
 test('paciente bloqueado com o editor aberto: salvar e descartar mostram o motivo; o plano abre só para consulta (US-018, US-022)', async () => {
   const nome = `Paciente Bloqueio ${sufixo}`;
-  await nutri.goto('/painel/pacientes/novo');
-  await nutri.getByLabel('Nome').fill(nome);
-  await nutri.getByLabel('Data de nascimento').fill('1991-03-10');
-  await nutri.getByLabel('Feminino').check();
-  await nutri.getByLabel('E-mail').fill(`bloqueio-${sufixo}@nutridebby.test`);
-  await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
+  // Plano 18 (RNF-263 g): pelo helper único do formulário (rótulos do cadastro em seções)
+  const pront = await criarPacientePeloFormulario(nutri, { nome, email: `bloqueio-${sufixo}@nutridebby.test`, nascimento: '1991-03-10' });
   await expect(nutri.getByRole('heading', { level: 1, name: nome })).toBeVisible();
-  const pront = new URL(nutri.url()).pathname;
   await nutri.goto(`${pront}/plano-alimentar`);
   await nutri.getByRole('button', { name: 'Criar plano' }).click();
   await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 1' })).toBeVisible();

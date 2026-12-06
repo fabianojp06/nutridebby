@@ -9,21 +9,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `publico` (Plano 05, D11): contexto de sistema das páginas sem login (/n/<slug>, link da consulta) e do
  * cálculo de horários livres. No banco, toda tabela com tenant_id nega o `publico` (RESTRICTIVE `publico_negado`),
  * menos as de `PUBLICO_LIBERADO` (src/db/rls-guard.ts), só nos comandos listados. A RLS não restringe colunas:
- * por isso o `publico` só é usado dentro de funções fechadas de src/modules/agenda que devolvem o mínimo (intervalos, ids).
+ * por isso o `publico` só é usado dentro de funções fechadas que devolvem o mínimo — as de src/modules/agenda (intervalos,
+ * ids) e, no Plano 28, a leitura do site publicado em src/modules/site (`site_profissional` pela RESTRICTIVE
+ * `site_so_publicado_ao_publico`, objeto de chaves fechadas; as opiniões só pelas funções de projeção do banco).
  */
-export type TenantRole = 'nutri' | 'paciente' | 'worker' | 'publico';
-const ROLES: readonly TenantRole[] = ['nutri', 'paciente', 'worker', 'publico'];
+/**
+ * `recepcao` (Plano 26, RN-498, RN-505): a pessoa da recepção do consultório, sempre com o ator (a conta dela), nunca com
+ * paciente nem `semConta`. No banco, toda tabela com tenant_id nega a recepção (RESTRICTIVE `recepcao_negada`), menos as de
+ * `RECEPCAO_LIBERADO` (src/db/rls-guard.ts), só nos comandos listados e com as condições de `RECEPCAO_CONDICOES`.
+ */
+export type TenantRole = 'nutri' | 'paciente' | 'worker' | 'publico' | 'recepcao';
+const ROLES: readonly TenantRole[] = ['nutri', 'paciente', 'worker', 'publico', 'recepcao'];
 
 export type TenantContext = {
   tenantId: string;
   role: TenantRole;
   patientId?: string;
-  /** Quem age (auditoria, RNF-08). Obrigatório para `nutri`; para `paciente`, salvo com `semConta`. Ausente em jobs do worker. */
+  /** Quem age (auditoria, RNF-08). Obrigatório para `nutri` e `recepcao`; para `paciente`, salvo com `semConta`. Ausente em jobs do worker. */
   actorUserId?: string;
   /**
    * N7 (Plano 08): paciente agindo **sem sessão de login** (link assinado da consulta, resposta pelo WhatsApp, leitura do
-   * convite antes da conta existir) e a leitura do contexto da IA Nutri no worker, sem escrita (Plano 15, §4.2). Mantém a
-   * RLS por paciente; o `audit_log` sai sem ator, como a D20 do Plano 05 define.
+   * convite antes da conta existir), a leitura do contexto da IA Nutri no worker, sem escrita (Plano 15, §4.2), e a contagem
+   * do No app, pela nutricionista, no contexto do paciente (Plano 18, D16: só contagens e ids, em src/modules/ficha/no-app.ts).
+   * Mantém a RLS por paciente; o `audit_log` sai sem ator, como a D20 do Plano 05 define.
    * Só os arquivos de `SEM_CONTA_PERMITIDOS` usam (guarda em sem-conta-guarda.test.ts).
    */
   semConta?: true;
@@ -31,7 +39,10 @@ export type TenantContext = {
   ip?: string | null;
 };
 
-/** N7: lista fechada dos fluxos de paciente sem sessão de login (sem-conta-guarda.test.ts). */
+/**
+ * N7: lista fechada dos fluxos de paciente sem sessão de login (sem-conta-guarda.test.ts) e da contagem do No app, pela
+ * nutricionista, no contexto do paciente (Plano 18, D16).
+ */
 export const SEM_CONTA_PERMITIDOS: readonly string[] = [
   'src/modules/agenda/acoes-link.ts',
   'src/modules/documentos/link-documento.ts',
@@ -39,6 +50,10 @@ export const SEM_CONTA_PERMITIDOS: readonly string[] = [
   'src/modules/ia/nutri-paciente/contexto.ts',
   'src/modules/notificacoes/whatsapp/webhook.ts',
   'src/modules/pacientes/convite-paciente.ts',
+  'src/modules/ficha/no-app.ts',
+  'src/modules/agenda/aniversarios.ts',
+  // Plano 27 (RN-527): a abertura e a resposta do questionário pelo link do e-mail, sem login
+  'src/modules/questionarios/link.ts',
 ];
 
 export class TenantContextError extends Error {
@@ -64,6 +79,8 @@ function assertContext(ctx: TenantContext): void {
   if ((ctx.role === 'nutri' || (ctx.role === 'paciente' && !ctx.semConta)) && !ctx.actorUserId) {
     throw new TenantContextError('actorUserId obrigatório para sessão de nutricionista ou paciente');
   }
+  // Plano 26 (RN-498, RN-516): a recepção grava e lê auditado com o ator, como a nutricionista
+  if (ctx.role === 'recepcao' && !ctx.actorUserId) throw new TenantContextError('actorUserId obrigatório para sessão da recepção');
   if (ctx.actorUserId !== undefined && !UUID.test(ctx.actorUserId)) throw new TenantContextError('actorUserId inválido');
   if (ctx.ip && isIP(ctx.ip) === 0) throw new TenantContextError('ip inválido');
 }

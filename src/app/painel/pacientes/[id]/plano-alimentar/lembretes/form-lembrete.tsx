@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import type { ConfigAgua, ConfigHorarios, ConfigRefeicoes, DiaDaSemana, LembreteNovo } from '@/modules/lembretes/config';
 import { INTERVALOS_AGUA, MAX_HORARIOS, rotuloDoIntervalo, TEXTO_MAX } from '@/modules/lembretes/constantes';
 import { salvarLembreteAction, type FormLembreteState } from './actions';
@@ -20,6 +21,8 @@ const ANTECEDENCIA: [string, string][] = [['0', 'Na hora'], ['15', '15 min antes
 const DIARIO: [string, string][] = [['', 'Não pedir'], ['30', '30 min depois'], ['60', '60 min depois']];
 const DICA_TEXTO = 'Aparece só dentro do app, nunca na tela de bloqueio do celular.';
 const AJUDA_SUPLEMENTO = 'O lembrete não substitui a prescrição: composição, via e posologia vão na receita e no prontuário.';
+/** NORMAS-F2 (TRI-17-20 #62): a ajuda fixa também no lembrete livre (texto provisório, a revisar pela Debby). */
+const AJUDA_LIVRE = 'O lembrete não substitui a prescrição nem as orientações registradas no prontuário.';
 /** As chaves de erro que cada tipo mostra ao lado do campo; as outras (`geral`, `tipo`) vão junto do Salvar. */
 const CAMPOS: Record<LembreteNovo['tipo'], string[]> = {
   agua: ['inicio', 'fim', 'intervaloMin', 'dias'],
@@ -155,11 +158,11 @@ function Texto({ id, tipo, valor, erro, aoMudar }: { id: string; tipo: 'suplemen
         maxLength={TEXTO_MAX[tipo]}
         onChange={(e) => aoMudar(e.target.value)}
         aria-invalid={erro ? true : undefined}
-        aria-describedby={descricao(`${id}-dica`, suplemento && `${id}-ajuda`, erro && `${id}-erro`)}
+        aria-describedby={descricao(`${id}-dica`, `${id}-ajuda`, erro && `${id}-erro`)}
         className={`${CAMPO} min-h-11`}
       />
       <p id={`${id}-dica`} className="text-sm text-suave">{DICA_TEXTO}</p>
-      {suplemento && <p id={`${id}-ajuda`} className="text-sm text-suave">{AJUDA_SUPLEMENTO}</p>}
+      <p id={`${id}-ajuda`} className="text-sm text-suave">{suplemento ? AJUDA_SUPLEMENTO : AJUDA_LIVRE}</p>
       <Erro id={`${id}-erro`}>{erro}</Erro>
     </div>
   );
@@ -169,9 +172,11 @@ function Texto({ id, tipo, valor, erro, aoMudar }: { id: string; tipo: 'suplemen
 export type LembreteDoFormulario = LembreteNovo & { id?: string };
 
 /**
- * Plano 17 (Tarefa 5): o formulário de um lembrete (novo ou edição). Tudo controlado (o React 19 reseta campos não
- * controlados depois de cada action: um erro nunca apaga o que foi digitado); `noValidate`, para valerem as mensagens
- * pt-BR do servidor. `nome`: o fim do nome acessível do "Salvar" ("lembrete de água", "suplemento Vitamina D").
+ * Plano 17 (Tarefa 5): o formulário de um lembrete (novo ou edição). Tudo controlado, com o reset automático do React 19
+ * cancelado (`semResetAutomatico`, SUS-108): o erro não muda a `envio` (o formulário não se remonta, para o foco ficar no
+ * Salvar), e o `form.reset()` depois da action levava cada <select> à opção do HTML do servidor (ou à primeira) e os
+ * dias aos da montagem — o próximo envio mandava o que a tela mostrava, não o que foi escolhido. `noValidate`, para valerem
+ * as mensagens pt-BR do servidor. `nome`: o fim do nome acessível do "Salvar" ("lembrete de água", "suplemento Vitamina D").
  */
 export function FormLembrete({
   patientId,
@@ -248,7 +253,7 @@ export function FormLembrete({
   }
 
   return (
-    <form key={state.envio} action={enviar} noValidate className="space-y-4">
+    <form key={state.envio} ref={semResetAutomatico} action={enviar} noValidate className="space-y-4">
       <input type="hidden" name="tipo" value={tipo} />
       <input type="hidden" name="id" value={inicial.id ?? ''} />
       <div ref={primeiro} className="space-y-4">{campos}</div>

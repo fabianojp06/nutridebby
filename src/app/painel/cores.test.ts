@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // Visual V2 (D24): as telas da nutricionista usam só tokens (mudam com o tema). Cor fixa da paleta do Tailwind reprova no
 // escuro (text-red-700: 2,55 sobre o cartão escuro; text-zinc-600: 2,14). `text-white` fica: só sobre bg-destaque/bg-marca.
-const PASTAS = ['src/app/painel', 'src/components', 'src/modules', 'src/app/conta', 'src/app/p'];
+const PASTAS = ['src/app/painel', 'src/components', 'src/modules', 'src/app/conta', 'src/app/p', 'src/app/n'];
 const ARQUIVOS = PASTAS.flatMap((p) =>
   readdirSync(path.resolve(p), { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && d.name.endsWith('.tsx') && (p !== 'src/modules' || d.parentPath.split(path.sep).includes('ui')))
@@ -30,8 +30,8 @@ const EXCECOES: Record<string, { motivo: string; classes: string[] }> = {
     motivo: 'a seção atual é a pílula branca da faixa (texto na cor da faixa, ≥ 4,5:1 por corDaFaixa); nenhum token é branco nos dois modos',
     classes: ['bg-white'],
   },
-  'src/app/painel/page.tsx': {
-    motivo: 'Início (T15): o botão "Abrir prontuário" é branco sobre o cartão de destaque, que tem a cor original da marca nos dois modos (bg-destaque); nenhum token é branco nos dois modos',
+  'src/app/painel/inicio/comum.ts': {
+    motivo: 'Início (T15; Plano 28 T1: movido de page.tsx para os cartões): o botão "Abrir prontuário" é branco sobre o cartão de destaque, que tem a cor original da marca nos dois modos (bg-destaque); nenhum token é branco nos dois modos',
     classes: ['bg-white'],
   },
   'src/components/player-sob-demanda.tsx': {

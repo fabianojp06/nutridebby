@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, jsonb, numeric, pgTable, smallint, text, time, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, numeric, pgTable, smallint, text, time, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { jsonbSeguro } from '../jsonb-seguro';
 import { TIPOS_DE_REFEICAO } from '../../modules/plano-alimentar/tipos-de-refeicao'; // relativo: o drizzle-kit não resolve o alias @/
 import { foods } from './alimentos';
 import type { MedidaDoItem } from './plano-alimentar';
@@ -27,7 +28,7 @@ export const referenciasNutrientes = pgTable(
     nome: text('nome').notNull(),
     /** Obrigatória (RN-238): de onde vêm os valores (ex.: "DRI 2019"). */
     fonte: text('fonte').notNull(),
-    valores: jsonb('valores').$type<ValoresDaReferencia>().notNull().default({}),
+    valores: jsonbSeguro('valores').$type<ValoresDaReferencia>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -79,7 +80,7 @@ export const refeicoesModeloItens = pgTable(
     refeicaoId: uuid('refeicao_id').notNull(),
     foodId: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'restrict' }),
     quantidadeG: gramas('quantidade_g').notNull(),
-    medida: jsonb('medida').$type<MedidaDoItem>(),
+    medida: jsonbSeguro('medida').$type<MedidaDoItem>(),
     /** Item principal que esta substituição troca (mesma refeição). Nulo = item principal. */
     substituiItemId: uuid('substitui_item_id'),
     ordem: smallint('ordem').notNull(),
@@ -156,7 +157,7 @@ export const listasSubstituicaoItens = pgTable(
     grupoId: uuid('grupo_id').notNull(),
     foodId: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'restrict' }),
     quantidadeG: gramas('quantidade_g').notNull(),
-    medida: jsonb('medida').$type<MedidaDoItem>(),
+    medida: jsonbSeguro('medida').$type<MedidaDoItem>(),
     ordem: smallint('ordem').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

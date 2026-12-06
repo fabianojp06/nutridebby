@@ -1,2 +1,7 @@
 - [Fontes do CFN para IA e prontuário](fontes-cfn-ia-prontuario.md) — artigos já localizados (599/2018, 594/2017, 856/2026 e vigência pela 858/2026) e o grau de confiança de cada fonte
 - [Pendências para a consulta ao CRN-3](pendencias-consulta-crn3.md) — perguntas abertas que a revisão da 14B-1 acrescentou ao rascunho (selo do plano criado de modelo da IA)
+- [LGPD e a máscara da IA](fontes-lgpd-mascara-ia.md) — artigos conferidos no Planalto em 17/11/2026; nome social na máscara sem versão nova dos textos (P18-11)
+- [Telenutrição — Res. CFN 760/2023](fontes-cfn-telenutricao.md) — artigos do aviso dos locais online (P23 T2), conferidos 23/11/2026 por fonte não oficial; pendências de redação para o portão do DOU
+- [Acesso às anotações da equipe](pendencia-acesso-anotacoes-equipe.md) — motivos e notas fora da exportação do titular; pergunta ao E-09 (art. 19 § 3º)
+- [ANPD e RFC 8058](fontes-anpd-rfc.md) — Enunciado 1/2023 (menores) e requisitos do um clique; DKIM do Resend a conferir
+- [Inscrição no CRN](fontes-cfn-inscricao-crn.md) — 11 regionais (CRN-1 a 11); Res. 786/2024: sigla + nº, sufixos P e S, sem formato de dígitos

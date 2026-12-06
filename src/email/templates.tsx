@@ -1,9 +1,14 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
+import { MSG_ANIVERSARIO } from '@/modules/agenda/constantes';
 import { DESTINO_ROTULO, MSG_AUTORIZACAO, type UsoIA } from '@/modules/ia/constantes';
 import { NOME_IA_NUTRI, RETENCAO_DIAS, RISCO_REVOGADO_MAX_DIAS } from '@/modules/ia/nutri-paciente/constantes';
 import { DESCRICAO_DO_USO } from '@/modules/ia/textos-legais';
 import { MSG_REVISAO } from '@/modules/pacientes/exames-enviados-constantes';
+import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
+import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
+import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import type { EmailMessage, RenderedEmail } from './types';
 
 // Só o worker importa este arquivo (react-dom/server fora do grafo do Next).
@@ -197,7 +202,12 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         `Foram apagados agora: as fotos do diário alimentar, os exames enviados pelo app que ainda não tinham sido aceitos, as autorizações de mensagens por WhatsApp, as notificações no aparelho, os convites de acesso e as conversas com a ${NOME_IA_NUTRI}. Suas consultas futuras foram canceladas e você não tem mais acesso ao portal deste acompanhamento. Você não recebe mais lembretes nem mensagens deste acompanhamento.`,
         // D22 (LGPD art. 18, § 4º, II: a razão da retenção): no molde da frase do consentimento da IA Nutri
         `Se houver uma mensagem com sinal de risco enviada à ${NOME_IA_NUTRI} que sua nutricionista ainda não leu, ela fica guardada até ser lida, por no máximo ${RISCO_REVOGADO_MAX_DIAS} dias, para a sua proteção. Depois disso, o texto é apagado e fica só o registro de que houve o aviso, até ${RETENCAO_DIAS} dias da mensagem.`,
-        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico fica guardado de forma bloqueada, só para consulta da nutricionista, até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
+        // texto provisório (Plano 29, E-09 itens 24–26): "e as anotações administrativas do acompanhamento" (as tarefas ligadas
+        // ao paciente ficam com o prontuário, RN-612, até o E-09/CRN-4 responder); sem "só para consulta da nutricionista": a
+        // tarefa de titular bloqueado fica escondida até da nutricionista (RN-604)
+        `Por obrigação legal (LGPD, art. 16, I), o prontuário clínico e as anotações administrativas do acompanhamento ficam guardados de forma bloqueada até ${msg.anonimizarApos}. Depois dessa data, seus dados de identificação são anonimizados.`,
+        // Plano 20 (US-307, spec §6.2; LGPD art. 18, § 4º, II: a razão da retenção, no molde da D22)
+        MSG_FINANCEIRO.lgpd.emailExclusaoAtendida,
         'Se tiver dúvidas, fale com a sua nutricionista.',
       ];
       return {
@@ -236,7 +246,8 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       const subject = 'Seu pedido foi registrado';
       const linhas = [
         `Recebemos seu pedido de exclusão de dados. ${msg.nutri} tem até ${msg.prazo} para responder.`,
-        'Por obrigação legal, o prontuário clínico é guardado de forma bloqueada pelo prazo exigido; o resto é apagado quando o pedido for atendido. Você recebe outro e-mail nesse momento.',
+        // Plano 20 (US-307, spec §6.2): também os registros de pagamento das consultas
+        MSG_FINANCEIRO.lgpd.emailPedidoExclusao,
       ];
       return {
         subject,
@@ -349,8 +360,11 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
           subject: 'Novo paciente via agendamento online',
           linha: `${msg.paciente} marcou uma consulta pela sua página de agendamento para ${msg.quando}. Complete o cadastro (data de nascimento e sexo) antes do atendimento.`,
         },
+        // Plano 23 (§6.2): o pedido leva à fila Solicitações; a retirada só com o primeiro nome
+        pedido: { subject: 'Novo pedido de consulta', linha: `${msg.paciente} pediu ${msg.quando}.` },
+        pedido_desistido: { subject: 'Pedido de consulta retirado', linha: `${msg.paciente} retirou o pedido de ${msg.quando}.` },
       }[msg.evento];
-      return simples(subject, [linha], { href: msg.link, rotulo: 'Ver na agenda' });
+      return simples(subject, [linha], { href: msg.link, rotulo: msg.evento === 'pedido' ? 'Responda em Solicitações' : 'Ver na agenda' });
     }
     case 'codigo_agendamento':
       return simples(`Seu código para agendar com ${msg.nutri}: ${msg.codigo}`, [
@@ -387,7 +401,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     case 'aviso_2fa_reiniciado':
       return simples('A verificação em duas etapas da sua conta foi desativada', [
         'A verificação em duas etapas da sua conta no NutriDebby foi desativada pelo suporte, e as sessões abertas foram encerradas.',
-        'Na próxima entrada, ative de novo em Conta > Segurança (para a administração, a ativação é obrigatória).',
+        'Na próxima entrada, ative de novo em Conta > Segurança (para a administração e para a recepção, a ativação é obrigatória).',
         'Se você não pediu isso, fale com o suporte agora.',
       ]);
     case 'cota_ia':
@@ -448,11 +462,12 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       );
     }
     case 'risco_ia_nutri':
-      // D10 / RNF-166: genérico — nem paciente, nem texto, nem categoria (o assunto é o texto da spec)
+      // D10 / RNF-166: genérico — nem paciente, nem texto, nem categoria (o assunto é o texto da spec). Plano 25 (T9, CH-D45):
+      // o nome atual da fila ("Dúvidas da IA Nutri", aba de Mensagens no menu)
       return simples(
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as dúvidas dos pacientes no NutriDebby.'],
-        { href: msg.link, rotulo: 'Abrir as dúvidas dos pacientes' },
+        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.'],
+        { href: msg.link, rotulo: 'Abrir as Dúvidas da IA Nutri' },
       );
     case 'exames_recebidos':
       // RN-168 / C-05: genérico — nem paciente, nem exame, nem arquivo
@@ -461,9 +476,91 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         [MSG_REVISAO.avisoEmail, ...(msg.pendentesAntigos ? [MSG_REVISAO.lembrete30] : [])],
         { href: msg.link, rotulo: 'Ver exames recebidos' },
       );
+    case 'convite_recepcao':
+      // Plano 26 (RN-499, §6.2): o convite da recepção, com o link de 72 h; nada de paciente
+      return simples(
+        MSG_EQUIPE.email.assunto(msg.consultorio),
+        [MSG_EQUIPE.email.corpo(msg.nome, msg.nutricionista, msg.consultorio)],
+        { href: msg.link, rotulo: MSG_EQUIPE.email.botao },
+        [MSG_EQUIPE.email.ignorar],
+      );
+    case 'chat_mensagem':
+      // Plano 25 (RN-457, CS-440): corpo fixo — nem o texto, nem o anexo
+      return comLinkNoFim(TEXTOS_AVISO.emailPaciente.assunto, TEXTOS_AVISO.emailPaciente.corpo(msg.nome, msg.nutri, msg.link), msg.link);
+    case 'aviso_mensagens_nutri':
+      // Plano 25 (RN-458, CS-440): sem nome de paciente nem texto
+      return comLinkNoFim(TEXTOS_AVISO.emailNutri.assunto, TEXTOS_AVISO.emailNutri.corpo(msg.link), msg.link);
+    case 'pedido_nao_confirmado':
+      // Plano 23 (RN-428, AG-D23): texto fixo, sem o motivo da recusa; sem link (página pública desligada), só a primeira frase
+      return simples('Seu pedido de consulta não foi confirmado', [`O horário de ${msg.quando} não foi confirmado.`], msg.link ? { href: msg.link, rotulo: 'Escolha outro horário' } : undefined);
+    case 'pedido_recebido':
+      // Plano 23 (RN-426): o mesmo texto para paciente e pessoa nova; só a pessoa nova leva o link de desistência (AG-D42)
+      return simples(
+        'Recebemos seu pedido de consulta',
+        [`Seu pedido para ${msg.quando} foi enviado. Você recebe outro e-mail quando a nutricionista responder.`],
+        msg.linkDesistir ? { href: msg.linkDesistir, rotulo: 'Desistir do pedido' } : undefined,
+      );
+    case 'pedido_nao_confirmado_publico':
+      // Plano 23 (RN-428, AG-D23): o mesmo texto do paciente; o link só com a página pública ligada
+      return simples('Seu pedido de consulta não foi confirmado', [`O horário de ${msg.quando} não foi confirmado.`], msg.link ? { href: msg.link, rotulo: 'Escolha outro horário' } : undefined);
+    case 'aniversario': {
+      // Plano 23 (RN-432, RN-434, §6.2): texto fixo, sem oferta, preço nem dado de saúde; o nome do paciente só no corpo; o
+      // rodapé diz que o envio é automático, a pedido da nutricionista; o link de saída na página e, no cabeçalho, a rota
+      // de um clique (RFC 8058)
+      const subject = MSG_ANIVERSARIO.assunto;
+      const corpo = MSG_ANIVERSARIO.mensagem(msg.nome, msg.nutricionista);
+      const rodape = MSG_ANIVERSARIO.rodape(msg.nutricionista);
+      return {
+        subject,
+        html: html(
+          <Layout titulo={subject}>
+            <P>{corpo}</P>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#52525b' }}>{rodape}</p>
+            <p style={{ margin: 0, fontSize: 13 }}>
+              <a href={msg.link} style={{ color: COR }}>{MSG_ANIVERSARIO.naoQueroMais}</a>
+            </p>
+          </Layout>,
+        ),
+        text: [corpo, rodape, `${MSG_ANIVERSARIO.naoQueroMais}: ${msg.link}`].join('\n\n'),
+        headers: { 'List-Unsubscribe': `<${msg.umClique}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+      };
+    }
+    case 'questionario_link': {
+      // Plano 27 (RN-526, §6.2): neutro — nem o nome do modelo, nem as perguntas (CS-521)
+      const E = MSG_ENVIO.email;
+      return simples(
+        E.assunto,
+        [msg.consulta ? E.comConsulta(msg.nome, msg.consultorio, msg.consulta.data, msg.consulta.hora) : E.semConsulta(msg.nome, msg.consultorio)],
+        { href: msg.link, rotulo: E.botao },
+        [E.validade(msg.validoAte.data, msg.validoAte.hora)],
+      );
+    }
     default: {
       const nunca: never = msg;
       throw new Error(`Tipo de e-mail desconhecido: ${String((nunca as { tipo?: string }).tipo)}`);
     }
   }
+}
+
+/**
+ * Plano 25: o corpo da spec é um parágrafo só, que termina no link (sem botão nem rótulo novo); no HTML, o link do fim
+ * vira clicável. A versão em texto é o corpo, igual.
+ */
+function comLinkNoFim(subject: string, corpo: string, link: string): RenderedEmail {
+  if (!corpo.endsWith(link)) throw new Error('comLinkNoFim: o corpo tem de terminar no link');
+  const antes = corpo.slice(0, corpo.length - link.length);
+  return {
+    subject,
+    html: html(
+      <Layout titulo={subject}>
+        <P>
+          {antes}
+          <a href={link} style={{ color: COR, wordBreak: 'break-all' }}>
+            {link}
+          </a>
+        </P>
+      </Layout>,
+    ),
+    text: corpo,
+  };
 }

@@ -11,11 +11,16 @@ import {
   iaAutorizacoes,
   iaTarefas,
   lembretesRotina,
+  opinioes,
   mealPlans,
+  metasPaciente,
   notifications,
+  patientCadastro,
   patients,
   privacyRequests,
   pushSubscriptions,
+  questionarioEnvios,
+  tarefas,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -29,8 +34,12 @@ import { cancelarTarefas } from '@/modules/ia/cancelar';
 import { apagarIaNutriDoTitular, limparIaNutriNaAnonimizacao } from '@/modules/ia/nutri-paciente/lgpd';
 import { anonimizarDocumentosDoPaciente, pdfsDeDocumentosRestantes } from '@/modules/documentos/lgpd-documentos';
 import { apagarUsoDeConteudo } from '@/modules/conteudo/titular';
+import { anexosDeChatRestantes, apagarConversaDoTitular, apagarConversasDosAnonimizados } from '@/modules/mensagens/lgpd';
+import { temLancamentos } from '@/modules/financeiro/titular';
 import { apagarAcessosDoTitular } from '@/modules/portal/acesso';
 import { carregarPacienteParaEscrita } from './base';
+import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
+import { PRAZO_RESPOSTA_DIAS } from './lgpd-prazos';
 import { anonimizarContaSemVinculo, contaSemOutroVinculo } from './conta-titular';
 import { apagarConvitesPendentes } from './convite-paciente';
 import { formatarData, hojeNoFuso, somarAnos, somarDias } from './datas';
@@ -41,11 +50,13 @@ import { formatarData, hojeNoFuso, somarAnos, somarDias } from './datas';
  * o mesmo número.
  */
 export const PRAZO_GUARDA_ANOS = 20;
-/** RNF-08 / §7 privacy_requests: prazo de resposta ao titular. */
-export const PRAZO_RESPOSTA_DIAS = 15;
+/** RNF-08 / §7 privacy_requests: prazo de resposta ao titular (Plano 21: em lgpd-prazos.ts, sem import, para o portal). */
+export { PRAZO_RESPOSTA_DIAS };
 
 export const MSG_LGPD = {
   confirmarNome: 'Digite o nome do paciente exatamente como está no cadastro para confirmar.',
+  /** Plano 18 (D7, RN-266): com nome social, a instrução pede e mostra o nome de registro (a conferência é com `patients.nome`). */
+  confirmarNomeDeRegistro: (nome: string) => `Digite o nome de registro do paciente (${nome}) exatamente como está no cadastro para confirmar.`,
 } as const;
 
 export class LgpdError extends Error {
@@ -97,8 +108,8 @@ const nomeParaConferir = (s: string) =>
 
 /**
  * US-018 "Pedido de exclusão durante o prazo de guarda": o prontuário clínico fica identificado e só
- * para consulta (status `bloqueado`); saem na hora os dados não obrigatórios (opt-ins, convites, inscrições de push, lembretes de rotina) e
- * as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
+ * para consulta (status `bloqueado`); saem na hora os dados não obrigatórios (opt-ins, convites, inscrições de push, lembretes de rotina),
+ * os questionários pré-consulta ainda aguardando resposta (cancelados, Plano 27), as metas ativas (encerradas, Plano 27) e as consultas futuras (canceladas pelo "sistema", sem aviso ao paciente — fechamento do Plano 05).
  * `anonimizar_apos` = data do bloqueio (hoje no fuso do consultório) + PRAZO_GUARDA_ANOS — JUR-01 (decisão do dono,
  * 09/10/2026; Res. CFN 594/2017, art. 3º, VI, "b"): o prazo conta do último registro do prontuário, e no pedido de
  * exclusão o último registro é o próprio bloqueio (a 0110 recalculou quem já estava bloqueado). Tudo numa transação, com o job
@@ -120,8 +131,11 @@ export async function atenderPedidoExclusao(
     ctx,
     async (tx) => {
       const p = await carregarPacienteParaEscrita(tx, patientId);
-      if (!nomeDigitado.trim() || nomeParaConferir(nomeDigitado) !== nomeParaConferir(p.nome))
-        throw new LgpdError(MSG_LGPD.confirmarNome);
+      if (!nomeDigitado.trim() || nomeParaConferir(nomeDigitado) !== nomeParaConferir(p.nome)) {
+        // Plano 18 (D7, RN-266): com nome social, o erro pede o nome de registro, como a instrução da Privacidade
+        const [c] = await tx.select({ nomeSocial: patientCadastro.nomeSocial }).from(patientCadastro).where(eq(patientCadastro.patientId, p.id));
+        throw new LgpdError(c?.nomeSocial ? MSG_LGPD.confirmarNomeDeRegistro(p.nome) : MSG_LGPD.confirmarNome);
+      }
       const hoje = hojeNoFuso(tenant.fuso, now);
       // JUR-01: o bloqueio é o último registro do prontuário — depois dele nada mais é registrado —, então o prazo de
       // guarda conta de hoje (a data do bloqueio no fuso do consultório), não da última consulta
@@ -186,6 +200,30 @@ export async function atenderPedidoExclusao(
       // estão em processamento falham no worker (RN-100 de novo: paciente bloqueado). Ordem de travas da cota (cota.ts):
       // paciente (já travado acima) → tenant (travado por cancelarTarefas) → tarefas → ia_uso → plataforma
       await cancelarTarefas(tx, { tenantId: ctx.tenantId, patientId: p.id, agora: now, por: ctx.actorUserId ?? null });
+      // Plano 27 (RN-536): os questionários ainda aguardando resposta são cancelados — o link e o "Responder agora" deixam de
+      // valer —, num UPDATE próprio, com a nutricionista como autora. Duas condições de ordem: (1) depois do UPDATE que leva a
+      // `bloqueado` (o gatilho questionario_envios_regras só aceita o motivo `paciente_bloqueado` com o titular já bloqueado);
+      // (2) depois da trava do tenant (cancelarTarefas), RN-536. A ordem aqui é paciente → consultas futuras (FOR UPDATE, em
+      // cancelarFuturasPelaExclusao) → tenant → envios; a manutenção do worker (questionarios/automatico-job.ts) pega o envio
+      // e a consulta que o gatilho vai ler, nesta ordem, os dois com SKIP LOCKED (`pegarEnvio`): nunca espera a consulta
+      // travada acima nem um envio deste UPDATE, então este UPDATE pode esperar um envio dela sem ciclo (40P01). Os
+      // respondidos ficam (prontuário; a anonimização também não os toca).
+      // `cancelado_em` vem do relógio do banco (gatilho); o valor mandado só satisfaz o tipo.
+      await tx
+        .update(questionarioEnvios)
+        .set({ situacao: 'cancelado', canceladoEm: now, canceladoPor: ctx.actorUserId ?? null, canceladoMotivo: 'paciente_bloqueado', updatedAt: now })
+        .where(and(eq(questionarioEnvios.patientId, p.id), eq(questionarioEnvios.situacao, 'enviado')));
+      // Plano 27 (RN-550): as metas `ativa` (também as terminadas, QP-D55: `ativa` com o fim no passado) passam a
+      // `encerrada` — saem do app —, num UPDATE próprio logo depois do dos envios, com a nutricionista como autora (gatilho de
+      // auditoria). O SET leva **só** `situacao`: com o titular já bloqueado (UPDATE acima), o gatilho metas_paciente_regras
+      // só aceita `ativa` → `encerrada` sem outra coluna (`encerrada_em` vem do relógio do banco, pelo próprio gatilho).
+      // Ordem de travas (QP-D33, RN-559): paciente → consultas futuras → tenant → envios → metas; nenhuma trava de linha
+      // em metas_paciente na sessão de paciente (QP-D34): o registro do dia espera a trava do titular, tomada acima.
+      // Os registros do paciente (metas_registros) e as metas encerradas ficam: conduta e acompanhamento, prontuário.
+      await tx
+        .update(metasPaciente)
+        .set({ situacao: 'encerrada' })
+        .where(and(eq(metasPaciente.patientId, p.id), eq(metasPaciente.situacao, 'ativa')));
       // Plano 17 (§5.5): a configuração dos lembretes é ajuste do app, não prontuário. A conduta (plano alimentar, receita do
       // suplemento) fica nos registros próprios (Res. CFN 594/2017; Res. CFN 656/2020, art. 3º, XI e XII). Por isso a equipe
       // apaga de fato, e a exclusão atendida apaga na hora, como as notificações no aparelho e as conversas da IA Nutri (termo
@@ -196,6 +234,11 @@ export async function atenderPedidoExclusao(
       // (cancelarTarefas, FOR NO KEY UPDATE) — ordem paciente → tenant → linhas, porque o `marcar` do worker dos lembretes
       // segura o tenant FOR SHARE antes de gravar a marca (KEY SHARE no lembrete pela FK); apagar antes faria um ciclo.
       await tx.delete(lembretesRotina).where(eq(lembretesRotina.patientId, p.id));
+      // Plano 28 (RN-580, SP-D39, US-574): a opinião do titular também sai logo — não é prontuário e não tem a guarda da Res. CFN
+      // 594/2017 (LGPD, arts. 16 e 18, VI). Mesma ordem do lembrete: depois do UPDATE que leva a `bloqueado` — o gatilho
+      // opinioes_sem_apagar só deixa a sessão `nutri` apagar com o titular `bloqueado` —; o `excluir` do gatilho de auditoria
+      // fica no Histórico (com o `patient_id`); a opinião sai do site e da média na hora (as projeções só contam titular ativo).
+      await tx.delete(opinioes).where(eq(opinioes.patientId, p.id));
       await recordAudit(tx, {
         acao: 'bloquear',
         entidade: 'patients',
@@ -501,8 +544,18 @@ export async function anonimizarVencidos(
   for (const t of await listarTenantsParaVarredura(db)) {
     const ctx: TenantContext = { tenantId: t.id, role: 'worker' };
     const hoje = hojeNoFuso(t.fuso, now);
+    // Plano 18 (RN-283): a rede do cadastro complementar roda aqui, antes da listagem — o `continue` abaixo pula o tenant
+    await apagarCadastrosDosAnonimizados(ctx, db);
+    // Plano 29 (TN-D64): a rede das tarefas de titular já anonimizado, também antes da listagem
+    await redeDasTarefas(ctx, db);
+    // Plano 28 (RN-580, US-574): a rede das opiniões de titular bloqueado ou anonimizado (imagem antiga no deploy, INSERT concorrente)
+    await redeDasOpinioes(ctx, db);
+    // Plano 25 (RN-466, §9.9): a rede da conversa por mensagens de quem a imagem antiga anonimizou sem conhecer o chat
+    await apagarConversasDosAnonimizados(ctx, { db, dataDir: deps.dataDir });
     await apagarFotosDosBloqueados(ctx, db, deps);
     await apagarEnviosDosBloqueados(ctx, db, deps);
+    // Plano 21 (RN-352, R-346): rede de segurança dos arquivos da avaliação física de quem já foi anonimizado
+    await apagarArquivosDosAnonimizados(ctx, db, deps);
     let vencidos: { id: string }[];
     try {
       vencidos = await withTenant(
@@ -535,6 +588,10 @@ export async function anonimizarVencidos(
         await apagarEnviosDoTitular(ctx, id, { db, dataDir: deps.dataDir });
         // Plano 14A (US-113): os termos em papel da autorização de IA, num passo próprio (FK NO ACTION, função do worker)
         await apagarTermosDeAutorizacao(ctx, id, { db, dataDir: deps.dataDir });
+        // Plano 25 (RN-466): a conversa por mensagens — anexos (originais, depois convertidos) e as linhas, pela função do worker
+        await apagarConversaDoTitular(ctx, id, { db, dataDir: deps.dataDir });
+        // Plano 21 (RN-352): as fotos e os anexos da avaliação física, num passo próprio (FK NO ACTION, linha no naMesmaTransacao)
+        await apagarArquivosDasAvaliacoes(ctx, id, { db, dataDir: deps.dataDir });
         for (const caminho of await withTenant(ctx, (tx) => anexosDoPaciente(tx, id), db)) {
           await apagarArquivo(
             ctx,
@@ -550,10 +607,18 @@ export async function anonimizarVencidos(
             if (!pendente) return false;
             // D13 (Tarefa 15): aceites do termo sem IP e sem a conta — antes do UPDATE, que solta a conta (0065)
             await tx.execute(sql`select app_anonimizar_aceites(${id})`);
+            // Plano 20 (RN-316, F-D23): os lançamentos do Financeiro perdem os textos e os em aberto viram cancelados; valor,
+            // datas, categoria e forma ficam. Antes do UPDATE (a função exige o paciente ainda não anonimizado) e só com
+            // lançamento: a função confere o prazo pelo relógio do banco, e o `now` daqui pode ser outro (testes)
+            if (await temLancamentos(tx, id)) await tx.execute(sql`select app_anonimizar_financeiro(${id})`);
             // Plano 14A (US-113): as autorizações de IA ficam (prova), sem IP, user-agent, HMAC e, no canal app, sem a conta
             await tx.execute(sql`select app_anonimizar_autorizacoes_ia(${id})`);
             // Plano 15: os consentimentos da IA Nutri ficam (prova), sem IP, user-agent e conta
             await tx.execute(sql`select app_anonimizar_consentimentos_ia_nutri(${id})`);
+            // Plano 23 (RN-438, critério do #59): as autorizações de aniversário ficam (prova), sem a conta no canal app
+            await tx.execute(sql`select app_anonimizar_autorizacoes_aniversario(${id})`);
+            // Plano 21 (AF-D48): avaliações e versões ficam, sem a observação e com a justificativa trocada pelo marcador
+            await tx.execute(sql`select app_anonimizar_avaliacoes(${id})`);
             const r = await tx
               .update(patients)
               .set({
@@ -576,11 +641,26 @@ export async function anonimizarVencidos(
             if (r.length && (await pdfsDeDocumentosRestantes(tx, id))) throw new Error('documento novo durante a anonimização');
             // Plano 14A (US-113): nenhum termo em papel da autorização de IA pode ter sobrado
             if (r.length && (await termosDeAutorizacaoRestantes(tx, id))) throw new Error('termo de autorização novo durante a anonimização');
+            // Plano 25 (RN-466): nenhum anexo de chat pode ter sobrado
+            if (r.length && (await anexosDeChatRestantes(tx, id))) throw new Error('anexo de chat novo durante a anonimização');
+            // Plano 18 (D18, RN-283): o cadastro complementar (CPF, endereço, observação…) sai inteiro — depois do UPDATE
+            // acima, que grava anonimizado_em (o gatilho patient_cadastro_sem_apagar só deixa o worker apagar com o titular
+            // já anonimizado; o patient_cadastro_titular_ativo recusa gravar de novo). O gatilho de auditoria registra o
+            // "excluir" de ator nulo. Manter esta ordem no rebase (os Planos 17 e 20 mexem neste trecho).
+            if (r.length) await tx.delete(patientCadastro).where(eq(patientCadastro.patientId, id));
+            // Plano 22 (§13.3, /code-review do PR 1): os exames ficam (prontuário), sem o texto livre das versões anteriores
+            // (justificativa) e das notas de interpretação — pela função do worker (0128), com o titular já anonimizado
+            if (r.length) await tx.execute(sql`select app_anonimizar_exames_textos(${t.id}, ${id})`);
+            // Plano 21 (RN-352): nenhuma foto ou anexo da avaliação física pode ter sobrado
+            if (r.length && (await arquivosDeAvaliacaoRestantes(tx, id))) throw new Error('arquivo de avaliação novo durante a anonimização');
             // rodada 1 (T13): inscrições de push gravadas depois do pedido de exclusão também saem (D14: só as do vínculo)
             if (r.length) await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.patientId, id));
             // Plano 17 (§5.5): os lembretes de rotina gravados depois do bloqueio também saem (as marcas em cascata) — mesma
             // classificação da exclusão atendida (ajuste do app, não prontuário; ver atenderPedidoExclusao)
             if (r.length) await tx.delete(lembretesRotina).where(eq(lembretesRotina.patientId, id));
+            // Plano 28 (RN-580): a opinião que sobrou também sai (mesma classificação do lembrete) — depois do UPDATE que grava
+            // `anonimizado_em` (o gatilho opinioes_sem_apagar deixa o `worker` apagar com o titular anonimizado)
+            if (r.length) await tx.delete(opinioes).where(eq(opinioes.patientId, id));
             // D15: alvo, visualização ou favorito de conteúdo gravados depois do bloqueio também saem (idempotente)
             if (r.length) await apagarUsoDeConteudo(tx, id);
             // D13: acessos ao portal gravados depois do bloqueio também saem
@@ -588,6 +668,10 @@ export async function anonimizarVencidos(
             // Plano 11 (§5.3, RNF-110): a única exclusão de ia_tarefas — no contexto worker (gatilho ia_tarefas_sem_apagar).
             // O registro técnico sem titular continua em ia_uso; o que foi aplicado já está em exams.valores (prontuário).
             if (r.length) await tx.delete(iaTarefas).where(eq(iaTarefas.patientId, id));
+            // Plano 29 (RN-612, TN-D41): as tarefas da equipe ligadas ao titular — guardadas (e escondidas) no bloqueio, saem
+            // aqui, no contexto worker (a RLS e o ramo worker de tarefas_regras deixam; o gatilho de auditoria grava o
+            // "excluir" de ator nulo). Depois do UPDATE: o paciente já está travado (ordem paciente → tarefa, tarefas.ts)
+            if (r.length) await tx.delete(tarefas).where(eq(tarefas.patientId, id));
             // Plano 15 (§13.3): as conversas da IA Nutri que sobraram (a pergunta com risco da D22) e a participação — contexto
             // worker, titular já anonimizado (gatilho ia_nutri_mensagens_sem_apagar)
             if (r.length) await limparIaNutriNaAnonimizacao(tx, id);
@@ -622,6 +706,81 @@ export async function anonimizarVencidos(
     }
   }
   return { anonimizados };
+}
+
+/**
+ * Plano 18 (RN-283): rede de segurança do cadastro complementar. Na janela do deploy (ou numa volta atrás para a imagem
+ * anterior ao Plano 18), a anonimização da imagem antiga marca `anonimizado_em` sem apagar a linha de `patient_cadastro`;
+ * esta varredura apaga a linha de todo titular já anonimizado do tenant (idempotente: em dia normal, nada a apagar). Roda
+ * no início de cada tenant, num `withTenant` worker próprio, antes da listagem dos vencidos — se a listagem falhar, a rede
+ * já passou. Erro só no log, sem dado (RNF-11, RNF-262).
+ */
+async function apagarCadastrosDosAnonimizados(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(
+      ctx,
+      (tx) =>
+        tx.execute(
+          sql`delete from patient_cadastro c using patients p where p.tenant_id = c.tenant_id and p.id = c.patient_id and p.anonimizado_em is not null`,
+        ),
+      db,
+    );
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar o cadastro de titular anonimizado');
+  }
+}
+
+/**
+ * Plano 29 (TN-D64, RN-612): rede diária das tarefas — apaga as de todo titular já anonimizado do consultório do contexto
+ * (cobre o titular anonimizado pela imagem anterior ao Plano 29 e uma falha no meio da anonimização; idempotente). Contexto
+ * `worker` (a RLS e o ramo `worker` de tarefas_regras deixam apagar; o `audit_row_change` grava o `excluir` de ator nulo).
+ * Devolve quantas apagou. Fica aqui, e não em `src/modules/tarefas/`: este arquivo é alcançável pelo portal
+ * (`portal/meus-dados.ts`), e a RN-611 proíbe o portal de alcançar o módulo de tarefas (`tarefas/guardas.test.ts`). Só o
+ * DELETE por id de paciente: nenhuma coluna da tarefa é lida. Sem SECURITY DEFINER (TN-D41).
+ */
+export async function apagarTarefasDosAnonimizados(tx: Tx): Promise<number> {
+  const apagadas = await tx
+    .delete(tarefas)
+    .where(sql`exists (select 1 from public.patients p where p.tenant_id = ${tarefas.tenantId} and p.id = ${tarefas.patientId} and p.anonimizado_em is not null)`)
+    .returning({ id: tarefas.id });
+  return apagadas.length;
+}
+
+/**
+ * A rede das tarefas no início de cada tenant (molde de `apagarCadastrosDosAnonimizados`): num `withTenant` worker próprio,
+ * antes da listagem dos vencidos; erro só no log, sem dado (regra 3: nem o título).
+ */
+async function redeDasTarefas(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(ctx, (tx) => apagarTarefasDosAnonimizados(tx), db);
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar as tarefas de titular anonimizado');
+  }
+}
+
+/**
+ * Plano 28 (RN-580, US-574): rede de segurança das opiniões (molde de `apagarCadastrosDosAnonimizados`) — apaga a opinião de todo
+ * titular `bloqueado` ou anonimizado do consultório do contexto (a imagem anterior ao Plano 28 não conhecia a tabela; um INSERT
+ * concorrente com o bloqueio; idempotente: em dia normal, nada a apagar). Contexto `worker` (o gatilho opinioes_sem_apagar deixa
+ * com o titular bloqueado ou anonimizado). Sem fila nova (C-562); erro só no log, sem dado (regra 3): o motivo e o consultório.
+ * Devolve quantas apagou.
+ */
+export async function apagarOpinioesDosBloqueadosEAnonimizados(tx: Tx): Promise<number> {
+  const apagadas = await tx
+    .delete(opinioes)
+    .where(
+      sql`exists (select 1 from public.patients p where p.tenant_id = ${opinioes.tenantId} and p.id = ${opinioes.patientId} and (p.status = 'bloqueado' or p.anonimizado_em is not null))`,
+    )
+    .returning({ id: opinioes.id });
+  return apagadas.length;
+}
+
+async function redeDasOpinioes(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(ctx, (tx) => apagarOpinioesDosBloqueadosEAnonimizados(tx), db);
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar as opiniões de titular bloqueado ou anonimizado');
+  }
 }
 
 /** Rede de segurança (US-018): bloqueado com foto no diário perde as fotos; erro só no log, como o resto da varredura. */

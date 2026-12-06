@@ -20,11 +20,12 @@ test.afterAll(async () => {
 });
 
 async function preencherCadastro(page: Page, dados: { nome: string; email: string; nascimento: string }) {
-  await page.getByLabel('Nome').fill(dados.nome);
+  // Plano 18 (RNF-263 g): rótulos do cadastro em seções; exact, porque "Nome" casaria também "Nome social (opcional)"
+  await page.getByLabel('Nome completo', { exact: true }).fill(dados.nome);
   await page.getByLabel('Data de nascimento').fill(dados.nascimento);
   await page.getByLabel('Feminino').check();
   await page.getByLabel('E-mail').fill(dados.email);
-  await page.getByLabel('Telefone (opcional)').fill('(11) 91234-5678');
+  await page.getByLabel('Celular / WhatsApp (opcional)').fill('(11) 91234-5678');
   await page.getByLabel('Paciente autorizou receber mensagens por WhatsApp').check();
 }
 
@@ -32,8 +33,8 @@ test('cadastra paciente adulto; menor de 18 e e-mail repetido são recusados (US
   await nutri.goto('/painel/pacientes/novo');
   await preencherCadastro(nutri, { nome: ANA.nome, email: ANA.email, nascimento: '2010-01-01' });
   await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
-  await expect(nutri.locator('p[role="alert"]')).toHaveText('O sistema atende apenas pacientes a partir de 18 anos');
-  await expect(nutri.getByLabel('Nome')).toHaveValue(ANA.nome); // PF-N9: nada do que foi digitado se perde
+  await expect(nutri.locator('#dataNascimento-erro')).toHaveText('O sistema atende apenas pacientes a partir de 18 anos');
+  await expect(nutri.getByLabel('Nome completo', { exact: true })).toHaveValue(ANA.nome); // PF-N9: nada do que foi digitado se perde
 
   await nutri.getByLabel('Data de nascimento').fill('1991-03-10');
   await nutri.getByRole('button', { name: 'Cadastrar paciente' }).click();
@@ -111,15 +112,21 @@ test('antropometria: IMC e % de gordura aparecem ao digitar; JP 3 dobras da mulh
   await nutri.getByLabel('Data da avaliação').fill('2026-09-01');
   await nutri.getByLabel('Peso (kg)').fill('70');
   await nutri.getByLabel('Altura (cm)').fill('175');
+  // Plano 21: a prévia atualiza no blur (ou depois de uma pausa): o Tab tira a dependência do tempo
+  await nutri.getByLabel('Altura (cm)').press('Tab');
   await expect(nutri.getByText('IMC: 22,86')).toBeVisible();
-  await nutri.getByLabel('Protocolo de dobras').selectOption('jp3');
+  await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+  await nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true }).check();
+  await nutri.getByRole('radio', { name: 'Jackson, Pollock e Ward, 3 dobras (1980)', exact: true }).check();
   await nutri.getByLabel('Tríceps').fill('20');
   await nutri.getByLabel('Supra-ilíaca').fill('20');
+  await nutri.getByLabel('Supra-ilíaca').press('Tab');
   await expect(nutri.getByText('Preencha as 3 dobras para calcular o % de gordura')).toBeVisible();
-  await nutri.getByLabel('Coxa', { exact: true }).last().fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).fill('20');
+  await nutri.getByLabel('Coxa', { exact: true }).press('Tab');
   await expect(nutri.getByText('% de gordura: 24,44')).toBeVisible();
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
-  await expect(nutri.getByRole('status')).toHaveText('Avaliação salva.');
+  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible();
   const linha = nutri.getByRole('row', { name: /01\/09\/2026/ });
   await expect(linha).toContainText('22,86');
   await expect(linha).toContainText('24,44');
@@ -127,7 +134,9 @@ test('antropometria: IMC e % de gordura aparecem ao digitar; JP 3 dobras da mulh
 
 test('anamnese: modelo com "Alergias" obrigatória recusa salvar vazia e depois salva (US-012)', async () => {
   await nutri.goto('/painel/anamnese/modelos');
-  await expect(nutri.getByText(/^Anamnese geral \(padrão\)/)).toBeVisible(); // "Modelo padrão"
+  // "Modelo padrão": o nome e o selo "Padrão" (Plano 27 trocou o "(padrão)" em texto pelo selo)
+  await expect(nutri.getByText('Anamnese geral', { exact: true })).toBeVisible();
+  await expect(nutri.getByText('Padrão', { exact: true }).first()).toBeVisible();
   await nutri.getByRole('link', { name: 'Novo modelo' }).click();
   const nomeModelo = `Triagem ${sufixo}`;
   await nutri.getByLabel('Nome do modelo').fill(nomeModelo);
@@ -140,7 +149,7 @@ test('anamnese: modelo com "Alergias" obrigatória recusa salvar vazia e depois 
   await expect(nutri).toHaveURL(/\/painel\/anamnese\/modelos$/);
 
   await nutri.goto(`${prontuario}/anamnese`);
-  await nutri.getByLabel('Modelo').selectOption({ label: nomeModelo });
+  await nutri.getByLabel('Modelo', { exact: true }).selectOption({ label: nomeModelo });
   await nutri.getByRole('button', { name: 'Preencher anamnese' }).click();
   await nutri.getByLabel('Refeições por dia').fill('4');
   await nutri.getByRole('button', { name: 'Salvar anamnese' }).click();

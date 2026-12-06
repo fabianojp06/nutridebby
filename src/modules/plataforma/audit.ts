@@ -1,6 +1,7 @@
 import { count, desc, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, type Db, type Tx } from '@/db/client';
+import { paraJsonbSeguro } from '@/db/jsonb-seguro';
 import { auditLog, iaTarefas, user } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 
@@ -14,14 +15,12 @@ export type AuditEntry = { acao: AuditAction; entidade: string; entidadeId: stri
 export async function recordAudit(tx: Tx, entries: AuditEntry | AuditEntry[]): Promise<void> {
   const lista = Array.isArray(entries) ? entries : [entries];
   if (!lista.length) return;
-  const json = JSON.stringify(
-    lista.map((e) => ({ acao: e.acao, entidade: e.entidade, entidade_id: e.entidadeId, patient_id: e.patientId })),
-  );
+  const linhas = lista.map((e) => ({ acao: e.acao, entidade: e.entidade, entidade_id: e.entidadeId, patient_id: e.patientId }));
   await tx.execute(sql`
     insert into public.audit_log (tenant_id, actor_user_id, acao, entidade, entidade_id, patient_id, ip, criado_em)
     select app_current_tenant(), app_current_user(), x.acao, x.entidade, x.entidade_id, x.patient_id,
            app_current_ip(), clock_timestamp()
-      from jsonb_to_recordset(${json}::jsonb) as x(acao text, entidade text, entidade_id text, patient_id uuid)`);
+      from jsonb_to_recordset(${paraJsonbSeguro(linhas)}::jsonb) as x(acao text, entidade text, entidade_id text, patient_id uuid)`);
 }
 
 /** Leitura de dado de saúde (US-007 "Leitura auditada"): chamar na transação que leu. */
@@ -79,6 +78,49 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   // Plano 20 (RN-319): escritas de fin_lancamentos (gatilho), leituras de um paciente (RN-318) e o CSV (RN-321). A entidade
   // `financeiro_configuracoes` (RN-320) não tem paciente e fica fora do Histórico do paciente: sem rótulo
   financeiro: 'Financeiro',
+  // Plano 27 (QP-D36): o envio (gatilho de questionario_envios) e a resposta (recordAudit do módulo, nos dois canais) com o
+  // mesmo rótulo; o recordatório (a mãe; os itens, `recordatorio_item`, ficam sem rótulo e fora do Histórico); as metas
+  // (metas_paciente e as leituras) e o registro diário do paciente (metas_registros)
+  questionario: 'Questionário pré-consulta',
+  questionario_resposta: 'Questionário pré-consulta',
+  recordatorio: 'Recordatório alimentar',
+  metas: 'Metas',
+  metas_registro: 'Metas',
+  // Plano 22 (RN-378, RN-383, EP-D61): versões anteriores do exame e nota de interpretação (gatilhos das duas tabelas
+  // filhas do exame, migration rls_exames_catalogo); a nota tem entidade própria para não se confundir com o exame no
+  // Histórico. Sem o nome das tabelas aqui: este arquivo é alcançável pela IA (guarda da RN-399, exames/guardas.test.ts)
+  exames_versoes: 'Versões do exame',
+  exames_nota: 'Nota de interpretação do exame',
+  // Plano 29 (RN-604, RN-612): escritas em tarefas com paciente (gatilho), a abertura da tarefa e o "alterar" no titular antigo
+  tarefas: 'Tarefas',
+  // Plano 26 (RN-493): o CSV e a impressão dos Relatórios (`exportar`; no Ranking, um por paciente da lista)
+  relatorios: 'Relatórios',
+  // Plano 22 (T6, RN-385, EP-D45): "Mostrar no app" (recordAudit do módulo); a ação sai na coluna Ação (rotuloDaAcao)
+  exame_no_app_liberado: 'Exames',
+  exame_no_app_retirado: 'Exames',
+  // Plano 26 (RN-499, RN-502, RN-503, RN-516): as ações da Equipe (convidar, reenviar, permissão, desativar, reativar), sem
+  // paciente — fora do Histórico do paciente (registro das operações, DPA cl. 12)
+  equipe: 'Equipe',
+  // Plano 25 (RN-453, CH-D39): `chat` = escritas de chat_mensagens (gatilho) e leituras da conversa; `chat_conversa` = gatilho
+  // da linha da conversa (fora da tela, visivelNoHistorico); os atos de liberar, pausar e retomar vêm do recordAudit do módulo
+  chat: 'Mensagens (conversa com o paciente)',
+  chat_conversa: 'Mensagens — conversa',
+  chat_liberacao: 'Mensagens (conversa com o paciente)',
+  chat_pausa: 'Mensagens (conversa com o paciente)',
+  chat_retomada: 'Mensagens (conversa com o paciente)',
+  // Plano 28 (RN-598, SP-D63): as escritas da opinião (gatilho de auditoria) e os quatro eventos do gatilho opinioes_eventos
+  // (autorização e moderação, `criar` com o titular): a ação diz o que houve (rotuloDaAcao), molde ia_nutri_revogacao
+  opinioes: 'Opiniões sobre o atendimento',
+  opiniao_autorizou: 'Opiniões sobre o atendimento',
+  opiniao_retirou: 'Opiniões sobre o atendimento',
+  opiniao_publicou: 'Opiniões sobre o atendimento',
+  opiniao_nao_publicou: 'Opiniões sobre o atendimento',
+  // D1 (decisão do dono de 24/11/2026): o pedido do titular sem acesso ao portal, gravado por app_opiniao_apagar_a_pedido
+  opiniao_apagada_a_pedido: 'Opiniões sobre o atendimento',
+  // Plano 21 (§9.8): escritas pelos gatilhos de anthropometry_files e anthropometry_versoes; leituras de foto, comparação,
+  // anexo e "Versões anteriores"
+  antropometria_arquivos: 'Fotos e anexos da avaliação',
+  antropometria_versoes: 'Versões da avaliação física',
 };
 
 export type AccessHistoryItem = {
@@ -95,6 +137,11 @@ export type AccessHistoryItem = {
    * `rascunho_plano`), ou null se a tarefa já não existe (apagada na anonimização). Ausente = item de outra entidade.
    */
   tipoIa?: string | null;
+  /**
+   * Plano 18 (Tarefa 5): o titular do Histórico (o `patientId` de listAccessHistory). A linha de `patient_cadastro` grava
+   * entidade `patients` com `entidade_id` = id do cadastro (≠ titular): o `criar` dela aparece como "Alterou".
+   */
+  patientId?: string;
 };
 /**
  * RN-101: o PEDIDO é o `criar` do gatilho de ia_tarefas (com o ator da sessão); a SAÍDA ao provedor é o `exportar` que o
@@ -103,8 +150,27 @@ export type AccessHistoryItem = {
  * depende do tipo da tarefa (`tipoIa`, lido por listAccessHistory) — o laudo na leitura, os dados no resumo e no rascunho;
  * `null` (tarefa apagada na anonimização) = "Pediu uso da IA"/"Dados enviados à IA"; sem o campo = os rótulos da leitura.
  */
+/** Plano 28 (RN-576, §6.2): a ação de cada evento da opinião no Histórico (nunca "Criou"). */
+const EVENTO_DA_OPINIAO: Record<string, string> = {
+  opiniao_autorizou: 'Autorizou publicar',
+  opiniao_retirou: 'Retirou a autorização',
+  opiniao_publicou: 'Publicou no site',
+  opiniao_nao_publicou: 'Não publicou',
+};
+/** D1 (24/11/2026): o canal do pedido (lista fechada de app_opiniao_apagar_a_pedido), por extenso no Histórico. */
+const CANAL_DO_PEDIDO: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  email: 'e-mail',
+  telefone: 'telefone',
+  presencial: 'presencialmente',
+  outro: 'outro canal',
+};
+function apagouAPedido(entidadeId: string | null | undefined): string {
+  const canal = entidadeId?.split('|')[1] ?? '';
+  return Object.hasOwn(CANAL_DO_PEDIDO, canal) ? `Apagou a opinião a pedido do paciente (${CANAL_DO_PEDIDO[canal]})` : 'Apagou a opinião a pedido do paciente';
+}
 const PEDIU_IA: Record<string, string> = { leitura_exame: 'Pediu leitura à IA', resumo_historico: 'Pediu resumo à IA', rascunho_plano: 'Pediu rascunho à IA' };
-export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 'tipoIa'>): string {
+export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 'tipoIa'> & Partial<Pick<AccessHistoryItem, 'entidadeId' | 'patientId'>>): string {
   if (i.entidade === 'ia' && i.acao === 'criar') return i.tipoIa === undefined ? PEDIU_IA.leitura_exame : (PEDIU_IA[i.tipoIa ?? ''] ?? 'Pediu uso da IA');
   if (i.entidade === 'ia' && i.acao === 'exportar') return i.tipoIa === undefined || i.tipoIa === 'leitura_exame' ? 'Laudo enviado à IA' : 'Dados enviados à IA';
   // Plano 16 (Desvio 5): a decisão "Não mostrar peso no app" (`criar` = ligou, `excluir` = desligou, peso-oculto.ts)
@@ -118,6 +184,25 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   // P15-02a: a desativação (recordAudit do módulo, na transação de app_ia_nutri_revogar) — não "apagou as conversas": a
   // pergunta com risco não aberta fica guardada até 30 dias (D22/D32)
   if (i.entidade === 'ia_nutri_revogacao' && i.acao === 'criar') return 'Desativou a IA Nutri';
+  // Plano 28 (RN-576, SP-D63): os eventos do gatilho opinioes_eventos (o `alterar` de `opinioes` do mesmo UPDATE fica ao lado)
+  if (i.acao === 'criar' && Object.hasOwn(EVENTO_DA_OPINIAO, i.entidade)) return EVENTO_DA_OPINIAO[i.entidade];
+  if (i.entidade === 'opiniao_apagada_a_pedido' && i.acao === 'criar') return apagouAPedido(i.entidadeId);
+  // Plano 18 (Tarefa 5): o `criar` do cadastro complementar (patient_cadastro, entidade_id ≠ titular) é, para quem lê,
+  // alterar o cadastro — evita dois "Criou" ao criar o paciente e o "Criou" no primeiro preenchimento de um paciente antigo.
+  // O `excluir` da anonimização continua "Excluiu".
+  if (i.entidade === 'patients' && i.acao === 'criar' && i.patientId !== undefined && i.entidadeId !== i.patientId) return ACAO_ROTULO.alterar;
+  // Plano 27 (QP-D36): o `criar` do gatilho de questionario_envios é o envio (ator nulo = automático); a resposta é o `criar`
+  // de questionario_resposta, gravado pelo módulo; o registro diário da meta, criado ou trocado, é sempre "Registrou meta"
+  if (i.entidade === 'questionario' && i.acao === 'criar') return 'Enviou questionário';
+  if (i.entidade === 'questionario_resposta' && i.acao === 'criar') return 'Respondeu questionário';
+  if (i.entidade === 'metas_registro' && (i.acao === 'criar' || i.acao === 'alterar')) return 'Registrou meta';
+  // Plano 22 (T6, RN-385, EP-D45): liberar e retirar o exame do app (recordAudit do módulo, ao lado do "Alterou" do gatilho)
+  if (i.entidade === 'exame_no_app_liberado' && i.acao === 'alterar') return 'Liberou exame no app';
+  if (i.entidade === 'exame_no_app_retirado' && i.acao === 'alterar') return 'Retirou exame do app';
+  // Plano 25 (RN-441, RN-442, CH-D39): os atos sobre a conversa (recordAudit de src/modules/mensagens/conversa.ts)
+  if (i.entidade === 'chat_liberacao' && i.acao === 'criar') return 'Liberou a conversa por mensagens';
+  if (i.entidade === 'chat_pausa' && i.acao === 'criar') return 'Pausou a conversa por mensagens';
+  if (i.entidade === 'chat_retomada' && i.acao === 'criar') return 'Retomou a conversa por mensagens';
   return ACAO_ROTULO[i.acao];
 }
 
@@ -137,6 +222,15 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
  * máximo, 1 minuto depois do registrado_em (que vem do gatilho, clock_timestamp). Com SQL arbitrário, uma linha forjada
  * esconde no máximo os `alterar` do próprio ator nesse minuto; se uma revogação de verdade passar disso, sobram "Alterou"
  * na tela (falha para o lado de mostrar).
+ * Plano 27 (QP-D36, spec §9.2 e §9.3): também ficam no audit_log e fora da tela os itens do recordatório
+ * (`recordatorio_item`: o Histórico mostra um "Criou"/"Alterou" da mãe por salvamento, nunca um "Excluiu" por item removido),
+ * o `alterar` de `questionario` com ator nulo (worker e resposta pelo link) e o `alterar` de `questionario` com o mesmo ator
+ * e o mesmo `entidade_id` de um `criar` de `questionario_resposta` (a resposta pelo app, que o gatilho também grava). Há uma
+ * resposta por envio (só enviado → respondido, uma vez), então o critério é exato, sem janela de tempo; o `alterar` da
+ * nutricionista (cancelar, copiar para a anamnese) continua visível.
+ * Plano 25 (RN-453, CH-D39): o gatilho de chat_conversas grava a entidade neutra `chat_conversa` (o recado cria conversas
+ * sem liberação, e a pausa é um UPDATE como a liberação de uma conversa nascida de recado: o gatilho não distingue os
+ * atos); fica toda fora da tela, e o ato aparece pelo recordAudit do módulo (`chat_liberacao`, `chat_pausa`, `chat_retomada`).
  */
 const visivelNoHistorico = (patientId: string) =>
   sql`${auditLog.patientId} = ${patientId}
@@ -148,7 +242,14 @@ const visivelNoHistorico = (patientId: string) =>
          where r.patient_id = ${auditLog.patientId} and r.entidade = 'ia_nutri_revogacao' and r.acao = 'criar'
            and r.actor_user_id = ${auditLog.actorUserId}
            and c.evento = 'revogacao' and (c.registrado_por = r.actor_user_id or c.registrado_por is null)
-           and ${auditLog.criadoEm} between c.registrado_em and least(r.criado_em, c.registrado_em + interval '1 minute')))`;
+           and ${auditLog.criadoEm} between c.registrado_em and least(r.criado_em, c.registrado_em + interval '1 minute')))
+      and not (${auditLog.entidade} = 'recordatorio_item')
+      and not (${auditLog.entidade} = 'questionario' and ${auditLog.acao} = 'alterar' and ${auditLog.actorUserId} is null)
+      and not (${auditLog.entidade} = 'questionario' and ${auditLog.acao} = 'alterar' and exists (
+        select 1 from audit_log r
+         where r.patient_id = ${auditLog.patientId} and r.entidade = 'questionario_resposta' and r.acao = 'criar'
+           and r.entidade_id = ${auditLog.entidadeId} and r.actor_user_id is not distinct from ${auditLog.actorUserId}))
+      and not (${auditLog.entidade} = 'chat_conversa')`;
 
 export type AccessHistoryPage = { itens: AccessHistoryItem[]; pagina: number; totalPaginas: number; total: number };
 
@@ -200,6 +301,20 @@ export async function listAccessHistory(
       ip: l.ip,
       ator: l.actorUserId ? (porId.get(l.actorUserId) ?? { nome: 'Usuário removido', papel: '' }) : null,
       ...(l.entidade === 'ia' ? { tipoIa: (l.entidadeId && r.tipos.get(l.entidadeId)) || null } : {}),
+      patientId,
     })),
   };
+}
+
+/**
+ * Plano 22 (T4, EP-D53) e Plano 21 (AF-D63): o nome e o papel de quem gravou ("Versões anteriores" do exame e da nota),
+ * pelo mesmo `select` de `listAccessHistory` (que não é tocada; unificar fica para o backlog). Chamada FORA de
+ * `withTenant`, como o Histórico de acessos (a tabela `user` é exceção de RLS, regra 1). Id que não é uuid é ignorado; id
+ * sem conta fica fora do mapa (quem chama mostra "Usuário removido").
+ */
+export async function nomesDosAtores(db: Db, ids: string[]): Promise<Map<string, { nome: string; papel: string }>> {
+  const unicos = [...new Set(ids)].filter((id) => z.guid().safeParse(id).success);
+  if (!unicos.length) return new Map();
+  const atores = await db.select({ id: user.id, nome: user.name, papel: user.appRole }).from(user).where(inArray(user.id, unicos));
+  return new Map(atores.map((a) => [a.id, { nome: a.nome, papel: a.papel }]));
 }

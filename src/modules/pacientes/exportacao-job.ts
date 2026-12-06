@@ -1,12 +1,15 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { strToU8, zipSync } from 'fflate';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
 import type { Db, Tx } from '@/db/client';
 import {
   anamneses,
+  aniversarioAutorizacoes,
   anthropometry,
+  anthropometryFiles,
+  anthropometryVersoes,
   appointments,
   consents,
   consultations,
@@ -16,6 +19,8 @@ import {
   energyCalcs,
   examSubmissions,
   exams,
+  examVersoes,
+  examInterpretacoes,
   foods,
   iaAutorizacoes,
   iaTarefas,
@@ -23,14 +28,25 @@ import {
   mealItems,
   mealPlans,
   meals,
+  metasPaciente,
+  metasRegistros,
   notifications,
+  opinioes,
+  patientCadastro,
   patients,
   planoConteudos,
   planoListasSubstituicao,
   privacyRequests,
   pushSubscriptions,
+  questionarioEnvios,
   storedFiles,
   user,
+  locaisAtendimento,
+  type CategoriaMeta,
+  type LembreteSugerido,
+  type SituacaoEnvio,
+  type SituacaoMeta,
+  type ViaResposta,
   type MacrosPrescritos,
   type PlanoConteudoRow,
   type ValoresDaReferencia,
@@ -64,19 +80,175 @@ import type { GrupoDaListaLigada } from '@/modules/plano-alimentar/tipos';
 import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules/ia/constantes';
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
+import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
+import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
-import { respostaParaCampo } from './anamnese-tipos';
+import { respostaParaCampo, type Pergunta, type Resposta } from './anamnese-tipos';
+import { ESCOLARIDADES, ESTADOS_CIVIS, IDENTIDADES_DE_GENERO, type Opcao } from './cadastro-textos';
+import { formatarCep } from './cep';
+import { formatarCpf } from './cpf';
+import { POSICOES_DE_FOTO, type Fase, type MetodoComposicao } from './antropometria-constantes';
 import { ROTULO_MOTIVO_RECUSA, type MotivoRecusa } from './exames-enviados-constantes';
 import { hojeNoFuso } from './datas';
+import { faseDaAvaliacao, metodoDaAvaliacao } from './ferramentas-avaliacao';
 import { EXPORTACAO_VALIDADE_MS, linkDaExportacao } from './exportacao';
-import { FORMULAS_TMB, kcal } from './formulas';
+import { FORMULAS_TMB, kcal, rotuloDoProtocolo } from './formulas';
 import { formatarTelefone } from './telefone';
 import { renderizarProntuario } from './prontuario-pdf';
 
 // Só o worker importa este arquivo (e o PDF): @react-pdf/renderer fica fora do grafo do Next.
 
+/** Plano 18 (§10): o cadastro complementar no `dados.json`. */
+export type CadastroExportado = {
+  cpf: string | null;
+  nomeSocial: string | null;
+  identidadeDeGenero: string | null;
+  estadoCivil: string | null;
+  escolaridade: string | null;
+  ocupacao: string | null;
+  nacionalidade: string | null;
+  naturalidade: string | null;
+  telefoneFixo: string | null;
+  endereco: {
+    cep: string | null;
+    rua: string | null;
+    numero: string | null;
+    complemento: string | null;
+    bairro: string | null;
+    cidade: string | null;
+    uf: string | null;
+  };
+  observacao: string | null;
+};
+
+/** O rótulo da tela de um valor de lista fechada (um valor fora da lista, que o CHECK não deixa gravar, sai como está). */
+const rotuloDe = (opcoes: readonly Opcao<string>[], valor: string | null) =>
+  valor === null ? null : (opcoes.find((o) => o.valor === valor)?.rotulo ?? valor);
+
+/**
+ * Plano 18 (§10, D18): o cadastro complementar por inclusão explícita — cada coluna nomeada aqui (as decisões de cada
+ * coluna em `colunas-decididas.test.ts`); uma coluna nova da tabela não entra sem passar por lá.
+ */
+async function cadastroParaExportacao(tx: Tx, patientId: string): Promise<CadastroExportado | null> {
+  const [c] = await tx
+    .select({
+      cpf: patientCadastro.cpf,
+      nomeSocial: patientCadastro.nomeSocial,
+      identidadeGenero: patientCadastro.identidadeGenero,
+      estadoCivil: patientCadastro.estadoCivil,
+      escolaridade: patientCadastro.escolaridade,
+      ocupacao: patientCadastro.ocupacao,
+      nacionalidade: patientCadastro.nacionalidade,
+      naturalidade: patientCadastro.naturalidade,
+      telefoneFixoE164: patientCadastro.telefoneFixoE164,
+      cep: patientCadastro.cep,
+      logradouro: patientCadastro.logradouro,
+      numero: patientCadastro.numero,
+      complemento: patientCadastro.complemento,
+      bairro: patientCadastro.bairro,
+      cidade: patientCadastro.cidade,
+      uf: patientCadastro.uf,
+      observacao: patientCadastro.observacao,
+    })
+    .from(patientCadastro)
+    .where(eq(patientCadastro.patientId, patientId));
+  if (!c) return null;
+  return {
+    cpf: c.cpf ? formatarCpf(c.cpf) : null,
+    nomeSocial: c.nomeSocial,
+    identidadeDeGenero: rotuloDe(IDENTIDADES_DE_GENERO, c.identidadeGenero),
+    estadoCivil: rotuloDe(ESTADOS_CIVIS, c.estadoCivil),
+    escolaridade: rotuloDe(ESCOLARIDADES, c.escolaridade),
+    ocupacao: c.ocupacao,
+    nacionalidade: c.nacionalidade,
+    naturalidade: c.naturalidade,
+    telefoneFixo: c.telefoneFixoE164 ? formatarTelefone(c.telefoneFixoE164) : null,
+    endereco: {
+      cep: c.cep ? formatarCep(c.cep) : null,
+      rua: c.logradouro,
+      numero: c.numero,
+      complemento: c.complemento,
+      bairro: c.bairro,
+      cidade: c.cidade,
+      uf: c.uf,
+    },
+    observacao: c.observacao,
+  };
+}
+
 /** US-046 (Plano 06): `equipe` = pedida pela nutricionista; `titular` = pelo paciente no portal (sem rascunho). */
 export type EscopoExportacao = 'equipe' | 'titular';
+
+/**
+ * Plano 21 (US-342, RN-353, AF-D43): uma versão anterior da avaliação — quando foi alterada, o número e os valores de
+ * antes (`anthropometry_versoes.dados`, o OLD das colunas clínicas, com os nomes do banco). A `justificativa` é texto da
+ * equipe: só no escopo `equipe` (precedentes do motivo de cancelamento da nutricionista e do `motivo_retificacao`); no
+ * `titular`, a chave não existe. Nunca quem alterou.
+ */
+export type VersaoExportada = { data: string; versao: number; valores: Record<string, unknown>; justificativa?: string };
+/**
+ * Plano 21 (RN-353): uma foto, anexo ou laudo do equipamento da avaliação — data, tipo, posição (só a foto), formato, a
+ * concordância do paciente (só a foto) e o caminho no ZIP (`avaliacoes/AAAA-MM-DD_<n>/…`) ou "fora do ZIP" (teto de
+ * memória ou arquivo sumido). Nunca o caminho do disco, o tamanho nem quem incluiu.
+ */
+export type ArquivoExportado = {
+  data: string;
+  tipo: 'foto' | 'anexo' | 'laudo_equipamento';
+  posicao: (typeof POSICOES_DE_FOTO)[number] | null;
+  formato: 'jpg' | 'png' | 'pdf';
+  concordanciaEm: string | null;
+  caminho: string;
+};
+/** O caminho do arquivo da avaliação que não foi no ZIP (US-342: "fora do ZIP" na lista). */
+export const FORA_DO_ZIP = 'fora do ZIP';
+/**
+ * Plano 21 (§9.1, RN-353): a avaliação física com as colunas novas, nos dois escopos e também com o peso oculto (RN-204).
+ * Método e fase pelos helpers (`metodoDaAvaliacao`, `faseDaAvaliacao`: a linha anterior ao Plano 21 tem os dois nulos);
+ * `protocolo` é o id e `protocoloRotulo` o rótulo da fonte única (`rotuloDoProtocolo`, pelo sexo do cadastro). As chaves dos
+ * jsonb são os ids gravados (rótulos em `GRUPOS_DE_CIRCUNFERENCIA`, `DOBRAS` e `CAMPOS_BIA`). Nunca a classificação, a
+ * faixa, o fracionamento ou outra estimativa calculada na leitura (C-333).
+ */
+export type AvaliacaoExportada = {
+  data: string;
+  fase: Fase;
+  pesoKg: number;
+  pesoEstimado: boolean;
+  alturaCm: number;
+  alturaEstimada: boolean;
+  imc: number | null;
+  idadeGestacionalDias: number | null;
+  pesoPreGestacionalKg: number | null;
+  metodoComposicao: MetodoComposicao;
+  protocolo: string;
+  protocoloRotulo: string;
+  densidade: number | null;
+  percGordura: number | null;
+  versaoFormulas: number;
+  circunferencias: Record<string, number>;
+  dobrasMm: Record<string, number>;
+  diametrosCm: Record<string, number>;
+  bioimpedancia: Record<string, number | string | boolean>;
+  weltmanCm: Record<string, number>;
+  alturaJoelhoCm: number | null;
+  observacao: string | null;
+  versoes: VersaoExportada[];
+  arquivos: ArquivoExportado[];
+};
+/** Plano 28 (US-574): a opinião do titular no `dados.json` (datas em ISO). */
+export type OpiniaoExportada = {
+  nota: number;
+  comentario: string | null;
+  autorizouPublicarEm: string | null;
+  autorizacaoVersao: string | null;
+  mostrarComo: string;
+  nomeNoSite: string;
+  situacao: string;
+  resposta: string | null;
+  respondidaEm: string | null;
+  criadaEm: string;
+  atualizadaEm: string;
+};
 
 export type DadosExportacao = {
   versao: 1;
@@ -124,22 +296,25 @@ export type DadosExportacao = {
     pesoOcultoNoAppEm: string | null;
     /** Plano 17 (§5.5): "Pausar todos os lembretes" (desde quando), escolha do próprio titular — nos dois escopos. */
     lembretesPausadosEm: string | null;
+    /**
+     * Plano 18 (§10, D18, RN-262): o cadastro complementar (`patient_cadastro`) — nos dois escopos. CPF e telefone fixo
+     * formatados como a tela; identidade de gênero, estado civil e escolaridade pelo rótulo que a tela mostra (LGPD, art.
+     * 18, II e V; art. 19, § 3º); CEP como a tela. O único lugar fora do formulário com o CPF (RN-262). Sem linha (nunca
+     * preenchido): `null`.
+     */
+    cadastro: CadastroExportado | null;
   };
   anamneses: {
     data: string;
     modelo: string;
     respostas: { pergunta: string; resposta: string }[];
+    /**
+     * Plano 27 (RN-531): a anamnese copiada de um questionário — quando o paciente respondeu (ISO e o dia no fuso do
+     * consultório), pelo vínculo do envio; o prontuario.pdf leva a nota SIC. Nulo na anamnese comum.
+     */
+    origemQuestionario: { respondidoEm: string; diaDaResposta: string } | null;
   }[];
-  antropometria: {
-    data: string;
-    pesoKg: number;
-    alturaCm: number;
-    imc: number | null;
-    percGordura: number | null;
-    protocolo: string;
-    circunferencias: Record<string, number>;
-    dobrasMm: Record<string, number>;
-  }[];
+  antropometria: AvaliacaoExportada[];
   gastoEnergetico: {
     data: string;
     formula: string;
@@ -156,11 +331,39 @@ export type DadosExportacao = {
     temLaudo: boolean;
     /** Caminho do laudo dentro do ZIP (`laudos/…`); null se não há laudo ou se ele ficou de fora. */
     laudo: string | null;
-    /** Plano 11: `iaTarefaId` = a linha veio de uma sugestão da IA conferida (liga com `ia[].id`). */
-    valores: { nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string }[];
+    /**
+     * Plano 11: `iaTarefaId` = a linha veio de uma sugestão da IA conferida (liga com `ia[].id`). Plano 22 (RN-376):
+     * `refMin`/`refMax`, a faixa numérica do laudo, quando informada.
+     */
+    valores: { nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string; refMin?: number; refMax?: number }[];
+    /**
+     * Plano 22 (RN-378, EP-D41; Review Focus 6): o estado do exame antes de cada edição (`exam_versoes`, staff_only, por
+     * inclusão explícita), da mais antiga para a mais nova — sem a justificativa e sem o autor (RN-399).
+     */
+    versoesAnteriores: {
+      versao: number;
+      titulo: string;
+      data: string;
+      valores: { nome: string; valor: number; unidade: string | null; referencia: string | null; iaTarefaId?: string; refMin?: number; refMax?: number }[];
+      alteradoEm: string;
+    }[];
+    /**
+     * Plano 22 (RN-383, RN-399, EP-D19; Review Focus 6): a nota de interpretação em vigor (`exam_interpretacoes`,
+     * staff_only, por inclusão explícita) — nos dois escopos: é a interpretação clínica do exame do próprio titular
+     * (prontuário), não nota privada; o campo diz isso à nutricionista. `null` sem nota (ou apagada). Nunca vai ao PDF.
+     */
+    notaDeInterpretacao: string | null;
+    /** Só no escopo da equipe: as versões da nota antes da em vigor (`texto` nulo = "Apagar nota"), sem o autor. */
+    notasAnteriores?: { versao: number; texto: string | null; criadoEm: string }[];
+    /**
+     * Plano 22 (RN-385, RN-399; Review Focus 6): desde quando o exame aparece no app do paciente ("Mostrar no app"), em
+     * ISO; `null` = não aparece. Quem ligou e quem retirou ficam no audit_log, não aqui.
+     */
+    mostradoNoAppEm: string | null;
   }[];
   /** Só as orientações: notas privadas (staff_only) nunca saem (US-016). */
-  atendimentos: { data: string; orientacoes: string | null }[];
+  /** Plano 23 (RN-438): a previsão de retorno do atendimento (a exportação lista as colunas de `consultations` à mão). */
+  atendimentos: { data: string; orientacoes: string | null; retornoPrevistoEm: string | null }[];
   /** Planos alimentares: todas as versões; o rascunho só no escopo da equipe. Publicado/arquivado com os valores congelados (D10). */
   planos: {
     versao: number;
@@ -206,7 +409,17 @@ export type DadosExportacao = {
    * Plano 05: consultas da agenda. O motivo do cancelamento só quando o paciente cancelou: o da nutricionista é
    * anotação dela ("Só você vê.", como as notas privadas — US-016).
    */
-  consultas: { inicio: string; fim: string; modalidade: string; status: string; origem: string; canceladoPor: string | null; motivoCancelamento: string | null }[];
+  consultas: {
+    inicio: string;
+    fim: string;
+    modalidade: string;
+    status: string;
+    origem: string;
+    canceladoPor: string | null;
+    motivoCancelamento: string | null;
+    /** Plano 23 (RN-438): o nome do local (null na consulta anterior ao Plano 23); nunca o endereço nem a sala. */
+    local: string | null;
+  }[];
   /** Plano 05: mensagens ao titular (tipo, canal, situação e datas) — sem texto, número de destino nem ids do provedor. */
   lembretes: { tipo: string; canal: string; status: string; agendadaPara: string; enviadaEm: string | null; motivoNaoEnviado: string | null }[];
   /**
@@ -238,7 +451,10 @@ export type DadosExportacao = {
   }[];
   /** Plano 07 (D15): conteúdos que o titular abriu e favoritou (título e data). */
   conteudos: ConteudosDoTitular;
-  /** Plano 10A (US-150 base): receitas; o titular recebe só as emitidas (D15 = (b): com a justificativa de uso). */
+  /**
+   * Plano 10A (US-150 base): receitas; o titular recebe só as emitidas (D15 = (b): com a justificativa de uso). Plano 13: os
+   * pareceres. Plano 22 (T8, RN-399): as solicitações de exames (exames, indicação clínica e orientações; sem justificativa).
+   */
   documentos: DocumentoExportado[];
   /**
    * Plano 11 (spec §5.3; LGPD art. 18, VII, e art. 37): pedidos à IA — id (liga com `exames[].valores[].iaTarefaId`), tipo,
@@ -285,17 +501,100 @@ export type DadosExportacao = {
    * Na equipe, a pergunta com risco de quem desativou a IA Nutri vem sem o texto (D22: lê-se uma vez, pela fila).
    */
   iaNutri: IaNutriExportado;
-  /** Os laudos, fotos do diário ou PDFs de documentos passaram do teto de memória da exportação e não foram no ZIP. */
+  /**
+   * Plano 25 (RN-467, CH-D74): a conversa por mensagens com a nutricionista — a liberação (forma do TCLE, nome e CRN de quem
+   * liberou), a pausa e as mensagens (o carimbo só nas da nutricionista) — nos dois escopos: é prontuário (CH-D2).
+   */
+  conversa: ConversaExportada | null;
+  mensagens: MensagemExportada[];
+  /**
+   * Os laudos, fotos do diário, PDFs de documentos, termos ou fotos e anexos da avaliação física passaram do teto de memória da
+   * exportação e não foram no ZIP.
+   */
   laudosForaDoZip: boolean;
+  /**
+   * Plano 20 (US-307, spec §10, F-D22): os lançamentos do Financeiro com o titular — nos dois escopos, só aqui (o
+   * prontuario.pdf não muda). Cópia integral do que é do titular (LGPD art. 19, § 3º): descrição, categoria e motivo do
+   * cancelamento inclusive; nunca quem lançou nem quem cancelou (dado da equipe). fin_lancamentos é staff_only: inclusão explícita.
+   */
+  financeiro: FinanceiroExportado[];
+  /**
+   * Plano 29 (RN-612): as tarefas da equipe ligadas ao titular (título, detalhes, prazo, criada em, concluída em) — nos dois
+   * escopos, só aqui (o prontuario.pdf não muda), também as guardadas no bloqueio. Nunca quem criou nem quem concluiu.
+   * tarefas é staff_only: inclusão explícita.
+   */
+  tarefas: TarefaExportada[];
+  /**
+   * Plano 28 (US-574, RN-580): a opinião do titular sobre o atendimento (uma por paciente) — nos dois escopos: nota, comentário,
+   * a autorização de publicar (data e versão do texto), "mostrar como" e o nome que aparece, a situação, a resposta e as
+   * datas. Nunca quem moderou nem quem respondeu. `opinioes` tem `patient_id` e sai por inclusão explícita aqui.
+   */
+  opinioes: OpiniaoExportada[];
+  /**
+   * Plano 23 (RN-438): a autorização de mensagens de aniversário — cada evento (autorizou, retirou), a origem (nutri, app,
+   * link), a forma (só na da nutricionista) e a data; nunca quem registrou. Nos dois escopos. No JSON, logo antes de
+   * `financeiro` (a última seção, Plano 20).
+   */
+  aniversario: { evento: string; origem: string; forma: string | null; data: string }[];
+  /**
+   * Plano 27 (US-531, RN-553): os questionários pré-consulta — nos dois escopos, todas as situações: o nome e as perguntas do
+   * snapshot com as respostas por rótulo (`respostaParaCampo`; `null` sem resposta), situação, datas (ISO; `diaDaResposta` no
+   * fuso do consultório, para o PDF), canal e a consulta (o início). Quem enviou e quem cancelou (ids internos da equipe) só
+   * no escopo da equipe. O prontuario.pdf leva só os respondidos.
+   */
+  questionarios: QuestionarioExportado[];
+  /**
+   * Plano 27 (US-531, RN-553): as metas do titular — nos dois escopos, todas as situações: título, "Como fazer", categoria e
+   * lembrete sugerido (os códigos do banco), o período, a situação (`encerradaEm` em ISO; `diaDoEncerramento` no fuso do consultório) e os registros por dia (`dia` no fuso
+   * do consultório, `cumprida`). Quem deu a meta (`criadoPor`, id interno da equipe) só no escopo da equipe. O prontuario.pdf
+   * leva a lista com a adesão.
+   */
+  metas: MetaExportada[];
+};
+
+export type MetaExportada = {
+  titulo: string;
+  comoFazer: string | null;
+  categoria: CategoriaMeta;
+  lembreteSugerido: LembreteSugerido | null;
+  inicio: string;
+  fim: string | null;
+  situacao: SituacaoMeta;
+  encerradaEm: string | null;
+  /** O dia de `encerradaEm` no fuso do consultório (para o PDF). */
+  diaDoEncerramento: string | null;
+  registros: { dia: string; cumprida: boolean }[];
+  /** Só no escopo da equipe. */
+  criadoPor?: string;
+};
+
+export type QuestionarioExportado = {
+  modelo: string;
+  origem: 'nutri' | 'automatico';
+  situacao: SituacaoEnvio;
+  consulta: string | null;
+  enviadoEm: string;
+  expiraEm: string;
+  respondidoEm: string | null;
+  diaDaResposta: string | null;
+  respondidoVia: ViaResposta | null;
+  canceladoEm: string | null;
+  canceladoMotivo: string | null;
+  perguntas: { pergunta: string; resposta: string | null }[];
+  /** Só no escopo da equipe. */
+  enviadoPor?: string | null;
+  /** Só no escopo da equipe. */
+  canceladoPor?: string | null;
 };
 
 /**
  * Arquivo a copiar para o ZIP: laudo (`indice` em `exames`), foto do diário (`indice` em `diario`), PDF assinado de
  * documento (`indice` em `documentos`, Plano 10A), PDF limpo de exame enviado aguardando revisão (`indice` em
- * `examesEnviados`, Plano 12) ou termo em papel da autorização de IA (`indice` em `paciente.autorizacoesIa`, Plano 14A);
- * `nome` sem texto do usuário (data + posição).
+ * `examesEnviados`, Plano 12), termo em papel da autorização de IA (`indice` em `paciente.autorizacoesIa`, Plano 14A) ou
+ * foto, anexo ou laudo do equipamento da avaliação física (`indice` em `antropometria`, `arquivo` em `arquivos` dela,
+ * Plano 21); `nome` sem texto do usuário (data + posição).
  */
-type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo'; indice: number; caminho: string; nome: string };
+type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem' | 'avaliacao'; indice: number; arquivo?: number; caminho: string; nome: string };
 
 /** O ZIP é montado em memória no worker: acima disto, laudos e fotos ficam de fora (com aviso), não a exportação. */
 export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
@@ -303,6 +602,36 @@ export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
 /** "Sim"/"Não" só na pergunta sim/não: em texto livre, "nao" é o que foi digitado. */
 const texto = (tipo: string, v: string | string[]) =>
   Array.isArray(v) ? v.join(', ') : tipo === 'sim_nao' ? ({ sim: 'Sim', nao: 'Não' }[v] ?? v) : v;
+/** A resposta gravada como o dados.json a mostra (com a unidade do número), a mesma da anamnese e do questionário. */
+const respostaEmTexto = (q: Pergunta, r: Resposta) => `${texto(q.tipo, respostaParaCampo(r))}${q.tipo === 'numero' && q.unidade ? ` ${q.unidade}` : ''}`;
+
+/**
+ * Plano 27 (US-531, RN-553): os envios do questionário do titular, do mais antigo ao mais novo, com a consulta (o início).
+ * `questionario_envios` não é staff_only: o titular lê os próprios. Sem `enviado_por`/`cancelado_por` no escopo do titular.
+ */
+async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: string, escopo: EscopoExportacao): Promise<QuestionarioExportado[]> {
+  const r = await tx
+    .select({ e: questionarioEnvios, consulta: appointments.inicio })
+    .from(questionarioEnvios)
+    .leftJoin(appointments, eq(appointments.id, questionarioEnvios.appointmentId))
+    .where(eq(questionarioEnvios.patientId, patientId))
+    .orderBy(asc(questionarioEnvios.enviadoEm), asc(questionarioEnvios.id));
+  return r.map(({ e, consulta }) => ({
+    modelo: e.modeloSnapshot.nome,
+    origem: e.origem,
+    situacao: e.situacao,
+    consulta: consulta?.toISOString() ?? null,
+    enviadoEm: e.enviadoEm.toISOString(),
+    expiraEm: e.expiraEm.toISOString(),
+    respondidoEm: e.respondidoEm?.toISOString() ?? null,
+    diaDaResposta: e.respondidoEm ? hojeNoFuso(fuso, e.respondidoEm) : null,
+    respondidoVia: e.respondidoVia,
+    canceladoEm: e.canceladoEm?.toISOString() ?? null,
+    canceladoMotivo: e.canceladoMotivo,
+    perguntas: e.modeloSnapshot.perguntas.map((q) => ({ pergunta: q.rotulo, resposta: e.respostas?.[q.id] !== undefined ? respostaEmTexto(q, e.respostas[q.id]) : null })),
+    ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
+  }));
+}
 const NOME_FORMULA = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]));
 
 /** RN-237: o item congelado, só por `lerCongelados`; congelado fora do formato → null (a exportação sai com os dados atuais). */
@@ -336,6 +665,33 @@ function conteudoLigado(c: PlanoConteudoRow, atual: ConteudoAtual | undefined, e
  * estiver publicada) e, no Plano 19 (RN-257), modo, macros, perfil congelado, nutrientes exibidos, dias, texto livre,
  * listas e conteúdos ligados.
  */
+/**
+ * Plano 27 (US-531, RN-553): as metas do titular, da mais antiga à mais nova, com os registros por dia (do mais antigo).
+ * `metas_paciente` e `metas_registros` não são staff_only: o titular lê os próprios. Sem `criado_por` no escopo do titular.
+ */
+async function metasParaExportacao(tx: Tx, patientId: string, fuso: string, escopo: EscopoExportacao): Promise<MetaExportada[]> {
+  const metas = await tx.select().from(metasPaciente).where(eq(metasPaciente.patientId, patientId)).orderBy(asc(metasPaciente.inicio), asc(metasPaciente.createdAt), asc(metasPaciente.id));
+  if (!metas.length) return [];
+  const registros = await tx
+    .select({ metaId: metasRegistros.metaId, dia: metasRegistros.dia, cumprida: metasRegistros.cumprida })
+    .from(metasRegistros)
+    .where(eq(metasRegistros.patientId, patientId))
+    .orderBy(asc(metasRegistros.dia));
+  return metas.map((m) => ({
+    titulo: m.titulo,
+    comoFazer: m.comoFazer,
+    categoria: m.categoria,
+    lembreteSugerido: m.lembreteSugerido,
+    inicio: m.inicio,
+    fim: m.fim,
+    situacao: m.situacao,
+    encerradaEm: m.encerradaEm?.toISOString() ?? null,
+    diaDoEncerramento: m.encerradaEm ? hojeNoFuso(fuso, m.encerradaEm) : null,
+    registros: registros.filter((r) => r.metaId === m.id).map((r) => ({ dia: r.dia, cumprida: r.cumprida })),
+    ...(escopo === 'equipe' ? { criadoPor: m.criadoPor } : {}),
+  }));
+}
+
 async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExportacao): Promise<DadosExportacao['planos']> {
   if (!ids.length) return [];
   const ps = await tx.select().from(mealPlans).where(inArray(mealPlans.id, ids)).orderBy(asc(mealPlans.versao));
@@ -411,7 +767,105 @@ async function planosParaExportacao(tx: Tx, ids: string[], escopo: EscopoExporta
 }
 
 /**
- * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas). Consultas em sequência:
+ * Plano 21 (US-342, RN-353): as versões e os arquivos das avaliações do paciente, por avaliação, com consultas próprias na
+ * transação do worker — não as do serviço (`versoesDaAvaliacao`, `arquivosDaAvaliacao`), que conferem a sessão da
+ * nutricionista e auditam: o registro é o "exportar" do pedido. As duas tabelas são staff_only, e a exportação as lê de
+ * propósito (o titular tem direito à cópia, LGPD art. 18, II), sem a justificativa no escopo do titular. A pasta no ZIP é
+ * `avaliacoes/<data>_<n>/` (`n` = a ordem da avaliação no dia) e os nomes são gerados (`frente.jpg`, `anexo-1.pdf`,
+ * `laudo-equipamento.pdf`), sem texto do usuário (regra 9).
+ */
+async function avaliacoesParaExportacao(
+  tx: Tx,
+  patientId: string,
+  an: (typeof anthropometry.$inferSelect)[],
+  p: { sexo: string | null; dataNascimento: string | null },
+  escopo: EscopoExportacao,
+): Promise<{ avaliacoes: AvaliacaoExportada[]; anexos: AnexoParaZip[] }> {
+  const vs = await tx
+    .select({ anthropometryId: anthropometryVersoes.anthropometryId, versao: anthropometryVersoes.versao, dados: anthropometryVersoes.dados, justificativa: anthropometryVersoes.justificativa, alteradoEm: anthropometryVersoes.alteradoEm })
+    .from(anthropometryVersoes)
+    .where(eq(anthropometryVersoes.patientId, patientId))
+    .orderBy(asc(anthropometryVersoes.versao));
+  const linhas = await tx
+    .select({
+      anthropometryId: anthropometryFiles.anthropometryId,
+      tipo: anthropometryFiles.tipo,
+      posicao: anthropometryFiles.posicao,
+      formato: anthropometryFiles.formato,
+      concordanciaEm: anthropometryFiles.concordanciaEm,
+      createdAt: anthropometryFiles.createdAt,
+      caminho: anthropometryFiles.arquivoPath,
+    })
+    .from(anthropometryFiles)
+    .where(eq(anthropometryFiles.patientId, patientId))
+    .orderBy(asc(anthropometryFiles.createdAt), asc(anthropometryFiles.id));
+  // a ordem da tela (arquivosDaAvaliacao): fotos na ordem das posições, depois o laudo e os anexos na ordem em que entraram
+  const grupo = (t: string) => (t === 'foto' ? 0 : t === 'laudo_equipamento' ? 1 : 2);
+  const posicao = (x: string | null) => (x === null ? POSICOES_DE_FOTO.length : (POSICOES_DE_FOTO as readonly string[]).indexOf(x));
+  const sexo = p.sexo === 'F' || p.sexo === 'M' ? p.sexo : null;
+  const noDia = new Map<string, number>();
+  const anexos: AnexoParaZip[] = [];
+  const avaliacoes = an.map((a, i): AvaliacaoExportada => {
+    const n = (noDia.get(a.data) ?? 0) + 1;
+    noDia.set(a.data, n);
+    let nAnexo = 0;
+    const arquivos = linhas
+      .filter((f) => f.anthropometryId === a.id)
+      .toSorted((x, y) => grupo(x.tipo) - grupo(y.tipo) || posicao(x.posicao) - posicao(y.posicao))
+      .map((f, j): ArquivoExportado => {
+        const nome = f.tipo === 'foto' ? (f.posicao ?? 'foto') : f.tipo === 'laudo_equipamento' ? 'laudo-equipamento' : `anexo-${++nAnexo}`;
+        anexos.push({ tipo: 'avaliacao', indice: i, arquivo: j, caminho: f.caminho, nome: `avaliacoes/${a.data}_${n}/${nome}.${f.formato}` });
+        return {
+          data: f.createdAt.toISOString(),
+          tipo: f.tipo as ArquivoExportado['tipo'],
+          posicao: f.posicao as ArquivoExportado['posicao'],
+          formato: f.formato as ArquivoExportado['formato'],
+          concordanciaEm: f.concordanciaEm?.toISOString() ?? null,
+          caminho: FORA_DO_ZIP,
+        };
+      });
+    return {
+      data: a.data,
+      fase: faseDaAvaliacao(a, p.dataNascimento),
+      pesoKg: a.pesoKg,
+      pesoEstimado: a.pesoEstimado,
+      alturaCm: a.alturaCm,
+      alturaEstimada: a.alturaEstimada,
+      imc: a.imc,
+      idadeGestacionalDias: a.idadeGestacionalDias,
+      pesoPreGestacionalKg: a.pesoPreGestacionalKg,
+      metodoComposicao: metodoDaAvaliacao(a),
+      protocolo: a.protocolo,
+      protocoloRotulo: rotuloDoProtocolo(a.protocolo, sexo),
+      densidade: a.densidade,
+      percGordura: a.percGordura,
+      versaoFormulas: a.versaoFormulas,
+      circunferencias: a.circunferencias,
+      dobrasMm: a.dobrasMm,
+      diametrosCm: a.diametrosCm,
+      bioimpedancia: a.bioimpedancia,
+      weltmanCm: a.weltmanCm,
+      alturaJoelhoCm: a.alturaJoelhoCm,
+      observacao: a.observacao,
+      versoes: vs
+        .filter((v) => v.anthropometryId === a.id)
+        .map((v) => ({
+          data: v.alteradoEm.toISOString(),
+          versao: v.versao,
+          valores: v.dados,
+          // texto da equipe: só na cópia da equipe (RN-353; no titular, a chave não existe)
+          ...(escopo === 'equipe' ? { justificativa: v.justificativa } : {}),
+        })),
+      arquivos,
+    };
+  });
+  return { avaliacoes, anexos };
+}
+
+/**
+ * Todas as tabelas do paciente, menos as staff_only (notas privadas, etiquetas; ia_tarefas, fin_lancamentos e `tarefas`
+ * — Plano 29, RN-612, `tarefasParaExportacao` — entram por inclusão explícita), salvo as versões e os arquivos da avaliação física (`anthropometry_versoes`, `anthropometry_files`, Plano 21, `avaliacoesParaExportacao`) e `exam_versoes` (Plano 22, EP-D41) e `exam_interpretacoes` (EP-D19) — inclusive o cadastro
+ * complementar (`patient_cadastro`, Plano 18, por inclusão explícita: `cadastroParaExportacao`). Consultas em sequência:
  * uma transação é uma conexão só, e consultas paralelas nela geram o aviso de descontinuação do pg 8.23
  * (erro no pg 9).
  */
@@ -423,16 +877,28 @@ export async function montarDados(
   escopo: EscopoExportacao = 'equipe',
 ): Promise<{ dados: DadosExportacao; laudos: AnexoParaZip[] }> {
   const [p] = await tx.select().from(patients).where(eq(patients.id, patientId));
+  const cadastro = await cadastroParaExportacao(tx, patientId); // Plano 18 (§10): os dois escopos
   const as = await tx
     .select()
     .from(anamneses)
     .where(eq(anamneses.patientId, patientId))
     .orderBy(asc(anamneses.data));
+  // Plano 27 (RN-531): a origem das anamneses copiadas de um questionário, pelo vínculo do envio
+  const copiadas = new Map(
+    (
+      await tx
+        .select({ anamneseId: questionarioEnvios.anamneseId, respondidoEm: questionarioEnvios.respondidoEm })
+        .from(questionarioEnvios)
+        .where(and(eq(questionarioEnvios.patientId, patientId), sql`${questionarioEnvios.anamneseId} is not null`))
+    ).map((x) => [x.anamneseId, x.respondidoEm]),
+  );
+  const questionarios = await questionariosParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
+  const metas = await metasParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
   const an = await tx
     .select()
     .from(anthropometry)
     .where(eq(anthropometry.patientId, patientId))
-    .orderBy(asc(anthropometry.data));
+    .orderBy(asc(anthropometry.data), asc(anthropometry.createdAt), asc(anthropometry.id));
   const gs = await tx
     .select()
     .from(energyCalcs)
@@ -443,8 +909,32 @@ export async function montarDados(
     .from(exams)
     .where(eq(exams.patientId, patientId))
     .orderBy(asc(exams.data));
+  // Plano 22 (EP-D41): as versões anteriores, por inclusão explícita (staff_only), só as colunas que saem
+  const vs = await tx
+    .select({ examId: examVersoes.examId, versao: examVersoes.versao, titulo: examVersoes.titulo, data: examVersoes.data, valores: examVersoes.valores, alteradoEm: examVersoes.alteradoEm })
+    .from(examVersoes)
+    .where(eq(examVersoes.patientId, patientId))
+    .orderBy(asc(examVersoes.examId), asc(examVersoes.versao));
+  const versoesPorExame = new Map<string, DadosExportacao['exames'][number]['versoesAnteriores']>();
+  for (const v of vs) {
+    const lista = versoesPorExame.get(v.examId) ?? [];
+    lista.push({ versao: v.versao, titulo: v.titulo, data: v.data, valores: v.valores, alteradoEm: v.alteradoEm.toISOString() });
+    versoesPorExame.set(v.examId, lista);
+  }
+  // Plano 22 (EP-D19): a nota de interpretação, por inclusão explícita (staff_only), sem o autor; da mais nova para a mais antiga
+  const notasDosExames = await tx
+    .select({ examId: examInterpretacoes.examId, versao: examInterpretacoes.versao, texto: examInterpretacoes.texto, criadoEm: examInterpretacoes.criadoEm })
+    .from(examInterpretacoes)
+    .where(eq(examInterpretacoes.patientId, patientId))
+    .orderBy(asc(examInterpretacoes.examId), desc(examInterpretacoes.versao));
+  const notasPorExame = new Map<string, { versao: number; texto: string | null; criadoEm: string }[]>();
+  for (const n of notasDosExames) {
+    const lista = notasPorExame.get(n.examId) ?? [];
+    lista.push({ versao: n.versao, texto: n.texto, criadoEm: n.criadoEm.toISOString() });
+    notasPorExame.set(n.examId, lista);
+  }
   const at = await tx
-    .select({ data: consultations.data, orientacoes: consultations.orientacoesPaciente })
+    .select({ data: consultations.data, orientacoes: consultations.orientacoesPaciente, retornoPrevistoEm: consultations.retornoPrevistoEm })
     .from(consultations)
     .where(eq(consultations.patientId, patientId))
     .orderBy(asc(consultations.data));
@@ -510,6 +1000,38 @@ export async function montarDados(
     .orderBy(asc(iaAutorizacoes.registradoEm), asc(iaAutorizacoes.id));
   // Plano 15 (§7.6): a conversa com a IA Nutri e os consentimentos (os dois escopos; na equipe, sem o texto da D22)
   const iaNutri = await iaNutriParaExportacao(tx, patientId, escopo);
+  // Plano 25 (RN-467): a conversa por mensagens (os dois escopos)
+  const chat = await mensagensParaExportacao(tx, patientId, { fuso });
+  // Plano 20 (US-307): a situação no dia da exportação, no fuso do consultório (RN-305)
+  const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
+  // Plano 29 (RN-612): as tarefas do titular (os dois escopos)
+  const tarefasDoTitular = await tarefasParaExportacao(tx, patientId);
+  // Plano 28 (US-574): a opinião do titular (os dois escopos); sem moderada_por nem respondida_por
+  const opinioesDoTitular = await tx
+    .select({
+      nota: opinioes.nota,
+      comentario: opinioes.comentario,
+      autorizouPublicarEm: opinioes.autorizouPublicarEm,
+      autorizacaoVersao: opinioes.autorizacaoVersao,
+      mostrarComo: opinioes.mostrarComo,
+      nomeNoSite: opinioes.nomeNoSite,
+      situacao: opinioes.situacao,
+      resposta: opinioes.resposta,
+      respondidaEm: opinioes.respondidaEm,
+      criadaEm: opinioes.createdAt,
+      atualizadaEm: opinioes.updatedAt,
+    })
+    .from(opinioes)
+    .where(eq(opinioes.patientId, patientId))
+    .orderBy(asc(opinioes.createdAt), asc(opinioes.id));
+  // Plano 23 (RN-438): os eventos da autorização de aniversário, do mais antigo ao mais novo (sem `registrado_por`)
+  const aniv = await tx
+    .select({ evento: aniversarioAutorizacoes.evento, origem: aniversarioAutorizacoes.origem, forma: aniversarioAutorizacoes.forma, em: aniversarioAutorizacoes.registradoEm })
+    .from(aniversarioAutorizacoes)
+    .where(eq(aniversarioAutorizacoes.patientId, patientId))
+    .orderBy(asc(aniversarioAutorizacoes.registradoEm), asc(aniversarioAutorizacoes.id));
+  // Plano 21 (RN-353): as versões e os arquivos da avaliação física (consultas próprias, sem auditRead)
+  const avaliacoes = await avaliacoesParaExportacao(tx, patientId, an, p, escopo);
   // O termo em papel no ZIP: a data do ato (no fuso do consultório, como a escolhida no registro) e a ordem entre os
   // termos — sem texto do usuário (regra 9)
   let nTermo = 0;
@@ -542,6 +1064,11 @@ export async function montarDados(
       ? [{ tipo: 'envio' as const, indice: i, caminho: e.arquivoPath, nome: `envios/${e.dataColeta}-${String(i + 1).padStart(2, '0')}.pdf` }]
       : [],
   );
+  // Plano 23 (RN-438): o nome de cada local das consultas (o worker lê a tabela; só o nome)
+  const idsDosLocais = [...new Set(cs.flatMap((c) => (c.localId ? [c.localId] : [])))];
+  const nomesDosLocais = new Map(
+    idsDosLocais.length ? (await tx.select({ id: locaisAtendimento.id, nome: locaisAtendimento.nome }).from(locaisAtendimento).where(inArray(locaisAtendimento.id, idsDosLocais))).map((l) => [l.id, l.nome]) : [],
+  );
   const dados: DadosExportacao = {
     versao: 1,
     geradoEm: now.toISOString(),
@@ -571,27 +1098,18 @@ export async function montarDados(
       })),
       pesoOcultoNoAppEm: p.pesoOcultoNoAppEm?.toISOString() ?? null, // D6 ★ revista: nos dois escopos
       lembretesPausadosEm: p.lembretesPausadosEm?.toISOString() ?? null,
+      cadastro,
     },
-    anamneses: as.map((a) => ({
-      data: a.data,
-      modelo: a.templateSnapshot.nome,
-      respostas: a.templateSnapshot.perguntas
-        .filter((q) => a.respostas[q.id] !== undefined)
-        .map((q) => ({
-          pergunta: q.rotulo,
-          resposta: `${texto(q.tipo, respostaParaCampo(a.respostas[q.id]))}${q.tipo === 'numero' && q.unidade ? ` ${q.unidade}` : ''}`,
-        })),
-    })),
-    antropometria: an.map((a) => ({
-      data: a.data,
-      pesoKg: a.pesoKg,
-      alturaCm: a.alturaCm,
-      imc: a.imc,
-      percGordura: a.percGordura,
-      protocolo: a.protocolo,
-      circunferencias: a.circunferencias,
-      dobrasMm: a.dobrasMm,
-    })),
+    anamneses: as.map((a) => {
+      const respondidoEm = copiadas.get(a.id);
+      return {
+        data: a.data,
+        modelo: a.templateSnapshot.nome,
+        respostas: a.templateSnapshot.perguntas.filter((q) => a.respostas[q.id] !== undefined).map((q) => ({ pergunta: q.rotulo, resposta: respostaEmTexto(q, a.respostas[q.id]) })),
+        origemQuestionario: respondidoEm ? { respondidoEm: respondidoEm.toISOString(), diaDaResposta: hojeNoFuso(fuso, respondidoEm) } : null,
+      };
+    }),
+    antropometria: avaliacoes.avaliacoes,
     gastoEnergetico: gs.map((g) => ({
       data: hojeNoFuso(fuso, g.createdAt),
       formula: NOME_FORMULA[g.formula] ?? g.formula,
@@ -608,6 +1126,10 @@ export async function montarDados(
       temLaudo: !!e.arquivoPath,
       laudo: null,
       valores: e.valores,
+      versoesAnteriores: versoesPorExame.get(e.id) ?? [],
+      notaDeInterpretacao: notasPorExame.get(e.id)?.[0]?.texto ?? null,
+      ...(escopo === 'equipe' ? { notasAnteriores: (notasPorExame.get(e.id) ?? []).slice(1) } : {}),
+      mostradoNoAppEm: e.mostrarNoAppEm?.toISOString() ?? null,
     })),
     atendimentos: at,
     planos,
@@ -625,6 +1147,7 @@ export async function montarDados(
       origem: c.origem,
       canceladoPor: c.canceladoPor,
       motivoCancelamento: c.canceladoPor === 'paciente' ? c.motivoCancelamento : null,
+      local: c.localId ? (nomesDosLocais.get(c.localId) ?? null) : null,
     })),
     lembretes: ns.map((n) => ({
       tipo: n.tipo,
@@ -682,15 +1205,38 @@ export async function montarDados(
       };
     }),
     iaNutri,
+    conversa: chat.conversa,
+    mensagens: chat.mensagens,
     laudosForaDoZip: false,
+    aniversario: aniv.map((a) => ({ evento: a.evento, origem: a.origem, forma: a.forma, data: a.em.toISOString() })),
+    financeiro,
+    tarefas: tarefasDoTitular,
+    questionarios,
+    metas,
+    opinioes: opinioesDoTitular.map((o) => ({
+      nota: o.nota,
+      comentario: o.comentario,
+      autorizouPublicarEm: o.autorizouPublicarEm?.toISOString() ?? null,
+      autorizacaoVersao: o.autorizacaoVersao,
+      mostrarComo: o.mostrarComo,
+      nomeNoSite: o.nomeNoSite,
+      situacao: o.situacao,
+      resposta: o.resposta,
+      respondidaEm: o.respondidaEm?.toISOString() ?? null,
+      criadaEm: o.criadaEm.toISOString(),
+      atualizadaEm: o.atualizadaEm.toISOString(),
+    })),
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));
-  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos] };
+  // Plano 25 (RN-467, T8b): os anexos `pronto` da conversa em mensagens/, com nome gerado (nunca o anexo_nome)
+  const anexosDoChat: AnexoParaZip[] = chat.anexos.map((a) => ({ tipo: 'mensagem', ...a }));
+  // Plano 21 (RN-353): as fotos e os anexos da avaliação física entram no teto depois de todos os outros
+  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat, ...avaliacoes.anexos] };
 }
 
 /**
- * Lê os anexos (laudos, fotos do diário, PDFs assinados de documentos, PDFs limpos de exames enviados e termos em papel da autorização de IA) de /data para o ZIP e marca em `dados` onde cada um ficou. Acima do teto,
+ * Lê os anexos (laudos, fotos do diário, PDFs assinados de documentos, PDFs limpos de exames enviados, termos em papel da autorização de IA e fotos e anexos da avaliação física) de /data para o ZIP e marca em `dados` onde cada um ficou. Acima do teto,
  * o que não cabe não vai (e `laudosForaDoZip` avisa); arquivo que sumiu do disco fica de fora sem derrubar a exportação.
  */
 async function lerAnexos(
@@ -733,6 +1279,8 @@ async function lerAnexos(
     else if (l.tipo === 'documento') dados.documentos[l.indice].pdf = l.nome;
     else if (l.tipo === 'envio') dados.examesEnviados[l.indice].pdf = l.nome;
     else if (l.tipo === 'termo') dados.paciente.autorizacoesIa[l.indice].termo = l.nome;
+    else if (l.tipo === 'mensagem' && dados.mensagens[l.indice].anexo) dados.mensagens[l.indice].anexo!.arquivo = l.nome;
+    else if (l.tipo === 'avaliacao') dados.antropometria[l.indice].arquivos[l.arquivo!].caminho = l.nome;
     total += conteudo.length;
   }
   if (ausentes)

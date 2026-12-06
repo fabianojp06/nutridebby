@@ -16,6 +16,7 @@ import { DIA_CURTO, ORDEM_DIAS, rotuloDosDias, type DiaDaSemana } from '@/module
 import type { ContextoPaciente } from '@/modules/plano-alimentar/meta';
 import type { ModoPlano, PlanoDoCliente } from '@/modules/plano-alimentar/tipos';
 import { casasDecimais, formatarDecimal, lerDecimal } from '@/lib/numero';
+import { maxLengthPorCaracteres } from '@/lib/text';
 import {
   errosSemCampo, estadoInicial, gramasDoItem, legendaDosDias, medidaDaOpcao, nomesAcessiveis, opcaoDaMedida, opcoesDeMedida, paraEnvio, podeAdicionarItem, podeAdicionarRefeicao, podeCarregar, reduzir,
   referenciaDosEquivalentes, refeicoesDoFiltro, totaisDoFiltro, totalDaRefeicao, trocaPerdeAlgo, type Acao, type EstadoEditor, type FiltroDia, type ItemEstado, type MacrosTexto, type RefeicaoEstado,
@@ -318,7 +319,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
 
       <div className="space-y-1">
         <label htmlFor="orientacoes" className="block font-medium">Orientações gerais</label>
-        <textarea id="orientacoes" rows={4} maxLength={MAX_TEXTO} disabled={somenteLeitura} value={estado.orientacoes} onChange={(e) => despachar({ tipo: 'orientacoes', valor: e.target.value })} aria-invalid={erro('orientacoes') ? true : undefined} aria-describedby={erro('orientacoes') ? 'orientacoes-erro' : undefined} className={CAMPO} />
+        <textarea id="orientacoes" rows={4} maxLength={maxLengthPorCaracteres(MAX_TEXTO)} disabled={somenteLeitura} value={estado.orientacoes} onChange={(e) => despachar({ tipo: 'orientacoes', valor: e.target.value })} aria-invalid={erro('orientacoes') ? true : undefined} aria-describedby={erro('orientacoes') ? 'orientacoes-erro' : undefined} className={CAMPO} />
         {erro('orientacoes') && <p id="orientacoes-erro" role="alert" className="text-sm text-erro">{erro('orientacoes')}</p>}
       </div>
 
@@ -451,7 +452,7 @@ function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, 
         <textarea
           id={`${r.id}-obs`}
           rows={2}
-          maxLength={MAX_TEXTO}
+          maxLength={maxLengthPorCaracteres(MAX_TEXTO)}
           disabled={somenteLeitura}
           value={r.observacao}
           onChange={(e) => despachar({ tipo: 'refeicao', id: r.id, campo: 'observacao', valor: e.target.value })}

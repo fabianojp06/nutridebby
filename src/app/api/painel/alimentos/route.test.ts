@@ -87,4 +87,11 @@ describe('GET /api/painel/alimentos (US-020)', () => {
       expect((await pedirCom(params, A.cookie)).status, JSON.stringify(params)).toBe(400);
     }
   });
+
+  it('SUS-121: o NUL no termo sai antes da busca (sem ele, 22021: um 500 com o termo no erro)', async () => {
+    const A = await nutriComDpa(db, auth);
+    const r = await pedir('feij\u0000ao carioca', A.cookie);
+    expect(r.status).toBe(200);
+    expect((await r.json()).resultados.map((x: { nome: string }) => x.nome)).toContain('Feijão, carioca, cozido');
+  });
 });

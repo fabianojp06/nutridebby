@@ -3,28 +3,38 @@ import { mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
+import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { consultaDireta } from '../../../test/agenda';
+import { consultaDireta, novoLocal, pedidoDireto } from '../../../test/agenda';
 import { documentoNoBanco, pdfDeTeste } from '../../../test/documentos';
+import { cobrancasDoPaciente } from '../../../test/financeiro';
 import { tarefaNoBanco } from '../../../test/ia';
 import { mensagemNoBanco } from '../../../test/ia-nutri';
+import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
 import { novoConteudo } from '../../../test/conteudos';
 import { makeDb } from '../../../test/db';
-import { caminhoAte, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
+import { caminhoAte, fontesDe, grafoDeImports, raizesDoNext } from '../../../test/grafo-de-imports';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { planoPublicado } from '../../../test/plano';
 import { pacienteComConta } from '../../../test/portal';
+import { metaNoBanco, registroNoBanco } from '../../../test/metas';
+import { envioDireto, NOME_MARCADOR, PERGUNTAS, RESPOSTAS_OK, SNAPSHOT } from '../../../test/questionarios';
+import { avaliacaoExportada } from '../../../test/exportacao';
 import { textoDoPdf } from '../../../test/pdf';
+import { varreduraSo } from '../../../test/varredura';
 import { closeDb } from '@/db/client';
 import { logger } from '@/lib/logger';
 import * as schema from '@/db/schema';
-import { auditLog, consents, dataExports, diaryEntries, exams, foods, iaNutriConsentimentos, notifications, patients, planoListasSubstituicao, pushSubscriptions, referenciasNutrientes, storedFiles, tenants, user } from '@/db/schema';
+import { anthropometry, appointments, auditLog, consents, dataExports, diaryEntries, exams, foods, iaNutriConsentimentos, notifications, patients, planoListasSubstituicao, pushSubscriptions, referenciasNutrientes, storedFiles, tenants, user } from '@/db/schema';
 import { idTaco } from '@/modules/alimentos/taco';
+import { financeiroParaExportacao } from '@/modules/financeiro/titular';
+import { concluirTarefa, criarTarefa } from '@/modules/tarefas/tarefas';
 import { DESTINO_ROTULO } from '@/modules/ia/constantes';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
+import { enviarComoNutri, enviarComoPaciente } from '@/modules/mensagens/envio';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
 import { despublicarConteudo, excluirConteudo } from '@/modules/conteudo/conteudos';
 import { ligarConteudo, ligarLista } from '@/modules/plano-alimentar/ligados';
@@ -34,10 +44,16 @@ import { criarRascunho, salvarRascunho } from '@/modules/plano-alimentar/rascunh
 import { COTA_BYTES, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { withTenant } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
-import { buscarModelo, preencherAnamnese, salvarModelo } from './anamnese';
-import { entradaDoFormulario, registrarAntropometria } from './antropometria';
+import { cancelarEnvio } from '@/modules/questionarios/envios';
+import { responderQuestionario } from '@/modules/questionarios/paciente';
+import { buscarModelo, preencherAnamnese, preencherAnamneseDoQuestionario, salvarModelo } from './anamnese';
+import { gravarCadastro } from './cadastro';
+import { editarAntropometria, entradaDoFormulario, registrarAntropometria } from './antropometria';
+import { incluirArquivoDaAvaliacao } from './avaliacao-arquivos';
 import { registrarAtendimento } from './atendimentos';
 import { salvarEtiquetasDoPaciente } from './etiquetas';
+import { editarExame, exameParaEditar, mostrarNoApp, retirarDoApp } from '@/modules/exames/edicao';
+import { apagarNota, salvarNota } from '@/modules/exames/interpretacao';
 import { criarExame } from './exames';
 import {
   estadoDaExportacao,
@@ -54,6 +70,12 @@ import {
 import { paraWinAnsi, renderizarProntuario } from './prontuario-pdf';
 import { anexosDoPaciente } from './lgpd';
 import { semDetalhe } from '@/worker/sem-detalhe';
+
+// SUS-105: a varredura diária passa só pelo tenant do próprio teste (varreduraSo; implementação real por baixo)
+vi.mock('@/modules/plataforma/tenant-status', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/modules/plataforma/tenant-status')>();
+  return { ...real, listarTenantsParaVarredura: vi.fn(real.listarTenantsParaVarredura) };
+});
 
 const app = makeDb(inject('appDatabaseUrl'));
 const dono = makeDb(inject('ownerDatabaseUrl'));
@@ -121,7 +143,8 @@ async function prontuarioCompleto() {
     T.ctx,
     T.tenant,
     p.id,
-    { data: '2026-09-01', notasPrivadas: NOTA, orientacoes: 'beber 2 L de água/dia' },
+    // Plano 23 (RN-438): a previsão de retorno vai ao dados.json (`atendimentos[].retornoPrevistoEm`)
+    { data: '2026-09-01', notasPrivadas: NOTA, orientacoes: 'beber 2 L de água/dia', retornoPrevistoEm: '2026-10-13' },
     deps,
   );
   await salvarEtiquetasDoPaciente(T.ctx, p.id, { etiquetas: [], nova: 'etiqueta-secreta' }, app.db);
@@ -161,7 +184,9 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     const MSG_ID = `ID-DA-EVOLUTION-${randomUUID()}`; // rodada 1: provider_msg_id é UNIQUE no banco compartilhado pelos testes
     const inicio = new Date('2026-09-15T12:00:00Z');
     const consulta = await consultaDireta(app.db, T.ctx, p.id, inicio, 60, { status: 'cancelada', canceladoPor: 'nutri', canceladaEm: now, motivoCancelamento: MOTIVO_DA_NUTRI });
-    await consultaDireta(app.db, T.ctx, p.id, new Date('2026-09-20T12:00:00Z'), 60, { status: 'cancelada', canceladoPor: 'paciente', canceladaEm: now, motivoCancelamento: 'Remarcada pelo paciente', origem: 'paciente' });
+    // Plano 23 (RN-438): a consulta com local leva o nome dele; a antiga (sem local), null
+    const centro = await novoLocal(app.db, T.ctx, { nome: 'Clínica Centro' });
+    await consultaDireta(app.db, T.ctx, p.id, new Date('2026-09-20T12:00:00Z'), 60, { status: 'cancelada', canceladoPor: 'paciente', canceladaEm: now, motivoCancelamento: 'Remarcada pelo paciente', origem: 'paciente', localId: centro });
     await withTenant(T.ctx, (tx) => tx.insert(notifications).values({
       tenantId: T.tenantId, patientId: p.id, appointmentId: consulta, inicioConsulta: inicio, canal: 'whatsapp', tipo: 'lembrete_24h', status: 'enviada',
       agendadaPara: new Date('2026-09-14T12:00:00Z'), enviadaEm: new Date('2026-09-14T12:00:01Z'), providerJid: JID, providerMsgId: MSG_ID,
@@ -212,7 +237,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     expect(dados.paciente).toMatchObject({ nome: 'Ana Souza', dataNascimento: '1991-03-10' });
     expect(dados.anamneses[0].respostas).toEqual([{ pergunta: 'Alergias', resposta: 'Lactose' }]);
     expect(dados.atendimentos).toEqual([
-      { data: '2026-09-01', orientacoes: 'beber 2 L de água/dia' },
+      { data: '2026-09-01', orientacoes: 'beber 2 L de água/dia', retornoPrevistoEm: '2026-10-13' },
     ]);
     expect(dados.exames[0].valores[0]).toMatchObject({ nome: 'Glicemia de jejum', valor: 95 });
     expect(dados.planos).toEqual([
@@ -222,8 +247,8 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
           itens: [{ alimento: 'Arroz, tipo 1, cozido', quantidadeG: 100, medida: null, substituiDe: null, fonte: 'taco', micros: null }] }] },
     ]);
     expect(dados.consultas).toEqual([
-      { inicio: '2026-09-15T12:00:00.000Z', fim: '2026-09-15T13:00:00.000Z', modalidade: 'presencial', status: 'cancelada', origem: 'nutri', canceladoPor: 'nutri', motivoCancelamento: null },
-      { inicio: '2026-09-20T12:00:00.000Z', fim: '2026-09-20T13:00:00.000Z', modalidade: 'presencial', status: 'cancelada', origem: 'paciente', canceladoPor: 'paciente', motivoCancelamento: 'Remarcada pelo paciente' },
+      { inicio: '2026-09-15T12:00:00.000Z', fim: '2026-09-15T13:00:00.000Z', modalidade: 'presencial', status: 'cancelada', origem: 'nutri', canceladoPor: 'nutri', motivoCancelamento: null, local: null },
+      { inicio: '2026-09-20T12:00:00.000Z', fim: '2026-09-20T13:00:00.000Z', modalidade: 'presencial', status: 'cancelada', origem: 'paciente', canceladoPor: 'paciente', motivoCancelamento: 'Remarcada pelo paciente', local: 'Clínica Centro' },
     ]);
     expect(dados.lembretes).toEqual([
       { tipo: 'lembrete_24h', canal: 'whatsapp', status: 'enviada', agendadaPara: '2026-09-14T12:00:00.000Z', enviadaEm: '2026-09-14T12:00:01.000Z', motivoNaoEnviado: null },
@@ -583,10 +608,11 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       (await novoPaciente(app.db, T.ctx)).id,
       deps,
     );
+    varreduraSo(T);
     const r = await expirarExportacoesVencidas(app.db, new Date('2026-10-02T15:00:01Z'), {
       dataDir,
     });
-    expect(r.expiradas).toBeGreaterThanOrEqual(1);
+    expect(r.expiradas).toBe(1);
     expect(await estadoDaExportacao(T.ctx, p.id, id, app.db, now)).toEqual({ estado: 'expirada' });
     expect(
       await withTenant(
@@ -630,11 +656,12 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
           autorizacoesIa: [],
           pesoOcultoNoAppEm: null,
           lembretesPausadosEm: null,
+          cadastro: null,
         },
-        anamneses: [{ data: '2026-09-01', modelo: 'Longa', respostas }],
+        anamneses: [{ data: '2026-09-01', modelo: 'Longa', respostas, origemQuestionario: null }],
         antropometria: [],
         gastoEnergetico: [],
-        exames: [{ data: '2026-09-01', titulo: 'Painel', temLaudo: false, laudo: null, valores }],
+        exames: [{ data: '2026-09-01', titulo: 'Painel', temLaudo: false, laudo: null, valores, versoesAnteriores: [], notaDeInterpretacao: null, mostradoNoAppEm: null }],
         atendimentos: [],
         planos: [],
         pedidosLgpd: [],
@@ -649,7 +676,15 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         ia: [],
         examesEnviados: [],
         iaNutri: { consentimentos: [], mensagens: [] },
+        conversa: null, // Plano 25
+        mensagens: [],
         laudosForaDoZip: false,
+        aniversario: [],
+        financeiro: [],
+        tarefas: [],
+        opinioes: [],
+        questionarios: [],
+        metas: [],
       },
       'Debby Silva',
     );
@@ -989,6 +1024,59 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     expect(equipe.laudos.filter((l) => l.tipo === 'documento').map((l) => l.caminho)).toEqual([d.pdfPath]);
   });
 
+  it('Plano 22 (T8, RN-399, PM-E13): a solicitação de exames em `documentos` — exames, indicação e orientações; o titular só a emitida, sem justificativa de uso', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const solicitacao = {
+      versao: 1, tipo: 'solicitacao_exames', exames: [{ nome: 'Hemograma completo', painel: true }, { nome: 'Glicemia de jejum' }],
+      indicacaoClinica: 'Acompanhar a resposta à dieta.', orientacoes: 'Jejum de 8 horas.', orientacoesFormato: 'marcacao',
+    };
+    await documentoNoBanco(app.db, T.ctx, p.id, { status: 'assinado', tipo: 'solicitacao_exames', conteudo: solicitacao });
+    await documentoNoBanco(app.db, T.ctx, p.id, { tipo: 'solicitacao_exames', conteudo: { ...solicitacao, exames: [{ nome: 'Ferritina' }], indicacaoClinica: 'Rascunho da equipe' } });
+    const dados = async (escopo: 'titular' | 'equipe') => (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db)).dados.documentos;
+    const titular = await dados('titular');
+    expect(titular).toEqual([
+      expect.objectContaining({
+        tipo: 'Solicitação de exames laboratoriais', situacao: 'Assinado',
+        exames: [{ nome: 'Hemograma completo', painel: true }, { nome: 'Glicemia de jejum', painel: false }],
+        indicacaoClinica: 'Acompanhar a resposta à dieta.', orientacoes: 'Jejum de 8 horas.',
+      }),
+    ]);
+    expect(titular[0]).not.toHaveProperty('justificativaDeUso');
+    expect(titular[0]).not.toHaveProperty('itens');
+    expect(JSON.stringify(titular)).not.toContain('Rascunho da equipe');
+    // controle positivo: a equipe recebe também o rascunho
+    const equipe = await dados('equipe');
+    expect(equipe.map((d) => [d.situacao, 'indicacaoClinica' in d ? d.indicacaoClinica : undefined]).sort()).toEqual([['Assinado', 'Acompanhar a resposta à dieta.'], ['Rascunho', 'Rascunho da equipe']]);
+  });
+
+  it('Plano 22 (T9, RN-392, PM-E13): a fórmula magistral fitoterápica descrita item a item em `documentos` (um composto por linha), com as orientações como foram escritas', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const formula = {
+      tipo: 'formula_fitoterapica', formaFarmaceutica: 'Cápsula', via: 'oral', posologia: '1 cápsula à noite', duracao: '30 dias',
+      compostos: [
+        { nomenclatura: 'Passiflora incarnata L.', parte: 'Folhas', extracao: 'Extrato seco', padronizacao: '', quantidade: 200, unidade: 'mg' },
+        { nomenclatura: 'Matricaria chamomilla L.', parte: 'Flores', extracao: 'Extrato seco', padronizacao: '1,2% de apigenina', quantidade: 150.5, unidade: 'mg' },
+      ],
+    };
+    await documentoNoBanco(app.db, T.ctx, p.id, { status: 'assinado', conteudo: { versao: 1, tipo: 'receita', itens: [formula], orientacoes: '**Tomar à noite**', orientacoesFormato: 'marcacao' } });
+    const docs = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db)).dados.documentos;
+    expect(docs).toEqual([
+      expect.objectContaining({
+        tipo: 'Receita', situacao: 'Assinado', orientacoes: '**Tomar à noite**',
+        itens: [{
+          titulo: 'Fórmula magistral fitoterápica',
+          linhas: [
+            'Passiflora incarnata L. · Folhas · Extrato seco · 200 mg',
+            'Matricaria chamomilla L. · Flores · Extrato seco · Padronização: 1,2% de apigenina · 150,5 mg',
+            'Forma farmacêutica: Cápsula', 'Via: Oral', 'Posologia: 1 cápsula à noite', 'Duração: 30 dias',
+          ],
+        }],
+      }),
+    ]);
+  });
+
   it('L-2: titular que deixou de ser ativo depois de pedir os dados — o pedido dele vira "falhou", sem ZIP e sem e-mail; o da equipe segue gerando', async () => {
     for (const status of ['bloqueado', 'arquivado'] as const) {
       const T = await novoTenant(app.db);
@@ -1137,19 +1225,18 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
           autorizacoesIa: [],
           pesoOcultoNoAppEm: null,
           lembretesPausadosEm: null,
+          cadastro: null,
         },
         anamneses: [],
         antropometria: [
-          {
-            data: '2026-09-01',
-            pesoKg: 60.5,
-            alturaCm: 165,
-            imc: 22.22,
+          avaliacaoExportada({
             percGordura: 24.44,
+            metodoComposicao: 'dobras',
             protocolo: 'jp7',
+            protocoloRotulo: 'Jackson, Pollock e Ward, 7 dobras (1980)',
             circunferencias: { coxa: 50, cintura: 80.5 },
             dobrasMm: { triceps: 12 },
-          },
+          }),
         ],
         gastoEnergetico: [],
         exames: [
@@ -1159,6 +1246,9 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
             temLaudo: false,
             laudo: null,
             valores: [{ nome: 'Marcador', valor: 0.0000001, unidade: 'mg/L', referencia: null }],
+            versoesAnteriores: [],
+            notaDeInterpretacao: null,
+            mostradoNoAppEm: null,
           },
         ],
         atendimentos: [],
@@ -1182,14 +1272,23 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         ia: [],
         examesEnviados: [],
         iaNutri: { consentimentos: [], mensagens: [] },
+        conversa: null, // Plano 25
+        mensagens: [],
         laudosForaDoZip: false,
+        aniversario: [],
+        financeiro: [],
+        tarefas: [],
+        opinioes: [],
+        questionarios: [],
+        metas: [],
       },
       'Debby Silva',
     );
     const texto = textoDoPdf(pdf);
     for (const t of [
-      'JP 7 dobras',
-      'Cintura 80,5 cm · Coxa 50 cm',
+      'Jackson, Pollock e Ward, 7 dobras (1980)',
+      // Plano 21: na ordem dos grupos (a cintura, do tronco) e a medida antiga no fim, pelo rótulo da fonte única
+      'Cintura 80,5 cm · Coxa (medida antiga) 50 cm',
       'Tríceps 12 mm',
       'Pedidos do titular (LGPD)',
       'Exportação',
@@ -1213,10 +1312,28 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     for (const proibido of [
       'src/modules/pacientes/exportacao-job.ts', 'src/modules/pacientes/prontuario-pdf.tsx', 'src/modules/plano-alimentar/plano-pdf.tsx', 'src/modules/plano-alimentar/plano-pdf-job.ts',
       'src/modules/documentos/documento-pdf.tsx', 'src/modules/documentos/documento-pdf-job.ts', 'src/modules/documentos/digitalizada-job.tsx',
+      // Plano 25 (T8a): a conversão do anexo do chat (sharp e HEIC) só no worker
+      'src/modules/mensagens/anexo-job.ts',
+      // Plano 25 (T8b): a varredura dos anexos do chat (importa o anexo-job) só no worker
+      'src/modules/mensagens/varredura.ts',
+      // Plano 29 (RN-639): o PDF do formulário em branco, só no worker
+      'src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }
     for (const pacote of ['@react-pdf/renderer', 'fflate']) expect(g.pacotes.get(pacote), `${pacote} importado (no grafo do Next) por`).toBeUndefined();
+  });
+
+  it('Plano 29 (RN-639): formulario-pdf.tsx e formulario-pdf-job.ts só são alcançados a partir de src/worker/**', () => {
+    const SO_WORKER = ['src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts'];
+    const raizes = fontesDe('src')
+      .map((f) => path.relative(process.cwd(), f).split(path.sep).join('/'))
+      .filter((f) => !f.startsWith('src/worker/') && !SO_WORKER.includes(f));
+    const g = grafoDeImports(raizes);
+    expect(g.arquivos.has('src/modules/formularios/formularios.ts'), 'o grafo anda de verdade').toBe(true);
+    for (const f of SO_WORKER) expect(g.arquivos.has(f), `${f} alcançado por: ${caminhoAte(g, f).join(' → ')}`).toBe(false);
+    const doWorker = grafoDeImports(fontesDe('src/worker').map((f) => path.relative(process.cwd(), f).split(path.sep).join('/')));
+    for (const f of SO_WORKER) expect(doWorker.arquivos.has(f), `${f} registrado no worker`).toBe(true);
   });
 
   it('Plano 16 (§10, RN-204, D6 ★): resposta (código e rótulo) e refeição do plano no diário dos dois escopos; "Não mostrar peso no app" nos dois; o peso continua nos dois', async () => {
@@ -1347,5 +1464,705 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
     const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
     expect(dados.iaNutri).toEqual({ consentimentos: [], mensagens: [] });
   });
+
+  it('Plano 20 (US-307, spec §10): dados.json traz a seção "financeiro" (a última) nos dois escopos, sem quem lançou nem quem cancelou; prontuario.pdf igual e nenhum arquivo novo no ZIP', async () => {
+    const T = await novoTenant(app.db);
+    const { paciente: p, userId } = await pacienteComConta(app.db, T);
+    await cobrancasDoPaciente(app.db, T, p.id, now);
+    const esperado = await withTenant({ tenantId: T.tenantId, role: 'worker' }, (tx) => financeiroParaExportacao(tx, p.id, '2026-10-01'), app.db);
+    expect(esperado.map((l) => l.descricao)).toEqual(['Consulta de retorno', 'Cobrança em dobro', 'Pacote mensal']);
+    const daEquipe = await solicitarExportacao(T.ctx, p.id, deps);
+    const doTitular = await solicitarExportacao(ctxPaciente(T.tenantId, p.id, userId), p.id, { ...deps, escopo: 'titular' });
+    for (const id of [daEquipe, doTitular]) {
+      expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+      const zip = await zipDoPedido(T, id);
+      expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
+      const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
+      // Plano 29 (RN-612): as tarefas vêm depois do Financeiro; Plano 27: depois delas, as seções do questionário (recordatórios e metas nas Tarefas 7 a 9)
+      const chaves = Object.keys(dados);
+      expect(chaves.slice(chaves.indexOf('financeiro'))).toEqual(expect.arrayContaining(['financeiro', 'tarefas']));
+      expect(chaves.slice(chaves.indexOf('financeiro') + 1).filter((k) => !['tarefas', 'questionarios', 'recordatorios', 'metas', 'opinioes'].includes(k))).toEqual([]);
+      expect(dados.financeiro).toEqual(esperado);
+      expect(JSON.stringify(dados.financeiro)).not.toContain(T.nutriId);
+      // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem lançamentos
+      const pdf = textoDoPdf(Buffer.from(zip['prontuario.pdf']));
+      expect(pdf).toBe(textoDoPdf(await renderizarProntuario({ ...dados, financeiro: [] }, T.tenant.nomeExibicao)));
+      expect(pdf).not.toContain('Pacote mensal');
+    }
+  });
+
+  it('Plano 20 (US-307): a situação do lançamento é a do dia da exportação no fuso do consultório (23h em São Paulo ainda é o vencimento)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await cobrancasDoPaciente(app.db, T, p.id, now);
+    const situacao = async (agora: Date) =>
+      (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, agora, 'America/Sao_Paulo', 'titular'), app.db)).dados.financeiro.find((l) => l.vencimento === '2026-09-20')!.situacao;
+    expect(await situacao(new Date('2026-09-21T02:00:00Z'))).toBe('previsto'); // 20/09, 23h em São Paulo
+    expect(await situacao(new Date('2026-09-21T03:00:00Z'))).toBe('em_atraso');
+  });
+
+  it('Plano 20: paciente sem lançamento: financeiro vazio', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(dados.financeiro).toEqual([]);
+  });
+
+  it('Plano 29 (RN-612): dados.json traz a seção "tarefas" (logo depois do Financeiro) nos dois escopos, com as cinco chaves e sem quem criou; prontuario.pdf igual e nenhum arquivo novo no ZIP', async () => {
+    const T = await novoTenant(app.db);
+    const { paciente: p, userId } = await pacienteComConta(app.db, T);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    // o created_at vem do relógio injetado: um minuto entre as duas, para a ordem não depender do id
+    const agora = new Date();
+    const depois = new Date(agora.getTime() + 60_000);
+    const aberta = await criarTarefa(T.ctx, { titulo: 'Ligar para remarcar', detalhes: 'Depois das 14h', paciente: p.id }, { db: app.db, agora });
+    const concluida = await criarTarefa(T.ctx, { titulo: 'Enviar cardápio', paciente: p.id }, { db: app.db, agora: depois });
+    await concluirTarefa(T.ctx, concluida.id, { db: app.db, agora: depois });
+    await criarTarefa(T.ctx, { titulo: 'Da Bia', paciente: outro.id }, { db: app.db, agora });
+    await criarTarefa(T.ctx, { titulo: 'Do consultório' }, { db: app.db, agora });
+    expect(aberta.id).toBeTruthy();
+    const daEquipe = await solicitarExportacao(T.ctx, p.id, deps);
+    const doTitular = await solicitarExportacao(ctxPaciente(T.tenantId, p.id, userId), p.id, { ...deps, escopo: 'titular' });
+    for (const id of [daEquipe, doTitular]) {
+      expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+      const zip = await zipDoPedido(T, id);
+      expect(Object.keys(zip).sort(), id).toEqual(['dados.json', 'prontuario.pdf']);
+      const dados = JSON.parse(strFromU8(zip['dados.json'])) as Awaited<ReturnType<typeof montarDados>>['dados'];
+      expect(Object.keys(dados).slice(Object.keys(dados).indexOf('financeiro'), Object.keys(dados).indexOf('financeiro') + 2)).toEqual(['financeiro', 'tarefas']); // Plano 27: as seções do questionário vêm depois
+      expect(dados.tarefas.map((t) => Object.keys(t))).toEqual([
+        ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
+        ['titulo', 'detalhes', 'prazo', 'criadaEm', 'concluidaEm'],
+      ]);
+      expect(dados.tarefas).toEqual([
+        { titulo: 'Ligar para remarcar', detalhes: 'Depois das 14h', prazo: null, criadaEm: expect.any(String), concluidaEm: null },
+        { titulo: 'Enviar cardápio', detalhes: null, prazo: null, criadaEm: expect.any(String), concluidaEm: expect.any(String) },
+      ]);
+      expect(JSON.stringify(dados.tarefas)).not.toContain(T.nutriId);
+      // a seção fica só no dados.json: o PDF é o mesmo de um paciente sem tarefas
+      const pdf = textoDoPdf(Buffer.from(zip['prontuario.pdf']));
+      expect(pdf).toBe(textoDoPdf(await renderizarProntuario({ ...dados, tarefas: [] }, T.tenant.nomeExibicao)));
+      expect(pdf).not.toContain('Ligar para remarcar');
+    }
+  });
+
+  it('Plano 29 (RN-612): titular sem tarefa → tarefas vazia nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await criarTarefa(T.ctx, { titulo: 'Sem paciente' }, { db: app.db });
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.tarefas, escopo).toEqual([]);
+    }
+  });
 });
 
+describe('Plano 18 (§10, D7, D18, RN-262, RN-266) — o cadastro complementar no dados.json e no prontuario.pdf', () => {
+  const CPF = '52998224725';
+  const OBSERVACAO = 'Prefere atendimento pela manhã';
+  const CADASTRO = {
+    cpf: '529.982.247-25',
+    nomeSocial: 'Joana Silva',
+    identidadeGenero: 'mulher',
+    estadoCivil: 'casado',
+    escolaridade: 'superior_completo',
+    ocupacao: 'Professora',
+    nacionalidade: 'brasileira',
+    naturalidade: 'Campinas (SP)',
+    telefoneFixo: '(11) 3123-4567',
+    cep: '01310-100',
+    logradouro: 'Avenida Paulista',
+    numero: '1000',
+    complemento: 'apto 12',
+    bairro: 'Bela Vista',
+    cidade: 'São Paulo',
+    uf: 'SP',
+    observacao: OBSERVACAO,
+  } as const;
+  const comCadastro = async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx, { telefoneE164: '+5511912345678' });
+    await withTenant(T.ctx, (tx) => gravarCadastro(tx, { tenantId: T.tenantId, patientId: p.id, valor: CADASTRO }), app.db);
+    return { T, p };
+  };
+
+  it('dados.json dos dois escopos traz paciente.cadastro (CPF e fixo formatados, os três com o rótulo da tela); sem linha, cadastro: null', async () => {
+    const { T, p } = await comCadastro();
+    const semCadastro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.paciente.cadastro, escopo).toEqual({
+        cpf: '529.982.247-25',
+        nomeSocial: 'Joana Silva',
+        identidadeDeGenero: 'Mulher',
+        estadoCivil: 'Casado(a)',
+        escolaridade: 'Ensino superior completo',
+        ocupacao: 'Professora',
+        nacionalidade: 'brasileira',
+        naturalidade: 'Campinas (SP)',
+        telefoneFixo: '(11) 3123-4567',
+        endereco: { cep: '01310-100', rua: 'Avenida Paulista', numero: '1000', complemento: 'apto 12', bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP' },
+        observacao: OBSERVACAO,
+      });
+      // RN-262: no dados.json, só o formatado (o valor cru do banco não sai)
+      expect(JSON.stringify(dados), escopo).not.toContain(CPF);
+      const vazio = await withTenant(T.ctx, (tx) => montarDados(tx, semCadastro.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(vazio.dados.paciente.cadastro, escopo).toBeNull();
+    }
+  });
+
+  it('cadastro com a linha toda vazia (esvaziado depois de nascer): os campos nulos, o endereço com as chaves nulas', async () => {
+    const { T, p } = await comCadastro();
+    const vazio = Object.fromEntries(Object.keys(CADASTRO).map((k) => [k, null]));
+    await withTenant(T.ctx, (tx) => gravarCadastro(tx, { tenantId: T.tenantId, patientId: p.id, valor: vazio }), app.db);
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(dados.paciente.cadastro).toEqual({
+      cpf: null, nomeSocial: null, identidadeDeGenero: null, estadoCivil: null, escolaridade: null, ocupacao: null, nacionalidade: null,
+      naturalidade: null, telefoneFixo: null, endereco: { cep: null, rua: null, numero: null, complemento: null, bairro: null, cidade: null, uf: null }, observacao: null,
+    });
+  });
+
+  // Review Focus 5 (D7, RN-266; Res. CFN 594/2017, art. 4º, § 1º, I): o nome civil primeiro e "Nome social: …" logo depois
+  it('prontuario.pdf: Identificação com o nome civil e "Nome social: …" logo depois e os campos da 594; sem CPF e sem a observação', async () => {
+    const { T, p } = await comCadastro();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    const texto = textoDoPdf(await renderizarProntuario(dados, 'Debby Silva'));
+    const identificacao = texto.slice(texto.indexOf('Identificação'), texto.indexOf('Anamneses'));
+    // textoDoPdf junta as linhas da página sem separador: o título da seção, o nome civil e, logo depois, o nome social
+    expect(identificacao.startsWith('IdentificaçãoNome: Ana SouzaNome social: Joana Silva'), identificacao).toBe(true);
+    expect(texto.indexOf('Ana Souza')).toBeLessThan(texto.indexOf('Nome social:'));
+    for (const t of [
+      'Identidade de gênero: Mulher',
+      'Estado civil: Casado(a)',
+      'Nacionalidade: brasileira',
+      'Naturalidade: Campinas (SP)',
+      'Escolaridade: Ensino superior completo',
+      'Ocupação: Professora',
+      'Endereço: Avenida Paulista, 1000, apto 12 · Bela Vista · São Paulo (SP) · CEP 01310-100',
+      'Celular: (11) 91234-5678',
+      'Telefone fixo: (11) 3123-4567',
+    ])
+      expect(identificacao).toContain(t);
+    // RN-262: o CPF só no dados.json; a observação também fica só lá (§10)
+    for (const fora of [CPF, '529.982.247-25', 'CPF', OBSERVACAO, 'Observação']) expect(texto, fora).not.toContain(fora);
+  });
+
+  it('prontuario.pdf sem cadastro complementar: sem "Nome social:", os campos da 594 com "-"', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db);
+    const texto = textoDoPdf(await renderizarProntuario(dados, 'Debby Silva'));
+    expect(texto).toContain('Nome: Ana Souza');
+    expect(texto).not.toContain('Nome social:');
+    for (const t of ['Estado civil: -', 'Escolaridade: -', 'Endereço: -', 'Telefone fixo: -']) expect(texto).toContain(t);
+  });
+
+  it('o ZIP do job leva o cadastro no dados.json e o PDF sem o CPF', async () => {
+    const { T, p } = await comCadastro();
+    const id = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, id);
+    expect(JSON.parse(strFromU8(zip['dados.json'])).paciente.cadastro).toMatchObject({ cpf: '529.982.247-25', nomeSocial: 'Joana Silva' });
+    const texto = textoDoPdf(Buffer.from(zip['prontuario.pdf']));
+    expect(texto).toContain('Nome social: Joana Silva');
+    expect(texto).not.toContain('529.982.247-25');
+    expect(texto).not.toContain(CPF);
+  });
+});
+
+describe('Plano 22 (T4, RN-376, RN-378, EP-D41; Review Focus 6) — faixa do laudo e versões anteriores no dados.json', () => {
+  it('as linhas trazem refMin/refMax; versoesAnteriores (inclusão explícita de exam_versoes, staff_only) sai sem a justificativa e sem o autor, nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const exameId = await criarExame(
+      T.ctx,
+      T.tenant,
+      p.id,
+      { titulo: 'Rotina', data: '2026-09-01', valores: [{ nome: 'Glicemia de jejum', valor: '95', unidade: 'mg/dL', referencia: '', refMin: '70', refMax: '99' }], arquivo: null },
+      deps,
+    );
+    const semVersao = await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Sem edição', data: '2026-08-01', valores: [], arquivo: null }, deps);
+    const aberto = (await exameParaEditar(T.ctx, p.id, exameId, { db: app.db }))!;
+    const linhas = aberto.valores.map((v, i) => ({ origem: i, nome: v.nome, valor: '105', unidade: v.unidade, referencia: v.referencia, refMin: '70', refMax: '99' }));
+    const JUSTIFICATIVA = 'Valor digitado errado na consulta';
+    await editarExame(T.ctx, T.tenant, p.id, exameId, { titulo: 'Rotina anual', data: '2026-09-01', linhas, justificativa: JUSTIFICATIVA, lidoEm: aberto.updatedAt }, { db: app.db });
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const editado = dados.exames.find((e) => e.titulo === 'Rotina anual')!;
+      expect(editado.valores, escopo).toEqual([{ nome: 'Glicemia de jejum', valor: 105, unidade: 'mg/dL', referencia: '70 a 99', refMin: 70, refMax: 99 }]);
+      expect(editado.versoesAnteriores, escopo).toEqual([
+        { versao: 1, titulo: 'Rotina', data: '2026-09-01', valores: [{ nome: 'Glicemia de jejum', valor: 95, unidade: 'mg/dL', referencia: '70 a 99', refMin: 70, refMax: 99 }], alteradoEm: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
+      ]);
+      expect(Object.keys(editado.versoesAnteriores[0]).sort(), escopo).toEqual(['alteradoEm', 'data', 'titulo', 'valores', 'versao']);
+      expect(dados.exames.find((e) => e.titulo === 'Sem edição')!.versoesAnteriores, escopo).toEqual([]);
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain(JUSTIFICATIVA);
+      expect(json, escopo).not.toContain(T.nutriId);
+    }
+    expect(semVersao).toBeDefined();
+  });
+});
+
+describe('Plano 22 (T5a, RN-383, RN-399, EP-D19; Review Focus 6) — nota de interpretação no dados.json', () => {
+  it('titular: a nota em vigor (notaDeInterpretacao) e sem notasAnteriores; equipe: as duas; exame sem nota → null; nunca no prontuario.pdf', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const comNota = await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Com nota', data: '2026-09-01', valores: [], arquivo: null }, deps);
+    const apagada = await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Nota apagada', data: '2026-08-15', valores: [], arquivo: null }, deps);
+    await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Sem nota', data: '2026-08-01', valores: [], arquivo: null }, deps);
+    const ANTIGA = 'Investigar a ingestão de ferro heme.';
+    const ATUAL = 'Rever a ingestão de ferro e de vitamina C.';
+    await salvarNota(T.ctx, p.id, comNota, ANTIGA, { db: app.db });
+    await salvarNota(T.ctx, p.id, comNota, ATUAL, { db: app.db });
+    await salvarNota(T.ctx, p.id, apagada, 'Texto que foi apagado depois.', { db: app.db });
+    await apagarNota(T.ctx, p.id, apagada, { db: app.db });
+
+    const titular = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db)).dados;
+    const doTitular = (titulo: string) => titular.exames.find((e) => e.titulo === titulo)!;
+    expect(doTitular('Com nota').notaDeInterpretacao).toBe(ATUAL);
+    expect(doTitular('Nota apagada').notaDeInterpretacao).toBeNull();
+    expect(doTitular('Sem nota').notaDeInterpretacao).toBeNull();
+    for (const e of titular.exames) expect(Object.keys(e), e.titulo).not.toContain('notasAnteriores');
+    expect(JSON.stringify(titular)).not.toContain(ANTIGA);
+    expect(JSON.stringify(titular)).not.toContain(T.nutriId);
+
+    const { dados: equipe } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db);
+    const daEquipe = (titulo: string) => equipe.exames.find((e) => e.titulo === titulo)!;
+    expect(daEquipe('Com nota').notaDeInterpretacao).toBe(ATUAL);
+    expect(daEquipe('Com nota').notasAnteriores).toEqual([{ versao: 1, texto: ANTIGA, criadoEm: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }]);
+    expect(daEquipe('Nota apagada').notaDeInterpretacao).toBeNull();
+    expect(daEquipe('Nota apagada').notasAnteriores).toEqual([{ versao: 1, texto: 'Texto que foi apagado depois.', criadoEm: expect.any(String) }]);
+    expect(daEquipe('Sem nota')).toMatchObject({ notaDeInterpretacao: null, notasAnteriores: [] });
+    expect(JSON.stringify(equipe)).not.toContain(T.nutriId);
+
+    // a nota nunca vai ao PDF do prontuário (EP-D19: só o dados.json)
+    const pdf = textoDoPdf(await renderizarProntuario(equipe, 'Debby Silva'));
+    expect(pdf).not.toContain('Rever a ingest');
+    expect(pdf).not.toContain('Investigar a ingest');
+  });
+});
+
+describe('Plano 22 (T6, RN-385, RN-399; Review Focus 6) — "Mostrar no app" no dados.json', () => {
+  it('mostradoNoAppEm: o instante da liberação em ISO no exame liberado e null no não liberado (e no retirado), nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const liberado = await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Liberado', data: '2026-09-01', valores: [], arquivo: null }, deps);
+    await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Nunca liberado', data: '2026-08-01', valores: [], arquivo: null }, deps);
+    const retirado = await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Retirado', data: '2026-07-01', valores: [], arquivo: null }, deps);
+    await mostrarNoApp(T.ctx, p.id, liberado, { db: app.db });
+    await mostrarNoApp(T.ctx, p.id, retirado, { db: app.db });
+    await retirarDoApp(T.ctx, p.id, retirado, { db: app.db });
+    const [gravado] = await withTenant(T.ctx, (tx) => tx.select({ em: exams.mostrarNoAppEm }).from(exams).where(eq(exams.id, liberado)), app.db);
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const de = (titulo: string) => dados.exames.find((e) => e.titulo === titulo)!;
+      expect(de('Liberado').mostradoNoAppEm, escopo).toBe(gravado.em!.toISOString());
+      expect(de('Nunca liberado').mostradoNoAppEm, escopo).toBeNull();
+      expect(de('Retirado').mostradoNoAppEm, escopo).toBeNull();
+    }
+  });
+});
+
+describe('Plano 25 (RN-467; CH-D74) — a conversa por mensagens no dados.json', () => {
+  it('conversa (liberação com nome e CRN, forma do TCLE) e mensagens nos dois escopos, também pelo job (worker); sem conversa, nula e vazia', async () => {
+    const T = await consultorioDoChat(app.db, dono.pool);
+    await dono.pool.query("update tenants set crn = 'CRN-4 54321' where id = $1", [T.tenantId]);
+    const c = await pacienteDoChat(app.db, T);
+    await enviarComoNutri(T.ctx, c.p, { texto: 'Bom dia, Ana!' }, app.db);
+    await enviarComoPaciente(c.P, { texto: 'Posso trocar a banana?' }, app.db);
+    const esperado = {
+      conversa: { liberadaEm: expect.any(String), formaDoTcle: 'Aceite por escrito (mensagem ou e-mail)', liberadaPor: { nome: 'Débora Nutricionista', crn: 'CRN-4 54321', profissao: 'Nutricionista' }, pausadaEm: null, pausadaPor: null },
+      mensagens: [
+        { criadaEm: expect.any(String), autor: 'nutricionista', autorNome: 'Débora Nutricionista', autorCrn: 'CRN-4 54321', texto: 'Bom dia, Ana!', recado: false },
+        { criadaEm: expect.any(String), autor: 'paciente', texto: 'Posso trocar a banana?', recado: false },
+      ],
+    };
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, c.p, now, 'America/Sao_Paulo', escopo), app.db);
+      expect({ conversa: dados.conversa, mensagens: dados.mensagens }, escopo).toEqual(esperado);
+    }
+    const daEquipe = await solicitarExportacao(T.ctx, c.p, deps);
+    const doTitular = await solicitarExportacao(c.P, c.p, { ...deps, escopo: 'titular' });
+    for (const id of [daEquipe, doTitular]) {
+      expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+      const dados = await dadosDoZip(T, id);
+      expect({ conversa: dados.conversa, mensagens: dados.mensagens }, id).toEqual(esperado);
+    }
+    const semConversa = await novoPaciente(app.db, T.ctx);
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, semConversa.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect({ conversa: dados.conversa, mensagens: dados.mensagens }).toEqual({ conversa: null, mensagens: [] });
+  });
+});
+
+describe('Plano 23 (T6, AG-D23): o motivo da recusa do pedido de consulta não chega ao titular', () => {
+  it('pedido_recusado com motivo sai com motivoCancelamento: null nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const MOTIVO = 'Recusado: suspeita de transtorno alimentar';
+    const id = await pedidoDireto(app.db, T, p.id, new Date('2026-09-22T12:00:00Z'));
+    await withTenant(T.ctx, (tx) => tx.update(appointments).set({ status: 'cancelada', canceladoPor: 'pedido_recusado', canceladaEm: now, motivoCancelamento: MOTIVO }).where(eq(appointments.id, id)), app.db);
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.consultas, escopo).toEqual([expect.objectContaining({ status: 'cancelada', canceladoPor: 'pedido_recusado', motivoCancelamento: null })]);
+      expect(JSON.stringify(dados), escopo).not.toContain('transtorno');
+    }
+  });
+});
+
+describe('Plano 23 (T10, RN-438): a autorização de aniversário e as mensagens na exportação', () => {
+  it('dados.json traz a seção `aniversario` (evento, origem, forma, data; nunca quem registrou) e as notificações `aniversario` e `pedido_nao_confirmado` em `lembretes`, nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const { paciente: p, userId } = await pacienteComConta(app.db, T, { dataNascimento: '1990-11-20' });
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const ins = (ctx: Parameters<typeof withTenant>[0], v: Omit<typeof schema.aniversarioAutorizacoes.$inferInsert, 'tenantId'>) =>
+      withTenant(ctx, (tx) => tx.insert(schema.aniversarioAutorizacoes).values({ tenantId: T.tenantId, ...v }), app.db);
+    await ins(T.ctx, { patientId: p.id, evento: 'autorizou', origem: 'nutri', forma: 'verbal', registradoPor: T.nutriId });
+    await ins(ctxPaciente(T.tenantId, p.id, userId), { patientId: p.id, evento: 'retirou', origem: 'app', registradoPor: userId });
+    await ins({ tenantId: T.tenantId, role: 'paciente', patientId: p.id, semConta: true }, { patientId: p.id, evento: 'retirou', origem: 'link' });
+    await ins(T.ctx, { patientId: outro.id, evento: 'autorizou', origem: 'nutri', forma: 'escrito', registradoPor: T.nutriId });
+    const linhas = await withTenant(T.ctx, (tx) => tx.select().from(schema.aniversarioAutorizacoes).where(eq(schema.aniversarioAutorizacoes.patientId, p.id)).orderBy(schema.aniversarioAutorizacoes.registradoEm), app.db);
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(notifications).values([
+          { tenantId: T.tenantId, patientId: p.id, canal: 'email', tipo: 'aniversario', status: 'ignorada', motivoIgnorada: 'sem_autorizacao', agendadaPara: new Date('2026-11-20T12:00:00Z') },
+          { tenantId: T.tenantId, patientId: p.id, canal: 'email', tipo: 'pedido_nao_confirmado', status: 'enviada', agendadaPara: new Date('2026-09-14T12:00:00Z'), enviadaEm: new Date('2026-09-14T12:00:01Z') },
+        ]),
+      app.db,
+    );
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.aniversario, escopo).toEqual([
+        { evento: 'autorizou', origem: 'nutri', forma: 'verbal', data: linhas[0].registradoEm.toISOString() },
+        { evento: 'retirou', origem: 'app', forma: null, data: linhas[1].registradoEm.toISOString() },
+        { evento: 'retirou', origem: 'link', forma: null, data: linhas[2].registradoEm.toISOString() },
+      ]);
+      expect(JSON.stringify(dados.aniversario)).not.toContain(T.nutriId);
+      expect(JSON.stringify(dados.aniversario)).not.toContain(userId);
+      expect(dados.lembretes.map((l) => [l.tipo, l.canal, l.status, l.motivoNaoEnviado])).toEqual([
+        ['pedido_nao_confirmado', 'email', 'enviada', null],
+        ['aniversario', 'email', 'ignorada', 'sem_autorizacao'],
+      ]);
+    }
+    // sem autorização: seção vazia
+    const sem = await novoPaciente(app.db, T.ctx);
+    const { dados: d2 } = await withTenant(T.ctx, (tx) => montarDados(tx, sem.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(d2.aniversario).toEqual([]);
+  });
+});
+
+describe('Plano 25, T8b (RN-467) — os anexos da conversa no ZIP', () => {
+  it('anexo `pronto` em mensagens/<data>-<id da mensagem>.<ext> (nunca o anexo_nome) e marcado em `anexo.arquivo`; em processamento, fora do ZIP; o original nunca', async () => {
+    const T = await consultorioDoChat(app.db, dono.pool);
+    const c = await pacienteDoChat(app.db, T);
+    const { salvarAnexoDaNutri } = await import('@/modules/mensagens/anexos');
+    const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(700, 7)]);
+    const pdf = (await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: PDF, nome: 'C:\\exames\\exame_hiv.pdf', texto: 'Segue' }, { db: app.db, dataDir })) as { id: string };
+    await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: JPEG, nome: 'foto-segredo.jpg' }, { db: app.db, dataDir });
+    const id = await solicitarExportacao(c.P, c.p, { ...deps, escopo: 'titular' });
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: id }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, id);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    const nosDoChat = Object.keys(zip).filter((n) => n.startsWith('mensagens/'));
+    // V6 (revisor-rls da T8b): o id completo da mensagem — dois anexos no mesmo dia nunca colidem no ZIP
+    expect(nosDoChat).toEqual([expect.stringMatching(new RegExp(`^mensagens/\\d{4}-\\d{2}-\\d{2}-${pdf.id}\\.pdf$`))]);
+    expect(Buffer.from(zip[nosDoChat[0]]).equals(PDF)).toBe(true);
+    for (const n of Object.keys(zip)) expect(n).not.toMatch(/exame_hiv|segredo/);
+    const [doPdf, daImagem] = dados.mensagens;
+    // /code-review do PR 3 (nit 3): o `tipo` pelo rótulo da tela ("Arquivo PDF", "Imagem"), nunca o código interno; sem
+    // `situacao` (não há rótulo para `pronto`/`removido`, e a RN-467 lista só `nome`, `tipo` e `arquivo`)
+    expect(doPdf.anexo).toEqual({ nome: 'exame_hiv.pdf', tipo: 'Arquivo PDF', arquivo: nosDoChat[0] });
+    expect(daImagem.anexo).toEqual({ nome: 'foto-segredo.jpg', tipo: 'Imagem', arquivo: null });
+  });
+});
+
+describe('Plano 27 (US-531, RN-531, RN-553) — o questionário pré-consulta no dados.json e no prontuario.pdf', () => {
+  /** Um respondido pelo app (copiado para uma anamnese), um aguardando e um cancelado pela nutricionista. */
+  async function comQuestionarios() {
+    const T = await novoTenant(app.db, 'Debby Silva');
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const respondido = await envioDireto(app.db, T, p.id);
+    expect(await responderQuestionario(ctxPaciente(T.tenantId, p.id), respondido, RESPOSTAS_OK, { db: app.db })).toEqual({ ok: true });
+    const aguardando = await envioDireto(app.db, T, p.id);
+    const cancelado = await envioDireto(app.db, T, p.id);
+    await cancelarEnvio(T.ctx, p.id, cancelado, { db: app.db, appUrl: deps.appUrl });
+    await envioDireto(app.db, T, outro.id, { snapshot: { ...SNAPSHOT, nome: 'Questionário de outra paciente' } });
+    const anamneseId = await preencherAnamneseDoQuestionario(T.ctx, T.tenant, p.id, respondido, RESPOSTAS_OK, deps);
+    const linhas = await dono.db.select().from(schema.questionarioEnvios).where(eq(schema.questionarioEnvios.patientId, p.id));
+    const linha = (id: string) => linhas.find((l) => l.id === id)!;
+    return { T, p, anamneseId, r: linha(respondido), a: linha(aguardando), c: linha(cancelado) };
+  }
+  const PERGUNTAS_SEM_RESPOSTA = PERGUNTAS.map((q) => ({ pergunta: q.rotulo, resposta: null }));
+
+  it('dados.json (titular e equipe): perguntas e respostas por rótulo, situação, datas, canal e consulta; enviado_por e cancelado_por só na equipe', async () => {
+    const { T, p, r, a, c } = await comQuestionarios();
+    const dia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const daEquipe = (x: typeof r) => (escopo === 'equipe' ? { enviadoPor: x.enviadoPor, canceladoPor: x.canceladoPor } : {});
+      expect(dados.questionarios, escopo).toEqual([
+        {
+          modelo: NOME_MARCADOR,
+          origem: 'nutri',
+          situacao: 'respondido',
+          consulta: null,
+          enviadoEm: r.enviadoEm.toISOString(),
+          expiraEm: r.expiraEm.toISOString(),
+          respondidoEm: r.respondidoEm!.toISOString(),
+          diaDaResposta: dia(r.respondidoEm!),
+          respondidoVia: 'app',
+          canceladoEm: null,
+          canceladoMotivo: null,
+          perguntas: [
+            { pergunta: 'Qual é o principal motivo da consulta?', resposta: 'Emagrecer com saúde' },
+            { pergunta: 'Usa algum medicamento?', resposta: 'Não' },
+            { pergunta: 'Sente algum destes?', resposta: 'Azia' },
+          ],
+          ...daEquipe(r),
+        },
+        { modelo: NOME_MARCADOR, origem: 'nutri', situacao: 'enviado', consulta: null, enviadoEm: a.enviadoEm.toISOString(), expiraEm: a.expiraEm.toISOString(), respondidoEm: null, diaDaResposta: null, respondidoVia: null, canceladoEm: null, canceladoMotivo: null, perguntas: PERGUNTAS_SEM_RESPOSTA, ...daEquipe(a) },
+        { modelo: NOME_MARCADOR, origem: 'nutri', situacao: 'cancelado', consulta: null, enviadoEm: c.enviadoEm.toISOString(), expiraEm: c.expiraEm.toISOString(), respondidoEm: null, diaDaResposta: null, respondidoVia: null, canceladoEm: c.canceladoEm!.toISOString(), canceladoMotivo: 'nutri', perguntas: PERGUNTAS_SEM_RESPOSTA, ...daEquipe(c) },
+      ]);
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain('Questionário de outra paciente');
+      if (escopo === 'titular') for (const interno of ['enviadoPor', 'canceladoPor', T.nutriId]) expect(json, interno).not.toContain(interno);
+      // a anamnese copiada leva a origem (a nota SIC do PDF); a anamnese não tem outro vínculo
+      expect(dados.anamneses, escopo).toEqual([expect.objectContaining({ modelo: `${NOME_MARCADOR} (questionário)`, origemQuestionario: { respondidoEm: r.respondidoEm!.toISOString(), diaDaResposta: dia(r.respondidoEm!) } })]);
+    }
+  });
+
+  it('a consulta do envio sai como o início (ISO); paciente sem questionário: lista vazia e a anamnese comum sem origem', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const inicio = new Date(Date.now() + 3 * 86_400_000);
+    const consultaId = await consultaDireta(app.db, T.ctx, p.id, inicio, 60);
+    await envioDireto(app.db, T, p.id, { appointmentId: consultaId, expiraEm: inicio });
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(dados.questionarios.map((q) => q.consulta)).toEqual([inicio.toISOString()]);
+    const semNada = await prontuarioCompleto();
+    const vazio = await withTenant(semNada.T.ctx, (tx) => montarDados(tx, semNada.p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(vazio.dados.questionarios).toEqual([]);
+    expect(vazio.dados.anamneses.map((x) => x.origemQuestionario)).toEqual([null]);
+  });
+
+  it('prontuario.pdf: a seção "Questionários pré-consulta — informações dadas pelo paciente (SIC)" só com o respondido, e a nota SIC na anamnese copiada', async () => {
+    const { T, p, r } = await comQuestionarios();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    // textoDoPdf junta as linhas sem separador (a quebra de linha come o espaço) e lê o WinAnsi como latin1 ("—" = 0x97)
+    const plano = (t: string) => t.replace(/\s+/g, '').replace(/—/g, '\x97');
+    const texto = plano(textoDoPdf(await renderizarProntuario(dados, 'Debby Silva')));
+    const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(r.respondidoEm!);
+    const titulo = plano('Questionários pré-consulta — informações dadas pelo paciente (SIC)');
+    expect(texto).toContain(titulo);
+    expect(texto).toContain(plano(`Contém respostas do questionário respondido pelo paciente em ${data} (SIC — segundo informações coletadas).`));
+    const secao = texto.slice(texto.indexOf(titulo));
+    expect(secao).toContain(plano('Qual é o principal motivo da consulta?: Emagrecer com saúde'));
+    // o aguardando e o cancelado não entram (só respondidos, RN-553): um questionário só na seção
+    expect(secao.split(plano(NOME_MARCADOR)).length - 1).toBe(1);
+  });
+});
+
+describe('Plano 27 (US-531, RN-553) — as metas no dados.json e no prontuario.pdf', () => {
+  /** Uma alcançada (com registros) e uma ativa sem fim, do titular; uma de outro paciente. */
+  async function comMetas() {
+    const T = await novoTenant(app.db, 'Debby Silva');
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const alcancada = await metaNoBanco(dono.db, T, p.id, { inicio: '2026-09-01', fim: '2026-12-01', titulo: 'Beber 2 L de água por dia', comoFazer: 'Leve uma garrafa.', lembreteSugerido: 'agua' });
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-02', false);
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-01', true);
+    await registroNoBanco(dono.db, T, p.id, alcancada, '2026-09-03', true);
+    await dono.db.execute(sql`update metas_paciente set situacao = 'alcancada' where id = ${alcancada}`);
+    await metaNoBanco(dono.db, T, p.id, { inicio: '2026-09-20', titulo: 'Dormir pelo menos 7 horas', categoria: 'sono' });
+    await metaNoBanco(dono.db, T, outro.id, { inicio: '2026-09-01', titulo: 'Meta de outra paciente' });
+    const [a] = await dono.db.select().from(schema.metasPaciente).where(eq(schema.metasPaciente.id, alcancada));
+    return { T, p, a };
+  }
+
+  it('dados.json (titular e equipe): título, "Como fazer", categoria, lembrete, período, situação e os registros por dia; criado_por só na equipe', async () => {
+    const { T, p, a } = await comMetas();
+    const dia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      const daEquipe = escopo === 'equipe' ? { criadoPor: T.nutriId } : {};
+      expect(dados.metas, escopo).toEqual([
+        {
+          titulo: 'Beber 2 L de água por dia',
+          comoFazer: 'Leve uma garrafa.',
+          categoria: 'agua',
+          lembreteSugerido: 'agua',
+          inicio: '2026-09-01',
+          fim: '2026-12-01',
+          situacao: 'alcancada',
+          encerradaEm: a.encerradaEm!.toISOString(),
+          diaDoEncerramento: dia(a.encerradaEm!),
+          registros: [
+            { dia: '2026-09-01', cumprida: true },
+            { dia: '2026-09-02', cumprida: false },
+            { dia: '2026-09-03', cumprida: true },
+          ],
+          ...daEquipe,
+        },
+        { titulo: 'Dormir pelo menos 7 horas', comoFazer: null, categoria: 'sono', lembreteSugerido: null, inicio: '2026-09-20', fim: null, situacao: 'ativa', encerradaEm: null, diaDoEncerramento: null, registros: [], ...daEquipe },
+      ]);
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain('Meta de outra paciente');
+      if (escopo === 'titular') for (const interno of ['criadoPor', T.nutriId]) expect(json, interno).not.toContain(interno);
+    }
+    const semNada = await prontuarioCompleto();
+    const vazio = await withTenant(semNada.T.ctx, (tx) => montarDados(tx, semNada.p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(vazio.dados.metas).toEqual([]);
+  });
+
+  it('prontuario.pdf: a seção "Metas" com a situação, o "Como fazer", a adesão e os registros por dia', async () => {
+    const { T, p, a } = await comMetas();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    const plano = (t: string) => t.replace(/\s+/g, '');
+    const texto = plano(textoDoPdf(await renderizarProntuario(dados, 'Debby Silva')));
+    const secao = texto.slice(texto.indexOf(plano('Pedidos do titular')) - 2000, texto.indexOf(plano('Pedidos do titular')));
+    const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(a.encerradaEm!);
+    expect(texto).toContain(plano('Metas'));
+    for (const t of [
+      'Beber 2 L de água por dia · Água',
+      `Alcançada em ${data}`,
+      'Como fazer: Leve uma garrafa.',
+      'Adesão: cumpriu em 2 de 3 dias registrados',
+      'Registros: 01/09/2026 Cumpriu · 02/09/2026 Não cumpriu · 03/09/2026 Cumpriu',
+      'Dormir pelo menos 7 horas · Sono',
+      'Ativa · desde 20/09/2026',
+      'Nenhum registro.',
+    ])
+      expect(secao, t).toContain(plano(t).replace(/·/g, '\xb7'));
+    expect(texto).not.toContain(plano('Meta de outra paciente'));
+  });
+});
+
+describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no ZIP', () => {
+  const jpeg = () => sharp({ create: { width: 64, height: 48, channels: 3, background: '#88aa44' } }).jpeg().toBuffer();
+  const PDF_DO_LAUDO = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(400, 0x20)]);
+  const CAMPOS = {
+    data: '2026-09-01',
+    pesoKg: '70',
+    pesoEstimado: 'true',
+    alturaCm: '165',
+    fase: 'adulto',
+    metodo: 'bioimpedancia',
+    bia_perc_gordura: '25',
+    bia_massa_gorda_kg: '17',
+    bia_equipamento: 'InBody 270',
+    bia_jejum: 'sim',
+    diam_punho: '6',
+    diam_femur: '9',
+    alturaJoelhoCm: '50',
+    circ_cintura: '80',
+    observacao: 'Linha 1\nLinha 2',
+  };
+  const ARQ = { db: app.db, dataDir };
+
+  it('colunas novas, versões (a justificativa só na equipe) e arquivos nos dois escopos, também com o peso oculto; a pasta avaliacoes/AAAA-MM-DD_<n>/ no ZIP; nenhum "ler" das versões ou dos arquivos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx, { pesoOcultoNoAppEm: now });
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario(CAMPOS), deps);
+    const [linha] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, id)), app.db);
+    await editarAntropometria(T.ctx, T.tenant, p.id, id, { ...entradaDoFormulario({ ...CAMPOS, pesoKg: '71' }), justificativa: 'Correção do peso medido', updatedAt: linha.updatedAt.toISOString() }, deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'laudo_equipamento', conteudo: PDF_DO_LAUDO }, ARQ);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: await jpeg() }, ARQ);
+    // outra avaliação no mesmo dia (registrada depois): a pasta _2, com o anexo
+    const outra = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '165', fase: 'adulto', metodo: 'nenhum' }), { ...deps, now: new Date(now.getTime() + 1000) });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, outra.id, { tipo: 'anexo', conteudo: PDF_DO_LAUDO }, ARQ);
+    // linha anterior ao Plano 21: método e fase pelos helpers, protocolo pelo rótulo da fonte única
+    await withTenant(T.ctx, (tx) => tx.execute(sql`insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm, protocolo, perc_gordura) values (${T.tenantId}, ${p.id}, '2026-08-01', 72, 165, 'jp3', 20)`), app.db);
+
+    const equipe = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db)).dados;
+    const { dados: titular, laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(equipe.antropometria.map((a) => a.data)).toEqual(['2026-08-01', '2026-09-01', '2026-09-01']);
+    expect(equipe.antropometria[0]).toMatchObject({ metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', protocoloRotulo: 'Jackson, Pollock e Ward, 3 dobras (1980)', percGordura: 20, versoes: [], arquivos: [] });
+    expect(equipe.antropometria[1]).toMatchObject({
+      data: '2026-09-01',
+      fase: 'adulto',
+      pesoKg: 71,
+      pesoEstimado: true,
+      alturaCm: 165,
+      alturaEstimada: false,
+      idadeGestacionalDias: null,
+      pesoPreGestacionalKg: null,
+      metodoComposicao: 'bioimpedancia',
+      protocolo: 'nenhum',
+      protocoloRotulo: '—',
+      densidade: null,
+      percGordura: 25,
+      versaoFormulas: 1,
+      circunferencias: { cintura: 80 },
+      dobrasMm: {},
+      diametrosCm: { punho: 6, femur: 9 },
+      bioimpedancia: expect.objectContaining({ perc_gordura: 25, massa_gorda_kg: 17, equipamento: 'InBody 270', jejum: true }),
+      weltmanCm: {},
+      alturaJoelhoCm: 50,
+      observacao: 'Linha 1\nLinha 2',
+    });
+    const ISO = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(equipe.antropometria[1].versoes).toEqual([{ data: ISO, versao: 1, valores: expect.objectContaining({ peso_kg: 70, observacao: 'Linha 1\nLinha 2' }), justificativa: 'Correção do peso medido' }]);
+    expect(titular.antropometria[1].versoes).toEqual([{ data: ISO, versao: 1, valores: expect.objectContaining({ peso_kg: 70 }) }]);
+    // fotos na ordem das posições, depois o laudo e os anexos; o caminho no ZIP só depois da leitura (lerAnexos)
+    expect(titular.antropometria[1].arquivos).toEqual([
+      { data: ISO, tipo: 'foto', posicao: 'frente', formato: 'jpg', concordanciaEm: ISO, caminho: 'fora do ZIP' },
+      { data: ISO, tipo: 'laudo_equipamento', posicao: null, formato: 'pdf', concordanciaEm: null, caminho: 'fora do ZIP' },
+    ]);
+    // RN-204: com o peso oculto, tudo igual nos dois escopos, menos a justificativa
+    const semJustificativa = (d: typeof equipe) => d.antropometria.map((a) => ({ ...a, versoes: a.versoes.map(({ data, versao, valores }) => ({ data, versao, valores })) }));
+    expect(semJustificativa(titular)).toEqual(semJustificativa(equipe));
+    expect(JSON.stringify(titular)).not.toContain('Correção do peso medido');
+    // depois de laudos, fotos do diário, envios, PDFs de documentos e termos
+    expect(laudos.map((l) => [l.tipo, l.nome])).toEqual([
+      ['avaliacao', 'avaliacoes/2026-09-01_1/frente.jpg'],
+      ['avaliacao', 'avaliacoes/2026-09-01_1/laudo-equipamento.pdf'],
+      ['avaliacao', 'avaliacoes/2026-09-01_2/anexo-1.pdf'],
+    ]);
+
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    expect(Object.keys(zip).filter((k) => k.startsWith('avaliacoes/')).sort()).toEqual([
+      'avaliacoes/2026-09-01_1/frente.jpg',
+      'avaliacoes/2026-09-01_1/laudo-equipamento.pdf',
+      'avaliacoes/2026-09-01_2/anexo-1.pdf',
+    ]);
+    expect(Buffer.from(zip['avaliacoes/2026-09-01_1/laudo-equipamento.pdf']).equals(PDF_DO_LAUDO)).toBe(true);
+    expect([...zip['avaliacoes/2026-09-01_1/frente.jpg'].subarray(0, 2)]).toEqual([0xff, 0xd8]);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.antropometria[1].arquivos.map((a: { caminho: string }) => a.caminho)).toEqual(['avaliacoes/2026-09-01_1/frente.jpg', 'avaliacoes/2026-09-01_1/laudo-equipamento.pdf']);
+    expect(dados.antropometria[2].arquivos.map((a: { caminho: string }) => a.caminho)).toEqual(['avaliacoes/2026-09-01_2/anexo-1.pdf']);
+    expect(dados.laudosForaDoZip).toBe(false);
+    // o registro é o "exportar" do pedido: as consultas próprias não gravam "ler" das versões nem dos arquivos (RN-367)
+    const leituras = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.acao, 'ler'))), app.db);
+    expect(leituras.filter((l) => l.entidade === 'antropometria_versoes' || l.entidade === 'antropometria_arquivos')).toEqual([]);
+  });
+
+  it('teto do ZIP baixo: o PDF assinado e o termo entram antes; as fotos ficam de fora, com laudosForaDoZip e "fora do ZIP" na lista', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const DOC = pdfDeTeste('receita assinada');
+    const d = await documentoNoBanco(app.db, T.ctx, p.id, { status: 'assinado', conteudo: { versao: 1, tipo: 'receita', itens: [], orientacoes: 'Tomar com água.' } });
+    mkdirSync(path.dirname(path.join(dataDir, d.pdfPath!)), { recursive: true });
+    writeFileSync(path.join(dataDir, d.pdfPath!), DOC);
+    const TERMO = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300, 0x20)]);
+    const termo = await salvarArquivo(T.ctx, { tipo: 'ia_autorizacao_termo', conteudo: TERMO, permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    const USOS = sql`array['leitura_laudos']::text[]`;
+    await withTenant(T.ctx, (tx) => tx.execute(sql`insert into ia_autorizacoes (tenant_id, patient_id, evento, versao, usos, destino, canal, registrado_por, arquivo_path, em) values (${T.tenantId}, ${p.id}, 'autorizou', '0.1-provisorio', ${USOS}, 'bedrock-eu', 'papel', ${T.nutriId}, ${termo.caminho}, '2026-10-01T03:00:00Z')`), app.db);
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '165', fase: 'adulto', metodo: 'nenhum' }), deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: await jpeg() }, ARQ);
+
+    const { laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db);
+    expect(laudos.map((l) => l.tipo)).toEqual(['documento', 'termo', 'avaliacao']);
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false, limiteLaudosBytes: DOC.length + TERMO.length })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    const nomes = Object.keys(zip);
+    expect(nomes.filter((n) => n.startsWith('documentos/'))).toHaveLength(1);
+    expect(nomes.filter((n) => n.startsWith('autorizacao-ia/'))).toHaveLength(1);
+    expect(nomes.filter((n) => n.startsWith('avaliacoes/'))).toEqual([]);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.laudosForaDoZip).toBe(true);
+    expect(dados.antropometria[0].arquivos).toEqual([expect.objectContaining({ tipo: 'foto', posicao: 'frente', caminho: 'fora do ZIP' })]);
+  });
+});

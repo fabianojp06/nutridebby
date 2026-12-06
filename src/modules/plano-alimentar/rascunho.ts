@@ -6,12 +6,13 @@ import {
   contents, energyCalcs, foods, mealItems, mealPlans, meals, planoConteudos, planoListasSubstituicao, referenciasNutrientes, type MacrosPrescritos, type MealPlanRow, type MedidaDoItem,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
-import { textoMedida } from '@/modules/alimentos/medidas-constantes';
+import { QTD_MEDIDA_MAX, textoMedida } from '@/modules/alimentos/medidas-constantes';
 import { ehChaveNutriente, MSG_NUTRIENTES, type ChaveNutriente } from '@/modules/alimentos/nutrientes';
 import { MAX_NUTRIENTES_EXIBIDOS } from '@/modules/alimentos/referencias-constantes';
 import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base';
 import { lerDecimal, arredondar } from '@/lib/numero';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import type { ItemIa, RefeicaoIa } from '@/modules/ia/plano-ia';
 import { itensComoTexto } from './calculo';
 import { MAX_ENVIOS_INCERTOS, MAX_ITENS, MAX_REFEICOES, MAX_TEXTO, META_MAX, META_MIN, MSG_DIAS, MSG_PLANO, MSG_TEXTO_LIVRE } from './constantes';
@@ -102,6 +103,19 @@ type Validado = {
 const HORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** D7: chave de idempotência de cada PUT (uuid do cliente) e as dos envios sem resposta confirmada. */
 const chavesSchema = z.object({ envio: z.uuid(), enviosIncertos: z.array(z.uuid()).max(MAX_ENVIOS_INCERTOS).optional() });
+/**
+ * SUS-110 (regra 3): os textos livres do plano (orientações, observação da refeição, nome e plural da medida) sem o NUL
+ * nem o surrogate sem par, antes de medir — o `text`/jsonb recusaria com um trecho do plano no log e no erro do app. O
+ * título e o nome da refeição já vêm limpos de `normalizarTexto`; o horário é conferido pelo padrão HH:MM (o NUL é erro do campo).
+ */
+const textoLivre = (v: unknown): string => (typeof v === 'string' ? semInvalidosNoBanco(v).trim() : '');
+const textoDaMedida = z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(1).max(60));
+const medidaSchema = z.object({
+  nome: textoDaMedida,
+  plural: textoDaMedida,
+  gramas: z.number().min(0.1).max(5000),
+  qtd: z.number().gt(0).max(QTD_MEDIDA_MAX),
+});
 
 const MODOS: readonly ModoPlano[] = ['calculado', 'livre'];
 
@@ -133,11 +147,11 @@ function validar(entrada: unknown): Validado {
   if (!chaves.success) throw new PlanoError({ geral: MSG_PLANO.invalido });
   const erros: Record<string, string> = {};
   const titulo = normalizarTexto(o.titulo);
-  if (!titulo || titulo.length > 120) erros.titulo = MSG_PLANO.titulo;
+  if (!titulo || caracteres(titulo) > 120) erros.titulo = MSG_PLANO.titulo;
   const metaN = lerDecimal(o.metaKcal);
   if (metaN !== null && (Number.isNaN(metaN) || metaN < META_MIN || metaN > META_MAX)) erros.metaKcal = MSG_PLANO.meta;
-  const orientacoes = typeof o.orientacoes === 'string' ? o.orientacoes.trim() : '';
-  if (orientacoes.length > MAX_TEXTO) erros.orientacoes = MSG_PLANO.texto;
+  const orientacoes = textoLivre(o.orientacoes);
+  if (caracteres(orientacoes) > MAX_TEXTO) erros.orientacoes = MSG_PLANO.texto;
   if (o.modo !== undefined && !MODOS.includes(o.modo as ModoPlano)) throw new PlanoError({ geral: MSG_PLANO.invalido });
   const macrosPrescritos = lerMacros(o.macrosPrescritos);
   if (macrosPrescritos === false) erros.macrosPrescritos = MSG_TEXTO_LIVRE.macros;
@@ -163,11 +177,11 @@ function validar(entrada: unknown): Validado {
     if (!novoId(r?.id)) throw new PlanoError({ geral: MSG_PLANO.invalido });
     const chave = `refeicao:${r.id}`;
     const nome = normalizarTexto(r.nome);
-    if (!nome || nome.length > 60) erros[`${chave}:nome`] = MSG_PLANO.refeicaoNome;
+    if (!nome || caracteres(nome) > 60) erros[`${chave}:nome`] = MSG_PLANO.refeicaoNome;
     const horario = typeof r.horario === 'string' ? r.horario.trim() : '';
     if (horario && !HORARIO.test(horario)) erros[`${chave}:horario`] = MSG_PLANO.horario;
-    const observacao = typeof r.observacao === 'string' ? r.observacao.trim() : '';
-    if (observacao.length > MAX_TEXTO) erros[`${chave}:observacao`] = MSG_PLANO.texto;
+    const observacao = textoLivre(r.observacao);
+    if (caracteres(observacao) > MAX_TEXTO) erros[`${chave}:observacao`] = MSG_PLANO.texto;
     const receita = r.recipeContentId ?? null;
     if (receita !== null && !idValido(receita)) erros[`${chave}:receita`] = MSG_PLANO.receita;
     let diasSemana: DiaDaSemana[] | undefined;
@@ -181,8 +195,8 @@ function validar(entrada: unknown): Validado {
     let descricaoLivre: string | null | undefined;
     if (r.descricaoLivre !== undefined) {
       if (r.descricaoLivre !== null && typeof r.descricaoLivre !== 'string') throw new PlanoError({ geral: MSG_PLANO.invalido });
-      const texto = typeof r.descricaoLivre === 'string' ? r.descricaoLivre.trim() : '';
-      if (texto.length > MAX_TEXTO) erros[`${chave}:descricaoLivre`] = MSG_PLANO.texto;
+      const texto = textoLivre(r.descricaoLivre);
+      if (caracteres(texto) > MAX_TEXTO) erros[`${chave}:descricaoLivre`] = MSG_PLANO.texto;
       descricaoLivre = texto || null; // RN-243: o rascunho aceita a refeição sem texto; a publicação, não
     }
     refeicoes.push({ id: r.id as string, nome, horario: horario || null, observacao, ordem, recipeContentId: idValido(receita) ? receita : null, diasSemana, descricaoLivre });

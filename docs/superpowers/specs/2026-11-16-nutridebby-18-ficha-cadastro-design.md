@@ -849,32 +849,41 @@ isolamento, cuja sessão de paciente usa um `actorUserId` que não é a conta do
 
 ## 16. Critérios de aceite do plano (resumo para o fechamento)
 
-- [ ] `patient_cadastro` com RLS de tenant e de paciente, política `patient_cadastro_paciente_com_conta`, auditoria
+Marcados na Tarefa 12c (17/11/2026) contra o branch local `plano-18-pr2` em `3799409`, pelos testes de unidade e de
+integração (Testcontainers) de cada tarefa e pelo código; o E2E do PR 2 (`e2e/cadastro.spec.ts`, `ficha.spec.ts`,
+`acessibilidade-painel.spec.ts`) e o axe rodam com o controlador, antes do PR. Os dois itens abertos estão anotados.
+
+- [x] `patient_cadastro` com RLS de tenant e de paciente, política `patient_cadastro_paciente_com_conta`, auditoria
       (`patients`), colunas fixas, DELETE só do worker com titular anonimizado; fora de `PUBLICO_LIBERADO`,
       `PACIENTE_ESCREVE` e `STAFF_ONLY`; guardas e isolamento verdes.
-- [ ] Público e sessão de paciente não gravam o cadastro complementar; paciente com login lê só a própria linha;
+- [x] Público e sessão de paciente não gravam o cadastro complementar; paciente com login lê só a própria linha;
       paciente `semConta` não lê nada (teste).
-- [ ] CPF opcional, validado, único por consultório e conferido antes do INSERT; nunca na lista, em URL, em log (da
+- [x] CPF opcional, validado, único por consultório e conferido antes do INSERT; nunca na lista, em URL, em log (da
       aplicação e do Postgres), em mensagem ou na IA (CS-262).
-- [ ] Formulário em seções no Perfil e em "Novo paciente", com os rótulos e dicas da §8.4; agendamento público
+- [x] Formulário em seções no Perfil e em "Novo paciente", com os rótulos e dicas da §8.4; agendamento público
       continua sem os campos novos.
-- [ ] Lista com abas, "Ver bloqueados", ordenação, "Desde", nome social e menu por linha; arquivar pela lista apaga os
+- [x] Lista com abas, "Ver bloqueados", ordenação, "Desde", nome social e menu por linha; arquivar pela lista apaga os
       convites pendentes e avisa; "Pedir exclusão (LGPD)" só leva à Privacidade.
-- [ ] Abas "Início" e "Perfil"; última aba "Histórico" (nome acessível "Histórico de acessos"); faixa inteira a 1280 px no axe.
-- [ ] Cabeçalho com a última antropometria e a data, uma leitura auditada por requisição, fora da impressão.
-- [ ] Registro de seções com as 8 seções, contador, 3 últimos com rótulo genérico, selo "No app" e "Ver todos"; sem
+- [x] Abas "Início" e "Perfil"; última aba "Histórico" (nome acessível "Histórico de acessos"); faixa inteira a 1280 px no axe.
+- [x] Cabeçalho com a última antropometria e a data, uma leitura auditada por requisição, fora da impressão.
+- [x] Registro de seções com as 8 seções, contador, 3 últimos com rótulo genérico, selo "No app" e "Ver todos"; sem
       `auditRead` nas 8; o ponto de extensão `leitura` grava uma leitura só com itens; teste das chaves.
-- [ ] Botão "Adicionar" com os grupos e a dica; sem Receita/Parecer quando os documentos estão desligados; ausente para
+- [x] Botão "Adicionar" com os grupos e a dica; sem Receita/Parecer quando os documentos estão desligados; ausente para
       bloqueado.
-- [ ] "No app do paciente" (cartão e página) com contagens no contexto de paciente, a linha "Plano" com a data e a lista
+- [x] "No app do paciente" (cartão e página) com contagens no contexto de paciente, a linha "Plano" com a data e a lista
       de compras e a linha "Lembretes" do Plano 17; teste de paridade verde (CS-261).
-- [ ] `dados.json` com `paciente.cadastro` nos dois escopos; anonimização apaga a linha; teste de cobertura de colunas.
-- [ ] `nome_social` na máscara da IA; guarda de fonte e `campos-enviados.test.ts` atualizados.
+- [x] `dados.json` com `paciente.cadastro` nos dois escopos; anonimização apaga a linha; teste de cobertura de colunas.
+- [x] `nome_social` na máscara da IA; guarda de fonte e `campos-enviados.test.ts` atualizados.
 - [ ] Manual guiado (`data-guia` da §8, guias `inicio-paciente` e `perfil-paciente`, `pacientes` v2, `prontuario`
       v3), manual técnico (§2.5.4, §4.2, cap. 05 §5.8.1, §6.8.1, README), CLAUDE.md (regras 1, 2 e 8,
       `patient_cadastro`), `SEM_CONTA_PERMITIDOS` e os comentários de `semConta`, manual do usuário e Central de Ajuda
       atualizados.
+      *(17/11/2026: manual guiado, manual técnico, CLAUDE.md, `SEM_CONTA_PERMITIDOS` e os comentários feitos; o manual do
+      usuário (Docs) e a Central de Ajuda têm o texto pronto para o dono em
+      `docs/manual-usuario/2026-11-17-proposta-plano-18.md` — falta aplicar, o que fecha o item.)*
 - [ ] Pilha de carga com o cenário "abrir a ficha" dentro da meta (CS-263).
+      *(17/11/2026: cenário `ficha`, threshold de 800 ms e semente idempotente prontos (Tarefa 12b); o p95 ainda não foi
+      medido — a pilha de carga não rodou com o PR 2. Pendência para a próxima rodada, com OK do dono.)*
 
 ---
 
@@ -888,3 +897,9 @@ isolamento, cuja sessão de paciente usa um `actorUserId` que não é a conta do
 - Sessões paralelas: `docs/operacao/sessoes-paralelas.md` (branch `docs/sessoes-paralelas`, PR #50), §§3–7.
 - Plano 19: `nutridebby-b/docs/superpowers/specs/2026-11-16-nutridebby-19-plano-alimentar-2-design.md` (§9, §13). Plano 20: `nutridebby-c/docs/superpowers/specs/2026-11-16-nutridebby-20-financeiro-design.md` (US-308, F-09, DEP-F8, R-302).
 - Código citado na revisão: `drizzle/0000_base_roles_e_rls.sql` (`app_enable_patient_rls`), `src/modules/portal/{plano,conteudos,exames-enviados,diario}.ts`, `src/modules/plano-alimentar/carregar.ts`, `src/modules/portal/conteudos.test.ts` (guarda da liberação), `src/components/confirmar-botao.tsx`, `src/modules/ajuda/conteudo.ts`, `src/modules/pacientes/prontuario-pdf.tsx`, `src/app/painel/pacientes/[id]/{abas.tsx,layout.tsx,impressao.test.ts,anamnese/,documentos/page.tsx}`.
+
+---
+
+## Acréscimos de outros planos
+
+- **RN-279 v2 (Plano 22, EP-D22, 23/11/2026):** os exames da nutricionista marcados "Mostrar no app" contam no "No app" — a seção `exames` do Início ganha `noApp` por `noAppPor(exams, …)` no contexto de paciente, e a política RESTRICTIVE `paciente_exame_liberado` faz o banco contar só os liberados (nenhum filtro em TypeScript, RN-281); o selo "No app" sai só no exame liberado e a contagem da página `[id]/app` entra na linha "Exames" ("{n} exame(s) liberado(s)") — a mesma regra do item "Exames" do menu do app (recebimento ligado, envio visível ou exame liberado). A frase "exames da nutricionista … não têm `noApp`" da RN-279 vale até o Plano 22 PR 3; o resto da RN-279 não muda. Paridade com "Resultados liberados" (`examesLiberadosDoPaciente`) em `src/modules/ficha/no-app.test.ts` (RNF-263 b).

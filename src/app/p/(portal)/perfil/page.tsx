@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Faixa } from '@/components/portal/faixa';
 import { MSG_G } from '@/components/portal/textos';
 import { getEnv } from '@/env';
+import { aniversarioNoApp } from '@/modules/agenda/aniversarios';
 import { requirePaciente } from '@/lib/paciente-session';
 import { AVISO_PORTAL } from '@/modules/ajuda/portal';
 import { blocoIaDoApp, type SituacaoAutorizacao } from '@/modules/ia/autorizacao';
@@ -10,7 +11,10 @@ import { configIA } from '@/modules/ia/modo';
 import { blocoIaNutriDoApp } from '@/modules/ia/nutri-paciente/estado';
 import { temLembretesNaTela } from '@/modules/lembretes/paciente';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
+import { Aniversario } from './aniversario';
 import { situacaoDoWhatsapp } from '@/modules/portal/perfil';
+import { MSG_OPINIAO_PACIENTE } from '@/modules/site/constantes';
+import { mostraLinkDaOpiniao, situacaoDoPortal } from '@/modules/site/opinioes';
 import { molduraDaSecao } from '../../moldura';
 import { AtivarNotificacoes } from '../../notificacoes';
 import { SairPortal } from '../../sair-portal';
@@ -48,7 +52,7 @@ function blocoNaTela(b: { situacao: SituacaoAutorizacao; podeDecidir: boolean },
 
 /**
  * Plano 16 (US-197, G-01g, molde D-Assuntos): Eu — a conta, o consultório ("Trocar de nutricionista" com 2+ vínculos,
- * RN-210), Meus documentos (US-146: só com os documentos liberados, D20 do 10A), Lembretes (Plano 17: com lembrete ligado pela equipe),
+ * RN-210, e, no Plano 28, "Sua opinião sobre o atendimento", SP-D41), Meus documentos (US-146: só com os documentos liberados, D20 do 10A), Lembretes (Plano 17: com lembrete ligado pela equipe),
  * Notificações (push e WhatsApp), Instalar
  * o app, Privacidade (US-046 + RN-214 + o bloco de IA do Plano 14A, US-106/US-109), Como usar o app (/p/ajuda, RN-212) e, no fim, Sair (RN-211). "Meus exames" saiu daqui: Exames
  * é seção (G-D9).
@@ -58,14 +62,18 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
   const { ctx, data, tenant, vinculo, vinculos } = acesso;
   const busca = await searchParams;
   const ia = configIA(getEnv());
-  const [moldura, whatsapp, bloco, iaNutri, comLembretes] = await Promise.all([
+  const [moldura, whatsapp, bloco, iaNutri, comLembretes, opiniao] = await Promise.all([
     molduraDaSecao(acesso),
     situacaoDoWhatsapp(ctx),
     blocoIaDoApp(ctx, tenant, ia),
     blocoIaNutriDoApp(ctx, tenant, ia),
     temLembretesNaTela(ctx),
+    // interface M8 / banco M2: a falha da opinião só esconde o link — "Eu" não cai (o módulo já registrou a falha, sem texto)
+    situacaoDoPortal(ctx).catch(() => null),
   ]);
   const blocoIa = bloco ? blocoNaTela(bloco, tenant.fuso, typeof busca.ia === 'string' ? busca.ia : undefined) : null;
+  // Plano 23 (US-414): o bloco do aniversário (nulo sem data de nascimento); a data no fuso do consultório
+  const aniversario = await aniversarioNoApp(ctx, tenant);
   return (
     <>
       <Faixa {...moldura} atual="/p/perfil" titulo={MSG_G.titulos.eu} />
@@ -86,6 +94,15 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
             <Link href="/p/escolher?volta=%2Fp%2Finicio" className={LINK}>
               Trocar de nutricionista
             </Link>
+          )}
+          {/* Plano 28 (SP-D41, RN-578): com opinião, sempre (o caminho para alterar, retirar e apagar); sem, só elegível com
+              o pedido ligado. situacaoDoPortal não chama auditRead (RN-598) */}
+          {opiniao && mostraLinkDaOpiniao(opiniao) && (
+            <p>
+              <Link href="/p/opiniao" className={LINK}>
+                {MSG_OPINIAO_PACIENTE.linkEu}
+              </Link>
+            </p>
           )}
         </section>
         {tenant.documentosLiberados && (
@@ -116,6 +133,7 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
           <h2 id="privacidade" className={H2}>Privacidade</h2>
           <Privacidade ia={blocoIa} iaNutri={iaNutri} />
         </section>
+        {aniversario && <Aniversario estado={{ situacao: aniversario.situacao, autorizadoEm: aniversario.autorizadoEm ? formatarDataNoFuso(aniversario.autorizadoEm, tenant.fuso) : null }} />}
         {/* Plano 16 (US-199, RN-212): o manual do portal, que também reabre o tour */}
         <p>
           <Link href="/p/ajuda" className={LINK}>

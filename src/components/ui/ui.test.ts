@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Aviso } from './aviso';
 import { Botao } from './botao';
 import { Cartao } from './cartao';
+import { Selo } from './selo';
 import { SetaDetails } from './seta-details';
 
 describe('componentes base (D24)', () => {
@@ -27,5 +28,11 @@ describe('componentes base (D24)', () => {
     const html = renderToStaticMarkup(createElement(SetaDetails));
     expect(html).toMatch(/^<svg aria-hidden="true"/);
     expect(html).toContain('group-open:rotate-90');
+  });
+  it('Selo: o neutro de sempre; a variante "alerta" (Plano 25, §7.1) com os tokens de erro, ícone decorativo e o texto (não só cor)', () => {
+    expect(renderToStaticMarkup(Selo({ children: 'Arquivado' }))).toBe('<span class="rounded-full bg-linha px-2 py-0.5 text-sm text-texto">Arquivado</span>');
+    const alerta = renderToStaticMarkup(Selo({ variante: 'alerta', children: 'Sinal de risco' }));
+    expect(alerta).toMatch(/^<span class="[^"]*\bborder border-erro bg-erro-fundo text-erro\b[^"]*"><svg aria-hidden="true"[^>]*>[\s\S]*<\/svg>Sinal de risco<\/span>$/);
+    expect(alerta).not.toMatch(/#[0-9a-f]{3,6}|rgb\(/i); // nunca cor literal
   });
 });

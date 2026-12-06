@@ -2,12 +2,14 @@ import { desc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { anamneses, type AnamneseRow, type PatientRow } from '@/db/schema';
 import { lerDecimal } from '@/lib/numero';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
 import { MAX_REFEICOES_RASCUNHO_IA, META_MAX, META_MIN, MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import type { Categoria } from './campos-enviados';
 import { MSG_RASCUNHO_IA } from './constantes';
-import { respostasMascaradas, textoLivre, type AlvoDaMascara } from './pseudonimizar';
+import { nomeSocialNaTransacao } from './nome-social';
+import { comNomeSocial, respostasMascaradas, textoLivre, type AlvoDaMascara } from './pseudonimizar';
 
 export const MAX_RESTRICOES = 500;
 export type MetasDoRascunho = {
@@ -46,11 +48,12 @@ export function validarMetas(bruto: unknown): { ok: true; metas: MetasDoRascunho
     const r = (bruta !== null && typeof bruta === 'object' ? bruta : {}) as Record<string, unknown>;
     const nome = normalizarTexto(r.nome);
     const horario = typeof r.horario === 'string' ? r.horario.trim() : '';
-    if (!nome || nome.length > 60) erros[`refeicao:${i}:nome`] = MSG_PLANO.refeicaoNome;
+    if (!nome || caracteres(nome) > 60) erros[`refeicao:${i}:nome`] = MSG_PLANO.refeicaoNome;
     if (!HORARIO.test(horario)) erros[`refeicao:${i}:horario`] = MSG_PLANO.horario;
     return { nome, horario };
   });
-  const restricoes = typeof o.restricoes === 'string' ? o.restricoes.replace(/\r\n?/g, '\n').trim() : '';
+  // SUS-110 (regra 3): sem o NUL nem o surrogate sem par — o jsonb `ia_tarefas.parametros` recusaria (22P05/22P02) com as restrições no log
+  const restricoes = typeof o.restricoes === 'string' ? semInvalidosNoBanco(o.restricoes).replace(/\r\n?/g, '\n').trim() : '';
   if (restricoes.length > MAX_RESTRICOES) erros.restricoes = MSG_RASCUNHO_IA.restricoes;
   if (Object.keys(erros).length) return { ok: false, erros };
   return {
@@ -72,13 +75,15 @@ export function validarMetas(bruto: unknown): { ok: true; metas: MetasDoRascunho
  * campos-enviados.test.ts confere): idade, sexo, as metas (números e nomes das refeições, mascarados), as restrições
  * mascaradas e, só com "Considerar a anamnese", a anamnese mais recente mascarada. Sem id do banco, sem campo do cadastro.
  * Lê dentro do withTenant de quem chama (app no pedido, worker no portão); não devolve nada à tela (sem auditRead).
+ * Plano 18 (RN-282): o nome social entra só na máscara (`outrosNomes`).
  */
 export async function montarPedidoDoRascunho(tx: Tx, p: PatientRow, metas: MetasDoRascunho, o: { agora: Date; fuso: string }): Promise<PedidoDoRascunho> {
   const [ana] = metas.considerarAnamnese
     ? await tx.select().from(anamneses).where(eq(anamneses.patientId, p.id)).orderBy(desc(anamneses.data), desc(anamneses.createdAt)).limit(1)
     : [];
   const base = { idade: p.dataNascimento ? idadeEm(p.dataNascimento, hojeNoFuso(o.fuso, o.agora)) : null, sexo: p.sexo ?? null };
-  return pedidoDoRascunho(base, { nome: p.nome, email: p.email, telefone: p.telefoneE164 }, metas, ana ?? null);
+  const alvo = comNomeSocial({ nome: p.nome, email: p.email, telefone: p.telefoneE164 }, await nomeSocialNaTransacao(tx, p.id));
+  return pedidoDoRascunho(base, alvo, metas, ana ?? null);
 }
 
 /**

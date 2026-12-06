@@ -43,7 +43,10 @@ test('abrir o diálogo põe o foco no título; Esc fecha e devolve o foco ao bot
   await abrirAdicionar();
   await expect(dialogo().getByRole('heading', { name: 'Adicionar ao prontuário' })).toBeFocused();
   await expect(dialogo().getByText('Antes do plano alimentar, registre a anamnese, a antropometria e o gasto energético.')).toBeVisible();
-  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições']);
+  await expect(dialogo().getByRole('heading', { level: 3 })).toHaveText(['Avaliações', 'Prescrições', 'Outros']); // Outros: "Enviar mensagem" (Plano 25)
+  // Plano 20 (US-308): "Nova entrada" abre o formulário do Financeiro com o paciente escolhido
+  const id = prontuario.split('/').pop(); // prontuario = /painel/pacientes/{id}
+  await expect(dialogo().getByRole('link', { name: 'Nova entrada', exact: true })).toHaveAttribute('href', `/painel/financeiro/lancamentos/novo?tipo=entrada&paciente=${id}`);
   await nutri.keyboard.press('Escape');
   await expect(dialogo()).toBeHidden();
   await expect(botao()).toBeFocused();
@@ -69,6 +72,23 @@ test('Adicionar → Anamnese abre a aba com o foco no seletor de modelo (nunca a
   await expect(nutri.getByLabel('Modelo', { exact: true })).toBeFocused();
 });
 
+test('Plano 27 (US-530): Adicionar → "Questionário pré-consulta" em Avaliações abre Anamnese › Questionários com o foco em "Enviar questionário"', async () => {
+  await abrirAdicionar();
+  await dialogo().getByRole('region', { name: 'Avaliações' }).getByRole('link', { name: 'Questionário pré-consulta', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${prontuario}/anamnese/questionarios#enviar$`));
+  await expect(nutri.getByRole('heading', { name: 'Enviar questionário', level: 2 })).toBeFocused();
+  await expect(nutri.getByRole('navigation', { name: 'Seções da anamnese' }).getByRole('link', { name: 'Questionários' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Plano 27 (US-530): Adicionar → "Meta" em Prescrições abre o Plano alimentar com "Nova meta" aberto e o foco no summary', async () => {
+  await abrirAdicionar();
+  await dialogo().getByRole('region', { name: 'Prescrições' }).getByRole('link', { name: 'Meta', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${prontuario}/plano-alimentar#nova-meta$`));
+  await expect(nutri.locator('#nova-meta')).toBeFocused();
+  await expect(nutri.locator('details:has(> #nova-meta)')).toHaveAttribute('open', '');
+  await expect(nutri.getByRole('button', { name: 'Adicionar meta' })).toBeVisible();
+});
+
 test('Adicionar → Receita cria o rascunho, como "Nova receita" da aba Documentos', async () => {
   await abrirAdicionar();
   await dialogo().getByRole('button', { name: 'Receita', exact: true }).click();
@@ -81,6 +101,7 @@ test('seção → item (2 cliques): a seção com registro já vem aberta; o ite
   await expect(secoes.getByRole('heading', { name: 'Antropometria (1)', level: 3 })).toBeVisible();
   await expect(secoes.getByRole('heading', { name: 'Documentos (1)', level: 3 })).toBeVisible();
   await expect(secoes.getByRole('heading', { name: 'Anamneses (0)', level: 3 })).toBeVisible();
+  await expect(secoes.getByRole('heading', { name: 'Financeiro (0)', level: 3 })).toBeVisible(); // Plano 20 (US-308), no fim
   await expect(secoes.getByText('Nenhum registro ainda.').first()).toBeHidden(); // seção vazia vem fechada
   await expect(secoes.getByRole('link', { name: 'Ver todos: Antropometria' })).toHaveAttribute('href', `${prontuario}/antropometria`);
   await secoes.getByRole('link', { name: /^Receita · \d{2}\/\d{2}\/\d{4} · Rascunho$/ }).click();
