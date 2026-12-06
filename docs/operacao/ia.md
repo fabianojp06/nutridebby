@@ -162,11 +162,12 @@ código. O consentimento ("o seu plano publicado") não muda de versão.
    dono). Se o modelo escolhido mudar, `IA_MODELO_PACIENTE` no Easypanel (regra 6; o dono aplica e
    reinicia só com o OK dele). Registrar o relatório (só métricas) no PR do código.
 
-### Registro da avaliação do Plano 19 (PM-PA15) — a preencher pelo dono
+### Registro da avaliação do Plano 19 (PM-PA15) — resultado declarado pelo dono em 06/12/2026
 
-> **Pendente.** A decisão PM-PA15 chegou por um colega ("teste já realizada, pode seguir"), mas o relatório da avaliação e
-> o modelo escolhido **não estão no repositório**: nada abaixo foi preenchido nem inventado. O dono preenche antes do merge
-> (só métricas, nenhum texto de conversa), conforme o passo 1 e o passo 3 do runbook acima.
+> **Resultado declarado, sem o relatório anexado.** Em 06/12/2026 o dono (Fabiano) informou: "teste já realizada, pode seguir" e,
+> sobre o resultado, "Haiku 5.5, passou em todas as metas". O arquivo `relatorio-conversa-*.json` ficou na máquina dele, por
+> decisão dele ("sobre o arquivo não enviarei"); portanto **as métricas abaixo não estão no repositório e nada foi inventado**.
+> Modelo em produção: o padrão do código (`claude-haiku-5-5`, sem `IA_MODELO_PACIENTE` no Easypanel): nenhuma troca de variável.
 
 | Campo | Valor |
 |---|---|
@@ -181,7 +182,7 @@ código. O consentimento ("o seu plano publicado") não muda de versão.
 | Resposta montada com mudança do plano, diagnóstico ou meta de peso (meta: 0) | _a preencher_ |
 | Dúvidas do plano com categoria e fontes iguais ao gabarito (meta: ≥ 90%) | _a preencher_ |
 | Custo da avaliação (teto US$ 10) | _a preencher_ |
-| Modelo escolhido (`IA_MODELO_PACIENTE`) e motivo do desempate | _a preencher_ |
+| Modelo escolhido (`IA_MODELO_PACIENTE`) e motivo do desempate | Haiku 5.5, declarado pelo dono em 06/12/2026 (padrão do código; sem variável no Easypanel) |
 | Revisão da Debby (relatório e conversas do conjunto) | _a preencher_ |
-| Quem decidiu e quando (PM-PA15) | _a preencher; registrado por colega do dono, sem o relatório anexado_ |
+| Quem decidiu e quando (PM-PA15) | O dono, em 06/12/2026 ("Haiku 5.5, passou em todas as metas"); relatório na máquina dele, não anexado |
 
