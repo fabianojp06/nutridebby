@@ -6,7 +6,7 @@ import {
   contents, energyCalcs, foods, mealItems, mealPlans, meals, planoConteudos, planoListasSubstituicao, referenciasNutrientes, type MacrosPrescritos, type MealPlanRow, type MedidaDoItem,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
-import { QTD_MEDIDA_MAX, textoMedida } from '@/modules/alimentos/medidas-constantes';
+import { textoMedida } from '@/modules/alimentos/medidas-constantes';
 import { ehChaveNutriente, MSG_NUTRIENTES, type ChaveNutriente } from '@/modules/alimentos/nutrientes';
 import { MAX_NUTRIENTES_EXIBIDOS } from '@/modules/alimentos/referencias-constantes';
 import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base';
@@ -104,18 +104,11 @@ const HORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** D7: chave de idempotência de cada PUT (uuid do cliente) e as dos envios sem resposta confirmada. */
 const chavesSchema = z.object({ envio: z.uuid(), enviosIncertos: z.array(z.uuid()).max(MAX_ENVIOS_INCERTOS).optional() });
 /**
- * SUS-110 (regra 3): os textos livres do plano (orientações, observação da refeição, nome e plural da medida) sem o NUL
+ * SUS-110 (regra 3): os textos livres do plano (orientações, observação da refeição; o nome e o plural da medida, em `item-entrada.ts`) sem o NUL
  * nem o surrogate sem par, antes de medir — o `text`/jsonb recusaria com um trecho do plano no log e no erro do app. O
  * título e o nome da refeição já vêm limpos de `normalizarTexto`; o horário é conferido pelo padrão HH:MM (o NUL é erro do campo).
  */
 const textoLivre = (v: unknown): string => (typeof v === 'string' ? semInvalidosNoBanco(v).trim() : '');
-const textoDaMedida = z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(1).max(60));
-const medidaSchema = z.object({
-  nome: textoDaMedida,
-  plural: textoDaMedida,
-  gramas: z.number().min(0.1).max(5000),
-  qtd: z.number().gt(0).max(QTD_MEDIDA_MAX),
-});
 
 const MODOS: readonly ModoPlano[] = ['calculado', 'livre'];
 

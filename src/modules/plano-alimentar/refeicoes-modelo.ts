@@ -4,7 +4,8 @@ import { getDb, type Db, type Tx } from '@/db/client';
 import { fkViolation } from '@/db/errors';
 import { foods, refeicoesModelo, refeicoesModeloItens } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { idValido } from '@/modules/pacientes/base';
 import { alimentosInvisiveis, itensComValoresAtuais, lerItem, travarConsultorio, type ItemLido } from './biblioteca';
 import { MAX_ITENS_MINHA_REFEICAO, MAX_MINHAS_REFEICOES, MSG_MINHAS_REFEICOES, NOME_MINHA_REFEICAO_MAX, type MinhaRefeicaoDaLista } from './biblioteca-constantes';
@@ -65,16 +66,16 @@ function validar(entrada: unknown): Validada {
 
   const erros: Record<string, string> = {};
   const nome = normalizarTexto(o.nome);
-  if (!nome || nome.length > NOME_MINHA_REFEICAO_MAX) erros.nome = MSG_MINHAS_REFEICOES.nome;
+  if (!nome || caracteres(nome) > NOME_MINHA_REFEICAO_MAX) erros.nome = MSG_MINHAS_REFEICOES.nome;
   if (!ehTipo(o.tipo)) erros.tipo = MSG_MINHAS_REFEICOES.tipo;
   const horario = typeof o.horario === 'string' ? o.horario.trim() : '';
   if (horario && !HORARIO.test(horario)) erros.horario = MSG_PLANO.horario;
-  const observacao = typeof o.observacao === 'string' ? o.observacao.trim() : '';
-  if (observacao.length > MAX_TEXTO) erros.observacao = MSG_PLANO.texto;
+  const observacao = typeof o.observacao === 'string' ? semInvalidosNoBanco(o.observacao).trim() : ''; // SUS-110
+  if (caracteres(observacao) > MAX_TEXTO) erros.observacao = MSG_PLANO.texto;
   let descricaoLivre: string | null = null;
   if (modo === 'livre') {
-    const texto = typeof o.descricaoLivre === 'string' ? o.descricaoLivre.trim() : '';
-    if (texto.length > MAX_TEXTO) erros.descricaoLivre = MSG_PLANO.texto;
+    const texto = typeof o.descricaoLivre === 'string' ? semInvalidosNoBanco(o.descricaoLivre).trim() : ''; // SUS-110
+    if (caracteres(texto) > MAX_TEXTO) erros.descricaoLivre = MSG_PLANO.texto;
     else if (!texto) erros.descricaoLivre = MSG_MINHAS_REFEICOES.vazia;
     descricaoLivre = texto;
   } else if (!lista.length) erros.geral = MSG_MINHAS_REFEICOES.vazia;

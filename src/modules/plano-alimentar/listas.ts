@@ -4,7 +4,8 @@ import { getDb, type Db, type Tx } from '@/db/client';
 import { fkViolation, uniqueViolation } from '@/db/errors';
 import { listasSubstituicao, listasSubstituicaoGrupos, listasSubstituicaoItens } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { idValido } from '@/modules/pacientes/base';
 import { alimentosInvisiveis, itensComValoresAtuais, lerItem, travarConsultorio, type ItemLido } from './biblioteca';
 import {
@@ -47,9 +48,9 @@ function validar(entrada: unknown): Validada {
   if (brutos.length > MAX_GRUPOS_LISTA || brutos.some((g) => Array.isArray(g?.itens) && g.itens.length > MAX_ITENS_GRUPO)) throw new ListaError({ geral: MSG_LISTAS.limite });
   const erros: Record<string, string> = {};
   const nome = normalizarTexto(o.nome);
-  if (!nome || nome.length > NOME_LISTA_MAX) erros.nome = MSG_LISTAS.nome;
-  const orientacao = typeof o.orientacao === 'string' ? o.orientacao.trim() : '';
-  if (orientacao.length > ORIENTACAO_LISTA_MAX) erros.orientacao = MSG_LISTAS.orientacao;
+  if (!nome || caracteres(nome) > NOME_LISTA_MAX) erros.nome = MSG_LISTAS.nome;
+  const orientacao = typeof o.orientacao === 'string' ? semInvalidosNoBanco(o.orientacao).trim() : ''; // SUS-110
+  if (caracteres(orientacao) > ORIENTACAO_LISTA_MAX) erros.orientacao = MSG_LISTAS.orientacao;
   if (!brutos.length) erros.geral = MSG_LISTAS.semGrupo;
 
   const ids = new Set<string>();
@@ -62,7 +63,7 @@ function validar(entrada: unknown): Validada {
     novo(g?.id);
     if (!Array.isArray(g.itens)) throw new ListaError({ geral: MSG_PLANO.invalido });
     const nomeGrupo = normalizarTexto(g.nome);
-    if (!nomeGrupo || nomeGrupo.length > NOME_GRUPO_MAX) erros[`grupo:${g.id}:nome`] = MSG_LISTAS.grupoNome;
+    if (!nomeGrupo || caracteres(nomeGrupo) > NOME_GRUPO_MAX) erros[`grupo:${g.id}:nome`] = MSG_LISTAS.grupoNome;
     if (!g.itens.length) erros[`grupo:${g.id}:itens`] = MSG_LISTAS.grupoVazio;
     const itens: ItemLido[] = [];
     for (const i of g.itens as Record<string, unknown>[]) {

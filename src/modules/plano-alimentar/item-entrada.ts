@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { MedidaDoItem } from '@/db/schema';
 import { gramasDaMedida, QTD_MEDIDA_MAX } from '@/modules/alimentos/medidas-constantes';
 import { idValido } from '@/modules/pacientes/base';
+import { semInvalidosNoBanco } from '@/lib/texto-seguro';
 import { arredondar } from '@/lib/numero';
 import { lerQuantidade } from './calculo';
 import { MSG_PLANO } from './constantes';
@@ -11,9 +12,12 @@ import { MSG_PLANO } from './constantes';
  * PUT do rascunho (`salvarRascunho`), "Minhas refeições" e as listas de substituição. Mudar a faixa de gramas, o schema
  * da medida ou o arredondamento aqui muda os três juntos.
  */
+// SUS-110 (regra 3): nome e plural da medida sem o NUL nem o surrogate sem par, antes de medir (o `jsonb` e o texto da medida
+// caseira recusariam com um trecho do plano no log e no erro do app)
+const textoDaMedida = z.string().transform(semInvalidosNoBanco).pipe(z.string().trim().min(1).max(60));
 export const medidaSchema = z.object({
-  nome: z.string().trim().min(1).max(60),
-  plural: z.string().trim().min(1).max(60),
+  nome: textoDaMedida,
+  plural: textoDaMedida,
   gramas: z.number().min(0.1).max(5000),
   qtd: z.number().gt(0).max(QTD_MEDIDA_MAX),
 });

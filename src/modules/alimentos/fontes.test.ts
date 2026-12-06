@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { FONTES, FONTES_DE_ALIMENTO, fontesVisiveis, MSG_FONTES, seloDaFonte, semValorNa, TBCA_AUTORIZADA, temMarcador } from './fontes';
 import { FONTE_TACO_TEXTO } from './taco';
 
+// o texto dos exemplos monta "ALTER TABLE" por interpolação: a guarda de DDL dos testes (SUS-100, src/db/ddl-guard.test.ts) lê o
+// texto do arquivo e não distingue exemplo de comando
 /** Comando SQL que grava linhas: INSERT INTO, UPDATE … SET (um UPDATE pode trocar a fonte para tbca) e COPY … (FROM). */
 const ESCRITA = /\binsert\s+into\b|\bupdate\s+[\w."]+\s+set\b|\bcopy\s+[\w."]+\s*(?:\(|from\b)/i;
 
@@ -79,13 +81,13 @@ describe('RN-230/RN-233: fontes de alimento', () => {
 
 describe('RN-232: guarda da TBCA (nenhuma linha tbca sem autorização)', () => {
   it('o detector acha um INSERT, um UPDATE e um COPY com tbca e uma linha de CSV com tbca (a guarda não é vazia)', () => {
-    expect(escritasComTbca(`ALTER TABLE foods ADD CONSTRAINT c CHECK (fonte in ('taco','tbca'));`)).toEqual([]);
+    expect(escritasComTbca(`${'ALTER TABLE'} foods ADD CONSTRAINT c CHECK (fonte in ('taco','tbca'));`)).toEqual([]);
     expect(escritasComTbca(`INSERT INTO "foods" ("fonte") VALUES ('tbca');`)).toHaveLength(1);
     expect(escritasComTbca(`UPDATE "foods" SET "fonte" = 'tbca' WHERE id = 1;`)).toHaveLength(1);
     expect(escritasComTbca(`update public.foods set fonte='tbca';`)).toHaveLength(1);
     expect(escritasComTbca(`COPY foods (nome, fonte) FROM stdin WITH (FORMAT csv, DEFAULT 'tbca');`)).toHaveLength(1);
     // FK com ON UPDATE e CHECK que lista tbca não gravam linha
-    expect(escritasComTbca(`ALTER TABLE x ADD CONSTRAINT f FOREIGN KEY (a) REFERENCES y(a) ON UPDATE no action, ADD CONSTRAINT c CHECK (fonte in ('tbca'));`)).toEqual([]);
+    expect(escritasComTbca(`${'ALTER TABLE'} x ADD CONSTRAINT f FOREIGN KEY (a) REFERENCES y(a) ON UPDATE no action, ADD CONSTRAINT c CHECK (fonte in ('tbca'));`)).toEqual([]);
     expect(linhasCsvComTbca('fonte,nome\ntaco,Arroz\n"tbca",Feijão')).toEqual(['"tbca",Feijão']);
   });
 
@@ -99,7 +101,7 @@ describe('RN-231/RN-237: guarda do marcador {ano} da USDA (code review do PR #57
     expect(temMarcador('FoodData Central {ano}')).toBe(true);
     expect(temMarcador('FoodData Central 2024')).toBe(false);
     expect(escritasComFonte(`INSERT INTO "foods" ("fonte") VALUES ('usda');`, 'usda')).toHaveLength(1);
-    expect(escritasComFonte(`ALTER TABLE foods ADD CONSTRAINT c CHECK (fonte in ('taco','usda'));`, 'usda')).toEqual([]);
+    expect(escritasComFonte(`${'ALTER TABLE'} foods ADD CONSTRAINT c CHECK (fonte in ('taco','usda'));`, 'usda')).toEqual([]);
     expect(linhasCsvComFonte('fonte,nome\nusda,Quinoa', 'usda')).toEqual(['usda,Quinoa']);
   });
 

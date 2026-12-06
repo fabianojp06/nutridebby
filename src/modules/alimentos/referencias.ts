@@ -4,7 +4,7 @@ import { uniqueViolation } from '@/db/errors';
 import { referenciasNutrientes, type ValoresDaReferencia } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { lerDecimal } from '@/lib/numero';
-import { normalizarTexto } from '@/lib/text';
+import { caracteres, normalizarTexto } from '@/lib/text';
 import { idValido } from '@/modules/pacientes/base';
 import { ehChaveNutriente, MICRO_MAX, NUTRIENTES } from './nutrientes';
 import { FONTE_REFERENCIA_MAX, FONTE_REFERENCIA_MIN, MSG_REFERENCIAS, NOME_REFERENCIA_MAX, type ReferenciaParaPlano } from './referencias-constantes';
@@ -50,10 +50,10 @@ function lerValor(v: unknown): number | null | false {
 function validar(e: EntradaReferencia): { nome: string; fonte: string; valores: ValoresDaReferencia } {
   const erros: Record<string, string> = {};
   const nome = normalizarTexto(e.nome);
-  if (!nome || nome.length > NOME_REFERENCIA_MAX) erros.nome = MSG_REFERENCIAS.nome;
+  if (!nome || caracteres(nome) > NOME_REFERENCIA_MAX) erros.nome = MSG_REFERENCIAS.nome;
   const fonte = normalizarTexto(e.fonte);
-  if (fonte.length < FONTE_REFERENCIA_MIN) erros.fonte = MSG_REFERENCIAS.fonte;
-  else if (fonte.length > FONTE_REFERENCIA_MAX) erros.fonte = MSG_REFERENCIAS.fonteLonga;
+  if (caracteres(fonte) < FONTE_REFERENCIA_MIN) erros.fonte = MSG_REFERENCIAS.fonte;
+  else if (caracteres(fonte) > FONTE_REFERENCIA_MAX) erros.fonte = MSG_REFERENCIAS.fonteLonga;
   const valores: ValoresDaReferencia = {};
   const entrada = e.valores;
   if (typeof entrada !== 'object' || entrada === null || Array.isArray(entrada)) throw new ReferenciaError({ geral: MSG_REFERENCIAS.valor });

@@ -113,6 +113,7 @@ describe('Plano 19 — foods: fonte, fonte_ref e nome_original (RN-230, I-2)', (
       'paciente_sem_insert',
       'paciente_sem_update',
       'publico_negado',
+      'recepcao_negada',
       'taco_leitura',
       'tenant_isolation',
     ]);

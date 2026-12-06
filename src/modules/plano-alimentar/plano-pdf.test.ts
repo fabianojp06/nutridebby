@@ -5,8 +5,10 @@ import { idTaco } from '@/modules/alimentos/taco';
 import { renderizarPlano } from './plano-pdf';
 import type { PlanoCompleto } from './tipos';
 
-// "Fonte: " e o texto da TACO saem em dois trechos do PDF, na mesma linha
-const RODAPE = 'Fonte:';
+// Plano 19 (rodapé em coluna, RN-233): a linha "Fontes:" e, abaixo, uma linha por fonte citada; o número da página fica na
+// linha da última citação (aqui, a da TACO, a única do plano de teste)
+const RODAPE = 'Fontes:';
+const CREDITO = 'TACO 4';
 
 function plano(refeicoes: number, itensPorRefeicao: number): PlanoCompleto {
   return {
@@ -30,9 +32,9 @@ function plano(refeicoes: number, itensPorRefeicao: number): PlanoCompleto {
 const renderizar = (p: PlanoCompleto) =>
   renderizarPlano({ plano: p, nutricionista: { nome: 'Debby Silva', crn: null }, paciente: 'Ana Souza', data: '01/10/2026', cor: '#047857', logo: null });
 
-/** SUS-99: em toda página, o crédito da fonte e o número "k/n" dentro da margem de baixo do A4 e na mesma linha. */
+/** SUS-99: em toda página, o crédito da fonte e o número "k/n" dentro da margem de baixo do A4 e na mesma linha (a do crédito). */
 function confereRodapes(pdf: Buffer) {
-  const rodapes = rodapesDoPdf(pdf, RODAPE);
+  const rodapes = rodapesDoPdf(pdf, CREDITO);
   expect(rodapes.length).toBe(paginasDoPdf(pdf));
   rodapes.forEach(({ rotulo, numero }, i) => {
     expect(rotulo, `rodapé da página ${i + 1}`).toBeDefined();
@@ -43,13 +45,14 @@ function confereRodapes(pdf: Buffer) {
     expect(numero!.x).toBeGreaterThan(rotulo!.x);
   });
   for (const [i, textos] of textosPorPagina(pdf).entries()) {
-    const rotulo = textos.find((t) => t.texto.startsWith(RODAPE))!;
-    expect(textos.some((t) => t.texto.startsWith('TACO 4') && Math.abs(t.y - rotulo.y) < 1), `crédito da TACO na página ${i + 1}`).toBe(true);
+    const rotulo = textos.find((t) => t.texto.startsWith(RODAPE));
+    expect(rotulo, `"Fontes:" na página ${i + 1}`).toBeDefined();
+    expect(textos.some((t) => t.texto.startsWith(CREDITO) && rotulo!.y > t.y), `crédito da TACO abaixo de "Fontes:" na página ${i + 1}`).toBe(true);
   }
 }
 
 describe('PDF do plano: rodapé (SUS-99)', () => {
-  it('plano longo (mais de 10 páginas) gera, com "Fonte: TACO" e o número da página dentro de cada página (o rodapé por `bottom` quebrava o @react-pdf 4.9)', async () => {
+  it('plano longo (mais de 10 páginas) gera, com "Fontes: TACO" e o número da página dentro de cada página (o rodapé por `bottom` quebrava o @react-pdf 4.9)', async () => {
     const avisos = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const pdf = await renderizar(plano(10, 60));
@@ -71,11 +74,11 @@ describe('PDF do plano: rodapé (SUS-99)', () => {
     confereRodapes(pdf);
   });
 
-  it('o corpo não encosta no rodapé: entre a última linha do corpo e a do rodapé, pelo menos uma linha (14 pt) e 10 pt de folga', async () => {
+  it('o corpo não encosta no rodapé: entre a última linha do corpo e a primeira do rodapé, pelo menos uma linha (14 pt) e 10 pt de folga', async () => {
     const pdf = await renderizar(plano(10, 60));
     for (const textos of textosPorPagina(pdf)) {
       const rodape = textos.find((t) => t.texto.startsWith(RODAPE))!;
-      const corpo = textos.filter((t) => Math.abs(t.y - rodape.y) >= 1); // fora da linha do rodapé
+      const corpo = textos.filter((t) => t.y > rodape.y + 1); // acima da primeira linha do rodapé ("Fontes:")
       expect(Math.min(...corpo.map((t) => t.y)) - rodape.y).toBeGreaterThanOrEqual(24);
     }
   });

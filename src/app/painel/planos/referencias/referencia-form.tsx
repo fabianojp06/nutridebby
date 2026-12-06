@@ -6,6 +6,7 @@ import { NUTRIENTES, UNIDADE_NA_TELA } from '@/modules/alimentos/nutrientes';
 import { FONTE_REFERENCIA_MAX, MSG_REFERENCIAS, NOME_REFERENCIA_MAX, nomeDoCampoDaReferencia } from '@/modules/alimentos/referencias-constantes';
 import { useFocoNoPrimeiroErro } from '../foco-no-erro';
 import type { ReferenciaState } from './actions';
+import { maxLengthPorCaracteres } from '@/lib/text';
 
 type Acao = (s: ReferenciaState, fd: FormData) => Promise<ReferenciaState>;
 // os campos ficam na faixa com rolagem da tabela: o contorno do foco vai para dentro, senão é cortado (D25)
@@ -25,8 +26,8 @@ export function ReferenciaForm({ acao, inicial, rotuloBotao }: { acao: Acao; ini
   useFocoNoPrimeiroErro(raiz, state.erros);
   return (
     <form ref={raiz} action={action} className="space-y-4" noValidate>
-      <Campo id="nome" rotulo="Nome" required maxLength={NOME_REFERENCIA_MAX} defaultValue={v.nome ?? ''} erro={e.nome} />
-      <Campo id="fonte" rotulo="Fonte" required maxLength={FONTE_REFERENCIA_MAX} defaultValue={v.fonte ?? ''} erro={e.fonte} />
+      <Campo id="nome" rotulo="Nome" required maxLength={maxLengthPorCaracteres(NOME_REFERENCIA_MAX)} defaultValue={v.nome ?? ''} erro={e.nome} />
+      <Campo id="fonte" rotulo="Fonte" required maxLength={maxLengthPorCaracteres(FONTE_REFERENCIA_MAX)} defaultValue={v.fonte ?? ''} erro={e.fonte} />
       <fieldset aria-describedby={e.valores ? 'valores-erro' : undefined} className="space-y-2">
         <legend className="font-medium">Metas e máximos do dia</legend>
         {e.valores && <p id="valores-erro" role="alert" data-foco-erro tabIndex={-1} className="text-sm text-erro">{e.valores}</p>}

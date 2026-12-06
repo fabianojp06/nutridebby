@@ -413,7 +413,7 @@ function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, 
           <textarea
             id={`${r.id}-descricao`}
             rows={4}
-            maxLength={MAX_TEXTO}
+            maxLength={maxLengthPorCaracteres(MAX_TEXTO)}
             disabled={somenteLeitura}
             value={r.descricao}
             onChange={(e) => despachar({ tipo: 'refeicao', id: r.id, campo: 'descricao', valor: e.target.value })}

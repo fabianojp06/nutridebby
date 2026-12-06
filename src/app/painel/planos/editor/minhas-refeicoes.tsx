@@ -8,6 +8,7 @@ import { TIPOS_DE_REFEICAO, type TipoDeRefeicao } from '@/modules/plano-alimenta
 import type { ModoPlano, RefeicaoPlano } from '@/modules/plano-alimentar/tipos';
 import { carregarMinhaRefeicaoAction, salvarComoMinhaRefeicaoAction } from '../refeicoes/actions';
 import { itemParaEnvio, type RefeicaoEstado } from './estado';
+import { maxLengthPorCaracteres } from '@/lib/text';
 
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 const BOTAO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-50';
@@ -109,7 +110,7 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
       <div className="mt-3 space-y-3">
         <div className="space-y-1">
           <label htmlFor={`${id}-nome`} className="block font-medium">Nome</label>
-          <input id={`${id}-nome`} value={nome} maxLength={NOME_MINHA_REFEICAO_MAX} onChange={(e) => setNome(e.target.value)} aria-invalid={erros.nome ? true : undefined} aria-describedby={erros.nome ? `${id}-nome-erro` : undefined} className={CAMPO} />
+          <input id={`${id}-nome`} value={nome} maxLength={maxLengthPorCaracteres(NOME_MINHA_REFEICAO_MAX)} onChange={(e) => setNome(e.target.value)} aria-invalid={erros.nome ? true : undefined} aria-describedby={erros.nome ? `${id}-nome-erro` : undefined} className={CAMPO} />
           {erros.nome && <p id={`${id}-nome-erro`} role="alert" className="text-sm text-erro">{erros.nome}</p>}
         </div>
         <div className="space-y-1">

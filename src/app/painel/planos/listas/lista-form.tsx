@@ -12,6 +12,7 @@ import { itemDoAlimento, itemEstadoDe, itemParaEnvio, referenciaDosEquivalentes,
 import { useFocoNoPrimeiroErro } from '../foco-no-erro';
 import { ItemDaBiblioteca } from '../item-da-biblioteca';
 import type { ListaState } from './actions';
+import { maxLengthPorCaracteres } from '@/lib/text';
 
 type Acao = (s: ListaState, fd: FormData) => Promise<ListaState>;
 type GrupoEstado = { id: string; nome: string; itens: ItemEstado[] };
@@ -54,7 +55,7 @@ export function ListaForm({ acao, lista, rotuloBotao }: { acao: Acao; lista: Lis
       </form>
       <div className="space-y-1">
         <label htmlFor="nome" className="block font-medium">Nome</label>
-        <input id="nome" value={nome} maxLength={NOME_LISTA_MAX} onChange={(ev) => setNome(ev.target.value)} aria-invalid={e.nome ? true : undefined} aria-describedby={e.nome ? 'nome-erro' : undefined} className={CAMPO} />
+        <input id="nome" value={nome} maxLength={maxLengthPorCaracteres(NOME_LISTA_MAX)} onChange={(ev) => setNome(ev.target.value)} aria-invalid={e.nome ? true : undefined} aria-describedby={e.nome ? 'nome-erro' : undefined} className={CAMPO} />
         {e.nome && <p id="nome-erro" role="alert" className="text-sm text-erro">{e.nome}</p>}
       </div>
       <div className="space-y-1">
@@ -63,7 +64,7 @@ export function ListaForm({ acao, lista, rotuloBotao }: { acao: Acao; lista: Lis
         <textarea
           id="orientacao"
           rows={3}
-          maxLength={ORIENTACAO_LISTA_MAX}
+          maxLength={maxLengthPorCaracteres(ORIENTACAO_LISTA_MAX)}
           value={orientacao}
           onChange={(ev) => setOrientacao(ev.target.value)}
           aria-invalid={e.orientacao ? true : undefined}
@@ -88,7 +89,7 @@ export function ListaForm({ acao, lista, rotuloBotao }: { acao: Acao; lista: Lis
               <input
                 id={`${g.id}-nome`}
                 value={g.nome}
-                maxLength={NOME_GRUPO_MAX}
+                maxLength={maxLengthPorCaracteres(NOME_GRUPO_MAX)}
                 onChange={(ev) => noGrupo(g.id, (x) => ({ ...x, nome: ev.target.value }))}
                 aria-invalid={erroNome ? true : undefined}
                 aria-describedby={erroNome ? `${g.id}-nome-erro` : undefined}

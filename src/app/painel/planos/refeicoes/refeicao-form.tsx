@@ -10,6 +10,7 @@ import { gramasDoItem, itemEstadoDe, itemParaEnvio, type ItemEstado } from '../e
 import { useFocoNoPrimeiroErro } from '../foco-no-erro';
 import { ItemDaBiblioteca } from '../item-da-biblioteca';
 import type { MinhaRefeicaoState } from './actions';
+import { maxLengthPorCaracteres } from '@/lib/text';
 
 type Acao = (s: MinhaRefeicaoState, fd: FormData) => Promise<MinhaRefeicaoState>;
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
@@ -43,7 +44,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
           <label htmlFor="nome" className="block font-medium">Nome</label>
-          <input id="nome" value={nome} maxLength={NOME_MINHA_REFEICAO_MAX} onChange={(ev) => setNome(ev.target.value)} aria-invalid={e.nome ? true : undefined} aria-describedby={e.nome ? 'nome-erro' : undefined} className={CAMPO} />
+          <input id="nome" value={nome} maxLength={maxLengthPorCaracteres(NOME_MINHA_REFEICAO_MAX)} onChange={(ev) => setNome(ev.target.value)} aria-invalid={e.nome ? true : undefined} aria-describedby={e.nome ? 'nome-erro' : undefined} className={CAMPO} />
           {erroCampo('nome', 'nome')}
         </div>
         <div className="space-y-1">
@@ -64,7 +65,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
         <div className="space-y-1">
           <label htmlFor="descricao" className="block font-medium">O que comer</label>
           <p id="descricao-dica" className="text-sm text-suave">{MSG_TEXTO_LIVRE.apareceNoApp}</p>
-          <textarea id="descricao" rows={4} maxLength={MAX_TEXTO} value={descricao} onChange={(ev) => setDescricao(ev.target.value)} aria-invalid={e.descricaoLivre ? true : undefined} aria-describedby={descritoPor('descricao-dica', e.descricaoLivre && 'descricao-erro')} className={CAMPO} />
+          <textarea id="descricao" rows={4} maxLength={maxLengthPorCaracteres(MAX_TEXTO)} value={descricao} onChange={(ev) => setDescricao(ev.target.value)} aria-invalid={e.descricaoLivre ? true : undefined} aria-describedby={descritoPor('descricao-dica', e.descricaoLivre && 'descricao-erro')} className={CAMPO} />
           {erroCampo('descricaoLivre', 'descricao')}
         </div>
       ) : (
@@ -90,7 +91,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
       <div className="space-y-1">
         <label htmlFor="observacao" className="block font-medium">Observação</label>
         <p id="observacao-dica" className="text-sm text-suave">{MSG_TEXTO_LIVRE.apareceNoApp}</p>
-        <textarea id="observacao" rows={2} maxLength={MAX_TEXTO} value={observacao} onChange={(ev) => setObservacao(ev.target.value)} aria-invalid={e.observacao ? true : undefined} aria-describedby={descritoPor('observacao-dica', e.observacao && 'observacao-erro')} className={CAMPO} />
+        <textarea id="observacao" rows={2} maxLength={maxLengthPorCaracteres(MAX_TEXTO)} value={observacao} onChange={(ev) => setObservacao(ev.target.value)} aria-invalid={e.observacao ? true : undefined} aria-describedby={descritoPor('observacao-dica', e.observacao && 'observacao-erro')} className={CAMPO} />
         {erroCampo('observacao', 'observacao')}
       </div>
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}

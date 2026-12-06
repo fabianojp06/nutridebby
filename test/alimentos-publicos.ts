@@ -3,8 +3,9 @@ import type { Pool, PoolClient } from 'pg';
 
 /**
  * Plano 19 (Tarefa 3): linhas de tabela pública (USDA, TBCA) só para os testes, no banco do Testcontainers. `foods` tem
- * FORCE RLS e nenhuma política de escrita em `tenant_id` nulo: a escrita segue o molde da `drizzle/0042_seed_medidas_ibge.sql`
- * (NO FORCE … FORCE na mesma transação). O banco do Vitest é um só para todos os arquivos: quem insere apaga no `afterAll`
+ * FORCE RLS e nenhuma política de escrita em `tenant_id` nulo: o `owner` dos testes é superusuário e RLS nunca vale para ele,
+ * então a escrita não precisa do molde da `drizzle/0042_seed_medidas_ibge.sql` (NO FORCE … FORCE): esse DDL pegaria
+ * AccessExclusiveLock em `foods` no banco compartilhado (SUS-100, `src/db/ddl-guard.test.ts`). O banco do Vitest é um só para todos os arquivos: quem insere apaga no `afterAll`
  * (`apagarPublicos`), e os testes que contam a tabela pública excluem as linhas com `fonte_ref` começando por `REF_DE_TESTE`.
  * Nunca usar fora dos testes (não há linha da USDA no PR do código, D29; nem TBCA sem autorização, RN-232).
  */
@@ -28,9 +29,7 @@ async function semForcarRls<T>(owner: Pool, fn: (c: PoolClient) => Promise<T>): 
   const c = await owner.connect();
   try {
     await c.query('begin');
-    await c.query('ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY');
     const r = await fn(c);
-    await c.query('ALTER TABLE "foods" FORCE ROW LEVEL SECURITY');
     await c.query('commit');
     return r;
   } catch (e) {

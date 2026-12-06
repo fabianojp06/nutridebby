@@ -82,8 +82,11 @@ describe('guarda dos congelados (RN-237): lerCongelados é o único leitor de me
         return [path.relative(path.resolve('.'), f), semComentarios(readFileSync(f, 'utf8'))] as const;
       }),
   );
-  /** Quem grava: o schema (tipo da coluna), a publicação (UPDATE … FROM foods) e o próprio leitor. */
-  const GRAVAM = ['src/db/schema/plano-alimentar.ts', 'src/modules/plano-alimentar/publicacao.ts', 'src/modules/plano-alimentar/congelados.ts'];
+  /**
+   * Quem grava: o schema (tipo da coluna), a publicação (UPDATE … FROM foods) e o próprio leitor. Plano 27: o schema de
+   * `recordatorio_itens` (`questionarios-metas.ts`) declara o mesmo formato na coluna dele (cópia do alimento escolhido).
+   */
+  const GRAVAM = ['src/db/schema/plano-alimentar.ts', 'src/db/schema/questionarios-metas.ts', 'src/modules/plano-alimentar/publicacao.ts', 'src/modules/plano-alimentar/congelados.ts'];
   /** Leem `meal_items.nutrientes` direto, sempre por `lerCongelados`. */
   const LEITORES = ['src/modules/plano-alimentar/carregar.ts', 'src/modules/portal/lista-compras.ts', 'src/modules/pacientes/exportacao-job.ts', 'src/modules/ia/resumo-dados.ts'];
 
