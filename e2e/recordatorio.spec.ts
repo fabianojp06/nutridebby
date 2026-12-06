@@ -22,15 +22,15 @@ test('CS-522: novo recordatório com dois alimentos e um item sem cadastro → s
 
   // a lista vazia e o botão
   await nutri.goto(`${prontuario}/anamnese/recordatorios`);
-  await expect(nutri.getByText('Nenhum recordatório.')).toBeVisible();
+  await expect(nutri.getByText('Nenhum recordatório.', { exact: true })).toBeVisible();
   expect(await violacoesNoPainel(nutri), 'lista vazia').toEqual([]);
 
   await recordatorioPeloPainel(nutri, prontuario);
   const total = nutri.getByRole('complementary');
   await expect(total.getByRole('heading', { name: 'Total do dia' })).toBeVisible();
   await expect(total.getByText(/^\d+ kcal$/)).toBeVisible();
-  await expect(total.getByText('1 item sem cálculo')).toBeVisible();
-  await expect(nutri.getByText('Sem cálculo')).toBeVisible();
+  await expect(total.getByText('1 item sem cálculo', { exact: true })).toBeVisible();
+  await expect(nutri.getByText('Sem cálculo', { exact: true })).toBeVisible();
 
   // editar a quantidade do primeiro alimento: o total muda no cliente, sem região viva; salvar mostra a mensagem
   const antes = await total.getByText(/^\d+ kcal$/).textContent();
@@ -41,8 +41,8 @@ test('CS-522: novo recordatório com dois alimentos e um item sem cadastro → s
   await expect(nutri.getByRole('status').filter({ hasText: 'Recordatório salvo.' })).toBeVisible();
 
   // micronutrientes
-  await nutri.getByText('Ver todos os nutrientes').click();
-  await expect(total.getByText('Cálcio')).toBeVisible();
+  await nutri.getByText('Ver todos os nutrientes', { exact: true }).click();
+  await expect(total.getByText('Cálcio', { exact: true })).toBeVisible();
 
   // a lista e a seção do Início
   await nutri.goto(`${prontuario}/anamnese/recordatorios`);
@@ -64,6 +64,7 @@ test('CS-522: novo recordatório com dois alimentos e um item sem cadastro → s
 test('o editor pede confirmação ao sair com mudança não salva e valida o dia relatado no servidor', async ({ browser }) => {
   test.setTimeout(180_000);
   const nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.127.51', { viewport: { width: 1280, height: 900 } });
+  await expect(nutri).toHaveURL(/\/painel$/); // o login termina antes do primeiro goto
   const s = sufixo();
   const prontuario = await criarPacientePeloFormulario(nutri, { nome: `Recordatório Sair ${s}`, email: `recordatorio-sair-${s}@nutridebby.test` });
   await nutri.goto(`${prontuario}/anamnese/recordatorios/novo`);
