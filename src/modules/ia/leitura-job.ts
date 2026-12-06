@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { recordAudit } from '@/modules/plataforma/audit';
 import { resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { buscarTenant, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
+import { processarLeituraBioimpedancia } from './bioimpedancia/job';
 import { soltarRelatoriosEncerrados } from './bioimpedancia/varredura';
 import { avisarCredencialInvalida, avisarTetoGlobal } from './alertas';
 import { autorizacaoDaTarefa, autorizacaoDoPaciente, motivoDoPaciente, situacaoParaTarefa, ultimaRetirada, vigentePara, type SituacaoAutorizacao } from './autorizacao';
@@ -17,7 +18,10 @@ import { estadoIaComPaciente, type ModoIA, type RetencaoIA } from './modo';
 import { custoMaximoDoArquivo, custoMicroUsd, MAX_TOKENS_LEITURA } from './precos';
 import { prepararLaudo, PreparoError } from './preparar-arquivo';
 import { ErroProvedor, type ArquivoPreparado, type PedidoLeitura, type ProvedorIA, type RespostaLeitura } from './provedor';
+import { encerrarComFalha, RepetirIaError } from './job-comum';
 import { SCHEMA_LEITURA, validarRespostaLeitura } from './resposta-leitura';
+
+export { RepetirIaError };
 
 /**
  * Plano 11 (spec v0.3 §4, §5.6): o job `ia`. Só o worker importa (guarda de grafo). Payload só ids; nada de conteúdo em
@@ -50,36 +54,18 @@ export type DepsJobIA = {
 };
 export type FimDoJob = 'pronta' | 'falhou' | 'ignorada';
 
-/** Relançado ao pg-boss: a falha aconteceu antes de o provedor processar (RN-105). */
-export class RepetirIaError extends Error {
-  override name = 'RepetirIaError';
-}
 
 const PROCESSANDO_MAX_MS = 15 * 60_000;
 const NA_FILA_MAX_MS = 30 * 60_000;
 
-async function encerrarComFalha(db: Db, ctx: TenantContext, tarefaId: string, motivo: MotivoFalha, reserva: 'estornar' | 'manter', agora: Date): Promise<void> {
-  await withTenant(
-    ctx,
-    async (tx) => {
-      const r = await tx
-        .update(iaTarefas)
-        .set({ status: 'falhou', erro: motivo, parametros: null, resultado: null, concluidoEm: agora, updatedAt: agora })
-        .where(and(eq(iaTarefas.id, tarefaId), inArray(iaTarefas.status, ['na_fila', 'processando'])))
-        .returning({ id: iaTarefas.id });
-      if (!r.length) return;
-      if (reserva === 'estornar') await estornar(tx, tarefaId, agora);
-      else await marcarIncerto(tx, tarefaId, agora);
-    },
-    db,
-  );
-  logger.warn({ tarefaId, tenantId: ctx.tenantId, motivo }, 'leitura de laudo pela IA não concluída');
-}
 
 export async function processarTarefaIA(d: DadosJobIA, deps: DepsJobIA): Promise<FimDoJob> {
   const agora = deps.agora ?? (() => new Date());
   const { db } = deps;
   const ctx: TenantContext = { tenantId: d.tenantId, role: 'worker' };
+  // Plano 21B (T5): o roteador por `tipo` (molde do assistente-job.ts): a leitura do relatório da balança tem o job dela
+  const [tipoDaTarefa] = await withTenant(ctx, (tx) => tx.select({ tipo: iaTarefas.tipo }).from(iaTarefas).where(eq(iaTarefas.id, d.tarefaId)), db);
+  if (tipoDaTarefa?.tipo === 'leitura_bioimpedancia') return processarLeituraBioimpedancia(d, deps);
   const alertas = deps.alertas ?? { credencial: (a: Date) => avisarCredencialInvalida(db, a, deps.appUrl), teto: (a: Date) => avisarTetoGlobal(db, a, deps.appUrl) };
   const falhar = async (motivo: MotivoFalha, reserva: 'estornar' | 'manter' = 'estornar'): Promise<FimDoJob> => {
     await encerrarComFalha(db, ctx, d.tarefaId, motivo, reserva, agora());
@@ -139,7 +125,7 @@ export async function processarTarefaIA(d: DadosJobIA, deps: DepsJobIA): Promise
     throw e;
   }
   const pedido: PedidoLeitura = {
-    modelo: t.modelo as ModeloIA, geo: deps.geo, sistema: SISTEMA_LEITURA, instrucao: INSTRUCAO_LEITURA, arquivo,
+    modelo: t.modelo as ModeloIA, geo: deps.geo, finalidade: 'exame', sistema: SISTEMA_LEITURA, instrucao: INSTRUCAO_LEITURA, arquivo,
     schema: SCHEMA_LEITURA, maxTokens: MAX_TOKENS_LEITURA, esforco: ESFORCO_LEITURA,
   };
   await deps.depoisDoPreparo?.();

@@ -18,19 +18,19 @@ export async function relatorioPendente(
   db: Db,
   ctx: TenantContext,
   patientId: string,
-  o: { dataDir?: string; status?: (typeof iaTarefas.$inferInsert)['status']; enviadoEm?: Date; extra?: Partial<typeof iaTarefas.$inferInsert>; ext?: 'pdf' | 'jpg' | 'png' } = {},
+  o: { dataDir?: string; conteudo?: Buffer; status?: (typeof iaTarefas.$inferInsert)['status']; enviadoEm?: Date; extra?: Partial<typeof iaTarefas.$inferInsert>; ext?: 'pdf' | 'jpg' | 'png' } = {},
 ): Promise<{ tarefaId: string; caminho: string }> {
   const ext = o.ext ?? 'pdf';
   const caminho = `${ctx.tenantId}/avaliacao_laudo/${randomUUID()}.${ext}`;
   await withTenant(
     ctx,
     (tx) =>
-      tx.insert(storedFiles).values({ tenantId: ctx.tenantId, tipo: 'avaliacao_laudo', caminho, bytes: PDF_RELATORIO.length, mime: ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : 'png'}`, patientId }),
+      tx.insert(storedFiles).values({ tenantId: ctx.tenantId, tipo: 'avaliacao_laudo', caminho, bytes: (o.conteudo ?? PDF_RELATORIO).length, mime: ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : 'png'}`, patientId }),
     db,
   );
   if (o.dataDir) {
     await mkdir(path.dirname(path.join(o.dataDir, caminho)), { recursive: true });
-    await writeFile(path.join(o.dataDir, caminho), PDF_RELATORIO);
+    await writeFile(path.join(o.dataDir, caminho), o.conteudo ?? PDF_RELATORIO);
   }
   const tarefaId = await tarefaNoBanco(db, ctx, patientId, null, {
     tipo: 'leitura_bioimpedancia',

@@ -1,4 +1,5 @@
 import { LIMITE_PAGINAS, type ModeloIA, type RegiaoIA } from './constantes';
+import { MAX_TOKENS_BIA } from './bioimpedancia/instrucoes';
 import type { UsoTokens } from './provedor';
 
 /**
@@ -55,11 +56,20 @@ export function tokensEntradaTeto(arquivo: { tipo: 'pdf'; paginas: number } | { 
 }
 
 /** RN-104 (worker, portão do envio, e avaliação): o teto pelas páginas contadas no preparo — sem count_tokens (D2/D4). */
-export function custoMaximoDoArquivo(modelo: ModeloIA, geo: RegiaoIA, arquivo: { tipo: 'pdf'; paginas: number } | { tipo: 'imagem' }): number {
-  return custoMaximoMicroUsd(modelo, geo, tokensEntradaTeto(arquivo), MAX_TOKENS_LEITURA);
+export function custoMaximoDoArquivo(modelo: ModeloIA, geo: RegiaoIA, arquivo: { tipo: 'pdf'; paginas: number } | { tipo: 'imagem' }, maxTokens: number = MAX_TOKENS_LEITURA): number {
+  return custoMaximoMicroUsd(modelo, geo, tokensEntradaTeto(arquivo), maxTokens);
 }
 
 /** RN-104 (app): o teto da tarefa sem abrir o arquivo (D2) — o PDF pelo limite de páginas. */
 export function reservaDaLeitura(modelo: ModeloIA, geo: RegiaoIA, arquivo: 'pdf' | 'imagem'): number {
   return custoMaximoDoArquivo(modelo, geo, arquivo === 'pdf' ? { tipo: 'pdf', paginas: LIMITE_PAGINAS } : { tipo: 'imagem' });
+}
+
+/**
+ * Plano 21B (RN-658, T5): o teto da leitura do relatório da balança — PDF de até 2 páginas (não 15) e a saída curta do
+ * `MAX_TOKENS_BIA`. O portão do worker acerta pelas páginas reais com a mesma conta (`custoMaximoDoArquivo` + `MAX_TOKENS_BIA`).
+ */
+export const PAGINAS_MAX_BIA = 2;
+export function reservaDaLeituraBia(modelo: ModeloIA, geo: RegiaoIA, arquivo: 'pdf' | 'imagem'): number {
+  return custoMaximoDoArquivo(modelo, geo, arquivo === 'pdf' ? { tipo: 'pdf', paginas: PAGINAS_MAX_BIA } : { tipo: 'imagem' }, MAX_TOKENS_BIA);
 }

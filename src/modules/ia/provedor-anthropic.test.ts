@@ -5,7 +5,7 @@ import { provedorAnthropic, TIMEOUT_MS } from './provedor-anthropic';
 const CHAVE = 'sk-ant-api03-' + 'x'.repeat(40);
 const pedido: PedidoLeitura = {
   modelo: 'claude-opus-5-5',
-  geo: 'us',
+  geo: 'us', finalidade: 'exame',
   sistema: 'SISTEMA',
   instrucao: 'INSTRUCAO',
   arquivo: { tipo: 'pdf', base64: 'JVBERi0xLjcK', paginas: 1 },

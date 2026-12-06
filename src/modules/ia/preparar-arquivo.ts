@@ -37,7 +37,7 @@ const BYTES_POR_AMOSTRA: Partial<Record<string, number>> = { uchar: 1, char: 1, 
 
 export class PreparoError extends Error {
   override name = 'PreparoError';
-  constructor(readonly motivo: 'arquivo_invalido' | 'laudo_longo' | 'pdf_com_senha') {
+  constructor(readonly motivo: 'arquivo_invalido' | 'laudo_longo' | 'relatorio_longo' | 'pdf_com_senha') {
     super(`preparo do laudo: ${motivo}`);
   }
 }
@@ -48,10 +48,10 @@ const cabeNoPedido = (bytes: number, limite: number) => Math.ceil(bytes / 3) * 4
  * D4 (Plano 14A): o limite do pedido é do provedor em uso (32 MB na API direta, 20 MB no Bedrock — ≈ 14 MB de arquivo
  * preparado, R-116). Acima dele, `arquivo_invalido` aqui, ANTES do portão: nada sai e nada é marcado como saído.
  */
-export async function prepararLaudo(conteudo: Buffer, o: { limitePedidoBytes?: number } = {}): Promise<ArquivoPreparado> {
+export async function prepararLaudo(conteudo: Buffer, o: { limitePedidoBytes?: number; maxPaginas?: number } = {}): Promise<ArquivoPreparado> {
   const limite = o.limitePedidoBytes ?? LIMITE_PEDIDO_BYTES;
   const tipo = conteudo.length ? detectarTipo(conteudo) : null;
-  if (tipo?.ext === 'pdf') return prepararPdf(conteudo, limite);
+  if (tipo?.ext === 'pdf') return prepararPdf(conteudo, limite, o.maxPaginas);
   if (tipo?.ext === 'jpg' || tipo?.ext === 'png') return prepararImagem(conteudo, limite);
   throw new PreparoError('arquivo_invalido');
 }
@@ -62,11 +62,12 @@ function registrarRecusa(etapa: 'pdf' | 'thread' | 'imagem', erro: unknown): voi
   logger.warn({ etapa, erro: nome.slice(0, 60) }, 'laudo recusado no preparo para a IA');
 }
 
-async function prepararPdf(conteudo: Buffer, limite: number): Promise<ArquivoPreparado> {
-  const saida = await lerPdfNaThread(conteudo);
+async function prepararPdf(conteudo: Buffer, limite: number, maxPaginas?: number): Promise<ArquivoPreparado> {
+  const saida = await lerPdfNaThread(conteudo, maxPaginas ?? LIMITE_PAGINAS);
   if ('motivo' in saida) {
     if (saida.erro) registrarRecusa('pdf', saida.erro);
-    throw new PreparoError(saida.motivo);
+    // Plano 21B: com limite de páginas próprio (o relatório da balança, 2), o motivo é o do relatório
+    throw new PreparoError(saida.motivo === 'laudo_longo' && maxPaginas !== undefined ? 'relatorio_longo' : saida.motivo);
   }
   if (!cabeNoPedido(saida.bytes.length, limite)) throw new PreparoError('arquivo_invalido');
   return { tipo: 'pdf', base64: Buffer.from(saida.bytes.buffer, saida.bytes.byteOffset, saida.bytes.byteLength).toString('base64'), paginas: saida.paginas };
@@ -77,7 +78,7 @@ async function prepararPdf(conteudo: Buffer, limite: number): Promise<ArquivoPre
  * (ERR_WORKER_OUT_OF_MEMORY), erro, saída sem resposta ou prazo vencido → arquivo_invalido. `execArgv: []`: a thread
  * não herda o `--import tsx` do worker; o Node 24 carrega o .ts apagando os tipos.
  */
-function lerPdfNaThread(conteudo: Buffer): Promise<SaidaDoPdf> {
+function lerPdfNaThread(conteudo: Buffer, limitePaginas: number): Promise<SaidaDoPdf> {
   return new Promise((resolve, reject) => {
     let respondeu = false;
     const invalido = (motivo: unknown) => {
@@ -89,7 +90,7 @@ function lerPdfNaThread(conteudo: Buffer): Promise<SaidaDoPdf> {
     let thread: Worker;
     try {
       thread = new Worker(new URL('./preparar-pdf-thread.ts', import.meta.url), {
-        workerData: { pdf: conteudo, limitePaginas: LIMITE_PAGINAS }, // copiado para a thread (o Buffer pode ser do pool)
+        workerData: { pdf: conteudo, limitePaginas }, // copiado para a thread (o Buffer pode ser do pool)
         execArgv: [],
         env: {}, // a thread não precisa do ambiente (credenciais) do worker
         resourceLimits: { maxOldGenerationSizeMb: HEAP_MAX_PDF_MB, maxYoungGenerationSizeMb: 16 },

@@ -19,6 +19,28 @@ export const RESPOSTA_SANDBOX = {
 } as const;
 
 /**
+ * Plano 21B (RNF-107): a leitura do relatório da balança, fictícia e fixa (nada vem do arquivo): 9 valores bons, uma massa
+ * com "1.234" (ambígua, para a conferência mostrar a linha bloqueada) e o resto não encontrado. Massa gorda + magra = peso.
+ */
+export const RESPOSTA_SANDBOX_BIA = {
+  documento_reconhecido: true,
+  data_medicao: '2026-08-28',
+  equipamento: 'Balança fictícia B-100',
+  valores: [
+    { id: 'peso_kg', valor_texto: '81,2', unidade: 'kg', pagina: 1 },
+    { id: 'perc_gordura', valor_texto: '24,4', unidade: '%', pagina: 1 },
+    { id: 'massa_gorda_kg', valor_texto: '19,8', unidade: 'kg', pagina: 1 },
+    { id: 'perc_massa_magra', valor_texto: '75,6', unidade: '%', pagina: 1 },
+    { id: 'massa_magra_kg', valor_texto: '61,4', unidade: 'kg', pagina: 1 },
+    { id: 'perc_agua', valor_texto: '55,1', unidade: '%', pagina: 1 },
+    { id: 'agua_kg', valor_texto: '44,7', unidade: 'kg', pagina: 1 },
+    { id: 'gordura_visceral_nivel', valor_texto: '7', unidade: null, pagina: 1 },
+    { id: 'idade_metabolica', valor_texto: '34', unidade: 'anos', pagina: 1 },
+    { id: 'peso_residual_kg', valor_texto: '1.234', unidade: 'kg', pagina: 1 },
+  ],
+} as const;
+
+/**
  * Plano 14B (RNF-107): o `gerar` do sandbox — sem rede e com respostas fixas, sem nenhum nome real; os alimentos vêm do que
  * a busca devolveu (o id local "A1" do primeiro resultado). Resumo: cita o primeiro índice enviado e traz uma frase sem
  * fonte (o worker a retira, D13). Rascunho e modelos: pede `buscar_alimentos` e, com o resultado, devolve o plano (ou o
@@ -94,7 +116,8 @@ export function provedorSandbox(): ProvedorIA {
     aceita: () => true,
     async lerDocumento(p: PedidoLeitura): Promise<RespostaLeitura> {
       const id = createHash('sha256').update(p.arquivo.base64).digest('hex').slice(0, 12);
-      return { tipo: 'ok', texto: JSON.stringify(RESPOSTA_SANDBOX), uso: { entrada: 8000, cacheLeitura: 0, cacheGravacao: 0, saida: 900, geo: p.geo }, requestId: `sandbox-${id}` };
+      const resposta = p.finalidade === 'bioimpedancia' ? RESPOSTA_SANDBOX_BIA : RESPOSTA_SANDBOX;
+      return { tipo: 'ok', texto: JSON.stringify(resposta), uso: { entrada: 8000, cacheLeitura: 0, cacheGravacao: 0, saida: 900, geo: p.geo }, requestId: `sandbox-${id}` };
     },
     async gerar(p: PedidoGeracao): Promise<RespostaGeracao> {
       const base = { uso: USO_SANDBOX(p.geo), requestId: 'sandbox-gerar' };

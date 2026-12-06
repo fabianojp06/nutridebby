@@ -296,3 +296,12 @@ describe('preparo do laudo (A-D7, RN-110): o que sai do sistema', () => {
     }
   }, 180_000);
 });
+
+describe('Plano 21B (T5): limite de páginas por parâmetro', () => {
+  it('maxPaginas: 2 → relatorio_longo com 3 páginas; o exame continua com laudo_longo só acima de 15', async () => {
+    await expect(prepararLaudo(await pdfDeTeste({ paginas: 3 }), { maxPaginas: 2 })).rejects.toMatchObject({ motivo: 'relatorio_longo' });
+    const dois = await prepararLaudo(await pdfDeTeste({ paginas: 2 }), { maxPaginas: 2 });
+    expect(dois).toMatchObject({ tipo: 'pdf', paginas: 2 });
+    expect(await prepararLaudo(await pdfDeTeste({ paginas: 3 }))).toMatchObject({ tipo: 'pdf', paginas: 3 });
+  });
+});
