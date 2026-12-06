@@ -447,6 +447,14 @@ describe('Plano 21 — a avaliação física no Histórico de acessos', () => {
   });
 });
 
+describe('nomesDosAtores (Plano 21, AF-D63; a mesma consulta do Histórico de acessos)', () => {
+  it('devolve nome e papel por id e ignora ids inexistentes, repetidos ou que não são uuid', async () => {
+    const m = await nomesDosAtores(app.db, [nutriId, nutriId, randomUUID(), 'nao-e-uuid']);
+    expect([...m.entries()]).toEqual([[nutriId, { nome: 'Debby Silva', papel: 'nutri' }]]);
+    expect((await nomesDosAtores(app.db, [])).size).toBe(0);
+  });
+});
+
 describe('Plano 29 — o Google Agenda no Histórico de acessos', () => {
   it('o exportar do worker e o rótulo da entidade (§6.2)', () => {
     expect(ENTIDADE_ROTULO.google_agenda).toBe('Google Agenda');

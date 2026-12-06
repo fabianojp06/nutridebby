@@ -1,7 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { itensDoMenu } from '@/app/painel/navegacao';
-import { FORA_DA_BUSCA, hrefsSemDecisao, semAcento, TELAS_DO_PAINEL, telasDaBusca } from './telas';
+import { secoesPermitidas } from '@/modules/relatorios/acesso';
+import { ROTAS_DA_RECEPCAO } from '@/app/painel/rotas-da-recepcao';
+import { FORA_DA_BUSCA, hrefsSemDecisao, semAcento, TELAS_DA_RECEPCAO, TELAS_DO_PAINEL, telasDaBusca } from './telas';
 
 const TODAS = { exames: true, duvidas: true };
 const NENHUMA = { exames: false, duvidas: false };
@@ -34,7 +37,7 @@ describe('TELAS_DO_PAINEL (RN-590, SP-D35)', () => {
     }
   });
 
-  it('rótulos e hrefs únicos; caminho e sinônimos preenchidos; só a nutricionista até a T10b', () => {
+  it('rótulos e hrefs únicos; caminho e sinônimos preenchidos; papéis: a nutricionista em todas, a recepção só nas de TELAS_DA_RECEPCAO', () => {
     const rotulos = TELAS_DO_PAINEL.map((t) => semAcento(t.rotulo));
     expect(new Set(rotulos).size).toBe(rotulos.length);
     const hrefs = TELAS_DO_PAINEL.map((t) => t.href);
@@ -42,7 +45,7 @@ describe('TELAS_DO_PAINEL (RN-590, SP-D35)', () => {
     for (const t of TELAS_DO_PAINEL) {
       expect(t.caminho.trim().length, t.rotulo).toBeGreaterThan(0);
       expect(t.sinonimos.length, t.rotulo).toBeGreaterThan(0);
-      expect(t.papeis).toEqual(['nutri']);
+      expect(t.papeis, t.rotulo).toEqual(TELAS_DA_RECEPCAO.includes(t.href) ? ['nutri', 'recepcao'] : ['nutri']);
     }
   });
 
@@ -113,5 +116,85 @@ describe('guarda inversa do catálogo (SP-D71)', () => {
 
   it('controle positivo: um destino novo, fora dos dois, quebra a guarda', () => {
     expect(hrefsSemDecisao(['/painel/pacientes', '/painel/rascunho-de-tela-nova'])).toEqual(['/painel/rascunho-de-tela-nova']);
+  });
+});
+
+describe('telas da recepção (T10b, RN-596, RE-D15)', () => {
+  const daRecepcao = (termo: string, financeiro?: boolean) => telasDaBusca(termo, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro }).map((i) => i.href);
+
+  it('toda tela com `recepcao` em papeis tem o href em ROTAS_DA_RECEPCAO (e a lista de telas está toda no catálogo)', () => {
+    const comRecepcao = TELAS_DO_PAINEL.filter((t) => t.papeis.includes('recepcao')).map((t) => t.href);
+    expect(comRecepcao.sort()).toEqual([...TELAS_DA_RECEPCAO].sort());
+    for (const href of comRecepcao) expect(ROTAS_DA_RECEPCAO, href).toContain(href);
+  });
+
+  it('guarda inversa: toda página estática de ROTAS_DA_RECEPCAO que está no catálogo é achada pela recepção (a tela nova não fica de fora por esquecimento)', () => {
+    const noCatalogo = new Map(TELAS_DO_PAINEL.map((t) => [t.href, t]));
+    // as abas dos Relatórios compartilham a rota, mas a seção decide (RN-480): a recepção só tem as de `secoesPermitidas`
+    const secoes = secoesPermitidas({ papel: 'recepcao', financeiro: true });
+    for (const rota of ROTAS_DA_RECEPCAO) {
+      const t = noCatalogo.get(rota);
+      const secao = /^\/painel\/relatorios\/([a-z]+)$/.exec(rota)?.[1];
+      const deveTer = secao === undefined || secoes.includes(secao as never);
+      if (t) expect(t.papeis.includes('recepcao'), rota).toBe(deveTer);
+    }
+  });
+
+  it('o catálogo da recepção é só do menu dela, do cadastro e da agenda (nada de Configurações, Site, Conteúdos, Mensagens, Tarefas)', () => {
+    for (const q of ['configurações', 'site', 'conteúdos', 'mensagens', 'tarefas', 'alimentos', 'whatsapp', 'segurança', 'exames', 'diários', 'prescrição', 'metas', 'questionários', 'locais', 'aniversariantes']) {
+      expect(daRecepcao(q, true), q).toEqual([]);
+    }
+    expect(daRecepcao('pacientes')).toContain('/painel/pacientes');
+    expect(daRecepcao('relatórios')).toContain('/painel/relatorios');
+  });
+
+  it('o Financeiro só com a permissão (ausente = sem); a nutricionista acha sempre', () => {
+    expect(daRecepcao('financeiro').filter((h) => h.startsWith('/painel/financeiro'))).toEqual([]);
+    expect(daRecepcao('financeiro', false)).not.toContain('/painel/financeiro');
+    expect(daRecepcao('financeiro', true)).toContain('/painel/financeiro');
+    expect(telasDaBusca('financeiro', { papel: 'nutri', ligadas: TODAS, limite: 20 }).map((i) => i.href)).toContain('/painel/financeiro');
+    expect(TELAS_DO_PAINEL.filter((t) => t.exigeFinanceiro).map((t) => t.href).sort()).toEqual(['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios', '/painel/relatorios/financeiro']);
+  });
+
+  it('o menu da recepção (com a permissão) está todo no catálogo dela', () => {
+    for (const i of itensDoMenu({ exames: false, papel: 'recepcao', financeiro: true })) expect(daRecepcao(i.rotulo, true), i.rotulo).toContain(i.href);
+  });
+});
+
+/** Toda `page.tsx` estática de `src/app/painel` (sem segmento dinâmico), como rota. */
+function paginasDoPainel(dir = 'src/app/painel'): string[] {
+  return readdirSync(dir).flatMap((nome) => {
+    const caminho = join(dir, nome);
+    if (statSync(caminho).isDirectory()) return nome.startsWith('[') ? [] : paginasDoPainel(caminho);
+    return nome === 'page.tsx' ? [`/${dir.replace(/^src\/app\//, '')}`] : [];
+  });
+}
+
+describe('guarda de página do catálogo (T10d)', () => {
+  it('toda página estática do painel está no catálogo ou em FORA_DA_BUSCA, salvo as de criação (`/novo`, `/nova`), que se alcançam pela lista (telas e abas novas não ficam de fora por esquecimento)', () => {
+    const paginas = paginasDoPainel();
+    expect(paginas.length).toBeGreaterThan(40);
+    const decididas = new Set([...TELAS_DO_PAINEL.map((t) => t.href), ...Object.keys(FORA_DA_BUSCA)]);
+    const semDecisao = paginas.filter((p) => !/\/(novo|nova)$/.test(p) && !decididas.has(p));
+    expect(semDecisao).toEqual([]);
+  });
+
+  it('controle positivo: a guarda enxerga as páginas que entraram depois do PR 1 (aba de relatórios, impressão da agenda, nova conversa)', () => {
+    const paginas = paginasDoPainel();
+    expect(paginas).toEqual(expect.arrayContaining(['/painel/relatorios/agenda', '/painel/agenda/imprimir', '/painel/mensagens/nova']));
+    for (const href of ['/painel/relatorios/agenda', '/painel/agenda/imprimir', '/painel/mensagens/nova', '/painel/site/previa']) {
+      expect(TELAS_DO_PAINEL.map((t) => t.href), href).toContain(href);
+    }
+  });
+
+  it('as abas dos Relatórios: a recepção acha a da Agenda (e a de receitas só com o Financeiro); Atendimentos, Planos e Ranking são só da nutricionista', () => {
+    const rec = (q: string, financeiro?: boolean) => telasDaBusca(q, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro }).map((i) => i.href);
+    expect(rec('faltas')).toContain('/painel/relatorios/agenda');
+    expect(rec('receita por período')).toEqual([]);
+    expect(rec('receita por período', true)).toContain('/painel/relatorios/financeiro');
+    for (const q of ['atendimentos', 'planos alimentares', 'ranking']) expect(rec(q, true), q).not.toEqual(expect.arrayContaining(['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']));
+    for (const href of ['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']) expect(TELAS_DO_PAINEL.find((t) => t.href === href)?.papeis, href).toEqual(['nutri']);
+    expect(achar('ranking').map((i) => i.href)).toContain('/painel/relatorios/ranking');
+    expect(rec('imprimir')).toContain('/painel/agenda/imprimir');
   });
 });

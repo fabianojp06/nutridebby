@@ -7,6 +7,7 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/paci
 import { tenants, user } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
+import { salvarLocal, arquivarLocal } from '@/modules/agenda/locais';
 import { opinioesParaPrevia } from './opinioes';
 import { carregarPreviaDoSite, carregarSitePublico, metadadosDoSite, type SitePublico } from './publico';
 import { publicarSite, salvarSite, tirarDoAr, type EntradaDoSite } from './site';
@@ -37,6 +38,7 @@ const entrada = (extra: Partial<EntradaDoSite> = {}): EntradaDoSite => ({
   mostrarEmail: false,
   mostrarTelefone: false,
   mostrarWhatsapp: false,
+  mostrarLocais: true,
   ...extra,
 });
 
@@ -50,7 +52,7 @@ async function publicado(extra: Partial<EntradaDoSite> = {}, perfil: Partial<typ
   await publicarSite(T.ctx, entrada(extra), deps);
   return T;
 }
-const CHAVES = ['apresentacao', 'areas', 'chamada', 'contatos', 'cor', 'crn', 'estilo', 'formacao', 'fotoPath', 'indexavel', 'nome', 'opinioes', 'redes', 'tenantId'];
+const CHAVES = ['apresentacao', 'areas', 'chamada', 'contatos', 'cor', 'crn', 'estilo', 'formacao', 'fotoPath', 'indexavel', 'locais', 'nome', 'opinioes', 'redes', 'tenantId'];
 
 describe('carregarSitePublico (RN-570, chaves fechadas)', () => {
   it('site publicado: o objeto tem só as chaves do site, com os valores salvos e os do Perfil', async () => {
@@ -189,6 +191,7 @@ describe('metadadosDoSite (RN-571)', () => {
     redes: [],
     contatos: {},
     opinioes: { media: null, total: null, itens: [] },
+    locais: [],
     ...extra,
   });
 
@@ -248,6 +251,67 @@ describe('carregarPreviaDoSite (US-562)', () => {
  * T9b (US-569, RN-582, SP-D40, item 23): as opiniões no objeto do site — só pelas funções de projeção (o `publico` não lê
  * `opinioes`) e, na prévia, por `opinioesParaPrevia`. Semente pelo dono (contexto vazio: o gatilho deixa as datas e a moderação).
  */
+describe('Onde atendo (T10a, RN-572, SP-D74)', () => {
+  type Ctx = Awaited<ReturnType<typeof consultorio>>['ctx'];
+  const local = (ctx: Ctx, input: Record<string, unknown>) => salvarLocal(ctx, null, input, deps);
+
+  it('só os locais com agendamento pelo paciente, na ordem da projeção; endereço só com "Mostrar o endereço"; online como "{nome} · Online"', async () => {
+    const T = await consultorio();
+    await local(T.ctx, { nome: 'Clínica Centro', tipo: 'presencial', cidade: 'São Paulo', endereco: 'Rua A, 10', mostrarEndereco: 'on', agendamentoOnline: 'on' });
+    await local(T.ctx, { nome: 'Consultório Norte', tipo: 'presencial', cidade: 'Campinas', endereco: 'Rua B, 20', agendamentoOnline: 'on' });
+    await local(T.ctx, { nome: 'Sala interna', tipo: 'presencial', cidade: 'Santos', endereco: 'Rua C, 30', mostrarEndereco: 'on' }); // sem agendamento: fora
+    await local(T.ctx, { nome: 'Teleconsulta', tipo: 'online', linkSala: 'https://meet.exemplo.com/sala-secreta', agendamentoOnline: 'on' });
+    await publicarSite(T.ctx, entrada(), deps);
+    const s = (await carregarSitePublico(T.slug, deps))!;
+    expect(s.locais).toEqual([
+      { nome: 'Clínica Centro', cidade: 'São Paulo', endereco: 'Rua A, 10' },
+      { nome: 'Consultório Norte', cidade: 'Campinas', endereco: null },
+      { nome: 'Teleconsulta · Online', cidade: null, endereco: null },
+    ]);
+    // chaves fechadas: nunca o link da sala, nem o nome do local sem agendamento
+    const json = JSON.stringify(s);
+    expect(json).not.toContain('sala-secreta');
+    expect(json).not.toContain('Sala interna');
+    expect(json).not.toContain('Santos');
+    for (const l of s.locais) expect(Object.keys(l).sort()).toEqual(['cidade', 'endereco', 'nome']);
+  });
+
+  it('local arquivado não aparece', async () => {
+    const T = await consultorio();
+    await local(T.ctx, { nome: 'Clínica Nova', tipo: 'presencial', cidade: 'Niterói', agendamentoOnline: 'on' }); // o primeiro vira o principal
+    const a = await local(T.ctx, { nome: 'Clínica Antiga', tipo: 'presencial', cidade: 'Rio', endereco: 'Rua D', mostrarEndereco: 'on', agendamentoOnline: 'on' });
+    await arquivarLocal(T.ctx, a.id, deps);
+    await publicarSite(T.ctx, entrada(), deps);
+    expect((await carregarSitePublico(T.slug, deps))!.locais.map((l) => l.nome)).toEqual(['Clínica Nova']);
+  });
+
+  it('chave "Mostrar onde atendo" desligada → a seção some; sem a linha do site, o padrão é ligada', async () => {
+    const T = await consultorio();
+    await local(T.ctx, { nome: 'Clínica Centro', tipo: 'presencial', cidade: 'São Paulo', agendamentoOnline: 'on' });
+    await publicarSite(T.ctx, entrada({ mostrarLocais: false }), deps);
+    expect((await carregarSitePublico(T.slug, deps))!.locais).toEqual([]);
+    await salvarSite(T.ctx, entrada({ mostrarLocais: true }), deps);
+    expect((await carregarSitePublico(T.slug, deps))!.locais).toHaveLength(1);
+    const semLinha = await consultorio();
+    await local(semLinha.ctx, { nome: 'Outro', tipo: 'presencial', cidade: 'Recife', agendamentoOnline: 'on' });
+    expect((await carregarPreviaDoSite(semLinha.ctx, deps)).site.locais).toHaveLength(1);
+  });
+
+  it('prévia × público: o mesmo objeto de locais; nenhuma consulta a audit_log', async () => {
+    const T = await consultorio();
+    await local(T.ctx, { nome: 'Clínica Centro', tipo: 'presencial', cidade: 'São Paulo', endereco: 'Rua A, 10', mostrarEndereco: 'on', agendamentoOnline: 'on' });
+    await local(T.ctx, { nome: 'Teleconsulta', tipo: 'online', linkSala: 'https://meet.exemplo.com/x', agendamentoOnline: 'on' });
+    await local(T.ctx, { nome: 'Só interno', tipo: 'presencial', cidade: 'Y', endereco: 'Z' });
+    await publicarSite(T.ctx, entrada(), deps);
+    const total = async () => ((await owner.db.execute<{ n: number }>(sql`select count(*)::int as n from audit_log where tenant_id = ${T.tenantId}`)).rows[0]).n;
+    const antes = await total();
+    const previa = (await carregarPreviaDoSite(T.ctx, deps)).site;
+    expect(previa.locais).toEqual((await carregarSitePublico(T.slug, deps))!.locais);
+    expect(previa.locais).toHaveLength(2);
+    expect(await total()).toBe(antes);
+  });
+});
+
 describe('as opiniões no site (US-569)', () => {
   const comoDono = async (q: SQL) => (await owner.db.execute(q)).rows as Record<string, unknown>[];
   type Op = { nota?: number; comentario?: string | null; nome?: string; publicada?: boolean; autorizada?: boolean; resposta?: string; moderada?: string; paciente?: Parameters<typeof novoPaciente>[2]; semConta?: boolean };

@@ -1,6 +1,6 @@
 import { formatarDecimal } from '@/lib/numero';
 import { formatarData } from '@/modules/pacientes/datas';
-import type { Diferenca, SerieEvolucao } from '@/modules/pacientes/evolucao-regras';
+import type { DiferencaDoApp, SerieDoApp } from '@/modules/pacientes/evolucao-regras';
 
 /**
  * Plano 16 (US-194 "Todas as medidas", molde F-Medidas): uma coluna por avaliação, uma linha por medida e a coluna
@@ -8,7 +8,7 @@ import type { Diferenca, SerieEvolucao } from '@/modules/pacientes/evolucao-regr
  * teclado (WCAG 1.4.10 admite rolagem em tabela; a página nunca rola na horizontal); th com scope. Células com padding
  * (o preflight do Tailwind zera o de th/td), datas e números sem quebra, algarismos tabulares e alinhados à direita (com o cabeçalho das colunas).
  */
-export function TabelaMedidas({ series, diferencas, desde }: { series: SerieEvolucao[]; diferencas: Diferenca[]; desde: string }) {
+export function TabelaMedidas({ series, diferencas, desde }: { series: SerieDoApp[]; diferencas: DiferencaDoApp[]; desde: string }) {
   const datas = [...new Set(series.flatMap((s) => s.pontos.map((p) => p.data)))].sort();
   return (
     <div role="region" aria-labelledby="tabela-medidas" tabIndex={0} className="overflow-x-auto p-2 focus-visible:outline-offset-[-3px]">

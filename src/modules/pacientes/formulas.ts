@@ -1,76 +1,19 @@
 import { arredondar } from '@/lib/numero';
+import type { Sexo } from './formulas-composicao';
 
 /**
  * Apêndice A da spec (validar com a nutricionista, P-08). Funções puras: o servidor calcula o que
  * grava; o navegador usa as mesmas para a prévia ao vivo. Unidades: kg, cm, anos, mm.
+ *
+ * Plano 21 (T2): a composição corporal (`Sexo`, `DOBRAS`, `siri`, `densidadeJP`, `calcularGordura`, os protocolos…) mora em
+ * `formulas-composicao.ts` e volta daqui por reexport, para os importadores de hoje. Nenhum arquivo puro importa este.
  */
-export type Sexo = 'F' | 'M';
-export type Protocolo = 'jp3' | 'jp7';
-
-export const DOBRAS = [
-  { id: 'peitoral', rotulo: 'Peitoral' },
-  { id: 'axilar_media', rotulo: 'Axilar média' },
-  { id: 'triceps', rotulo: 'Tríceps' },
-  { id: 'subescapular', rotulo: 'Subescapular' },
-  { id: 'abdominal', rotulo: 'Abdominal' },
-  { id: 'suprailiaca', rotulo: 'Supra-ilíaca' },
-  { id: 'coxa', rotulo: 'Coxa' },
-] as const;
-export type DobraId = (typeof DOBRAS)[number]['id'];
-
-const JP3: Record<Sexo, DobraId[]> = { M: ['peitoral', 'abdominal', 'coxa'], F: ['triceps', 'suprailiaca', 'coxa'] };
-
-export function dobrasDoProtocolo(p: Protocolo, sexo: Sexo): DobraId[] {
-  return p === 'jp3' ? JP3[sexo] : DOBRAS.map((d) => d.id);
-}
+export * from './formulas-composicao';
 
 /** IMC = P / (A/100)². */
 export function imc(pesoKg: number, alturaCm: number): number {
   const m = alturaCm / 100;
   return pesoKg / (m * m);
-}
-
-// D = a − b·S + c·S² − d·I
-const COEF_JP: Record<Protocolo, Record<Sexo, readonly [number, number, number, number]>> = {
-  jp3: { M: [1.10938, 0.0008267, 0.0000016, 0.0002574], F: [1.0994921, 0.0009929, 0.0000023, 0.0001392] },
-  jp7: { M: [1.112, 0.00043499, 0.00000055, 0.00028826], F: [1.097, 0.00046971, 0.00000056, 0.00012828] },
-};
-
-export function densidadeJP(p: Protocolo, sexo: Sexo, somaMm: number, idade: number): number {
-  const [a, b, c, d] = COEF_JP[p][sexo];
-  return a - b * somaMm + c * somaMm * somaMm - d * idade;
-}
-
-/** Siri: %G = 495 / D − 450. */
-export const siri = (densidade: number): number => 495 / densidade - 450;
-
-/**
- * Normalização única das dobras (servidor e prévia do navegador): cada valor arredondado a 1 casa,
- * como é gravado; fora de [1, 100] mm (ou não numérico) vale ausente.
- */
-export function dobrasNormalizadas(brutas: Partial<Record<DobraId, number | null | undefined>>): Partial<Record<DobraId, number>> {
-  const r: Partial<Record<DobraId, number>> = {};
-  for (const d of DOBRAS) {
-    const v = brutas[d.id];
-    if (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 100) r[d.id] = arredondar(v, 1);
-  }
-  return r;
-}
-
-export type ResultadoGordura = { ok: true; densidade: number; percGordura: number } | { ok: false; faltando: DobraId[] };
-
-/**
- * %G do protocolo. Faltando dobra, não calcula (US-013 "Dobra faltando"). A densidade gravada tem 5
- * casas e o %G 2, mas o %G sai da densidade SEM arredondar (arredondar antes muda a 2ª casa).
- */
-export function calcularGordura(p: Protocolo, sexo: Sexo, idade: number, dobras: Partial<Record<DobraId, number | null>>): ResultadoGordura {
-  if (!Number.isFinite(idade)) throw new RangeError('Idade inválida para o cálculo do % de gordura');
-  const necessarias = dobrasDoProtocolo(p, sexo);
-  const faltando = necessarias.filter((d) => !(typeof dobras[d] === 'number' && Number.isFinite(dobras[d]) && (dobras[d] as number) >= 0));
-  if (faltando.length) return { ok: false, faltando };
-  const soma = necessarias.reduce((s, d) => s + (dobras[d] as number), 0);
-  const densidade = densidadeJP(p, sexo, soma, idade);
-  return { ok: true, densidade: arredondar(densidade, 5), percGordura: arredondar(siri(densidade), 2) };
 }
 
 export type FormulaTmb = 'harris_benedict' | 'mifflin' | 'fao_oms';

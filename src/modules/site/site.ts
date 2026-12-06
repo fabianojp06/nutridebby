@@ -30,6 +30,7 @@ export type EntradaDoSite = {
   mostrarEmail: boolean;
   mostrarTelefone: boolean;
   mostrarWhatsapp: boolean;
+  mostrarLocais: boolean;
 };
 
 /** O site como o editor mostra (sem linha: os padrões, RN-561). */
@@ -46,6 +47,7 @@ export type SiteDoEditor = {
   mostrarEmail: boolean;
   mostrarTelefone: boolean;
   mostrarWhatsapp: boolean;
+  mostrarLocais: boolean;
 };
 
 /** Recusa da validação (ou do Perfil, ao publicar): campo → mensagem. Itens das listas: `areas.{i}`, `formacao.{i}`. */
@@ -102,6 +104,7 @@ export function lerFormularioDoSite(fd: FormData): EntradaDoSite {
     mostrarEmail: fd.get('mostrarEmail') === 'on',
     mostrarTelefone: fd.get('mostrarTelefone') === 'on',
     mostrarWhatsapp: fd.get('mostrarWhatsapp') === 'on',
+    mostrarLocais: fd.get('mostrarLocais') === 'on',
   };
 }
 
@@ -156,6 +159,7 @@ export const siteSchema = (hostDoApp: string) =>
       mostrarEmail: z.boolean(),
       mostrarTelefone: z.boolean(),
       mostrarWhatsapp: z.boolean(),
+      mostrarLocais: z.boolean(),
     })
     .superRefine((d, c) => {
       const problema: Problema = (path, message) => c.addIssue({ code: 'custom', path, message });
@@ -194,6 +198,7 @@ function validar(entrada: EntradaDoSite, hostDoApp: string) {
     mostrarEmail: d.mostrarEmail,
     mostrarTelefone: d.mostrarTelefone,
     mostrarWhatsapp: d.mostrarWhatsapp,
+    mostrarLocais: d.mostrarLocais,
   };
 }
 
@@ -288,6 +293,7 @@ export async function carregarSite(ctx: TenantContext, deps: Deps = {}): Promise
         mostrarEmail: l?.mostrarEmail ?? false,
         mostrarTelefone: l?.mostrarTelefone ?? false,
         mostrarWhatsapp: l?.mostrarWhatsapp ?? false,
+        mostrarLocais: l?.mostrarLocais ?? true,
       };
       return { existe: !!l, site, opinioesNovas: n };
     },

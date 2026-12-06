@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
+import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
@@ -20,12 +21,13 @@ import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste
 import { pacienteComConta } from '../../../test/portal';
 import { metaNoBanco, registroNoBanco } from '../../../test/metas';
 import { envioDireto, NOME_MARCADOR, PERGUNTAS, RESPOSTAS_OK, SNAPSHOT } from '../../../test/questionarios';
+import { avaliacaoExportada } from '../../../test/exportacao';
 import { textoDoPdf } from '../../../test/pdf';
 import { varreduraSo } from '../../../test/varredura';
 import { closeDb } from '@/db/client';
 import { logger } from '@/lib/logger';
 import * as schema from '@/db/schema';
-import { appointments, auditLog, consents, dataExports, diaryEntries, exams, iaNutriConsentimentos, notifications, patients, pushSubscriptions, storedFiles, tenants, user } from '@/db/schema';
+import { anthropometry, appointments, auditLog, consents, dataExports, diaryEntries, exams, iaNutriConsentimentos, notifications, patients, pushSubscriptions, storedFiles, tenants, user } from '@/db/schema';
 import { idTaco } from '@/modules/alimentos/taco';
 import { financeiroParaExportacao } from '@/modules/financeiro/titular';
 import { concluirTarefa, criarTarefa } from '@/modules/tarefas/tarefas';
@@ -42,7 +44,8 @@ import { cancelarEnvio } from '@/modules/questionarios/envios';
 import { responderQuestionario } from '@/modules/questionarios/paciente';
 import { buscarModelo, preencherAnamnese, preencherAnamneseDoQuestionario, salvarModelo } from './anamnese';
 import { gravarCadastro } from './cadastro';
-import { entradaDoFormulario, registrarAntropometria } from './antropometria';
+import { editarAntropometria, entradaDoFormulario, registrarAntropometria } from './antropometria';
+import { incluirArquivoDaAvaliacao } from './avaliacao-arquivos';
 import { registrarAtendimento } from './atendimentos';
 import { salvarEtiquetasDoPaciente } from './etiquetas';
 import { editarExame, exameParaEditar, mostrarNoApp, retirarDoApp } from '@/modules/exames/edicao';
@@ -1136,16 +1139,14 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         },
         anamneses: [],
         antropometria: [
-          {
-            data: '2026-09-01',
-            pesoKg: 60.5,
-            alturaCm: 165,
-            imc: 22.22,
+          avaliacaoExportada({
             percGordura: 24.44,
+            metodoComposicao: 'dobras',
             protocolo: 'jp7',
+            protocoloRotulo: 'Jackson, Pollock e Ward, 7 dobras (1980)',
             circunferencias: { coxa: 50, cintura: 80.5 },
             dobrasMm: { triceps: 12 },
-          },
+          }),
         ],
         gastoEnergetico: [],
         exames: [
@@ -1195,8 +1196,9 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
     );
     const texto = textoDoPdf(pdf);
     for (const t of [
-      'JP 7 dobras',
-      'Cintura 80,5 cm · Coxa 50 cm',
+      'Jackson, Pollock e Ward, 7 dobras (1980)',
+      // Plano 21: na ordem dos grupos (a cintura, do tronco) e a medida antiga no fim, pelo rótulo da fonte única
+      'Cintura 80,5 cm · Coxa (medida antiga) 50 cm',
       'Tríceps 12 mm',
       'Pedidos do titular (LGPD)',
       'Exportação',
@@ -1965,5 +1967,135 @@ describe('Plano 27 (US-531, RN-553) — as metas no dados.json e no prontuario.p
     ])
       expect(secao, t).toContain(plano(t).replace(/·/g, '\xb7'));
     expect(texto).not.toContain(plano('Meta de outra paciente'));
+  });
+});
+
+describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no ZIP', () => {
+  const jpeg = () => sharp({ create: { width: 64, height: 48, channels: 3, background: '#88aa44' } }).jpeg().toBuffer();
+  const PDF_DO_LAUDO = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(400, 0x20)]);
+  const CAMPOS = {
+    data: '2026-09-01',
+    pesoKg: '70',
+    pesoEstimado: 'true',
+    alturaCm: '165',
+    fase: 'adulto',
+    metodo: 'bioimpedancia',
+    bia_perc_gordura: '25',
+    bia_massa_gorda_kg: '17',
+    bia_equipamento: 'InBody 270',
+    bia_jejum: 'sim',
+    diam_punho: '6',
+    diam_femur: '9',
+    alturaJoelhoCm: '50',
+    circ_cintura: '80',
+    observacao: 'Linha 1\nLinha 2',
+  };
+  const ARQ = { db: app.db, dataDir };
+
+  it('colunas novas, versões (a justificativa só na equipe) e arquivos nos dois escopos, também com o peso oculto; a pasta avaliacoes/AAAA-MM-DD_<n>/ no ZIP; nenhum "ler" das versões ou dos arquivos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx, { pesoOcultoNoAppEm: now });
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario(CAMPOS), deps);
+    const [linha] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometry).where(eq(anthropometry.id, id)), app.db);
+    await editarAntropometria(T.ctx, T.tenant, p.id, id, { ...entradaDoFormulario({ ...CAMPOS, pesoKg: '71' }), justificativa: 'Correção do peso medido', updatedAt: linha.updatedAt.toISOString() }, deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'laudo_equipamento', conteudo: PDF_DO_LAUDO }, ARQ);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: await jpeg() }, ARQ);
+    // outra avaliação no mesmo dia (registrada depois): a pasta _2, com o anexo
+    const outra = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '165', fase: 'adulto', metodo: 'nenhum' }), { ...deps, now: new Date(now.getTime() + 1000) });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, outra.id, { tipo: 'anexo', conteudo: PDF_DO_LAUDO }, ARQ);
+    // linha anterior ao Plano 21: método e fase pelos helpers, protocolo pelo rótulo da fonte única
+    await withTenant(T.ctx, (tx) => tx.execute(sql`insert into anthropometry (tenant_id, patient_id, data, peso_kg, altura_cm, protocolo, perc_gordura) values (${T.tenantId}, ${p.id}, '2026-08-01', 72, 165, 'jp3', 20)`), app.db);
+
+    const equipe = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db)).dados;
+    const { dados: titular, laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(equipe.antropometria.map((a) => a.data)).toEqual(['2026-08-01', '2026-09-01', '2026-09-01']);
+    expect(equipe.antropometria[0]).toMatchObject({ metodoComposicao: 'dobras', fase: 'adulto', protocolo: 'jp3', protocoloRotulo: 'Jackson, Pollock e Ward, 3 dobras (1980)', percGordura: 20, versoes: [], arquivos: [] });
+    expect(equipe.antropometria[1]).toMatchObject({
+      data: '2026-09-01',
+      fase: 'adulto',
+      pesoKg: 71,
+      pesoEstimado: true,
+      alturaCm: 165,
+      alturaEstimada: false,
+      idadeGestacionalDias: null,
+      pesoPreGestacionalKg: null,
+      metodoComposicao: 'bioimpedancia',
+      protocolo: 'nenhum',
+      protocoloRotulo: '—',
+      densidade: null,
+      percGordura: 25,
+      versaoFormulas: 1,
+      circunferencias: { cintura: 80 },
+      dobrasMm: {},
+      diametrosCm: { punho: 6, femur: 9 },
+      bioimpedancia: expect.objectContaining({ perc_gordura: 25, massa_gorda_kg: 17, equipamento: 'InBody 270', jejum: true }),
+      weltmanCm: {},
+      alturaJoelhoCm: 50,
+      observacao: 'Linha 1\nLinha 2',
+    });
+    const ISO = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(equipe.antropometria[1].versoes).toEqual([{ data: ISO, versao: 1, valores: expect.objectContaining({ peso_kg: 70, observacao: 'Linha 1\nLinha 2' }), justificativa: 'Correção do peso medido' }]);
+    expect(titular.antropometria[1].versoes).toEqual([{ data: ISO, versao: 1, valores: expect.objectContaining({ peso_kg: 70 }) }]);
+    // fotos na ordem das posições, depois o laudo e os anexos; o caminho no ZIP só depois da leitura (lerAnexos)
+    expect(titular.antropometria[1].arquivos).toEqual([
+      { data: ISO, tipo: 'foto', posicao: 'frente', formato: 'jpg', concordanciaEm: ISO, caminho: 'fora do ZIP' },
+      { data: ISO, tipo: 'laudo_equipamento', posicao: null, formato: 'pdf', concordanciaEm: null, caminho: 'fora do ZIP' },
+    ]);
+    // RN-204: com o peso oculto, tudo igual nos dois escopos, menos a justificativa
+    const semJustificativa = (d: typeof equipe) => d.antropometria.map((a) => ({ ...a, versoes: a.versoes.map(({ data, versao, valores }) => ({ data, versao, valores })) }));
+    expect(semJustificativa(titular)).toEqual(semJustificativa(equipe));
+    expect(JSON.stringify(titular)).not.toContain('Correção do peso medido');
+    // depois de laudos, fotos do diário, envios, PDFs de documentos e termos
+    expect(laudos.map((l) => [l.tipo, l.nome])).toEqual([
+      ['avaliacao', 'avaliacoes/2026-09-01_1/frente.jpg'],
+      ['avaliacao', 'avaliacoes/2026-09-01_1/laudo-equipamento.pdf'],
+      ['avaliacao', 'avaliacoes/2026-09-01_2/anexo-1.pdf'],
+    ]);
+
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    expect(Object.keys(zip).filter((k) => k.startsWith('avaliacoes/')).sort()).toEqual([
+      'avaliacoes/2026-09-01_1/frente.jpg',
+      'avaliacoes/2026-09-01_1/laudo-equipamento.pdf',
+      'avaliacoes/2026-09-01_2/anexo-1.pdf',
+    ]);
+    expect(Buffer.from(zip['avaliacoes/2026-09-01_1/laudo-equipamento.pdf']).equals(PDF_DO_LAUDO)).toBe(true);
+    expect([...zip['avaliacoes/2026-09-01_1/frente.jpg'].subarray(0, 2)]).toEqual([0xff, 0xd8]);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.antropometria[1].arquivos.map((a: { caminho: string }) => a.caminho)).toEqual(['avaliacoes/2026-09-01_1/frente.jpg', 'avaliacoes/2026-09-01_1/laudo-equipamento.pdf']);
+    expect(dados.antropometria[2].arquivos.map((a: { caminho: string }) => a.caminho)).toEqual(['avaliacoes/2026-09-01_2/anexo-1.pdf']);
+    expect(dados.laudosForaDoZip).toBe(false);
+    // o registro é o "exportar" do pedido: as consultas próprias não gravam "ler" das versões nem dos arquivos (RN-367)
+    const leituras = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.acao, 'ler'))), app.db);
+    expect(leituras.filter((l) => l.entidade === 'antropometria_versoes' || l.entidade === 'antropometria_arquivos')).toEqual([]);
+  });
+
+  it('teto do ZIP baixo: o PDF assinado e o termo entram antes; as fotos ficam de fora, com laudosForaDoZip e "fora do ZIP" na lista', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const DOC = pdfDeTeste('receita assinada');
+    const d = await documentoNoBanco(app.db, T.ctx, p.id, { status: 'assinado', conteudo: { versao: 1, tipo: 'receita', itens: [], orientacoes: 'Tomar com água.' } });
+    mkdirSync(path.dirname(path.join(dataDir, d.pdfPath!)), { recursive: true });
+    writeFileSync(path.join(dataDir, d.pdfPath!), DOC);
+    const TERMO = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300, 0x20)]);
+    const termo = await salvarArquivo(T.ctx, { tipo: 'ia_autorizacao_termo', conteudo: TERMO, permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    const USOS = sql`array['leitura_laudos']::text[]`;
+    await withTenant(T.ctx, (tx) => tx.execute(sql`insert into ia_autorizacoes (tenant_id, patient_id, evento, versao, usos, destino, canal, registrado_por, arquivo_path, em) values (${T.tenantId}, ${p.id}, 'autorizou', '0.1-provisorio', ${USOS}, 'bedrock-eu', 'papel', ${T.nutriId}, ${termo.caminho}, '2026-10-01T03:00:00Z')`), app.db);
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '165', fase: 'adulto', metodo: 'nenhum' }), deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: await jpeg() }, ARQ);
+
+    const { laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db);
+    expect(laudos.map((l) => l.tipo)).toEqual(['documento', 'termo', 'avaliacao']);
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false, limiteLaudosBytes: DOC.length + TERMO.length })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    const nomes = Object.keys(zip);
+    expect(nomes.filter((n) => n.startsWith('documentos/'))).toHaveLength(1);
+    expect(nomes.filter((n) => n.startsWith('autorizacao-ia/'))).toHaveLength(1);
+    expect(nomes.filter((n) => n.startsWith('avaliacoes/'))).toEqual([]);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.laudosForaDoZip).toBe(true);
+    expect(dados.antropometria[0].arquivos).toEqual([expect.objectContaining({ tipo: 'foto', posicao: 'frente', caminho: 'fora do ZIP' })]);
   });
 });

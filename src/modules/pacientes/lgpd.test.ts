@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -46,7 +47,7 @@ import { gravarCadastro } from './cadastro';
 import { criarPaciente } from './pacientes';
 import { hojeNoFuso, somarDias } from './datas';
 import { anthropometry, anthropometryFiles, anthropometryVersoes } from '@/db/schema';
-import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
+import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes, incluirArquivoDaAvaliacao } from './avaliacao-arquivos';
 import type { Tx } from '@/db/client';
 
 // Rodada 2 da T13: a varredura da anonimização (listarTenantsParaVarredura) só passa pelos tenants deste arquivo — os
@@ -1741,6 +1742,40 @@ describe('Plano 21 — fotos e anexos da avaliação física na LGPD (RN-352, R-
     expect((await ler(T.ctx, bloqueado.id)).anonimizadoEm).toBeNull();
     // a avaliação do anonimizado fica (prontuário desidentificado)
     expect(await withTenant(T.ctx, (tx) => tx.select({ id: anthropometry.id }).from(anthropometry).where(eq(anthropometry.id, doAnonimizado.id)), app.db)).toHaveLength(1);
+  });
+
+  it('T8: bloqueio (pedido de exclusão atendido) mantém as fotos e os anexos incluídos pela tela (são prontuário); no fim da guarda, a anonimização os apaga', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const { id } = await registrarAntropometria(T.ctx, T.tenant, p.id, entradaDoFormulario({ data: '2026-09-01', pesoKg: '70', alturaCm: '170', fase: 'adulto', metodo: 'nenhum' }), deps);
+    const jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#88aa44' } }).jpeg().toBuffer();
+    // pelo serviço da tela (incluirArquivoDaAvaliacao), não direto no banco
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: jpeg }, { db: app.db, dataDir });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'foto', posicao: 'costas', concordou: 'on', conteudo: jpeg }, { db: app.db, dataDir });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, id, { tipo: 'laudo_equipamento', conteudo: PDF_ANEXO }, { db: app.db, dataDir });
+    const caminhos = (await linhasDe(T, p.id)).map((l) => l.arquivoPath);
+    expect(caminhos).toHaveLength(3);
+
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const [job] = await jobsDaExclusao(p.id);
+    await concluirExclusaoAtendida(job, { db: app.db, dataDir, ultimaTentativa: false });
+    expect((await ler(T.ctx, p.id)).status).toBe('bloqueado');
+    expect(await linhasDe(T, p.id), 'o bloqueio mantém as linhas').toHaveLength(3);
+    for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c)), 'e os arquivos').toBe(true);
+
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ anonimizarApos: '2026-09-30' }).where(eq(patients.id, p.id)), app.db);
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+    expect(await linhasDe(T, p.id)).toEqual([]);
+    expect(await arquivosGuardados(T, p.id)).toEqual([]);
+    for (const c of caminhos) expect(existsSync(resolverCaminho(dataDir, c))).toBe(false);
+    expect(await withTenant(T.ctx, (tx) => tx.select({ id: anthropometry.id }).from(anthropometry).where(eq(anthropometry.id, id)), app.db), 'a avaliação fica (prontuário desidentificado)').toHaveLength(1);
+  });
+
+  it('T8: o texto da aba Privacidade não muda — o que se apaga na hora do bloqueio não inclui a avaliação física', () => {
+    const fonte = readFileSync(path.resolve(__dirname, '../../app/painel/pacientes/[id]/privacidade/page.tsx'), 'utf8');
+    const [texto] = fonte.match(/`Durante o prazo de guarda do prontuário[^`]*`/) ?? [''];
+    expect(texto, 'o texto é lido (controle positivo)').toContain('Na hora são apagadas as fotos do diário, os exames enviados pelo app que ainda não foram aceitos, as autorizações de WhatsApp, as notificações no app, os convites e as conversas com a ${NOME_IA_NUTRI}');
+    expect(texto).not.toMatch(/avalia|antropometr|anexo/i);
   });
 
   it('rede de segurança: erro de disco vai para o log só com o código; a linha e o registro do arquivo ficam para o dia seguinte', async () => {

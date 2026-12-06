@@ -6,12 +6,20 @@
 export const MSG_BUSCA = {
   rotulo: 'Buscar',
   placeholder: 'Pacientes, telas, conteúdos e modelos',
+  /** T10b (RN-596): a recepção busca só pacientes e telas. */
+  placeholderDaRecepcao: 'Pacientes e telas',
   grupos: { pacientes: 'Pacientes', telas: 'Telas', conteudos: 'Conteúdos', modelos: 'Modelos' },
   inativo: 'Inativo',
   rascunho: 'Rascunho',
   tipos: { video: 'Vídeo', receita: 'Receita', orientacao: 'Orientação' },
   modeloDePlano: 'Modelo de plano',
   modeloDeAnamnese: 'Modelo de anamnese',
+  // T10d: fontes dos Planos 22 e 27
+  modeloDeSolicitacao: 'Modelo de solicitação de exames',
+  modeloDePrescricao: 'Modelo de prescrição',
+  itemDePrescricao: 'Item salvo de prescrição',
+  questionario: 'Questionário',
+  modeloDeMetas: 'Modelo de metas',
   /** SP-D69: acrescentado ao detalhe do modelo sugerido pela IA ainda não aprovado (com o separador no começo). */
   sugestaoIa: ' · Sugestão da IA — revise',
   buscando: 'Buscando…',

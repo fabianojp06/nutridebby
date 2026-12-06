@@ -1023,6 +1023,27 @@ encerram as metas e a volta à imagem nova não refaz — o paciente bloqueado n
 mas a meta fica "Ativa" na ficha e, como a ficha do bloqueado é só consulta, não há como encerrá-la pela tela (divergência
 #33 do [cap. 4](04-modulos-clinicos.md#divergências-encontradas)); e a exportação sai sem `metas` e sem a seção "Metas" do
 `prontuario.pdf` (refazer a do titular atendido no período). Runbook `docs/operacao/questionario-metas.md`, seção 3.
+**Voltar atrás depois do Plano 21 (avaliação física; PRs 1 e 2, [§4.7](04-modulos-clinicos.md#47-avaliação-física-plano-21-prs-1-e-2)).**
+As migrations do PR 1 (`0124`–`0125` neste branch, números provisórios) são só de expansão: colunas com default ou nulas,
+CHECKs que aceitam a linha antiga, tabelas e gatilhos novos (CS-335). O PR 2 não tem migration, então o worker antigo que
+sobrevive na janela do deploy do PR 2 não espera versão de schema e roda contra o mesmo banco. Plano 21, "Global
+Constraints" (PM-AF13, RLS-08):
+
+- **Do PR 2 para o PR 1** (e o worker antigo na janela do deploy do PR 2): excluir uma avaliação que tem foto ou anexo é
+  recusado pelo banco (23503 da FK `NO ACTION` de `anthropometry_files`), sem perda de dado; a exportação sai sem as fotos,
+  as versões e as colunas novas até a imagem nova voltar — o pedido de exportação feito nessa janela deve ser refeito; a
+  tela antiga mostra o protocolo novo pelo mapa local de antes (sem rótulo). A edição (com versão) e as telas de fotos
+  somem; as linhas gravadas ficam.
+- **Para antes do PR 1**: a anonimização antiga não conhece os arquivos da avaliação e nem chama
+  `app_anonimizar_avaliacoes`. As fotos e os anexos de quem for anonimizado nessa janela ficam no disco até a rede de
+  segurança diária rodar de novo com a imagem nova (`apagarArquivosDosAnonimizados`, [§6.12](#612-arquivos-e-anonimização-da-avaliação-física-plano-21));
+  a observação e as justificativas desse titular **ficam** (a rede só cobre arquivos; decisão da spec, R-346). Além disso,
+  com avaliações do PR 2 já gravadas, a imagem anterior ao PR 1 volta às listas abertas de antes: o app mostra o %G de
+  qualquer método como "% de gordura", o peso e o IMC estimados e o IMC da gestante, e o resumo da IA (com IA ligada) volta
+  a mandar o `jsonb` inteiro de circunferências, o %G de qualquer método e os valores estimados (ver divergência 11). Com
+  avaliação nova gravada, prefira **corrigir para a frente** (passo 5).
+- **PR 3** (gasto energético, ainda não feito): voltar para antes dele com cálculos EER gravados mostra TMB 0 nos leitores
+  antigos (`Math.round(null)`); por isso o EER só liga na tela depois do PR 3 estável em produção (R-338).
 
 ---
 
@@ -1154,6 +1175,47 @@ e onde fica o registro estão no [capítulo 8, Sustentação](08-sustentacao.md)
 | IA só no worker, uma chamada por pedido | Plano 11, D4, D11; spec da IA §5.6 | Fila `ia` serial (300 s), SDK com `maxRetries: 0` e `timeout` de 120 s, portão do envio antes da chamada, nova tentativa só quando o provedor não processou | SDK no app; novas tentativas do SDK (cobrariam de novo); `count_tokens` (o laudo sairia duas vezes) |
 | Travas do tenant na IA | Plano 11, revisão final | `FOR NO KEY UPDATE` (serializa com outros pedidos e com o `UPDATE tenants`, não com o `FOR KEY SHARE` das FKs e da auditoria) | `FOR UPDATE` (deadlock com o worker gravando a auditoria) |
 | Ciência do aviso de IA por e-mail | Plano 11, D5; decisão do dono A-D21 (07/10/2026) | Gravada no pós-envio, quando o Resend aceita; desfeita se o job desiste | Esperar o webhook de entrega do Resend (backlog P11-19) |
+
+---
+
+## 6.12 Arquivos e anonimização da avaliação física (Plano 21)
+
+**Arquivos.** Dois tipos novos em `stored_files` (CHECK `stored_files_tipo_valido`, `TIPOS_DO_PACIENTE` em
+`src/modules/plataforma/armazenamento.ts:22`): `avaliacao_foto` (sempre JPEG sem metadados) e `avaliacao_anexo` (anexo e
+laudo do equipamento: PDF, JPEG ou PNG). Contam na cota do consultório, entram no backup dos arquivos como os outros (não
+são temporários) e só se servem por `signFileUrl` (5 min). Gravação, tetos, conversão e leitura em
+[§4.7.4](04-modulos-clinicos.md#474-fotos-e-anexos-rn-347-a-rn-350-af-d18-af-d65-af-d66). A conversão (`sharp`) roda no
+**app**, não no worker, com no máximo 2 conversões ao mesmo tempo **por processo** (`conversoesDaAvaliacao`,
+`criarSemaforo(2)`, `src/lib/semaforo.ts`; a fila espera até 10 s e responde 503; sem estado fora do processo, cada instância
+do Node conta as suas) e entrada limitada a 15 MB e 40 MP (RNF-335, AF-D65). A rota de upload fica fora do `proxy.ts`, que
+não bufferiza `/api`.
+
+**Bloqueio (pedido de exclusão).** As fotos e os anexos **ficam**, como prontuário (Res. CFN 594, art. 1º, "imagens";
+RN-352): o gatilho `anthropometry_files_sem_apagar` recusa o DELETE da sessão `nutri` com o paciente bloqueado.
+
+**Anonimização (`retencao-lgpd`, cron `0 4 * * *`; `anonimizarVencidos`, `src/modules/pacientes/lgpd.ts`).** Nenhuma fila
+nova. Por tenant, em contexto `worker`:
+
+1. **Rede de segurança** (`apagarArquivosDosAnonimizados`, `src/modules/pacientes/avaliacao-arquivos.ts:65`, chamada em
+   `lgpd.ts:509`, antes da lista dos vencidos): paciente já anonimizado que ainda tenha linha em `anthropometry_files` —
+   resíduo de uma volta atrás para antes do PR 1 — perde os arquivos e as linhas. Erro só no log com o código e o tenant
+   (a mensagem de disco leva o caminho, RNF-11); um paciente com erro não para os outros.
+2. Para cada titular vencido, depois dos documentos, dos envios de exame e dos termos em papel da IA, o passo próprio
+   `apagarArquivosDasAvaliacoes` (`avaliacao-arquivos.ts:26`, chamado em `lgpd.ts:543`) **antes** do laço de
+   `anexosDoPaciente`, que não recebe os tipos novos (a FK `NO ACTION` de `anthropometry_files.arquivo_path` daria 23503
+   lá): cada arquivo no seu `apagarArquivo` com `removerAntesDoCommit` e a linha apagada no `naMesmaTransacao`; a linha
+   que outra execução já tirou não apaga o arquivo de novo (idempotente). Sem `carregarPacienteParaEscrita` (recusaria o
+   bloqueado): quem confere o titular é o gatilho `anthropometry_files_sem_apagar`.
+3. Na transação do UPDATE de `patients`, depois das funções de aceites, autorizações de IA e consentimentos da IA Nutri,
+   `app_anonimizar_avaliacoes` (`lgpd.ts:564`): justificativas → "Texto removido na anonimização.", `observacao` fora das
+   versões e da avaliação; avaliação, versões e cálculos ficam ([§2.5.15](02-banco-de-dados.md#2515-avaliação-física-avaliacao-fisicats-plano-21)).
+4. Depois do UPDATE, com o paciente travado, `arquivosDeAvaliacaoRestantes` (`lgpd.ts:588`): um arquivo gravado depois
+   da lista desfaz a transação ("arquivo de avaliação novo durante a anonimização") e o dia seguinte tenta de novo.
+
+O passo e a rede entraram no **PR 1** (no-op até o PR 2 gravar arquivos), para proteger a volta atrás do PR 2 para o PR 1
+(§6.8.1). Testes em `src/modules/pacientes/lgpd.test.ts` e `src/db/avaliacao-fisica-schema.test.ts`. O prazo de resposta
+ao titular (`PRAZO_RESPOSTA_DIAS`) mudou para `src/modules/pacientes/lgpd-prazos.ts` (sem import), para o portal não
+alcançar `lgpd.ts`, que importa `avaliacao-arquivos.ts` (guarda RN-351, AF-D76); `lgpd.ts` reexporta.
 
 ---
 
@@ -1299,8 +1361,14 @@ variável de ambiente nova: continuam as 33 filas da §6.2.3.
 - **Regra 3.** O filtro de local não leva nome de local nem de paciente a log; o CSV só leva o recorte no **nome do
   arquivo** em ASCII (`sufixoDoLocal`, `src/app/api/painel/financeiro/navegacao.ts:82`), nunca texto cru no
   `content-disposition`.
+11. **Volta atrás para antes do PR 1 do Plano 21 — nova.** O plano (Global Constraints, PM-AF13) só registra que as fotos
+    de quem for anonimizado nessa janela ficam no disco até a rede de segurança. Com avaliações do PR 2 já gravadas, a
+    imagem anterior ao PR 1 também lê `anthropometry` pelas listas abertas de antes: no app, `perc_gordura` de qualquer
+    método, peso e IMC estimados e o IMC da gestante (séries de `seriesDasAvaliacoes` sem filtro de método, fase ou
+    estimado); no resumo da IA, `circunferencias_cm` com o `jsonb` inteiro e os mesmos valores (o PR 1 fechou essas duas
+    aberturas, RN-345 e RN-346). Registrado na §6.8.1; a decisão (aceitar a janela ou só corrigir para a frente) é do dono.
 
-## 6.14 Google Agenda no worker (Plano 29, PR 3)
+## 6.15 Google Agenda no worker (Plano 29, PR 3)
 
 **Filas** (`src/jobs/queues.ts`, no fim, TN-D79): `google-agenda-varredura` (`retryLimit` 0, 120 s), `google-agenda` (`retryLimit` 0, 300 s,
 `deleteAfterSeconds` 3 600; payload `{ tenantId }`, `singletonKey` = tenantId) e `google-agenda-desconectar` (`retryLimit` 2, `retryDelay` 60).

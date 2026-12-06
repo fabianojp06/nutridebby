@@ -53,8 +53,7 @@ const ehLiteral = (e: ts.Expression) => ts.isStringLiteral(e) || ts.isNoSubstitu
  * reset cancelado, esse campo não volta ao padrão depois da action — só vale se outra coisa o remonta. Cada um com o motivo.
  */
 const NAO_CONTROLADOS_COM_REF: Record<string, string> = {
-  'src/app/painel/pacientes/[id]/antropometria/antropometria-form.tsx':
-    'o <select> do protocolo (defaultValue) está nos Campos, remontados a cada resposta pela `envio`, com os valores devolvidos',
+  // Plano 21: a antropometria deixou de ter campo não controlado (todos os campos são controlados, com a ref no <form>)
 };
 
 /** Confere os campos controlados de um arquivo (exportada para a sonda da própria guarda). */
@@ -109,7 +108,7 @@ export function conferirResetDosFormularios(arquivo: string, fonte: string): Ach
 
 /** Os arquivos corrigidos no SUS-108 e como (para a guarda falhar se um deles voltar ao padrão antigo). */
 const CORRIGIDOS: Record<string, 'ref' | 'ref+defaultValue' | 'defaultChecked'> = {
-  'src/app/painel/pacientes/[id]/antropometria/antropometria-form.tsx': 'ref+defaultValue',
+  'src/app/painel/pacientes/[id]/antropometria/antropometria-form.tsx': 'ref', // Plano 21: sem <select> — método e protocolo são rádios controlados, e o ref cancela o reset (o protocolo escolhido não volta ao padrão depois do erro)
   'src/app/painel/exames/catalogo/nomes-para-comecar.tsx': 'ref',
   'src/app/painel/pacientes/[id]/documentos/[docId]/receita-form.tsx': 'ref',
   'src/app/painel/pacientes/[id]/documentos/[docId]/parecer-form.tsx': 'ref',

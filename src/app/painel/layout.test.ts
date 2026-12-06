@@ -53,6 +53,14 @@ describe('layout do painel na sessão da recepção (RN-514)', () => {
     expect(menu(html)).toEqual(['Início', 'Pacientes', 'Agenda', 'Relatórios']);
     expect(html).not.toMatch(/Exames recebidos|Dúvidas dos pacientes|Diários|Conteúdos|Configurações/);
   });
+  it('T10b (RN-596): o campo "Buscar" aparece na recepção (formulário GET para /painel/busca) e continua sem contador clínico', async () => {
+    const html = await render();
+    expect(html).toMatch(/<form[^>]*action="\/painel\/busca"/);
+    expect(html).toContain('data-guia="busca"');
+    expect(chamadas).toEqual([]);
+    sessao.papel = 'nutri';
+    await expect(render()).rejects.toThrow(/leitura negada à recepção/); // a nutricionista também tem o campo, mas o layout dela lê os contadores
+  });
   it('com a permissão: + Financeiro, entre Agenda e Relatórios', async () => {
     sessao.financeiro = true;
     expect(menu(await render())).toEqual(['Início', 'Pacientes', 'Agenda', 'Financeiro', 'Relatórios']);

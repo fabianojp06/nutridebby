@@ -17,6 +17,8 @@ const GET_PERMITIDOS: Record<string, string> = {
   'src/app/v/page.tsx': 'US-147: código impresso no documento, verificação pública sem JavaScript',
   'src/app/painel/pacientes/page.tsx': 'busca e filtros da lista de pacientes (link que se guarda e compartilha no painel)',
   'src/app/painel/pacientes/[id]/anamnese/page.tsx': 'escolha do modelo de anamnese (id do modelo)',
+  'src/app/painel/pacientes/[id]/evolucao/page.tsx': 'Plano 21: filtros da Evolução (fase e método) — só opções de <select>, nada digitado',
+  'src/app/painel/pacientes/[id]/evolucao/fotos/page.tsx': 'Plano 21: "Comparar fotos" — só opções de <select> (avaliações e posição), nada digitado',
   'src/app/p/(portal)/compras/page.tsx': 'número de dias da lista de compras',
   'src/app/p/(portal)/conteudos/page.tsx': 'busca e filtro da biblioteca de conteúdos',
   'src/app/admin/page.tsx': 'P09-07: busca da lista de consultórios do admin (nome, endereço, e-mail da nutricionista — sem dado de saúde)',

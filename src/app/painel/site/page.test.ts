@@ -41,7 +41,7 @@ const html = async (sp: Record<string, string> = {}) => renderToStaticMarkup(awa
 const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 /** A tag de abertura do <input> com este id. */
 const campo = (h: string, id: string) => new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(h)?.[0] ?? '';
-const entrada = { chamada: '', apresentacao: '', areas: [], formacao: [], links: { linkInstagram: '', linkFacebook: '', linkTiktok: '', linkYoutube: '', linkLinkedin: '', linkSite: '' }, estilo: 'claro', indexavel: true, mostrarEmail: false, mostrarTelefone: false, mostrarWhatsapp: false };
+const entrada = { chamada: '', apresentacao: '', areas: [], formacao: [], links: { linkInstagram: '', linkFacebook: '', linkTiktok: '', linkYoutube: '', linkLinkedin: '', linkSite: '' }, estilo: 'claro', indexavel: true, mostrarEmail: false, mostrarTelefone: false, mostrarWhatsapp: false, mostrarLocais: true };
 
 describe('/painel/site (US-560 a US-562)', () => {
   it('primeiro acesso: h1, "Não publicado" e o texto do endereço com o agendamento ligado ou desligado; nenhuma linha criada', async () => {
@@ -177,6 +177,15 @@ describe('/painel/site (US-560 a US-562)', () => {
     }
     expect(com.replace(/<[^>]+>/g, '')).not.toContain('Informe o telefone em Perfil e marca.');
     expect(com.replace(/<[^>]+>/g, '')).toContain('O e-mail e o telefone vêm de Perfil e marca.');
+  });
+
+  it('T10a, RN-572: seção "Onde atendo" com a chave "Mostrar onde atendo" marcada por padrão e a ajuda ligada por aria-describedby', async () => {
+    await tenant();
+    const h = await html();
+    expect(h).toMatch(/<h2[^>]*>Onde atendo<\/h2>/);
+    expect(campo(h, 'mostrarLocais')).toMatch(/checked=""/);
+    expect(campo(h, 'mostrarLocais')).toContain('aria-describedby="onde-ajuda"');
+    expect(h.replace(/<[^>]+>/g, '')).toContain('Mostra os locais que aceitam agendamento pelo paciente.');
   });
 
   it('o editor: seções e rótulos da §6.2, estilo com "Claro" marcado e "Deixar o Google encontrar este site" marcado por padrão; sem JS, as listas são caixas de texto', async () => {

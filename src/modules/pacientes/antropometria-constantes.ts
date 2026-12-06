@@ -3,16 +3,6 @@
  * importá-las sem puxar `antropometria.ts` (pg, env, auditoria) para o navegador.
  */
 
-export const CIRCUNFERENCIAS = [
-  { id: 'braco', rotulo: 'Braço' },
-  { id: 'cintura', rotulo: 'Cintura' },
-  { id: 'abdome', rotulo: 'Abdome' },
-  { id: 'quadril', rotulo: 'Quadril' },
-  { id: 'coxa', rotulo: 'Coxa' },
-  { id: 'panturrilha', rotulo: 'Panturrilha' },
-] as const;
-export type CircunferenciaId = (typeof CIRCUNFERENCIAS)[number]['id'];
-
 /**
  * Plano 21 (spec §9.7, RN-331): as circunferências em três grupos. As medidas com lado gravam `<prefixo>_d`/`<prefixo>_e`;
  * as do tronco, o próprio prefixo (`cintura`, `abdome` e `quadril` são os ids de hoje). 13 medidas, 20 ids.
@@ -149,6 +139,298 @@ export const MSG_ANTROPO = {
   circunferencia: 'Circunferência deve estar entre 5 e 300 cm',
   dobra: 'Dobra deve estar entre 1 e 100 mm',
   dobrasFaltando: (n: number) => `Preencha as ${n} dobras para calcular o % de gordura`,
+  // Plano 21 (spec §6.2): os textos novos têm ponto final; rótulos e erros de faixa ficam como a spec escreve
+  metodoLegenda: 'Método',
+  metodos: { nenhum: 'Nenhum', dobras: 'Dobras cutâneas', bioimpedancia: 'Bioimpedância', weltman: 'Weltman (circunferências)' } satisfies Record<MetodoComposicao, string>,
+  metodoUnico: 'Use um método por avaliação. Os resultados de métodos diferentes não se comparam.',
+  trocaDeMetodo: (metodo: string) => `Ao salvar, os dados de ${metodo} desta avaliação serão descartados.`,
+  usadaNoProtocolo: 'usada neste protocolo',
+  conversao: 'Densidade convertida em % de gordura pela equação de Siri (1961).',
+  foraDaPopulacao: (populacao: string) => `Fora da população em que a fórmula foi criada (${populacao}).`,
+  fonteNaoRevisada: (fonte: string) => `Fonte: ${fonte}, sem revisão por pares.`,
+  protocoloIndisponivel: 'Protocolo indisponível.',
+  gestanteSemDobras: 'Na gestação, o sistema não calcula o % de gordura por dobras nem pelo Weltman: os protocolos não foram criados com gestantes.',
+  biaGestante: 'Confira no manual do equipamento se ele pode ser usado na gestação.',
+  weltmanAbdome1: 'Abdome 1 (entre o apêndice xifoide e a cicatriz umbilical)',
+  weltmanAbdome2: 'Abdome 2 (na altura da cicatriz umbilical)',
+  weltmanAjuda: 'O protocolo usa a média das duas medidas. Ele foi criado com adultos com obesidade.',
+  weltmanFaixa: 'Circunferência deve estar entre 30 e 250 cm',
+  massaGorda: 'Massa gorda',
+  massaOssea: 'Massa óssea',
+  massaResidual: 'Massa residual',
+  massaMuscular: 'Massa muscular',
+  fonteMassaOssea: 'Von Döbeln, modificada por Rocha (1975)',
+  fonteMassaResidual: 'Würch (1974)',
+  faltamDiametros: 'Para calcular as massas óssea, residual e muscular, informe os diâmetros do punho e do fêmur.',
+  // Plano 21 (T3, spec §6.2): o resto dos textos da avaliação. Rótulos de grupo, circunferência, dobra, protocolo e campo da
+  // bioimpedância ficam nas listas (GRUPOS_DE_CIRCUNFERENCIA, DOBRAS, PROTOCOLOS, CAMPOS_BIA), não aqui.
+  // Estimativa não é conduta (C-333, RN-339): nenhum texto com "diagnóstico", "peso ideal", "recomendado", "meta", "use só"
+  // nem "risco aumentado" sozinho (teste em textos-avaliacao.test.ts).
+  secoes: {
+    medidasBasicas: 'Medidas básicas',
+    fase: 'Fase da vida',
+    circunferencias: 'Circunferências',
+    diametros: 'Diâmetros ósseos',
+    composicao: 'Composição corporal',
+    ferramentas: 'Ferramentas',
+    observacao: 'Observação',
+  },
+  irPara: (grupo: string) => `Ir para ${grupo}`,
+  lados: { d: 'Direito', e: 'Esquerdo' } satisfies Record<Lado, string>,
+  // Legado (RN-331)
+  legadoSemLado: (rotulo: string) => `${rotulo} (medida antiga, sem lado)`,
+  legadoLegenda: (rotulo: string, sucessora: string) => `Medida antiga sem lado: ${rotulo}. Ela passa a ${sucessora}. Lado:`,
+  legadoNaoSei: 'Não sei (manter como medida antiga)',
+  legadoLadoOcupado: (lado: string, medida: string) => `O lado ${lado} já tem ${medida}. Apague um dos valores.`,
+  // Diâmetros e joelho (RN-332)
+  diametroPunho: 'Diâmetro do punho',
+  diametroFemur: 'Diâmetro do fêmur',
+  alturaJoelho: 'Altura do joelho',
+  diametroFaixa: 'Diâmetro deve estar entre 3 e 20 cm',
+  alturaJoelhoFaixa: 'Altura do joelho deve estar entre 30 e 70 cm',
+  // Bioimpedância (RN-335; rótulos dos campos em CAMPOS_BIA)
+  jejum: { sim: 'Sim', nao: 'Não', naoInformado: 'Não informado' },
+  doEquipamento: (equipamento: string) => `Informado pelo equipamento ${equipamento}`,
+  informeEquipamento: 'Informe o equipamento.',
+  percentualFaixa: 'Percentual deve estar entre 0 e 100',
+  massaAcimaDoPeso: 'A massa não pode passar do peso da avaliação.',
+  nivelFaixa: 'Nível deve estar entre 1 e 59',
+  idadeMetabolicaFaixa: 'Idade metabólica deve estar entre 10 e 120 anos',
+  somaDasMassas: (soma: string, peso: string) => `A soma da massa gorda e da massa magra (${soma} kg) difere do peso (${peso} kg) em mais de 1 kg. Confira os valores.`,
+  // Laudo do equipamento (RN-347)
+  anexarLaudo: 'Anexar laudo do equipamento',
+  laudoAjuda: 'PDF, JPEG ou PNG. Envie só o relatório do equipamento, sem fotos do paciente.',
+  laudo: 'Laudo do equipamento',
+  laudoDuplicado: 'Esta avaliação já tem um laudo do equipamento. Exclua o laudo antes de anexar outro.',
+  // Classificação do IMC (RN-339; cortes em ferramentas-avaliacao.ts, a conferir na P-08)
+  imcAdulto: (faixa: string) => `Classificação segundo a OMS (2000): ${faixa}`,
+  imcIdoso: (faixa: string) => `Classificação segundo Lipschitz (1994), usada para pessoas com 60 anos ou mais: ${faixa}`,
+  faixasImc: {
+    baixoPeso: 'Baixo peso',
+    eutrofia: 'Eutrofia',
+    sobrepeso: 'Sobrepeso',
+    obesidade1: 'Obesidade grau I',
+    obesidade2: 'Obesidade grau II',
+    obesidade3: 'Obesidade grau III',
+  },
+  // RCQ: nunca "risco aumentado" sozinho, sempre o ponto de corte da referência
+  rcq: (valor: string, sexo: 'mulheres' | 'homens', corte: string, posicao: 'acima do' | 'abaixo do' | 'no') =>
+    `Relação cintura/quadril: ${valor}. Ponto de corte da OMS (2008) para ${sexo}: ${corte}. O valor está ${posicao} ponto de corte.`,
+  rcqFaltando: 'Para a relação cintura/quadril, informe a cintura e o quadril.',
+  // Faixa de peso (AF-D11: nunca "peso ideal")
+  faixaDePeso: (de: string, ate: string, imcDe: string, imcAte: string, referencia: string) => `Faixa de peso pelo IMC: de ${de} a ${ate} kg (IMC de ${imcDe} a ${imcAte}, ${referencia})`,
+  superficieCorporal: (m2: string) => `Superfície corporal: ${m2} m² (Mosteller, 1987)`,
+  // Estimativas (RN-340). avisoChumlea na forma factual, sem imperativo: a RN-339 prevalece sobre o texto literal da US-335
+  // ("Use só quando não for possível medir."), decisão do controlador em 17/11/2026; emenda da spec no fechamento do plano
+  estimarAltura: 'Estimar altura',
+  estimarPeso: 'Estimar peso',
+  // a população vem de POPULACAO_CHUMLEA (ferramentas-avaliacao.ts): a altura e o peso foram criados com amostras diferentes
+  avisoChumlea: (ano: number | string, populacao: string) => `Estimativa de Chumlea (${ano}), criada com ${populacao}, para quando não for possível medir.`,
+  usarValorEstimado: 'Usar valor estimado',
+  estimado: '(estimado)',
+  informeMedidaDoLado: (medida: string, lado: string) => `Informe ${medida} do lado ${lado}.`,
+  // o campo "Altura do joelho" da avaliação não tem lado (RN-332)
+  informeAlturaDoJoelho: 'Informe a altura do joelho.',
+  // Fase (RN-341)
+  faseLegenda: 'Fase da vida',
+  fases: { adulto: 'Adulto', idoso: 'Idoso', gestante: 'Gestante' } satisfies Record<Fase, string>,
+  gestanteSemSexo: 'Para escolher Gestante, preencha o sexo no cadastro do paciente.',
+  semCadastro: 'Para calcular, preencha o sexo e a data de nascimento no cadastro do paciente.',
+  idadeGestacional: 'Idade gestacional',
+  semanas: 'semanas',
+  dias: 'dias',
+  calcularPelaDum: 'Calcular pela data da última menstruação',
+  dum: 'Data da última menstruação (não é gravada)',
+  pesoPreGestacional: 'Peso antes da gestação (kg)',
+  informeIdadeGestacional: 'Informe a idade gestacional.',
+  idadeGestacionalFaixa: 'Idade gestacional deve estar entre 1 semana e 42 semanas e 6 dias',
+  informePesoPreGestacional: 'Informe o peso antes da gestação.',
+  pesoPreGestacionalFaixa: 'Peso deve estar entre 30 e 300 kg',
+  // Gestação (detalhe). As faixas de ganho são as de Surita et al. (2023), não as curvas de Kac et al. (2021), que não são
+  // recomendação de ganho (revisão de normas, N-01; emenda da spec no fechamento). O "adotada pelo Ministério da Saúde" só
+  // com o documento do MS validado na P-08
+  imcPreGestacional: (imc: string, faixa: string) => `IMC antes da gestação: ${imc}. Classificação segundo a OMS (2000): ${faixa}`,
+  ganhoAteAgora: (ganho: string) => `Ganho até agora: ${ganho} kg`,
+  faixaDeGanho: (de: string, ate: string) => `Faixa de ganho total na gestação segundo Surita et al. (2023): de ${de} a ${ate} kg`,
+  imcGestante: 'O IMC atual não é classificado na gestação.',
+  // Observação (RN-344)
+  observacaoRotulo: 'Observação (opcional)',
+  observacaoAjuda: 'Não escreva aqui o que já está nos campos. Até 2.000 caracteres.',
+  observacaoFaixa: 'A observação tem no máximo 2.000 caracteres.',
+  // Lista
+  colunas: {
+    data: 'Data',
+    fase: 'Fase',
+    peso: 'Peso',
+    altura: 'Altura',
+    imc: 'IMC',
+    percGordura: '% de gordura',
+    metodo: 'Método',
+    fotos: 'Fotos',
+    acoes: 'Ações',
+  },
+  abrir: 'Abrir',
+  excluir: 'Excluir',
+  abrirAvaliacao: (data: string) => `Abrir a avaliação de ${data}`,
+  excluirAvaliacaoDe: (data: string) => `Excluir a avaliação de ${data}`,
+  // Detalhe
+  editar: 'Editar',
+  versoesAnteriores: 'Versões anteriores',
+  excluirAvaliacao: 'Excluir avaliação',
+  voltar: 'Voltar para Antropometria',
+  tituloMedidas: 'Medidas',
+  tituloComposicao: 'Composição corporal',
+  tituloFerramentas: 'Ferramentas',
+  tituloFotosEAnexos: 'Fotos e anexos',
+  tituloObservacao: 'Observação',
+  // Edição (RN-342)
+  justificativaRotulo: 'Justificativa da alteração',
+  justificativaAjuda: 'Fica nas versões anteriores. Só a equipe vê.',
+  salvarAlteracoes: 'Salvar alterações',
+  alterada: 'Avaliação alterada. A versão anterior foi guardada.',
+  recalculado: (versao: number | string) => `O % de gordura foi recalculado com a versão ${versao} das fórmulas.`,
+  justificativaFaixa: 'Informe por que a avaliação foi alterada (de 5 a 500 caracteres).',
+  nadaAlterado: 'Nada foi alterado.',
+  alteradaPorOutro: 'Esta avaliação foi alterada por outra pessoa ou em outra aba. Abra de novo para ver a versão atual.',
+  // Versões anteriores (RN-343)
+  versaoLinha: (versao: number | string, quando: string, quem: string) => `Versão ${versao} · ${quando} · ${quem}`,
+  justificativa: (texto: string) => `Justificativa: ${texto}`,
+  mudanca: (campo: string, antes: string, depois: string) => `${campo}: ${antes} → ${depois}`,
+  semVersoes: 'Esta avaliação ainda não foi alterada.',
+  // Fotos e anexos (RN-347 a RN-350)
+  incluirFoto: 'Incluir foto',
+  incluirAnexo: 'Incluir anexo',
+  posicaoLegenda: 'Posição',
+  posicoes: { frente: 'Frente', direita: 'Lado direito', esquerda: 'Lado esquerdo', costas: 'Costas', livre: 'Livre' } satisfies Record<(typeof POSICOES_DE_FOTO)[number], string>,
+  concordancia: 'O paciente concordou com as fotos desta avaliação.',
+  enquadre: 'Enquadre só o corpo. Evite o rosto, salvo se for necessário para a avaliação.',
+  linhaFoto: (posicao: string, tamanho: string, data: string) => `Foto — ${posicao} · ${tamanho} · incluída em ${data}`,
+  linhaAnexo: (tipo: 'PDF' | 'JPEG' | 'PNG', tamanho: string, data: string) => `Anexo · ${tipo} · ${tamanho} · incluído em ${data}`,
+  linhaLaudo: (tipo: string, tamanho: string, data: string) => `Laudo do equipamento · ${tipo} · ${tamanho} · incluído em ${data}`,
+  verFotos: 'Ver fotos',
+  totalArquivos: (total: string) => `Total: ${total} de 8 MB`,
+  semArquivos: 'Nenhuma foto ou anexo.',
+  fotoIncluida: 'Foto incluída.',
+  anexoIncluido: 'Anexo incluído.',
+  laudoAnexado: 'Laudo anexado.',
+  fotoExcluida: 'Foto excluída.',
+  anexoExcluido: 'Anexo excluído.',
+  avaliacaoExcluida: 'Avaliação excluída.',
+  confirmeConcordancia: 'Confirme que o paciente concordou com as fotos.',
+  escolhaPosicao: 'Escolha a posição da foto.',
+  posicaoOcupada: 'Esta avaliação já tem uma foto nesta posição. Exclua a foto antes de incluir outra.',
+  fotoTipo: 'Envie uma foto em JPEG ou PNG.',
+  anexoTipo: 'Envie o anexo em PDF, JPEG ou PNG.',
+  anexosNoMaximo: 'Esta avaliação já tem 5 anexos.',
+  passariaDe8Mb: 'Os arquivos desta avaliação passariam de 8 MB. Exclua um arquivo ou envie um menor.',
+  passaDe15Mb: 'O arquivo passa de 15 MB.',
+  imagemIlegivel: 'Não foi possível ler a imagem. Envie outra foto.',
+  confirmarExcluirFoto: 'Excluir esta foto? Não é possível desfazer.',
+  confirmarExcluirAnexo: 'Excluir este anexo? Não é possível desfazer.',
+  confirmarExcluirAvaliacao: 'Excluir esta avaliação? As fotos e os anexos dela também serão excluídos. Não é possível desfazer.',
+  // Comparar fotos (US-339)
+  compararFotos: 'Comparar fotos',
+  primeiraAvaliacao: 'Primeira avaliação',
+  segundaAvaliacao: 'Segunda avaliação',
+  comparar: 'Comparar',
+  soNaTela: 'As fotos aparecem só nesta tela. O sistema não oferece download, impressão nem compartilhamento da comparação.',
+  naoImprime: 'As fotos não são impressas por esta tela.',
+  expira: 'As imagens expiram depois de 5 minutos. Recarregue a página para vê-las de novo.',
+  opcaoComparar: (data: string, fase: string, metodo: string) => `${data} · ${fase} · ${metodo}`,
+  duasDiferentes: 'Escolha duas avaliações diferentes.',
+  semFotosNaPosicao: 'Nenhuma avaliação com fotos nesta posição.',
+  // Evolução (RN-355; os grupos de séries são os de `secoes`)
+  seriesLegenda: 'Séries',
+  seriesDeGordura: { dobras: '% de gordura — dobras', bioimpedancia: '% de gordura — bioimpedância', weltman: '% de gordura — Weltman' },
+  faseFiltro: 'Fase',
+  todas: 'Todas',
+  fasesDiferentes: 'Fases diferentes',
+  marcas: { gestante: 'Gestante', estimado: 'estimado' },
+  colunaObservacao: 'Observação',
+  semAvaliacaoDaFase: 'Nenhuma avaliação desta fase.',
+  serieComUmRegistro: 'Esta série tem só um registro.',
+  // Plano 21 (T4): textos do serviço sem modelo na §6.2 — o erro de campo forjado (chave fora da lista, NUL, valor fora das
+  // opções; o mesmo texto dos outros módulos) e os nomes de campo de "Versões anteriores" que a §6.2 não traz
+  formulario: 'Formulário inválido.',
+  camposDaVersao: { protocolo: 'Protocolo', densidade: 'Densidade', pesoEstimado: 'Peso estimado', alturaEstimada: 'Altura estimada', versaoFormulas: 'Versão das fórmulas' },
+  // Plano 21 (T5): textos das telas sem modelo na §6.2 — os rótulos de hoje do formulário (os E2E os usam), os títulos das
+  // subrotas (§4.1), as prévias e o que o detalhe e as versões precisam. Rascunho para o revisor-interface e a Debby (AF-P5)
+  tela: {
+    novaAvaliacao: 'Nova avaliação',
+    avaliacoes: 'Avaliações',
+    semAvaliacoes: 'Nenhuma avaliação registrada.',
+    legendaDaLista: 'Avaliações antropométricas, da mais recente para a mais antiga',
+    dataDaAvaliacao: 'Data da avaliação',
+    pesoKg: 'Peso (kg)',
+    alturaCm: 'Altura (cm)',
+    emCm: 'Valores em centímetros.',
+    emMm: 'Valores em milímetros.',
+    imc: (valor: string) => `IMC: ${valor}`,
+    imcFaltando: 'IMC: informe peso e altura',
+    percGordura: (valor: string) => `% de gordura: ${valor}`,
+    percGorduraSemMedidas: '% de gordura: informe peso e altura',
+    protocolo: 'Protocolo',
+    dobras: 'Dobras cutâneas (mm)',
+    atalhos: 'Atalhos das circunferências',
+    abrirPerfil: 'Abrir o Perfil do paciente',
+    ligadaAoAtendimento: 'Esta avaliação fica ligada ao atendimento.',
+    salvarAvaliacao: 'Salvar avaliação',
+    salva: 'Avaliação salva.',
+    tituloDetalhe: (data: string) => `Avaliação de ${data}`,
+    tituloEdicao: (data: string) => `Editar a avaliação de ${data}`,
+    tituloVersoes: (data: string) => `Versões anteriores da avaliação de ${data}`,
+    metodoCurto: { dobras: 'dobras', bioimpedancia: 'bioimpedância', weltman: 'Weltman' },
+    comMetodo: (valor: string, metodo: string) => `${valor} (${metodo})`,
+    semFerramentas: 'Nenhuma ferramenta disponível.',
+    alturaEstimada: (valor: string) => `Altura estimada: ${valor} cm`,
+    pesoEstimado: (valor: string) => `Peso estimado: ${valor} kg`,
+    medidasDoPeso: 'Medidas do lado esquerdo para estimar o peso',
+    medida: 'Medida',
+    semCircunferencias: 'Nenhuma circunferência registrada.',
+    densidade: (valor: string) => `Densidade: ${valor}`,
+    // singular e plural; "e 0 dias" não aparece (revisão da T4)
+    idadeGestacionalValor: (semanas: number, dias: number) => `${semanas} ${semanas === 1 ? 'semana' : 'semanas'}${dias === 0 ? '' : ` e ${dias} ${dias === 1 ? 'dia' : 'dias'}`}`,
+    antes: 'Antes',
+    depois: 'Depois',
+  },
+  // Plano 21 (T6): textos das fotos e anexos sem modelo na §6.2 — título e `alt` das fotos (§7), o seletor de posição, o
+  // envio, a recusa do semáforo (RNF-335), os nomes acessíveis de cada linha e a coluna "Fotos". Rascunho para o
+  // revisor-interface e a Debby (AF-P5)
+  arquivos: {
+    tituloFotos: (data: string) => `Fotos da avaliação de ${data}`,
+    altFoto: (posicao: string, data: string) => `Foto de ${posicao}, avaliação de ${data}`,
+    legendaFoto: (data: string, fase: string) => `${data} · ${fase}`,
+    jaTemFoto: (posicao: string) => `${posicao} (já tem foto)`,
+    arquivoFoto: 'Foto (JPEG ou PNG)',
+    arquivoAnexo: 'Arquivo (PDF, JPEG ou PNG)',
+    enviar: 'Enviar',
+    enviando: 'Enviando…',
+    cancelar: 'Cancelar',
+    muitosEnvios: 'Muitos envios ao mesmo tempo. Tente de novo em instantes.',
+    falhaNoEnvio: 'Não foi possível enviar o arquivo. Tente de novo.',
+    escolhaArquivo: 'Escolha o arquivo.',
+    naoEncontrada: 'Avaliação não encontrada.',
+    voltarParaAvaliacao: 'Voltar para a avaliação',
+    voltarParaEvolucao: 'Voltar para a Evolução',
+    semFotos: 'Nenhuma foto nesta avaliação.',
+    semFotoNaPosicao: 'Sem foto nesta posição.',
+    abrirAnexo: (n: number) => `Abrir o anexo ${n}`,
+    excluirAnexo: (n: number) => `Excluir o anexo ${n}`,
+    abrirLaudo: 'Abrir o laudo do equipamento',
+    excluirLaudo: 'Excluir o laudo do equipamento',
+    excluirFoto: (posicao: string) => `Excluir a foto de ${posicao}`,
+    contagem: (fotos: number, anexos: number) =>
+      [fotos ? `${fotos} ${fotos === 1 ? 'foto' : 'fotos'}` : '', anexos ? `${anexos} ${anexos === 1 ? 'anexo' : 'anexos'}` : ''].filter(Boolean).join(', ') || '—',
+  },
+  // Plano 21 (T7): textos da Evolução sem modelo na §6.2 — a coluna "Fase" da tabela "Primeira e última" (com a primeira
+  // e a última em fases diferentes, as duas) e o botão do filtro "Fase" (formulário GET, funciona sem JavaScript).
+  // Rascunho para o revisor-interface e a Debby (AF-P5)
+  evolucao: {
+    fasesDaLinha: (primeira: string, ultima: string) => (primeira === ultima ? primeira : `${primeira} e ${ultima}`),
+    filtrar: 'Filtrar',
+    // nenhuma série com 2 registros no filtro (ou séries que não se repetem): no lugar da tabela vazia (revisão da T7)
+    semDiferenca: 'Nenhuma medida tem dois registros para comparar.',
+  },
 } as const;
 
 /**

@@ -29,7 +29,8 @@ test('IA Nutri: resumo e rascunho com a autorização 1.1 → publicar com o sel
   await nutri.getByLabel('Peso (kg)').fill('70');
   await nutri.getByLabel('Altura (cm)').fill('175');
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
-  await expect(nutri.getByRole('status')).toHaveText('Avaliação salva.');
+  // Plano 21: a página tem outras regiões role="status" (a da lista e a do método)
+  await expect(nutri.getByRole('status').filter({ hasText: 'Avaliação salva.' })).toBeVisible();
   await nutri.goto(p);
   await nutri.getByRole('link', { name: 'Resumo do histórico (IA)' }).click();
   await expect(nutri.getByLabel('Incluir notas privadas')).not.toBeChecked();

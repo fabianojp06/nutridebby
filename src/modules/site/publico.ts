@@ -6,6 +6,7 @@ import { siteProfissional, tenants, type SiteProfissionalRow, type TenantRow } f
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
 import { buscarTenantPorSlug } from '@/modules/plataforma/tenant-status';
+import { locaisAtivos, locaisParaAgendamento, locaisVisiveis, type LocalProjetado } from '@/modules/agenda/locais';
 import { MSG_SITE_PUBLICO, REDES, type CampoDeRede, type EstiloDoSite } from './constantes';
 import { opinioesParaPrevia, OPINIOES_NO_SITE, SEM_OPINIOES_NO_SITE, type OpinioesDoSite } from './opinioes';
 import { perfilCompleto } from './site';
@@ -15,7 +16,7 @@ import { perfilCompleto } from './site';
  * abaixo — nada de `patient_id`, e-mail de paciente ou coluna da linha que a página não mostra (`publicado_em`, as chaves
  * das opiniões, datas). Os contatos (RN-565) só entram com a chave ligada e o dado no Perfil; o WhatsApp vai como
  * `https://wa.me/{número}`, sem texto pronto. As opiniões (T9b) vêm só das funções de projeção (o `publico` não lê `opinioes`);
- * "Onde atendo", na T10a.
+ * "Onde atendo" (T10a, RN-572) vem só de `app_locais_para_agendamento()` (nunca a sala nem local arquivado).
  */
 export type SitePublico = {
   tenantId: string;
@@ -37,12 +38,17 @@ export type SitePublico = {
   contatos: { email?: string; telefone?: string; whatsapp?: string };
   /** US-569, RN-582: a média (com 5 notas ou mais) e até 6 opiniões publicadas, autorizadas e de titular com acesso e maior de idade. */
   opinioes: OpinioesDoSite;
+  /** RN-572, SP-D74: "Onde atendo", na ordem da projeção; vazio com a chave desligada. Chaves fechadas, sem `link_sala`. */
+  locais: LocalDoSite[];
 };
+
+/** Um local do site: o online vem como "{nome} · Online", sem cidade nem endereço; o endereço só com `mostrar_endereco`. */
+export type LocalDoSite = { nome: string; cidade: string | null; endereco: string | null };
 
 type Deps = { db?: Db };
 
 /** A linha do site (ou nenhuma: os padrões) e o tenant, no objeto de chaves fechadas. */
-function projetar(l: SiteProfissionalRow | undefined, t: TenantRow, opinioes: OpinioesDoSite): SitePublico {
+function projetar(l: SiteProfissionalRow | undefined, t: TenantRow, opinioes: OpinioesDoSite, locais: LocalProjetado[]): SitePublico {
   const contatos: SitePublico['contatos'] = {};
   if (l?.mostrarEmail && t.contatoEmail) contatos.email = t.contatoEmail;
   if (l?.mostrarTelefone && t.contatoTelefoneE164) contatos.telefone = t.contatoTelefoneE164;
@@ -65,7 +71,18 @@ function projetar(l: SiteProfissionalRow | undefined, t: TenantRow, opinioes: Op
     }),
     contatos,
     opinioes,
+    locais: (l?.mostrarLocais ?? true) ? locaisDoSite(locais) : [],
   };
+}
+
+/**
+ * RN-572 (SP-D74): os locais da projeção que aceitam agendamento pelo paciente (`locaisVisiveis`, na ordem da projeção), com
+ * as chaves fechadas. Presencial: nome, cidade e o endereço que a projeção liberou; online: "{nome} · Online" e nada mais.
+ */
+export function locaisDoSite(ls: LocalProjetado[]): LocalDoSite[] {
+  return locaisVisiveis(ls).map((l) =>
+    l.tipo === 'online' ? { nome: MSG_SITE_PUBLICO.localOnline(l.nome), cidade: null, endereco: null } : { nome: l.nome, cidade: l.cidade, endereco: l.endereco },
+  );
 }
 
 /**
@@ -95,16 +112,21 @@ export async function carregarSitePublico(slug: string, deps: Deps = {}): Promis
   const t = await buscarTenantPorSlug(db, slug);
   if (!t || t.status !== 'ativa' || !perfilCompleto(t)) return null;
   const ctx: TenantContext = { tenantId: t.id, role: 'publico' };
-  const { l, opinioes } = await withTenant(
+  const { l, opinioes, locais } = await withTenant(
     ctx,
     async (tx) => {
       const [linha] = await tx.select().from(siteProfissional).where(eq(siteProfissional.tenantId, t.id));
-      return { l: linha, opinioes: linha?.publicadoEm ? await opinioesPublicadas(tx) : SEM_OPINIOES_NO_SITE };
+      const publicado = !!linha?.publicadoEm;
+      return {
+        l: linha,
+        opinioes: publicado ? await opinioesPublicadas(tx) : SEM_OPINIOES_NO_SITE,
+        locais: publicado && linha.mostrarLocais ? await locaisParaAgendamento(tx) : [],
+      };
     },
     db,
   );
   if (!l?.publicadoEm) return null;
-  return projetar(l, t, opinioes);
+  return projetar(l, t, opinioes, locais);
 }
 
 /**
@@ -125,7 +147,19 @@ export async function carregarPreviaDoSite(ctx: TenantContext, deps: Deps = {}):
     async (tx) => {
       const [t] = await tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId));
       const [l] = await tx.select().from(siteProfissional).where(eq(siteProfissional.tenantId, ctx.tenantId));
-      return { site: projetar(l, t, await opinioesParaPrevia(tx)), perfilCompleto: perfilCompleto(t), agendamento: t.agendamentoPublicoAtivo };
+      // a projeção só responde a publico/paciente: a prévia (nutri) monta os mesmos campos dos locais ativos, pela mesma regra
+      const ativos = await locaisAtivos(tx);
+      const locais: LocalProjetado[] = ativos.map((a) => ({
+        id: a.id,
+        nome: a.agendamentoOnline ? a.nome : null,
+        tipo: a.tipo as LocalProjetado['tipo'],
+        cidade: a.agendamentoOnline ? a.cidade : null,
+        endereco: a.agendamentoOnline && a.mostrarEndereco ? a.endereco : null,
+        principal: a.principal,
+        agendamentoOnline: a.agendamentoOnline,
+        criadoEm: a.createdAt,
+      }));
+      return { site: projetar(l, t, await opinioesParaPrevia(tx), locais), perfilCompleto: perfilCompleto(t), agendamento: t.agendamentoPublicoAtivo };
     },
     deps.db ?? getDb(),
   );

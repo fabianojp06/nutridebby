@@ -1,6 +1,15 @@
-import { getTableColumns } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { eq, getTableColumns } from 'drizzle-orm';
+import sharp from 'sharp';
+import { afterAll, describe, expect, inject, it } from 'vitest';
+import { makeDb } from '../../../test/db';
+import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import { anthropometry, anthropometryFiles, anthropometryVersoes, energyCalcs } from '@/db/schema';
+import { withTenant } from '@/db/tenant';
+import { incluirArquivoDaAvaliacao } from './avaliacao-arquivos';
+import { montarDados } from './exportacao-job';
 import { CAMPOS_BIA, CHAVES_DE_DIAMETRO, CHAVES_WELTMAN, CIRCUNFERENCIAS_DA_IA, CIRCUNFERENCIAS_DO_APP, CIRCUNFERENCIAS_LEGADAS, IDS_DE_CIRCUNFERENCIA } from './antropometria-constantes';
 
 /**
@@ -236,5 +245,123 @@ describe('Plano 21 (§9.8): toda coluna e toda chave da avaliação física tem 
     const desidentifica = Object.entries(DECISOES).flatMap(([t, m]) => Object.entries(m).filter(([, dec]) => dec.anonimizacao === 'desidentifica').map(([c]) => `${t}.${c}`));
     expect(desidentifica).toEqual(['anthropometry.observacao', 'anthropometry_versoes.dados', 'anthropometry_versoes.justificativa']);
     expect(new Set(Object.values(DECISOES.anthropometry_files).map((dec) => dec.anonimizacao))).toEqual(new Set(['sai']));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T8 (US-342, RN-353): a exportação de verdade contra DECISOES — cada coluna "sai"/"derivado" tem a sua chave no dados.json
+// (nos dois escopos, salvo o que difere), cada "não sai" fica fora (chave e valor).
+
+const app = makeDb(inject('appDatabaseUrl'));
+const dataDir = mkdtempSync(path.join(tmpdir(), 'nd-colunas-decididas-'));
+afterAll(async () => {
+  rmSync(dataDir, { recursive: true, force: true });
+  await app.pool.end();
+});
+
+/** Coluna → chave no dados.json: o camelCase do nome, salvo as renomeadas. */
+const RENOMEADAS: Record<keyof typeof TABELAS, Record<string, string>> = {
+  anthropometry: {},
+  anthropometry_files: { created_at: 'data', arquivo_path: 'caminho' },
+  anthropometry_versoes: { alterado_em: 'data', dados: 'valores' },
+  energy_calcs: { created_at: 'data', tmb: 'tmbKcal', get: 'getKcal' },
+};
+const camel = (c: string) => c.replace(/_([a-z])/g, (_m, l: string) => l.toUpperCase());
+const chaveDe = (t: keyof typeof TABELAS, c: string) => RENOMEADAS[t][c] ?? camel(c);
+
+describe('Plano 21 (T8): a exportação de verdade segue DECISOES', () => {
+  it('anthropometry, anthropometry_files, anthropometry_versoes e energy_calcs: o que sai tem chave, o que não sai não aparece (equipe e titular)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    // uma avaliação "cheia" (gestante com bioimpedância, todos os campos preenchidos) e uma de dobras
+    const [cheia] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({
+            tenantId: T.tenantId,
+            patientId: p.id,
+            data: '2026-09-01',
+            pesoKg: 70,
+            alturaCm: 165,
+            circunferencias: { cintura: 80 },
+            metodoComposicao: 'bioimpedancia',
+            fase: 'gestante',
+            idadeGestacionalDias: 140,
+            pesoPreGestacionalKg: 62,
+            diametrosCm: { punho: 5.5, femur: 9 },
+            bioimpedancia: { perc_gordura: 30, equipamento: 'InBody 270' },
+            percGordura: 30,
+            alturaJoelhoCm: 50,
+            alturaEstimada: true,
+            pesoEstimado: true,
+            observacao: 'Observação da equipe',
+            versaoFormulas: 2,
+          })
+          .returning(),
+      app.db,
+    );
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.insert(anthropometry).values({
+          tenantId: T.tenantId,
+          patientId: p.id,
+          data: '2026-09-02',
+          pesoKg: 70,
+          alturaCm: 165,
+          metodoComposicao: 'dobras',
+          fase: 'adulto',
+          protocolo: 'jp3',
+          dobrasMm: { triceps: 12, suprailiaca: 14, coxa: 20 },
+          densidade: 1.04,
+          percGordura: 25,
+        }),
+      app.db,
+    );
+    await withTenant(
+      T.ctx,
+      async (tx) => {
+        await tx.insert(anthropometryVersoes).values({ tenantId: T.tenantId, patientId: p.id, anthropometryId: cheia.id, versao: 1, dados: { peso_kg: 69 }, justificativa: 'Correção do peso medido', alteradoPor: T.nutriId });
+        await tx.update(anthropometry).set({ pesoKg: 70.5 }).where(eq(anthropometry.id, cheia.id));
+      },
+      app.db,
+    );
+    const foto = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#88aa44' } }).jpeg().toBuffer();
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, cheia.id, { tipo: 'foto', posicao: 'frente', concordou: 'on', conteudo: foto }, { db: app.db, dataDir });
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, cheia.id, { tipo: 'laudo_equipamento', conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300)]) }, { db: app.db, dataDir });
+    await withTenant(
+      T.ctx,
+      (tx) => tx.insert(energyCalcs).values({ tenantId: T.tenantId, patientId: p.id, formula: 'mifflin', pesoKg: 70, alturaCm: 165, idade: 35, sexo: 'F', fatorAtividade: 1.5, tmb: 1400.5, get: 2100.75 }),
+      app.db,
+    );
+    const linhas = await withTenant(T.ctx, (tx) => tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.patientId, p.id)), app.db);
+    const [versao] = await withTenant(T.ctx, (tx) => tx.select().from(anthropometryVersoes).where(eq(anthropometryVersoes.patientId, p.id)), app.db);
+    const [calculo] = await withTenant(T.ctx, (tx) => tx.select().from(energyCalcs).where(eq(energyCalcs.patientId, p.id)), app.db);
+
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, new Date('2026-10-01T15:00:00Z'), 'America/Sao_Paulo', escopo), app.db);
+      const json = JSON.stringify(dados);
+      const itens: Record<keyof typeof TABELAS, Record<string, unknown>[]> = {
+        anthropometry: dados.antropometria,
+        anthropometry_files: dados.antropometria.flatMap((a) => a.arquivos),
+        anthropometry_versoes: dados.antropometria.flatMap((a) => a.versoes),
+        energy_calcs: dados.gastoEnergetico,
+      };
+      for (const tabela of Object.keys(TABELAS) as (keyof typeof TABELAS)[]) {
+        expect(itens[tabela].length, `${escopo}: ${tabela} exportada (controle positivo)`).toBeGreaterThan(0);
+        for (const [coluna, dec] of Object.entries(DECISOES[tabela])) {
+          const chave = chaveDe(tabela, coluna);
+          const sai = dec.exportacao[escopo] !== 'não sai';
+          for (const item of itens[tabela]) expect(chave in item, `${escopo}: ${tabela}.${coluna} → ${chave} (${dec.exportacao[escopo]})`).toBe(sai);
+        }
+      }
+      // os valores das colunas que não saem (ids, autoria da equipe) também não aparecem em lugar nenhum
+      for (const segredo of [cheia.id, cheia.tenantId, T.nutriId, versao.id, calculo.id, ...linhas.flatMap((l) => [l.id, l.arquivoPath])]) expect(json, `${escopo}: ${segredo}`).not.toContain(segredo);
+      // os textos da equipe: a observação da avaliação sai nos dois; a justificativa só na equipe
+      expect(json.includes('Correção do peso medido'), escopo).toBe(escopo === 'equipe');
+      expect(json).toContain('Observação da equipe');
+    }
   });
 });

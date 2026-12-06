@@ -28,13 +28,20 @@ test('antropometria: depois do erro, o protocolo continua o escolhido (não volt
   await nutri.getByLabel('Data da avaliação').fill('1980-01-01'); // antes do nascimento: erro do servidor
   await nutri.getByLabel('Peso (kg)').fill('70');
   await nutri.getByLabel('Altura (cm)').fill('170');
-  await nutri.getByLabel('Protocolo de dobras').selectOption('jp3');
+  // Plano 21: o formulário novo tem método e protocolo em radios controlados, na seção "Composição corporal"
+  await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+  await nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true }).check();
+  const jp3 = nutri.getByRole('radio', { name: 'Jackson, Pollock e Ward, 3 dobras (1980)', exact: true });
+  await jp3.check();
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
   await expect(nutri.getByText('A data não pode ser anterior à data de nascimento')).toBeVisible();
-  await expect(nutri.getByLabel('Protocolo de dobras')).toHaveValue('jp3');
-  await expect(nutri.locator('input[name^="dobra_"]')).toHaveCount(3); // as dobras do JP 3 (feminino)
+  // logo depois da resposta, antes de qualquer digitação: o método e o protocolo escolhidos continuam marcados (a seção
+  // remontada volta fechada: abre-a pelo DOM, sem um clique que ressincronizaria o campo)
+  await nutri.evaluate(() => document.querySelector('#secao-composicao')?.setAttribute('open', ''));
+  await expect(nutri.getByRole('radio', { name: 'Dobras cutâneas', exact: true })).toBeChecked();
+  await expect(jp3).toBeChecked();
   // o que um reenvio mandaria
-  expect(await nutri.locator('form').filter({ has: nutri.getByLabel('Protocolo de dobras') }).evaluate((f: HTMLFormElement) => new FormData(f).get('protocolo'))).toBe('jp3');
+  expect(await nutri.locator('form').filter({ has: jp3 }).evaluate((f: HTMLFormElement) => new FormData(f).get('protocolo'))).toBe('jp3');
 });
 
 test('receita: depois do erro do "Preparar" e do "Rascunho salvo.", a tela mostra o que o JSON salva', async () => {

@@ -476,6 +476,19 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 27 (T3): Anamnese › Questionários e a tela do envio ficam no guia do prontuário', () => {
     for (const rota of [`/painel/pacientes/${UUID}/anamnese/questionarios`, `/painel/pacientes/${UUID}/anamnese/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('prontuario');
   });
+  it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v1 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
+    const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
+    expect(g.versao).toBe(1);
+    expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
+    for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
+      expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
+    }
+    expect(guiaDaRota(`/painel/pacientes/${UUID}/antropometria-x`)?.id).toBe('prontuario');
+    expect(guiaDaRota(`/painel/pacientes/${UUID}/exames`)?.id).toBe('prontuario');
+    expect(GUIAS.find((x) => x.id === 'prontuario')!.versao).toBeGreaterThanOrEqual(3);
+    // os alvos das seções, do método, do "Editar" e das "Versões anteriores" (a existência nas telas é conferida acima)
+    expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-avaliacao', 'metodo-avaliacao', 'editar-avaliacao', 'versoes-avaliacao']);
+  });
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);
   });
@@ -681,12 +694,16 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
   });
   it('o guia `recepcao-inicio` (v1, só da recepção, em /painel) aponta para alvos do Início dela e do cabeçalho', () => {
     const g = GUIAS.find((x) => x.id === 'recepcao-inicio')!;
-    expect(g).toMatchObject({ versao: 1, papeis: ['recepcao'] });
+    expect(g).toMatchObject({ versao: 2, papeis: ['recepcao'] }); // v2: + o passo "Buscar" (Plano 28, T10b)
     expect(g.padrao.test('/painel')).toBe(true);
     expect(g.padrao.test('/painel/agenda')).toBe(false);
     const alvos = g.passos.flatMap((p) => (p.alvo ? [p.alvo] : []));
-    expect(alvos).toEqual(expect.arrayContaining(['menu', 'agenda-hoje', 'presenca']));
-    expect(alvos.filter((a) => !['menu', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
+    expect(alvos).toEqual(expect.arrayContaining(['menu', 'busca', 'agenda-hoje', 'presenca']));
+    expect(alvos.filter((a) => !['menu', 'busca', 'agenda-hoje', 'presenca', 'tema', 'ajuda', 'conta'].includes(a))).toEqual([]);
+    // T10b: o passo da recepção fala só do que ela acha (pacientes e telas), nunca de conteúdos nem modelos
+    const busca = g.passos.find((p) => p.alvo === 'busca')!;
+    expect(busca.texto).toMatch(/pacientes e telas/);
+    expect(busca.texto).not.toMatch(/conte[úu]dos|modelos/i);
     expect(GUIAS.at(-1)?.id).toBe('financeiro'); // o Financeiro continua o último
   });
   it('a recepção não vê nenhum guia clínico nem da nutricionista: só os `recepcao-*` e o dos Relatórios (que é dos dois papéis, T11)', () => {

@@ -26,7 +26,7 @@ export default async function TodasAsMedidas() {
             avaliação nem dizer que houve medição (RN-214, §4.5); menos de 2 avaliações, ou 2+ sem medida repetida: nada a comparar */}
         {e.series.length === 0 ? (
           <p>{MSG_JORNADA.semMedidas}</p>
-        ) : e.diferencas.length === 0 ? (
+        ) : !e.series.some((s) => s.pontos.length >= 2) ? (
           <p>{MSG_POUCOS_DADOS}</p>
         ) : (
           <>

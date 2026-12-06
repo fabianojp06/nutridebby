@@ -16,7 +16,7 @@ const ESPERA_MS = 250;
  * SP-D52). Abaixo de 768 px é o link "Buscar", que com JS abre o campo em largura total (Esc fecha e devolve o foco ao link).
  * O termo vai só à rota de busca (a URL da página é `?q=`, como o `?busca=` da lista); nunca a log ou a mensagem de erro.
  */
-export function BuscaCabecalho() {
+export function BuscaCabecalho({ papel = 'nutri' }: { papel?: 'nutri' | 'recepcao' }) {
   const router = useRouter();
   const id = useId().replace(/:/g, '');
   const listaId = `busca-lista-${id}`;
@@ -161,7 +161,7 @@ export function BuscaCabecalho() {
           aria-autocomplete="list"
           aria-keyshortcuts="Control+K Meta+K"
           aria-describedby={statusId}
-          placeholder={MSG_BUSCA.placeholder}
+          placeholder={papel === 'recepcao' ? MSG_BUSCA.placeholderDaRecepcao : MSG_BUSCA.placeholder}
           value={q}
           onChange={(e) => digitar(e.target.value)}
           onKeyDown={teclar}
