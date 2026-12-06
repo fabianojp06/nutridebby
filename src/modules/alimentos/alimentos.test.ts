@@ -177,8 +177,8 @@ describe('alimento em uso (Review Focus 4)', () => {
     const T = await novoTenant(app.db);
     const { id } = await criarAlimento(T.ctx, PAO, deps);
     const lista = await salvarLista(T.ctx, null, { nome: 'Pães', orientacao: '', grupos: [{ id: randomUUID(), nome: 'Pães — 1 porção', itens: [{ id: randomUUID(), foodId: id, quantidadeG: '50', medida: null }] }] }, deps);
-    expect(await erros(excluirAlimento(T.ctx, id, deps))).toEqual({ geral: 'Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.' });
-    expect(MSG_ALIMENTO.emUso).toBe('Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.');
+    expect(await erros(excluirAlimento(T.ctx, id, deps))).toEqual({ geral: 'Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído.' });
+    expect(MSG_ALIMENTO.emUso).toBe('Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído.');
     await excluirLista(T.ctx, lista.id, deps);
     await excluirAlimento(T.ctx, id, deps);
     expect(await carregarAlimento(T.ctx, id, app.db)).toBeNull();
