@@ -644,7 +644,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 16, // 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      configuracoes: 17, // 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 2,
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
@@ -815,7 +815,7 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(modelos.versao).toBe(3); // +1 sobre a main
     expect(modelos.passos.find((p) => p.alvo === 'imprimir-em-branco')?.texto).toContain('"Imprimir em branco"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(16); // +1 sobre a main (Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
+    expect(config.versao).toBe(17); // +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Formulários para imprimir"');
   });
 });
