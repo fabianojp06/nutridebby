@@ -4374,3 +4374,58 @@ Plano 19 (Plano alimentar 2, PR do código; conferido em `a7978a6`, 17/11/2026, 
     exportação do titular: uma cópia de `plano_listas_substituicao.conteudo` fora do formato derruba o ZIP inteiro
     (Minor prioritário da Tarefa 10d, apontado por dois revisores; a exportação é obrigação legal). Hoje só o módulo
     grava a cópia, no formato que o leitor confere. Vai ao backlog (P19-B).
+
+
+## 5.17 Google Agenda: conexão, tela e varredura (Plano 29, PR 3, T8 a T10; PD-75)
+
+Sem migration: as duas tabelas (`google_agenda_conexoes`, `google_agenda_eventos`) vieram no PR 1 ([§2.12](02-banco-de-dados.md#212-tarefas-notas-formulários-e-google-agenda-no-banco-plano-29-pr-1)). O PR 3 sobe para
+produção **sem credenciais**: a tela mostra "Indisponível" até o dono fazer a P-T1 (`docs/operacao/google-agenda.md`).
+
+**Módulo** `src/modules/google-agenda/`: `constantes.ts` (escopos, janela, limites, `MSG_GOOGLE`), `ambiente.ts` (`credenciaisDoGoogle`:
+as duas variáveis juntas ou `null`), `oauth.ts` (PKCE S256, `state` de 32 bytes, cookie `__Host-nd-google` selado com a finalidade
+`google-oauth-estado`, 10 min, amarrado a consultório e usuária), `token.ts` (**único** arquivo que lê ou grava `refresh_token_selado`,
+finalidade `google-agenda-refresh:{tenantId}`; `accessToken` lê o selado numa transação `worker` curta, fecha e só então renova,
+TN-D85), `conexao.ts` (`lerConexao` sem token, `salvarNome`, `pedirEnvio`, `pedirDesconexao`, `estadoAntesDeConectar`,
+`situacaoDaConexao`; todas conferem `ctx.role === 'nutri'` antes da transação), `evento.ts` (puro: corpo por lista fechada de
+chaves, `idDoEvento` = `nd` + `c`/`b` + uuid sem hífens, `hashDoEvento`, `primeiroNomeEInicial`), `api.ts` (Calendar API por
+`fetch`, 15 s, códigos de erro; o corpo da resposta nunca sai), `sincronizar.ts` e `desconectar-job.ts` (só worker, RN-639),
+`compartilhamentos.ts` (a seção do `dados.json`, RN-631).
+
+**Rotas** (`src/app/api/painel/google-agenda/`, todas GET, `requireApiNutri` primeiro): `conectar` (grava o cookie e vai ao Google;
+conexão `ativa`/`desconectando` volta à tela com `?erro=conta|ocupado` sem ir ao Google), `retorno` (confere estado → troca o código →
+**lê o estado da conexão antes de criar a agenda** → `calendars.insert` ou reaproveita a agenda da reconexão → `gravarConexaoComToken`
+sob `FOR UPDATE`; corrida = apaga só a agenda desta requisição; **nunca `revoke` no retorno recusado**, TN-D69) e `situacao`
+(`{ estado, ultimoEnvioEm }`, sem renovar a sessão). Sem credenciais, `conectar` e `retorno` respondem 404 **depois** da sessão (a
+guarda `acesso-negado.test.ts` exige 403 para quem não é da equipe).
+
+**Tela** `/painel/configuracoes/google-agenda` (cartão no fim de `CARTOES`; guia `google-agenda` antes de `configuracoes`, que sobe
+para a versão 14): "Como funciona", os quatro estados (não conectada, `ativa`, `reconectar`, `desconectando`), "Indisponível" sem
+credenciais, nome do paciente (`nome-form.tsx`: sem JavaScript as duas caixas ficam visíveis e o servidor confere a confirmação
+sob a trava; com JavaScript a confirmação aparece só na transição desligado → ligado), `AtualizarConexao` (3 s, teto de 60 s, depois
+`MSG_GOOGLE.demora`) e `?ok=`/`?erro=` só de listas fechadas, na região `role="status"` com o foco. "Conectar" é um `<a>` (C-611).
+
+**Varredura** (`sincronizarTenant`, RN-613 a RN-619, job `google-agenda`; `google-agenda-varredura` agenda de 2 em 2 min só com
+credenciais): lê a conexão, as origens (consultas com `STATUS_OCUPA` + `realizada` + `faltou`, bloqueios; janela de −30 a +365
+dias no fuso) e os eventos já enviados; linha de outra agenda sai da tabela sem chamar o Google; **apagar primeiro**, depois enviar
+por proximidade de hoje, no máximo 300 chamadas e 120 s por rodada. Antes de cada insert/patch, transação curta com a conexão
+`FOR SHARE` (`ativa` e mesma agenda) grava a **intenção** (`conteudo_hash` nulo) e, se o corpo leva nome, o `exportar`
+(`entidade_id` = a consulta, ator nulo); a chamada vai **sem transação aberta**; outra transação curta com a mesma trava grava o
+hash. Recusas: `invalid_grant` ou 401 → `token_revogado`, 404 ao criar evento → `agenda_apagada`, `UPDATE … WHERE estado = 'ativa'
+AND calendario_id = <lido>` e um e-mail `google_agenda_reconectar` por nutricionista, no máximo a cada 24 h; 429/403 de limite/5xx
+param a rodada e marcam `ultima_falha_em`/`falhando_desde` (a tela avisa depois de 6 h).
+
+**Desconexão** (`desconectarTenant`, fila `google-agenda-desconectar`, 3 tentativas): lê `calendario_id` e o token → apaga a agenda
+e revoga o token sem transação → trava `FOR UPDATE` e `DELETE … WHERE estado = 'desconectando' AND calendario_id = <lido>`; só
+com linha apagada, apaga os eventos. A última tentativa apaga assim mesmo; roda com o consultório suspenso (RN-630).
+
+### Divergências do Plano 29 (PR 3) nas telas e no worker
+
+| # | Spec ou plano | Código | Decisão |
+|---|---|---|---|
+| 1 | Plano, T8: `conectar`/`retorno` "sem credenciais → 404; `requireApiNutri`" (404 primeiro) | A sessão vem **antes**: sem credenciais, quem não é da equipe vê 403 e a nutricionista, 404 | A guarda `acesso-negado.test.ts` exige 403 em toda rota de `/api/painel` para paciente e admin |
+| 2 | Plano, T9: `api.ts` e `evento.ts` na T9 | Entram com a T8a (as rotas usam `criarApi`/`agendaExiste`/`apagarAgenda`); os testes ficam na T9 | Ordem dos commits, sem efeito no comportamento |
+| 3 | Plano, T10a: `desconectarTenant(d, { db, fetch, enderecos, ultimaTentativa })` | Ganha `credenciais` (ID e segredo ou `null`): sem credenciais no ambiente não há como renovar o token, e a desconexão só apaga o que é do banco | Evita conexão presa em `desconectando` se as variáveis saírem do Easypanel |
+| 4 | Spec, RN-612/RN-631: `compartilhamentos` em `exportacao-job.ts` | A consulta mora em `src/modules/google-agenda/compartilhamentos.ts` (`compartilhamentosDoTitular`), chamada por `montarDados`; a chave sai do JSON quando não houve envio | Mantém `exportacao-job.ts` fino; o grafo da guarda (portal e IA não importam o módulo) segue verde |
+| 5 | Spec, RN-616: "diferenças ordenadas pela proximidade de hoje" | Os **apagamentos** vêm primeiro (a origem sumiu, não há data para ordenar) e saem do Google antes de qualquer envio | O que deixa de existir (cancelada, titular bloqueado) sai primeiro |
+| 6 | Plano, T8a: `agendaExiste` devolve `boolean \| { erro }` | 403 que não é de limite também é `false` (a agenda não é da conta conectada); só o 403 de limite vira erro | Reconexão com **outra** conta Google cria uma agenda nova (TN-D70, TN-D82) em vez de falhar |
+| 7 | `CLAUDE.md`, regra 1 | A `main` tem as regras 1 e 2 repetidas no arquivo; a frase do Plano 29 entra na última linha da regra 1 | Não consertei a duplicação (fora do escopo do PR 3) |

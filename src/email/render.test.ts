@@ -477,3 +477,16 @@ describe('questionario_link (Plano 27, RN-526, §6.2)', () => {
     for (const t of ['Questionário pré-consulta', 'gestante', 'motivo da consulta']) expect(r.subject + r.text + r.html, t).not.toContain(t);
   });
 });
+
+describe('google_agenda_reconectar (Plano 29, RN-619, §6.2)', () => {
+  it('assunto, corpo da spec e o botão "Abrir as configurações do Google Agenda" com a URL; sem e-mail Google nem nome', () => {
+    const link = 'https://app.exemplo.com/painel/configuracoes/google-agenda';
+    const r = renderEmail({ tipo: 'google_agenda_reconectar', para: 'debby@ex.com', link });
+    expect(r.subject).toBe('Reconecte o Google Agenda');
+    expect(r.text).toContain('O Google recusou o acesso do NutriDebby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".');
+    expect(r.text).toContain('Suas consultas continuam normais no NutriDebby.');
+    expect(r.text).toContain(`Abrir as configurações do Google Agenda: ${link}`);
+    expect(r.html).toContain(`href="${link}"`);
+    expect(r.html).toContain('Abrir as configurações do Google Agenda');
+  });
+});

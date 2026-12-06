@@ -128,7 +128,12 @@ export type EmailMessage =
    * nome; `consulta` e `validoAte` = data e hora no fuso do consultório (consulta nula: envio sem consulta). Neutro: nem o nome do
    * modelo, nem as perguntas (CS-521, RN-551).
    */
-  | { tipo: 'questionario_link'; para: string; nome: string; consultorio: string; consulta: { data: string; hora: string } | null; validoAte: { data: string; hora: string }; link: string };
+  | { tipo: 'questionario_link'; para: string; nome: string; consultorio: string; consulta: { data: string; hora: string } | null; validoAte: { data: string; hora: string }; link: string }
+  /**
+   * Plano 29 (RN-619, §6.2): o Google recusou o acesso ou a agenda foi apagada — às nutricionistas do consultório, no máximo um
+   * a cada 24 h; `link` = /painel/configuracoes/google-agenda. Genérico: sem e-mail Google, sem nome de paciente, sem motivo.
+   */
+  | { tipo: 'google_agenda_reconectar'; para: string; link: string };
 
 /** Payload do job `email` no pg-boss: nada legível além do tenant (RN-15). */
 export type EmailJobData = { tenantId: string | null; selado: string };

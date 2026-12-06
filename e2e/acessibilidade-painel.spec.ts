@@ -1304,3 +1304,105 @@ test('Plano 29: Formulários para imprimir — pendente, falhou, sem cota, a dem
   }
   expect(falhas).toEqual([]);
 });
+
+/**
+ * Plano 29 (T10b, RNF-605, TN-D51): os estados do Google Agenda que o laço de ROTAS_DO_PAINEL não alcança (o laço abre a tela
+ * "não conectada"): `ativa` com a caixa do nome marcada e a confirmação visível, `reconectar` e `desconectando`, nos três
+ * modos e a 1280 e 360 px, contra o Google falso (e2e/google-falso.ts). Conta própria `E2E_GOOGLE_AXE` (consultório NOVO a cada
+ * `pnpm e2e:seed`); IP 10.9.29.131 (bloco 10.9.29.130–.149 do Google, TN-D60). Os estados são preparados uma vez e, em cada um,
+ * os temas e as larguras se alternam (a conexão não volta atrás sozinha). Credencial copiada (importar o seed roda o seed).
+ */
+test('Plano 29: Google Agenda — ativa com a confirmação do nome, reconectar e desconectando, nos três modos, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const GOOGLE_AXE = { email: 'google-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+  const FALSO = `http://127.0.0.1:${process.env.GOOGLE_FALSO_PORTA ?? '4599'}`;
+  const tela = '/painel/configuracoes/google-agenda';
+  const ax = await entrarComo(browser, GOOGLE_AXE.email, GOOGLE_AXE.senha, '10.9.29.131');
+  await expect(ax).toHaveURL(/\/painel$/);
+  await fetch(`${FALSO}/teste/reiniciar`);
+  type Estado = { nome: string; preparar: () => Promise<void>; pronta: () => Promise<void> };
+  const estados: Estado[] = [
+    {
+      nome: 'ativa, com a confirmação do nome visível',
+      preparar: async () => {
+        await ax.goto(tela);
+        await ax.getByRole('link', { name: 'Conectar com o Google' }).click();
+        await expect(ax.getByRole('status').filter({ hasText: 'Google Agenda conectado.' })).toBeVisible();
+      },
+      pronta: async () => {
+        await ax.goto(tela);
+        await ax.getByLabel('Mostrar o primeiro nome do paciente no Google Agenda').check();
+        await expect(ax.getByLabel('Entendi e quero mostrar o primeiro nome')).toBeVisible();
+        // o erro da confirmação junto da caixa, com o foco nela (o estado aberto mais denso)
+        await ax.getByRole('button', { name: 'Salvar' }).click();
+        await expect(ax.getByRole('alert').filter({ hasText: 'Marque a confirmação para mostrar o nome.' })).toBeVisible();
+      },
+    },
+    {
+      nome: 'precisa reconectar',
+      preparar: async () => {
+        await fetch(`${FALSO}/teste/revogar`);
+        // a varredura só renova o token quando há o que enviar: um bloqueio novo na agenda dá o que enviar e revela a recusa
+        const dia = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+        await ax.goto('/painel/agenda/horarios');
+        await ax.getByLabel('Data inicial').fill(dia);
+        await ax.getByLabel('Data final').fill(dia);
+        await ax.getByLabel('Motivo (opcional)').fill('Bloqueio do axe do Google');
+        await ax.getByRole('button', { name: 'Adicionar bloqueio' }).click();
+        await expect(ax.getByText(/Bloqueio do axe do Google/)).toBeVisible();
+        await ax.goto(tela);
+        await ax.getByRole('button', { name: 'Enviar agora' }).click();
+        await expect(async () => {
+          await ax.goto(tela);
+          await expect(ax.getByText('Precisa reconectar', { exact: true })).toBeVisible();
+        }).toPass({ timeout: 40_000 });
+      },
+      pronta: async () => {
+        await ax.goto(tela);
+        await expect(ax.getByRole('link', { name: 'Conectar de novo' })).toBeVisible();
+      },
+    },
+    {
+      nome: 'desconectando',
+      preparar: async () => {
+        // o falso segura o DELETE da agenda: a conexão fica "desconectando" enquanto os temas se alternam
+        await fetch(`${FALSO}/teste/atraso?ms=120000`);
+        await ax.goto(tela);
+        await ax.getByRole('link', { name: 'Conectar de novo' }).click();
+        await expect(ax.getByRole('status').filter({ hasText: 'Google Agenda conectado.' })).toBeVisible();
+        ax.once('dialog', (d) => void d.accept());
+        await ax.getByRole('button', { name: 'Desconectar' }).click();
+      },
+      pronta: async () => {
+        await ax.goto(tela);
+        await expect(ax.getByText(/Desconectando… A agenda some do Google em alguns minutos/)).toBeVisible();
+        await expect(ax.getByRole('button', { name: 'Desconectar' })).toHaveCount(0);
+        await expect(ax.getByRole('button', { name: 'Enviar agora' })).toHaveCount(0);
+      },
+    },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const estado of estados) {
+      await estado.preparar();
+      for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+        await escolherTema(ax, tema);
+        await ax.emulateMedia({ colorScheme: aparelho });
+        for (const largura of [1280, 360]) {
+          await ax.setViewportSize({ width: largura, height: largura === 360 ? 780 : 720 });
+          await estado.pronta();
+          await ax.waitForLoadState('networkidle');
+          for (const v of await violacoes(ax, undefined, { ignorarForaDaTela: largura < 1280 })) falhas.push(`${tema} ${largura} px ${estado.nome} — ${v}`);
+          if (largura === 360 && !(await ax.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${estado.nome} — rola na horizontal`);
+        }
+      }
+    }
+  } finally {
+    await ax.setViewportSize({ width: 1280, height: 720 });
+    await ax.emulateMedia({ colorScheme: 'light' });
+    await escolherTema(ax, 'Igual ao aparelho');
+    await fetch(`${FALSO}/teste/atraso?ms=0`);
+    await ax.context().close();
+  }
+  expect(falhas).toEqual([]);
+});

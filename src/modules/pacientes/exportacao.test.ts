@@ -1321,6 +1321,8 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/mensagens/varredura.ts',
       // Plano 29 (RN-639): o PDF do formulário em branco, só no worker
       'src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts',
+      // Plano 29 (RN-639, T9 e T10a): a varredura e a desconexão do Google Agenda só no worker (desconectar-job nasce na T10a)
+      'src/modules/google-agenda/sincronizar.ts', 'src/modules/google-agenda/desconectar-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }
@@ -1556,6 +1558,41 @@ describe('Plano 15 (§7.6 "Exportação", US-018, US-046, RN-109) — a IA Nutri
       const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
       expect(dados.tarefas, escopo).toEqual([]);
     }
+  });
+});
+
+describe('Plano 29 (RN-631) — compartilhamentos com o Google no dados.json', () => {
+  const worker = (T: { tenantId: string }) => ({ tenantId: T.tenantId, role: 'worker' as const });
+  const dadosDoWorker = async (T: TenantDeTeste, patientId: string, escopo: 'titular' | 'equipe') =>
+    (await withTenant(worker(T), (tx) => montarDados(tx, patientId, now, 'America/Sao_Paulo', escopo), app.db)).dados;
+  const evento = (T: TenantDeTeste, consultaId: string, comNome: boolean) =>
+    withTenant(worker(T), (tx) => tx.execute(sql`insert into google_agenda_eventos (tenant_id, origem, origem_id, calendario_id, google_event_id, conteudo_hash, com_nome) values (${T.tenantId}, 'consulta', ${consultaId}, 'cal', ${`ndc${consultaId.replaceAll('-', '')}`}, 'h', ${comNome})`), app.db);
+  const ESPERADO = [{ destino: 'Google (agenda da conta Google da nutricionista)', dados: 'dia, hora, local, primeiro nome e inicial do sobrenome das consultas' }];
+
+  it('sem envio com nome, a chave fica fora nos dois escopos (evento sem nome e evento de outro paciente não contam)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const minha = await consultaDireta(app.db, T.ctx, p.id, new Date('2026-12-07T13:00:00Z'));
+    const dela = await consultaDireta(app.db, T.ctx, outro.id, new Date('2026-12-07T14:00:00Z'));
+    await evento(T, minha, false);
+    await evento(T, dela, true);
+    for (const escopo of ['titular', 'equipe'] as const) expect(Object.keys(await dadosDoWorker(T, p.id, escopo)), escopo).not.toContain('compartilhamentos');
+  });
+
+  it('com o evento enviado com o primeiro nome, a entrada nomeia o Google e descreve tudo o que foi, nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    await evento(T, await consultaDireta(app.db, T.ctx, p.id, new Date('2026-12-07T13:00:00Z')), true);
+    for (const escopo of ['titular', 'equipe'] as const) expect((await dadosDoWorker(T, p.id, escopo)).compartilhamentos, escopo).toEqual(ESPERADO);
+  });
+
+  it('o registro do envio (exportar no histórico) basta, mesmo depois de a desconexão apagar os eventos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const c = await consultaDireta(app.db, T.ctx, p.id, new Date('2026-12-07T13:00:00Z'));
+    await withTenant(worker(T), (tx) => tx.execute(sql`insert into audit_log (tenant_id, actor_user_id, acao, entidade, entidade_id, patient_id, criado_em) values (${T.tenantId}, null, 'exportar', 'google_agenda', ${c}, ${p.id}, now())`), app.db);
+    expect((await dadosDoWorker(T, p.id, 'titular')).compartilhamentos).toEqual(ESPERADO);
   });
 });
 

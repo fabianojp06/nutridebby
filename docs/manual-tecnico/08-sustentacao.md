@@ -469,3 +469,12 @@ flowchart TB
    (`infra/monitor/nutri-saude.sh`, no ar desde 20/10/2026 ~13:56 BRT). Ganha o aviso de VPS congelada (sem ping);
    perde a checagem de fora da rede da VPS e o `/entrar` (item 1 do §8.6). A spec e o Plano 08 não foram mudados; os
    capítulos 6 e 8, o go-live e o checklist da sustentação já dizem o que está no ar.
+
+## 8.7 Google Agenda: o que olhar quando algo não chega (Plano 29, PR 3)
+
+1. Tela "Indisponível": faltam `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET` no app e no worker (runbook, P-T1).
+2. "Precisa reconectar": o Google recusou o acesso ou a agenda foi apagada; a nutricionista toca em "Conectar de novo" (um e-mail por dia, no máximo).
+3. "Não conseguimos enviar ao Google desde…": falha temporária (429, 5xx, rede) há mais de 6 h; o worker tenta a cada 2 min. Olhe `docker service logs` do worker por `google agenda: rodada` (só `tenantId`, contagens e `parouPor`).
+4. `parouPor = teto` ou `prazo`: acúmulo grande; as rodadas seguintes terminam o envio, as consultas mais próximas de hoje primeiro.
+5. Desconectando que não termina: o job tenta 3 vezes e na última apaga a conexão mesmo com o Google fora do ar; a agenda no Google, se sobrar, é apagada por quem a criou.
+Nunca ler token, código nem e-mail Google em log: não estão lá.

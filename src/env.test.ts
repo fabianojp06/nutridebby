@@ -529,3 +529,30 @@ describe('SUS-119 — E2E_AGORA (só teste), no app e no worker', () => {
     expect(mensagem(() => parseWorkerEnv({ ...prodWorker, E2E_AGORA: '+36h' })).match(/E2E_AGORA/g)).toHaveLength(1);
   });
 });
+
+describe('Plano 29 (RN-629, TN-D54): Google Agenda', () => {
+  const worker = { ...base, EMAIL_FROM: 'NutriDebby <a@b.co>', EMAIL_TRANSPORT: 'mailpit', MAILPIT_URL: 'http://localhost:8025' };
+  it('as credenciais vêm juntas ou nenhuma, e a mensagem nunca repete o valor (app e worker)', () => {
+    const segredo = 'segredo-que-nao-pode-aparecer-no-erro';
+    for (const parse of [parseEnv, parseWorkerEnv]) {
+      const fonte = parse === parseEnv ? base : worker;
+      expect(() => parse({ ...fonte, GOOGLE_OAUTH_CLIENT_ID: 'id-123.apps.googleusercontent.com' })).toThrow(/GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET juntas/);
+      expect(() => parse({ ...fonte, GOOGLE_OAUTH_CLIENT_SECRET: segredo })).toThrow(/GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET juntas/);
+      try {
+        parse({ ...fonte, GOOGLE_OAUTH_CLIENT_SECRET: segredo });
+      } catch (e) {
+        expect(String((e as Error).message)).not.toContain(segredo);
+      }
+      expect(() => parse({ ...fonte, GOOGLE_OAUTH_CLIENT_ID: 'id', GOOGLE_OAUTH_CLIENT_SECRET: segredo })).not.toThrow();
+      expect(() => parse(fonte)).not.toThrow(); // nenhuma: "Indisponível"
+    }
+  });
+  it('GOOGLE_BASE_TESTE é recusada em produção pública e passa em localhost', () => {
+    const prod = { ...base, NODE_ENV: 'production', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: '0x4AAAAAAAreal', TURNSTILE_SECRET_KEY: 'segredo-real-xyz' };
+    const falso = { GOOGLE_BASE_TESTE: 'http://127.0.0.1:4999' };
+    expect(() => parseEnv({ ...prod, ...falso, APP_URL: 'https://app.exemplo.com' })).toThrow(/GOOGLE_BASE_TESTE só fora de produção/);
+    expect(() => parseWorkerEnv({ ...worker, ...prod, ...falso, APP_URL: 'https://app.exemplo.com', EMAIL_TRANSPORT: 'mailpit' })).toThrow(/GOOGLE_BASE_TESTE só fora de produção/);
+    expect(() => parseEnv({ ...prod, ...falso, APP_URL: 'http://localhost:3100' })).not.toThrow();
+    expect(() => parseEnv({ ...base, ...falso })).not.toThrow();
+  });
+});

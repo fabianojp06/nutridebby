@@ -781,7 +781,43 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
+    // Plano 29 (T8b): antes de `configuracoes` (o `padrao` dele engole /painel/configuracoes/*, TN-D63)
+    id: 'google-agenda',
+    versao: 1,
+    padrao: /^\/painel\/configuracoes\/google-agenda$/,
+    titulo: 'Google Agenda',
+    ajuda: {
+      resumo: 'Envia os horários das consultas e dos bloqueios para uma agenda "NutriDebby — Consultas" na sua conta Google, em mão única: mudanças feitas no Google não voltam para o NutriDebby.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Conectar com o Google" e autorize. O NutriDebby cria a agenda "NutriDebby — Consultas" e não vê os outros eventos do seu Google.',
+            'Os horários dos últimos 30 dias até um ano à frente chegam em poucos minutos. "Enviar agora" pede o envio na hora.',
+            'Para marcar, remarcar ou cancelar, use o NutriDebby: o Google só mostra o resultado.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Por padrão, os eventos aparecem como "Consulta", com horário e local, sem o nome do paciente.',
+            'Em "Nome do paciente", você pode mostrar o primeiro nome e a inicial do sobrenome. Leia o aviso e avise seus pacientes antes de ligar; pedidos de consulta ainda não confirmados nunca levam o nome.',
+            'O nome e o endereço dos seus locais de atendimento vão ao Google: não use nome de paciente neles.',
+            'Se o Google recusar o acesso ou a agenda for apagada, o estado muda para "Precisa reconectar" e você recebe um e-mail; toque em "Conectar de novo".',
+            '"Desconectar" apaga a agenda do Google. Se ela ainda aparecer depois de alguns minutos, apague-a pelo Google.',
+            'Se a mesma conta Google estiver conectada em outro consultório, desconectar aqui também desliga a conexão de lá.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'google-conexao', titulo: 'Conexão', texto: 'Mostra a conta Google conectada, quem conectou, o último envio e o botão "Enviar agora".' },
+      { alvo: 'google-nome', titulo: 'Nome do paciente', texto: 'Desligado por padrão. Ao ligar, o primeiro nome e a inicial do sobrenome vão para a sua conta Google; leia o aviso antes de confirmar.' },
+    ],
+  },
+  {
     id: 'configuracoes',
+    // 16 = Plano 29 (T8b): o cartão "Google Agenda" (+1 sobre a main, no rebase);
     // 15 = Plano 19: a biblioteca do plano no resumo (cartões novos; +1 sobre a main, no rebase);
     // 14 = Plano 29: o cartão "Formulários para imprimir" (+1 sobre a main, no rebase);
     // 13 = Plano 28: o cartão "Site profissional" (+1 sobre a main, no rebase);
@@ -790,12 +826,12 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 15,
+    versao: 16,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados) e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',
@@ -831,7 +867,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
-      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo e modelos de solicitação. "Locais de atendimento": consultórios e salas. "Atendimento por mensagens": horário e avisos. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco.' },
+      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo e modelos. "Locais de atendimento": onde atende. "Atendimento por mensagens": horário. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco. "Google Agenda": horários no Google.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)

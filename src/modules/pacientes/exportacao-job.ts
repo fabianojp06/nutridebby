@@ -84,6 +84,7 @@ import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
 import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { compartilhamentosDoTitular, type Compartilhamento } from '@/modules/google-agenda/compartilhamentos';
 import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
 import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
 import { ROTULO_RESPOSTA, type RespostaDoDiario } from '@/modules/portal/diario-constantes';
@@ -527,6 +528,11 @@ export type DadosExportacao = {
    * tarefas é staff_only: inclusão explícita.
    */
   tarefas: TarefaExportada[];
+  /**
+   * Plano 29 (RN-631, LGPD art. 18, VII): para quem os dados foram enviados — só existe quando alguma consulta do titular foi
+   * enviada ao Google com o primeiro nome (ou o registro desse envio está no histórico); sem envio, a chave fica fora.
+   */
+  compartilhamentos?: Compartilhamento[];
   /**
    * Plano 28 (US-574, RN-580): a opinião do titular sobre o atendimento (uma por paciente) — nos dois escopos: nota, comentário,
    * a autorização de publicar (data e versão do texto), "mostrar como" e o nome que aparece, a situação, a resposta e as
@@ -1073,6 +1079,8 @@ export async function montarDados(
   const financeiro = await financeiroParaExportacao(tx, patientId, hojeNoFuso(fuso, now));
   // Plano 29 (RN-612): as tarefas do titular (os dois escopos)
   const tarefasDoTitular = await tarefasParaExportacao(tx, patientId);
+  // Plano 29 (RN-631): o envio ao Google com o nome, quando houve
+  const compartilhamentos = await compartilhamentosDoTitular(tx, patientId);
   // Plano 28 (US-574): a opinião do titular (os dois escopos); sem moderada_por nem respondida_por
   const opinioesDoTitular = await tx
     .select({
@@ -1278,6 +1286,7 @@ export async function montarDados(
     aniversario: aniv.map((a) => ({ evento: a.evento, origem: a.origem, forma: a.forma, data: a.em.toISOString() })),
     financeiro,
     tarefas: tarefasDoTitular,
+    ...(compartilhamentos ? { compartilhamentos } : {}),
     questionarios,
     recordatorios: recordatoriosDoTitular,
     metas,
