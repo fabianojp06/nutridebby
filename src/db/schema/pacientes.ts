@@ -292,7 +292,7 @@ export const energyCalcs = pgTable(
     mlgAnthropometryId: uuid('mlg_anthropometry_id'),
     pesoEstimado: boolean('peso_estimado').notNull().default(false),
     alturaEstimada: boolean('altura_estimada').notNull().default(false),
-    atividades: jsonb('atividades').$type<{ id: string; met: number; minutosDia: number; diasSemana: number }[]>().notNull().default([]),
+    atividades: jsonbSeguro('atividades').$type<{ id: string; met: number; minutosDia: number; diasSemana: number }[]>().notNull().default([]),
     fatorInjuria: numeric('fator_injuria', { precision: 3, scale: 2, mode: 'number' }),
     // código de FATORES_INJURIA, validado no serviço (a lista muda com a P-08)
     injuriaMotivo: text('injuria_motivo'),
