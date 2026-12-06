@@ -478,9 +478,9 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 27 (T3): Anamnese › Questionários e a tela do envio ficam no guia do prontuário', () => {
     for (const rota of [`/painel/pacientes/${UUID}/anamnese/questionarios`, `/painel/pacientes/${UUID}/anamnese/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('prontuario');
   });
-  it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v1 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
+  it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(1);
+    expect(g.versao).toBe(2); // 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
@@ -489,7 +489,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(guiaDaRota(`/painel/pacientes/${UUID}/exames`)?.id).toBe('prontuario');
     expect(GUIAS.find((x) => x.id === 'prontuario')!.versao).toBeGreaterThanOrEqual(3);
     // os alvos das seções, do método, do "Editar" e das "Versões anteriores" (a existência nas telas é conferida acima)
-    expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-avaliacao', 'metodo-avaliacao', 'editar-avaliacao', 'versoes-avaliacao']);
+    expect(g.passos.map((p) => p.alvo)).toEqual(['secoes-avaliacao', 'metodo-avaliacao', 'editar-avaliacao', 'versoes-avaliacao', 'filtro-gasto', 'comparacao-formulas']);
   });
   it('nenhum título de guia repetido (o manual completo lista um h2 por guia; "Início" é o de boas-vindas)', () => {
     expect(new Set(GUIAS.map((g) => g.titulo)).size).toBe(GUIAS.length);

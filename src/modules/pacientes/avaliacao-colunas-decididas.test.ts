@@ -105,7 +105,9 @@ const DECISOES: Record<'anthropometry' | 'anthropometry_files' | 'anthropometry_
     alterado_por: d('não sai', 'fica'), // da equipe
     alterado_em: d('sai', 'fica'),
   },
-  // de hoje (US-014); as colunas do PR 3 entram na T10
+  // de hoje (US-014) e as do PR 3 (§9.4, T10): no EER, tmb e fator_atividade nulos (RN-346); nível, MLG, atividades,
+  // injúria, fase, objetivo e marcas nunca vão à IA (as marcas só anulam tmb_kcal/get_kcal, RN-340); os ids das avaliações
+  // ficam e não saem (ligação informativa, sem FK)
   energy_calcs: {
     id: d('não sai', 'fica'),
     tenant_id: d('não sai', 'fica'),
@@ -119,6 +121,22 @@ const DECISOES: Record<'anthropometry' | 'anthropometry_files' | 'anthropometry_
     tmb: d('derivado', 'fica', 'derivado'), // kcal inteiros
     get: d('derivado', 'fica', 'derivado'),
     created_at: d('derivado', 'fica', 'derivado'), // a data no fuso
+    nivel_atividade: d('sai', 'fica'),
+    mlg_kg: d('sai', 'fica'),
+    mlg_metodo: d('sai', 'fica'),
+    anthropometry_id: d('não sai', 'fica'),
+    mlg_anthropometry_id: d('não sai', 'fica'),
+    peso_estimado: d('sai', 'fica'),
+    altura_estimada: d('sai', 'fica'),
+    atividades: d('sai', 'fica'),
+    fator_injuria: d('sai', 'fica'),
+    injuria_motivo: d('sai', 'fica'),
+    fase: d('sai', 'fica'),
+    idade_gestacional_dias: d('sai', 'fica'),
+    peso_desejado_kg: d('sai', 'fica'),
+    prazo_dias: d('sai', 'fica'),
+    energia_objetivo: d('derivado', 'fica'), // kcal inteiros
+    versao_formula: d('sai', 'fica'),
   },
 };
 
@@ -264,7 +282,7 @@ const RENOMEADAS: Record<keyof typeof TABELAS, Record<string, string>> = {
   anthropometry: {},
   anthropometry_files: { created_at: 'data', arquivo_path: 'caminho' },
   anthropometry_versoes: { alterado_em: 'data', dados: 'valores' },
-  energy_calcs: { created_at: 'data', tmb: 'tmbKcal', get: 'getKcal' },
+  energy_calcs: { created_at: 'data', tmb: 'tmbKcal', get: 'getKcal', energia_objetivo: 'energiaObjetivoKcal' },
 };
 const camel = (c: string) => c.replace(/_([a-z])/g, (_m, l: string) => l.toUpperCase());
 const chaveDe = (t: keyof typeof TABELAS, c: string) => RENOMEADAS[t][c] ?? camel(c);
@@ -333,7 +351,7 @@ describe('Plano 21 (T8): a exportação de verdade segue DECISOES', () => {
     await incluirArquivoDaAvaliacao(T.ctx, p.id, cheia.id, { tipo: 'laudo_equipamento', conteudo: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(300)]) }, { db: app.db, dataDir });
     await withTenant(
       T.ctx,
-      (tx) => tx.insert(energyCalcs).values({ tenantId: T.tenantId, patientId: p.id, formula: 'mifflin', pesoKg: 70, alturaCm: 165, idade: 35, sexo: 'F', fatorAtividade: 1.5, tmb: 1400.5, get: 2100.75 }),
+      (tx) => tx.insert(energyCalcs).values({ tenantId: T.tenantId, patientId: p.id, formula: 'mifflin', pesoKg: 70, alturaCm: 165, idade: 35, sexo: 'F', fatorAtividade: 1.5, tmb: 1400.5, get: 2100.75, anthropometryId: cheia.id }),
       app.db,
     );
     const linhas = await withTenant(T.ctx, (tx) => tx.select().from(anthropometryFiles).where(eq(anthropometryFiles.patientId, p.id)), app.db);

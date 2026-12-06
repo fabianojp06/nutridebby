@@ -94,7 +94,7 @@ import { ROTULO_MOTIVO_RECUSA, type MotivoRecusa } from './exames-enviados-const
 import { hojeNoFuso } from './datas';
 import { faseDaAvaliacao, metodoDaAvaliacao } from './ferramentas-avaliacao';
 import { EXPORTACAO_VALIDADE_MS, linkDaExportacao } from './exportacao';
-import { FORMULAS_TMB, kcal, rotuloDoProtocolo } from './formulas';
+import { kcal, nomeDaFormula, rotuloDoProtocolo } from './formulas';
 import { formatarTelefone } from './telefone';
 import { renderizarProntuario } from './prontuario-pdf';
 
@@ -316,15 +316,33 @@ export type DadosExportacao = {
     origemQuestionario: { respondidoEm: string; diaDaResposta: string } | null;
   }[];
   antropometria: AvaliacaoExportada[];
+  /**
+   * Plano 21 (RN-353, §9.4): as colunas do gasto 2 — `formula` com o nome e o ano (fonte única `nomeDaFormula`); no EER,
+   * `fatorAtividade` e `tmbKcal` nulos. Os ids das avaliações (`anthropometry_id`, `mlg_anthropometry_id`) não saem.
+   */
   gastoEnergetico: {
     data: string;
     formula: string;
     pesoKg: number;
     alturaCm: number;
     idade: number;
-    fatorAtividade: number;
-    tmbKcal: number;
+    fatorAtividade: number | null;
+    tmbKcal: number | null;
     getKcal: number;
+    nivelAtividade: string | null;
+    mlgKg: number | null;
+    mlgMetodo: string | null;
+    pesoEstimado: boolean;
+    alturaEstimada: boolean;
+    atividades: { id: string; met: number; minutosDia: number; diasSemana: number }[];
+    fatorInjuria: number | null;
+    injuriaMotivo: string | null;
+    fase: string | null;
+    idadeGestacionalDias: number | null;
+    pesoDesejadoKg: number | null;
+    prazoDias: number | null;
+    energiaObjetivoKcal: number | null;
+    versaoFormula: number;
   }[];
   exames: {
     data: string;
@@ -638,7 +656,6 @@ async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: stri
     ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
   }));
 }
-const NOME_FORMULA = Object.fromEntries(FORMULAS_TMB.map((f) => [f.id, f.nome]));
 
 /** RN-237: o item congelado, só por `lerCongelados`; congelado fora do formato → null (a exportação sai com os dados atuais). */
 function congeladoDe(n: unknown): Congelado | null {
@@ -1120,13 +1137,27 @@ export async function montarDados(
     antropometria: avaliacoes.avaliacoes,
     gastoEnergetico: gs.map((g) => ({
       data: hojeNoFuso(fuso, g.createdAt),
-      formula: NOME_FORMULA[g.formula] ?? g.formula,
+      formula: nomeDaFormula(g.formula),
       pesoKg: g.pesoKg,
       alturaCm: g.alturaCm,
       idade: g.idade,
       fatorAtividade: g.fatorAtividade,
-      tmbKcal: kcal(g.tmb),
+      tmbKcal: g.tmb === null ? null : kcal(g.tmb),
       getKcal: kcal(g.get),
+      nivelAtividade: g.nivelAtividade,
+      mlgKg: g.mlgKg,
+      mlgMetodo: g.mlgMetodo,
+      pesoEstimado: g.pesoEstimado,
+      alturaEstimada: g.alturaEstimada,
+      atividades: g.atividades,
+      fatorInjuria: g.fatorInjuria,
+      injuriaMotivo: g.injuriaMotivo,
+      fase: g.fase,
+      idadeGestacionalDias: g.idadeGestacionalDias,
+      pesoDesejadoKg: g.pesoDesejadoKg,
+      prazoDias: g.prazoDias,
+      energiaObjetivoKcal: g.energiaObjetivo === null ? null : kcal(g.energiaObjetivo),
+      versaoFormula: g.versaoFormula,
     })),
     exames: ex.map((e) => ({
       data: e.data,
