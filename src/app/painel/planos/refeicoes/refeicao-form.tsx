@@ -10,6 +10,7 @@ import { gramasDoItem, itemEstadoDe, itemParaEnvio, type ItemEstado } from '../e
 import { useFocoNoPrimeiroErro } from '../foco-no-erro';
 import { ItemDaBiblioteca } from '../item-da-biblioteca';
 import type { MinhaRefeicaoState } from './actions';
+import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { maxLengthPorCaracteres } from '@/lib/text';
 
 type Acao = (s: MinhaRefeicaoState, fd: FormData) => Promise<MinhaRefeicaoState>;
@@ -30,7 +31,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
   const [observacao, setObservacao] = useState(refeicao.observacao);
   const [descricao, setDescricao] = useState(refeicao.descricaoLivre ?? '');
   const [itens, setItens] = useState<ItemEstado[]>(() => refeicao.itens.map(itemEstadoDe));
-  const raiz = useRef<HTMLFormElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
   useFocoNoPrimeiroErro(raiz, state.erros);
   const e = state.erros ?? {};
   const erro = (k: string) => e[k];
@@ -39,7 +40,10 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
   const total = totalDosItens(itens.map((i) => ({ id: i.id, quantidadeG: gramasDoItem(i), porCem: i.porCem, substituiItemId: i.substituiItemId })));
   const erroCampo = (k: string, id: string) => e[k] && <p id={`${id}-erro`} role="alert" className="text-sm text-erro">{e[k]}</p>;
   return (
-    <form ref={raiz} action={action} className="space-y-4" noValidate>
+    // SUS-108: o estado é a fonte de todos os campos (o `select` do tipo é controlado): o reset automático do React 19 é cancelado;
+    // o foco no erro usa o `div` de dentro
+    <form ref={semResetAutomatico} action={action} noValidate>
+      <div ref={raiz} className="space-y-4">
       <input type="hidden" name="dados" value={JSON.stringify(dados)} />
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
@@ -97,6 +101,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
       {e.geral && <p role="alert" className="text-erro">{e.geral}</p>}
       {state.ok && <p role="status" className="text-ok">{state.ok}</p>}
       <button disabled={pendente} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Salvar refeição</button>
+      </div>
     </form>
   );
 }
@@ -105,7 +110,7 @@ export function RefeicaoForm({ acao, refeicao }: { acao: Acao; refeicao: MinhaRe
 export function ExcluirRefeicao({ acao }: { acao: (s: MinhaRefeicaoState) => Promise<MinhaRefeicaoState> }) {
   const [state, action, pendente] = useActionState(acao, {});
   return (
-    <form action={action} onSubmit={(ev) => { if (!window.confirm(MSG_MINHAS_REFEICOES.excluir)) ev.preventDefault(); }}>
+    <form ref={semResetAutomatico} action={action} onSubmit={(ev) => { if (!window.confirm(MSG_MINHAS_REFEICOES.excluir)) ev.preventDefault(); }}>
       <button disabled={pendente} className="inline-flex min-h-11 items-center text-link underline">Excluir</button>
       {state.erros?.geral && <p role="alert" className="text-sm text-erro">{state.erros.geral}</p>}
     </form>
