@@ -22,7 +22,7 @@ import { idDoNome, nomeNoFormulario, rotuloDoId, textoDoValor } from './leitura-
  * resposta da action) só recebe `valoresLidos` e devolve o peso. Contrato do formulário (RN-669): todo botão é `type="button"`;
  * o arquivo e as caixas "Usar" NÃO têm `name` (nada disto entra no FormData do "Salvar"); o arquivo vai por `fetch` à rota; as
  * ações são server actions chamadas do `onClick`. Só `importacao`, `ia_campos` e `anexar_relatorio` entram, como ocultos
- * (em `AntropometriaForm`). Nenhum arquivo `'use client'` lê `LEITURA_BIOIMPEDANCIA` nem `liberacao.ts` (LB-D39): quem manda é o
+ * (em `AntropometriaForm`). Este arquivo não lê a liberação da função (LB-D39): quem manda é o
  * `estado`, calculado no servidor.
  */
 const CAMPO = 'min-h-11';
