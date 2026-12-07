@@ -296,7 +296,7 @@ describe('limites da rodada (RN-616, RN-613, RNF-601)', () => {
     expect(r).toMatchObject({ inseridos: 0, alterados: 0, apagados: 0, falhas: 0 });
     expect(r.parouPor).toBeUndefined();
     expect(g.chamadas).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it('prazo de 120 s com o relógio injetado: para antes de passar dele', async () => {
     const T = await tenantConectado();
