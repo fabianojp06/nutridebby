@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, getDb } from '@/db/client';
 import { getAuth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
+import { MSG_DPA_PENDENTE } from '@/lib/tenant-session';
+import { tenants } from '@/db/schema';
 import { MSG_BUSCA } from '@/modules/busca/textos';
 import { recepcaoComLogin } from '../../../../../test/equipe';
 import { novoConteudo } from '../../../../../test/conteudos';
@@ -129,5 +131,14 @@ describe('GET /api/painel/busca (RN-592, RN-595)', () => {
     const r = await pedir('ana', desativada.cookie);
     expect(r.status).toBe(403);
     expect(r.headers.get('cache-control')).toBe('no-store');
+  });
+  it('a recepção ativa de um consultório sem o contrato (DPA) aceito recebe 403 com o texto do contrato, sem dado (requireApiEquipe)', async () => {
+    const [t] = await db.insert(tenants).values({ slug: `sd-${Math.random().toString(36).slice(2, 10)}`, nomeExibicao: 'Sem DPA' }).returning();
+    const nutri = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id });
+    const rec = await recepcaoComLogin(db, auth, t.id, { nutriId: nutri.id });
+    const r = await pedir('ana', rec.cookie);
+    expect(r.status).toBe(403);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect(JSON.stringify(await r.json())).toContain(MSG_DPA_PENDENTE);
   });
 });
