@@ -75,6 +75,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/documentos/documentos.ts': { n: 1, motivo: 'falso positivo: status do documento assinado, não da consulta' },
   'src/modules/ia/bioimpedancia/varredura.ts': { n: 1, motivo: 'falso positivo: status da tarefa de IA (FINAIS), não da consulta' },
   'src/modules/ia/leitura-job.ts': { n: 1, motivo: 'falso positivo: status da tarefa de IA, não da consulta' },
+  'src/app/painel/pacientes/[id]/antropometria/leitura-bia.tsx': { n: 2, motivo: 'falso positivo: status da tarefa de IA, não da consulta' },
   'src/modules/ia/nutri-paciente/job.ts': { n: 1, motivo: 'falso positivo: status da mensagem da IA Nutri, não da consulta' },
   'src/modules/ia/nutri-paciente/revogacao-job.ts': { n: 1, motivo: 'falso positivo: status da mensagem da IA Nutri (`cancelada`), não da consulta' },
   'src/app/painel/agenda/item-consulta.tsx': { n: 1, motivo: 'só a cancelada fica riscada (o pedido não)' },
