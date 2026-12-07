@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
+import { refazerFolhaDeAvaliacaoFisicaPendente } from './formularios-banco';
 import { entrarComo, excluirPelaTela } from './helpers';
 import { darMetaPeloPainel } from './metas';
 import { criarPacientePeloFormulario } from './pacientes-form';
@@ -383,7 +384,11 @@ test('D17: o botão de tema alterna, persiste depois de recarregar e em outro ap
   const botao = fa.getByRole('button', { name: 'Modo escuro' });
   await expect(botao).toHaveAttribute('aria-pressed', 'false');
   await botao.focus();
+  // o `data-tema` muda na hora (otimista, no `onSubmit`) e a Server Action grava depois: recarregar antes da resposta cancela a
+  // gravação e a página volta com o tema velho — espera a resposta da ação (que só vem depois de gravar a conta)
+  const gravou = fa.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined);
   await fa.keyboard.press('Enter');
+  await gravou;
   await expect(fa.locator('[data-tema="escuro"]')).toBeAttached();
   await fa.reload();
   await expect(fa.getByRole('button', { name: 'Modo escuro' })).toHaveAttribute('aria-pressed', 'true');
@@ -680,7 +685,7 @@ test('Plano 26: Início da recepção, "Sem permissão" e "Contrato pendente" co
   await nutri.getByLabel('Paciente').selectOption({ label: `${nomeHoje} (rec-axe-${sufixo}@nutridebby.test)` });
   await nutri.getByLabel('Hora').fill(hora);
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   const rec = await entrarComoRecepcao(browser, RECEPCAO_AXE, '10.9.36.15', /\/painel$/);
   const contrato = await entrarComoRecepcao(browser, RECEPCAO_CONTRATO_AXE, '10.9.36.16', /\/painel\/contrato-pendente$/);
   // teclado (RN-514): o Tab percorre o menu dela, na ordem da tela, sem os itens da nutricionista (sem a permissão do Financeiro)
@@ -1240,7 +1245,11 @@ test('Plano 29: Formulários para imprimir — pendente, falhou, sem cota, a dem
   const FORMULARIOS_AXE = { email: 'formularios-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
   const TELA = '/painel/configuracoes/formularios';
   const fa = await entrarComo(browser, FORMULARIOS_AXE.email, FORMULARIOS_AXE.senha, '10.9.29.121');
-  await expect(fa).toHaveURL(/\/painel$/);
+  await expect(fa).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
+  // o "Gerando o PDF…" da folha de avaliação física é um `pendente` sem job que a semente criou no começo da execução; o worker
+  // real o leva a `falhou` depois de 30 min (RN-623, a cada 15 min), e este teste roda perto do fim de uma execução de ≈ 1 h:
+  // sem refazer o pedido aqui (pedido_em de agora), a tela já mostra "Não foi possível gerar o PDF." (e a nova tentativa, também)
+  await refazerFolhaDeAvaliacaoFisicaPendente(FORMULARIOS_AXE.email);
   // a aba da demora: o relógio instalado antes de qualquer navegação (vale para as próximas)
   const comRelogio = await fa.context().newPage();
   await comRelogio.clock.install();

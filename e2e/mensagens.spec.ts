@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { entradasDoPlano, pacienteNoPortal, publicarPlanoSimples } from './portal';
 import { escolherTema } from './painel';
 
@@ -22,12 +22,14 @@ const CHAT_NUTRI_2 = { email: 'chat-nutri-2-e2e@nutridebby.test', senha: 'Nutri2
 const CHAT_PACIENTE_2 = { email: 'chat-paciente-2-e2e@nutridebby.test', senha: 'Nutri2026segura', nome: 'Paciente Chat Dois E2E' };
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const UUID = '[0-9a-f-]{36}';
-test.describe.configure({ mode: 'serial' });
+// 120 s por teste (o padrão de 30 s estourava no axe de 3 modos, T10 e outros: cada modo troca o tema na conta, abre 2 a 4 telas
+// e roda o axe em cada uma, com o servidor dividido com o outro worker); quem precisa de mais declara `test.setTimeout`
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 let nutri: Page;
 
 test.beforeAll(async ({ browser }) => {
   nutri = await entrarComo(browser, CHAT_NUTRI.email, CHAT_NUTRI.senha, '10.9.25.1', { viewport: { width: 1280, height: 900 } });
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   if (nutri) await escolherTema(nutri, 'Igual ao aparelho'); // o seed e as outras specs esperam o padrão
@@ -135,7 +137,7 @@ const listaDeMensagens = (page: Page) => page.getByRole('list', { name: 'Mensage
 
 async function pacienteNoApp(browser: Browser, ip: string): Promise<Page> {
   const p = await entrarComo(browser, CHAT_PACIENTE_2.email, CHAT_PACIENTE_2.senha, ip);
-  await expect(p).toHaveURL(/\/p\//);
+  await expect(p).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR }); // login + redirecionamentos (/entrar → /inicio → /p/inicio) no servidor ocupado
   return p;
 }
 
@@ -428,7 +430,7 @@ test('T6c: "Atendimento por mensagens" pelo hub — erro de sobreposição junto
   await expect(nutri.getByLabel('Segunda, faixa 1, às')).toHaveValue('1080');
   // a paciente vê o resumo no app (/p/mensagens, T7)
   const paciente = await entrarComo(browser, CHAT_PACIENTE.email, CHAT_PACIENTE.senha, '10.9.25.16');
-  await expect(paciente).toHaveURL(/\/p\//); // o login termina antes do goto (sem isso o goto cai em /entrar)
+  await expect(paciente).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR }); // o login termina antes do goto (sem isso o goto cai em /entrar)
   await paciente.goto('/p/mensagens');
   await expect(paciente.getByText(/^Horário de atendimento por mensagens: .*9h às 18h\.$/)).toBeVisible();
   await paciente.context().close();
@@ -502,7 +504,7 @@ const regiaoDoApp = (page: Page) => page.locator('#regiao-da-conversa');
 
 async function primeiraPacienteNoApp(browser: Browser, ip: string, opcoes: Parameters<Browser['newContext']>[0] = {}): Promise<Page> {
   const p = await entrarComo(browser, CHAT_PACIENTE.email, CHAT_PACIENTE.senha, ip, opcoes);
-  await expect(p).toHaveURL(/\/p\//);
+  await expect(p).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR });
   return p;
 }
 /** A nutricionista do chat escreve à primeira paciente pela conversa do painel (a T6b já cobre a tela). */
@@ -1339,7 +1341,7 @@ test('T9: "Responder na conversa" → a faixa com "Ver a pergunta" em nova aba; 
   // no app: a situação da dúvida e o link para Mensagens, com a resposta lá
   const paciente = await entrarComo(browser, CHAT_DUVIDA.email, CHAT_DUVIDA.senha, '10.9.25.50');
   try {
-    await expect(paciente).toHaveURL(/\/p\//);
+    await expect(paciente).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR });
     await paciente.goto('/p/plano/ia?ler=1');
     await expect(paciente.getByText(D9.noApp)).toBeVisible();
     // rodada da T9 (M3): axe com "Sua nutricionista respondeu em Mensagens." no claro e no escuro
@@ -1564,7 +1566,7 @@ test('T10: recado por etiqueta — "Revisar" com o alcance, "Voltar e editar" gu
 
   const paciente = await entrarComo(browser, CHAT_RECADO.email, CHAT_RECADO.senha, '10.9.25.60');
   try {
-    await expect(paciente).toHaveURL(/\/p\//);
+    await expect(paciente).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR });
     await paciente.goto('/p/mensagens');
     const item = listaDoApp(paciente).locator('li').filter({ hasText: texto });
     await expect(item).toContainText('Recado do consultório ·');

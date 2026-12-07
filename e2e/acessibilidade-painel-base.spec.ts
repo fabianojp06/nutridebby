@@ -39,7 +39,10 @@ for (const [modo, tema, aparelho] of [
   ['igual ao aparelho (aparelho escuro)', 'Igual ao aparelho', 'dark'],
 ] as const) {
   test(`axe sem violações em todas as telas do painel — modo ${modo}`, async () => {
-    test.setTimeout(420_000); // Plano 25: quatro rotas novas no laço (caixa, nova conversa, conversa e configuração)
+    // Plano 25: quatro rotas novas no laço (caixa, nova conversa, conversa e configuração). 420 s estourava nas execuções lentas
+    // do CI (o laço de um modo leva ≈ 5 a 6 min e com o steal de CPU passou de 7 em 2 de 6 execuções do PR #111): 15 min dão
+    // folga de 2,5x, e uma travada de verdade (a tela que nunca carrega) continua sendo pega pelo prazo de cada passo
+    test.setTimeout(900_000);
     await escolherTema(nutri, tema);
     await nutri.emulateMedia({ colorScheme: aparelho });
     const falhas = await axeEmTodasAsTelas(nutri, rotas, tema);
