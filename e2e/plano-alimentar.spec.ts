@@ -46,7 +46,13 @@ test('busca: "Nenhum alimento encontrado.", Esc fecha a lista e Enter abre o ali
   await expect(nutri.getByRole('option')).toHaveCount(0);
   await expect(semResultado).toHaveCount(0);
   await busca.fill('chuchu cozido');
-  await expect(nutri.getByRole('option')).toHaveCount(1);
+  // RN-230: entre os que começam com o termo, a TACO e os próprios vêm antes da USDA (que também traz "Chuchu, fruta, cozido…"):
+  // o 1º resultado, o destacado, é o da TACO; a USDA pode ter outros depois dele
+  const opcoes = nutri.getByRole('option');
+  await expect(opcoes.first()).toContainText('Chuchu, cozido');
+  await expect(opcoes.first()).toContainText('TACO');
+  expect(await opcoes.count()).toBeGreaterThanOrEqual(1);
+  await expect(opcoes.first()).toHaveAttribute('aria-selected', 'true');
   await busca.press('Enter');
   await expect(nutri).toHaveURL(/\/painel\/alimentos\/00000000-0000-4000-8000-000000000112$/);
   await expect(nutri.getByRole('heading', { name: 'Chuchu, cozido' })).toBeVisible();
