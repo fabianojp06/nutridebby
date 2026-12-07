@@ -5,8 +5,8 @@ import type { VitestUtils } from 'vitest';
  *
  * Na sessão `recepcao`, a RLS devolve vazio em silêncio numa tabela negada (e um `auditRead` gravaria "Visualizou" em nome
  * dela): o teste da página não veria nada errado. Por isso a lista nomeia os módulos que leem tabela negada à recepção e o
- * espião faz a página FALHAR se chamar algum deles — ou `auditRead` fora da entidade do cadastro (`patients`, "Cadastro do
- * paciente", RN-515). O layout e o Início da recepção são os primeiros a usar (T8); cada página da recepção no PR 3 (T9 a
+ * espião faz a página FALHAR se chamar algum deles — ou `auditRead` fora das entidades que ela audita (`AUDIT_READ_DA_RECEPCAO`: o cadastro, RN-515, e o
+ * financeiro, RN-516). O layout e o Início da recepção são os primeiros a usar (T8); cada página da recepção no PR 3 (T9 a
  * T11b) usa no próprio teste. Contador ou leitura clínica nova de outro plano (22, 23, 25) entra aqui no fim, com o motivo.
  *
  * Não é código do app: só os testes importam (o tipo do `vi` é só tipo; nenhuma rota importa este arquivo).
@@ -36,7 +36,7 @@ export const LEITURAS_NEGADAS: readonly LeituraNegada[] = [
   { modulo: '@/app/painel/pacientes/[id]/prontuario', funcoes: ['carregarProntuario'], motivo: 'a ficha do prontuário (RN-517)' },
   { modulo: '@/modules/agenda/inicio', funcoes: ['lerInicio', 'resumoDoDia', 'resumoDoDiaNaTransacao'], motivo: 'o Início da nutricionista: diário, acesso ao app, métricas e documentos' },
   { modulo: '@/modules/mensagens/caixa', funcoes: ['contadorDeMensagens', 'contadorDeMensagensNaTransacao', 'haConversaLiberadaNaTransacao'], motivo: 'a caixa de mensagens e o cartão do Início (chat_mensagens, chat_conversas): a recepção não acessa o chat (Plano 25, RE-D)' },
-  { modulo: '@/modules/tarefas/tarefas', funcoes: ['contarTarefasDoDia', 'tarefasDoInicio', 'tarefasDoInicioNaTransacao'], motivo: 'tarefas da equipe (Plano 29, TN-D18): o cartão e o contador são só da nutricionista' },
+  { modulo: '@/modules/tarefas/tarefas', funcoes: ['contarTarefasDoDia', 'tarefasDoInicio', 'tarefasDoInicioNaTransacao', 'contagemDeTarefasDoInicioNaTransacao'], motivo: 'tarefas da equipe (Plano 29, TN-D18): o cartão e o contador são só da nutricionista' },
   { modulo: '@/modules/pacientes/exames-enviados', funcoes: 'todas', motivo: 'contador e fila de "Exames recebidos" (exam_submissions)' },
   { modulo: '@/modules/ia/nutri-paciente/duvidas', funcoes: 'todas', motivo: 'contador e fila de "Dúvidas dos pacientes" (ia_nutri_mensagens)' },
   { modulo: '@/modules/portal/diario-nutri', funcoes: 'todas', motivo: 'diários (diary_entries)' },
@@ -49,8 +49,14 @@ export const LEITURAS_NEGADAS: readonly LeituraNegada[] = [
   { modulo: '@/modules/recordatorio/recordatorios', funcoes: ['listarRecordatorios', 'abrirRecordatorio', 'referenciasDoPaciente', 'salvarRecordatorio'], motivo: 'o recordatório 24 h é registro clínico só da nutricionista (Plano 27, RN-540 a RN-544, QP-D16)' },
 ];
 
-/** RN-515: a única leitura auditada que a recepção faz é a do cadastro do paciente (entidade `patients`). */
-export const AUDIT_READ_DA_RECEPCAO: readonly string[] = ['patients'];
+/**
+ * RN-515 e RN-516: as leituras auditadas que a recepção faz são a do cadastro do paciente (entidade `patients`) e, com a permissão
+ * do Financeiro, a do financeiro de um paciente (entidade `financeiro`: `lancamentos.ts` e `resumo.ts`, RN-318 do Plano 20) —
+ * gravam `auditRead` como as da nutricionista, com o ator dela. Decisão do dono (06/12/2026, revisão RLS #2 do PR #100): a opção
+ * mais segura que a spec permite é AUDITAR a leitura do financeiro (nunca tirar a auditoria para a lista caber). Qualquer outra
+ * entidade na sessão dela é leitura clínica negada.
+ */
+export const AUDIT_READ_DA_RECEPCAO: readonly string[] = ['patients', 'financeiro'];
 
 export class LeituraNegadaError extends Error {}
 
