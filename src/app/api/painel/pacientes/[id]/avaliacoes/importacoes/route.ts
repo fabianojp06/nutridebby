@@ -3,6 +3,7 @@ import { CorpoGrandeError, CorpoLentoError, lerCorpoLimitado } from '@/lib/corpo
 import { mesmaOrigem } from '@/lib/mesma-origem';
 import { requireApiNutri } from '@/lib/tenant-session';
 import { MSG_IA } from '@/modules/ia/constantes';
+import { leituraBiaLiberada } from '@/modules/ia/bioimpedancia/liberacao';
 import { importarRelatorio } from '@/modules/ia/bioimpedancia/pedido';
 import { configIA } from '@/modules/ia/modo';
 import { PedidoIaError } from '@/modules/ia/tarefas';
@@ -29,6 +30,8 @@ export async function POST(req: Request, { params }: RouteContext<'/api/painel/p
   if (!mesmaOrigem(req)) return resposta(403, { erros: { geral: 'Acesso negado' } });
   const acesso = await requireApiNutri(req);
   if (!acesso.ok) return acesso.response;
+  // função desligada: nada de ler o corpo nem converter (o mesmo 409 "indisponível" do `importarRelatorio`)
+  if (!leituraBiaLiberada()) return erro(409, MSG_IA.indisponivel);
   const { id } = await params;
   if (!idValido(id)) return erro(404, NAO_ENCONTRADA);
   if (Number(req.headers.get('content-length') ?? 0) > LIMITE_CORPO) return erro(413, MSG_LEITURA_BIA.entradaGrande);

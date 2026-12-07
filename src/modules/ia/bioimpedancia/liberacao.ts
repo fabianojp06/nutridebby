@@ -1,4 +1,3 @@
-import { emProducao } from '@/env';
 import { LEITURA_BIOIMPEDANCIA } from '@/modules/pacientes/antropometria-constantes';
 
 /**
@@ -13,5 +12,8 @@ import { LEITURA_BIOIMPEDANCIA } from '@/modules/pacientes/antropometria-constan
  */
 export function leituraBiaLiberada(): boolean {
   if (LEITURA_BIOIMPEDANCIA.liberada === true) return true;
-  return process.env.E2E_LIBERAR_BIA === '1' && !emProducao({ NODE_ENV: process.env.NODE_ENV ?? '', APP_URL: process.env.APP_URL ?? '' });
+  // só com APP_URL definido, válido e local; ausente, vazio ou inválido conta como produção e recusa (app e worker)
+  const url = process.env.APP_URL ?? '';
+  const local = URL.canParse(url) && ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+  return process.env.E2E_LIBERAR_BIA === '1' && local;
 }

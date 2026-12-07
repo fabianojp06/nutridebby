@@ -26,6 +26,16 @@ describe('leituraBiaLiberada', () => {
     vi.stubEnv('E2E_LIBERAR_BIA', '1');
     expect(leituraBiaLiberada()).toBe(true); // o E2E roda `next start` como produção em localhost
   });
+  it('APP_URL vazio, ausente ou inválido conta como produção: a variável é ignorada', () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('E2E_LIBERAR_BIA', '1');
+    for (const v of ['', 'não é url']) {
+      vi.stubEnv('APP_URL', v);
+      expect(leituraBiaLiberada(), v).toBe(false);
+    }
+    vi.stubEnv('APP_URL', undefined as never);
+    expect(leituraBiaLiberada()).toBe(false);
+  });
   it('em produção de verdade (fora de localhost), a variável é ignorada', () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('APP_URL', 'https://nutri.exemplo.com');
