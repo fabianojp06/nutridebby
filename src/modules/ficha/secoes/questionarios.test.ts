@@ -33,7 +33,7 @@ const daSecao = async (T: Awaited<ReturnType<typeof novoTenant>>, p: PatientRow)
 
 describe('seção Questionários do Início (RN-555)', () => {
   it('fica no fim de SECOES_DA_FICHA, com a aba Anamnese › Questionários e o Adicionar "Questionário pré-consulta" em Avaliações', () => {
-    expect(SECOES_DA_FICHA.at(-3)).toBe(secaoQuestionarios); // depois dela, Metas (Plano 27 PR 3) e Consultas (Plano 23)
+    expect(SECOES_DA_FICHA.at(-4)).toBe(secaoQuestionarios); // depois dela, Recordatórios e Metas (Plano 27 PR 4 e PR 3) e Consultas (Plano 23)
     expect(secaoQuestionarios).toMatchObject({ id: 'questionarios', titulo: 'Questionários', aba: 'anamnese/questionarios' });
     expect(secaoQuestionarios.adicionar).toEqual([{ grupo: 'avaliacoes', rotulo: 'Questionário pré-consulta', destino: { href: 'anamnese/questionarios#enviar' } }]);
     expect(secaoQuestionarios.leitura).toBeUndefined();
