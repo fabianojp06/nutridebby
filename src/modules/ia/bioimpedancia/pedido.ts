@@ -16,7 +16,7 @@ import { MSG_IA, USO_DA_TAREFA, type MotivoFalha } from '../constantes';
 import { CotaIaError } from '../cota';
 import { estadoIaComPaciente } from '../modo';
 import { reservaDaLeituraBia } from '../precos';
-import { criarTarefaDoAssistente, mensagemDoEstado, mensagemDoPaciente, PedidoIaError, usuariaDoPedido, type DepsPedido } from '../tarefas';
+import { criarTarefaDoAssistente, mensagemDoEstado, mensagemDoPaciente, PedidoIaError, usuariaDoPedido, type DepsPedido } from '@/modules/ia/tarefas';
 import { IA_BIA_ADITIVO_VERSAO_MIN } from '../textos-legais';
 import { PROMPT_VERSAO_BIOIMPEDANCIA } from './instrucoes';
 import { encerrarImportacao, travarImportacao } from './conferencia';

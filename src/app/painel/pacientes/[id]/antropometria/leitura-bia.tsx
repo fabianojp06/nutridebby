@@ -12,6 +12,7 @@ import { faixaDoCampo, linhasParaATela } from '@/modules/ia/bioimpedancia/respos
 import type { IaNaLeituraBia, PendenteDoPaciente } from '@/modules/ia/bioimpedancia/estado';
 import type { LeituraBiaAberta } from '@/modules/ia/bioimpedancia/conferencia';
 import type { LinhaBia } from '@/modules/ia/tipos';
+import { CONSULTA_AUTOMATICA } from '@/lib/consulta-automatica';
 import { formatarDecimal } from '@/lib/numero';
 import { abrirLeituraBiaAction, descartarLeituraBiaAction, lerDeNovoBiaAction, relatorioPendenteAction, removerRelatorioAction } from './actions';
 import { idDoNome, nomeNoFormulario, rotuloDoId, textoDoValor } from './leitura-bia-campos';
@@ -88,7 +89,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
     const t = setInterval(async () => {
       if (Date.now() - desdeEnvio.current > DEMORA_MS) setDemorando(true);
       try {
-        const r = await fetch(`/api/painel/ia/tarefas/${idAcompanhado}`, { cache: 'no-store' });
+        const r = await fetch(`/api/painel/ia/tarefas/${idAcompanhado}`, CONSULTA_AUTOMATICA);
         if (!r.ok) return;
         const j = (await r.json()) as { status: StatusTarefa; erro: MotivoFalha | null; comRelatorio?: boolean };
         setTarefa((a) => (a && a.id === idAcompanhado ? { ...a, status: j.status, erro: j.erro, comRelatorio: j.comRelatorio ?? a.comRelatorio } : a));
@@ -571,7 +572,7 @@ function Conferencia({ b, leitura }: { b: LeituraBiaHook; leitura: LeituraBiaAbe
             {caixa('data', MSG_LEITURA_BIA.usarData)}
           </p>
         )}
-        <div role="region" aria-labelledby="leitura-bia-titulo" tabIndex={0} className="relative max-w-full md:overflow-x-auto">
+        <div role="region" aria-labelledby="leitura-bia-titulo" tabIndex={0} className="relative max-w-full focus-visible:outline-offset-[-3px] md:overflow-x-auto">
           <table className="w-full text-left max-md:block">
             <caption className="sr-only">{MSG_LEITURA_BIA.legendaTabela}</caption>
             <thead className="text-sm text-suave max-md:sr-only">
