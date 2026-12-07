@@ -43,6 +43,35 @@ describe('RN-351: fotos, anexos e versões da avaliação fora da IA e do app', 
   });
 });
 
+describe('Plano 21B (RN-661, LB-D27): o relatório da balança e a origem da IA', () => {
+  it('dentro de src/modules/ia, `avaliacao_laudo` só em bioimpedancia/ (e nenhum arquivo dali cita as tabelas da avaliação)', () => {
+    const arquivos = fontes(IA);
+    expect(arquivos.length, 'controle positivo').toBeGreaterThan(50);
+    expect(arquivos.some((f) => f.startsWith('src/modules/ia/bioimpedancia/')), 'controle positivo: a pasta existe').toBe(true);
+    const fora = arquivos.filter((f) => !f.startsWith('src/modules/ia/bioimpedancia/') && !f.endsWith('.test.ts') && /avaliacao_laudo/.test(ler(f)));
+    expect(fora).toEqual([]);
+    // em bioimpedancia/ vale a mesma regra de tabelas da RN-351: ia_tarefas e stored_files, nunca anthropometry_files/versões
+    const dentro = arquivos.filter((f) => f.startsWith('src/modules/ia/bioimpedancia/'));
+    expect(dentro.filter((f) => /anthropometry_files|anthropometry_versoes|anthropometryFiles|anthropometryVersoes|avaliacao_foto|avaliacao_anexo/.test(ler(f)))).toEqual([]);
+  });
+
+  it('`avaliacao_laudo`, nunca no portal nem em src/app/p; `bia_ia_`/`biaIa` fora do portal, de src/app/p e do resumo e do rascunho da IA', () => {
+    const portal = fontes(PORTAL, APP_P);
+    expect(portal.length, 'controle positivo').toBeGreaterThan(50);
+    expect(portal.filter((f) => /avaliacao_laudo/.test(ler(f)))).toEqual([]);
+    expect(portal.filter((f) => /bia_ia_|biaIa/.test(ler(f)))).toEqual([]);
+    const resumoRascunho = fontes(IA).filter((f) => /^src\/modules\/ia\/(resumo|rascunho)/.test(f));
+    expect(resumoRascunho.length, 'controle positivo').toBeGreaterThan(0);
+    expect(resumoRascunho.filter((f) => /bia_ia_|biaIa/.test(ler(f)))).toEqual([]);
+    expect(/bia_ia_|biaIa/.test('biaIaCampos'), 'controle positivo do padrão').toBe(true);
+  });
+
+  it('a exportação e o portal não lêem a origem na tela do portal: `bioimpedanciaOrigem` só no job de exportação, na leitura da avaliação e nas telas do painel', () => {
+    const usam = fontes('src').filter((f) => !f.endsWith('.test.ts') && /bioimpedanciaOrigem/.test(ler(f)));
+    expect(usam.filter((f) => f.startsWith('src/modules/portal/') || f.startsWith('src/app/p/') || f.startsWith('src/modules/ia/'))).toEqual([]);
+  });
+});
+
 describe('RN-345 / AF-D74: leitor único do portal', () => {
   it('no portal e em src/app/p, o texto "anthropometry" só aparece em portal/avaliacoes.ts', () => {
     const arquivos = fontes(PORTAL, APP_P);

@@ -478,6 +478,15 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 27 (T3): Anamnese › Questionários e a tela do envio ficam no guia do prontuário', () => {
     for (const rota of [`/painel/pacientes/${UUID}/anamnese/questionarios`, `/painel/pacientes/${UUID}/anamnese/questionarios/${UUID}`]) expect(guiaDaRota(rota)?.id, rota).toBe('prontuario');
   });
+  it('Plano 27 (T9b, RNF-525): o guia "Recordatório 24 h" cobre lista, novo e edição, vem antes do prontuário e aponta os dois alvos da tela', () => {
+    const g = GUIAS.find((x) => x.id === 'recordatorio')!;
+    expect(g.versao).toBe(1);
+    for (const sub of ['recordatorios', 'recordatorios/novo', `recordatorios/${UUID}`]) expect(guiaDaRota(`/painel/pacientes/${UUID}/anamnese/${sub}`)?.id, sub).toBe('recordatorio');
+    expect(guiaDaRota(`/painel/pacientes/${UUID}/anamnese/recordatoriosx`)?.id).toBe('prontuario');
+    expect(guiaDaRota(`/painel/pacientes/${UUID}/anamnese`)?.id).toBe('prontuario');
+    expect(GUIAS.findIndex((x) => x.id === 'recordatorio')).toBeLessThan(GUIAS.findIndex((x) => x.id === 'prontuario'));
+    expect(g.passos.map((p) => p.alvo)).toEqual(['recordatorio-incluir-refeicao', 'recordatorio-total']);
+  });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
     expect(g.versao).toBe(2); // 2 = T11 (o gasto energético; só acrescenta)

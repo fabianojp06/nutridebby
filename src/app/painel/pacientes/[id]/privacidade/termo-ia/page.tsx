@@ -4,7 +4,7 @@ import { getEnv } from '@/env';
 import { painelDaAutorizacao } from '@/modules/ia/autorizacao';
 import { DESTINO_ROTULO, MSG_AUTORIZACAO, MSG_FALHA, MSG_IA } from '@/modules/ia/constantes';
 import { configIA, estadoIaDoTenant } from '@/modules/ia/modo';
-import { AUTORIZACAO_IA_VERSAO, responsavelDoTenant, textoDaAutorizacao } from '@/modules/ia/textos-legais';
+import { responsavelDoTenant, textoDaAutorizacao, versaoDaAutorizacaoPara } from '@/modules/ia/textos-legais';
 import { carregarProntuario } from '../../prontuario';
 import { Imprimir } from './imprimir';
 import { TermoPapelForm } from './termo-papel-form';
@@ -37,7 +37,7 @@ export default async function TermoIaPage({ params }: PageProps<'/painel/pacient
           ? MSG_FALHA.paciente_indisponivel
           : null;
   if (motivo || !responsavel || !ia.destino) return <Aviso tipo="aviso">{motivo}</Aviso>;
-  const texto = textoDaAutorizacao(AUTORIZACAO_IA_VERSAO, { ...responsavel, destino: ia.destino, canal: paciente.email ? 'papel_com_email' : 'papel_sem_email' })!;
+  const texto = textoDaAutorizacao(versaoDaAutorizacaoPara(tenant).versao, { ...responsavel, destino: ia.destino, canal: paciente.email ? 'papel_com_email' : 'papel_sem_email' })!;
   const { codigoDeReferencia } = await painelDaAutorizacao(ctx, paciente, ia.destino);
   if (!codigoDeReferencia) return <Aviso tipo="aviso">{MSG_IA.indisponivel}</Aviso>; // com o destino em uso, nunca nulo
   const impressao = `@page { margin: 18mm 16mm 22mm; @bottom-center { content: "${MSG_AUTORIZACAO.rodapeTermo(codigoDeReferencia)} " counter(page) " de " counter(pages); font-size: 9pt; } } @media print { [data-guia="cabecalho-paciente"], [data-guia="abas-prontuario"] { display: none; } }`;
@@ -58,7 +58,7 @@ export default async function TermoIaPage({ params }: PageProps<'/painel/pacient
           {MSG_AUTORIZACAO.registrarPapel}
         </h2>
         <p className="text-suave">{MSG_AUTORIZACAO.guardarOriginal}</p>
-        <TermoPapelForm patientId={paciente.id} versao={AUTORIZACAO_IA_VERSAO} destino={DESTINO_ROTULO[ia.destino]} />
+        <TermoPapelForm patientId={paciente.id} versao={versaoDaAutorizacaoPara(tenant).versao} destino={DESTINO_ROTULO[ia.destino]} />
       </section>
     </div>
   );

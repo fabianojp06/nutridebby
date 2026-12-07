@@ -11,6 +11,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { consultaDireta, novoLocal, pedidoDireto } from '../../../test/agenda';
 import { documentoNoBanco, pdfDeTeste } from '../../../test/documentos';
 import { cobrancasDoPaciente } from '../../../test/financeiro';
+import { relatorioPendente } from '../../../test/bia';
 import { tarefaNoBanco } from '../../../test/ia';
 import { mensagemNoBanco } from '../../../test/ia-nutri';
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
@@ -45,6 +46,7 @@ import { COTA_BYTES, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { withTenant } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
 import { cancelarEnvio } from '@/modules/questionarios/envios';
+import { salvarRecordatorio } from '@/modules/recordatorio/recordatorios';
 import { responderQuestionario } from '@/modules/questionarios/paciente';
 import { buscarModelo, preencherAnamnese, preencherAnamneseDoQuestionario, salvarModelo } from './anamnese';
 import { gravarCadastro } from './cadastro';
@@ -684,6 +686,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         tarefas: [],
         opinioes: [],
         questionarios: [],
+        recordatorios: [],
         metas: [],
       },
       'Debby Silva',
@@ -1280,6 +1283,7 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
         tarefas: [],
         opinioes: [],
         questionarios: [],
+        recordatorios: [],
         metas: [],
       },
       'Debby Silva',
@@ -2175,6 +2179,45 @@ describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no
     expect(leituras.filter((l) => l.entidade === 'antropometria_versoes' || l.entidade === 'antropometria_arquivos')).toEqual([]);
   });
 
+  it('Plano 21B (LB-D10, LB-D45, RN-660): a origem da IA (campos, conferidoEm, tarefaId; nunca quem conferiu) e o relatório pendente no ZIP e em relatoriosPendentes, nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'pronta', extra: { resultado: {} as never } });
+    const [a] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({
+            tenantId: T.tenantId, patientId: p.id, data: '2026-09-01', pesoKg: 70, alturaCm: 165, metodoComposicao: 'bioimpedancia', fase: 'adulto', percGordura: 25,
+            bioimpedancia: { perc_gordura: 25, massa_gorda_kg: 17 },
+            biaIaTarefaId: r.tarefaId, biaIaCampos: ['perc_gordura', 'massa_gorda_kg'], biaIaConferidoPor: T.nutriId, biaIaConferidoEm: new Date(),
+          })
+          .returning(),
+      app.db,
+    );
+    expect(a.biaIaConferidoPor, 'o gatilho grava quem conferiu (a sessão)').toBe(T.nutriId);
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados, laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.antropometria[0].bioimpedanciaOrigem, escopo).toEqual({ campos: ['perc_gordura', 'massa_gorda_kg'], conferidoEm: expect.stringMatching(/^\d{4}-/), tarefaId: r.tarefaId });
+      expect(JSON.stringify(dados), `${escopo}: nunca quem conferiu`).not.toContain(T.nutriId);
+      expect(dados.relatoriosPendentes, escopo).toEqual([{ importadoEm: expect.stringMatching(/^\d{4}-/), formato: 'pdf', tarefaId: r.tarefaId, caminho: 'fora do ZIP' }]);
+      expect(laudos.filter((l) => l.tipo === 'relatorio').map((l) => l.nome), escopo).toEqual([expect.stringMatching(/^avaliacoes\/relatorio-pendente-\d{4}-\d{2}-\d{2}\.pdf$/)]);
+    }
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    const nome = Object.keys(zip).find((k) => k.startsWith('avaliacoes/relatorio-pendente-'))!;
+    expect(nome).toMatch(/\.pdf$/);
+    expect(Buffer.from(zip[nome]).length).toBeGreaterThan(100);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.relatoriosPendentes[0].caminho).toBe(nome);
+    // sem relatório pendente (a tarefa o soltou), o ZIP e a lista não o trazem
+    await withTenant({ tenantId: T.tenantId, role: 'worker' }, (tx) => tx.update(schema.iaTarefas).set({ status: 'descartada', resultado: null, laudoPath: null }).where(eq(schema.iaTarefas.id, r.tarefaId)), app.db);
+    const depois = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db)).dados;
+    expect(depois.relatoriosPendentes).toEqual([]);
+  });
+
   it('teto do ZIP baixo: o PDF assinado e o termo entram antes; as fotos ficam de fora, com laudosForaDoZip e "fora do ZIP" na lista', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
@@ -2266,5 +2309,53 @@ describe('Plano 21 (T10, RN-353, RN-354, §9.4): o gasto 2 na exportação e no 
       expect(texto).toContain('02/09/2026: EER/IOM (2005) · GET 2233 kcal');
       for (const x of ['undefined', 'null', 'caminhada', 'cirurgia', '1401', 'objetivo', 'injúria']) expect(texto, x).not.toContain(x);
     }
+  });
+});
+
+describe('Plano 27 (US-531, RN-553) — os recordatórios 24 h no dados.json e no prontuario.pdf', () => {
+  /** Dois recordatórios do titular (um com alimento TACO e um item sem cadastro), um de outro paciente. */
+  async function comRecordatorios() {
+    const T = await novoTenant(app.db, 'Debby Silva');
+    const p = await novoPaciente(app.db, T.ctx);
+    const outro = await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const item = (foodId: string | null, extra: Record<string, unknown> = {}) => ({ id: randomUUID(), foodId, ...extra });
+    const grava = async (patientId: string, dia: string, itens: unknown[], x: Record<string, unknown> = {}) =>
+      salvarRecordatorio(T.ctx, patientId, null, { diaRelatado: dia, diaAtipico: false, observacao: '', refeicoes: [{ refeicao: 'Café da manhã', horario: '07:30', itens }], ...x }, { fuso: 'America/Sao_Paulo' }, { db: app.db, now: new Date('2026-10-02T15:00:00Z') });
+    const a = await grava(p.id, '2026-10-01', [item(idTaco(3), { quantidadeG: '50', medida: null, preparo: 'na chapa' }), item(null, { descricao: 'Bolo da vizinha' })], { diaAtipico: true, observacao: 'Aniversário.' });
+    await grava(p.id, '2026-09-30', [item(idTaco(5), { quantidadeG: '100', medida: null })]);
+    await grava(outro.id, '2026-10-01', [item(null, { descricao: 'Recordatório de outra paciente' })]);
+    return { T, p, a };
+  }
+
+  it('dados.json (titular e equipe): dia, dia fora do comum, observação, refeições com itens, quantidade, medida e nutrientes congelados com a fonte; criadoPor só na equipe', async () => {
+    const { T, p } = await comRecordatorios();
+    for (const escopo of ['titular', 'equipe'] as const) {
+      const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.recordatorios.map((r) => r.diaRelatado), escopo).toEqual(['2026-09-30', '2026-10-01']);
+      const r = dados.recordatorios[1];
+      expect(r).toMatchObject({ diaAtipico: true, observacao: 'Aniversário.', refeicoes: [{ refeicao: 'Café da manhã', nome: null, horario: '07:30', local: null }] });
+      const [com, sem] = r.refeicoes[0].itens;
+      expect(com).toMatchObject({ quantidadeG: 50, descricao: 'na chapa', nutrientes: { fonte: 'taco' } });
+      expect(com.alimento).toBeTruthy();
+      expect(com.nutrientes!.kcal).toBeGreaterThan(0);
+      expect(sem).toEqual({ alimento: null, quantidadeG: null, medida: null, descricao: 'Bolo da vizinha', nutrientes: null });
+      expect('criadoPor' in r, escopo).toBe(escopo === 'equipe');
+      const json = JSON.stringify(dados);
+      expect(json, escopo).not.toContain('Recordatório de outra paciente');
+      if (escopo === 'titular') expect(json).not.toContain(T.nutriId);
+    }
+    const semNada = await prontuarioCompleto();
+    const vazio = await withTenant(semNada.T.ctx, (tx) => montarDados(tx, semNada.p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    expect(vazio.dados.recordatorios).toEqual([]);
+  });
+
+  it('prontuario.pdf: a seção "Recordatórios 24 h" com os itens, "Sem cálculo" no item sem cadastro e o total do dia', async () => {
+    const { T, p } = await comRecordatorios();
+    const { dados } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'titular'), app.db);
+    const plano = (t: string) => t.replace(/\s+/g, '').replace(/·/g, '\xb7');
+    const texto = plano(textoDoPdf(await renderizarProntuario(dados, 'Debby Silva')));
+    const secao = texto.slice(texto.indexOf(plano('Recordatórios 24 h')));
+    for (const t of ['01/10/2026 · Dia fora do comum', 'Café da manhã · 07:30', 'Bolo da vizinha - Sem cálculo', 'Total do dia:', '1 item sem cálculo', 'Observação: Aniversário.', '30/09/2026'].map(plano)) expect(secao, t).toContain(t);
+    expect(texto).not.toContain(plano('Recordatório de outra paciente'));
   });
 });

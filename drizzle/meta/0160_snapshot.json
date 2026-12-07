@@ -1,6 +1,6 @@
 {
   "id": "a8977648-b2ab-4097-ad4e-d95699703033",
-  "prevId": "3ef7f0e8-95f6-4a03-8dbb-5bb576d82747",
+  "prevId": "f72aea61-ed12-4ae8-9da4-0c9b423126f3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9186,7 +9186,7 @@
         },
         "ia_autorizacoes_usos": {
           "name": "ia_autorizacoes_usos",
-          "value": "(\"ia_autorizacoes\".\"evento\" = 'autorizou') = (\"ia_autorizacoes\".\"usos\" is not null) and (\"ia_autorizacoes\".\"usos\" is null or (cardinality(\"ia_autorizacoes\".\"usos\") > 0 and \"ia_autorizacoes\".\"usos\" <@ array['leitura_laudos', 'resumo_historico', 'rascunho_plano']::text[]))"
+          "value": "(\"ia_autorizacoes\".\"evento\" = 'autorizou') = (\"ia_autorizacoes\".\"usos\" is not null) and (\"ia_autorizacoes\".\"usos\" is null or (cardinality(\"ia_autorizacoes\".\"usos\") > 0 and \"ia_autorizacoes\".\"usos\" <@ array['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia']::text[]))"
         },
         "ia_autorizacoes_destino": {
           "name": "ia_autorizacoes_destino",
@@ -9640,6 +9640,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "laudo_path": {
+          "name": "laudo_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -9649,6 +9655,28 @@
         }
       },
       "indexes": {
+        "ia_tarefas_um_relatorio_pendente_idx": {
+          "name": "ia_tarefas_um_relatorio_pendente_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "patient_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"ia_tarefas\".\"laudo_path\" is not null",
+          "concurrently": false
+        },
         "ia_tarefas_em_andamento_idx": {
           "name": "ia_tarefas_em_andamento_idx",
           "columns": [
@@ -9821,15 +9849,48 @@
           ],
           "onUpdate": "no action",
           "onDelete": "no action"
+        },
+        "ia_tarefas_laudo_fk": {
+          "name": "ia_tarefas_laudo_fk",
+          "tableFrom": "ia_tarefas",
+          "columnsFrom": [
+            "laudo_path"
+          ],
+          "tableTo": "stored_files",
+          "columnsTo": [
+            "caminho"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "ia_tarefas_laudo_unico": {
+          "name": "ia_tarefas_laudo_unico",
+          "columns": [
+            "laudo_path"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "ia_tarefas_tipo_valido": {
           "name": "ia_tarefas_tipo_valido",
-          "value": "\"ia_tarefas\".\"tipo\" in ('leitura_exame', 'resumo_historico', 'rascunho_plano')"
+          "value": "\"ia_tarefas\".\"tipo\" in ('leitura_exame', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia')"
+        },
+        "ia_tarefas_laudo_so_bia": {
+          "name": "ia_tarefas_laudo_so_bia",
+          "value": "\"ia_tarefas\".\"laudo_path\" is null or \"ia_tarefas\".\"tipo\" = 'leitura_bioimpedancia'"
+        },
+        "ia_tarefas_bia_com_laudo": {
+          "name": "ia_tarefas_bia_com_laudo",
+          "value": "\"ia_tarefas\".\"tipo\" <> 'leitura_bioimpedancia' or \"ia_tarefas\".\"status\" not in ('na_fila', 'processando', 'pronta') or \"ia_tarefas\".\"laudo_path\" is not null"
+        },
+        "ia_tarefas_aplicada_sem_laudo": {
+          "name": "ia_tarefas_aplicada_sem_laudo",
+          "value": "\"ia_tarefas\".\"status\" <> 'aplicada' or \"ia_tarefas\".\"laudo_path\" is null"
         },
         "ia_tarefas_status_valido": {
           "name": "ia_tarefas_status_valido",
@@ -10538,7 +10599,7 @@
       "checkConstraints": {
         "stored_files_tipo_valido": {
           "name": "stored_files_tipo_valido",
-          "value": "\"stored_files\".\"tipo\" in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf','site_foto','avaliacao_foto','avaliacao_anexo')"
+          "value": "\"stored_files\".\"tipo\" in ('logo','capa','exame','plano_pdf','diario_foto','diario_foto_original','orientacao_pdf','exportacao','documento_base','documento_assinado','documento_digitalizado','exame_original','exame_pagina','ia_autorizacao_termo','chat_anexo','chat_anexo_original','formulario_pdf','site_foto','avaliacao_foto','avaliacao_anexo','avaliacao_laudo')"
         },
         "stored_files_bytes_positivo": {
           "name": "stored_files_bytes_positivo",
@@ -11430,6 +11491,30 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "bia_ia_tarefa_id": {
+          "name": "bia_ia_tarefa_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bia_ia_campos": {
+          "name": "bia_ia_campos",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bia_ia_conferido_por": {
+          "name": "bia_ia_conferido_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bia_ia_conferido_em": {
+          "name": "bia_ia_conferido_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -11596,6 +11681,18 @@
         "anthropometry_versao_formulas_valida": {
           "name": "anthropometry_versao_formulas_valida",
           "value": "\"anthropometry\".\"versao_formulas\" >= 1"
+        },
+        "anthropometry_bia_ia_junto": {
+          "name": "anthropometry_bia_ia_junto",
+          "value": "(\"anthropometry\".\"bia_ia_tarefa_id\" is null) = (\"anthropometry\".\"bia_ia_campos\" is null) and (\"anthropometry\".\"bia_ia_tarefa_id\" is null) = (\"anthropometry\".\"bia_ia_conferido_por\" is null) and (\"anthropometry\".\"bia_ia_tarefa_id\" is null) = (\"anthropometry\".\"bia_ia_conferido_em\" is null)"
+        },
+        "anthropometry_bia_ia_campos": {
+          "name": "anthropometry_bia_ia_campos",
+          "value": "\"anthropometry\".\"bia_ia_campos\" is null or (cardinality(\"anthropometry\".\"bia_ia_campos\") between 1 and 14 and \"anthropometry\".\"bia_ia_campos\" <@ array['perc_gordura', 'massa_gorda_kg', 'perc_massa_magra', 'massa_magra_kg', 'perc_agua', 'agua_kg', 'peso_osseo_kg', 'peso_residual_kg', 'peso_muscular_kg', 'gordura_visceral_nivel', 'idade_metabolica', 'perc_musculo_esqueletico', 'equipamento', 'peso_kg']::text[])"
+        },
+        "anthropometry_bia_ia_metodo": {
+          "name": "anthropometry_bia_ia_metodo",
+          "value": "\"anthropometry\".\"bia_ia_tarefa_id\" is null or \"anthropometry\".\"metodo_composicao\" = 'bioimpedancia'"
         }
       },
       "isRLSEnabled": false

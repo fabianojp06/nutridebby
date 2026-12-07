@@ -594,6 +594,8 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   // a sessão `recepcao` cai na recepcao_negada, e os gatilhos devolvem a linha sem ler nada para papel que não é a nutricionista)
   app_anthropometry_colunas_fixas: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry negada à recepção (o ramo da nutricionista não se estende; a recepcao_negada recusa)' },
   app_anthropometry_files_regras: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_files negada à recepção (a recepcao_negada recusa)' },
+  app_anthropometry_origem_ia: { decisao: 'não se aplica', motivo: 'Plano 21B: anthropometry negada à recepção; a origem de IA só nasce na sessão nutri (outro papel cai no 42501 ou na recepcao_negada)' },
+  app_ia_tarefas_laudo: { decisao: 'não se aplica', motivo: 'Plano 21B: ia_tarefas negada à recepção (a recepcao_negada recusa antes do ramo da nutri)' },
   app_anthropometry_files_sem_apagar: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_files negada à recepção (a recepcao_negada recusa)' },
   app_anthropometry_versoes_regras: { decisao: 'não se aplica', motivo: 'Plano 21: anthropometry_versoes negada à recepção (a recepcao_negada recusa)' },
   app_recados_regras: { decisao: 'não se aplica', motivo: 'Plano 25: recados negada (a recepcao devolve NEW e a recepcao_negada recusa; CH-D71)' },

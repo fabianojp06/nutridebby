@@ -1,13 +1,14 @@
-import { and, asc, count, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { anthropometry, anthropometryFiles, patients } from '@/db/schema';
+import { anthropometry, anthropometryFiles, patients, storedFiles } from '@/db/schema';
 import { TenantContextError, withTenant, type TenantContext } from '@/db/tenant';
 import { detectarTipo } from '@/lib/file-type';
 import { paraJpegSemMetadados } from '@/lib/jpeg';
 import { logger } from '@/lib/logger';
 import { criarSemaforo } from '@/lib/semaforo';
 import { signFileUrl } from '@/lib/signed-url';
+import { ponteiroDeTarefa, SOLTAR_RELATORIO_APOS_DIAS } from '@/modules/ia/bioimpedancia/varredura';
 import { auditRead } from '@/modules/plataforma/audit';
 import { apagarArquivo, motivoDoErro, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { MSG_ANTROPO, POSICOES_DE_FOTO, type Fase } from './antropometria-constantes';
@@ -87,6 +88,69 @@ export async function apagarArquivosDosAnonimizados(ctx: TenantContext, db: Db, 
       falhou(err);
     }
   }
+}
+
+/**
+ * Plano 21B (RN-667, LB-D27, I-1): a rede diária do relatório da balança que ficou SEM dono — um `avaliacao_laudo` que nem
+ * `ia_tarefas.laudo_path` nem `anthropometry_files` apontam (uma volta atrás, um erro entre o arquivo e a linha, a imagem
+ * anterior). Apaga o do titular bloqueado ou anonimizado e o com mais de 7 dias; o recente e o que tem dono ficam. A
+ * conferência dos dois donos é refeita no `naMesmaTransacao` (com o paciente travado): um dono que apareceu entre a seleção
+ * e a transação → `false`, nada apagado. Mora aqui (e não em `src/modules/ia`) porque cita `anthropometry_files`; o outro dono
+ * é conferido por `ponteiroDeTarefa` (a direção pacientes → ia é permitida, RN-661). Contexto `worker`; erro só no log, com o código.
+ */
+export async function apagarLaudosSemDono(
+  ctx: TenantContext,
+  deps: { db?: Db; dataDir?: string; agora?: Date; /** Só nos testes: um dono que aparece entre a seleção e a transação. */ depoisDaLista?: () => Promise<unknown> } = {},
+): Promise<number> {
+  if (ctx.role !== 'worker') throw new Error('apagarLaudosSemDono: só no contexto worker');
+  const db = deps.db ?? getDb();
+  const agora = deps.agora ?? new Date();
+  const corte = new Date(agora.getTime() - SOLTAR_RELATORIO_APOS_DIAS * 24 * 3600_000);
+  const semDono = (tx: Tx, caminho: string) =>
+    tx
+      .select({ id: anthropometryFiles.id })
+      .from(anthropometryFiles)
+      .where(eq(anthropometryFiles.arquivoPath, caminho))
+      .limit(1)
+      .then(async ([f]) => !f && !(await ponteiroDeTarefa(tx, caminho)));
+  const candidatos = await withTenant(
+    ctx,
+    async (tx) => {
+      const lidos = await tx
+        .select({ caminho: storedFiles.caminho, patientId: storedFiles.patientId })
+        .from(storedFiles)
+        .innerJoin(patients, and(eq(patients.tenantId, storedFiles.tenantId), eq(patients.id, storedFiles.patientId)))
+        .where(
+          and(
+            eq(storedFiles.tipo, 'avaliacao_laudo'),
+            or(lt(storedFiles.createdAt, corte), eq(patients.status, 'bloqueado'), isNotNull(patients.anonimizadoEm)),
+          ),
+        );
+      const sem: typeof lidos = [];
+      for (const l of lidos) if (await semDono(tx, l.caminho)) sem.push(l);
+      return sem;
+    },
+    db,
+  );
+  await deps.depoisDaLista?.();
+  let apagados = 0;
+  for (const c of candidatos) {
+    try {
+      const ok = await apagarArquivo(ctx, { caminho: c.caminho }, {
+        db,
+        dataDir: deps.dataDir,
+        removerAntesDoCommit: true,
+        naMesmaTransacao: async (tx) => {
+          if (c.patientId) await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, c.patientId)).for('update');
+          return semDono(tx, c.caminho);
+        },
+      });
+      if (ok) apagados++;
+    } catch (err) {
+      logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar relatório da balança sem dono');
+    }
+  }
+  return apagados;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -205,7 +269,9 @@ export async function incluirArquivoDaAvaliacao(
   await salvarArquivo(
     ctx,
     {
-      tipo: tipo === 'foto' ? 'avaliacao_foto' : 'avaliacao_anexo',
+      // Plano 21B (LB-D3): o laudo do equipamento é gravado como `avaliacao_laudo` (o relatório da balança pendente vira este);
+      // os laudos já gravados como `avaliacao_anexo` ficam como estão (sem backfill)
+      tipo: tipo === 'foto' ? 'avaliacao_foto' : tipo === 'laudo_equipamento' ? 'avaliacao_laudo' : 'avaliacao_anexo',
       conteudo: convertido.conteudo,
       // a foto já convertida é sempre JPEG (CHECK anthropometry_files_foto_jpg)
       permitidos: tipo === 'foto' ? ['jpg'] : ['pdf', 'jpg', 'png'],

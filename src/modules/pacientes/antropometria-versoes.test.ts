@@ -73,7 +73,7 @@ describe('editarAntropometria (RN-342)', () => {
     expect(Object.keys(v.dados).sort()).toEqual(
       [
         'data', 'peso_kg', 'altura_cm', 'circunferencias', 'dobras_mm', 'protocolo', 'densidade', 'perc_gordura', 'metodo_composicao', 'fase', 'idade_gestacional_dias',
-        'peso_pre_gestacional_kg', 'diametros_cm', 'bioimpedancia', 'weltman_cm', 'altura_joelho_cm', 'altura_estimada', 'peso_estimado', 'observacao', 'versao_formulas',
+        'peso_pre_gestacional_kg', 'diametros_cm', 'bioimpedancia', 'weltman_cm', 'altura_joelho_cm', 'altura_estimada', 'peso_estimado', 'observacao', 'versao_formulas', 'bia_ia_tarefa_id', 'bia_ia_campos', 'bia_ia_conferido_em',
       ].sort(),
     );
   });

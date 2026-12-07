@@ -171,10 +171,11 @@ function apagouAPedido(entidadeId: string | null | undefined): string {
   const canal = entidadeId?.split('|')[1] ?? '';
   return Object.hasOwn(CANAL_DO_PEDIDO, canal) ? `Apagou a opinião a pedido do paciente (${CANAL_DO_PEDIDO[canal]})` : 'Apagou a opinião a pedido do paciente';
 }
-const PEDIU_IA: Record<string, string> = { leitura_exame: 'Pediu leitura à IA', resumo_historico: 'Pediu resumo à IA', rascunho_plano: 'Pediu rascunho à IA' };
+const PEDIU_IA: Record<string, string> = { leitura_exame: 'Pediu leitura à IA', resumo_historico: 'Pediu resumo à IA', rascunho_plano: 'Pediu rascunho à IA', leitura_bioimpedancia: 'Pediu leitura do relatório da balança à IA' };
 export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 'tipoIa'> & Partial<Pick<AccessHistoryItem, 'entidadeId' | 'patientId'>>): string {
   if (i.entidade === 'ia' && i.acao === 'criar') return i.tipoIa === undefined ? PEDIU_IA.leitura_exame : (PEDIU_IA[i.tipoIa ?? ''] ?? 'Pediu uso da IA');
-  if (i.entidade === 'ia' && i.acao === 'exportar') return i.tipoIa === undefined || i.tipoIa === 'leitura_exame' ? 'Laudo enviado à IA' : 'Dados enviados à IA';
+  // Plano 21B (LB-D18, RN-659): o relatório da balança tem o rótulo próprio; sem ele o Histórico diria "Dados enviados à IA"
+  if (i.entidade === 'ia' && i.acao === 'exportar') return i.tipoIa === undefined || i.tipoIa === 'leitura_exame' ? 'Laudo enviado à IA' : i.tipoIa === 'leitura_bioimpedancia' ? 'Relatório da balança enviado à IA' : 'Dados enviados à IA';
   // Plano 16 (Desvio 5): a decisão "Não mostrar peso no app" (`criar` = ligou, `excluir` = desligou, peso-oculto.ts)
   if (i.entidade === 'peso_no_app' && i.acao === 'criar') return 'Ligou';
   if (i.entidade === 'peso_no_app' && i.acao === 'excluir') return 'Desligou';

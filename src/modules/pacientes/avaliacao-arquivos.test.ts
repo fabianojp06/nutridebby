@@ -10,6 +10,8 @@ import { anthropometry, anthropometryFiles, auditLog, patients, storedFiles, ten
 import { TenantContextError, withTenant } from '@/db/tenant';
 import { COTA_BYTES, CotaEsgotadaError, resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { makeDb } from '../../../test/db';
+import { relatorioPendente, arquivoExiste } from '../../../test/bia';
+import { tarefaNoBanco } from '../../../test/ia';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { AvaliacaoNaoEncontradaError, entradaDoFormulario, registrarAntropometria } from './antropometria';
 import { MSG_ANTROPO } from './antropometria-constantes';
@@ -20,6 +22,7 @@ import {
   compararFotos,
   excluirArquivoDaAvaliacao,
   fotosDaAvaliacao,
+  apagarLaudosSemDono,
   incluirArquivoDaAvaliacao,
   urlDoAnexo,
 } from './avaliacao-arquivos';
@@ -85,7 +88,7 @@ const leituras = (T: TenantDeTeste, patientId: string) =>
   withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.acao, 'ler'), eq(auditLog.entidade, 'antropometria_arquivos'), eq(auditLog.patientId, patientId))), app.db);
 const usoDoTenant = async (T: TenantDeTeste) => (await app.db.select({ b: tenants.armazenamentoBytes }).from(tenants).where(eq(tenants.id, T.tenantId)))[0].b;
 const arquivosNoDisco = (T: TenantDeTeste) =>
-  ['avaliacao_foto', 'avaliacao_anexo'].flatMap((tipo) => {
+  ['avaliacao_foto', 'avaliacao_anexo', 'avaliacao_laudo'].flatMap((tipo) => {
     const pasta = path.join(dataDir, T.tenantId, tipo);
     return existsSync(pasta) ? readdirSync(pasta) : [];
   });
@@ -398,5 +401,71 @@ describe('excluirArquivoDaAvaliacao (RN-350)', () => {
     expect(existsSync(resolverCaminho(dataDir, l.arquivoPath))).toBe(true);
     // a avaliação de outro paciente continua sendo `false` (sem erro)
     expect(await excluirArquivoDaAvaliacao(T.ctx, (await novoPaciente(app.db, T.ctx)).id, av, id, deps)).toBe(false);
+  });
+});
+
+describe('Plano 21B (T3): o laudo do equipamento é um `avaliacao_laudo` e a rede apaga o relatório sem dono (RN-667, I-1)', () => {
+  const owner = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => owner.pool.end());
+  const worker = (T: TenantDeTeste) => ({ tenantId: T.tenantId, role: 'worker' as const });
+  const envelhecer = (caminho: string, dias: number) =>
+    owner.pool.query(`update stored_files set created_at = now() - ($2 || ' days')::interval where caminho = $1`, [caminho, String(dias)]);
+
+  it('incluirArquivoDaAvaliacao: o laudo grava `avaliacao_laudo`; a foto e o anexo comum continuam como antes', async () => {
+    const { T, p, nova } = await cenario();
+    const av = await nova();
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, av, { tipo: 'laudo_equipamento', conteudo: PDF() }, deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, av, { tipo: 'anexo', conteudo: PDF() }, deps);
+    await foto(T, p.id, av, 'frente', await jpegLiso());
+    expect((await guardados(T, p.id)).map((g) => g.tipo).sort()).toEqual(['avaliacao_anexo', 'avaliacao_foto', 'avaliacao_laudo']);
+  });
+
+  it('apagarLaudosSemDono: apaga o sem dono de bloqueado ou com mais de 7 dias; não toca o que tem dono (tarefa ou avaliação), o recente nem o anexo', async () => {
+    const { T, p, nova } = await cenario();
+    const semDonoVelho = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'falhou', extra: { erro: 'x' } });
+    // tira o dono: solta o ponteiro pelo dono do banco (como a varredura de 7 dias faria)
+    await owner.pool.query('update ia_tarefas set laudo_path = null where id = $1', [semDonoVelho.tarefaId]);
+    await envelhecer(semDonoVelho.caminho, 8);
+    const recente = await relatorioPendente(app.db, T.ctx, (await novoPaciente(app.db, T.ctx)).id, { dataDir, status: 'falhou', extra: { erro: 'x' } });
+    await owner.pool.query('update ia_tarefas set laudo_path = null where id = $1', [recente.tarefaId]);
+    const comTarefa = await relatorioPendente(app.db, T.ctx, (await novoPaciente(app.db, T.ctx)).id, { dataDir });
+    await envelhecer(comTarefa.caminho, 30);
+    const av = await nova();
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, av, { tipo: 'laudo_equipamento', conteudo: PDF() }, deps);
+    await incluirArquivoDaAvaliacao(T.ctx, p.id, av, { tipo: 'anexo', conteudo: PDF() }, deps);
+    for (const g of await guardados(T, p.id)) await envelhecer(g.caminho, 30);
+    expect(await apagarLaudosSemDono(worker(T), { db: app.db, dataDir })).toBe(1);
+    expect(await arquivoExiste(app.db, T.ctx, semDonoVelho.caminho)).toBe(false);
+    expect(existsSync(resolverCaminho(dataDir, semDonoVelho.caminho))).toBe(false);
+    expect(await arquivoExiste(app.db, T.ctx, recente.caminho)).toBe(true);
+    expect(await arquivoExiste(app.db, T.ctx, comTarefa.caminho)).toBe(true);
+    expect((await guardados(T, p.id)).map((g) => g.tipo).sort()).toEqual(['avaliacao_anexo', 'avaliacao_laudo']);
+  });
+
+  it('o sem dono de titular bloqueado sai já (mesmo recente)', async () => {
+    const { T, p } = await cenario();
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'falhou', extra: { erro: 'x' } });
+    await owner.pool.query('update ia_tarefas set laudo_path = null where id = $1', [r.tarefaId]);
+    await bloquear(T, p.id);
+    expect(await apagarLaudosSemDono(worker(T), { db: app.db, dataDir })).toBe(1);
+    expect(await arquivoExiste(app.db, T.ctx, r.caminho)).toBe(false);
+  });
+
+  it('um dono que aparece entre a seleção e a transação → nada apagado (a conferência é refeita com o paciente travado)', async () => {
+    const { T, p } = await cenario();
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'falhou', extra: { erro: 'x' } });
+    await owner.pool.query('update ia_tarefas set laudo_path = null where id = $1', [r.tarefaId]);
+    await envelhecer(r.caminho, 8);
+    // o dono (uma tarefa nova com o mesmo relatório, como o "Tentar de novo") aparece depois da seleção
+    const apareceu = async () => {
+      await tarefaNoBanco(app.db, T.ctx, p.id, null, { tipo: 'leitura_bioimpedancia', status: 'na_fila', laudoPath: r.caminho } as never);
+    };
+    expect(await apagarLaudosSemDono(worker(T), { db: app.db, dataDir, depoisDaLista: apareceu })).toBe(0);
+    expect(await arquivoExiste(app.db, T.ctx, r.caminho)).toBe(true);
+  });
+
+  it('só o contexto worker', async () => {
+    const { T } = await cenario();
+    await expect(apagarLaudosSemDono(T.ctx, { db: app.db, dataDir })).rejects.toThrow(/worker/);
   });
 });

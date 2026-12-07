@@ -189,8 +189,8 @@ describe('salvar como minha refeição (US-237 "Salvar do editor", RN-250)', () 
       (e: unknown) => e,
     );
     expect(recusa).toBeInstanceOf(AlimentoError);
-    expect((recusa as AlimentoError).erros).toEqual({ geral: 'Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.' });
-    expect(MSG_ALIMENTO.emUso).toBe('Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.');
+    expect((recusa as AlimentoError).erros).toEqual({ geral: 'Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído.' });
+    expect(MSG_ALIMENTO.emUso).toBe('Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído.');
     await excluirMinhaRefeicao(T.ctx, id, deps);
     await excluirAlimento(T.ctx, pao, deps);
   });

@@ -76,6 +76,12 @@ const DECISOES: Record<'anthropometry' | 'anthropometry_files' | 'anthropometry_
     peso_estimado: d('sai', 'fica'),
     observacao: d('sai', 'desidentifica'), // anulada por app_anonimizar_avaliacoes (AF-D48)
     versao_formulas: d('sai', 'fica'),
+    // Plano 21B (RN-651, LB-D10): a origem por valor da IA. Na exportação saem `campos`, `conferidoEm` e `tarefaId` (em
+    // `bioimpedanciaOrigem`, nos dois escopos) e NÃO sai quem conferiu; na anonimização ficam (não identificam); IA e portal, nunca.
+    bia_ia_tarefa_id: d('derivado', 'fica'),
+    bia_ia_campos: d('derivado', 'fica'),
+    bia_ia_conferido_por: d('não sai', 'fica'),
+    bia_ia_conferido_em: d('derivado', 'fica'),
   },
   // RN-351: nunca na IA nem no portal; a lista sai na exportação (arquivosDaAvaliacao) e os arquivos no ZIP (avaliacoes/)
   anthropometry_files: {
@@ -279,7 +285,8 @@ afterAll(async () => {
 
 /** Coluna → chave no dados.json: o camelCase do nome, salvo as renomeadas. */
 const RENOMEADAS: Record<keyof typeof TABELAS, Record<string, string>> = {
-  anthropometry: {},
+  // Plano 21B: as três colunas da origem saem juntas, no objeto `bioimpedanciaOrigem` (campos, conferidoEm, tarefaId)
+  anthropometry: { bia_ia_tarefa_id: 'bioimpedanciaOrigem', bia_ia_campos: 'bioimpedanciaOrigem', bia_ia_conferido_em: 'bioimpedanciaOrigem' },
   anthropometry_files: { created_at: 'data', arquivo_path: 'caminho' },
   anthropometry_versoes: { alterado_em: 'data', dados: 'valores' },
   energy_calcs: { created_at: 'data', tmb: 'tmbKcal', get: 'getKcal', energia_objetivo: 'energiaObjetivoKcal' },

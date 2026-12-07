@@ -73,6 +73,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/plataforma/metricas-sucesso.ts': { n: 2, motivo: 'métricas do admin: só `realizada` (o pedido nunca é realizado; o recorte do pedido está nas funções SQL da 0131, R-410)' },
   'src/modules/financeiro/cobranca.ts': { n: 2, motivo: 'Plano 20: só a consulta realizada é cobrada (o pedido nunca é realizado)' },
   'src/modules/documentos/documentos.ts': { n: 1, motivo: 'falso positivo: status do documento assinado, não da consulta' },
+  'src/modules/ia/bioimpedancia/varredura.ts': { n: 1, motivo: 'falso positivo: status da tarefa de IA (FINAIS), não da consulta' },
   'src/modules/ia/leitura-job.ts': { n: 1, motivo: 'falso positivo: status da tarefa de IA, não da consulta' },
   'src/modules/ia/nutri-paciente/job.ts': { n: 1, motivo: 'falso positivo: status da mensagem da IA Nutri, não da consulta' },
   'src/modules/ia/nutri-paciente/revogacao-job.ts': { n: 1, motivo: 'falso positivo: status da mensagem da IA Nutri (`cancelada`), não da consulta' },

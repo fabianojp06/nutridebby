@@ -39,6 +39,8 @@ import {
   privacyRequests,
   pushSubscriptions,
   questionarioEnvios,
+  recordatorioItens,
+  recordatorios,
   storedFiles,
   user,
   locaisAtendimento,
@@ -74,6 +76,7 @@ import { conteudosDoTitular, type ConteudosDoTitular } from '@/modules/conteudo/
 import { MSG_LIGADOS } from '@/modules/plano-alimentar/biblioteca-constantes';
 import type { MicrosPorCem } from '@/modules/plano-alimentar/calculo';
 import { lerCongelados, type Congelado } from '@/modules/plano-alimentar/congelados';
+import { agruparRefeicoes } from '@/modules/recordatorio/itens';
 import { rotuloDosDiasPorExtenso, type DiaDaSemana } from '@/modules/plano-alimentar/dias';
 import { gruposDaCopia } from '@/modules/plano-alimentar/ligados';
 import type { GrupoDaListaLigada } from '@/modules/plano-alimentar/tipos';
@@ -233,6 +236,13 @@ export type AvaliacaoExportada = {
   weltmanCm: Record<string, number>;
   alturaJoelhoCm: number | null;
   observacao: string | null;
+  /**
+   * Plano 21B (RN-651, LB-D10, §9.2): quais valores da bioimpedância a IA leu do relatório da balança e a nutricionista
+   * conferiu (`campos` = os ids, como o resto do dados.json; `conferidoEm` em ISO; `tarefaId` = o pedido à IA). Nos dois
+   * escopos; NUNCA quem conferiu (`bia_ia_conferido_por` é da equipe). `null` = sem origem de IA (digitada, ou a origem
+   * saiu quando o valor mudou).
+   */
+  bioimpedanciaOrigem?: { campos: string[]; conferidoEm: string; tarefaId: string } | null;
   versoes: VersaoExportada[];
   arquivos: ArquivoExportado[];
 };
@@ -495,6 +505,12 @@ export type DadosExportacao = {
     provedor: string | null;
   }[];
   /**
+   * Plano 21B (LB-D45, RN-660): o relatório da balança importado e ainda não anexado a nenhuma avaliação (dado de saúde do
+   * titular, ainda de uma tarefa de IA): vai ao ZIP como `avaliacoes/relatorio-pendente-AAAA-MM-DD.<ext>` (data da importação
+   * no fuso do consultório; um só por paciente) e aqui, nos dois escopos. Nunca texto do usuário nem o nome do arquivo.
+   */
+  relatoriosPendentes?: { importadoEm: string; formato: 'pdf' | 'jpg' | 'png'; tarefaId: string; caminho: string }[];
+  /**
    * Plano 12 (§13.3): exames enviados pelo paciente pelo app — envio, coleta, nome, observação, situação e motivo da recusa.
    * `pdf` = o PDF limpo no ZIP (`envios/…`), só dos que aguardam revisão (o dos aceitos já sai em `laudos/`, como exame).
    * Nunca as imagens de página nem os originais.
@@ -568,6 +584,13 @@ export type DadosExportacao = {
    */
   questionarios: QuestionarioExportado[];
   /**
+   * Plano 27 (US-531, RN-553): os recordatórios 24 h — nos dois escopos, do dia relatado mais antigo ao mais novo: o dia, "dia
+   * fora do comum", a observação, as refeições com os itens (alimento ou item sem cadastro, quantidade, medida, preparo) e os
+   * nutrientes congelados por 100 g com a fonte (`lerCongelados`). Quem registrou (`criadoPor`, id interno da equipe) só no
+   * escopo da equipe. O prontuario.pdf leva os itens e os totais.
+   */
+  recordatorios: RecordatorioExportado[];
+  /**
    * Plano 27 (US-531, RN-553): as metas do titular — nos dois escopos, todas as situações: título, "Como fazer", categoria e
    * lembrete sugerido (os códigos do banco), o período, a situação (`encerradaEm` em ISO; `diaDoEncerramento` no fuso do consultório) e os registros por dia (`dia` no fuso
    * do consultório, `cumprida`). Quem deu a meta (`criadoPor`, id interno da equipe) só no escopo da equipe. O prontuario.pdf
@@ -611,6 +634,31 @@ export type QuestionarioExportado = {
   canceladoPor?: string | null;
 };
 
+export type RecordatorioExportado = {
+  diaRelatado: string;
+  diaAtipico: boolean;
+  observacao: string | null;
+  refeicoes: {
+    refeicao: string;
+    /** O nome digitado, só em "Outro". */
+    nome: string | null;
+    horario: string | null;
+    local: string | null;
+    itens: {
+      /** Nulo no item sem cadastro (o texto está em `descricao`). */
+      alimento: string | null;
+      quantidadeG: number | null;
+      medida: string | null;
+      /** Item sem cadastro: o item; com alimento: como foi preparado. */
+      descricao: string | null;
+      /** Os valores por 100 g congelados ao salvar (RN-541); nulo no item sem cadastro. */
+      nutrientes: { fonte: string; fonteVersao: string | null; kcal: number | null; proteinaG: number | null; carboidratoG: number | null; lipidioG: number | null; fibraG: number | null; micros: Congelado['micros'] } | null;
+    }[];
+  }[];
+  /** Só no escopo da equipe. */
+  criadoPor?: string;
+};
+
 /**
  * Arquivo a copiar para o ZIP: laudo (`indice` em `exames`), foto do diário (`indice` em `diario`), PDF assinado de
  * documento (`indice` em `documentos`, Plano 10A), PDF limpo de exame enviado aguardando revisão (`indice` em
@@ -618,7 +666,7 @@ export type QuestionarioExportado = {
  * foto, anexo ou laudo do equipamento da avaliação física (`indice` em `antropometria`, `arquivo` em `arquivos` dela,
  * Plano 21); `nome` sem texto do usuário (data + posição).
  */
-type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem' | 'avaliacao'; indice: number; arquivo?: number; caminho: string; nome: string };
+type AnexoParaZip = { tipo: 'laudo' | 'foto' | 'documento' | 'envio' | 'termo' | 'mensagem' | 'avaliacao' | 'relatorio'; indice: number; arquivo?: number; caminho: string; nome: string };
 
 /** O ZIP é montado em memória no worker: acima disto, laudos e fotos ficam de fora (com aviso), não a exportação. */
 export const LIMITE_LAUDOS_BYTES = 100 * 1024 ** 2;
@@ -654,6 +702,37 @@ async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: stri
     canceladoMotivo: e.canceladoMotivo,
     perguntas: e.modeloSnapshot.perguntas.map((q) => ({ pergunta: q.rotulo, resposta: e.respostas?.[q.id] !== undefined ? respostaEmTexto(q, e.respostas[q.id]) : null })),
     ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
+  }));
+}
+/**
+ * Plano 27 (US-531, RN-553): os recordatórios 24 h do titular, do dia relatado mais antigo ao mais novo, com os itens na ordem
+ * gravada, agrupados por refeição (`agruparRefeicoes`, a mesma da tela). `recordatorios` e `recordatorio_itens` não são
+ * staff_only. Sem `criado_por` no escopo do titular.
+ */
+async function recordatoriosParaExportacao(tx: Tx, patientId: string, escopo: EscopoExportacao): Promise<RecordatorioExportado[]> {
+  const maes = await tx.select().from(recordatorios).where(eq(recordatorios.patientId, patientId)).orderBy(asc(recordatorios.diaRelatado), asc(recordatorios.createdAt), asc(recordatorios.id));
+  if (!maes.length) return [];
+  const itens = await tx.select().from(recordatorioItens).where(eq(recordatorioItens.patientId, patientId));
+  return maes.map((m) => ({
+    diaRelatado: m.diaRelatado,
+    diaAtipico: m.diaAtipico,
+    observacao: m.observacao,
+    refeicoes: agruparRefeicoes(itens.filter((i) => i.recordatorioId === m.id)).map((r) => ({
+      refeicao: r.refeicao,
+      nome: r.refeicaoNome,
+      horario: r.horario,
+      local: r.local,
+      itens: r.itens.map((i) => ({
+        alimento: i.foodId ? (i.alimentoNome ?? i.congelado?.nome ?? null) : null,
+        quantidadeG: i.quantidadeG,
+        medida: i.medidaCaseiraTxt,
+        descricao: i.descricao,
+        nutrientes: i.congelado
+          ? { fonte: i.congelado.fonte, fonteVersao: i.congelado.fonteVersao, kcal: i.congelado.kcal, proteinaG: i.congelado.proteinaG, carboidratoG: i.congelado.carboidratoG, lipidioG: i.congelado.lipidioG, fibraG: i.congelado.fibraG, micros: i.congelado.micros }
+          : null,
+      })),
+    })),
+    ...(escopo === 'equipe' ? { criadoPor: m.criadoPor } : {}),
   }));
 }
 
@@ -870,6 +949,10 @@ async function avaliacoesParaExportacao(
       weltmanCm: a.weltmanCm,
       alturaJoelhoCm: a.alturaJoelhoCm,
       observacao: a.observacao,
+      bioimpedanciaOrigem:
+        a.biaIaTarefaId && a.biaIaCampos && a.biaIaConferidoEm
+          ? { campos: a.biaIaCampos, conferidoEm: a.biaIaConferidoEm.toISOString(), tarefaId: a.biaIaTarefaId }
+          : null,
       versoes: vs
         .filter((v) => v.anthropometryId === a.id)
         .map((v) => ({
@@ -916,6 +999,7 @@ export async function montarDados(
     ).map((x) => [x.anamneseId, x.respondidoEm]),
   );
   const questionarios = await questionariosParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
+  const recordatoriosDoTitular = await recordatoriosParaExportacao(tx, patientId, escopo); // Plano 27 (RN-553): os dois escopos
   const metas = await metasParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
   const an = await tx
     .select()
@@ -1000,7 +1084,7 @@ export async function montarDados(
   const conteudos = await conteudosDoTitular(tx, patientId);
   const docs = await documentosParaExportacao(tx, patientId, escopo);
   const tarefasIa = await tx
-    .select({ id: iaTarefas.id, tipo: iaTarefas.tipo, status: iaTarefas.status, criadoEm: iaTarefas.criadoEm, encerradoEm: iaTarefas.encerradoEm, saiuEm: iaTarefas.saiuEm, destino: iaTarefas.destino })
+    .select({ id: iaTarefas.id, tipo: iaTarefas.tipo, status: iaTarefas.status, criadoEm: iaTarefas.criadoEm, encerradoEm: iaTarefas.encerradoEm, saiuEm: iaTarefas.saiuEm, destino: iaTarefas.destino, laudoPath: iaTarefas.laudoPath })
     .from(iaTarefas)
     .where(eq(iaTarefas.patientId, patientId))
     .orderBy(asc(iaTarefas.criadoEm));
@@ -1089,6 +1173,15 @@ export async function montarDados(
       ? [{ tipo: 'envio' as const, indice: i, caminho: e.arquivoPath, nome: `envios/${e.dataColeta}-${String(i + 1).padStart(2, '0')}.pdf` }]
       : [],
   );
+  // Plano 21B (LB-D45, RN-660): o relatório da balança pendente (a tarefa de IA ainda o guarda); um por paciente (índice
+  // `ia_tarefas_um_relatorio_pendente_idx`); o nome no ZIP é só data e extensão
+  const relatorios = tarefasIa.flatMap((t) => (t.laudoPath ? [{ ...t, laudoPath: t.laudoPath, formato: path.extname(t.laudoPath).slice(1) as 'pdf' | 'jpg' | 'png' }] : []));
+  const relatoriosParaZip: AnexoParaZip[] = relatorios.map((r, i) => ({
+    tipo: 'relatorio' as const,
+    indice: i,
+    caminho: r.laudoPath,
+    nome: `avaliacoes/relatorio-pendente-${hojeNoFuso(fuso, r.criadoEm)}${i ? `-${i + 1}` : ''}.${r.formato}`,
+  }));
   // Plano 23 (RN-438): o nome de cada local das consultas (o worker lê a tabela; só o nome)
   const idsDosLocais = [...new Set(cs.flatMap((c) => (c.localId ? [c.localId] : [])))];
   const nomesDosLocais = new Map(
@@ -1229,6 +1322,7 @@ export async function montarDados(
       destino: t.destino,
       provedor: t.saiuEm ? (t.destino ? DESTINO_ROTULO[t.destino as DestinoIA] : ROTULO_DESTINO_LEGADO) : null,
     })),
+    relatoriosPendentes: relatorios.map((r) => ({ importadoEm: r.criadoEm.toISOString(), formato: r.formato, tarefaId: r.id, caminho: FORA_DO_ZIP })),
     examesEnviados: ee.map((e) => {
       const exame = e.examId ? ex.find((x) => x.id === e.examId) : undefined;
       return {
@@ -1252,6 +1346,7 @@ export async function montarDados(
     tarefas: tarefasDoTitular,
     ...(compartilhamentos ? { compartilhamentos } : {}),
     questionarios,
+    recordatorios: recordatoriosDoTitular,
     metas,
     opinioes: opinioesDoTitular.map((o) => ({
       nota: o.nota,
@@ -1272,7 +1367,7 @@ export async function montarDados(
   // Plano 25 (RN-467, T8b): os anexos `pronto` da conversa em mensagens/, com nome gerado (nunca o anexo_nome)
   const anexosDoChat: AnexoParaZip[] = chat.anexos.map((a) => ({ tipo: 'mensagem', ...a }));
   // Plano 21 (RN-353): as fotos e os anexos da avaliação física entram no teto depois de todos os outros
-  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat, ...avaliacoes.anexos] };
+  return { dados, laudos: [...laudos, ...fotos, ...envios, ...pdfsDeDocumentos, ...termos, ...anexosDoChat, ...avaliacoes.anexos, ...relatoriosParaZip] };
 }
 
 /**
@@ -1321,6 +1416,7 @@ async function lerAnexos(
     else if (l.tipo === 'termo') dados.paciente.autorizacoesIa[l.indice].termo = l.nome;
     else if (l.tipo === 'mensagem' && dados.mensagens[l.indice].anexo) dados.mensagens[l.indice].anexo!.arquivo = l.nome;
     else if (l.tipo === 'avaliacao') dados.antropometria[l.indice].arquivos[l.arquivo!].caminho = l.nome;
+    else if (l.tipo === 'relatorio') dados.relatoriosPendentes![l.indice].caminho = l.nome;
     total += conteudo.length;
   }
   if (ausentes)

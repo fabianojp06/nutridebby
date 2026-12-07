@@ -37,14 +37,17 @@ const LINK = 'inline-flex min-h-11 items-center font-semibold text-link underlin
 function blocoNaTela(b: { situacao: SituacaoAutorizacao; podeDecidir: boolean }, fuso: string, ia: string | undefined): BlocoIaNaTela {
   const s = b.situacao;
   const data = (d: Date) => formatarDataNoFuso(d, fuso);
+  // Plano 21B (RN-656): a 1.1 vigente diante da 1.2 oferecida — o que já autorizou vale; "Ver a versão nova" é opcional
+  const faltaUso = s.tipo === 'vigente' && s.faltamUsos.length > 0;
   const situacao =
-    s.tipo === 'vigente' ? MSG_AUTORIZACAO.voceAutorizou(data(s.em), s.versao)
+    s.tipo === 'vigente' ? (faltaUso ? `${MSG_AUTORIZACAO.voceAutorizou(data(s.em), s.versao)} ${MSG_AUTORIZACAO.versaoNovaApp}` : MSG_AUTORIZACAO.voceAutorizou(data(s.em), s.versao))
     : s.tipo === 'retirada' ? MSG_AUTORIZACAO.voceRetirou(data(s.em))
     : s.tipo === 'nunca' ? MSG_AUTORIZACAO.voceNaoAutorizou
     : MSG_AUTORIZACAO.textoMudou; // versão antiga ou outro destino (RN-109)
   return {
     situacao,
-    lerEDecidir: b.podeDecidir && s.tipo !== 'vigente',
+    lerEDecidir: b.podeDecidir && (s.tipo !== 'vigente' || faltaUso),
+    lerRotulo: faltaUso ? MSG_AUTORIZACAO.verVersaoNova : MSG_AUTORIZACAO.lerEDecidir,
     retirar: s.tipo === 'vigente' || s.tipo === 'versao_antiga' || s.tipo === 'outro_destino',
     retorno: ia === 'autorizou' ? MSG_AUTORIZACAO.registradaApp : ia === 'agora-nao' ? MSG_AUTORIZACAO.tudoBem : '',
   };

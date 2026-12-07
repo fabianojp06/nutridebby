@@ -53,11 +53,25 @@ export const iaTarefas = pgTable(
     exameDataAnterior: date('exame_data_anterior', { mode: 'string' }),
     /** Plano 14B (RN-120, D11): SHA-256 dos registros usados no resumo + a escolha das notas ("Reaproveitar"). Gravado no pedido; o worker o troca pelo do pedido montado no portão, junto com enviado_em — fora disso, fixo (0114). */
     carimboDados: text('carimbo_dados'),
+    /**
+     * Plano 21B (RN-644): o relatório da balança pendente (`stored_files.tipo = 'avaliacao_laudo'`). A tarefa é a dona do
+     * arquivo até a avaliação ser salva; nulo nos outros tipos e depois que o relatório passa à avaliação (um dono só,
+     * garantido pelos gatilhos da 0158). FK `NO ACTION`: o arquivo sai só pelo `apagarArquivo`, que anula o ponteiro na
+     * mesma transação.
+     */
+    laudoPath: text('laudo_path'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'ia_tarefas_paciente_fk' }),
-    check('ia_tarefas_tipo_valido', sql`${t.tipo} in ('leitura_exame', 'resumo_historico', 'rascunho_plano')`),
+    check('ia_tarefas_tipo_valido', sql`${t.tipo} in ('leitura_exame', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia')`),
+    // Plano 21B (spec §9.1): o relatório pendente, um dono só (RN-644) e um pendente por paciente
+    unique('ia_tarefas_laudo_unico').on(t.laudoPath),
+    foreignKey({ columns: [t.laudoPath], foreignColumns: [storedFiles.caminho], name: 'ia_tarefas_laudo_fk' }),
+    check('ia_tarefas_laudo_so_bia', sql`${t.laudoPath} is null or ${t.tipo} = 'leitura_bioimpedancia'`),
+    check('ia_tarefas_bia_com_laudo', sql`${t.tipo} <> 'leitura_bioimpedancia' or ${t.status} not in ('na_fila', 'processando', 'pronta') or ${t.laudoPath} is not null`),
+    check('ia_tarefas_aplicada_sem_laudo', sql`${t.status} <> 'aplicada' or ${t.laudoPath} is null`),
+    uniqueIndex('ia_tarefas_um_relatorio_pendente_idx').on(t.tenantId, t.patientId).where(sql`${t.laudoPath} is not null`),
     check('ia_tarefas_status_valido', sql`${t.status} in ('na_fila', 'processando', 'pronta', 'falhou', 'aplicada', 'descartada', 'expirada', 'cancelada')`),
     check('ia_tarefas_exame_so_na_leitura', sql`${t.examId} is null or ${t.tipo} = 'leitura_exame'`),
     check('ia_tarefas_resultado_so_pronta', sql`${t.resultado} is null or ${t.status} = 'pronta'`),
@@ -222,7 +236,7 @@ export const iaAutorizacoes = pgTable(
     check('ia_autorizacoes_versao', sql`(${t.evento} = 'retirou') = (${t.versao} is null) and (${t.versao} is null or char_length(${t.versao}) between 1 and 40)`),
     check(
       'ia_autorizacoes_usos',
-      sql`(${t.evento} = 'autorizou') = (${t.usos} is not null) and (${t.usos} is null or (cardinality(${t.usos}) > 0 and ${t.usos} <@ array['leitura_laudos', 'resumo_historico', 'rascunho_plano']::text[]))`,
+      sql`(${t.evento} = 'autorizou') = (${t.usos} is not null) and (${t.usos} is null or (cardinality(${t.usos}) > 0 and ${t.usos} <@ array['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia']::text[]))`,
     ),
     check('ia_autorizacoes_destino', sql`(${t.evento} = 'autorizou') = (${t.destino} is not null) and (${t.destino} is null or ${t.destino} in ('anthropic-us', 'bedrock-eu', 'teste'))`),
     check(

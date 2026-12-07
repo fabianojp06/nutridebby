@@ -57,6 +57,8 @@ const IMPORTS_PERMITIDOS = [
   // Plano 27 (metas.ts): os textos da seção, a meta terminada (`metaTerminada`, QP-D55) e o filtro da meta visível no app
   // (`META_VISIVEL`) — módulo puro, sem banco e sem trilha
   '@/modules/metas/constantes',
+  // Plano 27 (recordatorios.ts): os textos da seção (rótulo genérico) — módulo puro, sem banco e sem trilha
+  '@/modules/recordatorio/constantes',
 ];
 /**
  * Módulos da lista em que só alguns nomes podem vir (o resto do módulo fica fora): de `pacientes/base`, só o `idValido`
@@ -92,7 +94,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
   it('ordem da RN-278 (as do Plano 18 primeiro; as de outros planos no fim) e títulos da spec §8.3', () => {
     expect(SECOES_DA_FICHA.slice(0, DO_PLANO_18.length).map((s) => s.id)).toEqual([...DO_PLANO_18]);
     // Plano 29 (RN-608): Tarefas antes da Consultas; Plano 20 (US-308): o Financeiro no fim das do Plano 18; depois, a Mensagens (Plano 25) e a Consultas (Plano 23)
-    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'tarefas', 'questionarios', 'metas', 'consultas']);
+    expect(SECOES_DA_FICHA.slice(DO_PLANO_18.length).map((s) => s.id)).toEqual(['financeiro', 'mensagens', 'tarefas', 'questionarios', 'recordatorios', 'metas', 'consultas']);
     expect(SECOES_18.map((s) => s.titulo)).toEqual([
       'Plano alimentar',
       'Antropometria',
@@ -112,6 +114,7 @@ describe('registro de seções (RN-277, RN-278)', () => {
       MSG_FICHA.titulos.mensagens,
       'Tarefas', // Plano 29: o título na própria seção, como o do Financeiro
       'Questionários', // Plano 27: o título na própria seção
+      'Recordatórios 24 h',
       'Metas',
       TITULO_SECAO_CONSULTAS,
     ]);

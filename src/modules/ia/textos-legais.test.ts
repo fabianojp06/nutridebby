@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { comLeituraBiaLiberada } from '../../../test/liberar-bia';
 import { CATEGORIAS, CATEGORIAS_DA_IA_NUTRI, CATEGORIAS_POR_USO, FRASE_DA_CATEGORIA, FRASE_DA_CATEGORIA_IA_NUTRI } from './campos-enviados';
 import { NOME_IA_NUTRI, RETENCAO_DIAS, RISCO_REVOGADO_MAX_DIAS } from './nutri-paciente/constantes';
 import {
   aditivoIa, AUTORIZACAO_IA_USOS, BOTAO_AUTORIZO_IA_NUTRI, AUTORIZACAO_IA_VERSAO, AUTORIZACAO_IA_VERSAO_DATA, AUTORIZACAO_IA_VERSAO_MIN, conferirTextoExibidoIaNutri, DATA_DA_VERSAO, DESCRICAO_DO_USO,
   IA_ADITIVO_TERMO, IA_ADITIVO_VERSAO, IA_ADITIVO_VERSAO_DATA, IA_ADITIVO_VERSAO_MIN, IA_NUTRI_ADITIVO_VERSAO_MIN, IA_NUTRI_TERMO_VERSAO, IA_NUTRI_TERMO_VERSAO_DATA,
   IA_NUTRI_TERMO_VERSAO_MIN, LIMITE_DA_MASCARA_ADITIVO_IA_NUTRI, LIMITE_DA_MASCARA_IA_NUTRI, responsavelDoTenant, textoCorrido, textoDaAutorizacao,
-  textoDoConsentimentoIaNutri, textoExibidoIaNutri, versaoAtende,
+  textoDoConsentimentoIaNutri, textoExibido, textoExibidoIaNutri, versaoAtende, conferirTextoExibido, versaoDaAutorizacaoPara, versaoDoAditivoAtual, AUTORIZACAO_IA_USOS_1_2, IA_BIA_ADITIVO_VERSAO_MIN,
 } from './textos-legais';
 
 const RESP = { consultorio: 'Consultório Debby', nutricionista: 'Debora Silva', crn: 'CRN-3 12345', contato: 'contato@debby.test' };
@@ -206,7 +208,7 @@ function faltandoNaLista(p4: string) {
     const resto = lista.slice(lista.indexOf(marca) + marca.length);
     return resto.split(/; no (?:rascunho|resumo)/)[0];
   };
-  const doUso = { resumo_historico: `${comum} ${trecho(SO_RESUMO)}`, rascunho_plano: `${comum} ${trecho(SO_RASCUNHO)}` };
+  const doUso: Record<keyof typeof CATEGORIAS_POR_USO, string> = { resumo_historico: `${comum} ${trecho(SO_RESUMO)}`, rascunho_plano: `${comum} ${trecho(SO_RASCUNHO)}` };
   const faltando = (uso: keyof typeof CATEGORIAS_POR_USO) => CATEGORIAS_POR_USO[uso].filter((c) => !doUso[uso].includes(FRASE_DA_CATEGORIA[c]));
   return { resumo_historico: faltando('resumo_historico'), rascunho_plano: faltando('rascunho_plano'), datas: !comum.includes('as datas de cada registro') };
 }
@@ -221,9 +223,9 @@ describe('Plano 14B — autorização 1.1 com os usos da 14B (F2; parecer JUR-20
     expect(versaoAtende('1.0', AUTORIZACAO_IA_VERSAO_MIN)).toBe(false);
     expect(textoDaAutorizacao('1.1', { ...RESP, destino: 'anthropic-us', canal: 'app' })!.paragrafos.map(textoCorrido).join(' ')).not.toMatch(/provis[oó]ri/);
     // a data impressa em cada versão; a da atual é o piso do termo em papel (US-108)
-    expect(DATA_DA_VERSAO).toEqual({ '0.1-provisorio': '2026-10-09', '1.0': '2026-10-09', '1.1': '2026-10-09' });
+    expect(DATA_DA_VERSAO).toEqual({ '0.1-provisorio': '2026-10-09', '1.0': '2026-10-09', '1.1': '2026-10-09', '1.2': '2026-12-06' });
     expect(AUTORIZACAO_IA_VERSAO_DATA).toBe(DATA_DA_VERSAO[AUTORIZACAO_IA_VERSAO]);
-    expect(Object.keys(DESCRICAO_DO_USO).sort()).toEqual([...AUTORIZACAO_IA_USOS].sort());
+    expect(Object.keys(DESCRICAO_DO_USO).sort()).toEqual([...AUTORIZACAO_IA_USOS_1_2].sort());
   });
 
   it('"Para que serve" e "O que é enviado": a redação [14B] do parecer com as adaptações (b)–(c) do desvio 10, palavra por palavra', () => {
@@ -427,5 +429,104 @@ describe('Plano 15 (RN-171, US-171, D11): o consentimento da IA Nutri', () => {
     const t = textoDoConsentimentoIaNutri(IA_NUTRI_TERMO_VERSAO, { ...d, destino: 'teste' })!.paragrafos.map(textoCorrido).join('\n');
     const oQueVai = t.slice(t.indexOf('O que é enviado:'), t.indexOf(LIMITE_DA_MASCARA_IA_NUTRI));
     for (const c of CATEGORIAS_DA_IA_NUTRI) expect(oQueVai).toContain(FRASE_DA_CATEGORIA_IA_NUTRI[c]);
+  });
+});
+
+describe('Plano 21B (LB-D4, LB-D25, RN-656, RN-657) — autorização 1.2 e aditivo 1.3, dormentes', () => {
+  const D = { ...RESP, destino: 'bedrock-eu' as const, canal: 'app' as const };
+  const T13 = { iaAditivoVersao: '1.3' };
+  const T12 = { iaAditivoVersao: '1.2' };
+  const texto = (versao: string) => textoDaAutorizacao(versao, D)!.paragrafos.map(textoCorrido);
+
+  it('liberada false: a oferta é a de hoje (autorização 1.1 com 3 usos, aditivo 1.2) e a 1.1 e o aditivo 1.2 saem como sempre', () => {
+    expect(versaoDoAditivoAtual()).toBe('1.2');
+    expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.1', usos: [...AUTORIZACAO_IA_USOS] });
+    expect(textoExibido('teste', T13)).toEqual({ versao: '1.1', destino: 'teste', usos: [...AUTORIZACAO_IA_USOS] });
+    expect(aditivoIa('bedrock-eu').paragrafos.map(textoCorrido).join('\n')).toBe(aditivoIa('bedrock-eu', '1.2').paragrafos.map(textoCorrido).join('\n'));
+    expect(aditivoIa('bedrock-eu').paragrafos.at(-1)!.map((t) => t.texto).join('')).toBe(`Versão 1.2, de ${IA_ADITIVO_VERSAO_DATA.slice(8, 10)}/${IA_ADITIVO_VERSAO_DATA.slice(5, 7)}/${IA_ADITIVO_VERSAO_DATA.slice(0, 4)}.`);
+  });
+
+  it('o mínimo da 1.1 não sobe (LB-D4): a 1.1 continua valendo para os 3 usos; a 1.2 só vale para o uso novo', () => {
+    expect(AUTORIZACAO_IA_VERSAO_MIN).toBe('1.1');
+    expect(AUTORIZACAO_IA_USOS_1_2).toEqual([...AUTORIZACAO_IA_USOS, 'leitura_bioimpedancia']);
+    expect(IA_BIA_ADITIVO_VERSAO_MIN).toBe('1.3');
+  });
+
+  it('liberada: a 1.2 (4 usos) só no consultório com o aditivo 1.3; senão a 1.1', async () => {
+    await comLeituraBiaLiberada(() => {
+      expect(versaoDoAditivoAtual()).toBe('1.3');
+      expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.2', usos: [...AUTORIZACAO_IA_USOS_1_2] });
+      expect(versaoDaAutorizacaoPara(T12).versao).toBe('1.1');
+      expect(versaoDaAutorizacaoPara({ iaAditivoVersao: null }).versao).toBe('1.1');
+      // o texto exibido ao paciente é conferido contra a oferta de agora
+      expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T13)).toBe(true);
+      expect(conferirTextoExibido(textoExibido('teste', T12), 'teste', T13)).toBe(false);
+      expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T12)).toBe(false);
+    });
+    // fora do helper, de volta a 1.1
+    expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T13)).toBe(true);
+    expect(versaoDaAutorizacaoPara(T13).versao).toBe('1.1');
+  });
+
+  it('autorização 1.2: só acrescenta à 1.1 o uso (4), o que é enviado e o fecho (§10.2); o resto é a 1.1 palavra por palavra', () => {
+    const v11 = texto('1.1');
+    const v12 = texto('1.2');
+    expect(v12).toHaveLength(v11.length);
+    const diferentes = v12.map((p, i) => (p === v11[i] ? null : i)).filter((i) => i !== null);
+    expect(diferentes).toHaveLength(3); // "Para que serve", "O que é enviado" e o rodapé
+    const paraQue = v12.find((p) => p.startsWith('Para que serve.'))!;
+    expect(paraQue).toContain('; (4) ler o relatório da balança de bioimpedância usada na sua avaliação física e sugerir os valores para o seu prontuário. O relatório enviado fica anexado à sua avaliação física, no prontuário.');
+    expect(paraQue).toContain('A IA não faz diagnóstico, não interpreta os seus exames nem a sua avaliação e não receita. Nestes usos, a IA não fala com você.');
+    const enviado = v12.find((p) => p.startsWith('O que é enviado.'))!;
+    expect(enviado).toContain('Na leitura do relatório da balança, vai o relatório que a nutricionista enviar (uma foto ou até 2 páginas), com o que estiver impresso nele (por exemplo, o seu nome, a sua idade ou data de nascimento, a altura e o sexo). Só são retirados os dados escondidos do arquivo. As fotos da sua avaliação física nunca são enviadas.');
+    expect(enviado).not.toContain('fotos do seu corpo');
+    expect(v12.at(-1)).toBe(`Versão 1.2, de ${DATA_DA_VERSAO['1.2'].split('-').reverse().join('/')}.`);
+    expect(v11.at(-1)).toContain('Versão 1.1');
+  });
+
+  it('aditivo 1.3: as quatro ocorrências, o fecho do item 2, o item 5 e o dever (g); o 1.2 não muda', () => {
+    const a12 = aditivoIa('anthropic-us', '1.2').paragrafos.map(textoCorrido);
+    const a13 = aditivoIa('anthropic-us', '1.3').paragrafos.map(textoCorrido);
+    expect(a13).toHaveLength(a12.length);
+    const item = (a: string[], n: number) => a.find((p) => p.startsWith(`${n}. `))!;
+    expect(item(a13, 2)).toContain('(f) ler o relatório do equipamento de composição corporal (bioimpedância) anexado à avaliação física que a CONTROLADORA escolher e sugerir os valores para o prontuário');
+    expect(item(a13, 2)).toContain('Nos usos (a) a (d) e (f), a IA não fala com o paciente');
+    expect(item(a13, 2)).toContain('A IA não diagnostica, não interpreta exames nem a avaliação física e não prescreve.');
+    expect(item(a13, 4)).toContain('nos usos (a) a (c) e (f), a autorização, que registra também os usos');
+    expect(item(a13, 5)).toContain('Na leitura (usos (a) e (f)), só o arquivo escolhido pela CONTROLADORA, sem metadados; as fotos da avaliação física nunca.');
+    expect(item(a13, 7)).toContain('Nos usos (a) a (d) e (f), antes de usar a IA');
+    expect(item(a13, 7)).toContain('(e) só usa a IA com pacientes adultos e com laudos e relatórios do próprio paciente; (f) mantém o sigilo profissional; (g) na finalidade (f), envia só o relatório do equipamento do próprio paciente, sem fotos dele nem documentos de outras pessoas.');
+    expect(item(a13, 7)).toContain('cumpre os deveres (b), (e) e (f)');
+    expect(item(a13, 8)).toContain('nos usos (a) a (c) e (f), sem autorização vigente');
+    // nenhuma ocorrência "(a) a (c)" ou "(a) a (d)" sem o "(f)" nos itens 2, 4, 7 e 8 do 1.3 (a do uso (e) do item 7 é de outro uso)
+    for (const n of [2, 4, 8]) expect(item(a13, n).replace(/\(a\) a \((?:c|d)\) e \(f\)/g, '')).not.toMatch(/\(a\) a \((?:c|d)\)(?! e \(f\))/);
+    expect(a13.at(-1)).toMatch(/^Versão 1\.3, de /);
+    // o 1.2 de hoje não menciona o uso novo
+    expect(a12.join('\n')).not.toContain('relatório do equipamento');
+    // nenhum imperativo de conduta nos textos novos
+    expect([...a13, ...texto('1.2')].join(' ')).not.toMatch(/\b(deve diagnosticar|recomend)/i);
+  });
+
+  it('a descrição do uso novo existe e o e-mail de confirmação a lê pelo mapa', () => {
+    expect(DESCRICAO_DO_USO.leitura_bioimpedancia).toContain('relatório da balança');
+  });
+});
+
+describe('Plano 21B (LB-D25): ninguém que oferece ou grava uma versão lê as constantes base', () => {
+  it('telas do paciente e do painel, ações, gravação da autorização e da ativação perguntam às funções (versaoDaAutorizacaoPara / versaoDoAditivoAtual)', () => {
+    const arquivos = [
+      'src/modules/ia/autorizacao.ts', 'src/modules/ia/autorizacao-link.ts', 'src/modules/ia/ativacao.ts', 'src/modules/plataforma/dpa.ts',
+      'src/app/p/(portal)/perfil/ia/page.tsx', 'src/app/p/(portal)/perfil/page.tsx',
+      'src/app/painel/pacientes/[id]/privacidade/page.tsx', 'src/app/painel/pacientes/[id]/privacidade/termo-ia/page.tsx',
+      'src/app/painel/configuracoes/ia-secao.tsx', 'src/app/painel/configuracoes/ia-nutri-secao.tsx',
+    ];
+    for (const f of arquivos) expect(readFileSync(f, 'utf8'), f).not.toMatch(/\b(AUTORIZACAO_IA_VERSAO|IA_ADITIVO_VERSAO|IA_ADITIVO_TERMO)\b/);
+  });
+
+  it('nenhum arquivo \'use client\' importa a constante da liberação nem o `liberacao.ts`', async () => {
+    const { fontesDe } = await import('../../../test/grafo-de-imports');
+    const clientes = fontesDe('src').filter((f) => /^['"]use client['"]/m.test(readFileSync(f, 'utf8')));
+    expect(clientes.length, 'controle positivo').toBeGreaterThan(20);
+    expect(clientes.filter((f) => /LEITURA_BIOIMPEDANCIA|bioimpedancia\/liberacao/.test(readFileSync(f, 'utf8')))).toEqual([]);
   });
 });

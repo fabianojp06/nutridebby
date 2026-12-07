@@ -38,7 +38,8 @@ import { anexosDeChatRestantes, apagarConversaDoTitular, apagarConversasDosAnoni
 import { temLancamentos } from '@/modules/financeiro/titular';
 import { apagarAcessosDoTitular } from '@/modules/portal/acesso';
 import { carregarPacienteParaEscrita } from './base';
-import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
+import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, apagarLaudosSemDono, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
+import { encerrarImportacao, travarImportacao } from '@/modules/ia/bioimpedancia/conferencia';
 import { PRAZO_RESPOSTA_DIAS } from './lgpd-prazos';
 import { anonimizarContaSemVinculo, contaSemOutroVinculo } from './conta-titular';
 import { apagarConvitesPendentes } from './convite-paciente';
@@ -390,6 +391,46 @@ export async function termosDeAutorizacaoRestantes(tx: Tx, patientId: string): P
   return !!t;
 }
 
+/**
+ * Plano 21B (RN-660, RN-667): o relatório da balança PENDENTE do titular (o que ainda é de uma tarefa de IA, sem avaliação
+ * salva) sai na anonimização, num passo próprio logo depois das fotos da avaliação: cada arquivo no seu apagarArquivo, com o
+ * ponteiro anulado e a tarefa encerrada (`encerrarImportacao`) no `naMesmaTransacao`, na ordem paciente → tenant → tarefa
+ * (sem `carregarPacienteParaEscrita`, que recusaria o bloqueado). O relatório que já virou "Laudo do equipamento" é da
+ * avaliação e sai em `apagarArquivosDasAvaliacoes`. Contexto worker. Idempotente.
+ */
+export async function apagarRelatoriosPendentes(ctx: TenantContext, patientId: string, deps: { db?: Db; dataDir?: string }): Promise<void> {
+  const db = deps.db ?? getDb();
+  const pendentes = await withTenant(
+    ctx,
+    (tx) =>
+      tx
+        .select({ id: iaTarefas.id, caminho: iaTarefas.laudoPath })
+        .from(iaTarefas)
+        .where(and(eq(iaTarefas.patientId, patientId), isNotNull(iaTarefas.laudoPath))),
+    db,
+  );
+  for (const t of pendentes) {
+    await apagarArquivo(ctx, { caminho: t.caminho! }, {
+      db,
+      dataDir: deps.dataDir,
+      removerAntesDoCommit: true,
+      naMesmaTransacao: async (tx) => {
+        await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId)).for('update');
+        const tarefa = await travarImportacao(tx, { tenantId: ctx.tenantId, patientId, tarefaId: t.id });
+        if (!tarefa || tarefa.laudoPath !== t.caminho) return false; // o ponteiro mudou (outra execução)
+        await encerrarImportacao(tx, tarefa, { agora: new Date(), por: null });
+        return true;
+      },
+    });
+  }
+}
+
+/** Com o paciente travado (depois do UPDATE da anonimização): um relatório criado depois da lista desfaz tudo; o dia seguinte tenta de novo. */
+export async function relatoriosPendentesRestantes(tx: Tx, patientId: string): Promise<boolean> {
+  const [t] = await tx.select({ id: iaTarefas.id }).from(iaTarefas).where(and(eq(iaTarefas.patientId, patientId), isNotNull(iaTarefas.laudoPath))).limit(1);
+  return !!t;
+}
+
 /** Job `exclusao-atendida` (F-13): só ids — o e-mail, o nome e a data saem do banco na hora do aviso. */
 export type DadosExclusaoAtendida = { tenantId: string; patientId: string };
 
@@ -556,6 +597,10 @@ export async function anonimizarVencidos(
     await apagarEnviosDosBloqueados(ctx, db, deps);
     // Plano 21 (RN-352, R-346): rede de segurança dos arquivos da avaliação física de quem já foi anonimizado
     await apagarArquivosDosAnonimizados(ctx, db, deps);
+    // Plano 21B (RN-667): a rede do relatório da balança sem dono (nem tarefa de IA nem avaliação)
+    await apagarLaudosSemDono(ctx, { db, dataDir: deps.dataDir }).catch((err: unknown) =>
+      logger.error({ motivo: motivoDoErro(err), tenantId: t.id }, 'falha na rede dos relatórios da balança'),
+    );
     let vencidos: { id: string }[];
     try {
       vencidos = await withTenant(
@@ -592,6 +637,8 @@ export async function anonimizarVencidos(
         await apagarConversaDoTitular(ctx, id, { db, dataDir: deps.dataDir });
         // Plano 21 (RN-352): as fotos e os anexos da avaliação física, num passo próprio (FK NO ACTION, linha no naMesmaTransacao)
         await apagarArquivosDasAvaliacoes(ctx, id, { db, dataDir: deps.dataDir });
+        // Plano 21B (RN-660): o relatório da balança pendente (ponteiro de tarefa de IA), no mesmo molde — antes do DELETE das tarefas
+        await apagarRelatoriosPendentes(ctx, id, { db, dataDir: deps.dataDir });
         for (const caminho of await withTenant(ctx, (tx) => anexosDoPaciente(tx, id), db)) {
           await apagarArquivo(
             ctx,
@@ -653,6 +700,8 @@ export async function anonimizarVencidos(
             if (r.length) await tx.execute(sql`select app_anonimizar_exames_textos(${t.id}, ${id})`);
             // Plano 21 (RN-352): nenhuma foto ou anexo da avaliação física pode ter sobrado
             if (r.length && (await arquivosDeAvaliacaoRestantes(tx, id))) throw new Error('arquivo de avaliação novo durante a anonimização');
+            // Plano 21B (RN-660): nenhum relatório da balança pendente pode ter sobrado (o DELETE das tarefas abaixo o recusaria, 42501)
+            if (r.length && (await relatoriosPendentesRestantes(tx, id))) throw new Error('relatório da balança novo durante a anonimização');
             // rodada 1 (T13): inscrições de push gravadas depois do pedido de exclusão também saem (D14: só as do vínculo)
             if (r.length) await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.patientId, id));
             // Plano 17 (§5.5): os lembretes de rotina gravados depois do bloqueio também saem (as marcas em cascata) — mesma

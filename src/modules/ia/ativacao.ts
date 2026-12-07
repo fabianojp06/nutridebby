@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger';
 import { registrarAceiteAditivoIa } from '@/modules/plataforma/dpa';
 import { cancelarGeracoes, cancelarTarefas } from './cancelar';
 import { MSG_IA } from './constantes';
-import { IA_ADITIVO_VERSAO } from './textos-legais';
+import { versaoDoAditivoAtual } from './textos-legais';
 
 export const MSG_ATIVACAO = {
   naoLiberada: MSG_IA.naoLiberada,
@@ -36,7 +36,7 @@ export async function ativarIa(a: { userId: string; tenantId: string; ip: string
   });
   // D21 (NGS1.07): a reativação da mesma versão não grava `consents` novo (onConflictDoNothing); toda ativação deixa
   // trilha no log, como a desativação (só ids, sem IP)
-  logger.info({ tenantId: a.tenantId, userId: a.userId, aditivoVersao: IA_ADITIVO_VERSAO, aceiteNovo }, 'IA ativada pela nutricionista');
+  logger.info({ tenantId: a.tenantId, userId: a.userId, aditivoVersao: versaoDoAditivoAtual(), aceiteNovo }, 'IA ativada pela nutricionista');
 }
 
 /** US-101 "Desativar": a IA some do painel; fila e sugestões canceladas (conteúdo esvaziado, linhas ficam), e os pacotes de modelos na fila (Plano 14B). */

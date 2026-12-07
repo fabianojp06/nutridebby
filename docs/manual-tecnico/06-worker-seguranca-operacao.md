@@ -1548,3 +1548,26 @@ valor) e `GOOGLE_BASE_TESTE` (E2E; recusada em produção por `emProducao`). Nen
 evento nunca em log, Sentry ou mensagem de erro; o log da rodada leva `tenantId`, contagens e códigos (testes com espiões em
 `sincronizar.test.ts` e `desconectar-job.test.ts`). **Volta atrás**: desconectar pela tela antes de voltar a imagem; o runbook diz como parar o envio
 tirando as variáveis do Easypanel.
+
+## 6.x Relatório da balança pendente: varredura, rede e anonimização (Plano 21B, PR 1)
+
+Ordem de travas única (RN-664): **paciente → tenant → tarefa**, em todo caminho que mexe na tarefa dona do relatório
+(`src/modules/ia/bioimpedancia/conferencia.ts`: `travarImportacao` e `encerrarImportacao`; nunca `cancelarTarefas` para encerrar
+uma importação). `encerrarImportacao` trata cada situação num UPDATE só, com `laudo_path := null`: na fila → cancelada com estorno;
+processando → cancelada (com `enviado_em`, a reserva fica incerta); pronta → descartada ou aplicada; finais só soltam o ponteiro.
+O arquivo sai sempre por `apagarArquivo`, com o ponteiro anulado no `naMesmaTransacao`.
+
+- **Varredura (`expirar-ia`, 15 em 15 min)**: depois da varredura de cada tenant, `soltarRelatoriosEncerrados` solta o relatório de
+  tarefa em situação final (`falhou`, `descartada`, `cancelada`, `expirada`) há mais de 7 dias, e o de titular bloqueado ou
+  anonimizado em situação final, já. A `processando` de titular bloqueado fica (o worker a resolve).
+- **Rede diária** (`anonimizarVencidos`): `apagarLaudosSemDono` (em `avaliacao-arquivos.ts`, porque cita `anthropometry_files`) apaga
+  o `avaliacao_laudo` sem dono (nem tarefa nem avaliação) de titular bloqueado ou com mais de 7 dias; a conferência dos dois donos é
+  refeita com o paciente travado.
+- **Anonimização**: `apagarRelatoriosPendentes` (depois de `apagarArquivosDasAvaliacoes`, antes do laço dos anexos) e
+  `relatoriosPendentesRestantes` (depois do UPDATE de `patients`: relatório novo desfaz a anonimização e o dia seguinte resolve).
+- **Exportação**: `bioimpedanciaOrigem` (`campos`, `conferidoEm`, `tarefaId`; nunca quem conferiu) em cada avaliação e o relatório
+  pendente no ZIP (`avaliacoes/relatorio-pendente-AAAA-MM-DD.<ext>`) e em `relatoriosPendentes`, nos dois escopos.
+- **Volta atrás (§6.8.1)**: voltar a imagem para antes do PR 2 é coberto pelo DELETE de tarefa com relatório recusado (a anonimização
+  antiga desfaz-se e tenta no dia seguinte) e pela rede diária; o job `ia` de hoje, diante da tarefa `leitura_bioimpedancia`, falha
+  sem chamar o provedor e mantém o ponteiro (a varredura solta o relatório em 7 dias).
+

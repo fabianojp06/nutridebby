@@ -3,11 +3,14 @@ import { inject } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoTenant } from '../../../test/pacientes';
+import { relatorioPendente, tarefaDe } from '../../../test/bia';
 import { geracaoNoBanco, pacienteAutorizado, tarefaNoBanco } from '../../../test/ia';
 import { closeDb, type Tx } from '@/db/client';
 import { iaGastoPlataforma, iaGeracoesModelos, iaTarefas, iaUso, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
+import { desativarIa } from './ativacao';
+import { encerrarImportacao, travarImportacao } from './bioimpedancia/conferencia';
 import { registrarRetiradaPelaNutri } from './autorizacao';
 import { cancelarGeracoes, cancelarTarefas } from './cancelar';
 import { FUSO_DA_PLATAFORMA, mesNoFuso, reservar } from './cota';
@@ -164,5 +167,40 @@ describe('Plano 14B — ordem de travas das gerações de modelos (revisão da T
     expect(g.status).toBe('cancelada');
     const [u] = await withTenant(T.ctx, (tx) => tx.select({ situacao: iaUso.situacao }).from(iaUso).where(eq(iaUso.tarefaId, geracaoId)), app.db);
     expect(u.situacao).toBe('estornado');
+  });
+});
+
+describe('Plano 21B (T3, RN-664): a ordem paciente → tenant → tarefa do relatório da balança', () => {
+  it('"Remover" (o naMesmaTransacao: paciente → tenant → tarefa) × "Desativar a IA" (tenant → tarefas), nas duas ordens de chegada: as duas terminam, sem 40P01', async () => {
+    for (const quemChegaPrimeiro of ['remover', 'desativar'] as const) {
+      const T = await novoTenant(app.db);
+      const p = await pacienteAutorizado(app.db, T.ctx);
+      const r = await relatorioPendente(app.db, T.ctx, p.id, { status: 'pronta', extra: { resultado: { versao: 1, dataColeta: null, linhas: [], descartadas: 0 } as never } });
+      const remover = (tx: Tx) =>
+        tx
+          .execute(sql`select 1 from patients where id = ${p.id} for update`)
+          .then(() => travarImportacao(tx, { tenantId: T.tenantId, patientId: p.id, tarefaId: r.tarefaId }))
+          .then((t) => encerrarImportacao(tx, t!, { agora, por: T.nutriId }));
+      if (quemChegaPrimeiro === 'remover') {
+        // o "Remover" já travou paciente, tenant e tarefa; o "Desativar" espera o tenant
+        const a = await parada(T.ctx, (tx) => tx.execute(sql`select 1 from patients where id = ${p.id} for update`).then(() => tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, T.tenantId)).for('no key update')), remover);
+        const b = desativarIa(T.ctx, { db: app.db, agora });
+        await esperarBloqueadoPor(a.pid);
+        a.soltar();
+        const res = await Promise.allSettled([a.fim, b]);
+        expect(res.map((x) => (x.status === 'rejected' ? codigo(x.reason) : 'ok'))).toEqual(['ok', 'ok']);
+      } else {
+        // o "Desativar" já travou o tenant; o "Remover" trava o paciente e espera o tenant
+        const a = await parada(T.ctx, (tx) => tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, T.tenantId)).for('no key update'), async () => undefined);
+        const b = withTenant(T.ctx, remover, app.db);
+        await esperarBloqueadoPor(a.pid);
+        a.soltar();
+        const res = await Promise.allSettled([a.fim, b]);
+        expect(res.map((x) => (x.status === 'rejected' ? codigo(x.reason) : 'ok'))).toEqual(['ok', 'ok']);
+      }
+      // o ponteiro nunca fica num estado que o CHECK recusa: a tarefa terminou sem relatório ou cancelada
+      const t = await tarefaDe(app.db, T.ctx, r.tarefaId);
+      expect(['cancelada', 'descartada']).toContain(t.status);
+    }
   });
 });

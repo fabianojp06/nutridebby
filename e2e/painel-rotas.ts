@@ -34,6 +34,8 @@ export type IdsDoPainel = {
   modeloMeta: string;
   /** Plano 27 (US-528): a meta dada ao paciente pela seção Metas do Plano alimentar ("Adicionar meta"). */
   metaPaciente: string;
+  /** Plano 27 (US-526): o recordatório 24 h salvo pelo editor (dois alimentos e um item sem cadastro). */
+  recordatorio: string;
   /** Plano 21 (T5): a avaliação física criada pela UI (avaliar). */
   avaliacao: string;
 };
@@ -173,6 +175,9 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/questionarios/[modeloId]': (i) => `/painel/questionarios/${i.modeloQuestionario}`,
   '/painel/pacientes/[id]/anamnese/questionarios': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios`, // Plano 27 (US-521)
   '/painel/pacientes/[id]/anamnese/questionarios/[envioId]': (i) => `/painel/pacientes/${i.paciente}/anamnese/questionarios/${i.envioQuestionario}`,
+  '/painel/pacientes/[id]/anamnese/recordatorios': (i) => `/painel/pacientes/${i.paciente}/anamnese/recordatorios`, // Plano 27 (US-526)
+  '/painel/pacientes/[id]/anamnese/recordatorios/novo': (i) => `/painel/pacientes/${i.paciente}/anamnese/recordatorios/novo`,
+  '/painel/pacientes/[id]/anamnese/recordatorios/[recordatorioId]': (i) => `/painel/pacientes/${i.paciente}/anamnese/recordatorios/${i.recordatorio}`,
   '/painel/metas': () => '/painel/metas', // Plano 27 (US-527)
   '/painel/metas/novo': () => '/painel/metas/novo',
   '/painel/metas/[modeloId]': (i) => `/painel/metas/${i.modeloMeta}`,
