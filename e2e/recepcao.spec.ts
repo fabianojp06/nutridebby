@@ -269,6 +269,8 @@ test('Buscar na recepção: o paciente leva ao cadastro (nunca ao prontuário) e
   // a opção é um item do combobox (sem <a>): escolher leva ao cadastro, nunca ao prontuário
   await opcao.click();
   await expect(recepcao).toHaveURL(/\/painel\/cadastro\/[0-9a-f-]{36}$/);
+  // o cadastro abre de verdade (revisão da Fase B): o formulário da recepção, não o 404 nem o "Sem permissão"
+  await expect(recepcao.getByRole('button', { name: 'Salvar cadastro' })).toBeVisible();
   await recepcao.goto('/painel');
   await campo.fill('site');
   await expect(recepcao.locator('[data-busca-status]')).toContainText('Nada encontrado para “site”.');

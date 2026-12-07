@@ -409,6 +409,20 @@ export async function contarTarefasDoDia(ctx: TenantContext, deps: Deps = {}): P
   );
 }
 
+/** RN-609: só as duas contagens do Início (atrasadas e de hoje), sem ler título nem nome de paciente. Sem auditRead. */
+export async function contagemDeTarefasDoInicioNaTransacao(tx: Tx, fuso: string, agora: Date): Promise<{ atrasadas: number; hoje: number }> {
+  const hoje = hojeNoFuso(fuso, agora);
+  const tenant = sql`${tarefas.tenantId} = app_current_tenant()`;
+  const [contagem] = await tx
+    .select({
+      atrasadas: sql<number>`count(*) filter (where ${tarefas.prazo} < ${hoje})`.mapWith(Number),
+      hoje: sql<number>`count(*) filter (where ${tarefas.prazo} = ${hoje})`.mapWith(Number),
+    })
+    .from(tarefas)
+    .where(and(tenant, isNull(tarefas.concluidaEm), tarefaVisivel));
+  return { atrasadas: contagem?.atrasadas ?? 0, hoje: contagem?.hoje ?? 0 };
+}
+
 /**
  * RN-609 (contrato do Plano 28, RN-585 dele): sobre o `tx` do chamador (o `lerInicio` do 28). Contagens de atrasadas e de
  * hoje e até 5 abertas na ordem de "Abertas" (as do dia primeiro), com o nome do paciente quando há. Sem auditRead.
@@ -417,13 +431,7 @@ export async function tarefasDoInicioNaTransacao(tx: Tx, fuso: string, agora: Da
   const hoje = hojeNoFuso(fuso, agora);
   const tenant = sql`${tarefas.tenantId} = app_current_tenant()`;
   const abertaVisivel = and(tenant, isNull(tarefas.concluidaEm), tarefaVisivel);
-  const [contagem] = await tx
-    .select({
-      atrasadas: sql<number>`count(*) filter (where ${tarefas.prazo} < ${hoje})`.mapWith(Number),
-      hoje: sql<number>`count(*) filter (where ${tarefas.prazo} = ${hoje})`.mapWith(Number),
-    })
-    .from(tarefas)
-    .where(abertaVisivel);
+  const contagem = await contagemDeTarefasDoInicioNaTransacao(tx, fuso, agora);
   const linhas = await tx
     .select(colunasDaLista)
     .from(tarefas)
@@ -432,8 +440,7 @@ export async function tarefasDoInicioNaTransacao(tx: Tx, fuso: string, agora: Da
     .orderBy(...ordemAbertas)
     .limit(5);
   return {
-    atrasadas: contagem?.atrasadas ?? 0,
-    hoje: contagem?.hoje ?? 0,
+    ...contagem,
     itens: linhas.map((l) => ({
       id: l.id,
       titulo: l.titulo,

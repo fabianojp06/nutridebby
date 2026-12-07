@@ -64,12 +64,12 @@ export const MSG_RECEPCAO = {
 } as const;
 
 /**
- * RE-D52 (Plano 26): a Equipe nasceu desligada no PR 2 e a T11b (PR 3) a liga, com as telas de trabalho da recepção prontas. Com
- * a constante desligada, `/painel/configuracoes/equipe` responde `notFound()`, o cartão "Equipe" some do hub de Configurações
+ * RE-D52 (Plano 26): a Equipe nasceu desligada no PR 2 e o PR 4 a ligou (07/12/2026, decisão do dono), com as telas de trabalho da
+ * recepção em produção (PR 3). Com a constante desligada, `/painel/configuracoes/equipe` responde `notFound()`, o cartão "Equipe" some do hub de Configurações
  * e TODA action da Equipe recusa antes de ler a sessão (um POST direto não grava nada). O módulo (`equipe.ts`) não olha a
  * constante: os testes o exercitam desligado. `boolean`, não o literal: o TypeScript não estreita o ramo ligado.
  */
-export const EQUIPE_LIGADA: boolean = false; // RE-D52: a Equipe só liga com a decisão do dono (termo de sigilo e CRN-4 da Debby em dia)
+export const EQUIPE_LIGADA: boolean = true; // RE-D52: ligada em 07/12/2026 por decisão do dono (PR 4 do Plano 26); desligar = voltar a `false` e fazer deploy
 
 /** RN-499, RE-D18: até 3 pessoas ativas na recepção de cada consultório (linhas de equipe_membros sem `desativada_em`). */
 export const LIMITE_DA_EQUIPE = 3;

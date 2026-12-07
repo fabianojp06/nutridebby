@@ -144,7 +144,7 @@ Conferências pela tela e pelos logs do serviço (subagente não consulta o banc
 
 ## O que o PR 3 muda (sem migration, RE-D53)
 
-O PR 3 liga a Equipe (`EQUIPE_LIGADA = true`) junto com as telas de trabalho da recepção: pacientes e cadastro, agenda, Financeiro
+O PR 3 traz as telas de trabalho da recepção (a Equipe só liga no PR 4, seção abaixo): pacientes e cadastro, agenda, Financeiro
 (com a permissão) e Relatórios. **Sem migration**: nada muda no banco (o PR 2 já trouxe tudo); voltar atrás é a imagem anterior, que
 continua rodando sobre o mesmo banco (nela a recepção já é recusada). Depois do deploy do PR 3, conferir pela tela e pelos logs
 (sem consultar o banco de produção, nem por subagente):
@@ -156,9 +156,36 @@ continua rodando sobre o mesmo banco (nela a recepção já é recusada). Depois
 4. Sem a permissão do Financeiro, `/painel/financeiro` dá "Sem permissão"; com ela, a recepção lança e recebe.
 5. Desativar a recepção pela Equipe derruba a sessão dela na próxima ação (`/conta/acesso-desativado`).
 
+## Ligar a Equipe (PR 4, sem migration)
+
+O PR 4 corrige o que as revisões do #100 e da Fase B do Plano 28 mandaram corrigir antes de ligar e, **em commit separado**, troca
+`EQUIPE_LIGADA` para `true` (`src/modules/plataforma/equipe-textos.ts`). Voltar atrás = reverter esse commit (ou pôr `false`) e
+fazer deploy; a recepção já convidada cai em "Sem permissão" ao tentar entrar, e nada no banco muda.
+
+Antes do merge (merge = deploy, OK do dono, fora das 03h–07h30 BRT, sem snapshot da Hostinger: ver "Deploy" acima):
+
+1. Conferir que o consultório da Debby tem o contrato (DPA) aceito: sem ele a recepção cai em `/painel/contrato-pendente`.
+2. O "Perfil e marca" (nome completo e CRN-4) **não é pré-requisito da Equipe**: o convite e as telas da recepção não os usam.
+   Eles valem só para liberar e enviar mensagens (CH-D56), que a recepção não acessa. A tela da Equipe não tem aviso sobre isso.
+3. Depois do deploy, os cinco passos de "O que o PR 3 muda" acima (convite real, primeiro acesso, Financeiro com e sem permissão,
+   desativar), pela tela, sem consultar o banco de produção.
+
+Decisões desta revisão (registradas pela sessão, com a autorização do dono para a opção mais segura e mais simples):
+
+- **Link da sala** (revisão RLS #1): nenhuma trava de escrita (`COLUNAS_SEM_MOTIVO`) lê `link_online`; `moverConsulta` da recepção
+  só pergunta se há link e, no mesmo local com o campo vazio, não regrava o link. A sala continua fora da tela dela.
+- **Auditoria do Financeiro** (#2): a leitura do financeiro de um paciente pela recepção segue auditada (`auditRead` de `financeiro`,
+  RN-516); `AUDIT_READ_DA_RECEPCAO = ['patients', 'financeiro']`. Nenhuma auditoria foi tirada.
+- **E-mail "Consulta marcada"** (#3, RE-D37): a recepção que marca ou remarca consulta **online** não gera esse aviso (e-mail e push):
+  o e-mail do paciente que ela cadastrou não foi conferido pela nutricionista e o aviso levaria a sala. Presencial segue avisando.
+  **Risco que sobra:** os lembretes de 24 h e 2 h da mesma consulta online também levam o link da chamada ao e-mail cadastrado. Fechar isso
+  pede um marcador de quem criou a consulta (coluna nova, migration) ou a conferência do e-mail pela nutricionista antes do primeiro envio.
+- **Busca da recepção** casa por nome, nome social e e-mail, como a lista de pacientes dela (RN-589): ela já vê o e-mail no cadastro.
+  Mantido. Os sinônimos "prontuário", "ficha", "convidar paciente", "cobrança" e "ranking" não achariam nada dela (`telas.ts`).
+
 ## Pendências desta página
 
-- Telas da Equipe e `EQUIPE_LIGADA`: feitas no PR 3.
+- Telas da Equipe: feitas no PR 3. `EQUIPE_LIGADA = true`: PR 4 (seção acima).
 - O que conferir em produção depois do deploy do PR 3 (convite real, primeiro acesso, desativação), sem consultar o banco de
   produção por subagente.
 - Versão nova do Termo de confidencialidade da equipe: resolvida no code review do PR 2 (seção abaixo; manual técnico,

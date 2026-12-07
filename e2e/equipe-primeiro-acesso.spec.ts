@@ -7,7 +7,7 @@ import { destinatarioDoUltimo, esperarEmail, primeiroLink } from './mailpit';
  * Plano 26, PR 2 (T7) — o primeiro acesso da recepção (US-489, RN-500): o link do e-mail, "Criar sua senha" com o termo de
  * confidencialidade da equipe na página, a caixa obrigatória, a senha, o 2FA obrigatório na Segurança e o Início dela. O
  * convite vem da semente (scripts/e2e-seed.ts, `E2E_EQUIPE_NOVA`): um consultório NOVO por execução e um e-mail novo por
- * execução, criados pelo módulo da Equipe (RE-D69) — a tela Equipe nasce desligada no PR 2 (RE-D52). Copiados aqui:
+ * execução, criados pelo módulo da Equipe (RE-D69) — a tela Equipe nasceu desligada no PR 2 e foi ligada no PR 4 (RE-D52). Copiados aqui:
  * importar o seed roda o seed. Axe de /convite/[token] (recepção), claro e escuro (o de /termos/sigilo-equipe está no
  * acessibilidade.spec). IPs (limite de login por IP): bloco 10.9.36.40 a .59 (RE-D50) — .40 aqui; o resto fica para o
  * equipe.spec da T11b.

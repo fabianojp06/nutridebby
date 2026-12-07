@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { consultaDireta, em, localPrincipal, novoLocal, pedidoDireto, chaveDosPedidos, tenantAgenda } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
-import { appointments, auditLog, availabilityBlocks, consultations } from '@/db/schema';
+import { appointments, auditLog, availabilityBlocks, consultations, notifications } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { RECEPCAO_LIBERADO } from '@/db/rls-guard';
 import { cancelarConsulta } from './cancelamento';
@@ -188,6 +188,26 @@ describe('o link da chamada não chega à recepção (revisão RLS #1)', () => {
     await moverConsulta(rec, tenant, c, entrada(ana, 28, 10, { localId: online, linkOnline: '' }), deps);
     const [x] = await lido((tx) => tx.select().from(appointments).where(eq(appointments.id, c)));
     expect(x.linkOnline).toBe('https://chamada.exemplo.test/so-desta');
+  });
+});
+
+describe('"Consulta marcada" da recepção não leva a sala online (RE-D37, revisão RLS #3)', () => {
+  const avisos = (id: string) => lido((tx) => tx.select({ canal: notifications.canal }).from(notifications).where(and(eq(notifications.appointmentId, id), eq(notifications.tipo, 'consulta_marcada'))));
+
+  it('a recepção marca consulta ONLINE sem o aviso "Consulta marcada" (e-mail e push); presencial avisa; a nutricionista avisa nos dois', async () => {
+    const online = await novoLocal(app.db, T.ctx, { tipo: 'online', linkSala: 'https://sala.exemplo.test/aviso' });
+    const futuro = (d: number, h: number) => ({ ...entrada(ana, d, h), data: `2026-12-${String(d).padStart(2, '0')}` });
+    const daRecepcaoOnline = await agendarPelaNutri(rec, tenant, { ...futuro(10, 9), localId: online }, deps);
+    expect(await avisos(daRecepcaoOnline.id)).toEqual([]);
+    const daRecepcaoPresencial = await agendarPelaNutri(rec, tenant, futuro(10, 11), deps);
+    expect((await avisos(daRecepcaoPresencial.id)).map((a) => a.canal).sort()).toEqual(['email', 'push']);
+    const daNutriOnline = await agendarPelaNutri(T.ctx, tenant, { ...futuro(10, 14), localId: online }, deps);
+    expect((await avisos(daNutriOnline.id)).map((a) => a.canal).sort()).toEqual(['email', 'push']);
+    // remarcar pela recepção a consulta online também não avisa; a da nutricionista segue avisando
+    await moverConsulta(rec, tenant, daRecepcaoOnline.id, { ...futuro(11, 9), localId: online }, deps);
+    expect(await avisos(daRecepcaoOnline.id)).toEqual([]);
+    await moverConsulta(T.ctx, tenant, daNutriOnline.id, { ...futuro(11, 14), localId: online }, deps);
+    expect((await avisos(daNutriOnline.id)).length).toBeGreaterThanOrEqual(2);
   });
 });
 

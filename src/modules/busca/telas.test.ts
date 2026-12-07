@@ -197,4 +197,21 @@ describe('guarda de página do catálogo (T10d)', () => {
     expect(achar('ranking').map((i) => i.href)).toContain('/painel/relatorios/ranking');
     expect(rec('imprimir')).toContain('/painel/agenda/imprimir');
   });
+  it('revisão da Fase B: os sinônimos de prontuário, ficha, convite do app, cobrança e ranking não levam a recepção a tela nenhuma; a nutricionista os acha', () => {
+    const rec = (q: string) => telasDaBusca(q, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro: true }).map((i) => i.href);
+    expect(rec('prontuário')).not.toContain('/painel/pacientes');
+    expect(rec('ficha')).not.toContain('/painel/pacientes');
+    expect(rec('convidar paciente')).not.toContain('/painel/pacientes/novo');
+    expect(rec('cobrança')).not.toContain('/painel/financeiro/pendencias');
+    expect(rec('ranking')).not.toContain('/painel/relatorios');
+    const nutri = (q: string) => telasDaBusca(q, { papel: 'nutri', ligadas: { exames: false, duvidas: false }, limite: 20 }).map((i) => i.href);
+    expect(nutri('prontuário')).toContain('/painel/pacientes');
+    expect(nutri('convidar paciente')).toContain('/painel/pacientes/novo');
+    expect(nutri('cobrança')).toContain('/painel/financeiro/pendencias');
+    expect(nutri('ranking')).toContain('/painel/relatorios');
+    // o que a recepção faz continua achando as mesmas telas
+    expect(rec('lista de pacientes')).toContain('/painel/pacientes');
+    expect(rec('cadastrar paciente')).toContain('/painel/pacientes/novo');
+    expect(rec('a receber')).toContain('/painel/financeiro/pendencias');
+  });
 });

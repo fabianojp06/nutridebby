@@ -8,7 +8,7 @@ import { contarOpinioesNovasNaTransacao } from '@/modules/site/opinioes';
 import { contarPendenciasDePresencaNaTransacao, indicadoresDaAgendaNaTransacao, novidadesDaAgendaNaTransacao, type Indicadores, type Novidades } from '@/modules/agenda/presenca';
 import { contarSolicitacoesNaTransacao } from '@/modules/agenda/solicitacoes';
 import { contadorDeMensagensNaTransacao, haConversaLiberadaNaTransacao } from '@/modules/mensagens/caixa';
-import { tarefasDoInicioNaTransacao } from '@/modules/tarefas/tarefas';
+import { contagemDeTarefasDoInicioNaTransacao } from '@/modules/tarefas/tarefas';
 import { contarAguardandoAssinatura } from '@/modules/documentos/documentos';
 import { pedidosDoTitularAbertosNaTransacao, type PedidoDoTitularAberto } from '@/modules/pacientes/lgpd';
 import { metricasDeSucessoNaTransacao, type MetricasSucesso } from '@/modules/plataforma/metricas-sucesso';
@@ -93,14 +93,14 @@ export const CARTOES_DO_INICIO: readonly CartaoDoInicio[] = [
   { id: 'solicitacoes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarSolicitacoesNaTransacao(tx, c.tenant, c.agora); return n > 0 ? n : null; } },
   // Plano 23 (US-412, §4.1): só quando alguém faz aniversário hoje
   { id: 'aniversariantes', papeis: NUTRI, aparece: sempre, ler: async (tx, c) => { const n = await contarAniversariantesDeHojeNaTransacao(tx, c.tenant.fuso, c.agora); return n > 0 ? n : null; } },
-  // Plano 29 (T10c, RN-585, RN-609): só com tarefa aberta para hoje ou atrasada; só os dois números (o `itens` da variante, com
-  // título e nome do paciente, nem sai do `ler`). A variante `(tx)` mantém a transação única do `lerInicio`.
+  // Plano 29 (T10c, RN-585, RN-609): só com tarefa aberta para hoje ou atrasada; só os dois números: a variante só de contagem nem lê
+  // título nem nome do paciente (revisão RLS da Fase B). A variante `(tx)` mantém a transação única do `lerInicio`.
   {
     id: 'tarefas',
     papeis: NUTRI,
     aparece: sempre,
     ler: async (tx, c): Promise<DadosDeTarefas | null> => {
-      const { atrasadas, hoje } = await tarefasDoInicioNaTransacao(tx, c.tenant.fuso, c.agora);
+      const { atrasadas, hoje } = await contagemDeTarefasDoInicioNaTransacao(tx, c.tenant.fuso, c.agora);
       return atrasadas + hoje > 0 ? { atrasadas, hoje } : null;
     },
   },

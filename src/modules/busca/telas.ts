@@ -80,6 +80,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Aniversariantes', '/painel/agenda/aniversariantes', 'Agenda › Aniversariantes', ['aniversário', 'parabéns', 'mensagem de aniversário']),
   tela('Atendimento por mensagens', '/painel/configuracoes/mensagens', `${HUB} › Atendimento por mensagens`, ['horário do chat', 'liberar conversa', 'aviso por e-mail das mensagens', 'telenutrição']),
   tela('Locais de atendimento', '/painel/agenda/locais', `${HUB} › Locais de atendimento`, ['consultório', 'sala', 'videoconferência', 'onde atendo', 'endereço']),
+  // Plano 26 (PR 4): a Equipe, ligada com `EQUIPE_LIGADA` (RE-D52); só da nutricionista
+  tela('Equipe', '/painel/configuracoes/equipe', `${HUB} › Equipe`, ['recepção', 'recepcionista', 'convidar recepcionista', 'equipe do consultório', 'acesso da recepção', 'permissão do Financeiro']),
   tela('Itens salvos de prescrição', '/painel/prescricao/itens', `${HUB} › Prescrição`, ['suplementos', 'fitoterápicos', 'manipulados', 'prescrição', 'receita']),
   tela('Modelos de prescrição', '/painel/prescricao/modelos', `${HUB} › Prescrição › Modelos`, ['modelo de receita', 'receita pronta', 'fórmula']),
   tela('Questionários pré-consulta', '/painel/questionarios', `${HUB} › Questionários pré-consulta`, ['questionário', 'formulário antes da consulta', 'envio automático do questionário', 'pré-consulta']),
@@ -131,6 +133,19 @@ export const TELAS_DA_RECEPCAO: readonly string[] = [
 ];
 const COM_FINANCEIRO: readonly string[] = ['/painel/financeiro', '/painel/financeiro/lancamentos', '/painel/financeiro/pendencias', '/painel/financeiro/relatorios', '/painel/relatorios/financeiro'];
 
+/**
+ * Sinônimos que só a nutricionista usa (revisão da Fase B do Plano 28, PM-R15): a recepção não tem prontuário, convite do app,
+ * Cobrança da consulta (RE-D61) nem Ranking (RE-D36); procurar por essas palavras não pode levá-la a uma tela com outro nome.
+ */
+const SINONIMOS_SO_DA_NUTRI: Readonly<Record<string, readonly string[]>> = {
+  '/painel/pacientes': ['prontuário', 'prontuários', 'ficha'],
+  '/painel/pacientes/novo': ['convidar paciente'],
+  '/painel/financeiro/pendencias': ['cobrança', 'cobranças'],
+  '/painel/relatorios': ['ranking'],
+};
+const sinonimosPara = (t: TelaDoPainel, papel: PapelDaBusca): readonly string[] =>
+  papel === 'recepcao' ? t.sinonimos.filter((x) => !(SINONIMOS_SO_DA_NUTRI[t.href] ?? []).includes(x)) : t.sinonimos;
+
 /** O catálogo: as telas da nutricionista, com `recepcao` em `papeis` só nas de `TELAS_DA_RECEPCAO`. */
 export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
   TELAS_DA_RECEPCAO.includes(t.href) ? { ...t, papeis: ['nutri', 'recepcao'], ...(COM_FINANCEIRO.includes(t.href) ? { exigeFinanceiro: true as const } : {}) } : t,
@@ -142,7 +157,6 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
  */
 export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
   '/painel/prescricao': 'Prefixo do DO_HUB (marca "Configurações" nas telas de prescrição), não é página: as telas são "Itens salvos de prescrição" e "Modelos de prescrição".',
-  '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
   '/painel/exames':
     'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
   // T10d: páginas de `src/app/painel` que não são destino de busca (a guarda de página de `telas.test.ts` exige uma decisão por página estática)
@@ -164,9 +178,9 @@ const palavras = (s: string) => ` ${s.replace(/[^\p{L}\p{N}]+/gu, ' ')}`;
  * começa com ele; 4 e 5: o termo no meio de uma palavra do rótulo ou de um sinônimo ("logo" em "Catálogo" fica depois do
  * sinônimo "logo" de "Perfil e marca"); null: não acha.
  */
-function pontos(t: TelaDoPainel, termo: string): number | null {
+function pontos(t: TelaDoPainel, termo: string, papel: PapelDaBusca): number | null {
   const r = semAcento(t.rotulo);
-  const s = t.sinonimos.map(semAcento);
+  const s = sinonimosPara(t, papel).map(semAcento);
   const inicio = ` ${termo}`;
   if (r === termo) return 0;
   if (r.startsWith(termo)) return 1;
@@ -183,7 +197,7 @@ export function telasDaBusca(termo: string, o: { papel: PapelDaBusca; ligadas: T
   if (!t) return [];
   return TELAS_DO_PAINEL.flatMap((tela, i) => {
     if (!tela.papeis.includes(o.papel) || (tela.condicao && !o.ligadas[tela.condicao]) || (tela.exigeFinanceiro && o.papel === 'recepcao' && o.financeiro !== true)) return [];
-    const p = pontos(tela, t);
+    const p = pontos(tela, t, o.papel);
     return p === null ? [] : [{ p, i, tela }];
   })
     .sort((a, b) => a.p - b.p || a.i - b.i)

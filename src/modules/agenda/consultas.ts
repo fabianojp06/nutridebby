@@ -138,6 +138,14 @@ async function comLocal(tx: Tx, input: EntradaConsulta, d: DataValidada, doPacie
   return { ...d, modalidade: 'online', linkOnline: link };
 }
 
+/**
+ * Plano 26 (RE-D37, revisão RLS #3): o e-mail do paciente que a recepção cadastrou não foi conferido pela nutricionista, e o
+ * "Consulta marcada" de uma consulta online leva a sala (a fixa do local, que a recepção nem vê). Por isso a recepção, ao marcar
+ * ou remarcar consulta ONLINE, não gera o aviso "Consulta marcada" (e-mail e push); a nutricionista envia o link dela. Presencial
+ * (só endereço) e os lembretes seguem como sempre. Sem migration: a decisão é no ato de marcar, pelo papel da sessão.
+ */
+export const avisaMarcada = (ctx: Pick<TenantContext, 'role'>, modalidade: Modalidade): boolean => !(ctx.role === 'recepcao' && modalidade === 'online');
+
 /** Mensagem de conflito com o nome e a hora da consulta que já ocupa o horário (só a equipe vê). */
 async function mensagemDeConflito(tx: Tx, i: Intervalo, fuso: string, ignorarId?: string): Promise<string | null> {
   const [c] = await tx
@@ -197,7 +205,7 @@ export async function agendarPelaNutri(ctx: TenantContext, tenant: TenantAgenda,
         // RN-05 / US-031: lembretes, "Consulta marcada" ao paciente e o pedido de envio já, na mesma transação
         const alvo = { tenantId: ctx.tenantId, patientId: p.id, appointmentId: c.id, inicio: c.inicio };
         await agendarLembretes(tx, alvo, tenant.fuso, now);
-        await avisarPaciente(tx, alvo, 'consulta_marcada', now);
+        if (avisaMarcada(ctx, v.modalidade)) await avisarPaciente(tx, alvo, 'consulta_marcada', now);
         await dispararEnvio(tx, ctx.tenantId);
         return { id: c.id, avisos: await avisosDoHorario(tx, v, tenant.fuso) };
       },
@@ -213,8 +221,11 @@ export async function agendarPelaNutri(ctx: TenantContext, tenant: TenantAgenda,
  * A consulta travada para escrita, sem `motivo_cancelamento` (Plano 26, RE-D44, RNF-484 h): o motivo é só da nutricionista e
  * as funções da agenda que a recepção alcança nunca o carregam; quem precisa dele (`motivoDoCancelamentoDaNutri`) o lê à parte.
  */
-export type ConsultaTravada = Omit<AppointmentRow, 'motivoCancelamento'>;
-/** Lista de INCLUSÃO (revisão RLS): coluna nova de `appointments` só entra aqui depois de decidida para a recepção. */
+export type ConsultaTravada = Omit<AppointmentRow, 'motivoCancelamento' | 'linkOnline'>;
+/**
+ * Lista de INCLUSÃO (revisão RLS): coluna nova de `appointments` só entra aqui depois de decidida para a recepção. Sem
+ * `link_online` (RN-509, revisão RLS #1 do PR #100): nenhuma trava de escrita lê a sala; quem precisa do link o lê à parte.
+ */
 export const COLUNAS_SEM_MOTIVO = {
   id: appointments.id,
   tenantId: appointments.tenantId,
@@ -222,7 +233,6 @@ export const COLUNAS_SEM_MOTIVO = {
   inicio: appointments.inicio,
   fim: appointments.fim,
   modalidade: appointments.modalidade,
-  linkOnline: appointments.linkOnline,
   status: appointments.status,
   origem: appointments.origem,
   confirmadaVia: appointments.confirmadaVia,
@@ -265,12 +275,15 @@ export async function moverConsulta(ctx: TenantContext, tenant: TenantAgenda, id
       async (tx) => {
         if (!idValido(id)) throw new ConsultaNaoEncontradaError();
         // `origem`: nenhuma escrita do app a muda depois de gravada; lida antes da trava (ordem paciente → local → consulta)
-        const [antes] = await tx.select({ patientId: appointments.patientId, origem: appointments.origem, localId: appointments.localId, linkOnline: appointments.linkOnline }).from(appointments).where(eq(appointments.id, id));
+        // `temLink`: só se há link (nunca o link): a recepção não seleciona `link_online` (RN-509, revisão RLS #1)
+        const [antes] = await tx.select({ patientId: appointments.patientId, origem: appointments.origem, localId: appointments.localId, temLink: sql<boolean>`${appointments.linkOnline} is not null` }).from(appointments).where(eq(appointments.id, id));
         if (!antes) throw new ConsultaNaoEncontradaError();
         if (ctx.role === 'recepcao') await carregarPacienteDaRecepcaoParaEscrita(tx, antes.patientId);
         else await carregarPacienteParaEscrita(tx, antes.patientId);
-        // a recepção não vê o link da consulta (a tela o devolve vazio): no mesmo local, vazio = o link que já estava, nunca a sala
-        const entrada = ctx.role === 'recepcao' && !textoAparado(input.linkOnline) && input.localId === antes.localId && antes.linkOnline ? { ...input, linkOnline: antes.linkOnline } : input;
+        // a recepção não vê o link da consulta (a tela o devolve vazio): no mesmo local, vazio = o link que já estava, nunca a sala.
+        // Mantém-se SEM ler o link: um https qualquer só para passar na validação de `comLocal`, e o UPDATE não grava o link.
+        const manterLink = ctx.role === 'recepcao' && !textoAparado(input.linkOnline) && input.localId === antes.localId && antes.temLink;
+        const entrada = manterLink ? { ...input, linkOnline: 'https://mantido.invalid' } : input;
         const v = await comLocal(tx, entrada, d, antes.origem === 'paciente', ctx.role);
         const c = await lerConsultaParaEscrita(tx, id);
         // Plano 23 (§4.3): o pedido (`solicitada`) não se altera — aceitar ou recusar antes
@@ -281,7 +294,7 @@ export async function moverConsulta(ctx: TenantContext, tenant: TenantAgenda, id
         const horarioNovo = inicioMudou ? { status: 'agendada', confirmadaVia: null, pedidoRemarcacaoEm: null } : {};
         await tx
           .update(appointments)
-          .set({ inicio: v.inicio, fim: v.fim, modalidade: v.modalidade, localId: v.localId, linkOnline: v.linkOnline, ...horarioNovo, updatedAt: now })
+          .set({ inicio: v.inicio, fim: v.fim, modalidade: v.modalidade, localId: v.localId, linkOnline: manterLink && v.modalidade === 'online' ? undefined : v.linkOnline, ...horarioNovo, updatedAt: now })
           .where(eq(appointments.id, id));
         if (inicioMudou) {
           // R3 / D17: lembretes do horário novo como linhas novas (os pendentes do horário antigo viram ignorados
@@ -290,7 +303,7 @@ export async function moverConsulta(ctx: TenantContext, tenant: TenantAgenda, id
           // pendentes saem com os dados novos, lidos no envio.
           const alvo = { tenantId: ctx.tenantId, patientId: c.patientId, appointmentId: id, inicio: v.inicio };
           await agendarLembretes(tx, alvo, tenant.fuso, now);
-          await avisarPaciente(tx, alvo, 'consulta_marcada', now);
+          if (avisaMarcada(ctx, v.modalidade)) await avisarPaciente(tx, alvo, 'consulta_marcada', now);
           await dispararEnvio(tx, ctx.tenantId);
         }
         return { avisos: await avisosDoHorario(tx, v, tenant.fuso) };
