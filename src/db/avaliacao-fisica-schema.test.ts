@@ -223,17 +223,17 @@ describe('Plano 21 — anthropometry: colunas novas e CHECKs (§9.1, AF-D62)', (
     await avaliar(C, { ...NOVA, observacao: 'x'.repeat(2000), diametros_cm: '{"punho": 5.5}', versao_formulas: 2 });
   });
 
-  it('COLUNAS_DA_VERSAO: as 20 colunas clínicas, com o nome do banco e a chave do Drizzle; = todas menos as fixas e as técnicas', async () => {
+  it('COLUNAS_DA_VERSAO: as 23 colunas clínicas (as 20 do Plano 21 e 3 da origem da IA, 21B; sem bia_ia_conferido_por), com o nome do banco e a chave do Drizzle; = todas menos as fixas e as técnicas', async () => {
     const doBanco = (
       await owner.pool.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'anthropometry'`)
     ).rows.map((r) => r.c);
     const drizzle = getTableColumns(anthropometry) as Record<string, { name: string }>;
-    expect(COLUNAS_DA_VERSAO).toHaveLength(20);
+    expect(COLUNAS_DA_VERSAO).toHaveLength(23);
     for (const { coluna, campo } of COLUNAS_DA_VERSAO) {
       expect(doBanco, coluna).toContain(coluna);
       expect(drizzle[campo]?.name, campo).toBe(coluna);
     }
-    const fora = ['id', 'tenant_id', 'patient_id', 'consultation_id', 'created_at', 'updated_at', 'imc'];
+    const fora = ['id', 'tenant_id', 'patient_id', 'consultation_id', 'created_at', 'updated_at', 'imc', 'bia_ia_conferido_por'];
     expect(COLUNAS_DA_VERSAO.map((c) => c.coluna).sort()).toEqual(doBanco.filter((c) => !fora.includes(c)).sort());
   });
 });

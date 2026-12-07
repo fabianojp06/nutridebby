@@ -6,7 +6,7 @@ import { painelDaAutorizacao, secaoIaVisivel } from '@/modules/ia/autorizacao';
 import { MSG_AUTORIZACAO } from '@/modules/ia/constantes';
 import { configIA, estadoIaDoTenant } from '@/modules/ia/modo';
 import { NOME_IA_NUTRI, RISCO_REVOGADO_MAX_DIAS } from '@/modules/ia/nutri-paciente/constantes';
-import { AUTORIZACAO_IA_VERSAO, responsavelDoTenant, textoDaAutorizacao } from '@/modules/ia/textos-legais';
+import { responsavelDoTenant, textoDaAutorizacao, versaoDaAutorizacaoPara } from '@/modules/ia/textos-legais';
 import { formatarData, formatarDataHora } from '@/modules/pacientes/datas';
 import { exportacoesRecentes, MSG_EXPORTACAO } from '@/modules/pacientes/exportacao';
 import { MSG_LGPD, PRAZO_GUARDA_ANOS } from '@/modules/pacientes/lgpd';
@@ -38,7 +38,7 @@ export default async function PrivacidadePage({
   const iaVisivel = !!painel && secaoIaVisivel(ia.modo, tenant, painel.temRegistro);
   const responsavel = responsavelDoTenant(tenant);
   const iaAtiva = estadoIaDoTenant(tenant, ia.modo) === 'ativa' && !!ia.destino;
-  const texto = responsavel && ia.destino ? textoDaAutorizacao(AUTORIZACAO_IA_VERSAO, { ...responsavel, destino: ia.destino, canal: 'link' }) : null;
+  const texto = responsavel && ia.destino ? textoDaAutorizacao(versaoDaAutorizacaoPara(tenant).versao, { ...responsavel, destino: ia.destino, canal: 'link' }) : null;
   return (
     <div className="max-w-3xl space-y-8">
       <section aria-labelledby="arquivamento" className="space-y-2">

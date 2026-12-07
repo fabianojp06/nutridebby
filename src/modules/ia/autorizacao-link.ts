@@ -9,7 +9,7 @@ import { autorizacaoDoPaciente, enfileirarConfirmacao } from './autorizacao';
 import { emailHmac, lerLinkAutorizacao } from './autorizacao-token';
 import { MSG_AUTORIZACAO, VALIDADE_PEDIDO_MS } from './constantes';
 import { estadoIaDoTenant, type ConfigIA } from './modo';
-import { AUTORIZACAO_IA_USOS, AUTORIZACAO_IA_VERSAO, conferirTextoExibido, responsavelDoTenant, textoDaAutorizacao, textoExibido, type TextoExibido, type TextoLegal } from './textos-legais';
+import { conferirTextoExibido, responsavelDoTenant, textoDaAutorizacao, textoExibido, versaoDaAutorizacaoPara, type TextoExibido, type TextoLegal } from './textos-legais';
 
 /**
  * US-107 / US-109 (Plano 14A, RN-107): a autorização e a retirada pelo link do e-mail, SEM login — contexto de paciente
@@ -60,7 +60,7 @@ async function lerNoContexto(tx: Tx, l: Link, ia: ConfigIA, travar: boolean) {
   if (!p || !l.confere(p.email)) return null;
   const [t] = await tx.select().from(tenants).where(eq(tenants.id, l.tenantId));
   if (!t) return null;
-  return { p, t, situacao: await autorizacaoDoPaciente(tx, p.id, ia.destino) };
+  return { p, t, situacao: await autorizacaoDoPaciente(tx, p.id, ia.destino, versaoDaAutorizacaoPara(t).usos) };
 }
 
 /** US-107 "Link inválido": paciente que não está ativo, IA que não está ativa no consultório, sem provedor ou sem o perfil (D10). */
@@ -92,8 +92,9 @@ export async function estadoDoLinkIa(token: unknown, deps: DepsLinkIa): Promise<
       const u = pedidoUtilizavel(c, deps.ia);
       if (!u) return { tipo: 'invalido' };
       if (vencido(l, agora)) return { tipo: 'expirado' };
-      if (c.situacao.tipo === 'vigente') return { tipo: 'ja_autorizou', consultorio, em: c.situacao.em };
-      return { tipo: 'decidir', consultorio, texto: textoDaAutorizacao(AUTORIZACAO_IA_VERSAO, { ...u.resp, destino: u.destino, canal: 'link' })!, exibido: textoExibido(u.destino) };
+      // Plano 21B (RN-656): a 1.1 vigente diante da 1.2 oferecida não é "já autorizou" (faltamUsos): mostra o texto novo
+      if (c.situacao.tipo === 'vigente' && c.situacao.faltamUsos.length === 0) return { tipo: 'ja_autorizou', consultorio, em: c.situacao.em };
+      return { tipo: 'decidir', consultorio, texto: textoDaAutorizacao(versaoDaAutorizacaoPara(c.t).versao, { ...u.resp, destino: u.destino, canal: 'link' })!, exibido: textoExibido(u.destino, c.t) };
     },
     deps.db ?? getDb(),
   );
@@ -127,13 +128,14 @@ export async function autorizarPeloLink(token: unknown, input: { turnstile?: unk
       const u = c && pedidoUtilizavel(c, deps.ia);
       if (!c || !u) throw new LinkIaError(410, MSG_AUTORIZACAO.linkInvalido);
       if (vencido(l, agora)) throw new LinkIaError(410, MSG_AUTORIZACAO.linkExpirado);
-      if (!conferirTextoExibido(input.exibido, u.destino)) throw new LinkIaError(409, MSG_AUTORIZACAO.textoMudouLink);
-      if (c.situacao.tipo === 'vigente') return;
+      if (!conferirTextoExibido(input.exibido, u.destino, c.t)) throw new LinkIaError(409, MSG_AUTORIZACAO.textoMudouLink);
+      if (c.situacao.tipo === 'vigente' && c.situacao.faltamUsos.length === 0) return;
+      const oferta = versaoDaAutorizacaoPara(c.t);
       const [a] = await tx
         .insert(iaAutorizacoes)
-        .values({ tenantId: l.tenantId, patientId: c.p.id, evento: 'autorizou', versao: AUTORIZACAO_IA_VERSAO, usos: [...AUTORIZACAO_IA_USOS], destino: u.destino, canal: 'link', emailHmac: emailHmac(c.p.email!), ip: deps.ip, userAgent: deps.userAgent?.slice(0, 300) ?? null })
+        .values({ tenantId: l.tenantId, patientId: c.p.id, evento: 'autorizou', versao: oferta.versao, usos: oferta.usos, destino: u.destino, canal: 'link', emailHmac: emailHmac(c.p.email!), ip: deps.ip, userAgent: deps.userAgent?.slice(0, 300) ?? null })
         .returning({ id: iaAutorizacoes.id });
-      await enfileirarConfirmacao(tx, { tenantId: l.tenantId, patientId: c.p.id, autorizacaoId: a.id, para: c.p.email, consultorio: c.t.nomeExibicao, destino: u.destino, appUrl: deps.appUrl });
+      await enfileirarConfirmacao(tx, { tenantId: l.tenantId, patientId: c.p.id, autorizacaoId: a.id, para: c.p.email, consultorio: c.t.nomeExibicao, destino: u.destino, appUrl: deps.appUrl, ...oferta });
     },
     deps.db ?? getDb(),
   );

@@ -6,6 +6,7 @@ import { inject } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoTenant } from '../../../test/pacientes';
+import { relatorioPendente } from '../../../test/bia';
 import { autorizacaoNoBanco, exameComLaudo, fotoDeTeste, IA_TESTE, iaPronta, pacienteAutorizado, pdfDeTeste } from '../../../test/ia';
 import { closeDb, type Tx } from '@/db/client';
 import { auditLog, exams, iaAutorizacoes, iaTarefas, iaUso, patients, tenants, type TenantRow } from '@/db/schema';
@@ -512,5 +513,21 @@ describe('job da leitura (US-110 a US-112, RN-100, RN-104, RN-105)', () => {
     expect((await usoDe(B)).situacao).toBe('incerto');
     expect(await tarefa(C)).toMatchObject({ status: 'falhou', erro: 'interrompida' });
     expect(await tarefa(D)).toMatchObject({ status: 'expirada', resultado: null });
+  });
+});
+
+describe('Plano 21B (T3, volta atrás, m12): o job de hoje diante da tarefa leitura_bioimpedancia (antes do roteador do PR 2)', () => {
+  it('termina em `falhou` sem chamar o provedor, com estorno, e MANTÉM o ponteiro (a varredura solta o relatório em 7 dias)', async () => {
+    const T = await novoTenant(app.db);
+    await iaPronta(app.db, T.tenantId);
+    const p = await pacienteAutorizado(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir });
+    const f = provedorFake();
+    expect(await processarTarefaIA({ tenantId: T.tenantId, tarefaId: r.tarefaId }, deps(f))).toBe('falhou');
+    const [t] = await withTenant(T.ctx, (tx) => tx.select().from(iaTarefas).where(eq(iaTarefas.id, r.tarefaId)), app.db);
+    // o paciente não autorizou o uso novo (1.1): sem_autorizacao; com a 1.2 viria exame_indisponivel (exam_id é nulo)
+    expect(t).toMatchObject({ status: 'falhou', saiuEm: null, enviadoEm: null, laudoPath: r.caminho });
+    expect(['sem_autorizacao', 'exame_indisponivel']).toContain(t.erro);
+    expect(f.chamadas.ler).toHaveLength(0);
   });
 });

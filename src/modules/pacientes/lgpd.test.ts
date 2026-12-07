@@ -11,6 +11,7 @@ import { documentoNoBanco, pdfDeTeste } from '../../../test/documentos';
 import { cobrancasDoPaciente } from '../../../test/financeiro';
 import { novoConteudo } from '../../../test/conteudos';
 import { makeDb } from '../../../test/db';
+import { relatorioPendente, arquivoExiste } from '../../../test/bia';
 import { tarefaNoBanco } from '../../../test/ia';
 import { iaNutriPronta, liberarNoBanco, mensagemNoBanco } from '../../../test/ia-nutri';
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
@@ -1797,5 +1798,97 @@ describe('Plano 21 — fotos e anexos da avaliação física na LGPD (RN-352, R-
     }
     expect(await linhasDe(T, p.id)).toHaveLength(2);
     expect((await arquivosGuardados(T, p.id)).map((x) => x.c).sort()).toEqual([...av.caminhos].sort());
+  });
+});
+
+describe('Plano 21B (T3, RN-660): o relatório da balança pendente na anonimização', () => {
+  const owner = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(() => owner.pool.end());
+  const worker = (T: TenantDeTeste) => ({ tenantId: T.tenantId, role: 'worker' as const });
+  const bloquearVencido21b = (T: TenantDeTeste, patientId: string) =>
+    withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-09-30' }).where(eq(patients.id, patientId)), app.db);
+  const tarefasDe = (T: TenantDeTeste, patientId: string) => withTenant(T.ctx, (tx) => tx.select().from(iaTarefas).where(eq(iaTarefas.patientId, patientId)), app.db);
+
+  it.each(['pronta', 'falhou'] as const)('tarefa %s com relatório: o arquivo e a tarefa saem; o paciente é anonimizado', async (status) => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status, extra: status === 'falhou' ? { erro: 'interrompida' } : { resultado: {} as never } });
+    expect(existsSync(resolverCaminho(dataDir, r.caminho))).toBe(true);
+    await bloquearVencido21b(T, p.id);
+    expect((await anonimizarSo(T)).anonimizados).toBe(1);
+    expect(existsSync(resolverCaminho(dataDir, r.caminho))).toBe(false);
+    expect(await arquivoExiste(app.db, T.ctx, r.caminho)).toBe(false);
+    expect(await tarefasDe(T, p.id)).toEqual([]);
+    expect((await ler(T.ctx, p.id)).anonimizadoEm).not.toBeNull();
+  });
+
+  it('um relatório criado entre o passo e o UPDATE desfaz a anonimização (o DELETE das tarefas o recusaria); o dia seguinte resolve', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(500)]);
+    await criarExame(T.ctx, T.tenant, p.id, { titulo: 'Hemograma', data: '2026-09-01', valores: [], arquivo: PDF }, deps);
+    const [exame] = await withTenant(T.ctx, (tx) => tx.select().from(exams).where(eq(exams.patientId, p.id)), app.db);
+    await bloquearVencido21b(T, p.id);
+    const intruso = `${T.tenantId}/avaliacao_laudo/${randomUUID()}.pdf`;
+    const real = await vi.importActual<typeof import('@/modules/plataforma/armazenamento')>('@/modules/plataforma/armazenamento');
+    // o gancho: ao apagar o laudo do exame (o laço dos anexos, DEPOIS do passo do relatório), um relatório novo aparece — gravado
+    // sem os gatilhos, como uma corrida que eles não pegassem
+    vi.mocked(apagarArquivo).mockImplementation(async (ctx, filtro, d) => {
+      if ('caminho' in filtro && filtro.caminho === exame.arquivoPath) {
+        const c = await owner.pool.connect();
+        try {
+          await c.query('begin');
+          await c.query("set local session_replication_role = 'replica'");
+          await c.query(`insert into stored_files (tenant_id, patient_id, tipo, caminho, bytes, mime) values ($1, $2, 'avaliacao_laudo', $3, 10, 'application/pdf')`, [T.tenantId, p.id, intruso]);
+          await c.query(
+            `insert into ia_tarefas (tenant_id, patient_id, tipo, status, pedido_por, modelo, prompt_versao, reserva_micro_usd, laudo_path)
+             values ($1, $2, 'leitura_bioimpedancia', 'na_fila', $3, 'm', 'p', 0, $4)`,
+            [T.tenantId, p.id, T.nutriId, intruso],
+          );
+          await c.query('commit');
+        } finally {
+          c.release();
+        }
+      }
+      return real.apagarArquivo(ctx, filtro, d);
+    });
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      expect(await anonimizarSo(T)).toEqual({ anonimizados: 0 });
+    } finally {
+      erro.mockRestore();
+      vi.mocked(apagarArquivo).mockImplementation(real.apagarArquivo);
+    }
+    expect((await ler(T.ctx, p.id)).anonimizadoEm).toBeNull();
+    expect(await tarefasDe(T, p.id)).toHaveLength(1);
+    expect(await anonimizarSo(T)).toEqual({ anonimizados: 1 });
+    expect(await tarefasDe(T, p.id)).toEqual([]);
+    expect(await arquivoExiste(app.db, T.ctx, intruso)).toBe(false);
+  });
+
+  it('a anonimização da "imagem anterior" (DELETE das tarefas sem o passo do relatório) → 42501 e nada anonimizado', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'falhou', extra: { erro: 'interrompida' } });
+    await bloquearVencido21b(T, p.id);
+    await withTenant(worker(T), (tx) => tx.update(patients).set({ anonimizadoEm: now }).where(eq(patients.id, p.id)), app.db);
+    await expect(withTenant(worker(T), (tx) => tx.delete(iaTarefas).where(eq(iaTarefas.patientId, p.id)), app.db)).rejects.toSatisfy(
+      (e: unknown) => ((e as { cause?: { code?: string } }).cause ?? (e as { code?: string })).code === '42501',
+    );
+    expect(await tarefasDe(T, p.id)).toHaveLength(1);
+    expect(await arquivoExiste(app.db, T.ctx, r.caminho)).toBe(true);
+  });
+
+  it('exclusão atendida com relatório pendente: a tarefa na fila é cancelada e o relatório é solto pela varredura (titular bloqueado)', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir });
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, deps);
+    const [t] = await tarefasDe(T, p.id);
+    expect(t).toMatchObject({ status: 'cancelada', laudoPath: r.caminho });
+    const { soltarRelatoriosEncerrados } = await import('@/modules/ia/bioimpedancia/varredura');
+    expect(await soltarRelatoriosEncerrados(worker(T), { db: app.db, dataDir })).toBe(1);
+    expect(await arquivoExiste(app.db, T.ctx, r.caminho)).toBe(false);
+    expect((await tarefasDe(T, p.id))[0].laudoPath).toBeNull();
   });
 });

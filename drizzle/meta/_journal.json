@@ -1107,6 +1107,20 @@
       "when": 1796568658563,
       "tag": "0157_gasto_energetico_2",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1796594123108,
+      "tag": "0158_leitura_bioimpedancia",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1796594131209,
+      "tag": "0159_rls_leitura_bioimpedancia",
+      "breakpoints": true
     }
   ]
 }

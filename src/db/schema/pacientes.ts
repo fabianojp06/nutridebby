@@ -217,6 +217,16 @@ export const anthropometry = pgTable(
     observacao: text('observacao'),
     /** RN-356: a `versao` do protocolo (ou do Weltman) usado no %G; 1 quando o método não calcula. */
     versaoFormulas: smallint('versao_formulas').notNull().default(1),
+    /**
+     * Plano 21B (RN-651, spec §9.2): a origem por valor da bioimpedância lida pela IA. Calculada pelo servidor e protegida
+     * pelo gatilho `anthropometry_origem_ia` (0158): só a `nutri` grava, com tarefa `pronta` do mesmo paciente, só encolhe e
+     * o id cujo valor mudou sai sozinho. `bia_ia_tarefa_id` e `bia_ia_conferido_por` sem FK (a anonimização apaga a
+     * tarefa; molde de `criado_por`). Nunca vão ao portal, ao resumo da IA nem ao rascunho; `conferido_por` não sai na exportação.
+     */
+    biaIaTarefaId: uuid('bia_ia_tarefa_id'),
+    biaIaCampos: text('bia_ia_campos').array(),
+    biaIaConferidoPor: uuid('bia_ia_conferido_por'),
+    biaIaConferidoEm: timestamp('bia_ia_conferido_em', { withTimezone: true }),
   },
   (t) => [
     check('anthropometry_peso_faixa', sql`${t.pesoKg} between 1 and 400`),
@@ -246,6 +256,16 @@ export const anthropometry = pgTable(
     check('anthropometry_joelho_faixa', sql`${t.alturaJoelhoCm} is null or ${t.alturaJoelhoCm} between 30 and 70`),
     check('anthropometry_observacao_tamanho', sql`${t.observacao} is null or char_length(${t.observacao}) between 1 and 2000`),
     check('anthropometry_versao_formulas_valida', sql`${t.versaoFormulas} >= 1`),
+    // Plano 21B (spec §9.2): a lista é a CAMPOS_LIDOS_PELA_IA (um teste confere que as duas são iguais)
+    check(
+      'anthropometry_bia_ia_junto',
+      sql`(${t.biaIaTarefaId} is null) = (${t.biaIaCampos} is null) and (${t.biaIaTarefaId} is null) = (${t.biaIaConferidoPor} is null) and (${t.biaIaTarefaId} is null) = (${t.biaIaConferidoEm} is null)`,
+    ),
+    check(
+      'anthropometry_bia_ia_campos',
+      sql`${t.biaIaCampos} is null or (cardinality(${t.biaIaCampos}) between 1 and 14 and ${t.biaIaCampos} <@ array['perc_gordura', 'massa_gorda_kg', 'perc_massa_magra', 'massa_magra_kg', 'perc_agua', 'agua_kg', 'peso_osseo_kg', 'peso_residual_kg', 'peso_muscular_kg', 'gordura_visceral_nivel', 'idade_metabolica', 'perc_musculo_esqueletico', 'equipamento', 'peso_kg']::text[])`,
+    ),
+    check('anthropometry_bia_ia_metodo', sql`${t.biaIaTarefaId} is null or ${t.metodoComposicao} = 'bioimpedancia'`),
     // alvo das FKs compostas de anthropometry_files e anthropometry_versoes (Plano 21)
     unique('anthropometry_tenant_paciente_id_unique').on(t.tenantId, t.patientId, t.id),
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'anthropometry_paciente_fk' }),

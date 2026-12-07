@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
 
 const estado = vi.hoisted(() => ({ vinculos: 2, documentos: true, lembretes: true }));
-const blocoIa = vi.hoisted(() => ({ valor: null as null | { situacao: { tipo: string; em?: Date; versao?: string }; podeDecidir: boolean } }));
+const blocoIa = vi.hoisted(() => ({ valor: null as null | { situacao: { tipo: string; em?: Date; versao?: string; faltamUsos?: string[] }; podeDecidir: boolean } }));
 const blocoNutri = vi.hoisted(() => ({ valor: null as null | { situacao: string; podeDecidir: boolean; podeDesativar: boolean; temConversa: boolean }, retorno: {} as { ok?: string } }));
 // o retorno da desativação (useActionState) simulado: no servidor o estado é o inicial
 vi.mock('react', async (orig) => {
@@ -45,6 +45,7 @@ vi.mock('@/modules/site/opinioes', async (orig) => ({
 // no servidor o Instalar não renderiza nada (o estado vem do navegador): o marcador deixa a posição da seção conferida
 vi.mock('./instalar-no-eu', () => ({ InstalarNoEu: () => 'Instalar o app' }));
 const { default: Eu } = await import('./page');
+const { MSG_AUTORIZACAO } = await import('@/modules/ia/constantes');
 const eu = (busca: Record<string, string> = {}) => Eu({ searchParams: Promise.resolve(busca) } as never);
 
 describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
@@ -99,7 +100,7 @@ describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
 
   it('US-106/US-109: autorizado → "Você autorizou em … (versão …)." e "Retirar autorização"; retirada → "Você retirou…" e "Ler e decidir"; texto novo; retorno do ?ia=', async () => {
     const em = new Date('2026-10-09T15:00:00Z');
-    blocoIa.valor = { situacao: { tipo: 'vigente', em, versao: '0.1-provisorio' }, podeDecidir: true };
+    blocoIa.valor = { situacao: { tipo: 'vigente', em, versao: '0.1-provisorio', faltamUsos: [] }, podeDecidir: true };
     let html = renderToStaticMarkup(await eu({ ia: 'autorizou' }));
     expect(html).toContain('Você autorizou em 09/10/2026 (versão 0.1-provisorio).');
     expect(html).toContain('Retirar autorização');
@@ -181,7 +182,7 @@ describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
     });
 
     it('os dois botões (retirar a autorização dos exames e desativar a IA Nutri) são diferentes e os dois têm min-h-11 e borda', async () => {
-      blocoIa.valor = { situacao: { tipo: 'vigente', em: new Date('2026-10-09T15:00:00Z'), versao: '1.1' }, podeDecidir: true };
+      blocoIa.valor = { situacao: { tipo: 'vigente', em: new Date('2026-10-09T15:00:00Z'), versao: '1.1', faltamUsos: [] }, podeDecidir: true };
       blocoNutri.valor = vigente;
       const html = renderToStaticMarkup(await eu());
       const retirar = /<button([^>]*)>Retirar autorização<\/button>/.exec(html)?.[1];
@@ -286,5 +287,31 @@ describe('/p/perfil — o link da opinião (Plano 28, SP-D41, RN-578)', () => {
     expect(html).not.toContain('/p/opiniao');
     expect(html).toContain('Consultório Debby');
     Object.assign(opiniao, { temOpiniao: false, motivo: 'desligado', falhar: false });
+  });
+});
+
+describe('/p/perfil — Plano 21B (US-645, RN-656): a versão nova da autorização de IA', () => {
+  const vigente = (faltamUsos: string[]) => ({ situacao: { tipo: 'vigente', em: new Date('2026-10-09T15:00:00Z'), versao: '1.1', faltamUsos }, podeDecidir: true });
+
+  it('sem uso a mais (hoje, a liberada false): nenhuma frase de "versão nova" nem de "relatório da balança" e nenhum "Ver a versão nova"', async () => {
+    blocoIa.valor = vigente([]);
+    const h = renderToStaticMarkup(await eu());
+    expect(h).toContain('Você autorizou em');
+    expect(h).not.toContain(MSG_AUTORIZACAO.versaoNovaApp);
+    expect(h).not.toContain(MSG_AUTORIZACAO.verVersaoNova);
+    expect(h).not.toContain('relatório da balança');
+    expect(h).toContain('Retirar autorização');
+    blocoIa.valor = null;
+  });
+
+  it('com faltamUsos: o que já autorizou, a frase da versão nova, "Ver a versão nova" e "Retirar autorização"', async () => {
+    blocoIa.valor = vigente(['leitura_bioimpedancia']);
+    const h = renderToStaticMarkup(await eu());
+    expect(h).toContain('Você autorizou em');
+    expect(h).toContain(MSG_AUTORIZACAO.versaoNovaApp);
+    expect(h).toContain(`>${MSG_AUTORIZACAO.verVersaoNova}</a>`);
+    expect(h).toContain('href="/p/perfil/ia"');
+    expect(h).toContain('Retirar autorização');
+    blocoIa.valor = null;
   });
 });

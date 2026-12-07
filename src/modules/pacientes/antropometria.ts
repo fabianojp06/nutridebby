@@ -647,7 +647,9 @@ export async function editarAntropometria(
       const dados = dadosDaLinha(linha);
       // "Nada foi alterado": a linha legada (método e fase nulos) compara pelos helpers (RN-338)
       const comoGravada = { ...dados, metodo_composicao: metodoDaAvaliacao(linha), fase: faseDaAvaliacao(linha, p.dataNascimento) };
-      if (canonico(comoGravada) === canonico(dadosDaLinha(valores))) throw new AntropometriaError({ geral: MSG_ANTROPO.nadaAlterado });
+      // Plano 21B: a origem da IA (`bia_ia_*`) não vem do formulário: fora da comparação (o PR 2 a encolhe quando o valor muda)
+      const semOrigem = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('bia_ia_')));
+      if (canonico(semOrigem(comoGravada)) === canonico(semOrigem(dadosDaLinha(valores)))) throw new AntropometriaError({ geral: MSG_ANTROPO.nadaAlterado });
 
       const [{ ultima }] = await tx
         .select({ ultima: max(anthropometryVersoes.versao) })

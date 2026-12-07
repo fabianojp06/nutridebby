@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Queryable } from '@/db/client';
 import { consents, tenants } from '@/db/schema';
-import { IA_ADITIVO_TERMO, IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
+import { termoDoAditivo, versaoDoAditivoAtual } from '@/modules/ia/textos-legais';
 import { formatarData } from '@/modules/pacientes/datas';
 import { EMAIL_PRIVACIDADE } from './privacidade';
 import type { TextoVersionado } from './textos-versionados';
@@ -143,15 +143,17 @@ export async function registrarAceiteDpa(
  */
 export async function registrarAceiteAditivoIa(q: Queryable, a: { userId: string; tenantId: string; ip: string | null; now?: Date }): Promise<boolean> {
   const now = a.now ?? new Date();
+  // Plano 21B (LB-D25): o aditivo oferecido agora (1.3 só com a leitura do relatório liberada; senão o 1.2 de sempre)
+  const versao = versaoDoAditivoAtual();
   const inserido = await q
     .insert(consents)
-    .values({ userId: a.userId, tenantId: a.tenantId, termoVersao: IA_ADITIVO_TERMO, aceitoEm: now, ip: a.ip })
+    .values({ userId: a.userId, tenantId: a.tenantId, termoVersao: termoDoAditivo(versao), aceitoEm: now, ip: a.ip })
     .onConflictDoNothing()
     .returning({ id: consents.id });
   // Minor 8 da revisão final: com a IA já ativa (aceite de versão nova do aditivo, clique repetido), a data da ativação fica
   await q
     .update(tenants)
-    .set({ iaAtivadaEm: sql`coalesce(${tenants.iaAtivadaEm}, ${now.toISOString()}::timestamptz)`, iaAditivoVersao: IA_ADITIVO_VERSAO, updatedAt: now })
+    .set({ iaAtivadaEm: sql`coalesce(${tenants.iaAtivadaEm}, ${now.toISOString()}::timestamptz)`, iaAditivoVersao: versao, updatedAt: now })
     .where(eq(tenants.id, a.tenantId));
   return inserido.length > 0;
 }

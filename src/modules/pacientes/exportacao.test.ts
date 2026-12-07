@@ -11,6 +11,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { consultaDireta, novoLocal, pedidoDireto } from '../../../test/agenda';
 import { documentoNoBanco, pdfDeTeste } from '../../../test/documentos';
 import { cobrancasDoPaciente } from '../../../test/financeiro';
+import { relatorioPendente } from '../../../test/bia';
 import { tarefaNoBanco } from '../../../test/ia';
 import { mensagemNoBanco } from '../../../test/ia-nutri';
 import { consultorioDoChat, pacienteDoChat } from '../../../test/mensagens';
@@ -2176,6 +2177,45 @@ describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no
     // o registro é o "exportar" do pedido: as consultas próprias não gravam "ler" das versões nem dos arquivos (RN-367)
     const leituras = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.acao, 'ler'))), app.db);
     expect(leituras.filter((l) => l.entidade === 'antropometria_versoes' || l.entidade === 'antropometria_arquivos')).toEqual([]);
+  });
+
+  it('Plano 21B (LB-D10, LB-D45, RN-660): a origem da IA (campos, conferidoEm, tarefaId; nunca quem conferiu) e o relatório pendente no ZIP e em relatoriosPendentes, nos dois escopos', async () => {
+    const T = await novoTenant(app.db);
+    const p = await novoPaciente(app.db, T.ctx);
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'pronta', extra: { resultado: {} as never } });
+    const [a] = await withTenant(
+      T.ctx,
+      (tx) =>
+        tx
+          .insert(anthropometry)
+          .values({
+            tenantId: T.tenantId, patientId: p.id, data: '2026-09-01', pesoKg: 70, alturaCm: 165, metodoComposicao: 'bioimpedancia', fase: 'adulto', percGordura: 25,
+            bioimpedancia: { perc_gordura: 25, massa_gorda_kg: 17 },
+            biaIaTarefaId: r.tarefaId, biaIaCampos: ['perc_gordura', 'massa_gorda_kg'], biaIaConferidoPor: T.nutriId, biaIaConferidoEm: new Date(),
+          })
+          .returning(),
+      app.db,
+    );
+    expect(a.biaIaConferidoPor, 'o gatilho grava quem conferiu (a sessão)').toBe(T.nutriId);
+    for (const escopo of ['equipe', 'titular'] as const) {
+      const { dados, laudos } = await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', escopo), app.db);
+      expect(dados.antropometria[0].bioimpedanciaOrigem, escopo).toEqual({ campos: ['perc_gordura', 'massa_gorda_kg'], conferidoEm: expect.stringMatching(/^\d{4}-/), tarefaId: r.tarefaId });
+      expect(JSON.stringify(dados), `${escopo}: nunca quem conferiu`).not.toContain(T.nutriId);
+      expect(dados.relatoriosPendentes, escopo).toEqual([{ importadoEm: expect.stringMatching(/^\d{4}-/), formato: 'pdf', tarefaId: r.tarefaId, caminho: 'fora do ZIP' }]);
+      expect(laudos.filter((l) => l.tipo === 'relatorio').map((l) => l.nome), escopo).toEqual([expect.stringMatching(/^avaliacoes\/relatorio-pendente-\d{4}-\d{2}-\d{2}\.pdf$/)]);
+    }
+    const pedido = await solicitarExportacao(T.ctx, p.id, deps);
+    expect(await gerarExportacao({ tenantId: T.tenantId, exportId: pedido }, { ...deps, ultimaTentativa: false })).toBe('pronta');
+    const zip = await zipDoPedido(T, pedido);
+    const nome = Object.keys(zip).find((k) => k.startsWith('avaliacoes/relatorio-pendente-'))!;
+    expect(nome).toMatch(/\.pdf$/);
+    expect(Buffer.from(zip[nome]).length).toBeGreaterThan(100);
+    const dados = JSON.parse(strFromU8(zip['dados.json']));
+    expect(dados.relatoriosPendentes[0].caminho).toBe(nome);
+    // sem relatório pendente (a tarefa o soltou), o ZIP e a lista não o trazem
+    await withTenant({ tenantId: T.tenantId, role: 'worker' }, (tx) => tx.update(schema.iaTarefas).set({ status: 'descartada', resultado: null, laudoPath: null }).where(eq(schema.iaTarefas.id, r.tarefaId)), app.db);
+    const depois = (await withTenant(T.ctx, (tx) => montarDados(tx, p.id, now, 'America/Sao_Paulo', 'equipe'), app.db)).dados;
+    expect(depois.relatoriosPendentes).toEqual([]);
   });
 
   it('teto do ZIP baixo: o PDF assinado e o termo entram antes; as fotos ficam de fora, com laudosForaDoZip e "fora do ZIP" na lista', async () => {

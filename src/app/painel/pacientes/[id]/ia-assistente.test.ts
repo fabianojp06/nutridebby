@@ -26,7 +26,7 @@ const CTX = { tenantId: 't1', actorUserId: 'u1', ip: null } as unknown as Tenant
 const PACIENTE = { id: 'p1', status: 'ativo' as const, anonimizadoEm: null };
 const VIGENTE_11: SituacaoAutorizacao = {
   tipo: 'vigente', id: 'a1', em: new Date('2026-10-14T12:00:00Z'), canal: 'app', versao: '1.1', destino: 'teste',
-  usos: ['leitura_laudos', 'resumo_historico', 'rascunho_plano'],
+  usos: ['leitura_laudos', 'resumo_historico', 'rascunho_plano'], faltamUsos: [],
 };
 const tenant = (t: Partial<TenantRow> = {}) =>
   ({ status: 'ativa', iaLiberada: true, iaAtivadaEm: new Date('2026-10-10T12:00:00Z'), iaAditivoVersao: '1.1', fuso: 'America/Sao_Paulo', iaCotaMensalUsd: 10, ...t }) as TenantRow;
