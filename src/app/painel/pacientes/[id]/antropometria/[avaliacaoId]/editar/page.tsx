@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { avaliacaoDetalhada } from '@/modules/pacientes/antropometria';
-import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
+import { MSG_ANTROPO, MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import type { Sexo } from '@/modules/pacientes/formulas-composicao';
@@ -35,6 +35,7 @@ export default async function EditarAvaliacaoPage({ params }: PageProps<'/painel
         </Link>
       </p>
       {bloqueado && <p>{MSG_BLOQUEADO}</p>}
+      {r.origem && <p className="text-sm text-suave">{MSG_LEITURA_BIA.ajudaEdicao}</p>}
       <AntropometriaForm
         acao={editarAntropometriaAction.bind(null, paciente.id, r.avaliacao.id)}
         modo="edicao"

@@ -1,3 +1,4 @@
+import { emProducao } from '@/env';
 import { LEITURA_BIOIMPEDANCIA } from '@/modules/pacientes/antropometria-constantes';
 
 /**
@@ -5,7 +6,12 @@ import { LEITURA_BIOIMPEDANCIA } from '@/modules/pacientes/antropometria-constan
  * arquivo `'use client'` importa este (nem `LEITURA_BIOIMPEDANCIA`); o formulário recebe o resultado por props. A constante é
  * lida NA HORA da chamada, nunca desestruturada no carregamento do módulo, para o `test/liberar-bia.ts` valer. Com `false`
  * (PR 1 a PR 3), nenhuma tela do paciente ou da nutricionista muda e todo pedido grava a 1.1 e toda ativação, a 1.2.
+ *
+ * T8: `E2E_LIBERAR_BIA=1` (só E2E e conferência visual) também liga a função, no processo em que está. O `src/env.ts` a recusa
+ * em produção na subida do app e do worker; aqui a recusa se repete ao ler (o worker e o app leem `process.env` direto: o
+ * worker não tem o ambiente do app).
  */
 export function leituraBiaLiberada(): boolean {
-  return LEITURA_BIOIMPEDANCIA.liberada === true;
+  if (LEITURA_BIOIMPEDANCIA.liberada === true) return true;
+  return process.env.E2E_LIBERAR_BIA === '1' && !emProducao({ NODE_ENV: process.env.NODE_ENV ?? '', APP_URL: process.env.APP_URL ?? '' });
 }

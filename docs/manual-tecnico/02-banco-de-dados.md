@@ -2054,3 +2054,11 @@ Nenhuma tabela nova (nada em `STAFF_ONLY`, `PUBLICO_LIBERADO`, `PACIENTE_ESCREVE
 - Divergência spec × código: a spec dá "trocar o método para dobras → a origem sai" por consequência dos valores; o gatilho faz isso
   de forma explícita (sem ela, `peso_kg` igual deixaria a origem de pé e o CHECK `_metodo` recusaria a linha).
 
+
+## 2.y Fechamento da revisão do PR 1 do 21B (PR 2: migrations `0160` e `0161`)
+
+- **`0160_fecha_revisao_leitura_bia` (gerada):** CHECK `ia_autorizacoes_bia_so_1_2` — o uso `leitura_bioimpedancia` só existe a partir da versão 1.2
+  (0.1, 1.0 e 1.1 com ele → 23514). Valida a tabela inteira (nenhuma linha tem o uso novo hoje: a função é dormente).
+- **`0161_rls_fecha_revisao_leitura_bia` (custom):** `app_anthropometry_origem_ia` refeita por cópia da 0159, acrescentando no INSERT com origem: o
+  `resultado` da tarefa `pronta` (lida `FOR KEY SHARE`) tem de trazer, para cada id da lista, a linha `ok` com o mesmo valor gravado (ou o mesmo
+  equipamento). Ids fora dos 14 ficam com o CHECK `anthropometry_bia_ia_campos`. O UPDATE não muda.

@@ -6,7 +6,7 @@ import { Botao } from '@/components/ui/botao';
 import { semResetAutomatico } from '@/lib/form-sem-reset';
 import { formatarDecimal, lerDecimal } from '@/lib/numero';
 // nunca de antropometria.ts (servidor): constantes, ferramentas e fórmulas puras (as mesmas do servidor, RNF-334)
-import { CAMPOS_BIA, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO, type Fase, type Lado, type MetodoComposicao } from '@/modules/pacientes/antropometria-constantes';
+import { CAMPOS_BIA, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO, MSG_LEITURA_BIA, type Fase, type Lado, type MetodoComposicao } from '@/modules/pacientes/antropometria-constantes';
 import { dataValida, idadeEm } from '@/modules/pacientes/datas';
 import {
   ANO_CHUMLEA,
@@ -20,7 +20,9 @@ import {
   superficieCorporal,
 } from '@/modules/pacientes/ferramentas-avaliacao';
 import { avisosDePopulacao, calcularComposicao, DOBRAS, dobrasNormalizadas, PROTOCOLOS, rotuloDoProtocolo, WELTMAN, type DobraId, type Sexo } from '@/modules/pacientes/formulas-composicao';
+import type { IaNaLeituraBia } from '@/modules/ia/bioimpedancia/estado';
 import type { AntropometriaState } from './actions';
+import { LeituraBia, useLeituraBia, type LeituraBiaHook } from './leitura-bia';
 import { Previa } from './previa';
 import { SecaoDoFormulario } from './secao-do-formulario';
 import { diasEntre, idDaSecao, secoesAbertas, SECOES, valoresIniciais, type LegadoNoFormulario, type SecaoId } from './valores-do-formulario';
@@ -41,6 +43,11 @@ type Props = {
   perfilHref: string;
   somenteLeitura: boolean;
   consultationId?: string;
+  /**
+   * Plano 21B (T8): o painel de leitura do relatório da balança — só na nova avaliação. `estado` é calculado no servidor
+   * (`iaNaLeituraBia`, com a função liberada lida lá, LB-D39): sem ele, ou com `nada`, o formulário é o de hoje.
+   */
+  leituraBia?: { patientId: string; nomePaciente: string; estado: IaNaLeituraBia };
   /** Edição: os valores da avaliação gravada (`valoresDaAvaliacao`) e os legados que ela tem (RN-331). */
   inicial?: Record<string, string>;
   legados?: readonly LegadoNoFormulario[];
@@ -54,19 +61,33 @@ type Props = {
 export function AntropometriaForm(props: Props) {
   const { modo, somenteLeitura, consultationId } = props;
   const [state, action, pendente] = useActionState<AntropometriaState, FormData>(props.acao, {});
+  // Plano 21B (T8, §7.1): o estado da importação mora AQUI (este componente não remonta); `Campos` é remontado a cada resposta
+  const [pesoAtual, setPesoAtual] = useState<number | null>(null);
+  const [metodoAtual, setMetodoAtual] = useState<MetodoComposicao>('nenhum');
+  const bia = useLeituraBia({ patientId: props.leituraBia?.patientId ?? '', nomePaciente: props.leituraBia?.nomePaciente ?? '', estado: props.leituraBia?.estado ?? { tipo: 'nada' }, pesoAtual });
+  const { zerarTudo, aposRecusaDoSalvar } = bia;
+  useEffect(() => {
+    if (state.ok) zerarTudo();
+    else if (state.limparCamposDaIa) aposRecusaDoSalvar(state.erros?.geral ?? '');
+  }, [state.ok, state.limparCamposDaIa, state.envio, state.erros?.geral, zerarTudo, aposRecusaDoSalvar]);
   const novos = valoresIniciais(props.hoje, props.dataNascimento);
   const inicial = state.valores ?? (state.ok ? novos : (props.inicial ?? novos));
   // sucesso: foco no h2 "Nova avaliação" (o formulário voltou ao começo; a mensagem fica no role="status" abaixo dele)
   useEffect(() => {
     if (state.ok) document.getElementById('nova-avaliacao')?.focus();
   }, [state.ok, state.envio]);
-  const sucesso = state.ok ? [T.salva, state.aviso, ...(state.avisos ?? [])].filter(Boolean).join(' ') : '';
+  const sucesso = state.ok ? [T.salva, state.mensagemDaImportacao, state.aviso, ...(state.avisos ?? [])].filter(Boolean).join(' ') : '';
+  // RN-669: só com o método bioimpedância, e só o que o servidor lê (`importacao`, `ia_campos`, `anexar_relatorio`)
+  const comImportacao = bia.importacaoId !== null && metodoAtual === 'bioimpedancia';
   return (
     <form action={action} ref={semResetAutomatico} noValidate className="space-y-4">
       {consultationId && <input type="hidden" name="consultationId" value={consultationId} />}
       {consultationId && <p className="text-sm text-suave">{T.ligadaAoAtendimento}</p>}
+      {comImportacao && <input type="hidden" name="importacao" value={bia.importacaoId ?? ''} />}
+      {comImportacao && <input type="hidden" name="ia_campos" value={bia.iaCampos.join(',')} />}
+      {comImportacao && bia.anexarMesmoAssim && <input type="hidden" name="anexar_relatorio" value="1" />}
       <fieldset disabled={somenteLeitura} className="min-w-0">
-        <Campos key={state.envio ?? 0} {...props} inicial={inicial} erros={state.erros ?? SEM_ERROS} />
+        <Campos key={state.envio ?? 0} {...props} inicial={inicial} erros={state.erros ?? SEM_ERROS} bia={bia} aoMudarPeso={setPesoAtual} aoMudarMetodo={setMetodoAtual} />
       </fieldset>
       {state.erros?.geral && (
         <p role="alert" className="text-erro">
@@ -94,7 +115,7 @@ function Erro({ id, children }: { id: string; children?: string }) {
 type Valores = Record<string, string>;
 type OpcaoDeRadio = { valor: string; rotulo: string; desabilitada?: boolean; descricao?: string };
 
-function Campos(props: Props & { inicial: Valores; erros: Record<string, string> }) {
+function Campos(props: Props & { inicial: Valores; erros: Record<string, string>; bia: LeituraBiaHook; aoMudarPeso: (p: number | null) => void; aoMudarMetodo: (m: MetodoComposicao) => void }) {
   const { erros, sexo, dataNascimento, hoje, modo } = props;
   const [v, setV] = useState<Valores>(props.inicial);
   // a prévia lê um retrato dos valores, tirado no blur do campo ou depois de 500 ms sem digitar (spec §7)
@@ -114,6 +135,44 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
   }, [erros]);
 
   const mudar = (k: string, valor: string, extra: Valores = {}) => setV((a) => ({ ...a, [k]: valor, ...extra }));
+
+  // Plano 21B (T8): o que o painel manda para os campos (só aplica o que chegar DEPOIS da montagem: `Campos` remonta a cada resposta)
+  const { bia } = props;
+  const comandoVisto = useRef(bia.comando.n);
+  const preenchidoPelaIa = useRef<Record<string, string>>({});
+  const iaNomes = new Set(bia.iaCampos.map((id) => (id === 'peso_kg' ? 'pesoKg' : `bia_${id}`)));
+  useEffect(() => {
+    if (bia.comando.n === comandoVisto.current) return;
+    comandoVisto.current = bia.comando.n;
+    for (const nome of bia.comando.limpar) delete preenchidoPelaIa.current[nome];
+    for (const [nome, valor] of Object.entries(bia.comando.preencher)) if (nome !== 'data') preenchidoPelaIa.current[nome] = valor;
+    setV((a) => ({
+      ...a,
+      ...Object.fromEntries(bia.comando.limpar.map((nome) => [nome, ''])),
+      ...bia.comando.preencher,
+      ...(bia.comando.preencher.pesoKg !== undefined ? { pesoEstimado: 'false' } : {}),
+    }));
+  }, [bia.comando]);
+  // depois de uma remontagem (erro de validação), o que ainda tem o valor da IA é o que voltou nos campos
+  useEffect(() => {
+    for (const nome of iaNomes) if (!(nome in preenchidoPelaIa.current) && props.inicial[nome] !== undefined) preenchidoPelaIa.current[nome] = props.inicial[nome];
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só na montagem
+  }, []);
+  // editar um campo preenchido pela IA tira o id de `ia_campos` (e o texto "Preenchido pela sugestão da IA", RN-670)
+  const { editado, aoMudarPeso, aoMudarMetodo } = bia && { editado: bia.editado, aoMudarPeso: props.aoMudarPeso, aoMudarMetodo: props.aoMudarMetodo };
+  useEffect(() => {
+    for (const [nome, valor] of Object.entries(preenchidoPelaIa.current)) {
+      if (v[nome] !== valor) {
+        delete preenchidoPelaIa.current[nome];
+        editado(nome);
+      }
+    }
+  }, [v, editado]);
+  useEffect(() => {
+    const x = lerDecimal(v.pesoKg ?? '');
+    aoMudarPeso(typeof x === 'number' && !Number.isNaN(x) ? x : null);
+  }, [v.pesoKg, aoMudarPeso]);
+  useEffect(() => aoMudarMetodo((v.metodo || 'nenhum') as MetodoComposicao), [v.metodo, aoMudarMetodo]);
   const num = (val: Valores, k: string): number | null => {
     const x = lerDecimal(val[k] ?? '');
     return typeof x === 'number' && !Number.isNaN(x) ? x : null;
@@ -136,6 +195,7 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
     } else mudar('fase', nova);
   };
   const trocarMetodo = (novo: MetodoComposicao) => {
+    if (metodo === 'bioimpedancia' && novo !== 'bioimpedancia') bia.aoSairDaBioimpedancia(); // RN-670: o peso da IA não editado sai
     setAvisoMetodo(metodo !== 'nenhum' && novo !== metodo ? M.trocaDeMetodo(M.metodos[metodo]) : '');
     mudar('metodo', novo);
   };
@@ -166,7 +226,7 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
         value={v[nome] ?? ''}
         onChange={(e) => (o.aoMudar ?? ((x: string) => mudar(nome, x)))(e.target.value)}
         aria-invalid={erros[nome] ? true : undefined}
-        aria-describedby={descricao(...(o.descricao ?? []), erros[nome] && `${nome}-erro`)}
+        aria-describedby={descricao(...(o.descricao ?? []), iaNomes.has(nome) && 'preenchido-pela-ia', erros[nome] && `${nome}-erro`)}
         className={CAMPO}
       />
       <Erro id={`${nome}-erro`}>{erros[nome]}</Erro>
@@ -503,6 +563,11 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
         <p role="status" className="text-sm">
           {avisoMetodo}
         </p>
+        {/* Plano 21B (T8): o texto que os campos preenchidos pela IA apontam; o painel fica montado (escondido) com outro método */}
+        <span id="preenchido-pela-ia" className="sr-only">
+          {MSG_LEITURA_BIA.preenchidoPelaIa}
+        </span>
+        <LeituraBia b={bia} visivel={metodo === 'bioimpedancia'} />
         {metodo === 'dobras' && (
           <>
             <fieldset className="min-w-0 space-y-1">
@@ -566,7 +631,7 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
                       value={v.bia_equipamento ?? ''}
                       onChange={(e) => mudar('bia_equipamento', e.target.value)}
                       aria-invalid={erros.bia_equipamento ? true : undefined}
-                      aria-describedby={descricao(erros.bia_equipamento && 'bia_equipamento-erro')}
+                      aria-describedby={descricao(iaNomes.has('bia_equipamento') && 'preenchido-pela-ia', erros.bia_equipamento && 'bia_equipamento-erro')}
                       className={CAMPO}
                     />
                     <Erro id="bia_equipamento-erro">{erros.bia_equipamento}</Erro>

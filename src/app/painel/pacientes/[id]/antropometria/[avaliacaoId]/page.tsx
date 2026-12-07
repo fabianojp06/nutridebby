@@ -5,7 +5,7 @@ import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { classeDoBotao, BotaoLink } from '@/components/ui/botao';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { avaliacaoDetalhada } from '@/modules/pacientes/antropometria';
-import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
+import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, GRUPOS_DE_CIRCUNFERENCIA, MSG_ANTROPO, MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { MSG_BLOQUEADO, MSG_CADASTRO_INCOMPLETO } from '@/modules/pacientes/base';
 import { formatarData, formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { classificarImc, faixaDePesoPeloImc, gestacao, rcq, superficieCorporal } from '@/modules/pacientes/ferramentas-avaliacao';
@@ -31,6 +31,11 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
+/** Plano 21B (US-644, RN-651): "IA · conferido em {data}" em TEXTO (nunca só cor), só no valor que veio da IA. */
+function MarcaIa({ texto }: { texto: string }) {
+  return <span className="ml-2 rounded-full border border-borda px-2 py-0.5 text-sm">{texto}</span>;
+}
+
 /**
  * Plano 21 (US-330 a US-337, spec §7): o detalhe da avaliação, lido por `avaliacaoDetalhada` (auditado, RN-367; outro
  * paciente ou id inexistente → 404). Medidas com "(estimado)"; classificação, RCQ, faixa de peso, superfície corporal e
@@ -53,6 +58,9 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
   const status = ok === 'alterada' ? [M.alterada, versao && M.recalculado(versao), cadastro === 'incompleto' && MSG_CADASTRO_INCOMPLETO].filter(Boolean).join(' ') : null;
   // RN-350 (revisão da T6): o bloqueio no meio da exclusão volta com `?erro=bloqueado`, no `role="alert"` sempre montado
   const recusa = erro === 'bloqueado' ? MSG_BLOQUEADO : null;
+
+  // Plano 21B (US-644): a marca de origem por valor — o id do campo → "IA · conferido em {data}" (a data no fuso do consultório)
+  const marcaDe = (id: string): ReactNode => (r.origem?.campos.includes(id as never) ? <MarcaIa texto={MSG_LEITURA_BIA.marcaOrigem(formatarDataNoFuso(r.origem.conferidoEm, tenant.fuso))} /> : null);
 
   const circ = a.circunferencias;
   const valor = (k: string) => (typeof circ[k] === 'number' ? formatarDecimal(circ[k], 1) : '—');
@@ -147,7 +155,10 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
           {M.tituloMedidas}
         </h3>
         <dl className="space-y-1">
-          <Item rotulo={M.colunas.peso}>{pesoNaTela(a)}</Item>
+          <Item rotulo={M.colunas.peso}>
+            {pesoNaTela(a)}
+            {marcaDe('peso_kg')}
+          </Item>
           <Item rotulo={M.colunas.altura}>{alturaNaTela(a)}</Item>
           <Item rotulo={M.colunas.imc}>{decimalOuTraco(imcDaLinha, 2)}</Item>
           <Item rotulo={M.colunas.fase}>{M.fases[fase]}</Item>
@@ -248,13 +259,29 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
               const texto = c.id === 'jejum' ? (x === true ? M.jejum.sim : M.jejum.nao) : typeof x === 'number' ? formatarDecimal(x, c.unidade === 'nivel' ? 0 : c.unidade === 'anos' ? casasDecimais(x) : 2) : '—';
               // AF-D50: idade metabólica e gordura visceral são do equipamento, sem cor nem classificação do sistema
               const doEquipamento = (c.id === 'idade_metabolica' || c.id === 'gordura_visceral_nivel') && equipamento ? ` · ${M.doEquipamento(equipamento)}` : '';
-              return <Item key={c.id} rotulo={c.rotulo}>{`${texto}${doEquipamento}`}</Item>;
+              return (
+                <Item key={c.id} rotulo={c.rotulo}>
+                  {`${texto}${doEquipamento}`}
+                  {marcaDe(c.id)}
+                </Item>
+              );
             })}
-          {metodo === 'bioimpedancia' && equipamento && <Item rotulo={CAMPOS_BIA.find((c) => c.id === 'equipamento')!.rotulo}>{equipamento}</Item>}
+          {metodo === 'bioimpedancia' && equipamento && (
+            <Item rotulo={CAMPOS_BIA.find((c) => c.id === 'equipamento')!.rotulo}>
+              {equipamento}
+              {marcaDe('equipamento')}
+            </Item>
+          )}
           {a.densidade !== null && <Item rotulo={M.camposDaVersao.densidade}>{formatarDecimal(a.densidade, 5)}</Item>}
-          {a.percGordura !== null && <Item rotulo={M.colunas.percGordura}>{formatarDecimal(a.percGordura, 2)}</Item>}
+          {a.percGordura !== null && (
+            <Item rotulo={M.colunas.percGordura}>
+              {formatarDecimal(a.percGordura, 2)}
+              {metodo === 'bioimpedancia' && marcaDe('perc_gordura')}
+            </Item>
+          )}
         </dl>
         {a.densidade !== null && <p className="text-sm text-suave">{M.conversao}</p>}
+        {r.origem && <p className="text-sm text-suave">{MSG_LEITURA_BIA.notaOrigem}</p>}
         {populacao.map((t) => (
           <p key={t} className="text-sm">
             {t}

@@ -159,6 +159,17 @@ function conferirIa(e: { NODE_ENV: string; APP_URL: string; IA_PROVEDOR?: string
  * App e worker (os dois decidem pelo `agora()`); recusada em produção (`conferirE2eAgora`), como o `SESSAO_TESTE_MS`.
  */
 const e2eAgora = opcional(z.string().refine((v) => lerE2eAgora(v) !== null, { message: MENSAGEM_E2E_AGORA }).optional());
+/**
+ * Plano 21B (LB-D39, T8): só E2E e conferência visual — liga a leitura do relatório da balança sem mexer na constante
+ * `LEITURA_BIOIMPEDANCIA.liberada` (que só o PR 4 muda). Só o valor '1'; App e worker; recusada em produção
+ * (`conferirE2eLiberarBia`), como o `E2E_AGORA`. `leituraBiaLiberada()` repete a recusa ao ler.
+ */
+const e2eLiberarBia = opcional(z.literal('1', { message: 'E2E_LIBERAR_BIA só aceita o valor 1' }).optional());
+function conferirE2eLiberarBia(e: { NODE_ENV: string; APP_URL: string; E2E_LIBERAR_BIA?: '1' }, ctx: z.RefinementCtx): void {
+  if (e.E2E_LIBERAR_BIA !== undefined && emProducao(e)) {
+    ctx.addIssue({ code: 'custom', path: ['E2E_LIBERAR_BIA'], message: 'E2E_LIBERAR_BIA só fora de produção (liga a leitura do relatório da balança; é só do E2E)' });
+  }
+}
 /** A recusa em produção de verdade, igual no app e no worker (o E2E roda `next start` como produção em localhost). */
 function conferirE2eAgora(e: { NODE_ENV: string; APP_URL: string; E2E_AGORA?: string }, ctx: z.RefinementCtx): void {
   if (e.E2E_AGORA !== undefined && emProducao(e)) {
@@ -245,10 +256,12 @@ const appSchema = serverSchema
         .optional(),
     ),
     E2E_AGORA: e2eAgora,
+    E2E_LIBERAR_BIA: e2eLiberarBia,
   })
   .superRefine((e, ctx) => {
     conferirIa(e, ctx);
     conferirE2eAgora(e, ctx);
+    conferirE2eLiberarBia(e, ctx);
     conferirGoogle(e, ctx);
     if (e.SESSAO_TESTE_MS !== undefined && emProducao(e)) {
       ctx.addIssue({ code: 'custom', path: ['SESSAO_TESTE_MS'], message: 'SESSAO_TESTE_MS só fora de produção (encurta a sessão; é só do E2E)' });
@@ -360,6 +373,7 @@ const workerSchema = serverSchema
         .optional(),
     ),
     E2E_AGORA: e2eAgora,
+    E2E_LIBERAR_BIA: e2eLiberarBia,
   })
   .transform((e) => ({
     ...e,
@@ -369,6 +383,7 @@ const workerSchema = serverSchema
   .superRefine((e, ctx) => {
     conferirIa(e, ctx);
     conferirE2eAgora(e, ctx);
+    conferirE2eLiberarBia(e, ctx);
     conferirGoogle(e, ctx);
     if (Boolean(e.AWS_ACCESS_KEY_ID) !== Boolean(e.AWS_SECRET_ACCESS_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['AWS_ACCESS_KEY_ID'], message: 'Configure AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY juntas (ou nenhuma)' });

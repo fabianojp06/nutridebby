@@ -17,6 +17,7 @@ import {
   iaNutriConsentimentos,
   iaNutriMensagens,
   iaNutriParticipacoes,
+  iaAutorizacoes,
   lembretesRotina,
   locaisAtendimento,
   mealPlans,
@@ -52,7 +53,7 @@ import { chaveAtual, marcaNaTransacao, modeloDoFormulario } from '@/modules/form
 import { configIA } from '@/modules/ia/modo';
 import { LIMITE_DIA, RETENCAO_DIAS } from '@/modules/ia/nutri-paciente/constantes';
 import { consentimentoVigente, ultimoEvento } from '@/modules/ia/nutri-paciente/estado';
-import { IA_ADITIVO_VERSAO, IA_NUTRI_TERMO_VERSAO } from '@/modules/ia/textos-legais';
+import { AUTORIZACAO_IA_USOS, AUTORIZACAO_IA_USOS_1_2, AUTORIZACAO_IA_VERSAO, IA_ADITIVO_VERSAO, IA_BIA_ADITIVO_VERSAO, IA_NUTRI_TERMO_VERSAO } from '@/modules/ia/textos-legais';
 import { ligarConteudo, ligarLista } from '@/modules/plano-alimentar/ligados';
 import { listarListas, salvarLista } from '@/modules/plano-alimentar/listas';
 import { publicarPlano } from '@/modules/plano-alimentar/publicacao';
@@ -1641,6 +1642,39 @@ for (const [cred, slug, nome] of [
     const resultado = await publicarPlano(ctxNutri, p.id, planId, { db });
     if (resultado.avisos) throw new Error(`plano da ${cred.email} não publicado: ${resultado.avisos.join(' ')}`);
   }
+}
+
+// Plano 21B (T9, m10): o consultório e o paciente PRÓPRIOS da leitura do relatório da balança, NOVOS a cada execução — o
+// aditivo 1.3 aceito e a autorização 1.2 (os 4 usos) ficam só aqui, para `autorizacao-ia.spec.ts` e `ia-laudos.spec.ts`
+// continuarem vendo as versões de hoje nos consultórios compartilhados. A autorização é gravada pelo único caminho que a
+// política `paciente_autorizacao_propria` aceita sem conta de login (sessão de paciente `semConta`). Credenciais copiadas nas specs.
+export const E2E_BIA_NUTRI = { email: 'bia-nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_BIA_PACIENTE = { nome: 'Paciente Balança E2E', nascimento: '1988-03-14' };
+export const E2E_BIA_PACIENTE_ANTIGO = { nome: 'Paciente Autorização Antiga E2E', nascimento: '1985-07-02' };
+const [consultorioBia] = await db
+  .insert(tenants)
+  .values({ slug: `e2e-bia-${sufixo}`, nomeExibicao: 'Consultório Balança E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...IA, iaAditivoVersao: IA_BIA_ADITIVO_VERSAO })
+  .returning({ id: tenants.id });
+await db.delete(user).where(eq(user.email, E2E_BIA_NUTRI.email));
+const biaNutriId = randomUUID();
+await db.insert(user).values({ id: biaNutriId, name: 'Nutri Balança E2E', email: E2E_BIA_NUTRI.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioBia.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: biaNutriId, accountId: biaNutriId, providerId: 'credential', password: await hashPassword(E2E_BIA_NUTRI.password) });
+const ctxBiaNutri: TenantContext = { tenantId: consultorioBia.id, role: 'nutri', actorUserId: biaNutriId };
+for (const [paciente, versao, usos] of [
+  [E2E_BIA_PACIENTE, '1.2', [...AUTORIZACAO_IA_USOS_1_2]],
+  // a autorização 1.1 vigente: sem o uso novo ("semUsoBia", CS-643)
+  [E2E_BIA_PACIENTE_ANTIGO, AUTORIZACAO_IA_VERSAO, [...AUTORIZACAO_IA_USOS]],
+] as const) {
+  const [p] = await withTenant(
+    ctxBiaNutri,
+    (tx) => tx.insert(patients).values({ tenantId: consultorioBia.id, nome: paciente.nome, dataNascimento: paciente.nascimento, sexo: 'F', email: `bia-${randomUUID().slice(0, 8)}@nutridebby.test` }).returning({ id: patients.id }),
+    db,
+  );
+  await withTenant(
+    { tenantId: consultorioBia.id, role: 'paciente', patientId: p.id, semConta: true },
+    (tx) => tx.insert(iaAutorizacoes).values({ tenantId: consultorioBia.id, patientId: p.id, evento: 'autorizou', canal: 'link', emailHmac: 'hmac-e2e', versao, usos: [...usos], destino: 'teste' }),
+    db,
+  );
 }
 
 await stopBoss(); // a publicação do plano enfileira o PDF

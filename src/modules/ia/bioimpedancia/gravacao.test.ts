@@ -49,7 +49,7 @@ async function cena(status: 'pronta' | 'na_fila' | 'processando' | 'falhou' | 'd
   const C = await cenaDeBia(app.db, { autorizacao: o.autorizacao });
   const r = await relatorioDaFabrica(app.db, C.T.ctx, C.p.id, {
     dataDir, conteudo: await pdfDeTeste({ paginas: 1 }), status, enviadoEm: o.enviado ? agora : undefined,
-    extra: { ...(status === 'falhou' ? { erro: (o.erro ?? 'provedor_indisponivel') as never } : {}), ...(status === 'pronta' ? { resultado: resultado(), expiraEm: new Date(Date.now() + (o.vencida ? -5000 : 86_400_000)) } : {}), ...(o.enviado ? { saiuEm: agora, destino: 'teste' } : {}) },
+    extra: { ...(status === 'falhou' ? { erro: (o.erro ?? 'provedor_indisponivel') as never } : {}), ...(status === 'pronta' ? { resultado: resultado(), expiraEm: new Date(o.vencida ? agora.getTime() - 5000 : Date.now() + 86_400_000) } : {}), ...(o.enviado ? { saiuEm: agora, destino: 'teste' } : {}) },
   });
   await reservaDaTarefa(app.db, C.T.ctx, r.tarefaId);
   return { C, ...r };

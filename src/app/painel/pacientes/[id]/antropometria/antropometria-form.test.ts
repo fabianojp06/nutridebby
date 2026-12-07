@@ -5,6 +5,7 @@ import { comItem } from '../../../../../../test/formulas';
 import { GRUPOS_DE_CIRCUNFERENCIA, IDS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
 import { REFERENCIAS } from '@/modules/pacientes/ferramentas-avaliacao';
 import { DOBRAS, PROTOCOLOS, type Sexo } from '@/modules/pacientes/formulas-composicao';
+import type { IaNaLeituraBia } from '@/modules/ia/bioimpedancia/estado';
 import { AntropometriaForm } from './antropometria-form';
 import { legadosDaAvaliacao, SECOES } from './valores-do-formulario';
 
@@ -229,5 +230,47 @@ describe('formulário da avaliação em seções (spec §7)', () => {
     await ligar(Object.keys(REFERENCIAS), () => {
       for (const o of [{}, { inicial: comDobras({ pesoKg: '70', alturaCm: '165', circ_cintura: '80', circ_quadril: '100' }) }]) expect(html(o)).not.toMatch(/diagn[óo]stico/i);
     });
+  });
+});
+
+
+describe('Plano 21B (T8, §7.1): o painel de leitura do relatório dentro do formulário', () => {
+  const comPainel = (estado: IaNaLeituraBia, o: Extra = {}) =>
+    renderToStaticMarkup(
+      createElement(AntropometriaForm, {
+        acao: async () => ({}), modo: o.modo ?? 'nova', hoje: '2026-11-17', sexo: 'F', dataNascimento: '1991-03-10', perfilHref: PERFIL, somenteLeitura: false,
+        leituraBia: { patientId: '00000000-0000-4000-8000-0000000000a1', nomePaciente: 'Ana Souza', estado }, inicial: o.inicial,
+      }),
+    );
+  it('com a função desligada (sem a prop, ou `nada`) o formulário é o de hoje, byte a byte', () => {
+    expect(comPainel({ tipo: 'nada' })).toBe(html());
+    expect(html()).not.toContain('leitura-bia-titulo');
+  });
+  it('com o envio: o painel dentro da seção "Composição corporal", escondido enquanto o método não é "Bioimpedância"', () => {
+    const h = comPainel({ tipo: 'envio', avisoDaCota: null });
+    expect(h).toMatch(/<section aria-labelledby="leitura-bia-titulo"[^>]*\shidden=""/);
+    expect(h).toContain('Ler o relatório da balança com IA');
+    const bia = comPainel({ tipo: 'envio', avisoDaCota: null }, { inicial: comDobras({ metodo: 'bioimpedancia', protocolo: 'nenhum' }) });
+    expect(bia).not.toMatch(/<section aria-labelledby="leitura-bia-titulo"[^>]*\shidden/);
+  });
+  it('nada do painel no FormData do "Salvar": sem name no arquivo; sem os ocultos importacao, ia_campos e anexar_relatorio antes de haver importação', () => {
+    const h = comPainel({ tipo: 'envio', avisoDaCota: null }, { inicial: comDobras({ metodo: 'bioimpedancia', protocolo: 'nenhum' }) });
+    expect(h).toMatch(/<input id="relatorio-bia" type="file"(?![^>]*\sname=)/);
+    for (const oculto of ['importacao', 'ia_campos', 'anexar_relatorio']) expect(h).not.toContain(`name="${oculto}"`);
+  });
+  it('o "Salvar" continua o ÚNICO botão de envio (o primeiro submit da árvore): os do painel são type="button"', () => {
+    const h = comPainel({ tipo: 'pendente', pendente: { tarefaId: 't', criadoEm: '20/11/2026', status: 'pronta', motivo: null } }, { inicial: comDobras({ metodo: 'bioimpedancia', protocolo: 'nenhum' }) });
+    const submits = [...h.matchAll(/<button(?![^>]*type="button")[^>]*>/g)].length;
+    const botoes = [...h.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+    // todo botão do painel é type="button"; os submits são só os que já existiam (o "Salvar")
+    expect(botoes.filter((b) => !b.includes('type="button"')).length).toBe(submits);
+    expect(html().match(/<button(?![^>]*type="button")[^>]*>/g)?.length).toBe(comPainel({ tipo: 'nada' }).match(/<button(?![^>]*type="button")[^>]*>/g)?.length);
+    expect(h.match(/<button(?![^>]*type="button")[^>]*>/g)?.length).toBe(html().match(/<button(?![^>]*type="button")[^>]*>/g)?.length);
+  });
+  it('a edição da avaliação não tem painel (LB-D14)', () => {
+    expect(comPainel({ tipo: 'nada' }, { modo: 'edicao' })).not.toContain('leitura-bia-titulo');
+  });
+  it('o texto que os campos preenchidos pela IA apontam existe uma vez, para o aria-describedby', () => {
+    expect(comPainel({ tipo: 'envio', avisoDaCota: null })).toContain('id="preenchido-pela-ia"');
   });
 });
