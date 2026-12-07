@@ -1,5 +1,5 @@
 {
-  "id": "88b90337-ee6e-4c33-9cc3-19366fadd581",
+  "id": "a8977648-b2ab-4097-ad4e-d95699703033",
   "prevId": "f72aea61-ed12-4ae8-9da4-0c9b423126f3",
   "version": "7",
   "dialect": "postgresql",
@@ -58,56 +58,56 @@
         "consents_user_id_user_id_fk": {
           "name": "consents_user_id_user_id_fk",
           "tableFrom": "consents",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "consents_tenant_id_tenants_id_fk": {
           "name": "consents_tenant_id_tenants_id_fk",
           "tableFrom": "consents",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "consents_paciente_fk": {
           "name": "consents_paciente_fk",
           "tableFrom": "consents",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "consents_titular_termo_unique": {
           "name": "consents_titular_termo_unique",
-          "nullsNotDistinct": true,
           "columns": [
             "user_id",
             "termo_versao",
             "tenant_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -192,9 +192,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "invites_user_pendente_idx": {
           "name": "invites_user_pendente_idx",
@@ -207,10 +207,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"invites\".\"usado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"invites\".\"usado_em\" is null",
+          "concurrently": false
         },
         "invites_paciente_pendente_idx": {
           "name": "invites_paciente_pendente_idx",
@@ -223,63 +223,63 @@
             }
           ],
           "isUnique": true,
-          "where": "\"invites\".\"usado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"invites\".\"usado_em\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "invites_user_id_user_id_fk": {
           "name": "invites_user_id_user_id_fk",
           "tableFrom": "invites",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "invites_tenant_id_tenants_id_fk": {
           "name": "invites_tenant_id_tenants_id_fk",
           "tableFrom": "invites",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "invites_paciente_fk": {
           "name": "invites_paciente_fk",
           "tableFrom": "invites",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "invites_token_hash_unique": {
           "name": "invites_token_hash_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -374,39 +374,39 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "aniversario_autorizacoes_tenant_id_tenants_id_fk": {
           "name": "aniversario_autorizacoes_tenant_id_tenants_id_fk",
           "tableFrom": "aniversario_autorizacoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "aniversario_autorizacoes_paciente_fk": {
           "name": "aniversario_autorizacoes_paciente_fk",
           "tableFrom": "aniversario_autorizacoes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -577,9 +577,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "appointments_paciente_idx": {
           "name": "appointments_paciente_idx",
@@ -604,9 +604,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "appointments_local_idx": {
           "name": "appointments_local_idx",
@@ -631,91 +631,91 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "appointments_tenant_id_tenants_id_fk": {
           "name": "appointments_tenant_id_tenants_id_fk",
           "tableFrom": "appointments",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "appointments_paciente_fk": {
           "name": "appointments_paciente_fk",
           "tableFrom": "appointments",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "appointments_remarcada_de_fk": {
           "name": "appointments_remarcada_de_fk",
           "tableFrom": "appointments",
-          "tableTo": "appointments",
           "columnsFrom": [
             "tenant_id",
             "remarcada_de"
           ],
+          "tableTo": "appointments",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "appointments_local_fk": {
           "name": "appointments_local_fk",
           "tableFrom": "appointments",
-          "tableTo": "locais_atendimento",
           "columnsFrom": [
             "tenant_id",
             "local_id",
             "modalidade"
           ],
+          "tableTo": "locais_atendimento",
           "columnsTo": [
             "tenant_id",
             "id",
             "tipo"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "appointments_tenant_id_unique": {
           "name": "appointments_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "appointments_tenant_paciente_id_unique": {
           "name": "appointments_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -825,24 +825,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "availability_blocks_tenant_id_tenants_id_fk": {
           "name": "availability_blocks_tenant_id_tenants_id_fk",
           "tableFrom": "availability_blocks",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -946,41 +946,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "availability_rules_tenant_id_tenants_id_fk": {
           "name": "availability_rules_tenant_id_tenants_id_fk",
           "tableFrom": "availability_rules",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "availability_rules_local_fk": {
           "name": "availability_rules_local_fk",
           "tableFrom": "availability_rules",
-          "tableTo": "locais_atendimento",
           "columnsFrom": [
             "tenant_id",
             "local_id",
             "modalidade"
           ],
+          "tableTo": "locais_atendimento",
           "columnsTo": [
             "tenant_id",
             "id",
             "tipo"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1111,10 +1111,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"locais_atendimento\".\"principal\" and \"locais_atendimento\".\"arquivado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"locais_atendimento\".\"principal\" and \"locais_atendimento\".\"arquivado_em\" is null",
+          "concurrently": false
         },
         "locais_atendimento_nome_unique": {
           "name": "locais_atendimento_nome_unique",
@@ -1127,43 +1127,43 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"locais_atendimento\".\"arquivado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"locais_atendimento\".\"arquivado_em\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "locais_atendimento_tenant_id_tenants_id_fk": {
           "name": "locais_atendimento_tenant_id_tenants_id_fk",
           "tableFrom": "locais_atendimento",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "locais_atendimento_tenant_id_tipo_unique": {
           "name": "locais_atendimento_tenant_id_tipo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id",
             "tipo"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1341,10 +1341,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"notifications\".\"tipo\" = 'conteudo_novo'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"notifications\".\"tipo\" = 'conteudo_novo'",
+          "concurrently": false
         },
         "notifications_versao_unique": {
           "name": "notifications_versao_unique",
@@ -1375,10 +1375,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"notifications\".\"tipo\" in ('lembrete_24h', 'lembrete_2h')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"notifications\".\"tipo\" in ('lembrete_24h', 'lembrete_2h')",
+          "concurrently": false
         },
         "notifications_aniversario_unique": {
           "name": "notifications_aniversario_unique",
@@ -1397,16 +1397,16 @@
             },
             {
               "expression": "(date_part('year', timezone('UTC', \"agendada_para\")))",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"notifications\".\"tipo\" = 'aniversario'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"notifications\".\"tipo\" = 'aniversario'",
+          "concurrently": false
         },
         "notifications_devidas_idx": {
           "name": "notifications_devidas_idx",
@@ -1431,9 +1431,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "notifications_envios_idx": {
           "name": "notifications_envios_idx",
@@ -1458,9 +1458,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "notifications_consulta_inicio_idx": {
           "name": "notifications_consulta_inicio_idx",
@@ -1479,66 +1479,66 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "notifications_tenant_id_tenants_id_fk": {
           "name": "notifications_tenant_id_tenants_id_fk",
           "tableFrom": "notifications",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "notifications_paciente_fk": {
           "name": "notifications_paciente_fk",
           "tableFrom": "notifications",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "notifications_consulta_fk": {
           "name": "notifications_consulta_fk",
           "tableFrom": "notifications",
-          "tableTo": "appointments",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "appointment_id"
           ],
+          "tableTo": "appointments",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "notifications_provider_msg_id_unique": {
           "name": "notifications_provider_msg_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "provider_msg_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1744,9 +1744,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "public_booking_requests_criado_idx": {
           "name": "public_booking_requests_criado_idx",
@@ -1765,9 +1765,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "public_booking_requests_aguardando_idx": {
           "name": "public_booking_requests_aguardando_idx",
@@ -1786,10 +1786,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"public_booking_requests\".\"aguardando_desde\" is not null and \"public_booking_requests\".\"resolvido_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"public_booking_requests\".\"aguardando_desde\" is not null and \"public_booking_requests\".\"resolvido_em\" is null",
+          "concurrently": false
         },
         "public_booking_requests_aguardando_email_unique": {
           "name": "public_booking_requests_aguardando_email_unique",
@@ -1802,73 +1802,73 @@
             },
             {
               "expression": "lower(\"email\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"public_booking_requests\".\"aguardando_desde\" is not null and \"public_booking_requests\".\"resolvido_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"public_booking_requests\".\"aguardando_desde\" is not null and \"public_booking_requests\".\"resolvido_em\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "public_booking_requests_tenant_id_tenants_id_fk": {
           "name": "public_booking_requests_tenant_id_tenants_id_fk",
           "tableFrom": "public_booking_requests",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "public_booking_requests_consulta_fk": {
           "name": "public_booking_requests_consulta_fk",
           "tableFrom": "public_booking_requests",
-          "tableTo": "appointments",
           "columnsFrom": [
             "tenant_id",
             "appointment_id"
           ],
+          "tableTo": "appointments",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "public_booking_requests_local_fk": {
           "name": "public_booking_requests_local_fk",
           "tableFrom": "public_booking_requests",
-          "tableTo": "locais_atendimento",
           "columnsFrom": [
             "tenant_id",
             "local_id",
             "modalidade"
           ],
+          "tableTo": "locais_atendimento",
           "columnsTo": [
             "tenant_id",
             "id",
             "tipo"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "public_booking_requests_token_hash_unique": {
           "name": "public_booking_requests_token_hash_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1998,51 +1998,51 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "push_subscriptions_tenant_id_tenants_id_fk": {
           "name": "push_subscriptions_tenant_id_tenants_id_fk",
           "tableFrom": "push_subscriptions",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "push_subscriptions_paciente_fk": {
           "name": "push_subscriptions_paciente_fk",
           "tableFrom": "push_subscriptions",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "push_subscriptions_vinculo_endpoint_unique": {
           "name": "push_subscriptions_vinculo_endpoint_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "endpoint"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2142,32 +2142,32 @@
         "whatsapp_conexoes_tenant_id_tenants_id_fk": {
           "name": "whatsapp_conexoes_tenant_id_tenants_id_fk",
           "tableFrom": "whatsapp_conexoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "whatsapp_conexoes_tenant_id_unique": {
           "name": "whatsapp_conexoes_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "whatsapp_conexoes_instancia_unique": {
           "name": "whatsapp_conexoes_instancia_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "instancia"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2254,49 +2254,49 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "food_measures_tenant_id_tenants_id_fk": {
           "name": "food_measures_tenant_id_tenants_id_fk",
           "tableFrom": "food_measures",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "food_measures_food_id_foods_id_fk": {
           "name": "food_measures_food_id_foods_id_fk",
           "tableFrom": "food_measures",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "food_measures_nome_unique": {
           "name": "food_measures_nome_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "food_id",
             "nome"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2443,9 +2443,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "foods_grupo_idx": {
           "name": "foods_grupo_idx",
@@ -2458,42 +2458,42 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "foods_tenant_id_tenants_id_fk": {
           "name": "foods_tenant_id_tenants_id_fk",
           "tableFrom": "foods",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "foods_taco_id_unique": {
           "name": "foods_taco_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "taco_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "foods_fonte_ref_unique": {
           "name": "foods_fonte_ref_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "fonte",
             "fonte_ref"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2630,24 +2630,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2692,10 +2692,10 @@
       "uniqueConstraints": {
         "rate_limit_key_unique": {
           "name": "rate_limit_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2769,34 +2769,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2865,9 +2865,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "twoFactor_userId_idx": {
           "name": "twoFactor_userId_idx",
@@ -2880,24 +2880,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "two_factor_user_id_user_id_fk": {
           "name": "two_factor_user_id_user_id_fk",
           "tableFrom": "two_factor",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3001,25 +3001,25 @@
         "user_tenant_id_tenants_id_fk": {
           "name": "user_tenant_id_tenants_id_fk",
           "tableFrom": "user",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3095,9 +3095,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -3210,10 +3210,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"anthropometry_files\".\"tipo\" = 'foto'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"anthropometry_files\".\"tipo\" = 'foto'",
+          "concurrently": false
         },
         "anthropometry_files_laudo_unico": {
           "name": "anthropometry_files_laudo_unico",
@@ -3226,10 +3226,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"anthropometry_files\".\"tipo\" = 'laudo_equipamento'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"anthropometry_files\".\"tipo\" = 'laudo_equipamento'",
+          "concurrently": false
         },
         "anthropometry_files_avaliacao_idx": {
           "name": "anthropometry_files_avaliacao_idx",
@@ -3254,79 +3254,79 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "anthropometry_files_tenant_id_tenants_id_fk": {
           "name": "anthropometry_files_tenant_id_tenants_id_fk",
           "tableFrom": "anthropometry_files",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_files_arquivo_path_stored_files_caminho_fk": {
           "name": "anthropometry_files_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "anthropometry_files",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_files_paciente_fk": {
           "name": "anthropometry_files_paciente_fk",
           "tableFrom": "anthropometry_files",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_files_avaliacao_fk": {
           "name": "anthropometry_files_avaliacao_fk",
           "tableFrom": "anthropometry_files",
-          "tableTo": "anthropometry",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "anthropometry_id"
           ],
+          "tableTo": "anthropometry",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "anthropometry_files_arquivo_unique": {
           "name": "anthropometry_files_arquivo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "arquivo_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3457,67 +3457,67 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "anthropometry_versoes_tenant_id_tenants_id_fk": {
           "name": "anthropometry_versoes_tenant_id_tenants_id_fk",
           "tableFrom": "anthropometry_versoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_versoes_paciente_fk": {
           "name": "anthropometry_versoes_paciente_fk",
           "tableFrom": "anthropometry_versoes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_versoes_avaliacao_fk": {
           "name": "anthropometry_versoes_avaliacao_fk",
           "tableFrom": "anthropometry_versoes",
-          "tableTo": "anthropometry",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "anthropometry_id"
           ],
+          "tableTo": "anthropometry",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "anthropometry_versoes_versao_unique": {
           "name": "anthropometry_versoes_versao_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "anthropometry_id",
             "versao"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3587,34 +3587,34 @@
         "listas_substituicao_tenant_id_tenants_id_fk": {
           "name": "listas_substituicao_tenant_id_tenants_id_fk",
           "tableFrom": "listas_substituicao",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "listas_substituicao_tenant_id_unique": {
           "name": "listas_substituicao_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "listas_substituicao_nome_unique": {
           "name": "listas_substituicao_nome_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "nome"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3693,38 +3693,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "listas_substituicao_grupos_lista_fk": {
           "name": "listas_substituicao_grupos_lista_fk",
           "tableFrom": "listas_substituicao_grupos",
-          "tableTo": "listas_substituicao",
           "columnsFrom": [
             "tenant_id",
             "lista_id"
           ],
+          "tableTo": "listas_substituicao",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "listas_substituicao_grupos_tenant_lista_id_unique": {
           "name": "listas_substituicao_grupos_tenant_lista_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "lista_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3821,9 +3821,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "listas_substituicao_itens_alimento_idx": {
           "name": "listas_substituicao_itens_alimento_idx",
@@ -3836,41 +3836,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "listas_substituicao_itens_food_id_foods_id_fk": {
           "name": "listas_substituicao_itens_food_id_foods_id_fk",
           "tableFrom": "listas_substituicao_itens",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "listas_substituicao_itens_grupo_fk": {
           "name": "listas_substituicao_itens_grupo_fk",
           "tableFrom": "listas_substituicao_itens",
-          "tableTo": "listas_substituicao_grupos",
           "columnsFrom": [
             "tenant_id",
             "lista_id",
             "grupo_id"
           ],
+          "tableTo": "listas_substituicao_grupos",
           "columnsTo": [
             "tenant_id",
             "lista_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3972,35 +3972,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "refeicoes_modelo_tenant_id_tenants_id_fk": {
           "name": "refeicoes_modelo_tenant_id_tenants_id_fk",
           "tableFrom": "refeicoes_modelo",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "refeicoes_modelo_tenant_id_unique": {
           "name": "refeicoes_modelo_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4105,9 +4105,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "refeicoes_modelo_itens_alimento_idx": {
           "name": "refeicoes_modelo_itens_alimento_idx",
@@ -4120,68 +4120,68 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "refeicoes_modelo_itens_food_id_foods_id_fk": {
           "name": "refeicoes_modelo_itens_food_id_foods_id_fk",
           "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "refeicoes_modelo_itens_refeicao_fk": {
           "name": "refeicoes_modelo_itens_refeicao_fk",
           "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "refeicoes_modelo",
           "columnsFrom": [
             "tenant_id",
             "refeicao_id"
           ],
+          "tableTo": "refeicoes_modelo",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "refeicoes_modelo_itens_principal_fk": {
           "name": "refeicoes_modelo_itens_principal_fk",
           "tableFrom": "refeicoes_modelo_itens",
-          "tableTo": "refeicoes_modelo_itens",
           "columnsFrom": [
             "tenant_id",
             "refeicao_id",
             "substitui_item_id"
           ],
+          "tableTo": "refeicoes_modelo_itens",
           "columnsTo": [
             "tenant_id",
             "refeicao_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "refeicoes_modelo_itens_tenant_refeicao_id_unique": {
           "name": "refeicoes_modelo_itens_tenant_refeicao_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "refeicao_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4253,34 +4253,34 @@
         "referencias_nutrientes_tenant_id_tenants_id_fk": {
           "name": "referencias_nutrientes_tenant_id_tenants_id_fk",
           "tableFrom": "referencias_nutrientes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "referencias_nutrientes_tenant_id_unique": {
           "name": "referencias_nutrientes_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "referencias_nutrientes_nome_unique": {
           "name": "referencias_nutrientes_nome_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "nome"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4357,9 +4357,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "content_audience_etiqueta_idx": {
           "name": "content_audience_etiqueta_idx",
@@ -4378,75 +4378,75 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "content_audience_conteudo_fk": {
           "name": "content_audience_conteudo_fk",
           "tableFrom": "content_audience",
-          "tableTo": "contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
+          "tableTo": "contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "content_audience_paciente_fk": {
           "name": "content_audience_paciente_fk",
           "tableFrom": "content_audience",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "content_audience_etiqueta_fk": {
           "name": "content_audience_etiqueta_fk",
           "tableFrom": "content_audience",
-          "tableTo": "patient_tags",
           "columnsFrom": [
             "tenant_id",
             "tag_id"
           ],
+          "tableTo": "patient_tags",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "content_audience_paciente_unique": {
           "name": "content_audience_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "content_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "content_audience_etiqueta_unique": {
           "name": "content_audience_etiqueta_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "content_id",
             "tag_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4513,52 +4513,52 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "content_favorites_conteudo_fk": {
           "name": "content_favorites_conteudo_fk",
           "tableFrom": "content_favorites",
-          "tableTo": "contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
+          "tableTo": "contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "content_favorites_paciente_fk": {
           "name": "content_favorites_paciente_fk",
           "tableFrom": "content_favorites",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "content_favorites_unique": {
           "name": "content_favorites_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "content_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4620,52 +4620,52 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "content_views_conteudo_fk": {
           "name": "content_views_conteudo_fk",
           "tableFrom": "content_views",
-          "tableTo": "contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
+          "tableTo": "contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "content_views_paciente_fk": {
           "name": "content_views_paciente_fk",
           "tableFrom": "content_views",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "content_views_unique": {
           "name": "content_views_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "content_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4805,9 +4805,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "contents_etiquetas_idx": {
           "name": "contents_etiquetas_idx",
@@ -4820,76 +4820,76 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "gin",
-          "with": {}
+          "concurrently": false
         },
         "contents_busca_idx": {
           "name": "contents_busca_idx",
           "columns": [
             {
               "expression": "to_tsvector('portuguese', app_unaccent(\"titulo\" || ' ' || \"resumo\"))",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "gin",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "contents_tenant_id_tenants_id_fk": {
           "name": "contents_tenant_id_tenants_id_fk",
           "tableFrom": "contents",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "contents_capa_path_stored_files_caminho_fk": {
           "name": "contents_capa_path_stored_files_caminho_fk",
           "tableFrom": "contents",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "capa_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "contents_pdf_path_stored_files_caminho_fk": {
           "name": "contents_pdf_path_stored_files_caminho_fk",
           "tableFrom": "contents",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "pdf_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "contents_tenant_id_unique": {
           "name": "contents_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5027,9 +5027,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_ingredients_alimento_idx": {
           "name": "recipe_ingredients_alimento_idx",
@@ -5042,39 +5042,39 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_ingredients_food_id_foods_id_fk": {
           "name": "recipe_ingredients_food_id_foods_id_fk",
           "tableFrom": "recipe_ingredients",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "recipe_ingredients_receita_fk": {
           "name": "recipe_ingredients_receita_fk",
           "tableFrom": "recipe_ingredients",
-          "tableTo": "recipes",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "tenant_id",
             "content_id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5153,28 +5153,28 @@
         "recipes_conteudo_fk": {
           "name": "recipes_conteudo_fk",
           "tableFrom": "recipes",
-          "tableTo": "contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
+          "tableTo": "contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recipes_tenant_conteudo_unique": {
           "name": "recipes_tenant_conteudo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "content_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5296,41 +5296,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "document_access_codes_tenant_id_tenants_id_fk": {
           "name": "document_access_codes_tenant_id_tenants_id_fk",
           "tableFrom": "document_access_codes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "document_access_codes_documento_fk": {
           "name": "document_access_codes_documento_fk",
           "tableFrom": "document_access_codes",
-          "tableTo": "signed_documents",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "documento_id"
           ],
+          "tableTo": "signed_documents",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5439,25 +5439,25 @@
         "document_verifications_tenant_id_tenants_id_fk": {
           "name": "document_verifications_tenant_id_tenants_id_fk",
           "tableFrom": "document_verifications",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "document_verifications_documento_unique": {
           "name": "document_verifications_documento_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "documento_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5545,42 +5545,42 @@
         "signed_document_notes_tenant_id_tenants_id_fk": {
           "name": "signed_document_notes_tenant_id_tenants_id_fk",
           "tableFrom": "signed_document_notes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_document_notes_documento_fk": {
           "name": "signed_document_notes_documento_fk",
           "tableFrom": "signed_document_notes",
-          "tableTo": "signed_documents",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "documento_id"
           ],
+          "tableTo": "signed_documents",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "signed_document_notes_documento_unique": {
           "name": "signed_document_notes_documento_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "documento_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5652,43 +5652,43 @@
         "signed_document_receipts_tenant_id_tenants_id_fk": {
           "name": "signed_document_receipts_tenant_id_tenants_id_fk",
           "tableFrom": "signed_document_receipts",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_document_receipts_documento_fk": {
           "name": "signed_document_receipts_documento_fk",
           "tableFrom": "signed_document_receipts",
-          "tableTo": "signed_documents",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "documento_id"
           ],
+          "tableTo": "signed_documents",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "signed_document_receipts_um_por_evento": {
           "name": "signed_document_receipts_um_por_evento",
-          "nullsNotDistinct": false,
           "columns": [
             "documento_id",
             "evento"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5924,10 +5924,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"signed_documents\".\"status\" in ('rascunho','preparando','aguardando_assinatura')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"signed_documents\".\"status\" in ('rascunho','preparando','aguardando_assinatura')",
+          "concurrently": false
         },
         "signed_documents_paciente_idx": {
           "name": "signed_documents_paciente_idx",
@@ -5952,9 +5952,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "signed_documents_status_idx": {
           "name": "signed_documents_status_idx",
@@ -5973,109 +5973,109 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "signed_documents_tenant_id_tenants_id_fk": {
           "name": "signed_documents_tenant_id_tenants_id_fk",
           "tableFrom": "signed_documents",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_documents_base_pdf_path_stored_files_caminho_fk": {
           "name": "signed_documents_base_pdf_path_stored_files_caminho_fk",
           "tableFrom": "signed_documents",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "base_pdf_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_documents_pdf_path_stored_files_caminho_fk": {
           "name": "signed_documents_pdf_path_stored_files_caminho_fk",
           "tableFrom": "signed_documents",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "pdf_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_documents_paciente_fk": {
           "name": "signed_documents_paciente_fk",
           "tableFrom": "signed_documents",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "signed_documents_retifica_fk": {
           "name": "signed_documents_retifica_fk",
           "tableFrom": "signed_documents",
-          "tableTo": "signed_documents",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "retifica_id"
           ],
+          "tableTo": "signed_documents",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "signed_documents_codigo_unique": {
           "name": "signed_documents_codigo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codigo"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "signed_documents_tenant_id_unique": {
           "name": "signed_documents_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "signed_documents_tenant_paciente_id_unique": {
           "name": "signed_documents_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6212,48 +6212,48 @@
             }
           ],
           "isUnique": false,
-          "where": "\"equipe_membros\".\"desativada_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"equipe_membros\".\"desativada_em\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "equipe_membros_tenant_id_tenants_id_fk": {
           "name": "equipe_membros_tenant_id_tenants_id_fk",
           "tableFrom": "equipe_membros",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "equipe_membros_user_id_user_id_fk": {
           "name": "equipe_membros_user_id_user_id_fk",
           "tableFrom": "equipe_membros",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "equipe_membros_user_id_unique": {
           "name": "equipe_membros_user_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "user_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6358,30 +6358,30 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "exames_catalogo_tenant_id_tenants_id_fk": {
           "name": "exames_catalogo_tenant_id_tenants_id_fk",
           "tableFrom": "exames_catalogo",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6490,30 +6490,30 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "exames_modelos_solicitacao_tenant_id_tenants_id_fk": {
           "name": "exames_modelos_solicitacao_tenant_id_tenants_id_fk",
           "tableFrom": "exames_modelos_solicitacao",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6614,9 +6614,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "exam_submission_files_envio_idx": {
           "name": "exam_submission_files_envio_idx",
@@ -6635,64 +6635,64 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "exam_submission_files_tenant_id_tenants_id_fk": {
           "name": "exam_submission_files_tenant_id_tenants_id_fk",
           "tableFrom": "exam_submission_files",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "exam_submission_files_arquivo_path_stored_files_caminho_fk": {
           "name": "exam_submission_files_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "exam_submission_files",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "exam_submission_files_envio_fk": {
           "name": "exam_submission_files_envio_fk",
           "tableFrom": "exam_submission_files",
-          "tableTo": "exam_submissions",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "submission_id"
           ],
+          "tableTo": "exam_submissions",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exam_submission_files_arquivo_unique": {
           "name": "exam_submission_files_arquivo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "arquivo_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6843,9 +6843,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "exam_submissions_paciente_idx": {
           "name": "exam_submissions_paciente_idx",
@@ -6870,64 +6870,64 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "exam_submissions_tenant_id_tenants_id_fk": {
           "name": "exam_submissions_tenant_id_tenants_id_fk",
           "tableFrom": "exam_submissions",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "exam_submissions_arquivo_path_stored_files_caminho_fk": {
           "name": "exam_submissions_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "exam_submissions",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "exam_submissions_paciente_fk": {
           "name": "exam_submissions_paciente_fk",
           "tableFrom": "exam_submissions",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exam_submissions_tenant_paciente_id_unique": {
           "name": "exam_submissions_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7030,31 +7030,31 @@
         "exam_interpretacoes_exame_fk": {
           "name": "exam_interpretacoes_exame_fk",
           "tableFrom": "exam_interpretacoes",
-          "tableTo": "exams",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "exam_id"
           ],
+          "tableTo": "exams",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exam_interpretacoes_versao_unique": {
           "name": "exam_interpretacoes_versao_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "exam_id",
             "versao"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7147,31 +7147,31 @@
         "exam_versoes_exame_fk": {
           "name": "exam_versoes_exame_fk",
           "tableFrom": "exam_versoes",
-          "tableTo": "exams",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "exam_id"
           ],
+          "tableTo": "exams",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exam_versoes_versao_unique": {
           "name": "exam_versoes_versao_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "exam_id",
             "versao"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7269,10 +7269,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"fin_categorias\".\"chave\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"fin_categorias\".\"chave\" is not null",
+          "concurrently": false
         },
         "fin_categorias_nome_unique": {
           "name": "fin_categorias_nome_unique",
@@ -7291,42 +7291,42 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "fin_categorias_tenant_id_tenants_id_fk": {
           "name": "fin_categorias_tenant_id_tenants_id_fk",
           "tableFrom": "fin_categorias",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "fin_categorias_tenant_id_tipo_unique": {
           "name": "fin_categorias_tenant_id_tipo_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id",
             "tipo"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7398,15 +7398,15 @@
         "fin_configuracoes_tenant_id_tenants_id_fk": {
           "name": "fin_configuracoes_tenant_id_tenants_id_fk",
           "tableFrom": "fin_configuracoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7562,10 +7562,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"fin_lancamentos\".\"appointment_id\" is not null and \"fin_lancamentos\".\"cancelado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"fin_lancamentos\".\"appointment_id\" is not null and \"fin_lancamentos\".\"cancelado_em\" is null",
+          "concurrently": false
         },
         "fin_lancamentos_pago_idx": {
           "name": "fin_lancamentos_pago_idx",
@@ -7584,10 +7584,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"fin_lancamentos\".\"cancelado_em\" is null and \"fin_lancamentos\".\"pago_em\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"fin_lancamentos\".\"cancelado_em\" is null and \"fin_lancamentos\".\"pago_em\" is not null",
+          "concurrently": false
         },
         "fin_lancamentos_aberto_idx": {
           "name": "fin_lancamentos_aberto_idx",
@@ -7606,10 +7606,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"fin_lancamentos\".\"cancelado_em\" is null and \"fin_lancamentos\".\"pago_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"fin_lancamentos\".\"cancelado_em\" is null and \"fin_lancamentos\".\"pago_em\" is null",
+          "concurrently": false
         },
         "fin_lancamentos_paciente_idx": {
           "name": "fin_lancamentos_paciente_idx",
@@ -7634,10 +7634,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"fin_lancamentos\".\"patient_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"fin_lancamentos\".\"patient_id\" is not null",
+          "concurrently": false
         },
         "fin_lancamentos_criado_idx": {
           "name": "fin_lancamentos_criado_idx",
@@ -7662,9 +7662,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "fin_lancamentos_categoria_idx": {
           "name": "fin_lancamentos_categoria_idx",
@@ -7689,73 +7689,73 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "fin_lancamentos_tenant_id_tenants_id_fk": {
           "name": "fin_lancamentos_tenant_id_tenants_id_fk",
           "tableFrom": "fin_lancamentos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fin_lancamentos_categoria_fk": {
           "name": "fin_lancamentos_categoria_fk",
           "tableFrom": "fin_lancamentos",
-          "tableTo": "fin_categorias",
           "columnsFrom": [
             "tenant_id",
             "categoria_id",
             "tipo"
           ],
+          "tableTo": "fin_categorias",
           "columnsTo": [
             "tenant_id",
             "id",
             "tipo"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fin_lancamentos_paciente_fk": {
           "name": "fin_lancamentos_paciente_fk",
           "tableFrom": "fin_lancamentos",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fin_lancamentos_consulta_fk": {
           "name": "fin_lancamentos_consulta_fk",
           "tableFrom": "fin_lancamentos",
-          "tableTo": "appointments",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "appointment_id"
           ],
+          "tableTo": "appointments",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7900,55 +7900,55 @@
         "formularios_impressao_tenant_id_tenants_id_fk": {
           "name": "formularios_impressao_tenant_id_tenants_id_fk",
           "tableFrom": "formularios_impressao",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "formularios_impressao_pdf_path_stored_files_caminho_fk": {
           "name": "formularios_impressao_pdf_path_stored_files_caminho_fk",
           "tableFrom": "formularios_impressao",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "pdf_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "formularios_impressao_modelo_fk": {
           "name": "formularios_impressao_modelo_fk",
           "tableFrom": "formularios_impressao",
-          "tableTo": "anamnesis_templates",
           "columnsFrom": [
             "tenant_id",
             "modelo_id"
           ],
+          "tableTo": "anamnesis_templates",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "formularios_impressao_tipo_modelo_unique": {
           "name": "formularios_impressao_tipo_modelo_unique",
-          "nullsNotDistinct": true,
           "columns": [
             "tenant_id",
             "tipo",
             "modelo_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -8095,25 +8095,25 @@
         "google_agenda_conexoes_tenant_id_tenants_id_fk": {
           "name": "google_agenda_conexoes_tenant_id_tenants_id_fk",
           "tableFrom": "google_agenda_conexoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "google_agenda_conexoes_tenant_unique": {
           "name": "google_agenda_conexoes_tenant_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8221,36 +8221,36 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "google_agenda_eventos_tenant_id_tenants_id_fk": {
           "name": "google_agenda_eventos_tenant_id_tenants_id_fk",
           "tableFrom": "google_agenda_eventos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "google_agenda_eventos_origem_unique": {
           "name": "google_agenda_eventos_origem_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "origem",
             "origem_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8360,39 +8360,39 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_nutri_consentimentos_tenant_id_tenants_id_fk": {
           "name": "ia_nutri_consentimentos_tenant_id_tenants_id_fk",
           "tableFrom": "ia_nutri_consentimentos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_nutri_consentimentos_paciente_fk": {
           "name": "ia_nutri_consentimentos_paciente_fk",
           "tableFrom": "ia_nutri_consentimentos",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8636,10 +8636,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"ia_nutri_mensagens\".\"encaminhada_em\" is not null and \"ia_nutri_mensagens\".\"resolvida_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_nutri_mensagens\".\"encaminhada_em\" is not null and \"ia_nutri_mensagens\".\"resolvida_em\" is null",
+          "concurrently": false
         },
         "ia_nutri_mensagens_paciente_idx": {
           "name": "ia_nutri_mensagens_paciente_idx",
@@ -8664,9 +8664,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ia_nutri_mensagens_limites_idx": {
           "name": "ia_nutri_mensagens_limites_idx",
@@ -8691,10 +8691,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"ia_nutri_mensagens\".\"contou_no_limite\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_nutri_mensagens\".\"contou_no_limite\"",
+          "concurrently": false
         },
         "ia_nutri_mensagens_expira_idx": {
           "name": "ia_nutri_mensagens_expira_idx",
@@ -8713,9 +8713,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ia_nutri_mensagens_uma_por_vez": {
           "name": "ia_nutri_mensagens_uma_por_vez",
@@ -8734,52 +8734,52 @@
             }
           ],
           "isUnique": true,
-          "where": "\"ia_nutri_mensagens\".\"status\" in ('na_fila', 'processando')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_nutri_mensagens\".\"status\" in ('na_fila', 'processando')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_nutri_mensagens_tenant_id_tenants_id_fk": {
           "name": "ia_nutri_mensagens_tenant_id_tenants_id_fk",
           "tableFrom": "ia_nutri_mensagens",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_nutri_mensagens_paciente_fk": {
           "name": "ia_nutri_mensagens_paciente_fk",
           "tableFrom": "ia_nutri_mensagens",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ia_nutri_mensagens_tenant_paciente_id_unique": {
           "name": "ia_nutri_mensagens_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8908,41 +8908,41 @@
         "ia_nutri_participacoes_tenant_id_tenants_id_fk": {
           "name": "ia_nutri_participacoes_tenant_id_tenants_id_fk",
           "tableFrom": "ia_nutri_participacoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_nutri_participacoes_paciente_fk": {
           "name": "ia_nutri_participacoes_paciente_fk",
           "tableFrom": "ia_nutri_participacoes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ia_nutri_participacoes_paciente_unique": {
           "name": "ia_nutri_participacoes_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9120,52 +9120,52 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_autorizacoes_tenant_id_tenants_id_fk": {
           "name": "ia_autorizacoes_tenant_id_tenants_id_fk",
           "tableFrom": "ia_autorizacoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_autorizacoes_arquivo_path_stored_files_caminho_fk": {
           "name": "ia_autorizacoes_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "ia_autorizacoes",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_autorizacoes_paciente_fk": {
           "name": "ia_autorizacoes_paciente_fk",
           "tableFrom": "ia_autorizacoes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9179,10 +9179,6 @@
         "ia_autorizacoes_canal_valido": {
           "name": "ia_autorizacoes_canal_valido",
           "value": "\"ia_autorizacoes\".\"canal\" in ('app', 'link', 'papel', 'nutricionista')"
-        },
-        "ia_autorizacoes_bia_so_1_2": {
-          "name": "ia_autorizacoes_bia_so_1_2",
-          "value": "\"ia_autorizacoes\".\"usos\" is null or not ('leitura_bioimpedancia' = any(\"ia_autorizacoes\".\"usos\")) or \"ia_autorizacoes\".\"versao\" is null or \"ia_autorizacoes\".\"versao\" not in ('0.1-provisorio', '1.0', '1.1')"
         },
         "ia_autorizacoes_versao": {
           "name": "ia_autorizacoes_versao",
@@ -9390,10 +9386,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"ia_geracoes_modelos\".\"status\" in ('na_fila', 'processando')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_geracoes_modelos\".\"status\" in ('na_fila', 'processando')",
+          "concurrently": false
         },
         "ia_geracoes_modelos_area_idx": {
           "name": "ia_geracoes_modelos_area_idx",
@@ -9418,35 +9414,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_geracoes_modelos_tenant_id_tenants_id_fk": {
           "name": "ia_geracoes_modelos_tenant_id_tenants_id_fk",
           "tableFrom": "ia_geracoes_modelos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ia_geracoes_modelos_tenant_id_unique": {
           "name": "ia_geracoes_modelos_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9676,10 +9672,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"ia_tarefas\".\"laudo_path\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_tarefas\".\"laudo_path\" is not null",
+          "concurrently": false
         },
         "ia_tarefas_em_andamento_idx": {
           "name": "ia_tarefas_em_andamento_idx",
@@ -9710,10 +9706,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"ia_tarefas\".\"status\" in ('na_fila', 'processando')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_tarefas\".\"status\" in ('na_fila', 'processando')",
+          "concurrently": false
         },
         "ia_tarefas_em_andamento_sem_exame_idx": {
           "name": "ia_tarefas_em_andamento_sem_exame_idx",
@@ -9738,10 +9734,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"ia_tarefas\".\"tipo\" <> 'leitura_exame' and \"ia_tarefas\".\"status\" in ('na_fila', 'processando')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"ia_tarefas\".\"tipo\" <> 'leitura_exame' and \"ia_tarefas\".\"status\" in ('na_fila', 'processando')",
+          "concurrently": false
         },
         "ia_tarefas_pedidos_idx": {
           "name": "ia_tarefas_pedidos_idx",
@@ -9766,9 +9762,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ia_tarefas_status_idx": {
           "name": "ia_tarefas_status_idx",
@@ -9787,9 +9783,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ia_tarefas_exame_idx": {
           "name": "ia_tarefas_exame_idx",
@@ -9820,62 +9816,62 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_tarefas_tenant_id_tenants_id_fk": {
           "name": "ia_tarefas_tenant_id_tenants_id_fk",
           "tableFrom": "ia_tarefas",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_tarefas_paciente_fk": {
           "name": "ia_tarefas_paciente_fk",
           "tableFrom": "ia_tarefas",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ia_tarefas_laudo_fk": {
           "name": "ia_tarefas_laudo_fk",
           "tableFrom": "ia_tarefas",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "laudo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ia_tarefas_laudo_unico": {
           "name": "ia_tarefas_laudo_unico",
-          "nullsNotDistinct": false,
           "columns": [
             "laudo_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10078,9 +10074,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ia_uso_mes_idx": {
           "name": "ia_uso_mes_idx",
@@ -10099,24 +10095,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ia_uso_tenant_id_tenants_id_fk": {
           "name": "ia_uso_tenant_id_tenants_id_fk",
           "tableFrom": "ia_uso",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10202,15 +10198,15 @@
         "admin_actions_alvo_tenant_id_tenants_id_fk": {
           "name": "admin_actions_alvo_tenant_id_tenants_id_fk",
           "tableFrom": "admin_actions",
-          "tableTo": "tenants",
           "columnsFrom": [
             "alvo_tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10327,9 +10323,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "audit_log_paciente_idx": {
           "name": "audit_log_paciente_idx",
@@ -10354,24 +10350,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "audit_log_tenant_id_tenants_id_fk": {
           "name": "audit_log_tenant_id_tenants_id_fk",
           "tableFrom": "audit_log",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10452,9 +10448,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -10548,9 +10544,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "stored_files_paciente_idx": {
           "name": "stored_files_paciente_idx",
@@ -10569,34 +10565,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "stored_files_tenant_id_tenants_id_fk": {
           "name": "stored_files_tenant_id_tenants_id_fk",
           "tableFrom": "stored_files",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "stored_files_caminho_unique": {
           "name": "stored_files_caminho_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "caminho"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10914,10 +10910,10 @@
       "uniqueConstraints": {
         "tenants_slug_unique": {
           "name": "tenants_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11064,53 +11060,53 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "anamneses_paciente_fk": {
           "name": "anamneses_paciente_fk",
           "tableFrom": "anamneses",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anamneses_modelo_fk": {
           "name": "anamneses_modelo_fk",
           "tableFrom": "anamneses",
-          "tableTo": "anamnesis_templates",
           "columnsFrom": [
             "tenant_id",
             "template_id"
           ],
+          "tableTo": "anamnesis_templates",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "anamneses_tenant_paciente_id_unique": {
           "name": "anamneses_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11229,10 +11225,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"anamnesis_templates\".\"padrao\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"anamnesis_templates\".\"padrao\"",
+          "concurrently": false
         },
         "anamnesis_templates_envio_auto_idx": {
           "name": "anamnesis_templates_envio_auto_idx",
@@ -11245,36 +11241,36 @@
             }
           ],
           "isUnique": true,
-          "where": "\"anamnesis_templates\".\"envio_auto\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"anamnesis_templates\".\"envio_auto\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "anamnesis_templates_tenant_id_tenants_id_fk": {
           "name": "anamnesis_templates_tenant_id_tenants_id_fk",
           "tableFrom": "anamnesis_templates",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "anamnesis_templates_tenant_id_unique": {
           "name": "anamnesis_templates_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11367,8 +11363,8 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "as": "round(peso_kg / ((altura_cm / 100) * (altura_cm / 100)), 2)",
-            "type": "stored"
+            "type": "stored",
+            "as": "round(peso_kg / ((altura_cm / 100) * (altura_cm / 100)), 2)"
           }
         },
         "circunferencias": {
@@ -11545,55 +11541,55 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "anthropometry_paciente_fk": {
           "name": "anthropometry_paciente_fk",
           "tableFrom": "anthropometry",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "anthropometry_atendimento_fk": {
           "name": "anthropometry_atendimento_fk",
           "tableFrom": "anthropometry",
-          "tableTo": "consultations",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "consultation_id"
           ],
+          "tableTo": "consultations",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "anthropometry_tenant_paciente_id_unique": {
           "name": "anthropometry_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11756,44 +11752,44 @@
         "consultation_notes_paciente_fk": {
           "name": "consultation_notes_paciente_fk",
           "tableFrom": "consultation_notes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "consultation_notes_atendimento_fk": {
           "name": "consultation_notes_atendimento_fk",
           "tableFrom": "consultation_notes",
-          "tableTo": "consultations",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "consultation_id"
           ],
+          "tableTo": "consultations",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "consultation_notes_consultation_id_unique": {
           "name": "consultation_notes_consultation_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "consultation_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11879,10 +11875,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"consultations\".\"appointment_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"consultations\".\"appointment_id\" is not null",
+          "concurrently": false
         },
         "consultations_paciente_data_idx": {
           "name": "consultations_paciente_data_idx",
@@ -11907,38 +11903,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "consultations_paciente_fk": {
           "name": "consultations_paciente_fk",
           "tableFrom": "consultations",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "consultations_tenant_paciente_id_unique": {
           "name": "consultations_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12048,39 +12044,39 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "data_exports_arquivo_path_stored_files_caminho_fk": {
           "name": "data_exports_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "data_exports",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "data_exports_paciente_fk": {
           "name": "data_exports_paciente_fk",
           "tableFrom": "data_exports",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -12305,26 +12301,26 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "energy_calcs_paciente_fk": {
           "name": "energy_calcs_paciente_fk",
           "tableFrom": "energy_calcs",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -12499,51 +12495,51 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "exams_arquivo_path_stored_files_caminho_fk": {
           "name": "exams_arquivo_path_stored_files_caminho_fk",
           "tableFrom": "exams",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "arquivo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "exams_paciente_fk": {
           "name": "exams_paciente_fk",
           "tableFrom": "exams",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exams_tenant_paciente_id_unique": {
           "name": "exams_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12717,38 +12713,38 @@
             }
           ],
           "isUnique": true,
-          "where": "\"patient_cadastro\".\"cpf\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"patient_cadastro\".\"cpf\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "patient_cadastro_paciente_fk": {
           "name": "patient_cadastro_paciente_fk",
           "tableFrom": "patient_cadastro",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "patient_cadastro_paciente_unique": {
           "name": "patient_cadastro_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12879,52 +12875,52 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "patient_tag_links_paciente_fk": {
           "name": "patient_tag_links_paciente_fk",
           "tableFrom": "patient_tag_links",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "patient_tag_links_etiqueta_fk": {
           "name": "patient_tag_links_etiqueta_fk",
           "tableFrom": "patient_tag_links",
-          "tableTo": "patient_tags",
           "columnsFrom": [
             "tenant_id",
             "tag_id"
           ],
+          "tableTo": "patient_tags",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "patient_tag_links_unique": {
           "name": "patient_tag_links_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "patient_id",
             "tag_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12967,34 +12963,34 @@
         "patient_tags_tenant_id_tenants_id_fk": {
           "name": "patient_tags_tenant_id_tenants_id_fk",
           "tableFrom": "patient_tags",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "patient_tags_tenant_nome_unique": {
           "name": "patient_tags_tenant_nome_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "nome"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "patient_tags_tenant_id_unique": {
           "name": "patient_tags_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13184,10 +13180,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"patients\".\"user_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"patients\".\"user_id\" is not null",
+          "concurrently": false
         },
         "patients_user_idx": {
           "name": "patients_user_idx",
@@ -13200,10 +13196,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"patients\".\"user_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"patients\".\"user_id\" is not null",
+          "concurrently": false
         },
         "patients_tenant_status_idx": {
           "name": "patients_tenant_status_idx",
@@ -13222,56 +13218,56 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "patients_tenant_id_tenants_id_fk": {
           "name": "patients_tenant_id_tenants_id_fk",
           "tableFrom": "patients",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "patients_user_id_user_id_fk": {
           "name": "patients_user_id_user_id_fk",
           "tableFrom": "patients",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "patients_tenant_email_unique": {
           "name": "patients_tenant_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "patients_tenant_id_unique": {
           "name": "patients_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13395,9 +13391,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "privacy_requests_aberto_unique": {
           "name": "privacy_requests_aberto_unique",
@@ -13422,27 +13418,27 @@
             }
           ],
           "isUnique": true,
-          "where": "\"privacy_requests\".\"status\" = 'aberto'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"privacy_requests\".\"status\" = 'aberto'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "privacy_requests_paciente_fk": {
           "name": "privacy_requests_paciente_fk",
           "tableFrom": "privacy_requests",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -13575,9 +13571,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_items_alimento_idx": {
           "name": "meal_items_alimento_idx",
@@ -13590,87 +13586,87 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_items_food_id_foods_id_fk": {
           "name": "meal_items_food_id_foods_id_fk",
           "tableFrom": "meal_items",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "meal_items_refeicao_fk": {
           "name": "meal_items_refeicao_fk",
           "tableFrom": "meal_items",
-          "tableTo": "meals",
           "columnsFrom": [
             "tenant_id",
             "plan_id",
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "tenant_id",
             "plan_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_items_plano_paciente_fk": {
           "name": "meal_items_plano_paciente_fk",
           "tableFrom": "meal_items",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id",
             "patient_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id",
             "patient_id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_items_principal_fk": {
           "name": "meal_items_principal_fk",
           "tableFrom": "meal_items",
-          "tableTo": "meal_items",
           "columnsFrom": [
             "tenant_id",
             "meal_id",
             "substitui_item_id"
           ],
+          "tableTo": "meal_items",
           "columnsTo": [
             "tenant_id",
             "meal_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "meal_items_tenant_refeicao_id_unique": {
           "name": "meal_items_tenant_refeicao_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "meal_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13901,10 +13897,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"meal_plans\".\"status\" = 'publicado'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_plans\".\"status\" = 'publicado'",
+          "concurrently": false
         },
         "meal_plans_um_rascunho_idx": {
           "name": "meal_plans_um_rascunho_idx",
@@ -13923,10 +13919,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"meal_plans\".\"status\" = 'rascunho' and \"meal_plans\".\"patient_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_plans\".\"status\" = 'rascunho' and \"meal_plans\".\"patient_id\" is not null",
+          "concurrently": false
         },
         "meal_plans_paciente_idx": {
           "name": "meal_plans_paciente_idx",
@@ -13951,87 +13947,87 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_plans_tenant_id_tenants_id_fk": {
           "name": "meal_plans_tenant_id_tenants_id_fk",
           "tableFrom": "meal_plans",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "meal_plans_pdf_path_stored_files_caminho_fk": {
           "name": "meal_plans_pdf_path_stored_files_caminho_fk",
           "tableFrom": "meal_plans",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "pdf_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_plans_paciente_fk": {
           "name": "meal_plans_paciente_fk",
           "tableFrom": "meal_plans",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "meal_plans_ia_geracao_fk": {
           "name": "meal_plans_ia_geracao_fk",
           "tableFrom": "meal_plans",
-          "tableTo": "ia_geracoes_modelos",
           "columnsFrom": [
             "tenant_id",
             "ia_geracao_id"
           ],
+          "tableTo": "ia_geracoes_modelos",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "meal_plans_tenant_id_unique": {
           "name": "meal_plans_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "meal_plans_tenant_id_paciente_unique": {
           "name": "meal_plans_tenant_id_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -14214,9 +14210,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_receita_idx": {
           "name": "meals_receita_idx",
@@ -14235,56 +14231,56 @@
             }
           ],
           "isUnique": false,
-          "where": "\"meals\".\"recipe_content_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meals\".\"recipe_content_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meals_plano_fk": {
           "name": "meals_plano_fk",
           "tableFrom": "meals",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meals_plano_paciente_fk": {
           "name": "meals_plano_paciente_fk",
           "tableFrom": "meals",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id",
             "patient_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id",
             "patient_id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "meals_tenant_plano_id_unique": {
           "name": "meals_tenant_plano_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "plan_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -14379,9 +14375,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "plano_conteudos_conteudo_idx": {
           "name": "plano_conteudos_conteudo_idx",
@@ -14400,55 +14396,55 @@
             }
           ],
           "isUnique": false,
-          "where": "\"plano_conteudos\".\"content_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"plano_conteudos\".\"content_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "plano_conteudos_plano_fk": {
           "name": "plano_conteudos_plano_fk",
           "tableFrom": "plano_conteudos",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "plano_conteudos_plano_paciente_fk": {
           "name": "plano_conteudos_plano_paciente_fk",
           "tableFrom": "plano_conteudos",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id",
             "patient_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id",
             "patient_id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "plano_conteudos_unique": {
           "name": "plano_conteudos_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "plan_id",
             "content_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -14566,43 +14562,43 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "plano_listas_substituicao_plano_fk": {
           "name": "plano_listas_substituicao_plano_fk",
           "tableFrom": "plano_listas_substituicao",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "plano_listas_substituicao_plano_paciente_fk": {
           "name": "plano_listas_substituicao_plano_paciente_fk",
           "tableFrom": "plano_listas_substituicao",
-          "tableTo": "meal_plans",
           "columnsFrom": [
             "tenant_id",
             "plan_id",
             "patient_id"
           ],
+          "tableTo": "meal_plans",
           "columnsTo": [
             "tenant_id",
             "id",
             "patient_id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -14662,42 +14658,42 @@
         "access_events_tenant_id_tenants_id_fk": {
           "name": "access_events_tenant_id_tenants_id_fk",
           "tableFrom": "access_events",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "access_events_paciente_fk": {
           "name": "access_events_paciente_fk",
           "tableFrom": "access_events",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "access_events_dia_unique": {
           "name": "access_events_dia_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "dia"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -14840,9 +14836,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "diary_entries_feed_idx": {
           "name": "diary_entries_feed_idx",
@@ -14867,65 +14863,65 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "diary_entries_tenant_id_tenants_id_fk": {
           "name": "diary_entries_tenant_id_tenants_id_fk",
           "tableFrom": "diary_entries",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "diary_entries_foto_path_stored_files_caminho_fk": {
           "name": "diary_entries_foto_path_stored_files_caminho_fk",
           "tableFrom": "diary_entries",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "foto_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "diary_entries_foto_original_path_stored_files_caminho_fk": {
           "name": "diary_entries_foto_original_path_stored_files_caminho_fk",
           "tableFrom": "diary_entries",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "foto_original_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "diary_entries_paciente_fk": {
           "name": "diary_entries_paciente_fk",
           "tableFrom": "diary_entries",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -15074,52 +15070,52 @@
             }
           ],
           "isUnique": true,
-          "where": "\"lembretes_rotina\".\"tipo\" in ('agua', 'refeicoes')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"lembretes_rotina\".\"tipo\" in ('agua', 'refeicoes')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "lembretes_rotina_tenant_id_tenants_id_fk": {
           "name": "lembretes_rotina_tenant_id_tenants_id_fk",
           "tableFrom": "lembretes_rotina",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "lembretes_rotina_paciente_fk": {
           "name": "lembretes_rotina_paciente_fk",
           "tableFrom": "lembretes_rotina",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "lembretes_rotina_tenant_paciente_id_unique": {
           "name": "lembretes_rotina_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -15176,32 +15172,32 @@
         "lembretes_rotina_envios_tenant_id_tenants_id_fk": {
           "name": "lembretes_rotina_envios_tenant_id_tenants_id_fk",
           "tableFrom": "lembretes_rotina_envios",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "lembretes_rotina_envios_lembrete_fk": {
           "name": "lembretes_rotina_envios_lembrete_fk",
           "tableFrom": "lembretes_rotina_envios",
-          "tableTo": "lembretes_rotina",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "lembrete_id"
           ],
+          "tableTo": "lembretes_rotina",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -15284,42 +15280,42 @@
             },
             {
               "expression": "lower(\"titulo\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"metas_modelos\".\"arquivado_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"metas_modelos\".\"arquivado_em\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "metas_modelos_tenant_id_tenants_id_fk": {
           "name": "metas_modelos_tenant_id_tenants_id_fk",
           "tableFrom": "metas_modelos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "metas_modelos_tenant_id_unique": {
           "name": "metas_modelos_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -15460,52 +15456,52 @@
             }
           ],
           "isUnique": false,
-          "where": "\"metas_paciente\".\"situacao\" = 'ativa'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"metas_paciente\".\"situacao\" = 'ativa'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "metas_paciente_tenant_id_tenants_id_fk": {
           "name": "metas_paciente_tenant_id_tenants_id_fk",
           "tableFrom": "metas_paciente",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "metas_paciente_paciente_fk": {
           "name": "metas_paciente_paciente_fk",
           "tableFrom": "metas_paciente",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "metas_paciente_tenant_paciente_id_unique": {
           "name": "metas_paciente_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -15621,9 +15617,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "metas_registros_meta_idx": {
           "name": "metas_registros_meta_idx",
@@ -15648,41 +15644,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "metas_registros_tenant_id_tenants_id_fk": {
           "name": "metas_registros_tenant_id_tenants_id_fk",
           "tableFrom": "metas_registros",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "metas_registros_meta_fk": {
           "name": "metas_registros_meta_fk",
           "tableFrom": "metas_registros",
-          "tableTo": "metas_paciente",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "meta_id"
           ],
+          "tableTo": "metas_paciente",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -15833,10 +15829,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"questionario_envios\".\"anamnese_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"questionario_envios\".\"anamnese_id\" is not null",
+          "concurrently": false
         },
         "questionario_envios_um_por_consulta": {
           "name": "questionario_envios_um_por_consulta",
@@ -15855,10 +15851,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"questionario_envios\".\"appointment_id\" is not null and \"questionario_envios\".\"situacao\" in ('enviado', 'respondido')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"questionario_envios\".\"appointment_id\" is not null and \"questionario_envios\".\"situacao\" in ('enviado', 'respondido')",
+          "concurrently": false
         },
         "questionario_envios_paciente_idx": {
           "name": "questionario_envios_paciente_idx",
@@ -15883,9 +15879,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "questionario_envios_abertos_idx": {
           "name": "questionario_envios_abertos_idx",
@@ -15904,84 +15900,84 @@
             }
           ],
           "isUnique": false,
-          "where": "\"questionario_envios\".\"situacao\" = 'enviado'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"questionario_envios\".\"situacao\" = 'enviado'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "questionario_envios_tenant_id_tenants_id_fk": {
           "name": "questionario_envios_tenant_id_tenants_id_fk",
           "tableFrom": "questionario_envios",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "questionario_envios_paciente_fk": {
           "name": "questionario_envios_paciente_fk",
           "tableFrom": "questionario_envios",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "questionario_envios_consulta_fk": {
           "name": "questionario_envios_consulta_fk",
           "tableFrom": "questionario_envios",
-          "tableTo": "appointments",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "appointment_id"
           ],
+          "tableTo": "appointments",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "questionario_envios_modelo_fk": {
           "name": "questionario_envios_modelo_fk",
           "tableFrom": "questionario_envios",
-          "tableTo": "anamnesis_templates",
           "columnsFrom": [
             "tenant_id",
             "modelo_id"
           ],
+          "tableTo": "anamnesis_templates",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "questionario_envios_tenant_paciente_id_unique": {
           "name": "questionario_envios_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -16176,9 +16172,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recordatorio_itens_alimento_idx": {
           "name": "recordatorio_itens_alimento_idx",
@@ -16191,41 +16187,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recordatorio_itens_food_id_foods_id_fk": {
           "name": "recordatorio_itens_food_id_foods_id_fk",
           "tableFrom": "recordatorio_itens",
-          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
+          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "recordatorio_itens_recordatorio_fk": {
           "name": "recordatorio_itens_recordatorio_fk",
           "tableFrom": "recordatorio_itens",
-          "tableTo": "recordatorios",
           "columnsFrom": [
             "tenant_id",
             "patient_id",
             "recordatorio_id"
           ],
+          "tableTo": "recordatorios",
           "columnsTo": [
             "tenant_id",
             "patient_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -16350,51 +16346,51 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recordatorios_tenant_id_tenants_id_fk": {
           "name": "recordatorios_tenant_id_tenants_id_fk",
           "tableFrom": "recordatorios",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "recordatorios_paciente_fk": {
           "name": "recordatorios_paciente_fk",
           "tableFrom": "recordatorios",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recordatorios_tenant_paciente_id_unique": {
           "name": "recordatorios_tenant_paciente_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -16493,24 +16489,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "notas_tenant_id_tenants_id_fk": {
           "name": "notas_tenant_id_tenants_id_fk",
           "tableFrom": "notas",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -16620,10 +16616,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"tarefas\".\"concluida_em\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"tarefas\".\"concluida_em\" is null",
+          "concurrently": false
         },
         "tarefas_concluidas_idx": {
           "name": "tarefas_concluidas_idx",
@@ -16642,10 +16638,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"tarefas\".\"concluida_em\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"tarefas\".\"concluida_em\" is not null",
+          "concurrently": false
         },
         "tarefas_paciente_idx": {
           "name": "tarefas_paciente_idx",
@@ -16664,40 +16660,40 @@
             }
           ],
           "isUnique": false,
-          "where": "\"tarefas\".\"patient_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"tarefas\".\"patient_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "tarefas_tenant_id_tenants_id_fk": {
           "name": "tarefas_tenant_id_tenants_id_fk",
           "tableFrom": "tarefas",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tarefas_paciente_fk": {
           "name": "tarefas_paciente_fk",
           "tableFrom": "tarefas",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -16755,15 +16751,15 @@
         "chat_avisos_nutri_tenant_id_tenants_id_fk": {
           "name": "chat_avisos_nutri_tenant_id_tenants_id_fk",
           "tableFrom": "chat_avisos_nutri",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -16802,15 +16798,15 @@
         "chat_configuracoes_tenant_id_tenants_id_fk": {
           "name": "chat_configuracoes_tenant_id_tenants_id_fk",
           "tableFrom": "chat_configuracoes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -16916,41 +16912,41 @@
         "chat_conversas_tenant_id_tenants_id_fk": {
           "name": "chat_conversas_tenant_id_tenants_id_fk",
           "tableFrom": "chat_conversas",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_conversas_paciente_fk": {
           "name": "chat_conversas_paciente_fk",
           "tableFrom": "chat_conversas",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "chat_conversas_paciente_unique": {
           "name": "chat_conversas_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -17015,15 +17011,15 @@
         "chat_horarios_tenant_id_tenants_id_fk": {
           "name": "chat_horarios_tenant_id_tenants_id_fk",
           "tableFrom": "chat_horarios",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -17082,30 +17078,30 @@
         "chat_leituras_tenant_id_tenants_id_fk": {
           "name": "chat_leituras_tenant_id_tenants_id_fk",
           "tableFrom": "chat_leituras",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_leituras_conversa_fk": {
           "name": "chat_leituras_conversa_fk",
           "tableFrom": "chat_leituras",
-          "tableTo": "chat_conversas",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "chat_conversas",
           "columnsTo": [
             "tenant_id",
             "patient_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17281,9 +17277,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "chat_mensagens_do_paciente_idx": {
           "name": "chat_mensagens_do_paciente_idx",
@@ -17302,10 +17298,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"chat_mensagens\".\"autor\" = 'paciente'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"chat_mensagens\".\"autor\" = 'paciente'",
+          "concurrently": false
         },
         "chat_mensagens_recado_idx": {
           "name": "chat_mensagens_recado_idx",
@@ -17324,10 +17320,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"chat_mensagens\".\"recado_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"chat_mensagens\".\"recado_id\" is not null",
+          "concurrently": false
         },
         "chat_mensagens_processando_idx": {
           "name": "chat_mensagens_processando_idx",
@@ -17346,98 +17342,98 @@
             }
           ],
           "isUnique": false,
-          "where": "\"chat_mensagens\".\"anexo_status\" = 'processando'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"chat_mensagens\".\"anexo_status\" = 'processando'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "chat_mensagens_tenant_id_tenants_id_fk": {
           "name": "chat_mensagens_tenant_id_tenants_id_fk",
           "tableFrom": "chat_mensagens",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_mensagens_anexo_path_stored_files_caminho_fk": {
           "name": "chat_mensagens_anexo_path_stored_files_caminho_fk",
           "tableFrom": "chat_mensagens",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "anexo_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_mensagens_anexo_original_path_stored_files_caminho_fk": {
           "name": "chat_mensagens_anexo_original_path_stored_files_caminho_fk",
           "tableFrom": "chat_mensagens",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "anexo_original_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_mensagens_conversa_fk": {
           "name": "chat_mensagens_conversa_fk",
           "tableFrom": "chat_mensagens",
-          "tableTo": "chat_conversas",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "chat_conversas",
           "columnsTo": [
             "tenant_id",
             "patient_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "chat_mensagens_recado_fk": {
           "name": "chat_mensagens_recado_fk",
           "tableFrom": "chat_mensagens",
-          "tableTo": "recados",
           "columnsFrom": [
             "tenant_id",
             "recado_id"
           ],
+          "tableTo": "recados",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "chat_mensagens_anexo_path_unique": {
           "name": "chat_mensagens_anexo_path_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "anexo_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "chat_mensagens_anexo_original_path_unique": {
           "name": "chat_mensagens_anexo_original_path_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "anexo_original_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -17606,35 +17602,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recados_tenant_id_tenants_id_fk": {
           "name": "recados_tenant_id_tenants_id_fk",
           "tableFrom": "recados",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recados_tenant_id_unique": {
           "name": "recados_tenant_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -17720,30 +17716,30 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "prescricao_itens_salvos_tenant_id_tenants_id_fk": {
           "name": "prescricao_itens_salvos_tenant_id_tenants_id_fk",
           "tableFrom": "prescricao_itens_salvos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -17832,30 +17828,30 @@
             },
             {
               "expression": "lower(\"nome\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "prescricao_modelos_tenant_id_tenants_id_fk": {
           "name": "prescricao_modelos_tenant_id_tenants_id_fk",
           "tableFrom": "prescricao_modelos",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -18020,9 +18016,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "opinioes_criada_idx": {
           "name": "opinioes_criada_idx",
@@ -18041,50 +18037,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "opinioes_tenant_id_tenants_id_fk": {
           "name": "opinioes_tenant_id_tenants_id_fk",
           "tableFrom": "opinioes",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "opinioes_paciente_fk": {
           "name": "opinioes_paciente_fk",
           "tableFrom": "opinioes",
-          "tableTo": "patients",
           "columnsFrom": [
             "tenant_id",
             "patient_id"
           ],
+          "tableTo": "patients",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "opinioes_tenant_paciente_unique": {
           "name": "opinioes_tenant_paciente_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "patient_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -18306,38 +18302,38 @@
         "site_profissional_tenant_id_tenants_id_fk": {
           "name": "site_profissional_tenant_id_tenants_id_fk",
           "tableFrom": "site_profissional",
-          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "site_profissional_foto_path_stored_files_caminho_fk": {
           "name": "site_profissional_foto_path_stored_files_caminho_fk",
           "tableFrom": "site_profissional",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "foto_path"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "caminho"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "site_profissional_foto_path_unique": {
           "name": "site_profissional_foto_path_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "foto_path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -18400,10 +18396,10 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

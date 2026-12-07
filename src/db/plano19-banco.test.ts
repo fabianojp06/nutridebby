@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { makeDb } from '../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../test/pacientes';
+import { lerCsv } from '@/lib/csv';
+import { USDA_FONTE } from '@/modules/alimentos/usda';
 import { liberarReceitasDoPlano } from '@/modules/conteudo/audiencia';
 import { withTenant, type TenantContext } from './tenant';
 
@@ -90,12 +93,16 @@ describe('Plano 19 — foods: fonte, fonte_ref e nome_original (RN-230, I-2)', (
     await expect(publica('tbca', '')).rejects.toSatisfy(violaCheck('foods_fonte_ref_tamanho'));
   });
 
-  it('a migration rotulou a TACO: fonte "taco" e fonte_ref = taco_id em todas as linhas públicas; nenhuma USDA/TBCA', async () => {
+  it('a migration rotulou a TACO: fonte "taco" e fonte_ref = taco_id em todas as linhas da TACO; a USDA é o seed (Tarefa 12); nenhuma TBCA', async () => {
     const { rows } = await owner.pool.query(
       `select fonte, count(*)::int as n, count(*) filter (where fonte_ref = taco_id::text)::int as ref_ok
-         from foods where tenant_id is null and fonte_ref not like 'teste-%' group by fonte`, // REF_DE_TESTE (test/alimentos-publicos.ts): linhas de outros arquivos
+         from foods where tenant_id is null and fonte_ref not like 'teste-%' group by fonte order by fonte`, // REF_DE_TESTE (test/alimentos-publicos.ts): linhas de outros arquivos
     );
-    expect(rows).toEqual([{ fonte: 'taco', n: 597, ref_ok: 597 }]);
+    const nUsda = lerCsv(readFileSync(USDA_FONTE.alimentos, 'utf8')).length;
+    expect(rows).toEqual([
+      { fonte: 'taco', n: 597, ref_ok: 597 },
+      { fonte: 'usda', n: nUsda, ref_ok: 0 },
+    ]);
   });
 
   it('nenhuma política de escrita em tenant_id nulo: a nutricionista não cria, não altera e não apaga linha pública', async () => {

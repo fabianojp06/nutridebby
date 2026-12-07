@@ -220,7 +220,7 @@ Legenda da coluna "Proteção":
 | `exams` | T, P, A `exames`; UNIQUE (`tenant_id`, `patient_id`, `id`), alvo da FK de `ia_tarefas` | 0030, 0098 |
 | `privacy_requests` | T, P, PE `insert`, A `pedidos_titular` | 0033, 0079 |
 | `data_exports` | T, P, PE `insert`/`update`, A `exportacoes`, X `paciente_exportacao_titular`, gatilho `paciente_colunas` | 0035, 0079, 0080, 0085 |
-| `foods` | T, X `taco_leitura` (também USDA e TBCA, Plano 19). **Nenhuma política de escrita em `tenant_id` nulo**; dados públicos só pelo molde NO FORCE/FORCE (0042, 0147) | 0040 |
+| `foods` | T, X `taco_leitura` (também USDA e TBCA, Plano 19; a USDA carregada pela 0160). **Nenhuma política de escrita em `tenant_id` nulo**; dados públicos só pelo molde NO FORCE/FORCE (0042, 0147) | 0040 |
 | `food_measures` | T | 0043 |
 | `meal_plans` | T, P, A `plano_alimentar`, X `paciente_sem_rascunho`, gatilho `meal_plans_ia_origem` (`app_modelo_ia_origem`, Plano 14B-1); Plano 14B-2: o "Usar como rascunho" grava pelo gatilho de sempre, com `ia_origem_em`; Plano 19: FK `meal_plans_referencia_fk` `SET NULL (referencia_id)` (0156) | 0045, 0112 |
 | `meals` | T, P, A `plano_alimentar`, X `paciente_sem_rascunho` | 0045 |
@@ -884,12 +884,13 @@ Testes do banco: `src/db/avaliacao-fisica-schema.test.ts` (colunas e CHECKs, o g
 políticas com a prova própria das tabelas em `COM_MAE`, a auditoria e a função) e `src/db/migrate-owner.test.ts` (a função
 `SECURITY DEFINER` com o dono sem superusuário, como em produção).
 ### 2.5.12 Plano alimentar 2 (`biblioteca-plano.ts`, `plano-alimentar.ts`, `alimentos.ts`, Plano 19)
-Migrations `0147`–`0156`, na ordem que o §5 de `docs/operacao/sessoes-paralelas.md` manda reaplicar ao regenerar:
+Migrations `0147`–`0156` (e a `0160_seed_usda`, do PR do seed), na ordem que o §5 de `docs/operacao/sessoes-paralelas.md` manda reaplicar ao regenerar:
 | Migration | O que faz |
 | `0147_plano19_plano_alimentar_2` (gerada, **editada à mão**) | As oito tabelas novas, as colunas novas de `foods`, `meal_plans` e `meals`, os CHECKs e índices. Entre o `ADD COLUMN` de `foods` e os CHECKs novos, o bloco marcado `-- Plano 19 (editado à mão)`: `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` → `UPDATE "foods" SET "fonte" = 'taco', "fonte_ref" = "taco_id"::text WHERE "tenant_id" IS NULL` → `FORCE` (`:118-126`, molde da `0042`). Só expansão: toda coluna nova tem default que a imagem antiga satisfaz (`foods.fonte DEFAULT 'propria'` permanente) |
 | `0148`–`0153` `rls_<tabela>` | `app_enable_tenant_rls` + `app_enable_staff_only` em `referencias_nutrientes`, `refeicoes_modelo`, `refeicoes_modelo_itens`, `listas_substituicao`, `listas_substituicao_grupos` e `listas_substituicao_itens` (biblioteca do consultório, sem paciente, sem auditoria) |
 | `0154`–`0155` `rls_<tabela>` | `plano_listas_substituicao` e `plano_conteudos`: `app_enable_tenant_rls` + `app_enable_patient_rls` + `app_enable_audit('<tabela>', 'plano_alimentar')` + a política RESTRICTIVE `paciente_sem_rascunho` (molde da `0045`: `EXISTS` em `meal_plans` com `status <> 'rascunho'`, em `USING` e `WITH CHECK`). Sem escrita do paciente (fora de `PACIENTE_ESCREVE`) |
 | `0156_plano19_fks_dias_conteudos` (custom) | A função `app_dias_semana_validos(smallint[])` (`IMMUTABLE`, `SET search_path = pg_catalog, pg_temp`, porque vai num CHECK e passa pela restauração do backup; 1 a 7 valores de 0 a 6, em ordem crescente, sem repetição e sem nulo — `array_position(d, NULL) IS NULL` — e nunca devolve `NULL`) e o CHECK `meals_dias_validos`; as FKs `meal_plans_referencia_fk` `ON DELETE SET NULL (referencia_id)` e `plano_conteudos_conteudo_fk` `ON DELETE SET NULL (content_id)` (molde da `0082`, lista de colunas do PG 15+, porque `tenant_id` é `NOT NULL`); `DROP`/`CREATE` de `paciente_conteudo_visivel` com o ramo novo da RN-253 (§2.6.7) |
+| `0160_seed_usda` (custom, **PR do seed**, Tarefa 12; depois da `0159` do Plano 21B) | Migration de dados: `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` → INSERT das 6622 linhas `usda` (14 comandos de 500) → `CREATE INDEX foods_busca_original_idx …` → `FORCE`. Nenhuma política nova em `foods`. Gerada por `pnpm seed:usda` a partir de `seeds/usda-alimentos.csv` ([§4.3.9](04-modulos-clinicos.md#439-seed-da-usda-plano-19-tarefa-12-rn-231-rnf-231)) |
 | `referencias_nutrientes` | `nome` (1–80, único no tenant), `fonte` (2–300, obrigatória), `valores jsonb` (`{ chave: { meta?, maximo? } }`), carimbos | `UNIQUE (tenant_id, id)` (alvo da FK composta de `meal_plans`); CHECK `referencias_nutrientes_valores_objeto` |
 | `refeicoes_modelo` | `nome` (1–60), `tipo` (CHECK com `TIPOS_DE_REFEICAO`), `horario`, `modo`, `descricao_livre`, `observacao` (≤ 2000), carimbos | `UNIQUE (tenant_id, id)`; índice `(tenant_id, tipo)` |
 | `refeicoes_modelo_itens` | `refeicao_id`, `food_id`, `quantidade_g` (0,1–5000), `medida jsonb`, `substitui_item_id`, `ordem` | FK composta para a refeição em cascata; `food_id` **RESTRICT**; substituição para o principal da mesma refeição; CHECK `refeicoes_modelo_itens_nao_substitui_a_si` |
@@ -2055,10 +2056,10 @@ Nenhuma tabela nova (nada em `STAFF_ONLY`, `PUBLICO_LIBERADO`, `PACIENTE_ESCREVE
   de forma explícita (sem ela, `peso_kg` igual deixaria a origem de pé e o CHECK `_metodo` recusaria a linha).
 
 
-## 2.y Fechamento da revisão do PR 1 do 21B (PR 2: migrations `0160` e `0161`)
+## 2.y Fechamento da revisão do PR 1 do 21B (PR 2: migrations `0161` e `0162`)
 
-- **`0160_fecha_revisao_leitura_bia` (gerada):** CHECK `ia_autorizacoes_bia_so_1_2` — o uso `leitura_bioimpedancia` só existe a partir da versão 1.2
+- **`0161_fecha_revisao_leitura_bia` (gerada):** CHECK `ia_autorizacoes_bia_so_1_2` — o uso `leitura_bioimpedancia` só existe a partir da versão 1.2
   (0.1, 1.0 e 1.1 com ele → 23514). Valida a tabela inteira (nenhuma linha tem o uso novo hoje: a função é dormente).
-- **`0161_rls_fecha_revisao_leitura_bia` (custom):** `app_anthropometry_origem_ia` refeita por cópia da 0159, acrescentando no INSERT com origem: o
+- **`0162_rls_fecha_revisao_leitura_bia` (custom):** `app_anthropometry_origem_ia` refeita por cópia da 0159, acrescentando no INSERT com origem: o
   `resultado` da tarefa `pronta` (lida `FOR KEY SHARE`) tem de trazer, para cada id da lista, a linha `ok` com o mesmo valor gravado (ou o mesmo
   equipamento). Ids fora dos 14 ficam com o CHECK `anthropometry_bia_ia_campos`. O UPDATE não muda.

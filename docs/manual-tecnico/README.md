@@ -352,7 +352,7 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Plano publicado | Versão imutável do plano alimentar; no máximo 1 por paciente (RN-01) | [§4.4.3](04-modulos-clinicos.md#443-publicação-com-versão-rn-01-us-025-plano-04-d10) |
 | TACO | Tabela Brasileira de Composição de Alimentos, 4ª ed. (INT-04), carregada por migration | [§4.3.1](04-modulos-clinicos.md#431-taco-4ª-ed-e-seed-int-04-us-020) |
 | Fonte do alimento | De onde vem o alimento: `foods.fonte` = `taco`, `usda`, `tbca` ou `propria` ("Meu alimento"), com o selo "TACO", "USDA (EUA)", "TBCA" ou "Meu alimento". Tabela pública (`tenant_id` nulo) é só leitura; o rótulo sai sempre de `fonte`, nunca de `tenant_id` (Plano 19, RN-230) | [§4.3.5](04-modulos-clinicos.md#435-fontes-de-alimento-plano-19-rn-230-a-rn-233-d1-d7-d29) |
-| USDA / TBCA | USDA FoodData Central (Foundation e SR Legacy, EUA, CC0): nome traduzido com o original em inglês; o seed entra num PR seguinte ao do código (D29). TBCA (USP): lugar pronto, carga desligada (`TBCA_AUTORIZADA = false`) até a autorização dos coordenadores (D7) | [§4.3.5](04-modulos-clinicos.md#435-fontes-de-alimento-plano-19-rn-230-a-rn-233-d1-d7-d29) |
+| USDA / TBCA | USDA FoodData Central (Foundation 2026-04-30 e SR Legacy 2018-04, EUA, CC0): 6622 alimentos com o nome traduzido e o original em inglês, carregados pelo PR do seed, seguinte ao do código (D29, Tarefa 12, [§4.3.9](04-modulos-clinicos.md#439-seed-da-usda-plano-19-tarefa-12-rn-231-rnf-231)). TBCA (USP): lugar pronto, carga desligada (`TBCA_AUTORIZADA = false`) até a autorização dos coordenadores (D7) | [§4.3.5](04-modulos-clinicos.md#435-fontes-de-alimento-plano-19-rn-230-a-rn-233-d1-d7-d29) |
 | Catálogo de nutrientes | As 31 chaves de micronutrientes aceitas em `foods.micros`, nos congelados e nos perfis (`NUTRIENTES`, `src/modules/alimentos/nutrientes.ts`; RN-235). Micronutrientes nunca vão às telas do app do paciente (RN-240) | [§4.3.6](04-modulos-clinicos.md#436-catálogo-de-micronutrientes-plano-19-rn-235-us-231-d9) |
 | Perfil de referência | Metas e máximos de nutrientes que a nutricionista cadastra, com a fonte obrigatória (`referencias_nutrientes`, `staff_only`); a plataforma não traz nenhum pronto. A publicação congela o perfil no plano (`referencia_congelada`) e zera `referencia_id` (RN-238, D30) | [§4.3.7](04-modulos-clinicos.md#437-perfis-de-referência-plano-19-rn-238-us-232-d11-d30) |
 | Equivalentes | Alimentos do mesmo grupo com a quantidade que dá a mesma energia (ou o mesmo nutriente, com a energia a ±10%), com o critério escrito na tela e "Sugestão: confira antes de usar." (RN-242) | [§4.3.8](04-modulos-clinicos.md#438-busca-por-nutriente-e-equivalentes-plano-19-rn-241-rn-242-us-234-d13-d14) |
@@ -631,7 +631,7 @@ Seções de origem: [cap. 1](01-visao-geral-e-arquitetura.md#divergências-encon
 | # | Fonte | Diz | Código | Tipo | Cap. |
 |---|---|---|---|---|---|
 | 29 | Apêndice A e US-014 | Harris-Benedict do exemplo = 1371 | `formulas.ts:90` dá 1370,47 → **1370** (RN-14); desvio registrado no Plano 03, spec não atualizada | Doc | 4 #1 |
-| 30 | US-021 | "…está em um plano e não pode ser excluído." | "…está em um plano ou receita…" (`MSG_ALIMENTO.emUso`; Plano 07, D12); desde o Plano 19 (RN-258), "Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído." | Doc | 4 #6 |
+| 30 | US-021 | "…está em um plano e não pode ser excluído." | "…está em um plano ou receita…" (`MSG_ALIMENTO.emUso`; Plano 07, D12); desde o Plano 19 (RN-258), "Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído."; desde o Plano 27, também "ou recordatório" | Doc | 4 #6 |
 | 31 | US-018 | `dados.json` com todas as tabelas do paciente | Exclui tabelas `staff_only` e o motivo de cancelamento escrito pela nutricionista (decisão do Plano 03; US-046) | Doc | 4 #7 |
 | 32 | US-018 | Prazo conta da última consulta | **Resolvida (JUR-01, 09/10/2026):** conta da data do bloqueio, o último registro do prontuário (`lgpd.ts:135-137`, migration `0110`); a US-018 foi corrigida | Comp. | 4 #8 |
 | 33 | Plano 03 | Teto de laudos na exportação: 200 MB | `LIMITE_LAUDOS_BYTES = 100 MB` (Plano 06, D16, inclui fotos do diário) | Doc | 4 #9 |
@@ -1049,8 +1049,8 @@ divergências 15–18 do [cap. 2](02-banco-de-dados.md#divergências-encontradas
 
 | # | Fonte | Diz | Código | Tipo | Cap. |
 |---|---|---|---|---|---|
-| 161 | RN-530, RN-544, RN-548; QP-D36 | Leituras auditadas das telas e `recordAudit` da resposta (`questionario_resposta`) | Questionário: resolvido no PR 2 (§4.2.14). Metas: resolvido no PR 3 (§4.2.15). Recordatório: módulo no PR 4 | Pend. | 2 #15 |
-| 162 | §9.3, QP-D38 | `recordatorio_itens.food_id` → `foods (id)` `ON DELETE RESTRICT` | FK simples, sem o tenant: o banco aceita um "Meu alimento" de outro consultório; a conferência fica no módulo (T9a, PR 4) | Pend. | 2 #16 |
+| 161 | RN-530, RN-544, RN-548; QP-D36 | Leituras auditadas das telas e `recordAudit` da resposta (`questionario_resposta`) | Questionário: resolvido no PR 2 (§4.2.14). Metas: resolvido no PR 3 (§4.2.15). Recordatório: **resolvido no PR 4** (§4.2.17: um `auditRead` de lista e um por abertura, com o id) | Pend. | 2 #15 |
+| 162 | §9.3, QP-D38 | `recordatorio_itens.food_id` → `foods (id)` `ON DELETE RESTRICT` | FK simples, sem o tenant: o banco aceita um "Meu alimento" de outro consultório; a conferência fica no módulo. **Resolvida no PR 4:** `salvarRecordatorio` lê `foods` pela RLS antes de gravar e recusa o alimento invisível ("Escolha um alimento da lista") | Pend. | 2 #16 |
 | 163 | RN-529, RNF-522 | O servidor valida respostas e tamanho antes de gravar | **Resolvida no PR 2:** `responderQuestionario` valida pelo snapshot e confere 1.900.000 bytes antes do `UPDATE` (a rota recusa o corpo grande com 413) | Pend. | 2 #17 |
 | 164 | §9.6 | Quatro funções de gatilho em `FUNCOES_COM_PAPEL` (Plano 26) | Sete olham o papel (também as três de `recordatorio_itens`, a última da P27-01f); a lista ainda não existe na `main` | Pend. | 2 #18 |
 
@@ -1065,7 +1065,7 @@ e nas divergências 31–36 do [cap. 4](04-modulos-clinicos.md#divergências-enc
 |---|---|---|---|---|---|
 | 165 | RN-559 | Ordem de travas paciente → (tenant) → envio → consulta | A exclusão atendida trava paciente → consultas futuras → tenant → envios; a manutenção do worker pega envio → consulta com `SKIP LOCKED` e nunca espera | Doc | 4 #31 |
 | 166 | §6.2 | Lista fechada dos textos | Textos novos à espera da Debby (T10): "Respostas grandes demais…", "O texto de abertura é só do questionário.", a confirmação do "Arquivar" comum e "Este questionário não está mais aberto." no cancelar/reenviar da nutricionista | Pend. | 4 #32 |
-| 167 | §4, QP-D1 | Navegação "Anamneses · Questionários · Recordatórios" | Só "Anamneses · Questionários" até o PR 4 (sem link 404) | Pend. | 4 #33 |
+| 167 | §4, QP-D1 | Navegação "Anamneses · Questionários · Recordatórios" | Só "Anamneses · Questionários" até o PR 4 (sem link 404). **Resolvida no PR 4:** "Recordatórios" entrou em `nav-anamnese.tsx` | Pend. | 4 #33 |
 | 168 | Spec, telas da aba Anamnese › Questionários | Botão "desabilitado com o motivo" para paciente não ativo | O formulário some e fica só o motivo em texto (também no bloco da consulta) | Comp. | 4 #34 |
 | 169 | RNF-525, QP-D41 | Manual guiado das telas novas | `questionarios` v1 cobre Configurações; `prontuario` cobre a aba da ficha sem subir de versão; o guia do portal sem "Meus questionários" (T10) | Pend. | 4 #35 |
 | 170 | RN-539, RN-554 (Plano 26) | `questionario_novo` fora da recepção | `TIPOS_FORA_DA_RECEPCAO` ainda não existe na `main`; quem entrar depois acrescenta | Pend. | 4 #36 |
@@ -1082,12 +1082,27 @@ mesma spec (v0.5 neste fechamento: o título do registro da meta em `h2`); detal
 | 171 | §6.2 (detalhe da meta) | "h1 = título da meta (dentro da ficha)" | `h2` (o `h1` da ficha é o nome do paciente; ruling da T7b). **Resolvida na spec v0.5** | Doc | 4 #37 |
 | 172 | US-528, cenário "Limite" | "Adicionar meta" indisponível com o texto do limite | **Resolvida na T8d** (decisão #165): "Adicionar meta" à vista com `aria-disabled` e o texto da spec ao lado, no lugar do formulário | Comp. | 4 #38 |
 | 173 | §6.2 | Lista fechada dos textos | Textos derivados à espera da Debby (T10): vazio com tudo arquivado, títulos e botões do editor de modelo e da meta, "Últimos 7 dias", "Termina em {data}", "O início não muda depois do primeiro registro.", os do PDF, "Dias anteriores", "Esta meta não está mais ativa." no editar, no encerrar e no 404 e "O dia virou. Confira as metas de hoje." (T8d) | Pend. | 4 #39 |
-| 174 | RN-555 | Questionários, Recordatórios e Metas no fim de `SECOES_DA_FICHA` | Metas logo depois de Questionários; o PR 4 insere Recordatórios **antes** de Metas | Pend. | 4 #40 |
+| 174 | RN-555 | Questionários, Recordatórios e Metas no fim de `SECOES_DA_FICHA` | Metas logo depois de Questionários; o PR 4 insere Recordatórios **antes** de Metas. **Resolvida no PR 4** (`secaoRecordatorios` entre as duas) | Pend. | 4 #40 |
 | 175 | RNF-525, QP-D41 | Manual guiado das telas novas | `metas-modelos` v1 cobre a biblioteca; `plano-alimentar` cobre a seção e o registro sem passo nem versão nova; o guia do portal sem o card e "Minhas metas" (T10) | Pend. | 4 #41 |
 | 176 | RNF-521, CS-523 | p95 de Hoje com os cards dentro da meta | Cenário e semente de carga escritos; a medição fica para antes do merge, com OK do dono | Pend. | 4 #42 |
 | 177 | RN-546 | "Até 8 metas `ativa`"; estender o `fim` reativa a terminada | Conta as vigentes (QP-D55) e recusa a reativação acima de 8 | Doc | 4 #43 |
 | 178 | RN-550 | No bloqueio, as metas ativas viram `encerrada` | Bloqueio feito com a imagem anterior ao PR 3 deixa as metas `ativa`, sem caminho pela tela para encerrá-las depois (a ficha do bloqueado é só consulta); inofensivo para o registro, visível na ficha e na exportação | Comp. | 4 #44, 6 |
 | 179 | §7, "Componentes" | Nada de `bg-destaque text-white` à mão | Os botões marcados do registro do dia usam a classe à mão (`registro-do-dia.tsx`); Minor no backlog | Pend. | 4 #45 |
+
+### Recordatório 24 h (Plano 27, PR 4)
+
+Conferido no branch `plano-27-recordatorio` (P27-09a e P27-09b, sem migration, sobre a `main` com o Plano 19; 06/12/2026), contra a
+mesma spec (v0.5); detalhe na [§4.2.17](04-modulos-clinicos.md#4217-recordatório-alimentar-de-24-h-plano-27-pr-4) e nas
+divergências 46–51 do [cap. 4](04-modulos-clinicos.md#divergências-encontradas). Números provisórios: renumerar se outro plano fechar antes.
+
+| # | Fonte | Diz | Código | Tipo | Cap. |
+|---|---|---|---|---|---|
+| 253 | RN-541 | Nutrientes congelados "calculados para a quantidade do item" | Congelados por 100 g no formato de `meal_items` (`lerCongelados`), a quantidade em `quantidade_g`; a conta é a mesma do plano (CS-522) | Comp. | 4 #46 |
+| 254 | RN-543, §6.2 | "Meta do plano: 1.800 kcal …" | `kcalTexto` do plano não agrupa milhar de 4 dígitos no pt-BR do Node: "1800 kcal" | Doc | 4 #47 |
+| 255 | RN-555 | Recordatórios entre Questionários e Metas | **Resolvida:** `secaoRecordatorios` entre as duas; os testes de posição das outras seções subiram um | Doc | 4 #48 |
+| 256 | §6.2 | Lista fechada dos textos | Textos novos à espera da Debby (T10): "Inclua pelo menos um alimento." e as outras mensagens do editor listadas na divergência 49 | Pend. | 4 #49 |
+| 257 | US-526 | Busca "do plano" com o diálogo do Plano 19 quando estiver na `main` | O editor usa o `BuscaAlimento` (combobox); o diálogo de busca avançada fica no backlog; a medida caseira só na sessão de edição do alimento | Comp. | 4 #50 |
+| 258 | RNF-525, QP-D41 | Manual guiado das telas novas | `recordatorio` v1 cobre as rotas; `prontuario` sem versão nova (T10) | Pend. | 4 #51 |
 
 ### Avaliação física (Plano 21, PRs 1 e 2)
 
@@ -1130,13 +1145,18 @@ Conferido no branch `plano-19-plano-alimentar-2` em `a7978a6` (Tarefas 1–10d e
 | 140 | RN-238 (só fala do perfil) | Nada sobre excluir conteúdo ligado | O `SET NULL` de `plano_conteudos.content_id` grava "alterar Plano alimentar" no Histórico de cada paciente com o conteúdo ligado, inclusive em plano publicado. Aceito, como a RN-238 registrou para o perfil | Doc | 2, 4 #19 |
 | 141 | RN-244, US-235 | Só o aviso sem VET | O PDF do plano em texto livre mostra "Meta: {VET} kcal" e a distribuição prescrita quando preenchidas (ruling da Tarefa 10b, Res. CFN 594, art. 4º, § 1º, VIII) | Doc | 4 #20 |
 | 142 | RN-259, §6.1 | Os textos de interface do plano | Textos novos fora da spec (lista na divergência 21 do cap. 4), agora na tabela de textos das histórias do MVP (v1.15), à espera da revisão da Debby | Doc | 4 #21 |
-| 143 | Spec §4.6 | Cartão "Alimentos": "TACO, USDA e os seus alimentos." | "Tabela TACO e os seus alimentos." e o resumo do guia `alimentos` sem a USDA, até o seed (Tarefa 12) | Pend. | 4 #22 |
-| 144 | RN-231, RN-233 | Citação e versão da USDA com o ano | `FONTES.usda` com o marcador `{ano}` até a Tarefa 12 (sem linha `usda`, nada mostra o marcador) | Pend. | 4 #23 |
+| 143 | Spec §4.6 | Cartão "Alimentos": "TACO, USDA e os seus alimentos." | **Resolvida na Tarefa 12 (PR do seed):** o cartão com a USDA e os guias `alimentos` 3 e `configuracoes` 17. Antes, "Tabela TACO e os seus alimentos." e o resumo do guia `alimentos` sem a USDA | — | 4 #22 |
+| 144 | RN-231, RN-233 | Citação e versão da USDA com o ano | **Resolvida na Tarefa 12 (PR do seed):** "FoodData Central, 2026", versão "FoodData Central 2026 (Foundation 2026-04-30; SR Legacy 2018-04)" e o sha256 dos dois zips. Antes, o marcador `{ano}` | — | 4 #23 |
 | 145 | Spec §13 | "No app do paciente" (Plano 18) conta `plano_conteudos` e a lista ligada | Com a sessão do Plano 18 (o 19 entra antes do 18 PR 2), pela projeção de `planoDoPaciente` | Pend. | 4 #24 |
 | 146 | RN-247 (f) | Lembretes respeitam o dia | Slots, "já registrou?", previsto e teto, sim; os avisos de horário da tela da equipe olham o plano inteiro | Doc | 5 #28 |
 | 147 | RN-248 | Dois textos para o texto livre na lista de compras | Mais um: "Nenhuma refeição com alimentos do seu plano cai nesses dias. Aumente o número de dias." | Doc | 5 #29 |
 | 148 | RN-257 | A exportação leva as listas ligadas | `lerCopiaDaLista` (zod estrito) na exportação: uma cópia fora do formato derruba o ZIP inteiro (Minor prioritário da Tarefa 10d; backlog P19-B1) | Pend. | 5 #30 |
 | 149 | Spec §1.3 (DEP-PA1) e §4.6 | O guia do portal e o `plano-alimentar` sobem uma versão | Subiram sobre a `main` com o Plano 17: `plano-alimentar` 2 → 3 e `portal-novidades` 3 → 4, em deploys próximos (cada subida mostra "O manual foi atualizado" de novo) | Doc | 5 |
+| 150 | RN-231 | Exclui categorias de marca/restaurante e nomes com palavra em caixa alta | Também a lista `MARCAS` (marcas em caixa mista, 85 exclusões "marca (<termo>)"), que cobre a D2 além do texto da RN-231 (PR do seed) | Doc | 4 #25 |
+| 151 | RN-231 | Versão fixa da Foundation | A 2026-10-29 veio sem `food.csv` e `food_nutrient.csv`: o seed usa a 2026-04-30 | Doc | 4 #26 |
+| 152 | RN-231 | Caixa alta = marca | A regra também tira siglas ("USDA Commodity", "DHA"), como a spec manda; ficam no relatório de exclusões | Doc | 4 #27 |
+| 153 | Brief da Tarefa 12 | `pnpm db:migrate` no `nutri_dev_b` | O banco da sessão é o `nutri_dev_b3`, migrado antes dos últimos ajustes da tradução (nomes defasados do CSV); a migration é gerada de novo sobre a `main` | Doc | 4 #28 |
+| 154 | Brief da Tarefa 12 | Zips baixados uma vez, fora do repositório | `USDA_FONTE.pasta` aponta para uma pasta de sessão em `.superpowers/sdd/…/usda-fonte`, não permanente; em outra máquina, `USDA_FONTE_DIR` | Pend. | 4 #29 |
 
 ### CI no runner próprio (12/10/2026)
 

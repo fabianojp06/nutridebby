@@ -316,6 +316,40 @@ export const GUIAS: readonly Guia[] = [
     ],
   },
   {
+    // Plano 27 (T9b, RNF-525): o recordatório 24 h da aba Anamnese; antes do `prontuario` (a ordem decide)
+    id: 'recordatorio',
+    versao: 1,
+    padrao: new RegExp(`^/painel/pacientes/${ID}/anamnese/recordatorios(/.*)?$`),
+    titulo: 'Recordatório 24 h',
+    ajuda: {
+      resumo: 'O que o paciente comeu em um dia, registrado por você na consulta, com o cálculo de energia e nutrientes pronto.',
+      secoes: [
+        {
+          titulo: 'Passo a passo',
+          itens: [
+            'Toque em "Novo recordatório" e escolha o "Dia relatado": normalmente, o dia anterior à consulta. Marque "Dia fora do comum" se não foi um dia típico.',
+            'Em cada refeição, use "Incluir alimento" para buscar o alimento e informe a quantidade em gramas ou em medida caseira. Para o que não está na lista, use "Item sem cadastro": ele fica sem cálculo.',
+            'O "Total do dia" muda enquanto você digita. Para ver os micronutrientes, toque em "Ver todos os nutrientes".',
+            'Use "Salvar recordatório" para guardar. O recordatório não é salvo sozinho.',
+          ],
+        },
+        {
+          titulo: 'Perguntas comuns',
+          itens: [
+            'Os valores ficam guardados como estavam ao salvar: mudar um "Meu alimento" depois não muda um recordatório já salvo.',
+            'A comparação mostra a meta do plano publicado e o último gasto energético; a linha some quando não há plano ou cálculo.',
+            'O recordatório é só seu: o paciente não o vê no app, mas ele entra na cópia dos dados e no prontuário em PDF.',
+            'Recordatório não é apagado: para corrigir, abra-o e salve de novo. O paciente arquivado também recebe recordatório; o bloqueado só pode ser consultado.',
+          ],
+        },
+      ],
+    },
+    passos: [
+      { alvo: 'recordatorio-incluir-refeicao', titulo: 'Incluir refeição', texto: 'Cada refeição tem o horário, o local e os alimentos. Inclua quantas o paciente relatar (até 12).' },
+      { alvo: 'recordatorio-total', titulo: 'Total do dia', texto: 'Energia, proteína, carboidrato, lipídio e fibra do dia, com a comparação com a meta do plano e o gasto energético. Itens sem cadastro ficam fora da conta e são contados.' },
+    ],
+  },
+  {
     // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
     // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). Versão 2 (T11): o gasto energético (filtro Adulto/Atleta,
     // comparação das fórmulas); só acrescenta itens e passos.
@@ -593,11 +627,14 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'alimentos',
-    versao: 2, // Plano 19 (Tarefa 3): tabelas públicas por fonte e micros no "Meu alimento"; a USDA entra no resumo com o seed (Tarefa 12)
+    versao: 3, // Plano 19 (Tarefa 12): a USDA carregada (seed) no resumo e no passo; a 2 foi a das tabelas públicas por fonte e dos micros no "Meu alimento" (Tarefa 3)
     padrao: /^\/painel\/alimentos(\/.*)?$/,
     titulo: 'Alimentos',
-    ajuda: { resumo: 'As tabelas públicas de composição (TACO) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.', secoes: [{ titulo: 'Perguntas comuns', itens: ['Alimento usado em algum plano ou receita não pode ser excluído.'] }] },
-    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome; os seus alimentos aparecem junto com os da TACO.' }],
+    ajuda: {
+      resumo: 'As tabelas públicas de composição (TACO e USDA, com o nome traduzido do inglês) e os alimentos que você cadastrar ("Meu alimento"), com as medidas caseiras.',
+      secoes: [{ titulo: 'Perguntas comuns', itens: ['Alimento usado em algum plano ou receita não pode ser excluído.'] }],
+    },
+    passos: [{ alvo: 'busca-alimentos', titulo: 'Busca', texto: 'Procure pelo nome, em português ou em inglês; entre os que começam com o termo, os seus alimentos e os da TACO aparecem antes dos da USDA. No plano alimentar, a busca de alimentos tem o filtro "Fonte".' }],
   },
   {
     id: 'modelos',
@@ -788,6 +825,7 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'configuracoes',
+    // 17 = Plano 19 (seed USDA): a USDA no resumo do cartão "Alimentos" (+1 sobre a main, no rebase);
     // 16 = Plano 29 (T8b): o cartão "Google Agenda" (+1 sobre a main, no rebase);
     // 15 = Plano 19: a biblioteca do plano no resumo (cartões novos; +1 sobre a main, no rebase);
     // 14 = Plano 29: o cartão "Formulários para imprimir" (+1 sobre a main, no rebase);
@@ -797,12 +835,12 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 16,
+    versao: 17,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos, modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos (TACO, USDA e os seus), modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',

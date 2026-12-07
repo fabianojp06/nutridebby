@@ -39,6 +39,8 @@ import {
   privacyRequests,
   pushSubscriptions,
   questionarioEnvios,
+  recordatorioItens,
+  recordatorios,
   storedFiles,
   user,
   locaisAtendimento,
@@ -74,6 +76,7 @@ import { conteudosDoTitular, type ConteudosDoTitular } from '@/modules/conteudo/
 import { MSG_LIGADOS } from '@/modules/plano-alimentar/biblioteca-constantes';
 import type { MicrosPorCem } from '@/modules/plano-alimentar/calculo';
 import { lerCongelados, type Congelado } from '@/modules/plano-alimentar/congelados';
+import { agruparRefeicoes } from '@/modules/recordatorio/itens';
 import { rotuloDosDiasPorExtenso, type DiaDaSemana } from '@/modules/plano-alimentar/dias';
 import { gruposDaCopia } from '@/modules/plano-alimentar/ligados';
 import type { GrupoDaListaLigada } from '@/modules/plano-alimentar/tipos';
@@ -581,6 +584,13 @@ export type DadosExportacao = {
    */
   questionarios: QuestionarioExportado[];
   /**
+   * Plano 27 (US-531, RN-553): os recordatórios 24 h — nos dois escopos, do dia relatado mais antigo ao mais novo: o dia, "dia
+   * fora do comum", a observação, as refeições com os itens (alimento ou item sem cadastro, quantidade, medida, preparo) e os
+   * nutrientes congelados por 100 g com a fonte (`lerCongelados`). Quem registrou (`criadoPor`, id interno da equipe) só no
+   * escopo da equipe. O prontuario.pdf leva os itens e os totais.
+   */
+  recordatorios: RecordatorioExportado[];
+  /**
    * Plano 27 (US-531, RN-553): as metas do titular — nos dois escopos, todas as situações: título, "Como fazer", categoria e
    * lembrete sugerido (os códigos do banco), o período, a situação (`encerradaEm` em ISO; `diaDoEncerramento` no fuso do consultório) e os registros por dia (`dia` no fuso
    * do consultório, `cumprida`). Quem deu a meta (`criadoPor`, id interno da equipe) só no escopo da equipe. O prontuario.pdf
@@ -622,6 +632,31 @@ export type QuestionarioExportado = {
   enviadoPor?: string | null;
   /** Só no escopo da equipe. */
   canceladoPor?: string | null;
+};
+
+export type RecordatorioExportado = {
+  diaRelatado: string;
+  diaAtipico: boolean;
+  observacao: string | null;
+  refeicoes: {
+    refeicao: string;
+    /** O nome digitado, só em "Outro". */
+    nome: string | null;
+    horario: string | null;
+    local: string | null;
+    itens: {
+      /** Nulo no item sem cadastro (o texto está em `descricao`). */
+      alimento: string | null;
+      quantidadeG: number | null;
+      medida: string | null;
+      /** Item sem cadastro: o item; com alimento: como foi preparado. */
+      descricao: string | null;
+      /** Os valores por 100 g congelados ao salvar (RN-541); nulo no item sem cadastro. */
+      nutrientes: { fonte: string; fonteVersao: string | null; kcal: number | null; proteinaG: number | null; carboidratoG: number | null; lipidioG: number | null; fibraG: number | null; micros: Congelado['micros'] } | null;
+    }[];
+  }[];
+  /** Só no escopo da equipe. */
+  criadoPor?: string;
 };
 
 /**
@@ -667,6 +702,37 @@ async function questionariosParaExportacao(tx: Tx, patientId: string, fuso: stri
     canceladoMotivo: e.canceladoMotivo,
     perguntas: e.modeloSnapshot.perguntas.map((q) => ({ pergunta: q.rotulo, resposta: e.respostas?.[q.id] !== undefined ? respostaEmTexto(q, e.respostas[q.id]) : null })),
     ...(escopo === 'equipe' ? { enviadoPor: e.enviadoPor, canceladoPor: e.canceladoPor } : {}),
+  }));
+}
+/**
+ * Plano 27 (US-531, RN-553): os recordatórios 24 h do titular, do dia relatado mais antigo ao mais novo, com os itens na ordem
+ * gravada, agrupados por refeição (`agruparRefeicoes`, a mesma da tela). `recordatorios` e `recordatorio_itens` não são
+ * staff_only. Sem `criado_por` no escopo do titular.
+ */
+async function recordatoriosParaExportacao(tx: Tx, patientId: string, escopo: EscopoExportacao): Promise<RecordatorioExportado[]> {
+  const maes = await tx.select().from(recordatorios).where(eq(recordatorios.patientId, patientId)).orderBy(asc(recordatorios.diaRelatado), asc(recordatorios.createdAt), asc(recordatorios.id));
+  if (!maes.length) return [];
+  const itens = await tx.select().from(recordatorioItens).where(eq(recordatorioItens.patientId, patientId));
+  return maes.map((m) => ({
+    diaRelatado: m.diaRelatado,
+    diaAtipico: m.diaAtipico,
+    observacao: m.observacao,
+    refeicoes: agruparRefeicoes(itens.filter((i) => i.recordatorioId === m.id)).map((r) => ({
+      refeicao: r.refeicao,
+      nome: r.refeicaoNome,
+      horario: r.horario,
+      local: r.local,
+      itens: r.itens.map((i) => ({
+        alimento: i.foodId ? (i.alimentoNome ?? i.congelado?.nome ?? null) : null,
+        quantidadeG: i.quantidadeG,
+        medida: i.medidaCaseiraTxt,
+        descricao: i.descricao,
+        nutrientes: i.congelado
+          ? { fonte: i.congelado.fonte, fonteVersao: i.congelado.fonteVersao, kcal: i.congelado.kcal, proteinaG: i.congelado.proteinaG, carboidratoG: i.congelado.carboidratoG, lipidioG: i.congelado.lipidioG, fibraG: i.congelado.fibraG, micros: i.congelado.micros }
+          : null,
+      })),
+    })),
+    ...(escopo === 'equipe' ? { criadoPor: m.criadoPor } : {}),
   }));
 }
 
@@ -933,6 +999,7 @@ export async function montarDados(
     ).map((x) => [x.anamneseId, x.respondidoEm]),
   );
   const questionarios = await questionariosParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
+  const recordatoriosDoTitular = await recordatoriosParaExportacao(tx, patientId, escopo); // Plano 27 (RN-553): os dois escopos
   const metas = await metasParaExportacao(tx, patientId, fuso, escopo); // Plano 27 (RN-553): os dois escopos
   const an = await tx
     .select()
@@ -1279,6 +1346,7 @@ export async function montarDados(
     tarefas: tarefasDoTitular,
     ...(compartilhamentos ? { compartilhamentos } : {}),
     questionarios,
+    recordatorios: recordatoriosDoTitular,
     metas,
     opinioes: opinioesDoTitular.map((o) => ({
       nota: o.nota,

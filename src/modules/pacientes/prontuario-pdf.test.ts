@@ -62,6 +62,7 @@ function dados(atendimentos: number, exames: number): DadosExportacao {
     tarefas: [],
     opinioes: [],
     questionarios: [],
+    recordatorios: [],
     metas: [],
   };
 }

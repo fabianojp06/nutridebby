@@ -244,3 +244,45 @@ nova.
   antiga e, de volta à imagem nova, gerar a exportação de novo para esses titulares.
 
 **Nunca** voltar para uma imagem anterior ao PR 1 (ver a seção 1); voltar para a do PR 1 segue também a seção 2.
+
+## 4. PR 4 — recordatório 24 h (aba Anamnese, ficha e prontuário)
+
+### O que muda
+
+**Sem migration** (as tabelas `recordatorios` e `recordatorio_itens`, os gatilhos e a RLS são do PR 1). Depende do Plano 19 já na
+`main` (o cálculo, os micronutrientes e o formato dos valores congelados). Entram:
+
+- **Painel**: na aba Anamnese da ficha, "Recordatórios" ao lado de "Anamneses" e "Questionários": a lista (dia relatado, itens,
+  energia), "Novo recordatório" e o editor (refeições com horário e local, alimentos da TACO, USDA ou "Meu alimento" com gramas ou
+  medida caseira, "Item sem cadastro" sem cálculo, observação, "Dia fora do comum"), com o "Total do dia", a comparação com a meta
+  do plano publicado e com o último gasto energético, e "Ver todos os nutrientes". Salvar é por botão; os valores dos alimentos
+  ficam **congelados** ao salvar (editar o "Meu alimento" depois não muda o recordatório já salvo).
+- A seção **"Recordatórios 24 h"** do Início da ficha (rótulo genérico "Recordatório" e o dia relatado) e o "Adicionar →
+  Recordatório 24 h" em Avaliações. O guia novo `recordatorio`.
+- **Prontuário e LGPD**: o `dados.json` ganha `recordatorios` (itens, quantidades, medida e valores congelados com a fonte) e o
+  `prontuario.pdf`, a seção "Recordatórios 24 h" com os itens e o total do dia. O bloqueio não muda nada nos recordatórios (são
+  prontuário, de guarda permanente; o paciente bloqueado fica em leitura).
+- O paciente **não vê** o recordatório no app; a IA nunca o lê (guarda RN-552); a recepção não acessa. O alimento, o preparo e a
+  observação nunca vão a log, e-mail, push, URL nem ao `audit_log` (que guarda só ids).
+- "Este alimento está em uso …" (excluir um "Meu alimento") passa a citar o recordatório.
+
+### Antes do merge
+
+1. CI verde e o E2E do PR (`recordatorio.spec.ts`, os dois de acessibilidade e `ficha.spec.ts`) rodado pela orquestradora: o PR
+   foi preparado **sem rodar E2E, build nem a suíte inteira**.
+2. Conferir o backup da madrugada (`/var/log/backup.log`). Sem snapshot da Hostinger com a produção no ar (congela a VPS).
+3. OK explícito do dono no PR, fora das 03h às 07h30 BRT.
+
+### Depois do deploy
+
+- Abrir um paciente de teste (ou com a Debby): Anamnese › Recordatórios › "Novo recordatório" com dois alimentos e um "Item sem
+  cadastro"; "Salvar recordatório" mostra "Recordatório salvo." e o total; a seção "Recordatórios 24 h" aparece no Início.
+- **Antes de a Debby usar**, lembrá-la da pendência P-Q4 da spec (a comparação do recordatório com valores de referência de
+  micronutrientes fica para depois; hoje compara só com a meta do plano e com o último GET).
+
+### Volta atrás (imagem anterior ao PR 4, a do PR 3)
+
+**Nada a fazer antes de voltar.** A imagem anterior não conhece o recordatório: a aba "Recordatórios", a seção do Início e o item do
+Adicionar somem e as páginas dão 404; `dados.json` e `prontuario.pdf` saem sem os recordatórios. **Os recordatórios ficam** no banco,
+intactos (sem DELETE), e voltam a aparecer com a imagem nova. Enquanto a imagem antiga estiver no ar, **ninguém grava recordatório**;
+a exclusão de um "Meu alimento" usado continua barrada pela FK (`ON DELETE RESTRICT`), só com o texto antigo.

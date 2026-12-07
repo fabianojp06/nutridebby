@@ -2,6 +2,9 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from '@react-p
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { metaTerminada, MSG_METAS, ROTULO_CATEGORIA, ROTULO_DIA } from '@/modules/metas/constantes';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
+import { totalDoRecordatorio } from '@/modules/recordatorio/calculo';
+import { MSG_RECORDATORIO } from '@/modules/recordatorio/constantes';
+import { gTexto, kcalTexto } from '@/modules/plano-alimentar/calculo';
 import { CAMPOS_BIA, CIRCUNFERENCIAS_LEGADAS, FASES, IDS_DE_CIRCUNFERENCIA, MSG_ANTROPO, rotuloDaCircunferencia } from './antropometria-constantes';
 import { formatarData } from './datas';
 import type { AvaliacaoExportada, DadosExportacao } from './exportacao-job';
@@ -213,6 +216,49 @@ function Metas({ metas, emissao }: { metas: DadosExportacao['metas']; emissao: s
   );
 }
 
+/**
+ * Plano 27 (RN-553; Res. CFN 594/2017, art. 4º, § 1º, IV): os recordatórios 24 h com os itens e os totais — a mesma conta do
+ * plano (`totalDoRecordatorio` sobre os valores congelados ao salvar); o item sem cadastro aparece como "Sem cálculo".
+ */
+function Recordatorios({ lista }: { lista: DadosExportacao['recordatorios'] }) {
+  return (
+    <>
+      <Text style={s.secao}>{MSG_RECORDATORIO.pdf.titulo}</Text>
+      {lista.length === 0 && <Text>Nenhum.</Text>}
+      {lista.map((r, i) => {
+        const itens = r.refeicoes.flatMap((x) => x.itens);
+        const t = totalDoRecordatorio(
+          itens.map((x, k) => ({
+            id: String(k),
+            quantidadeG: x.quantidadeG,
+            porCem: x.nutrientes ? { kcal: x.nutrientes.kcal, proteinaG: x.nutrientes.proteinaG, carboidratoG: x.nutrientes.carboidratoG, lipidioG: x.nutrientes.lipidioG, fibraG: x.nutrientes.fibraG } : null,
+            micros: x.nutrientes?.micros ?? null,
+          })),
+        );
+        return (
+          <View key={i}>
+            <Text style={s.rotulo} minPresenceAhead={28}>{`${br(r.diaRelatado)}${r.diaAtipico ? ` · ${MSG_RECORDATORIO.diaForaDoComum}` : ''}`}</Text>
+            {r.refeicoes.map((x, j) => (
+              <View key={j}>
+                <Text style={s.subsecao} minPresenceAhead={28}>{[x.refeicao === 'Outro' && x.nome ? x.nome : x.refeicao, x.horario, x.local].filter(Boolean).join(' · ')}</Text>
+                {x.itens.map((it, k) => (
+                  <Text key={k}>
+                    {it.alimento
+                      ? `${it.alimento}${it.medida ? ` (${it.medida})` : ''} - ${it.quantidadeG !== null ? `${gTexto(it.quantidadeG)} g` : ''}${it.descricao ? ` · ${it.descricao}` : ''}`
+                      : `${it.descricao ?? ''} - ${MSG_RECORDATORIO.semCalculo}`}
+                  </Text>
+                ))}
+              </View>
+            ))}
+            <Text>{`${MSG_RECORDATORIO.totalDoDia}: ${kcalTexto(t.total.kcal)} kcal · proteína ${gTexto(t.total.proteinaG)} g · carboidrato ${gTexto(t.total.carboidratoG)} g · lipídio ${gTexto(t.total.lipidioG)} g · fibra ${gTexto(t.total.fibraG)} g${t.semCalculo ? ` · ${MSG_RECORDATORIO.itensSemCalculo(t.semCalculo)}` : ''}`}</Text>
+            {r.observacao && <Text>{`${MSG_RECORDATORIO.observacao}: ${r.observacao}`}</Text>}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
   const respondidos = d.questionarios.flatMap((q) =>
     q.situacao === 'respondido' && q.diaDaResposta && q.respondidoVia ? [{ ...q, diaDaResposta: q.diaDaResposta, respondidoVia: q.respondidoVia }] : [],
@@ -291,6 +337,8 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
         {d.atendimentos.map((a, i) => (
           <Text key={i}>{`${br(a.data)}: ${a.orientacoes ?? '-'}`}</Text>
         ))}
+
+        <Recordatorios lista={d.recordatorios} />
 
         <Metas metas={d.metas} emissao={d.dataEmissao} />
 

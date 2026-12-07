@@ -17,7 +17,7 @@ const CARTOES = [
   { href: '/painel/configuracoes/perfil', titulo: 'Perfil e marca', texto: 'Nome, CRN, logo, cor, regras da agenda e dados para documentos.' },
   { href: '/painel/agenda/horarios', titulo: 'Horários de atendimento', texto: 'Dias, horários e bloqueios da agenda.' },
   { href: '/painel/whatsapp', titulo: 'WhatsApp', texto: 'Conectar o número do consultório.' },
-  { href: '/painel/alimentos', titulo: 'Alimentos', texto: 'Tabela TACO e os seus alimentos.' },
+  { href: '/painel/alimentos', titulo: 'Alimentos', texto: 'TACO, USDA e os seus alimentos.' }, // Plano 19 (Tarefa 12, §5 da spec)
   { href: '/painel/planos/modelos', titulo: 'Modelos de plano', texto: 'Planos prontos para começar mais rápido.' },
   { href: '/painel/anamnese/modelos', titulo: 'Modelos de anamnese', texto: 'Perguntas da primeira consulta.' },
   { href: '/conta/seguranca', titulo: 'Segurança', texto: 'Senha e verificação em duas etapas.' },

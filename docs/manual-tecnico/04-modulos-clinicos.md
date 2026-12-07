@@ -1903,12 +1903,98 @@ a RLS dela esconde (`recepcao_cond_paciente_visivel`). O banco já nasceu assim 
   = "não encontrado", guarda de fonte "sem `select()`/`.returning()` sem colunas" com a marca `// nutri`), os `page.test.ts` da lista,
   do Novo e do Perfil, e a guarda de rotas (`carregarCadastro` conta como `requireEquipe`).
 
+
+### 4.2.17 Recordatório alimentar de 24 h (Plano 27, PR 4)
+
+A nutricionista registra o que o paciente comeu em um dia (recordatório de 24 h), com a mesma conta do plano alimentar e os
+valores dos alimentos **congelados** ao salvar; o paciente não vê (QP-D16: instrumento de avaliação aplicado na consulta),
+mas o recordatório entra na cópia dos dados e no `prontuario.pdf`. Spec `docs/superpowers/specs/2026-11-17-nutridebby-27-questionario-recordatorio-metas-design.md`
+(US-526, US-530, US-531, RN-540 a RN-544, RN-553, RN-555; QP-D13, QP-D14, QP-D16, QP-D17, QP-D31, QP-D32, QP-D37, QP-D38);
+tarefas P27-09a e P27-09b no branch `plano-27-recordatorio` (depois do Plano 19, #57). **Sem migration** e sem fila nova: o banco é
+o do PR 1 (`recordatorios`, `recordatorio_itens`, gatilhos `recordatorios_regras`, `recordatorio_itens_colunas_fixas`,
+`recordatorio_itens_sem_worker`, `recordatorio_itens_titular_ativo`, política `paciente_recordatorio_com_conta`;
+[§2.5.14](02-banco-de-dados.md#2514-questionário-recordatório-e-metas-questionarios-metasts-plano-27-pr-1)). Runbook:
+`docs/operacao/questionario-metas.md`, seção 4.
+
+#### Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `src/modules/recordatorio/constantes.ts` | Textos da §6.2 (`MSG_RECORDATORIO`) e limites (12 refeições, 80 itens, 30 dias para trás, observação 2.000, preparo 200); sem import de servidor |
+| `calculo.ts` | **Puro.** `totalDoRecordatorio` (chama `totalDosItens` do plano: o mesmo `Nutrientes`, CS-522; conta os itens "sem cálculo" e o `semValor` por nutriente), `porRefeicao`, `microsDoRecordatorio` (`totalMicros` do plano, catálogo do Plano 19) e `comparacaoDoRecordatorio` (RN-543: `indicadorMeta` e a diferença para o GET) |
+| `itens.ts` | A linha do banco como a tela, a exportação e o PDF a leem (`agruparRefeicoes`, `comoItem`, `itensParaCalculo`): o congelado sai por `lerCongelados` (RN-237) |
+| `recordatorios.ts` | `salvarRecordatorio` (RN-540, RN-541), `listarRecordatorios` e `abrirRecordatorio` (RN-544), `referenciasDoPaciente` (RN-543) |
+| `src/modules/ficha/secoes/recordatorios.ts` | Seção "Recordatórios 24 h" do Início, sem `auditRead` e sem "No app" |
+| `src/app/painel/pacientes/[id]/anamnese/recordatorios/` | Lista (`page.tsx`), `novo/page.tsx`, `[recordatorioId]/page.tsx`, `actions.ts`, `editor-recordatorio.tsx` (cliente, controlado) e `estado.ts` (puro: estado, `paraEnvio`, `paraCalculo`) |
+
+Todas as funções conferem `ctx.role === 'nutri'` **antes** de abrir a transação (`Error('recordatorio: só a sessão nutri')`) e
+estão em `LEITURAS_NEGADAS` (`src/app/painel/leituras-negadas.ts`): a recepção nunca lê recordatório. Nenhum texto que sai do app
+(log, Sentry, `audit_log`, mensagem de erro, `<title>`, URL) leva alimento, preparo ou observação (RN-551): os erros levam só os
+textos da spec (`logs.test.ts`).
+
+#### Gravação (RN-540, RN-541, QP-D37)
+
+- `salvarRecordatorio(ctx, patientId, id | null, entrada, tenant, deps)` valida **tudo antes de abrir a transação** (dia relatado
+  de hoje a 30 dias atrás pelo `hojeNoFuso` do consultório, refeição na lista de `REFEICOES_DO_DIARIO`, "Outro" com nome de 2 a 40,
+  horário `HH:MM`, local 2–60, quantidade 0,1–5.000 g pela mesma leitura do plano — `lerQuantidade` e `medidaSchema` —, item sem
+  cadastro 2–120, preparo até 200, observação até 2.000, no máximo 12 refeições e 80 itens): nenhum CHECK chega ao Postgres. Os
+  erros saem por campo (`diaRelatado`, `observacao`, `refeicao:{n}:…`, `item:{id}:…`, `geral`).
+- Sob `carregarPacienteParaEscrita` (`FOR UPDATE`; `ativo` ou `arquivado` grava, bloqueado ou anonimizado é só leitura): o `foods`
+  é lido pela RLS (TACO/USDA públicas ou "Meu alimento" do consultório); o alimento que a RLS esconde (ex.: um "Meu alimento" de
+  outro consultório) vira "Escolha um alimento da lista" e nada é gravado. O nome copiado (`alimento_nome`) vem desse mesmo `SELECT`.
+- Itens **por diferença** (molde de `salvarRascunho`): o mapa dos itens deste recordatório; o id fora do mapa vira `INSERT` (um id
+  de outro recordatório cai na PK `recordatorio_itens_pkey` e vira `RecordatorioError({ geral })`, com a transação desfeita);
+  `UPDATE` só do que mudou; `DELETE` só dos que saíram; nunca `ON CONFLICT DO UPDATE`.
+- **Congelar:** `UPDATE recordatorio_itens … FROM foods` só dos itens novos ou com alimento ou quantidade alterados, com o formato
+  de `publicarPlano` (nome, `origem`, `fonte`, `fonteVersao`, `fonteOrigem`, macros e `micros`, **por 100 g**, `lerCongelados` os
+  lê); a contagem de linhas atualizadas tem de bater com a dos itens a congelar. Editar o "Meu alimento" depois não muda o salvo.
+  A divergência com a spec (RN-541 diz "calculado para a quantidade do item") está na lista abaixo.
+- `recordatorios.updated_at` é gravado a cada salvamento: o Histórico mostra um "Alterou — Recordatório alimentar" por salvamento;
+  os itens (`recordatorio_item`) ficam fora dele e nunca há "Excluiu" por item removido (QP-D36).
+- `excluirAlimento` de um "Meu alimento" usado cai na FK `RESTRICT` (`recordatorio_itens.food_id`, QP-D38) e responde
+  `MSG_ALIMENTO.emUso`, que passou a citar o recordatório.
+
+#### Leitura e comparação (RN-543, RN-544)
+
+- `listarRecordatorios`: dia relatado, nº de itens e kcal do total (nulo sem nenhum item calculável); **um** `auditRead` de lista
+  (entidade `recordatorio`) quando há linhas. `abrirRecordatorio`: `auditRead` com o id; devolve também o peso, a meta do plano
+  **publicado** (`meal_plans.meta_kcal`) e o último GET, lidos por `referenciasDoPaciente` (`contextoDoPaciente` do plano, que já
+  audita as duas leituras). "Meta do plano: {kcal} kcal · {rótulo} ({desvio})" e "Último gasto energético: {kcal} kcal ({diferença} kcal)"
+  são calculados na leitura e na tela; nada é gravado e a linha some sem plano publicado ou sem GET. `kcalTexto` não agrupa milhar em
+  4 dígitos (o `Intl` pt-BR só agrupa a partir de 5): "1800 kcal", não "1.800 kcal".
+
+#### Telas (US-526, §7)
+
+- **Lista** (`anamnese/recordatorios`): tabela com `caption` e `th scope` a 1280 px e cartões a 360 px; "Fora do comum" em texto;
+  "Novo recordatório" some com o paciente bloqueado ou anonimizado ("Paciente bloqueado: só consulta."). A navegação da aba Anamnese
+  ganhou "Recordatórios" (`nav-anamnese.tsx`).
+- **Editor** (`editor-recordatorio.tsx`, cliente): estado **controlado** (`estado.ts`); um `fieldset` por refeição, cartões por item,
+  busca pelo `BuscaAlimento` do Plano 19 (não o diálogo avançado) e "Item sem cadastro"; o "Total do dia" é recalculado no cliente
+  pela mesma função de `calculo.ts`, **sem** `aria-live` (a região viva é só a mensagem de salvo, montada antes do texto); erro do
+  servidor junto do campo (`role="alert"`) e resumo no topo com links e foco; depois de "Remover" o foco vai ao item seguinte (ou à
+  busca da refeição); com mudança não salva, `beforeunload` e a confirmação própria ao clicar num link interno (`ehNavegacaoInterna`).
+  Salvar é por botão, nunca por autosave (QP-D32). Quem salva um recordatório novo vai para `…/{id}?ok=salvo`.
+- **Seção do Início** (`secaoRecordatorios`, entre Questionários e Metas, na ordem da spec): rótulo genérico "Recordatório" e o dia
+  relatado, `podeAdicionar: false` só com bloqueado ou anonimizado (o arquivado grava), sem `noApp`; Adicionar "Recordatório 24 h"
+  em Avaliações → `anamnese/recordatorios/novo`.
+- **Exportação e PDF** (`exportacao-job.ts`, `prontuario-pdf.tsx`): `dados.json` ganhou `recordatorios` (nos dois escopos; `criadoPor` só
+  na equipe) e o PDF a seção "Recordatórios 24 h" com os itens, "Sem cálculo" no item sem cadastro e o total do dia (mesma conta).
+- **Guia** `recordatorio` v1 (`/painel/pacientes/{id}/anamnese/recordatorios…`), antes de `prontuario`; alvos `recordatorio-incluir-refeicao`
+  e `recordatorio-total`. `prontuario` não sobe de versão neste PR (T10).
+
+#### Testes
+
+`recordatorio/{calculo,recordatorios,logs}.test.ts` (o banco de verdade: CS-522, congelado, PK de outro recordatório, `foods` de outro
+consultório, auditoria, janela do dia às 22h BRT, limites, papéis), `anamnese/recordatorios/{estado,page}.test.ts`,
+`ficha/secoes/recordatorios.test.ts`, os blocos novos de `pacientes/exportacao.test.ts`, os guias em `ajuda/conteudo.test.ts` e
+`e2e/recordatorio.spec.ts` (IP `10.9.127.50`–`.51`; não rodado no PR, runner de CI único). `recordatorio/banco.test.ts` (PR 1) segue
+valendo para o banco. A guarda RN-552 (`ia/campos-enviados.test.ts`) já cobria `src/modules/recordatorio`.
+
 ## 4.3 Alimentos
 
 Desde o Plano 19 (Plano alimentar 2, RN-230 a RN-242), `foods` guarda a **fonte** de cada alimento (`taco`, `usda`,
 `tbca` ou `propria`), o catálogo de micronutrientes é único e a busca ganha filtros, a busca por nutriente e os
-equivalentes. A USDA tem o lugar pronto, mas **nenhuma linha `usda`** existe neste PR: o seed entra num PR seguinte,
-depois do deploy do código que conhece `foods.fonte` (Tarefa 12, spec D29). A TBCA tem o lugar pronto e a carga
+equivalentes. A USDA foi carregada pelo PR do seed, seguinte ao do código (Tarefa 12, spec D29, [§4.3.9](#439-seed-da-usda-plano-19-tarefa-12-rn-231-rnf-231)): 6622 alimentos. A TBCA tem o lugar pronto e a carga
 desligada até a autorização dos coordenadores (RN-232, D7).
 
 ### 4.3.1 TACO 4ª ed. e seed (INT-04, US-020)
@@ -1962,7 +2048,7 @@ Meta da spec: "feijao carioca" entre os 5 primeiros em ≤ 300 ms; com a USDA, p
 | `carregarAlimento` | Detalhe com `fonte`, selo, `nomeOriginal`, `fonteOrigem` (a tabela pública de onde o "Meu alimento" foi duplicado) e o aviso de valores incompletos ("A {sigla} não tem todos os valores deste alimento: confira os campos com 0.", `MSG_ALIMENTO.incompleto`) | `alimentos.ts:94` |
 | `fontesCarregadas` | As tabelas públicas com linha no banco (`SELECT DISTINCT fonte`), passadas por `fontesVisiveis` (sem TBCA não autorizada): a lista de citações da tela de alimentos e o filtro do diálogo | `alimentos.ts:122` |
 | `criarAlimento` / `editarAlimento` | Nome 2–120, grupo da TACO, os 5 valores obrigatórios (energia 0–**1000**, demais 0–100 g; `KCAL_MAX`, spec 19 D6). Plano 19 (US-231): `micros`, cada chave do catálogo com 0 a 100000 por 100 g (`validarMicros`; erro "Use um número de 0 a 100000." ao lado do campo, `micros.<chave>`); chave fora do catálogo → "Formulário inválido." (`MSG_NUTRIENTES.desconhecido`, texto fora da spec: o formulário nunca manda, só uma entrada adulterada); na edição, `micros` ausente mantém o que está gravado. Tabela pública não é editável: "Alimentos de tabelas públicas (TACO, USDA) não podem ser alterados. Use "Duplicar como meu alimento"." (`MSG_ALIMENTO.taco`, `exigirProprio`) | `alimentos.ts:127,140` |
-| `excluirAlimento` | Só do próprio tenant; as FKs `RESTRICT` de `meal_items`, `recipe_ingredients` e, desde o Plano 19, `refeicoes_modelo_itens` e `listas_substituicao_itens` viram "Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído." (`MSG_ALIMENTO.emUso`, RN-258) | `alimentos.ts:154` |
+| `excluirAlimento` | Só do próprio tenant; as FKs `RESTRICT` de `meal_items`, `recipe_ingredients` e, desde o Plano 19, `refeicoes_modelo_itens` e `listas_substituicao_itens` e, desde o Plano 27, `recordatorio_itens` viram "Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído." (`MSG_ALIMENTO.emUso`, RN-258) | `alimentos.ts:154` |
 | `duplicarComoMeu` | Copia nome, grupo, valores (sem valor → 0), micros e medidas do seed; grava `origem_food_id` (de onde sai o `fonteOrigem` do congelado e do rodapé do PDF, RN-233); devolve `incompleto` | `alimentos.ts:172` |
 
 Telas (`src/app/painel/alimentos/`): o selo da fonte em cada resultado e na página do alimento; "Nome traduzido automaticamente do inglês." e o nome original quando a fonte é USDA (`MSG_FONTES.traduzido`); "Sem valor na {sigla}" (`semValorNa`: "Sem valor na TACO", "Sem valor na USDA"; no "Meu alimento", "Sem valor") no lugar do "Sem valor na TACO" fixo; a página `[id]/editar` dá 404 para alimento de tabela pública (decisão por `fonte !== 'propria'`); a seção "Micronutrientes (opcional)" do formulário com um campo por chave do catálogo (`campos-micros.ts`).
@@ -1983,7 +2069,7 @@ CHECKs no banco (`src/db/schema/alimentos.ts`): `foods_origem_valida` refeito no
 
 **Migration só de expansão.** A `0147` (gerada e editada à mão, comentário `-- Plano 19 (editado à mão)`) acrescenta as colunas, faz o preenchimento entre `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` e `FORCE` (`UPDATE "foods" SET "fonte" = 'taco', "fonte_ref" = "taco_id"::text WHERE "tenant_id" IS NULL`, `drizzle/0147_plano19_plano_alimentar_2.sql:124-126`) e só depois cria os CHECKs novos. Sem o NO FORCE, o migrator `NOBYPASSRLS` não veria linha nenhuma. `src/db/migrate-owner.test.ts` confere, com o migrator sem superusuário, que a contagem por `fonte` dá só `taco` (a mesma de `taco_id is not null`), nenhuma `usda`/`tbca` e `relforcerowsecurity` ainda `true`.
 
-**Por que o seed da USDA vai num PR seguinte (D29).** Na janela do deploy e na volta atrás, a imagem antiga decide a origem por `tenant_id`: rotularia a USDA como "TACO" no plano publicado (imutável) e a entregaria às ferramentas da IA sem filtro. O PR do código traz o lugar, os textos e os testes; o seed (Tarefa 12: `scripts/usda/preparar-seed.ts`, `seeds/usda-*.csv`, migration custom `seed_usda` com NO FORCE/FORCE e o índice de trigramas de `nome_original` depois do INSERT) só depois do código no ar. Depois do seed, a volta atrás nunca vai abaixo do PR do código ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás)).
+**Por que o seed da USDA vai num PR seguinte (D29).** Na janela do deploy e na volta atrás, a imagem antiga decide a origem por `tenant_id`: rotularia a USDA como "TACO" no plano publicado (imutável) e a entregaria às ferramentas da IA sem filtro. (Histórico: o seed já entrou, na `0160`.) O PR do código traz o lugar, os textos e os testes; o seed (Tarefa 12: `scripts/usda/preparar-seed.ts`, `seeds/usda-*.csv`, migration custom `seed_usda` com NO FORCE/FORCE e o índice de trigramas de `nome_original` depois do INSERT) só depois do código no ar. Depois do seed, a volta atrás nunca vai abaixo do PR do código ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás)).
 
 ### 4.3.6 Catálogo de micronutrientes (Plano 19, RN-235, US-231, D9)
 
@@ -2016,6 +2102,25 @@ A plataforma não traz perfil pronto: a lista vazia diz "Nenhum perfil cadastrad
 - **`equivalentes(ctx, { foodId, quantidadeG, igualarPor, fontes? })`** (`busca-avancada.ts:75`): candidatos do **mesmo grupo**, outro alimento, com o valor do critério > 0; quantidade = `quantidade_ref × valor_ref ÷ valor_cand`, arredondada a 1 g, só entre 0,1 e 5000 g (`nullif` protege a divisão). Por energia (padrão): ordem pela soma das diferenças absolutas de proteína, carboidrato e lipídio na quantidade sugerida. Por um nutriente: só quem fica com a energia a ±10% da referência (`TOLERANCIA_ENERGIA`), ordem pela menor diferença de energia. Até 20. `null` = a referência não existe ou o tenant não a vê (RLS).
 - Toda resposta traz o critério escrito e o aviso "Sugestão: confira antes de usar." — o diálogo só mostra o aviso quando há resultado. Textos em `MSG_BUSCA` (`busca-avancada-constantes.ts:92`).
 
+
+### 4.3.9 Seed da USDA (Plano 19, Tarefa 12, RN-231, RNF-231)
+
+**Arquivos:** `src/modules/alimentos/usda.ts` (funções puras, no molde de `taco.ts`), `scripts/usda/fdc.ts` (lê os zips com `fflate` e confere o sha256), `scripts/usda/preparar-seed.ts` (`pnpm usda:preparar`, script novo, fora do brief da tarefa), `scripts/seeds/gerar-usda.ts` (`pnpm seed:usda <migration…>`, molde de `gerar-medidas.ts`), `seeds/usda-{alimentos,nomes-pt,nutrientes,grupos,exclusoes}.csv`, `drizzle/0160_seed_usda.sql` e `seeds/fontes/LEIA-ME.md`. Conferido no branch `plano-19-seed-usda`, refeito sobre a `main` `a4e03a99` (06/12/2026), depois do #57 em produção (D29). A migration é a `0160` porque a `0158`–`0159` são do Plano 21B PR 1 (#109): este PR entra depois dele e, se a ordem mudar, a migration é renumerada (§5 de `docs/operacao/sessoes-paralelas.md`); o roteiro de carga e conferência está em `docs/operacao/seed-usda.md`.
+
+Fluxo: os zips do FoodData Central (CC0, **fora do repositório**) ficam em `USDA_FONTE.pasta` ou na pasta da variável de script `USDA_FONTE_DIR` → `pnpm usda:preparar` (confere o sha256 de `FONTES.usda.sha256`, filtra, converte e grava os CSVs; para se faltar tradução) → `pnpm drizzle-kit generate --custom --name seed_usda` → `pnpm seed:usda <migration>` (gera o SQL a partir do CSV versionado).
+
+| Item | Detalhe | Onde |
+|---|---|---|
+| Conjuntos | Foundation 2026-04-30 e SR Legacy 2018-04 (a última; não é mais atualizada). A Foundation 2026-10-29 saiu sem `food.csv` e `food_nutrient.csv` | `USDA_FONTE.conjuntos`, `usda.ts:11` |
+| Quantidade | **6622 alimentos** (6171 SR Legacy + 451 Foundation); **1640 exclusões** em `seeds/usda-exclusoes.csv`, com o motivo: 1047 "categoria de marca ou restaurante" (as 5 de `CATEGORIAS_EXCLUIDAS`), 498 "palavra em caixa alta", 85 "marca (<termo>)" (lista `MARCAS`) e 10 "fora da faixa do CHECK" (carboidrato por diferença negativo na Foundation; exclui, não corrige) | `CATEGORIAS_EXCLUIDAS`, `MARCAS`, `temCaixaAlta`, `marcaNoNome`, `usda.ts:35-143` |
+| Ids | Determinísticos `00000000-0000-4000-9000-<fdc_id com 12 dígitos>` (a TACO é `…-8000-…`, sem colisão); `fonte_ref` = `fdc_id`; `nome_original` = a descrição em inglês | `idUsda`, `usda.ts:131` |
+| Energia | `nutrient_id` 1008 ("Energy", kcal) → 2048 (Atwater específica) → 2047 (Atwater geral) → nulo (91 sem energia, os "0% moisture" da Foundation). Os outros macros e os 30 micros do catálogo com `usda` pelo mapa `seeds/usda-nutrientes.csv` (unidade e fator conferidos por `CONVERSOES`); `null` = sem valor, como a TACO | `converterUsda`, `usda.ts:172` |
+| Grupos | Mapa à mão `seeds/usda-grupos.csv` (categoria, `prefixo` opcional, grupo, justificativa): sempre um dos 15 grupos da TACO. Exemplos: "Egg," em "Dairy and Egg Products" → Ovos e derivados; especiarias → Miscelâneas; sopas e molhos → Alimentos preparados; snacks → Outros alimentos industrializados; American Indian/Alaska Native → Miscelâneas. Toda linha aproximada traz a justificativa (teste) | `grupoDe`, `usda.ts:159` |
+| Tradução (PM-PA4) | `seeds/usda-nomes-pt.csv` (fdc_id, original, tradução; 2 a 120 caracteres), feita por segmentos com glossário e regras de composição; o paciente vê só o nome em português. A revisão da Tarefa 12 (rodada 1) corrigiu erros de sentido: "roast" é o corte ("peça para assar", nunca "assado" num item cru), "Shortening" é gordura ("Gordura vegetal para panificação"; com banha ou sebo, "Gordura composta"). Guardas em `usda-fonte.test.ts`: nenhum nome com "assado/assada" junto de "cru/crua", nenhum nome de "Gorduras e óleos" começando com "Pão", nenhuma "Gordura vegetal" com banha ou sebo no original | `seeds/usda-nomes-pt.csv` |
+| Migration | Partes abaixo de `LIMITE_DA_PARTE` (10 MB), cada uma `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` → INSERTs de 500 → (só na última) `INDICE_NOME_ORIGINAL` → `FORCE`. Nenhuma política nova em `foods` (teste). Hoje **uma parte, 5,1 MB** | `sqlSeedUsda`, `LIMITE_DA_PARTE`, `INDICE_NOME_ORIGINAL`, `usda.ts:287-298` |
+| Testes | `usda-fonte.test.ts` (CSVs, mapas, faixas, grupos, tradução, nenhuma `tbca`, a migration igual ao que `pnpm seed:usda` gera; com os zips na máquina, o sha256 e a refação dos CSVs — pulado no CI, com o caminho no título), `migrate-owner.test.ts`, `foods-rls.test.ts` (TACO continua 597; `tenant_id is null` = 597 + as linhas do CSV), `plano19-banco.test.ts`, `busca.test.ts` (ordem da RN-230 com a USDA) e `busca.tempo.test.ts` (pendente, §4.3.3) | `src/modules/alimentos/`, `src/db/` |
+
+**Medição (RNF-231).** Medida de 17/11/2026 sobre a base antiga: INSERTs ≈ 1,1 s + índice de `nome_original` ≈ 0,3 s numa transação desfeita; `pnpm db:migrate` ≈ +4 s. A migration roda no boot do deploy (como a `0039_seed_taco`), por isso o PR do seed entra sozinho no trem.
 
 ---
 
@@ -2248,7 +2353,7 @@ proteinaG, carboidratoG, lipidioG, fibraG, micros }` (`NutrientesCongelados`, `s
 
 `lerCongelados(n)` (`src/modules/plano-alimentar/congelados.ts:42`) é o **único leitor** de `meal_items.nutrientes`:
 aceita o formato antigo (sem `fonte`, a fonte sai de `origem`: `'TACO'` → `taco`, `'Meu alimento'` → `propria`, correto
-só porque nenhuma linha `usda` existe enquanto a imagem antiga pode publicar, D29) e o novo; chave de micro fora do
+só porque nenhuma linha `usda` existia enquanto a imagem antiga podia publicar, D29; com o seed da `0160` no ar, a volta atrás nunca vai abaixo do PR do código) e o novo; chave de micro fora do
 catálogo e valor que não é número saem; `micros` nulo = plano publicado antes do Plano 19. A mensagem de erro nunca
 leva o conteúdo (regra 3). Leitores: `carregar.ts` (editor, PDF, portal e IA Nutri pelo `lerPlanoNaTransacao`),
 `portal/lista-compras.ts`, `pacientes/exportacao-job.ts` e `ia/resumo-dados.ts`. A guarda "lerCongelados é o único
@@ -2801,6 +2906,29 @@ Plano 27, PR 3 (metas; conferido no branch `plano-27-metas` em `82254eb`, 24/11/
 45. **Spec §7, "Componentes": "nada de `bg-destaque text-white` à mão".** Os botões "Cumpri"/"Não cumpri" marcados usam
     a classe à mão (`MARCADO`, `src/app/p/(portal)/metas/registro-do-dia.tsx:92`), fora de `Botao`; o `cores.test.ts` passa.
     Minor da revisão da T8, no backlog.
+Plano 27, PR 4 (recordatório 24 h; branch `plano-27-recordatorio`, sobre a `main` com o Plano 19; 06/12/2026; sem migration; mesma spec). Os números 46 a 50 são provisórios: renumerar se outro plano fechar antes.
+
+46. **RN-541: "nutrientes … calculado para a quantidade do item".** O código congela os valores **por 100 g** do alimento (o formato
+    de `meal_items.nutrientes`, que `lerCongelados` lê), e a quantidade vem de `quantidade_g`: assim `totalDosItens` do plano e
+    `totalDoRecordatorio` fazem a mesma conta, com o mesmo arredondamento (CS-522). O congelado continua imune a mudança posterior
+    do alimento.
+47. **RN-543 e §6.2: "Meta do plano: 1.800 kcal …".** `kcalTexto` (a do plano) não agrupa milhar de 4 dígitos no `Intl` pt-BR do Node:
+    sai "1800 kcal" e "2050 kcal". O texto da spec é ilustrativo; o recordatório usa a mesma função do plano.
+48. **RN-555 e #40: "Recordatórios no fim de `SECOES_DA_FICHA`".** **Resolvida (ruling da T7b):** entrou **antes** de Metas (ordem da
+    spec: Questionários, Recordatórios, Metas); os testes de posição dos outros planos (`at(-n)`) subiram um e a ordem de
+    `registro.test.ts` ganhou `recordatorios`.
+49. **§6.2, lista fechada dos textos.** Textos novos fora da spec, à espera da Debby (T10): "Inclua pelo menos um alimento.", "Inclua
+    pelo menos um alimento nesta refeição.", "O recordatório pode ter até 12 refeições e 80 itens.", "Este recordatório foi alterado
+    em outra aba…" (sem uso hoje), "Não foi possível salvar estes dados. Recarregue a página.", "Continuar editando" e "Sair" no
+    diálogo, "Remover refeição", "Descrição do item", "Como foi preparado", e os rótulos do editor ("Refeição", "Nome da refeição",
+    "Horário", "Local").
+50. **US-526: o editor usa o `BuscaAlimento` (combobox) e não o diálogo de busca avançada do Plano 19.** O diálogo
+    (`DialogoBuscaAlimento`, abas Nutrientes e Equivalentes, equivalentes de um item do plano) depende do destino "refeição do plano"
+    e fica para o backlog; a busca por nome já cobre TACO, USDA e "Meu alimento". As medidas caseiras só aparecem para o alimento
+    escolhido na sessão de edição: o item reaberto mostra a medida gravada (e os gramas), sem a lista das outras.
+51. **RNF-525 / QP-D41: manual guiado.** O guia `recordatorio` (v1) cobre as três rotas; `prontuario` não subiu de versão (T10) e o guia
+    do portal não muda (o paciente não vê o recordatório).
+
 Plano 21, PRs 1 e 2 (avaliação física, [§4.7](#47-avaliação-física-plano-21-prs-1-e-2); conferido no branch
 `plano-21-avaliacao-fisica` em `8622137`, 17/11/2026, antes do PR, contra a spec
 `docs/superpowers/specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md` e o plano
@@ -2885,11 +3013,10 @@ antes do merge; o seed da USDA é do PR seguinte):
     de dias." (`MSG_COMPRAS.semRefeicaoNosDias`). Todos entraram na tabela de textos das histórias do MVP (v1.15) e
     esperam a revisão da Debby.
 22. **Spec §4.6: o cartão "Alimentos" diz "TACO, USDA e os seus alimentos."** Ainda "Tabela TACO e os seus alimentos."
-    (`src/app/painel/configuracoes/page.tsx:15`), e o resumo do guia `alimentos` (v2) não cita a USDA: os dois mudam
-    na Tarefa 12, com o seed (o cartão não pode prometer o que não está carregado). Pendência, não erro.
-23. **`FONTES.usda` com o marcador `{ano}`.** A citação e a versão da USDA (`fontes.ts:19`) só ganham o ano e o
-    sha256 na Tarefa 12; nenhuma linha `usda` existe até lá, então nenhuma tela nem PDF mostra o marcador. A guarda de
-    que o marcador sai fica para a Tarefa 12 (Minor da Tarefa 2).
+    (`src/app/painel/configuracoes/page.tsx:15`), e o resumo do guia `alimentos` (v2) não cita a USDA. **Resolvida no PR do
+    seed (Tarefa 12):** o cartão com a USDA, `alimentos` v3 e `configuracoes` v17.
+23. **`FONTES.usda` com o marcador `{ano}`.** A citação e a versão da USDA (`fontes.ts:19`) ganharam o ano e o
+    sha256 na Tarefa 12 (PR do seed), com a guarda de que o marcador saiu (`usda-fonte.test.ts`). Resolvida.
 24. **Spec §13: a contagem "No app do paciente" do Plano 18 inclui `plano_conteudos` e a lista ligada.** Como o PR do
     código do 19 entra antes do 18 PR 2, a contagem ficou com a sessão do Plano 18 (decisão da orquestradora,
     16/11/2026), usando a mesma projeção de `planoDoPaciente` (o paciente lê o `titulo` de `plano_conteudos` mesmo com

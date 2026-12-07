@@ -12,9 +12,9 @@ export const MSG_ALIMENTO = {
   taco: 'Alimentos de tabelas públicas (TACO, USDA) não podem ser alterados. Use "Duplicar como meu alimento".',
   /**
    * D12 (Plano 07): a FK RESTRICT de `meal_items` e a de `recipe_ingredients` caem no mesmo `fkViolation`; RN-258 (Plano
-   * 19): também as de `refeicoes_modelo_itens` e `listas_substituicao_itens`.
+   * 19): também as de `refeicoes_modelo_itens` e `listas_substituicao_itens`; Plano 27 (QP-D38): a de `recordatorio_itens`.
    */
-  emUso: 'Este alimento está em uso (plano, receita, minha refeição ou lista de substituição) e não pode ser excluído.',
+  emUso: 'Este alimento está em uso (plano, receita, minha refeição, lista de substituição ou recordatório) e não pode ser excluído.',
   naoEncontrado: 'Alimento não encontrado.',
   /** RN-230: "Duplicar como meu alimento" de um alimento sem algum dos 5 valores, pela sigla da tabela de origem. */
   incompleto: (f: FontePublica) => `A ${FONTES[f].sigla} não tem todos os valores deste alimento: confira os campos com 0.`,

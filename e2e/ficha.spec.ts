@@ -80,6 +80,14 @@ test('Plano 27 (US-530): Adicionar → "Questionário pré-consulta" em Avaliaç
   await expect(nutri.getByRole('navigation', { name: 'Seções da anamnese' }).getByRole('link', { name: 'Questionários' })).toHaveAttribute('aria-current', 'page');
 });
 
+test('Plano 27 (US-530): Adicionar → "Recordatório 24 h" em Avaliações abre o recordatório novo, na aba Anamnese › Recordatórios', async () => {
+  await abrirAdicionar();
+  await dialogo().getByRole('region', { name: 'Avaliações' }).getByRole('link', { name: 'Recordatório 24 h', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${prontuario}/anamnese/recordatorios/novo$`));
+  await expect(nutri.getByRole('heading', { name: 'Novo recordatório', level: 2 })).toBeVisible();
+  await expect(nutri.getByRole('navigation', { name: 'Seções da anamnese' }).getByRole('link', { name: 'Recordatórios' })).toHaveAttribute('aria-current', 'page');
+});
+
 test('Plano 27 (US-530): Adicionar → "Meta" em Prescrições abre o Plano alimentar com "Nova meta" aberto e o foco no summary', async () => {
   await abrirAdicionar();
   await dialogo().getByRole('region', { name: 'Prescrições' }).getByRole('link', { name: 'Meta', exact: true }).click();
