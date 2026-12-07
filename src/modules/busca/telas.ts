@@ -80,6 +80,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Aniversariantes', '/painel/agenda/aniversariantes', 'Agenda › Aniversariantes', ['aniversário', 'parabéns', 'mensagem de aniversário']),
   tela('Atendimento por mensagens', '/painel/configuracoes/mensagens', `${HUB} › Atendimento por mensagens`, ['horário do chat', 'liberar conversa', 'aviso por e-mail das mensagens', 'telenutrição']),
   tela('Locais de atendimento', '/painel/agenda/locais', `${HUB} › Locais de atendimento`, ['consultório', 'sala', 'videoconferência', 'onde atendo', 'endereço']),
+  // Plano 26 (PR 4): a Equipe, ligada com `EQUIPE_LIGADA` (RE-D52); só da nutricionista
+  tela('Equipe', '/painel/configuracoes/equipe', `${HUB} › Equipe`, ['recepção', 'recepcionista', 'convidar recepcionista', 'equipe do consultório', 'acesso da recepção', 'permissão do Financeiro']),
   tela('Itens salvos de prescrição', '/painel/prescricao/itens', `${HUB} › Prescrição`, ['suplementos', 'fitoterápicos', 'manipulados', 'prescrição', 'receita']),
   tela('Modelos de prescrição', '/painel/prescricao/modelos', `${HUB} › Prescrição › Modelos`, ['modelo de receita', 'receita pronta', 'fórmula']),
   tela('Questionários pré-consulta', '/painel/questionarios', `${HUB} › Questionários pré-consulta`, ['questionário', 'formulário antes da consulta', 'envio automático do questionário', 'pré-consulta']),
@@ -155,7 +157,6 @@ export const TELAS_DO_PAINEL: readonly TelaDoPainel[] = TELAS_BASE.map((t) =>
  */
 export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
   '/painel/prescricao': 'Prefixo do DO_HUB (marca "Configurações" nas telas de prescrição), não é página: as telas são "Itens salvos de prescrição" e "Modelos de prescrição".',
-  '/painel/configuracoes/equipe': 'A Equipe nasce desligada (EQUIPE_LIGADA = false, Plano 26): a tela entra no catálogo no PR que ligar a função.',
   '/painel/exames':
     'Prefixo do DO_HUB (marca "Configurações" nas telas de exames), não é página: as telas são "Catálogo de exames" (/painel/exames/catalogo) e "Modelos de solicitação" (/painel/exames/modelos), que estão no catálogo.',
   // T10d: páginas de `src/app/painel` que não são destino de busca (a guarda de página de `telas.test.ts` exige uma decisão por página estática)

@@ -156,8 +156,7 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   // recepção é o da T8)
   '/painel/sem-permissao': () => '/painel/sem-permissao?motivo=nutri',
   '/painel/contrato-pendente': () => '/painel/contrato-pendente',
-  // Plano 26 (T7, RE-D52): a Equipe nasce desligada — no PR 2 o axe vê o 404 (sem violação esperada); o axe de verdade, com a
-  // constante ligada, é o da T11b
+  // Plano 26 (T7, RE-D52): a Equipe, ligada no PR 4 — o axe agora vê a tela de verdade (até o PR 3 via o 404)
   '/painel/configuracoes/equipe': () => '/painel/configuracoes/equipe',
   '/painel/busca': () => '/painel/busca?q=ana', // Plano 28 (T3)
   '/painel/mensagens': () => '/painel/mensagens', // Plano 25 (T6a): a caixa

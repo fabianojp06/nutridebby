@@ -95,14 +95,16 @@ Regras e constantes:
 
 Decisão (Plano 02, "Suspensão"): status + revogação das sessões + bloqueio no login + checagem por requisição, em vez de só um status lido no login.
 
-#### Equipe do consultório (Plano 26, RN-499 a RN-503) — ligada na T11b (RE-D52: `EQUIPE_LIGADA = true`, PR 3)
+#### Equipe do consultório (Plano 26, RN-499 a RN-503) — ligada no PR 4 (RE-D52: `EQUIPE_LIGADA = true`, 07/12/2026)
 
-A nutricionista convida até 3 pessoas para a recepção (PD-101). **No PR 2 a Equipe nasce desligada** (`EQUIPE_LIGADA = false`,
+A nutricionista convida até 3 pessoas para a recepção (PD-101). **A Equipe nasceu desligada no PR 2 e ficou assim no PR 3 (telas da recepção em produção, sem ninguém convidado); o PR 4 a ligou (`EQUIPE_LIGADA = true`, decisão do dono, commit separado das correções da revisão RLS/segurança).** Desligada (`EQUIPE_LIGADA = false`,
 `src/modules/plataforma/equipe-textos.ts:50`; RE-D52): `/painel/configuracoes/equipe` responde `notFound()` depois da
 sessão, o cartão "Equipe" não entra em `CARTOES` do hub de Configurações e toda action da Equipe recusa **antes** de ler a
 sessão (`sessaoDaEquipe`, `src/app/painel/configuracoes/equipe/actions.ts`: um POST direto não grava nada). O módulo não olha
-a constante (os testes o exercitam desligado). A T11b (PR 3) liga a constante junto com as telas de trabalho da recepção:
-no PR 2 os links do Início dela ainda levariam a "Sem permissão".
+a constante (os testes o exercitam desligado). Ligada, o cartão "Equipe" volta ao hub, a tela e as actions funcionam e o catálogo da busca
+tem a tela "Equipe" (só da nutricionista). Os testes que fixavam `false` injetam o valor (mock da constante), então não dependem do real.
+A tela não depende do nome profissional nem do CRN-4 do Perfil (o convite usa o nome de exibição do consultório e o nome da conta); esses dois
+dados só valem para o carimbo das mensagens e recados (CH-D56), que a recepção não usa.
 
 **Módulo** `src/modules/plataforma/equipe.ts`: só a sessão `nutri` (`exigirNutri`, antes da transação; o gatilho
 `equipe_membros_regras` recusa as outras), tudo num `withTenant` da nutricionista com ator e IP. Acessa `equipe_membros` pela
@@ -137,7 +139,7 @@ passos `convidar` e `permissao-financeiro`. A rota está em `ROTAS_DO_PAINEL` (`
 o termo: [§3.12](03-autenticacao-e-acesso.md#312-aceites-dpa-e-termo-do-paciente-consents). Testes:
 `src/modules/plataforma/equipe.test.ts` (convite, limite e corrida de dois convites, e-mail em uso, suspensão, reenvio,
 permissão, desativar e reativar, nada de nome ou e-mail no log), `src/app/painel/configuracoes/equipe/actions.test.ts`
-(com `EQUIPE_LIGADA = false`, cada action recusa e nada é gravado) e `page.test.ts`.
+(com `EQUIPE_LIGADA` injetada como `false`, cada action recusa e nada é gravado) e `page.test.ts`.
 
 ### 4.1.2 Perfil e marca (US-005)
 
