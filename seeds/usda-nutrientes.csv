@@ -1,0 +1,42 @@
+chave,nutrient_id,nome_usda,unidade_usda,unidade,fator
+kcal,1008,Energy,KCAL,kcal,1
+kcal,2048,Energy (Atwater Specific Factors),KCAL,kcal,1
+kcal,2047,Energy (Atwater General Factors),KCAL,kcal,1
+proteina_g,1003,Protein,G,g,1
+carboidrato_g,1005,"Carbohydrate, by difference",G,g,1
+carboidrato_g,1050,"Carbohydrate, by summation",G,g,1
+lipidio_g,1004,Total lipid (fat),G,g,1
+lipidio_g,1085,Total fat (NLEA),G,g,1
+fibra_g,1079,"Fiber, total dietary",G,g,1
+fibra_g,2033,Total dietary fiber (AOAC 2011.25),G,g,1
+umidade_pct,1051,Water,G,%,1
+colesterol_mg,1253,Cholesterol,MG,mg,1
+cinzas_g,1007,Ash,G,g,1
+calcio_mg,1087,"Calcium, Ca",MG,mg,1
+magnesio_mg,1090,"Magnesium, Mg",MG,mg,1
+manganes_mg,1101,"Manganese, Mn",MG,mg,1
+fosforo_mg,1091,"Phosphorus, P",MG,mg,1
+ferro_mg,1089,"Iron, Fe",MG,mg,1
+sodio_mg,1093,"Sodium, Na",MG,mg,1
+potassio_mg,1092,"Potassium, K",MG,mg,1
+cobre_mg,1098,"Copper, Cu",MG,mg,1
+zinco_mg,1095,"Zinc, Zn",MG,mg,1
+retinol_mcg,1105,Retinol,UG,mcg,1
+rae_mcg,1106,"Vitamin A, RAE",UG,mcg,1
+tiamina_mg,1165,Thiamin,MG,mg,1
+riboflavina_mg,1166,Riboflavin,MG,mg,1
+piridoxina_mg,1175,Vitamin B-6,MG,mg,1
+niacina_mg,1167,Niacin,MG,mg,1
+vitamina_c_mg,1162,"Vitamin C, total ascorbic acid",MG,mg,1
+vitamina_d_mcg,1114,Vitamin D (D2 + D3),UG,mcg,1
+vitamina_b12_mcg,1178,Vitamin B-12,UG,mcg,1
+folato_dfe_mcg,1190,"Folate, DFE",UG,mcg,1
+vitamina_e_mg,1109,Vitamin E (alpha-tocopherol),MG,mg,1
+vitamina_k_mcg,1185,Vitamin K (phylloquinone),UG,mcg,1
+selenio_mcg,1103,"Selenium, Se",UG,mcg,1
+acucares_g,2000,Sugars (total),G,g,1
+acucares_g,1063,Sugars (total),G,g,1
+gordura_saturada_g,1258,"Fatty acids, total saturated",G,g,1
+gordura_mono_g,1292,"Fatty acids, total monounsaturated",G,g,1
+gordura_poli_g,1293,"Fatty acids, total polyunsaturated",G,g,1
+gordura_trans_g,1257,"Fatty acids, total trans",G,g,1

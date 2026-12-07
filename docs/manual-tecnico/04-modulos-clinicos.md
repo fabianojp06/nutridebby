@@ -1994,8 +1994,7 @@ valendo para o banco. A guarda RN-552 (`ia/campos-enviados.test.ts`) já cobria 
 
 Desde o Plano 19 (Plano alimentar 2, RN-230 a RN-242), `foods` guarda a **fonte** de cada alimento (`taco`, `usda`,
 `tbca` ou `propria`), o catálogo de micronutrientes é único e a busca ganha filtros, a busca por nutriente e os
-equivalentes. A USDA tem o lugar pronto, mas **nenhuma linha `usda`** existe neste PR: o seed entra num PR seguinte,
-depois do deploy do código que conhece `foods.fonte` (Tarefa 12, spec D29). A TBCA tem o lugar pronto e a carga
+equivalentes. A USDA foi carregada pelo PR do seed, seguinte ao do código (Tarefa 12, spec D29, [§4.3.9](#439-seed-da-usda-plano-19-tarefa-12-rn-231-rnf-231)): 6622 alimentos. A TBCA tem o lugar pronto e a carga
 desligada até a autorização dos coordenadores (RN-232, D7).
 
 ### 4.3.1 TACO 4ª ed. e seed (INT-04, US-020)
@@ -2070,7 +2069,7 @@ CHECKs no banco (`src/db/schema/alimentos.ts`): `foods_origem_valida` refeito no
 
 **Migration só de expansão.** A `0147` (gerada e editada à mão, comentário `-- Plano 19 (editado à mão)`) acrescenta as colunas, faz o preenchimento entre `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` e `FORCE` (`UPDATE "foods" SET "fonte" = 'taco', "fonte_ref" = "taco_id"::text WHERE "tenant_id" IS NULL`, `drizzle/0147_plano19_plano_alimentar_2.sql:124-126`) e só depois cria os CHECKs novos. Sem o NO FORCE, o migrator `NOBYPASSRLS` não veria linha nenhuma. `src/db/migrate-owner.test.ts` confere, com o migrator sem superusuário, que a contagem por `fonte` dá só `taco` (a mesma de `taco_id is not null`), nenhuma `usda`/`tbca` e `relforcerowsecurity` ainda `true`.
 
-**Por que o seed da USDA vai num PR seguinte (D29).** Na janela do deploy e na volta atrás, a imagem antiga decide a origem por `tenant_id`: rotularia a USDA como "TACO" no plano publicado (imutável) e a entregaria às ferramentas da IA sem filtro. O PR do código traz o lugar, os textos e os testes; o seed (Tarefa 12: `scripts/usda/preparar-seed.ts`, `seeds/usda-*.csv`, migration custom `seed_usda` com NO FORCE/FORCE e o índice de trigramas de `nome_original` depois do INSERT) só depois do código no ar. Depois do seed, a volta atrás nunca vai abaixo do PR do código ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás)).
+**Por que o seed da USDA vai num PR seguinte (D29).** Na janela do deploy e na volta atrás, a imagem antiga decide a origem por `tenant_id`: rotularia a USDA como "TACO" no plano publicado (imutável) e a entregaria às ferramentas da IA sem filtro. (Histórico: o seed já entrou, na `0160`.) O PR do código traz o lugar, os textos e os testes; o seed (Tarefa 12: `scripts/usda/preparar-seed.ts`, `seeds/usda-*.csv`, migration custom `seed_usda` com NO FORCE/FORCE e o índice de trigramas de `nome_original` depois do INSERT) só depois do código no ar. Depois do seed, a volta atrás nunca vai abaixo do PR do código ([§6.8.1](06-worker-seguranca-operacao.md#681-roteiro-de-volta-atrás)).
 
 ### 4.3.6 Catálogo de micronutrientes (Plano 19, RN-235, US-231, D9)
 
@@ -2103,6 +2102,25 @@ A plataforma não traz perfil pronto: a lista vazia diz "Nenhum perfil cadastrad
 - **`equivalentes(ctx, { foodId, quantidadeG, igualarPor, fontes? })`** (`busca-avancada.ts:75`): candidatos do **mesmo grupo**, outro alimento, com o valor do critério > 0; quantidade = `quantidade_ref × valor_ref ÷ valor_cand`, arredondada a 1 g, só entre 0,1 e 5000 g (`nullif` protege a divisão). Por energia (padrão): ordem pela soma das diferenças absolutas de proteína, carboidrato e lipídio na quantidade sugerida. Por um nutriente: só quem fica com a energia a ±10% da referência (`TOLERANCIA_ENERGIA`), ordem pela menor diferença de energia. Até 20. `null` = a referência não existe ou o tenant não a vê (RLS).
 - Toda resposta traz o critério escrito e o aviso "Sugestão: confira antes de usar." — o diálogo só mostra o aviso quando há resultado. Textos em `MSG_BUSCA` (`busca-avancada-constantes.ts:92`).
 
+
+### 4.3.9 Seed da USDA (Plano 19, Tarefa 12, RN-231, RNF-231)
+
+**Arquivos:** `src/modules/alimentos/usda.ts` (funções puras, no molde de `taco.ts`), `scripts/usda/fdc.ts` (lê os zips com `fflate` e confere o sha256), `scripts/usda/preparar-seed.ts` (`pnpm usda:preparar`, script novo, fora do brief da tarefa), `scripts/seeds/gerar-usda.ts` (`pnpm seed:usda <migration…>`, molde de `gerar-medidas.ts`), `seeds/usda-{alimentos,nomes-pt,nutrientes,grupos,exclusoes}.csv`, `drizzle/0160_seed_usda.sql` e `seeds/fontes/LEIA-ME.md`. Conferido no branch `plano-19-seed-usda`, refeito sobre a `main` `a4e03a99` (06/12/2026), depois do #57 em produção (D29). A migration é a `0160` porque a `0158`–`0159` são do Plano 21B PR 1 (#109): este PR entra depois dele e, se a ordem mudar, a migration é renumerada (§5 de `docs/operacao/sessoes-paralelas.md`); o roteiro de carga e conferência está em `docs/operacao/seed-usda.md`.
+
+Fluxo: os zips do FoodData Central (CC0, **fora do repositório**) ficam em `USDA_FONTE.pasta` ou na pasta da variável de script `USDA_FONTE_DIR` → `pnpm usda:preparar` (confere o sha256 de `FONTES.usda.sha256`, filtra, converte e grava os CSVs; para se faltar tradução) → `pnpm drizzle-kit generate --custom --name seed_usda` → `pnpm seed:usda <migration>` (gera o SQL a partir do CSV versionado).
+
+| Item | Detalhe | Onde |
+|---|---|---|
+| Conjuntos | Foundation 2026-04-30 e SR Legacy 2018-04 (a última; não é mais atualizada). A Foundation 2026-10-29 saiu sem `food.csv` e `food_nutrient.csv` | `USDA_FONTE.conjuntos`, `usda.ts:11` |
+| Quantidade | **6622 alimentos** (6171 SR Legacy + 451 Foundation); **1640 exclusões** em `seeds/usda-exclusoes.csv`, com o motivo: 1047 "categoria de marca ou restaurante" (as 5 de `CATEGORIAS_EXCLUIDAS`), 498 "palavra em caixa alta", 85 "marca (<termo>)" (lista `MARCAS`) e 10 "fora da faixa do CHECK" (carboidrato por diferença negativo na Foundation; exclui, não corrige) | `CATEGORIAS_EXCLUIDAS`, `MARCAS`, `temCaixaAlta`, `marcaNoNome`, `usda.ts:35-143` |
+| Ids | Determinísticos `00000000-0000-4000-9000-<fdc_id com 12 dígitos>` (a TACO é `…-8000-…`, sem colisão); `fonte_ref` = `fdc_id`; `nome_original` = a descrição em inglês | `idUsda`, `usda.ts:131` |
+| Energia | `nutrient_id` 1008 ("Energy", kcal) → 2048 (Atwater específica) → 2047 (Atwater geral) → nulo (91 sem energia, os "0% moisture" da Foundation). Os outros macros e os 30 micros do catálogo com `usda` pelo mapa `seeds/usda-nutrientes.csv` (unidade e fator conferidos por `CONVERSOES`); `null` = sem valor, como a TACO | `converterUsda`, `usda.ts:172` |
+| Grupos | Mapa à mão `seeds/usda-grupos.csv` (categoria, `prefixo` opcional, grupo, justificativa): sempre um dos 15 grupos da TACO. Exemplos: "Egg," em "Dairy and Egg Products" → Ovos e derivados; especiarias → Miscelâneas; sopas e molhos → Alimentos preparados; snacks → Outros alimentos industrializados; American Indian/Alaska Native → Miscelâneas. Toda linha aproximada traz a justificativa (teste) | `grupoDe`, `usda.ts:159` |
+| Tradução (PM-PA4) | `seeds/usda-nomes-pt.csv` (fdc_id, original, tradução; 2 a 120 caracteres), feita por segmentos com glossário e regras de composição; o paciente vê só o nome em português. A revisão da Tarefa 12 (rodada 1) corrigiu erros de sentido: "roast" é o corte ("peça para assar", nunca "assado" num item cru), "Shortening" é gordura ("Gordura vegetal para panificação"; com banha ou sebo, "Gordura composta"). Guardas em `usda-fonte.test.ts`: nenhum nome com "assado/assada" junto de "cru/crua", nenhum nome de "Gorduras e óleos" começando com "Pão", nenhuma "Gordura vegetal" com banha ou sebo no original | `seeds/usda-nomes-pt.csv` |
+| Migration | Partes abaixo de `LIMITE_DA_PARTE` (10 MB), cada uma `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` → INSERTs de 500 → (só na última) `INDICE_NOME_ORIGINAL` → `FORCE`. Nenhuma política nova em `foods` (teste). Hoje **uma parte, 5,1 MB** | `sqlSeedUsda`, `LIMITE_DA_PARTE`, `INDICE_NOME_ORIGINAL`, `usda.ts:287-298` |
+| Testes | `usda-fonte.test.ts` (CSVs, mapas, faixas, grupos, tradução, nenhuma `tbca`, a migration igual ao que `pnpm seed:usda` gera; com os zips na máquina, o sha256 e a refação dos CSVs — pulado no CI, com o caminho no título), `migrate-owner.test.ts`, `foods-rls.test.ts` (TACO continua 597; `tenant_id is null` = 597 + as linhas do CSV), `plano19-banco.test.ts`, `busca.test.ts` (ordem da RN-230 com a USDA) e `busca.tempo.test.ts` (pendente, §4.3.3) | `src/modules/alimentos/`, `src/db/` |
+
+**Medição (RNF-231).** Medida de 17/11/2026 sobre a base antiga: INSERTs ≈ 1,1 s + índice de `nome_original` ≈ 0,3 s numa transação desfeita; `pnpm db:migrate` ≈ +4 s. A migration roda no boot do deploy (como a `0039_seed_taco`), por isso o PR do seed entra sozinho no trem.
 
 ---
 
@@ -2335,7 +2353,7 @@ proteinaG, carboidratoG, lipidioG, fibraG, micros }` (`NutrientesCongelados`, `s
 
 `lerCongelados(n)` (`src/modules/plano-alimentar/congelados.ts:42`) é o **único leitor** de `meal_items.nutrientes`:
 aceita o formato antigo (sem `fonte`, a fonte sai de `origem`: `'TACO'` → `taco`, `'Meu alimento'` → `propria`, correto
-só porque nenhuma linha `usda` existe enquanto a imagem antiga pode publicar, D29) e o novo; chave de micro fora do
+só porque nenhuma linha `usda` existia enquanto a imagem antiga podia publicar, D29; com o seed da `0160` no ar, a volta atrás nunca vai abaixo do PR do código) e o novo; chave de micro fora do
 catálogo e valor que não é número saem; `micros` nulo = plano publicado antes do Plano 19. A mensagem de erro nunca
 leva o conteúdo (regra 3). Leitores: `carregar.ts` (editor, PDF, portal e IA Nutri pelo `lerPlanoNaTransacao`),
 `portal/lista-compras.ts`, `pacientes/exportacao-job.ts` e `ia/resumo-dados.ts`. A guarda "lerCongelados é o único
@@ -2995,11 +3013,10 @@ antes do merge; o seed da USDA é do PR seguinte):
     de dias." (`MSG_COMPRAS.semRefeicaoNosDias`). Todos entraram na tabela de textos das histórias do MVP (v1.15) e
     esperam a revisão da Debby.
 22. **Spec §4.6: o cartão "Alimentos" diz "TACO, USDA e os seus alimentos."** Ainda "Tabela TACO e os seus alimentos."
-    (`src/app/painel/configuracoes/page.tsx:15`), e o resumo do guia `alimentos` (v2) não cita a USDA: os dois mudam
-    na Tarefa 12, com o seed (o cartão não pode prometer o que não está carregado). Pendência, não erro.
-23. **`FONTES.usda` com o marcador `{ano}`.** A citação e a versão da USDA (`fontes.ts:19`) só ganham o ano e o
-    sha256 na Tarefa 12; nenhuma linha `usda` existe até lá, então nenhuma tela nem PDF mostra o marcador. A guarda de
-    que o marcador sai fica para a Tarefa 12 (Minor da Tarefa 2).
+    (`src/app/painel/configuracoes/page.tsx:15`), e o resumo do guia `alimentos` (v2) não cita a USDA. **Resolvida no PR do
+    seed (Tarefa 12):** o cartão com a USDA, `alimentos` v3 e `configuracoes` v17.
+23. **`FONTES.usda` com o marcador `{ano}`.** A citação e a versão da USDA (`fontes.ts:19`) ganharam o ano e o
+    sha256 na Tarefa 12 (PR do seed), com a guarda de que o marcador saiu (`usda-fonte.test.ts`). Resolvida.
 24. **Spec §13: a contagem "No app do paciente" do Plano 18 inclui `plano_conteudos` e a lista ligada.** Como o PR do
     código do 19 entra antes do 18 PR 2, a contagem ficou com a sessão do Plano 18 (decisão da orquestradora,
     16/11/2026), usando a mesma projeção de `planoDoPaciente` (o paciente lê o `titulo` de `plano_conteudos` mesmo com
