@@ -217,7 +217,14 @@ describe('questionarios-automaticos: criar (RN-533)', () => {
       },
       app.db,
     );
+    // Estatísticas do planner: as 201 linhas acabaram de nascer e o autovacuum ainda não passou (no banco compartilhado da
+    // suíte, nunca passa a tempo). Sem ANALYZE o planner estima 1 linha por tenant e escolhe nested loops em cascata na
+    // consulta do lote (consulta × envio aberto × consulta nova): ~8 milhões de visitas, 4,9 s local e, quando o plano
+    // desce para varredura nas tabelas grandes do CI, minutos (o "travou" de 300 s). Com ANALYZE a rodada 2 cai de ~5 s
+    // para ~60 ms. A rodada 1 também cria envios, então a tabela é analisada de novo antes da 2.
+    await owner.pool.query('analyze patients, appointments, questionario_envios');
     expect((await rodar(C)).criados).toBe(LOTE_POR_TENANT);
+    await owner.pool.query('analyze questionario_envios');
     expect((await rodar(C)).criados).toBe(1);
     expect(await enviosDo(C)).toHaveLength(n);
     expect(await emailsDo(C)).toBe(n);
