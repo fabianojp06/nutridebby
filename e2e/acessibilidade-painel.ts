@@ -65,6 +65,27 @@ export async function garantirTema(page: Page, tema: TemaDoPainel, refazer?: () 
 }
 
 /**
+ * O axe da página, repetido se o documento foi trocado no meio da análise ("Execution context was destroyed, most likely
+ * because of a navigation"): uma navegação que a tela faz sozinha depois do `networkidle` (redirecionamento do cliente,
+ * `router.refresh`, a página trocada por uma recarga do tema) derrubava a execução inteira, e o laço de todas as telas (mais
+ * de 60, ≈ 6 min por modo) era perdido por uma tela. Espera o novo documento carregar e roda o axe de novo, até 3 vezes; só
+ * esse erro é repetido (qualquer outro, e as violações, seguem como estão: o resultado do axe nunca é relaxado).
+ */
+async function analisar(page: Page, incluir?: string) {
+  for (let vez = 1; ; vez++) {
+    try {
+      const axe = new AxeBuilder({ page }).withTags(TAGS);
+      return await (incluir ? axe.include(incluir) : axe).analyze();
+    } catch (erro) {
+      if (vez >= 3 || !/Execution context was destroyed|Frame was detached/.test(String(erro)) || page.isClosed()) throw erro;
+      test.info().annotations.push({ type: 'axe repetido', description: `${page.url()}: a página navegou durante a análise (${vez}ª vez)` });
+      await page.waitForLoadState('load');
+      await page.waitForLoadState('networkidle');
+    }
+  }
+}
+
+/**
  * `tema`: o modo do teste, garantido na tela antes do axe (garantirTema); sem ele, o último `escolherTema` da página.
  * `refazer`: o estado aberto da tela (menu, erros de formulário), refeito se o garantirTema precisar abrir a tela de novo.
  */
@@ -75,8 +96,7 @@ export async function violacoes(
 ): Promise<string[]> {
   const tema = opcoes.tema ?? temaDaPagina.get(page);
   if (tema) await garantirTema(page, tema, opcoes.refazer);
-  const axe = new AxeBuilder({ page }).withTags(TAGS);
-  const r = await (incluir ? axe.include(incluir) : axe).analyze();
+  const r = await analisar(page, incluir);
   expect(r.passes.length, 'o axe rodou regras na página').toBeGreaterThan(0);
   // fundos com transparência caem em "incomplete" no color-contrast: não podem passar calados
   // Três filtros, nesta ordem (rebase do Plano 22 sobre o Plano 20): `contrasteIncerto` tira o texto de diálogo modal e de

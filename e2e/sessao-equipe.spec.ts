@@ -12,10 +12,34 @@ const AVISO = 'Sua sessão vai encerrar em 2 minutos por falta de uso.';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
+// Diagnóstico das quedas intermitentes deste spec (não há como reproduzir por leitura: a sessão acaba "sozinha" num servidor
+// dividido com o outro worker): cada resposta de /api/sessao/ativa (método, status, quanto falta) e cada navegação, com o
+// segundo desde o login, vão como anexo ao relatório do teste que falhar — mostra se foi o servidor que recusou (401),
+// se a renovação do clique não gravou ou se a resposta demorou além do prazo.
+let registro: string[] = [];
+test.beforeEach(() => {
+  registro = [];
+});
+test.afterEach(async ({}, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach('sessao-ativa.txt', { body: registro.join('\n') || '(nenhuma resposta)', contentType: 'text/plain' });
+});
+function registrarSessao(page: Page): void {
+  const inicio = Date.now();
+  const t = () => `${((Date.now() - inicio) / 1000).toFixed(1)}s`;
+  page.on('response', async (r) => {
+    if (!r.url().includes('/api/sessao/ativa')) return;
+    registro.push(`${t()} ${r.request().method()} ${r.status()} ${await r.text().catch(() => '')}`);
+  });
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) registro.push(`${t()} navegou ${f.url()}`);
+  });
+}
+
 async function entrarComPrazosCurtos(browser: Browser, ip: string, baseURL: string): Promise<Page> {
   const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': ip } });
   await ctx.addCookies([{ name: 'nd_sessao_teste', value: '1', url: baseURL }]);
   const page = await ctx.newPage();
+  registrarSessao(page);
   await page.goto('/entrar');
   await page.getByLabel('E-mail').fill(NUTRI.email);
   await page.getByLabel('Senha').fill(NUTRI.senha);
