@@ -18,9 +18,9 @@ describe('RNF-103 / RNF-105: o SDK, o pdf-lib e o que o provedor pode usar', () 
     expect([...fontes('src'), ...fontes('scripts')].filter(importa('@anthropic-ai/bedrock-sdk'))).toEqual(['src/modules/ia/provedor-bedrock.ts']);
   });
 
-  it('pdf-lib só na thread do preparo do laudo e no gerador dos laudos fictícios', () => {
+  it('pdf-lib só na thread do preparo do laudo e nos geradores dos laudos e dos relatórios fictícios', () => {
     expect([...fontes('src'), ...fontes('scripts')].filter(importa('pdf-lib')).sort()).toEqual(
-      ['src/modules/ia/avaliacao/laudos-ficticios.ts', 'src/modules/ia/preparar-pdf-thread.ts'].filter((f) => existsSync(f)).sort(),
+      ['src/modules/ia/avaliacao/laudos-ficticios.ts', 'src/modules/ia/avaliacao/relatorios-bia-ficticios.ts', 'src/modules/ia/preparar-pdf-thread.ts'].filter((f) => existsSync(f)).sort(),
     );
   });
 
@@ -89,6 +89,9 @@ describe('RNF-103 / RNF-105: o SDK, o pdf-lib e o que o provedor pode usar', () 
       'src/modules/ia/leitura-job.ts',
       'src/modules/ia/avaliacao/laudos-ficticios.ts',
       'src/modules/ia/avaliacao/avaliar.ts',
+      // Plano 21B (T10): os relatórios fictícios da balança (pdf-lib) e a avaliação deles, só à mão
+      'src/modules/ia/avaliacao/relatorios-bia-ficticios.ts',
+      'src/modules/ia/avaliacao/avaliar-bia.ts',
       // Plano 14B: o laço, os jobs, o roteador da fila ia-assistente e a avaliação do assistente (a avaliação dos pacotes e a
       // busca em memória da TACO, com o xlsx, na T5F; os prontuários fictícios do resumo e do rascunho na T12)
       'src/modules/ia/laco-ferramentas.ts',

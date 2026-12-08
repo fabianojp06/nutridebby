@@ -29,6 +29,7 @@
     "usda:preparar": "tsx scripts/usda/preparar-seed.ts",
     "icones": "tsx scripts/gerar-icones.ts",
     "ia:laudos": "tsx scripts/ia-laudos-ficticios.ts",
+    "ia:relatorios-bia": "tsx scripts/ia-relatorios-bia.ts",
     "ia:avaliar": "tsx --env-file-if-exists=.env.avaliacao scripts/ia-avaliar.ts"
   },
   "dependencies": {

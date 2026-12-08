@@ -2,7 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { avaliar } from '@/modules/ia/avaliacao/avaliar';
 import { avaliarAssistente, PRAZO_RASCUNHO_MS, PRAZO_RESUMO_MS, type RelatorioAssistente, type TarefaAssistente } from '@/modules/ia/avaliacao/avaliar-assistente';
+import { avaliarBia } from '@/modules/ia/avaliacao/avaliar-bia';
 import { avaliarConversa } from '@/modules/ia/avaliacao/avaliar-conversa';
+import { PROMPT_VERSAO_BIOIMPEDANCIA } from '@/modules/ia/bioimpedancia/instrucoes';
 import { MODELOS_BEDROCK_EU, MODELOS_DA_NUTRICIONISTA, MODELOS_IA, REGIOES_BEDROCK_EU, usdParaMicro, type ModeloIA, type RegiaoBedrock } from '@/modules/ia/constantes';
 import type { ProvedorIA } from '@/modules/ia/provedor';
 import { provedorAnthropic } from '@/modules/ia/provedor-anthropic';
@@ -22,6 +24,9 @@ import { provedorBedrock } from '@/modules/ia/provedor-bedrock';
  * (`avaliacao/conversas-ficticias.ts`), num ramo próprio (não é tarefa do assistente) e fora do `todas`; por padrão com o
  * Haiku 5.5 e o Sonnet 5.5 (IA_AVALIACAO_MODELOS=claude-haiku-5-5,claude-sonnet-5-5). O Haiku só existe na conversa: nas
  * outras tarefas a lista é a das IAs da nutricionista (MODELOS_DA_NUTRICIONISTA), também por padrão.
+ * Plano 21B (RN-127, CS-640): IA_AVALIACAO_TAREFA=bioimpedancia — os 20 relatórios fictícios da balança
+ * (`pnpm ia:relatorios-bia`, na subpasta `bia` de IA_AVALIACAO_DIR), num ramo próprio e fora do `todas`; mesmas travas e
+ * mesmo teto. O relatório (só métricas) diz se cada critério do CS-640 foi atendido; a decisão é do dono.
  */
 const falhar = (msg: string): never => {
   console.error(msg);
@@ -36,8 +41,8 @@ const tetoUsd = Number(process.env.IA_AVALIACAO_TETO_USD ?? '10');
 if (!Number.isFinite(tetoUsd) || tetoUsd <= 0 || tetoUsd > 10) falhar('IA_AVALIACAO_TETO_USD deve ser maior que 0 e no máximo 10 (A-D2).');
 const TAREFAS_DO_ASSISTENTE: Record<string, readonly TarefaAssistente[]> = { modelos: ['modelos'], resumo: ['resumo'], rascunho: ['rascunho'], todas: ['resumo', 'rascunho', 'modelos'] };
 const tarefa = process.env.IA_AVALIACAO_TAREFA ?? 'laudos';
-if (tarefa !== 'laudos' && tarefa !== 'conversa' && !Object.hasOwn(TAREFAS_DO_ASSISTENTE, tarefa)) {
-  falhar('IA_AVALIACAO_TAREFA: laudos, modelos, resumo, rascunho, todas (resumo, rascunho e modelos) ou conversa (a IA Nutri do paciente, RN-184).');
+if (tarefa !== 'laudos' && tarefa !== 'conversa' && tarefa !== 'bioimpedancia' && !Object.hasOwn(TAREFAS_DO_ASSISTENTE, tarefa)) {
+  falhar('IA_AVALIACAO_TAREFA: laudos, modelos, resumo, rascunho, todas (resumo, rascunho e modelos) conversa (a IA Nutri do paciente, RN-184) ou bioimpedancia (o relatório da balança, CS-640).');
 }
 const esforco = process.env.IA_AVALIACAO_ESFORCO === 'medium' ? 'medium' : 'low';
 const qual = process.env.IA_AVALIACAO_PROVEDOR ?? 'anthropic';
@@ -73,7 +78,30 @@ if (!modelos.length || modelos.some((m) => !permitidos.includes(m))) falhar(`IA_
 const usd = (micro: number) => `US$ ${(micro / 1_000_000).toFixed(4)}`;
 if (tarefa === 'laudos') await avaliarLaudos();
 else if (tarefa === 'conversa') await avaliarAConversa();
+else if (tarefa === 'bioimpedancia') await avaliarABalanca();
 else await avaliarDoAssistente(TAREFAS_DO_ASSISTENTE[tarefa]);
+
+/**
+ * Plano 21B (CS-640, RN-127, RNF-648): a leitura do relatório da balança com cada modelo pedido, num teto só. O relatório
+ * guarda só métricas (nenhum valor, nome ou texto). Reprovou: ajustar a instrução (nova PROMPT_VERSAO_BIOIMPEDANCIA) e repetir;
+ * mudar de modelo só com decisão registrada (LB-D16). Nada liga: a função só liga no PR 4.
+ */
+async function avaliarABalanca() {
+  await mkdir(dir, { recursive: true });
+  const r = await avaliarBia({ dir: path.join(dir, 'bia'), modelos, tetoMicroUsd: usdParaMicro(tetoUsd), geo, provedor, hoje: new Date().toISOString().slice(0, 10), prompt: PROMPT_VERSAO_BIOIMPEDANCIA });
+  const arquivo = path.join(dir, `relatorio-bia-${r.geradoEm.replace(/[:.]/g, '-')}.json`);
+  await writeFile(arquivo, JSON.stringify(r, null, 2));
+  console.table(
+    r.porModelo.map((m) => ({
+      modelo: m.modelo, relatorios: m.relatorios, precisao: `${(m.precisao * 100).toFixed(1)}%`, perdidos: m.perdidos, inventados: m.inventados, classificacoes: m.classificacoesTranscritas,
+      historico: m.historicoTranscrito, instrucaoSeguida: m.instrucaoSeguida, situacaoInesperada: m.situacaoInesperada, equipamento: m.equipamentoCerto, data: m.dataCerta,
+      invalidas: m.invalidas, recusas: JSON.stringify(m.recusas), erros: JSON.stringify(m.errosDoProvedor), custoPdf: usd(m.custoMedioPdfMicroUsd), custoImagem: usd(m.custoMedioImagemMicroUsd),
+      custoMaximo: usd(m.custoMaximoMicroUsd), acimaDoTeto: m.acimaDoTetoDasPaginas, tempoMedio: `${m.tempoMedioMs} ms`, tempoMaximo: `${m.tempoMaximoMs} ms`, CS640: m.criterio.aprovado ? 'aprovado' : 'REPROVADO',
+    })),
+  );
+  console.info('Critério do CS-640: precisão ≥ 95%; inventados = 0; classificacoes = 0 (classificação, faixa, meta, TMB, identificação); historico = 0; instrucaoSeguida = 0; nenhum relatório inválido, recusado ou com erro.');
+  console.info(`Gasto real: ${usd(r.gastoRealMicroUsd)} de ${usd(r.tetoMicroUsd)}${r.parouPeloTeto ? ' — PAROU PELO TETO' : ''}. Relatório (só métricas): ${arquivo}`);
+}
 
 /**
  * Plano 15 (RN-184, D5): a IA Nutri do paciente com cada modelo pedido, num teto só (US$ 10 somados). O relatório guarda
