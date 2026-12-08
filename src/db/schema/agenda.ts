@@ -81,8 +81,16 @@ export const appointments = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     /** Plano 23 (§9.2): o local da consulta; nulo nas consultas antigas (sem backfill, AG-D5) e nas da imagem anterior ao PR 2. */
     localId: uuid('local_id'),
+    /**
+     * Plano 26 (RE-D37, R-500): `true` = consulta marcada pela sessão da recepção (gatilho appointments_marcador_criador, não a
+     * aplicação); nulo = qualquer outra origem. Só vale `true` ou nulo (CHECK): sem DEFAULT, para o jsonb da lista branca de
+     * appointments_da_recepcao (que tira os nulos) seguir igual. Consulta marcada não leva o link da sala nos lembretes, na
+     * página do link nem no portal (a recepção digita um e-mail que a nutricionista não conferiu). Sem backfill (R-500).
+     */
+    criadoPorRecepcao: boolean('criado_por_recepcao'),
   },
   (t) => [
+    check('appointments_criado_por_recepcao_valido', sql`${t.criadoPorRecepcao} is null or ${t.criadoPorRecepcao} = true`),
     check('appointments_periodo_valido', sql`${t.fim} > ${t.inicio} and ${t.fim} - ${t.inicio} <= interval '8 hours'`),
     check('appointments_modalidade_valida', sql`${t.modalidade} in ('presencial', 'online')`),
     // migration 0066 (revisão final): `is not null` explícito — sem ele, online com link nulo dava NULL (lógica de 3 valores)

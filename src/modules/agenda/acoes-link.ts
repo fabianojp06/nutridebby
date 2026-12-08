@@ -139,7 +139,7 @@ export async function abrirLinkConsulta(token: string, deps: DepsLink = {}): Pro
     quando: quandoComFuso(c.inicio, r.tenant.fuso),
     modalidade,
     local: localParaOPaciente(lido.local, c, r.tenant.enderecoConsultorio),
-    linkChamada: ativa && modalidade === 'online' ? c.linkOnline : null,
+    linkChamada: ativa && modalidade === 'online' && c.criadoPorRecepcao !== true ? c.linkOnline : null, // R-500: marcada pela recepção, sem a sala
     localId: c.localId,
     // só quem pode remarcar precisa da escolha (uma leitura a menos no link que só mostra)
     locais: podeAlterar ? await locaisDoAgendamento(r.tenant, { db: r.db }) : [],

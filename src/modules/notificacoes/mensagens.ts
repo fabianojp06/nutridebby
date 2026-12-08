@@ -13,6 +13,13 @@ import type { ContextoEnvio, LocalDoEnvio } from './enviar';
 
 export const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome;
 
+/**
+ * Plano 26 (RE-D37, R-500): a sala da consulta só vai ao paciente (e-mail, página do link, portal) se a consulta não foi marcada
+ * pela recepção (`criado_por_recepcao`, gravado pelo gatilho appointments_marcador_criador). Sem limpeza do marcador: a nutricionista
+ * passa o link por conta própria.
+ */
+export const salaLiberada = (c: { criadoPorRecepcao: boolean | null }): boolean => c.criadoPorRecepcao !== true;
+
 /** D7 (rodada 1): o envio cai no dia da consulta, no fuso do tenant — o lembrete de 24 h adiado para as 08:00 diz "hoje". */
 export const ehHoje = (c: { consulta: AppointmentRow; tenant: TenantRow; agora: Date }) =>
   partesNoFuso(c.agora, c.tenant.fuso).data === partesNoFuso(c.consulta.inicio, c.tenant.fuso).data;
@@ -32,7 +39,8 @@ export function dadosDaConsulta(c: { consulta: AppointmentRow; tenant: TenantRow
     quando: quandoComFuso(c.consulta.inicio, c.tenant.fuso),
     hora: partesNoFuso(c.consulta.inicio, c.tenant.fuso).hora,
     modalidade,
-    local: modalidade === 'online' ? c.consulta.linkOnline : endereco,
+    // Plano 26 (R-500): consulta marcada pela recepção não leva a sala (o e-mail digitado não foi conferido pela nutricionista)
+    local: modalidade === 'online' ? (salaLiberada(c.consulta) ? c.consulta.linkOnline : null) : endereco,
   };
 }
 
@@ -124,7 +132,7 @@ export function textoWhatsapp(c: ContextoEnvio): string | null {
   const d = dadosDaConsulta({ consulta: c.consulta, tenant: c.tenant, local: c.local }); // o endereço do local, nunca o nome nem a sala
   const nome = primeiroNome(c.paciente.nome);
   const email = emailMascarado(c.paciente.email);
-  const local = d.modalidade === 'online' ? `O link da chamada foi enviado para o seu e-mail ${email}.` : d.local ? `Endereço: ${d.local}` : null;
+  const local = d.modalidade === 'online' ? (salaLiberada(c.consulta) ? `O link da chamada foi enviado para o seu e-mail ${email}.` : null) : d.local ? `Endereço: ${d.local}` : null;
   const responda = 'Responda 1 para confirmar ou 2 se precisar remarcar.';
   switch (c.n.tipo) {
     case 'lembrete_24h':

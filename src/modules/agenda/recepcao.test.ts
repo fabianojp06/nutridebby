@@ -6,7 +6,10 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { consultaDireta, em, localPrincipal, novoLocal, pedidoDireto, chaveDosPedidos, tenantAgenda } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
-import { appointments, auditLog, availabilityBlocks, consultations, notifications } from '@/db/schema';
+import type { NotificationRow } from '@/db/schema';
+import { chaveDosLinks } from './link-consulta';
+import { emailDaNotificacao } from '@/modules/notificacoes/mensagens';
+import { patients, tenants, appointments, auditLog, availabilityBlocks, consultations, notifications } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { RECEPCAO_LIBERADO } from '@/db/rls-guard';
 import { cancelarConsulta } from './cancelamento';
@@ -208,6 +211,61 @@ describe('"Consulta marcada" da recepção não leva a sala online (RE-D37, revi
     expect(await avisos(daRecepcaoOnline.id)).toEqual([]);
     await moverConsulta(T.ctx, tenant, daNutriOnline.id, { ...futuro(11, 14), localId: online }, deps);
     expect((await avisos(daNutriOnline.id)).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('marcador de quem criou a consulta (RE-D37, R-500)', () => {
+  const futuro = (d: number, h: number) => ({ ...entrada(ana, d, h), data: `2027-01-${String(d).padStart(2, '0')}` });
+  const marcador = async (id: string) => (await owner.pool.query<{ m: boolean | null }>('select criado_por_recepcao as m from appointments where id = $1', [id])).rows[0].m;
+  const deps2 = { appUrl: 'https://app.exemplo.com', chaveLinks: chaveDosLinks(Buffer.alloc(32, 7)) };
+  const emailDe = async (id: string, tipo: string) => {
+    const [consulta] = await lido((tx) => tx.select().from(appointments).where(eq(appointments.id, id)));
+    const [paciente] = await lido((tx) => tx.select().from(patients).where(eq(patients.id, ana)));
+    const [tn] = await lido((tx) => tx.select().from(tenants).where(eq(tenants.id, T.tenantId)));
+    const c = { n: { tipo, conteudoSelado: null } as NotificationRow, paciente, consulta, tenant: tn, agora: new Date('2026-12-31T00:00:00Z') };
+    return emailDaNotificacao(c, deps2) as { local?: string | null; link?: string | null; modalidade: string } | null;
+  };
+
+  it('o gatilho marca só a sessão da recepção; a nutricionista nunca nasce marcada; a remarcação pela recepção mantém o marcador', async () => {
+    const online = await novoLocal(app.db, T.ctx, { tipo: 'online', linkSala: 'https://sala.exemplo.test/marcador' });
+    const daRecepcao = await agendarPelaNutri(rec, tenant, { ...futuro(12, 9), localId: online }, deps);
+    const daNutri = await agendarPelaNutri(T.ctx, tenant, { ...futuro(12, 14), localId: online }, deps);
+    expect(await marcador(daRecepcao.id)).toBe(true);
+    expect(await marcador(daNutri.id)).toBeNull();
+    await moverConsulta(rec, tenant, daRecepcao.id, { ...futuro(13, 9), localId: online }, deps);
+    expect(await marcador(daRecepcao.id)).toBe(true);
+    // a nutricionista que remarca a consulta da recepção não a "desmarca" e a dela não vira marcada
+    await moverConsulta(T.ctx, tenant, daRecepcao.id, { ...futuro(14, 9), localId: online }, deps);
+    await moverConsulta(T.ctx, tenant, daNutri.id, { ...futuro(14, 14), localId: online }, deps);
+    expect(await marcador(daRecepcao.id)).toBe(true);
+    expect(await marcador(daNutri.id)).toBeNull();
+  });
+
+  it('nenhuma sessão liga ou grava o marcador à mão; a recepção não o muda; o false não grava', async () => {
+    const id = await consultaDireta(app.db, T.ctx, ana, dia(21, 9), 60, { criadoPorRecepcao: true } as never);
+    expect(await marcador(id)).toBeNull(); // a nutricionista não nasce marcada, mesmo pedindo
+    await lido((tx) => tx.execute(sql`update appointments set criado_por_recepcao = true where id = ${id}`));
+    expect(await marcador(id)).toBeNull(); // nem vira marcada no UPDATE
+    const marcada = (await agendarPelaNutri(rec, tenant, futuro(15, 9), deps)).id;
+    await expect(withTenant(rec, (tx) => tx.execute(sql`update appointments set criado_por_recepcao = null where id = ${marcada}`), app.db)).rejects.toThrow();
+    expect(await marcador(marcada)).toBe(true);
+    await owner.pool.query('update appointments set criado_por_recepcao = false where id = $1', [marcada]); // o gatilho ignora; o CHECK é a segunda trava
+    expect(await marcador(marcada)).toBe(true);
+    // a nutricionista pode limpar (única via de limpeza, sem tela)
+    await lido((tx) => tx.execute(sql`update appointments set criado_por_recepcao = null where id = ${marcada}`));
+    expect(await marcador(marcada)).toBeNull();
+  });
+
+  it('lembretes de 24 h e 2 h: consulta marcada pela recepção sai sem o link da sala; a da nutricionista leva', async () => {
+    const online = await novoLocal(app.db, T.ctx, { tipo: 'online', linkSala: 'https://sala.exemplo.test/lembrete' });
+    const daRecepcao = await agendarPelaNutri(rec, tenant, { ...futuro(18, 9), localId: online }, deps);
+    const daNutri = await agendarPelaNutri(T.ctx, tenant, { ...futuro(18, 14), localId: online }, deps);
+    for (const tipo of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada']) {
+      const marcada = await emailDe(daRecepcao.id, tipo);
+      expect(marcada?.modalidade, tipo).toBe('online');
+      expect(marcada?.local ?? null, tipo).toBeNull();
+      expect((await emailDe(daNutri.id, tipo))?.local, tipo).toBe('https://sala.exemplo.test/lembrete');
+    }
   });
 });
 

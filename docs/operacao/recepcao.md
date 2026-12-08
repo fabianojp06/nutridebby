@@ -178,8 +178,15 @@ Decisões desta revisão (registradas pela sessão, com a autorização do dono 
   RN-516); `AUDIT_READ_DA_RECEPCAO = ['patients', 'financeiro']`. Nenhuma auditoria foi tirada.
 - **E-mail "Consulta marcada"** (#3, RE-D37): a recepção que marca ou remarca consulta **online** não gera esse aviso (e-mail e push):
   o e-mail do paciente que ela cadastrou não foi conferido pela nutricionista e o aviso levaria a sala. Presencial segue avisando.
-  **Risco que sobra:** os lembretes de 24 h e 2 h da mesma consulta online também levam o link da chamada ao e-mail cadastrado. Fechar isso
-  pede um marcador de quem criou a consulta (coluna nova, migration) ou a conferência do e-mail pela nutricionista antes do primeiro envio.
+  **Risco fechado (migrations 0163 e 0164):** a consulta marcada pela recepção (ONLINE ou não) ganha `appointments.criado_por_recepcao = true`,
+  gravado pelo gatilho `appointments_marcador_criador` a partir do papel da sessão (não pelo código da aplicação). Os lembretes de 24 h e 2 h,
+  o "Consulta marcada" (e-mail, push e WhatsApp), a página do link (`abrirLinkConsulta`) e o portal do paciente **não levam a sala** dessa
+  consulta (`salaLiberada`, `src/modules/notificacoes/mensagens.ts`); o e-mail diz só o horário. A nutricionista envia o link por conta
+  própria. Decisões: (1) **sem backfill**: as consultas anteriores à 0163 ficam sem marcador (não há dado que as identifique com certeza;
+  o `audit_log` não distingue quem agendou de forma confiável), então o risco persiste só nelas, e só até elas passarem (consulta futura online
+  marcada pela recepção antes do deploy: a nutricionista confere o e-mail do paciente ou remarca); (2) **sem limpeza pela tela**: nem a remarcação
+  pela nutricionista nem a conferência do e-mail desmarcam; só um UPDATE da sessão `nutri` põe o marcador a nulo (o gatilho nunca o liga em
+  UPDATE); (3) a coluna não vai ao `dados.json` (marca operacional, sem dado do titular) e a anonimização não a toca.
 - **Busca da recepção** casa por nome, nome social e e-mail, como a lista de pacientes dela (RN-589): ela já vê o e-mail no cadastro.
   Mantido. Os sinônimos "prontuário", "ficha", "convidar paciente", "cobrança" e "ranking" não achariam nada dela (`telas.ts`).
 

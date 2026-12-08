@@ -248,3 +248,17 @@ describe('Plano 23 (T6b): o pedido de consulta não confirmado (RN-428, AG-D23, 
     expect(textoWhatsapp(c())).toBeNull();
   });
 });
+
+describe('consulta marcada pela recepção não leva a sala (Plano 26, R-500)', () => {
+  const marcada = (c: ContextoEnvio): ContextoEnvio => ({ ...c, consulta: { ...online(c).consulta!, criadoPorRecepcao: true } as AppointmentRow });
+  it('e-mail dos lembretes e do "Consulta marcada": sem o link da chamada; sem o marcador, com', () => {
+    for (const tipo of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada']) {
+      expect(JSON.stringify(emailDaNotificacao(marcada(ctx(tipo)), deps)), tipo).not.toContain('meet.google');
+      expect(JSON.stringify(emailDaNotificacao(online(ctx(tipo)), deps)), tipo).toContain('meet.google');
+    }
+  });
+  it('WhatsApp não diz que o link foi por e-mail', () => {
+    expect(textoWhatsapp(marcada(ctx('lembrete_24h')))).not.toMatch(/link da chamada/);
+    expect(dadosDaConsulta({ consulta: marcada(ctx('lembrete_2h')).consulta!, tenant }).local).toBeNull();
+  });
+});
