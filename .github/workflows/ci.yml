@@ -266,9 +266,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: playwright-report-webkit, path: playwright-report }
 
-  # SUS-117 (pendência): o aviso por issue da falha noturna (job `avisar-webkit`, com permissão de escrita em issues) saiu
-  # daqui em 03/12/2026: o deploy.yml chama este arquivo (`workflow_call`) só com leitura, e um job com escrita aqui dentro
-  # derruba o deploy inteiro (`startup_failure`). Voltará num workflow à parte (`workflow_run` deste, só no agendado).
+  # SUS-117: o aviso por issue da falha noturna (antigo job `avisar-webkit`, com permissão de escrita em issues) saiu daqui
+  # em 03/12/2026: o deploy.yml chama este arquivo (`workflow_call`) só com leitura, e um job com escrita aqui dentro
+  # derruba o deploy inteiro (`startup_failure`). Agora vive em .github/workflows/webkit-aviso.yml (`workflow_run` deste,
+  # só no agendado); não recolocar aqui. Roteiro: docs/operacao/ci-webkit-aviso.md.
 
   image:
     needs: mudancas

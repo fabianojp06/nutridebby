@@ -1,0 +1,103 @@
+name: webkit-aviso
+
+# SUS-117 (pendência): aviso por issue quando o WebKit noturno (job `e2e-webkit` do ci.yml, `schedule` das 09h UTC na main)
+# falha. Vive num workflow À PARTE de propósito: o deploy.yml chama o ci.yml como workflow reutilizável só com leitura, e
+# um job com `issues: write` dentro do ci.yml derrubou o deploy (startup_failure, correção no PR #94). Este arquivo NUNCA
+# é chamado pelo deploy.yml; o único gatilho é o fim de uma execução do workflow `ci`.
+#
+# Segurança: não faz checkout, não executa código do repositório nem de PR, não usa segredos (só o GITHUB_TOKEN com as
+# permissões abaixo) e só lê dados da execução pela API. Os valores vindos do evento entram por `env:`, nunca interpolados
+# no script. Guarda em test/webkit-aviso.test.ts. Como o repositório é público, o runner hospedado não gasta minutos
+# pagos; e o runner da VPS nunca roda workflow_run (docs/operacao/runner-proprio.md), então é `ubuntu-latest`.
+on:
+  workflow_run:
+    workflows: [ci]   # o `name:` do ci.yml
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+# Uma execução por vez: dois avisos simultâneos não duplicam a issue
+concurrency:
+  group: webkit-aviso
+  cancel-in-progress: false
+
+jobs:
+  avisar:
+    # Só a execução noturna (schedule) na main que terminou em falha; PR, push, dispatch e sucesso ficam de fora
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      RUN_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+      ROTULO: webkit-noturno
+    steps:
+      - name: Conferir se o e2e-webkit falhou
+        id: job
+        run: |
+          set -euo pipefail
+          falhou=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "e2e-webkit" and (.conclusion == "failure" or .conclusion == "timed_out")) | .id' | head -n1)
+          if [ -z "$falhou" ]; then
+            echo "O job e2e-webkit não falhou nesta execução; nada a avisar."
+            echo "falhou=nao" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "falhou=sim" >> "$GITHUB_OUTPUT"
+          echo "job_id=$falhou" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir ou comentar a issue
+        if: steps.job.outputs.falhou == 'sim'
+        env:
+          JOB_ID: ${{ steps.job.outputs.job_id }}
+        run: |
+          set -euo pipefail
+          dia=$(date -u -d "$RUN_STARTED_AT" +%F)
+          titulo="WebKit noturno falhou ($dia)"
+
+          # Passo que falhou e, se der, os testes (linhas "N) [webkit] › ..." do relatório do Playwright). O log é lido
+          # com limite de 20 MB e qualquer erro aqui não impede o aviso.
+          passo=$(gh api "repos/$GH_REPO/actions/jobs/$JOB_ID" \
+            --jq '[.steps[] | select(.conclusion == "failure") | .name] | join(", ")' || true)
+          testes=$( (gh api "repos/$GH_REPO/actions/jobs/$JOB_ID/logs" 2>/dev/null | head -c 20000000 \
+            | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9T:.Z-]+ //' \
+            | grep -E '^\s*[0-9]+\) \[webkit\] ›' | sort -u | head -n 30) || true)
+
+          corpo="O job \`e2e-webkit\` falhou na execução noturna da main.
+
+          - Execução: $RUN_URL
+          - Passo que falhou: ${passo:-não identificado}"
+          if [ -n "$testes" ]; then
+            corpo="$corpo
+
+          Testes que falharam (até 30):
+
+          \`\`\`
+          $testes
+          \`\`\`"
+          fi
+          corpo="$corpo
+
+          Roteiro em docs/operacao/ci-webkit-aviso.md."
+
+          gh label create "$ROTULO" --color B60205 \
+            --description "Falha do E2E WebKit noturno (SUS-117)" || true
+
+          aberta=$(gh issue list --label "$ROTULO" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$aberta" ]; then
+            gh issue comment "$aberta" --body "$titulo
+
+          $corpo"
+            echo "Comentário na issue $aberta."
+          else
+            gh issue create --title "$titulo" --label "$ROTULO" --body "$corpo"
+          fi
