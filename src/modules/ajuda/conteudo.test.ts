@@ -489,7 +489,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(2); // 2 = T11 (o gasto energético; só acrescenta)
+    expect(g.versao).toBe(3); // 3 = fechamento (T12: fotos e anexos, energia para o objetivo, itens não conferidos); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
@@ -826,5 +826,12 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
     expect(config.versao).toBe(17); // +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Formulários para imprimir"');
+  });
+
+  // Fechamento do Plano 21 (T12): o guia sobe UMA vez, sobre a versão da main (4b9aa0f5)
+  it('Fechamento do Plano 21 (T12): "avaliacao-fisica" v3 cita fotos, anexos, "Comparar fotos" e "Energia para o objetivo", sem promessa de diagnóstico', () => {
+    const af = textosDoGuia(GUIAS.find((x) => x.id === 'avaliacao-fisica')!).join(' ');
+    for (const b of ['"Fotos e anexos"', '"Comparar fotos"', '"Energia para o objetivo"']) expect(af, b).toContain(b);
+    expect(af).not.toMatch(/diagnóstic|laudo clínico|trata(r|mento) de/i);
   });
 });

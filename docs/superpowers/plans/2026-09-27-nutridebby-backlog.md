@@ -814,6 +814,39 @@ Plano 19 ([`2026-11-16-nutridebby-19-plano-alimentar-2.md`](2026-11-16-nutridebb
 | P19-B13 | PDF do plano: número da página em `top: 810` (passar a 808 e medir, junto do SUS-99) e conferir que o rodapé "Fontes:" fica dentro da página | Minor da Tarefa 10b | — | Dev | S | ⬜ |
 | P19-B14 | Lembretes: os avisos de horário da tela da equipe (`refeicoesForaDaJanela`) olham o plano inteiro, não o dia (manual técnico, cap. 5 #28) | Tarefa 10d | — | Dev | S | ⬜ |
 
+### Plano 21 — Avaliação física e gasto energético (PD-40 a PD-50)
+
+Plano 21 ([`2026-11-17-nutridebby-21-avaliacao-fisica.md`](2026-11-17-nutridebby-21-avaliacao-fisica.md), Tarefas 1 a 12), a partir da spec [Avaliação física v0.3](../specs/2026-11-17-nutridebby-21-avaliacao-fisica-design.md) (US-330 a US-345; RN-330 a RN-369; AF-D1 a AF-D77). Em produção desde os PRs #101 (fundação, `0145`/`0146`), #102 (avaliação física) e #107 (gasto, `0157`); fechamento na spec §21 e no runbook [`docs/operacao/avaliacao-fisica.md`](../../operacao/avaliacao-fisica.md). Itens `validada: false` ficam dormentes até a P-08 (portão AF-D34).
+
+| ID | Tarefa | Refs | Depende de | Resp. | Prior. | Status |
+|---|---|---|---|---|---|---|
+| PD-40 | Circunferências com lado (13 medidas, 20 ids) e Evolução 2 com seletor de séries | US-330, US-340 | — | Dev | M | ✅ PR 2 (#102) |
+| PD-41 | Diâmetros, altura do joelho e fracionamento em quatro massas | US-331 | PD-40 | Dev | M | ✅ PR 2 (diâmetros e joelho); fracionamento dormente (P-08) |
+| PD-42 | Um método de composição por avaliação e protocolos de dobras | US-332 | PD-40 | Dev | M | ✅ PR 2 (JP 3 e JP 7); Guedes, Durnin e Womersley, Faulkner e Petroski dormentes (P-08) |
+| PD-43 | Bioimpedância digitada com laudo anexado e Weltman | US-333, US-334 | PD-42 | Dev | M | ✅ PR 2 (bioimpedância); Weltman dormente (P-08) |
+| PD-44 | Leitura do laudo da balança pela IA | AF-D33 | PD-43, E-09 item 1 | Dev | M | Plano 21B: na `main` dormente (#109, #111) |
+| PD-45 | Ferramentas da avaliação (IMC por fase, RCQ, faixa de peso, Mosteller, Chumlea) | US-335 | PD-42 | Dev | M | ✅ PR 2 |
+| PD-46 | Fotos e anexos e "Comparar fotos" | US-338, US-339 | PD-40 | Dev | M | ✅ PR 2 |
+| PD-47 | Fase da vida (adulto, idoso, gestante) | US-336 | PD-42 | Dev | S | ✅ PR 2 |
+| PD-48 | 11 fórmulas de gasto lado a lado, com nome, ano e população | US-343 | PD-47 | Dev | M | ✅ PR 3 (#107): Harris e Benedict, Mifflin-St Jeor e FAO/OMS (1985) ligadas; as outras oito dormentes |
+| PD-49 | Aba Atleta, atividades com MET e fator de injúria | US-344 | PD-48 | Dev | S | ✅ PR 3 no código; atividades, teto e injúria dormentes (P-08) |
+| PD-50 | Energia para o objetivo e regra de bolso, "Usar como meta" | US-345 | PD-48 | Dev | M | ✅ PR 3 (objetivo); regra de bolso dormente (P-08) |
+
+Itens de fechamento e pós-plano (todos fora do que está no ar):
+
+| ID | Item | Origem | Status |
+|---|---|---|---|
+| P21-B1 | **Ligar cada fórmula, atividade, fator de injúria, protocolo e ferramenta `validada: false`** quando a P-08 chegar: PR de uma linha + o exemplo do artigo em `formulas-portao.test.ts` (uma linha de backlog por item na hora de ligar) | AF-D34, AF-P1 | ⬜ espera a Debby |
+| P21-B2 | EER/IOM (2005) e EER/NASEM (2023): ligar só com o PR 3 estável em produção e depois da P-08 | R-338, AF-D23 | ⬜ |
+| P21-B3 | EER/NASEM (2023) na gestação (hoje só o EER/IOM 2005, com acréscimo por trimestre) | RN-362 | ⬜ P-08 |
+| P21-B4 | Equações próprias para IMC de 25 ou mais (hoje, aviso de população no EER) | AF-D23 | ⬜ P-08 |
+| P21-B5 | Seletor da avaliação da MLG no gasto (hoje a mais recente com %G) | spec §19, AF-D49 | ⬜ |
+| P21-B6 | Regra de bolso: só liga se a P-08 trouxer a tabela | AF-D30 | ⬜ P-08 |
+| P21-B7 | Dobras cruas da gestante (soltar o CHECK por *expand* se a Debby pedir) | AF-D47 | ⬜ |
+| P21-B8 | p95 de 800 ms (RNF-331) na pilha de carga `test/carga` (o Vitest só conta consultas) | AF-D75 | ⬜ |
+| P21-B9 | Pacotes do advogado (E-09, itens 2 a 6) e do CRN-3 (CRN-P21-1 a 3), via orquestradora | spec §10, AF-P2, AF-P3 | ⬜ espera resposta |
+| P21-B10 | Textos da Central de Ajuda e do manual do usuário (rascunhos): [`docs/manual-usuario/2026-12-08-proposta-plano-21.md`](../../manual-usuario/2026-12-08-proposta-plano-21.md) | AF-P5 | 🔄 entregue como proposta, a publicar pelo dono |
+
 ## Pós-MVP — Fase 3 (Engajamento) e Fase 4 (Expansão)
 
 Itens **confirmados pelo dono em 03/10/2026**, a **especificar com brainstorming depois do Plano 05** (espelham o painel; não entram na contagem do MVP). Todos com IA ou dado de saúde enviado a terceiros exigem, ao especificar: suboperador declarado no DPA e no aviso de privacidade (LGPD), provedor sem retenção, cota/custo por tenant, nada de conteúdo em log e auditoria.

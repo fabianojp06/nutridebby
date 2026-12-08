@@ -352,9 +352,10 @@ export const GUIAS: readonly Guia[] = [
   {
     // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
     // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). Versão 2 (T11): o gasto energético (filtro Adulto/Atleta,
-    // comparação das fórmulas); só acrescenta itens e passos.
+    // comparação das fórmulas); só acrescenta itens e passos. Versão 3 (fechamento, T12): fotos e anexos, "Comparar fotos", a
+    // energia para o objetivo e o aviso de que o que ainda não foi conferido não aparece na tela.
     id: 'avaliacao-fisica',
-    versao: 2,
+    versao: 3,
     padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
@@ -376,6 +377,10 @@ export const GUIAS: readonly Guia[] = [
             'Na gestação, o sistema não calcula o % de gordura por dobras: escolha "Bioimpedância" ou "Nenhum".',
             'Em Gasto energético, a tabela "Comparação das fórmulas" mostra só as fórmulas liberadas. A fórmula que não se aplica mostra o motivo no lugar dos números. O que você digita na tela só vale depois de "Salvar cálculo": o servidor refaz a conta.',
             'O peso e a altura vêm da avaliação mais recente e podem ser editados; "(estimado)" some quando o valor muda. A massa livre de gordura vem sempre de uma avaliação do próprio paciente com composição corporal.',
+            // Fechamento do Plano 21 (T12): PR 2 (fotos e anexos) e PR 3 (energia para o objetivo, itens ainda não conferidos)
+            'Em "Fotos e anexos" cabem até 5 fotos (uma por posição) e até 5 anexos por avaliação, só para a equipe: nem o app do paciente nem a IA recebem esses arquivos. Antes de incluir foto, marque que o paciente concordou. "Comparar fotos" mostra duas avaliações lado a lado, só na tela, sem baixar nem imprimir.',
+            'Em "Energia para o objetivo", informe o peso desejado e o prazo: o sistema mostra uma estimativa em kcal por dia, calculada a partir do gasto energético. É uma estimativa de cálculo, e a decisão sobre a meta continua sendo sua.',
+            'Algumas fórmulas, atividades físicas, fatores e ferramentas só aparecem na tela depois de conferidos pela equipe do NutriDebby. O que não aparece ainda não foi liberado.',
           ],
         },
       ],

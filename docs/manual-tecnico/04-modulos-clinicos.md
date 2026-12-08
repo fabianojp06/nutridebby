@@ -2713,6 +2713,25 @@ em produção (R-338).
 `formulas-portao.test.ts`, `textos-gasto.test.ts`, `leitores-gasto.test.ts`, `rotulos-por-id.test.ts`, `meta.test.ts`,
 `calculo-form.test.ts`, `painel-totais.test.ts` e o bloco do gasto em `e2e/avaliacao-fisica.spec.ts` (IPs 10.9.21.20 a .29).
 
+### 4.7.11 Fechamento do Plano 21 (T12): entregue, dormente e pendente
+
+Spec §21 e runbook `docs/operacao/avaliacao-fisica.md` têm o registro completo; aqui, o que o código mostra.
+
+**Entregue em produção.** PR 1 (#101, migrations `0145` e `0146`), PR 2 (#102, sem migration) e PR 3 (#107, `0157`).
+
+**Dormente por desenho (`validada: false`, portão AF-D34).** Em `formulas-gasto.ts`: as oito fórmulas além de
+`harris_benedict`, `mifflin` e `fao_oms` (entre elas as duas do EER, que só ligam com o PR 3 estável, R-338), as 13
+`ATIVIDADES`, o `TETO_FATOR_COM_ATIVIDADES` e os 4 `FATORES_INJURIA`. Em `formulas-composicao.ts`: os protocolos além de JP 3 e
+JP 7, o `WELTMAN` e o `FRACIONAMENTO`. A tela do gasto esconde a seção sem item validado e o servidor recusa o item
+("Fórmula indisponível." ou "Motivo indisponível.", emenda E-9 da spec); "Energia para o objetivo" não depende dessas listas
+e some só no EER. Ligar = trocar `validada` por `true` e acrescentar o exemplo do artigo em `formulas-portao.test.ts`.
+
+**Guia da Central de Ajuda.** `avaliacao-fisica` v3 (fotos e anexos, "Comparar fotos", "Energia para o objetivo", aviso do que
+ainda não foi liberado); só acrescenta itens, sem passo novo. Texto de usuário: `docs/manual-usuario/2026-12-08-proposta-plano-21.md`.
+
+**Divergência a confirmar (spec §21.2).** O pedido de fechamento tratava a energia para o objetivo como dormente; no código ela
+aparece. Fora da spec: o seletor da avaliação da MLG e o p95 do RNF-331 (backlog, "Plano 21").
+
 ## Divergências encontradas
 
 Spec × código (o código foi descrito acima; a spec deve ser corrigida ou a decisão confirmada):

@@ -1398,4 +1398,10 @@ Runbook do dono: `docs/operacao/google-agenda.md` (P-T1, "Indisponível", volta 
 | Escopo | Fórmulas (`formulas-gasto.ts`), `energy_calcs` ampliada e imutável, serviço, tela com filtro Adulto/Atleta, "Usar como meta" e a marca "(estimado)" no editor do plano |
 | Migration | `0157_gasto_energetico_2` (gerada, com o gatilho `energy_calcs_imutavel` como SQL extra); sem custom. O número muda se outra migration entrar antes (§5 de `docs/operacao/sessoes-paralelas.md`) |
 | Detalhe | [§4.7.10 do cap. 4](04-modulos-clinicos.md#4710-gasto-energético-2-plano-21-pr-3-rn-356-a-rn-366) e §2.5.15 do [cap. 2](02-banco-de-dados.md) |
-| Fora do PR | Backlog, spec (decisões AF-D59 em diante), Central de Ajuda, manual do usuário e os pacotes do advogado e do CRN-3 ficam para o fechamento (T12); os textos da tela que a §6.2 não traz estão em `MSG_GASTO_TELA` como rascunho |
+| Fora do PR | **Entregue no fechamento (T12, 08/12/2026):** backlog (seção "Plano 21"), spec v0.3 (AF-D59 a AF-D77 na §14.2.2 e o registro na §21), guia `avaliacao-fisica` v3, proposta do manual do usuário e runbook `docs/operacao/avaliacao-fisica.md`; os pacotes do advogado e do CRN-3 seguem com a orquestradora. Antes, ficavam para a T12: os textos da tela que a §6.2 não traz estão em `MSG_GASTO_TELA` como rascunho |
+
+---
+
+## Plano 21, fechamento (T12)
+
+Ver [§4.7.11 do cap. 4](04-modulos-clinicos.md#4711-fechamento-do-plano-21-t12-entregue-dormente-e-pendente), a §21 da spec e `docs/operacao/avaliacao-fisica.md`.
