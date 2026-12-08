@@ -1,21 +1,45 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 import { contraste } from '@/lib/tema/contraste';
 
 // P12-14 (RNF-06, decisão do dono 07/10/2026): sessão da equipe — aviso 2 min antes do fim por falta de uso, "Continuar
 // conectada", saída automática para /entrar?motivo=inatividade. Com os prazos encurtados do servidor do E2E
-// (SESSAO_TESTE_MS=30000, playwright.config.ts) e só neste contexto, pelo cookie nd_sessao_teste: inatividade de 30 s,
-// aviso aos 15 s, renovação no máximo a cada 5 s. IPs deste spec: 10.9.16.66 a 10.9.16.70.
-const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+// (SESSAO_TESTE_MS=60000, playwright.config.ts) e só neste contexto, pelo cookie nd_sessao_teste: inatividade de 60 s,
+// aviso aos 30 s, renovação no máximo a cada 10 s. Todos os tempos abaixo saem do que o servidor responde (`Prazos`), não de
+// números soltos. Contas PRÓPRIAS (E2E_SESSAO_NUTRI e E2E_SESSAO_RECEPCAO, num consultório só delas, scripts/e2e-seed.ts):
+// nenhuma outra spec entra nelas nem as revoga. Um IP por teste: 10.9.16.71 a 10.9.16.77.
+const NUTRI = { email: 'sessao-nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const AVISO = 'Sua sessão vai encerrar em 2 minutos por falta de uso.';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+const PRAZO_MAXIMO_MS = 60_000;
+// Sem `serial`: cada teste tem a própria conta-sessão, o próprio contexto e o próprio IP. Com `serial`, uma queda fazia o
+// retry refazer o grupo todo e deixava os seguintes "não rodados".
+test.describe.configure({ timeout: 180_000 });
 
-// Diagnóstico das quedas intermitentes deste spec (não há como reproduzir por leitura: a sessão acaba "sozinha" num servidor
-// dividido com o outro worker): cada resposta de /api/sessao/ativa (método, status, quanto falta) e cada navegação, com o
-// segundo desde o login, vão como anexo ao relatório do teste que falhar — mostra se foi o servidor que recusou (401),
-// se a renovação do clique não gravou ou se a resposta demorou além do prazo.
+type Prazos = { inatividadeMs: number; avisoMs: number; cadenciaMs: number; limiteMs: number };
+const esperar = (ms: number) => new Promise<void>((ok) => setTimeout(ok, Math.max(0, ms)));
+
+/** A pergunta da tela ao servidor (GET: quanto falta, sem renovar). `status` 401 = a sessão acabou no servidor. */
+async function perguntar(page: Page): Promise<{ status: number; estado: Prazos | null }> {
+  return page.evaluate(async () => {
+    const r = await fetch('/api/sessao/ativa', { cache: 'no-store' });
+    return { status: r.status, estado: r.ok ? ((await r.json()) as Prazos) : null };
+  });
+}
+
+/**
+ * O aviso aparece quando faltam `avisoMs`; uma renovação (prefetch do Next, navegação) antes disso o adia, e no CI
+ * carregado a hidratação e as requisições demoram. O teto é "a inatividade inteira mais uma folga": se o aviso não
+ * aparece nem assim, a sessão não está acabando no prazo (e quem mostra isso é o anexo `sessao-ativa.txt`).
+ */
+const tetoDoAviso = (p: Prazos) => p.inatividadeMs + 20_000;
+
+// Diagnóstico das quedas deste spec: cada resposta de /api/sessao/ativa (método, status, quanto falta, quanto demorou),
+// cada requisição de dados ou de página que pode renovar a sessão (o prefetch do Next e as navegações contam como uso) e
+// cada navegação, com o segundo desde o login, vão como anexo ao relatório do teste que falhar. Mostra se foi o servidor
+// que recusou (401), se a renovação do clique não gravou, se uma renovação de fundo adiou o aviso ou se a resposta
+// demorou além do prazo (servidor parado: respostas com `ms` de dezenas de segundos).
 let registro: string[] = [];
 test.beforeEach(() => {
   registro = [];
@@ -26,16 +50,27 @@ test.afterEach(async ({}, testInfo) => {
 function registrarSessao(page: Page): void {
   const inicio = Date.now();
   const t = () => `${((Date.now() - inicio) / 1000).toFixed(1)}s`;
+  const ms = (r: Response) => {
+    const tm = r.request().timing();
+    return tm.responseEnd >= 0 ? `${Math.round(tm.responseEnd)}ms` : '?ms';
+  };
   page.on('response', async (r) => {
-    if (!r.url().includes('/api/sessao/ativa')) return;
-    registro.push(`${t()} ${r.request().method()} ${r.status()} ${await r.text().catch(() => '')}`);
+    const url = new URL(r.url());
+    if (url.pathname === '/api/sessao/ativa') {
+      registro.push(`${t()} ${r.request().method()} ${r.status()} ${ms(r)} ${await r.text().catch(() => '')}`);
+      return;
+    }
+    if (url.pathname.startsWith('/_next/')) return;
+    if (['document', 'fetch', 'xhr'].includes(r.request().resourceType())) registro.push(`${t()} ${r.request().method()} ${url.pathname} ${r.status()} ${ms(r)}`);
   });
+  page.on('requestfailed', (q) => registro.push(`${t()} FALHOU ${q.method()} ${new URL(q.url()).pathname} ${q.failure()?.errorText ?? ''}`));
   page.on('framenavigated', (f) => {
     if (f === page.mainFrame()) registro.push(`${t()} navegou ${f.url()}`);
   });
 }
 
-async function entrarComPrazosCurtos(browser: Browser, ip: string, baseURL: string): Promise<Page> {
+/** Entra com os prazos curtos (cookie do teste) e devolve a página e os prazos que o servidor do E2E está usando. */
+async function entrarComPrazosCurtos(browser: Browser, ip: string, baseURL: string): Promise<{ page: Page; prazos: Prazos }> {
   const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': ip } });
   await ctx.addCookies([{ name: 'nd_sessao_teste', value: '1', url: baseURL }]);
   const page = await ctx.newPage();
@@ -46,30 +81,55 @@ async function entrarComPrazosCurtos(browser: Browser, ip: string, baseURL: stri
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/painel$/);
   // o servidor do E2E está com os prazos curtos? (o GET só pergunta: não conta como uso)
-  const estado = await page.evaluate(async () => (await (await fetch('/api/sessao/ativa')).json()) as { inatividadeMs: number });
-  expect(estado.inatividadeMs, 'suba o servidor do E2E com SESSAO_TESTE_MS=30000 (playwright.config.ts)').toBeLessThanOrEqual(30_000);
-  return page;
+  const { estado } = await perguntar(page);
+  expect(estado, 'a sessão recém-aberta responde ao relógio da tela').not.toBeNull();
+  expect(estado!.inatividadeMs, 'suba o servidor do E2E com SESSAO_TESTE_MS=60000 (playwright.config.ts)').toBeLessThanOrEqual(PRAZO_MAXIMO_MS);
+  return { page, prazos: estado! };
 }
 
 const avisoDe = (page: Page) => page.getByRole('alertdialog', { name: AVISO });
 
+/**
+ * "Continuar na sessão" tem que renovar DE FATO no servidor, não só fechar o aviso: o que falta depois do clique volta a ser
+ * quase a inatividade inteira (antes do clique era no máximo `avisoMs`); espera passar do fim que valia antes do clique (medido
+ * no servidor, não suposto) e a sessão continua aberta — pela rota do relógio e por uma página nova.
+ */
+async function continuarERenovar(page: Page, prazos: Prazos): Promise<void> {
+  const aviso = avisoDe(page);
+  await expect(aviso).toBeVisible({ timeout: tetoDoAviso(prazos) });
+  const antes = await perguntar(page);
+  expect(antes.status, 'o aviso está na tela e a sessão ainda vale no servidor').toBe(200);
+  const fimAntigo = Date.now() + antes.estado!.inatividadeMs;
+  expect(antes.estado!.inatividadeMs, 'o aviso só aparece perto do fim').toBeLessThanOrEqual(prazos.avisoMs + 2_000);
+  await aviso.getByRole('button', { name: 'Continuar na sessão' }).click();
+  await expect(aviso).toBeHidden();
+  const depois = await perguntar(page);
+  expect(depois.status, 'a renovação do clique gravou (a sessão não acabou)').toBe(200);
+  expect(depois.estado!.inatividadeMs, 'o clique renovou a sessão no servidor').toBeGreaterThan(antes.estado!.inatividadeMs + prazos.inatividadeMs / 4);
+  await esperar(fimAntigo + 2_000 - Date.now()); // passa do fim que valia antes do clique
+  await expect(page).toHaveURL(/\/painel$/);
+  expect((await perguntar(page)).status, 'depois do fim antigo a sessão continua valendo').toBe(200);
+  await page.reload();
+  await expect(page).toHaveURL(/\/painel$/);
+}
+
 test('o cookie da equipe é de sessão do navegador: fechar o navegador encerra o login (sem Expires)', async ({ browser, baseURL }) => {
-  const page = await entrarComPrazosCurtos(browser, '10.9.16.66', baseURL!);
+  const { page } = await entrarComPrazosCurtos(browser, '10.9.16.71', baseURL!);
   const sessao = (await page.context().cookies()).find((c) => c.name.endsWith('nd.session_token'));
   expect(sessao?.expires).toBe(-1); // -1 = cookie de sessão (sem Max-Age/Expires)
   await page.context().close();
 });
 
 test('sem ação: o aviso aparece (foco no botão, Esc não fecha) e no fim vai a /entrar?motivo=inatividade', async ({ browser, baseURL }) => {
-  const page = await entrarComPrazosCurtos(browser, '10.9.16.66', baseURL!);
+  const { page, prazos } = await entrarComPrazosCurtos(browser, '10.9.16.72', baseURL!);
   const aviso = avisoDe(page);
-  await expect(aviso).toBeVisible({ timeout: 25_000 });
+  await expect(aviso).toBeVisible({ timeout: tetoDoAviso(prazos) });
   const continuar = aviso.getByRole('button', { name: 'Continuar na sessão' });
   await expect(continuar).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(aviso).toBeVisible();
-  await expect(page).toHaveURL(/\/entrar\?motivo=inatividade$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/entrar\?motivo=inatividade$/, { timeout: prazos.avisoMs + 30_000 });
   await expect(page.getByRole('alert').filter({ hasText: 'Sua sessão foi encerrada por falta de uso. Entre de novo.' })).toBeVisible();
   expect((await page.context().cookies()).map((c) => c.name)).not.toContain('nd.session_token');
   await page.goto('/painel');
@@ -78,24 +138,17 @@ test('sem ação: o aviso aparece (foco no botão, Esc não fecha) e no fim vai 
 });
 
 test('"Continuar na sessão" renova: o prazo antigo passa e a sessão continua', async ({ browser, baseURL }) => {
-  const page = await entrarComPrazosCurtos(browser, '10.9.16.67', baseURL!);
-  const aviso = avisoDe(page);
-  await expect(aviso).toBeVisible({ timeout: 25_000 });
-  await aviso.getByRole('button', { name: 'Continuar na sessão' }).click();
-  await expect(aviso).toBeHidden();
-  await page.waitForTimeout(17_000); // passa do fim que valia antes do clique (30 s depois do login)
-  await expect(page).toHaveURL(/\/painel$/);
-  await page.reload();
-  await expect(page).toHaveURL(/\/painel$/);
+  const { page, prazos } = await entrarComPrazosCurtos(browser, '10.9.16.73', baseURL!);
+  await continuarERenovar(page, prazos);
   await page.context().close();
 });
 
 test('duas abas: "Continuar na sessão" numa fecha o aviso na outra (sincronizadas)', async ({ browser, baseURL }) => {
-  const primeira = await entrarComPrazosCurtos(browser, '10.9.16.68', baseURL!);
+  const { page: primeira, prazos } = await entrarComPrazosCurtos(browser, '10.9.16.74', baseURL!);
   const segunda = await primeira.context().newPage();
   await segunda.goto('/painel');
-  await expect(avisoDe(primeira)).toBeVisible({ timeout: 25_000 });
-  await expect(avisoDe(segunda)).toBeVisible({ timeout: 10_000 });
+  await expect(avisoDe(primeira)).toBeVisible({ timeout: tetoDoAviso(prazos) });
+  await expect(avisoDe(segunda)).toBeVisible({ timeout: 15_000 });
   await avisoDe(primeira).getByRole('button', { name: 'Continuar na sessão' }).click();
   await expect(avisoDe(primeira)).toBeHidden();
   await expect(avisoDe(segunda)).toBeHidden();
@@ -103,15 +156,18 @@ test('duas abas: "Continuar na sessão" numa fecha o aviso na outra (sincronizad
 });
 
 test('uso real na tela (tecla e rolagem) renova sem o aviso aparecer', async ({ browser, baseURL }) => {
-  const page = await entrarComPrazosCurtos(browser, '10.9.16.69', baseURL!);
+  const { page, prazos } = await entrarComPrazosCurtos(browser, '10.9.16.75', baseURL!);
   const aviso = avisoDe(page);
-  for (let i = 0; i < 8; i++) {
-    await page.waitForTimeout(5_000);
+  const inicio = Date.now();
+  // um uso por cadência, até passar da inatividade inteira com folga (o fim que valia sem renovar)
+  for (let i = 0; Date.now() - inicio < prazos.inatividadeMs + 10_000; i++) {
+    await page.waitForTimeout(prazos.cadenciaMs);
     if (i % 2) await page.mouse.wheel(0, 40);
     else await page.keyboard.press('Shift');
     await expect(aviso).toBeHidden();
   }
-  await expect(page).toHaveURL(/\/painel$/); // 40 s depois do login, mais que os 30 s de inatividade
+  await expect(page).toHaveURL(/\/painel$/); // mais que a inatividade depois do login, só com uso
+  expect((await perguntar(page)).status, 'o uso manteve a sessão no servidor').toBe(200);
   await page.context().close();
 });
 
@@ -122,12 +178,12 @@ const hex = (cor: string) => {
 };
 
 test('axe sem violações no aviso e foco visível no "Continuar na sessão" (≥ 3:1 contra o diálogo), no modo claro e no escuro', async ({ browser, baseURL }) => {
-  const page = await entrarComPrazosCurtos(browser, '10.9.16.70', baseURL!);
+  const { page, prazos } = await entrarComPrazosCurtos(browser, '10.9.16.76', baseURL!);
   for (const esquema of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: esquema }); // a conta do E2E fica em "Igual ao aparelho" (padrão do seed)
     await page.reload();
     const aviso = avisoDe(page);
-    await expect(aviso).toBeVisible({ timeout: 25_000 });
+    await expect(aviso).toBeVisible({ timeout: tetoDoAviso(prazos) });
     // Revisão final do Plano 15: o axe 4.13 empilha, sob cada linha do título, também o que está atrás do diálogo modal
     // (camada do topo); se a página por baixo muda entre as duas linhas (aqui, a borda entre dois cartões do Início, que
     // desceu quando o item das dúvidas — hoje "Mensagens", Plano 25 — levou o menu a uma segunda linha), dá "elmPartiallyObscuring", sem ser problema
@@ -165,14 +221,15 @@ test('axe sem violações no aviso e foco visível no "Continuar na sessão" (�
 });
 
 // Plano 26 (RN-501, RE-D67): a recepção tem os prazos da equipe — o aviso 2 min antes (aqui, com os prazos curtos) e o
-// "Continuar na sessão" renovando pelo /api/sessao/ativa, que passa a aceitá-la. Conta da semente (E2E_RECEPCAO, 2FA de
-// teste com o segredo da E2E_DOCS: `Secret.fromUTF8`); copiada: importar o seed roda o seed. IP 10.9.36.11 (RE-D50).
-const RECEPCAO = { email: 'recepcao-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+// "Continuar na sessão" renovando pelo /api/sessao/ativa, que passa a aceitá-la. Conta PRÓPRIA da semente (E2E_SESSAO_RECEPCAO,
+// 2FA de teste com o segredo da E2E_DOCS: `Secret.fromUTF8`); copiada: importar o seed roda o seed. IP 10.9.16.77.
+const RECEPCAO = { email: 'sessao-recepcao-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
 
 test('recepção: os prazos da equipe valem, o aviso aparece e "Continuar na sessão" renova (RN-501)', async ({ browser, baseURL }) => {
-  const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.11' } });
+  const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.16.77' } });
   await ctx.addCookies([{ name: 'nd_sessao_teste', value: '1', url: baseURL! }]);
   const page = await ctx.newPage();
+  registrarSessao(page);
   await page.goto('/entrar');
   await page.getByLabel('E-mail').fill(RECEPCAO.email);
   await page.getByLabel('Senha').fill(RECEPCAO.senha);
@@ -182,18 +239,9 @@ test('recepção: os prazos da equipe valem, o aviso aparece e "Continuar na ses
   await page.getByRole('button', { name: 'Verificar' }).click();
   await expect(page).toHaveURL(/\/painel$/);
   // o relógio da tela pergunta pela rota da sessão, que aceita a recepção com os prazos curtos do servidor do E2E
-  const estado = await page.evaluate(async () => {
-    const r = await fetch('/api/sessao/ativa');
-    return { status: r.status, corpo: (await r.json()) as { inatividadeMs: number } };
-  });
-  expect(estado.status).toBe(200);
-  expect(estado.corpo.inatividadeMs, 'suba o servidor do E2E com SESSAO_TESTE_MS=30000 (playwright.config.ts)').toBeLessThanOrEqual(30_000);
-  const aviso = avisoDe(page);
-  await expect(aviso).toBeVisible({ timeout: 25_000 });
-  await aviso.getByRole('button', { name: 'Continuar na sessão' }).click();
-  await expect(aviso).toBeHidden();
-  await page.waitForTimeout(17_000); // passa do fim que valia antes do clique (30 s depois do login)
-  await page.reload();
-  await expect(page).toHaveURL(/\/painel$/);
+  const { status, estado } = await perguntar(page);
+  expect(status).toBe(200);
+  expect(estado!.inatividadeMs, 'suba o servidor do E2E com SESSAO_TESTE_MS=60000 (playwright.config.ts)').toBeLessThanOrEqual(PRAZO_MAXIMO_MS);
+  await continuarERenovar(page, estado!);
   await ctx.close();
 });
