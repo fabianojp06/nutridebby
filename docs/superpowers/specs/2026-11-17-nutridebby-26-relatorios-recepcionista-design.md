@@ -9,7 +9,7 @@
 | Quando | **Plano 26**, o último da onda 3, em paralelo com o Plano 25 (`nutridebby-25`, chat e recados) e depois dos Planos 19, 20 PR 2, 21, 22 e 23, ainda abertos. Entra por último porque a recepcionista mexe na permissão de tudo. Regras de convivência em `docs/operacao/sessoes-paralelas.md` |
 | Insumos | Briefing da onda 3 (seção do Plano 26); levantamento do código (auth e papéis, `withTenant`, `rls-guard`, agenda, financeiro, ficha); specs dos Planos 18, 20 e 23; memória do `normas-cfn-lgpd` (fontes do CFN já localizadas). Referência funcional: os relatórios e a "recepcionista" do Dietbox. **Copiamos a função, nunca a marca, os textos ou o layout** |
 | Documentos de base | [`2026-09-27-nutridebby-mvp-design.md`](2026-09-27-nutridebby-mvp-design.md) (RN-06 fuso, RNF-06 sessão, RNF-08 LGPD, RNF-11 log, RNF-12 formatos), [`2026-11-16-nutridebby-18-ficha-cadastro-design.md`](2026-11-16-nutridebby-18-ficha-cadastro-design.md) (D7 nome social, D20 projeção da lista, RN-268 leitura do cadastro), [`2026-11-16-nutridebby-20-financeiro-design.md`](2026-11-16-nutridebby-20-financeiro-design.md) (RN-300, RN-305, RN-306, RN-315, RN-318, RN-321; gatilho `fin_lancamentos_regras`), spec do Plano 23 no worktree `nutridebby-23` (`2026-11-17-nutridebby-23-agenda-2-design.md`: AG-D15, RN-400, RN-414, RN-416, RN-418, RN-419, US-416) e o manual técnico, caps. [02](../../manual-tecnico/02-banco-de-dados.md) e [05](../../manual-tecnico/05-agenda-portal-conteudo.md) |
-| Numeração nova | US-480 a US-496 · RN-480 a RN-519 · RNF-480 a RNF-486 · CS-480 a CS-484 · C-480 a C-489 · R-480 a R-499 · DEP-R1 a DEP-R8 · PM-R1 a PM-R16 · **RE-D1 a RE-D48 e RE-D59 a RE-D69** (RE-D49 a RE-D58 são do plano e entram aqui no fechamento) · P-R1 a P-R5 (decisões deste documento; fora dele, cite "Plano 26, RE-Dn"). O bloco **480–519** é do Plano 26 pela decisão da orquestradora de 17/11 (~11h40 UTC); o 440–479 é do Plano 25 (decisões CH-Dn). Conferido com `grep -rhoE '\b(US\|RN\|RNF\|CS)-(4[89][0-9]\|5[01][0-9])\b'` nos worktrees em 17/11/2026: nada usado |
+| Numeração nova | US-480 a US-496 · RN-480 a RN-519 · RNF-480 a RNF-486 · CS-480 a CS-484 · C-480 a C-489 · R-480 a R-499 · DEP-R1 a DEP-R8 · PM-R1 a PM-R16 · **RE-D1 a RE-D73** (RE-D49 a RE-D58 e RE-D70 a RE-D73 são do plano e da execução; entraram na §14 no fechamento, 08/12/2026) · P-R1 a P-R5 (decisões deste documento; fora dele, cite "Plano 26, RE-Dn"). O bloco **480–519** é do Plano 26 pela decisão da orquestradora de 17/11 (~11h40 UTC); o 440–479 é do Plano 25 (decisões CH-Dn). Conferido com `grep -rhoE '\b(US\|RN\|RNF\|CS)-(4[89][0-9]\|5[01][0-9])\b'` nos worktrees em 17/11/2026: nada usado |
 
 ---
 
@@ -1027,6 +1027,7 @@ Nada aqui é parecer jurídico. As perguntas abertas estão na §15 (★) e não
 | R-497 | Um agregado calculado numa sessão restrita dá menos, calado (a RLS esconde bloqueados e anonimizados) | Relatório Pacientes da recepção sem a linha de bloqueados e com nota (RE-D39); teste comparando as duas sessões |
 | R-498 | O laço da migration pega trava exclusiva em ~100 tabelas numa transação, no boot, com a imagem anterior servindo (e a migration gerada trava `user`, lida em toda requisição) | `lock_timeout` de 10 s na conexão do migrador (RE-D64), valendo para a execução inteira; a migration volta inteira e o boot tenta de novo; merge fora do horário de uso e fora das 03h–07h30 BRT |
 | R-499 | Página liberada à recepção com link ou leitura do prontuário ("Abrir prontuário", motivo do cancelamento, `consultaParaIniciarAtendimento`) | Lista por página na tarefa de cada tela (PM-R15); E2E da recepção clicando os links; RE-D44 |
+| R-500 | **Risco aceito (fechamento, 08/12/2026):** os lembretes de 24 h e de 2 h de uma consulta **online** criada pela recepção levam o link da sala ao e-mail que ela digitou e que a nutricionista não conferiu; o aviso "Consulta marcada" já não sai nesse caso (RE-D37) | Aceito pelo dono na revisão do #100: o link fica fora da tela da recepção e o e-mail do paciente só a nutricionista corrige. Correção: marcador de quem criou a consulta (coluna nova, migration) ou conferência do e-mail antes do primeiro envio; item P26-B1 do backlog; `docs/operacao/recepcao.md`, "Risco aceito" |
 
 ---
 
@@ -1124,8 +1125,7 @@ recepção) depois do 23 inteiro.
 | **RE-D47** | **"Sem permissão" com dois textos** (página só da nutricionista × falta da permissão do Financeiro) e **erro inline** nas actions do Financeiro | O texto único estava errado para o Financeiro; a permissão tirada no meio do trabalho não pode descartar o formulário | RN-504, US-493 |
 | **RE-D48** | **As opções do período sempre incluem os 12 últimos meses**; período inválido mostra os números do padrão, com o erro no campo e "Mostrando …" | Num consultório com menos de 12 meses, o mês "De" do padrão não existia no `<select>` e o navegador escolheria outro sozinho; "os números não mudam" contradizia "volta ao padrão" | RN-481, US-486 |
 
-**Decisões da revisão do plano (v0.3).** RE-D49 a RE-D58 são do plano (execução) e entram aqui no fechamento; estas
-mudam regras da spec e entram já:
+**Decisões da revisão do plano (v0.3).** RE-D49 a RE-D58 (do plano) e RE-D70 a RE-D73 (da execução) estão no fim desta tabela, trazidas no fechamento (08/12/2026); as RE-D59 a RE-D69 mudam regras da spec e entraram já:
 
 | ID | Decisão (recomendação) | Porquê | Onde |
 |---|---|---|---|
@@ -1140,6 +1140,20 @@ mudam regras da spec e entram já:
 | **RE-D67** | **Entrada fora do painel com a recepção**: `/inicio`, `/conta/outro-papel` e `/api/sessao/ativa` aceitam o papel; guarda de fonte para todo `requireUser(`/`requireApiUser(`/`lerSessaoApi(` fora do painel | O login, o 2FA e o "Continuar" da Segurança vão a `/inicio`, que só aceita `admin`, `nutri` e `paciente` (`inicio/page.tsx:8`) e manda a recusa a `/conta/outro-papel`, que também não a aceita: a recepção não entraria. `/api/sessao/ativa` (`EQUIPE = ['admin','nutri']`) recusaria o aviso de inatividade e a renovação pelo uso | RN-501, RN-513, §4.1 |
 | **RE-D68** | **Ranking por receita por `receitaPorPaciente` do módulo do 20; empate por `app_unaccent(lower(…))`** | A RN-491 fecha `fin_*` no módulo do Financeiro; a extensão `unaccent` existe (0000) e o `app_unaccent` (0040) já é o padrão do produto | RN-491, RN-492 |
 | **RE-D69** | **E2E do primeiro acesso e da Equipe num consultório novo por execução; a semente grava `equipe_membros` por `withTenant({ role: 'nutri', actorUserId })`** | `equipe_membros.user_id` é `NO ACTION` com DELETE revogado: a conta convidada não sai, e o consultório principal do E2E já tem as duas contas da recepção (o limite de 3 esgota); o gatilho `equipe_membros_regras` recusa `worker`, que a semente usa hoje (`e2e-seed.ts:109,202`) | RE-D46, PM-R10 |
+| **RE-D49** | **O código roda numa sessão A, B ou C** criada pelo `sessao-paralela.sh`; o worktree `nutridebby-26` (só documento) sai antes | O script só conhece `a`, `b` e `c` e o mesmo branch não fica em dois worktrees (molde AG-D46 do 23) | plano |
+| **RE-D50** | **Bloco de IP do E2E `10.9.36.x`** (`.1`–`.9` relatórios, `.10`–`.19` sessão e convite, `.20`–`.39` agenda e cadastro, `.40`–`.59` Financeiro e Equipe) | O `10.9.26.x` já é do `e2e/portal.spec.ts`; `10.9.36.x` está livre em todos os worktrees | plano |
+| **RE-D51** | **PR 1 só com `requireNutri`**; `acesso.ts` já recebe o papel, e a troca para `requireEquipe` fica na T11b | Nenhuma rota fica aberta à recepção antes do banco que a recusa por padrão existir | plano |
+| **RE-D52** | **Equipe atrás de `EQUIPE_LIGADA`**, desligada no PR 2 e ligada na T11b | Entre o PR 2 e o PR 3, uma recepcionista convidada em produção veria um Início com links para "Sem permissão" | plano |
+| **RE-D53** | **PR 3 sem migration**: o PR 2 só abre com o 23 PR 1 na `main`, então a custom já cobre `locais_atendimento`, `app_appointments_regras_pedido` refeito (RE-D59), `app_consulta_tem_atendimento` e `app_previsoes_de_retorno` (`public_booking_requests` fica negada) | Um PR com migration a menos na fila; a recepção nasce com a matriz inteira | plano |
+| **RE-D54** | **T4, T5a e T5b dividem a mesma custom** (blocos 1–2, 3 e 4–5 da §9.3; RE-D66), cada uma com ciclo e revisão próprios | Grande demais para uma revisão só; o `revisor-rls` recebe uma peça por vez (molde AG-D69 do 23) | plano |
+| **RE-D55** | **A sessão `recepcao` entra nos casos genéricos do `test/isolamento.test.ts`**, com os comandos liberados lidos de `RECEPCAO_LIBERADO` | Uma fonte só; tabela nova de qualquer plano fica coberta sem ninguém lembrar | plano |
+| **RE-D56** | **Funções `SECURITY DEFINER` da RN-510 testadas num `describe` no fim de `src/db/migrate-owner.test.ts`** | É o único cluster com dono `NOBYPASSRLS`, como em produção (molde AG-D54 do 23) | plano |
+| **RE-D57** | **Tipos de notificação com decisão obrigatória**: `TIPOS_DA_AGENDA` + `TIPOS_FORA_DA_RECEPCAO` cobrem o CHECK inteiro | Tipo novo do 23 ou do 25 sem decisão quebra o teste em vez de ficar calado fora ou dentro | plano |
+| **RE-D58** | **`exigirEquipe` em `src/modules/agenda/papel.ts`** com a lista `FUNCOES_DA_RECEPCAO` e teste de fonte | A troca de `ctx.role === 'nutri'` fica num lugar só, revisável, e as funções fora da lista continuam só da nutricionista | plano |
+| **RE-D70** | **"Continuar na sessão"** no aviso de inatividade, para toda a equipe (nutricionista e recepção), no lugar de "Continuar conectada" | Um texto só e neutro em gênero, como a spec pede para a recepção; evita duas versões do mesmo aviso | plano |
+| **RE-D71** | **Portão do PR 2:** o PR 2 não abre sem `app_cpf_em_uso` (função booleana `SECURITY DEFINER`, bloco 5 da T5b) e sem o uso dela em `conferirCpf` na sessão da recepção (adiantado da T9), com teste de que o CPF repetido — inclusive de paciente bloqueado — não chega ao 23505 | A condição de paciente visível esconde da recepção o cadastro do bloqueado; sem a função, o índice único recusa e o CPF vai ao log do Postgres (regras 2 e 3 do `CLAUDE.md`) | plano |
+| **RE-D72** | **(Resolvida em 24/11/2026: o dono aprovou o texto, com a cl. 8 neutra e a cl. 7 com as cópias de segurança.)** **O merge do PR 2 espera o OK do dono sobre o texto do termo `sigilo-equipe-1.0`** (revisado pelo `normas-cfn-lgpd`; perguntas no pacote do advogado, E-09) | Texto legal novo (C-486) | plano |
+| **RE-D73** | **Tipos novos do 23:** pedido_nao_confirmado em TIPOS_DA_AGENDA (aviso de pedido de paciente cadastrado, RN-428); aniversario em TIPOS_FORA_DA_RECEPCAO | A mensagem de aniversário é da nutricionista e depende de aniversario_autorizacoes, negada à recepção | plano |
 
 ---
 
@@ -1328,3 +1342,22 @@ recebeu as mudanças de execução; a spec, as de regra.
 | Completude I8 — dividir a T10 por módulo | A T10 é um ramo por papel com uma lista fechada (`FUNCOES_DA_RECEPCAO`) e um teste de fonte; dividir por módulo duplicaria a lista e o teste. Fica uma tarefa, com o teste por página da agenda |
 
 **RE-D72 resolvida (24/11/2026):** o dono aprovou o texto do termo `sigilo-equipe-1.0` com as recomendações da orquestradora (PM-R3). O merge do PR 2 não espera mais esse OK.
+
+## 19. Fechamento (T12, 08/12/2026)
+
+**Em produção.** PR 1 (Relatórios, sem migration), PR 2 (#84: `0138_recepcao` e `0139_rls_recepcao`), PR 3 (#100: telas de
+trabalho, sem migration) e PR 4 (#112: Equipe ligada, `EQUIPE_LIGADA = true`, 07/12/2026 às 15h05). Número das migrations: o
+branch usou `0134`/`0135` e o merge, `0138`/`0139`.
+
+**Guias da Central de Ajuda (Plano 26, T12).** `configuracoes` 17 para 18 (cartão "Equipe"), `financeiro` 2 para 3 (a
+permissão da recepção). O guia `seguranca` da nutricionista **não sobe**: a RE-D20 e a RE-D42 deram à recepção um guia próprio
+(`recepcao-seguranca`) e fixaram o da nutricionista na versão 1, sem citar a recepção. `boas-vindas` e `relatorios` já tinham
+subido (T3 e T11a). Os guias `equipe` e `recepcao-*` nasceram na versão 1 com as telas.
+
+**Fora desta rodada (registrado em `docs/operacao/pendencias-fechamento-21-26.md`).** Tabela de textos do Plano 26 no fim das
+histórias do MVP (o arquivo não tem tabelas de plano nenhum); frases "Plano 26" do `CLAUDE.md` (o fechamento não o edita);
+publicação do manual do usuário (Docs) e da Central de Ajuda (artifact), que dependem de conectores e do dono.
+
+**Pendências com gente.** DPA aceito é pré-condição da recepção; nome completo e CRN-4 da Debby (Perfil e marca) valem só para o
+carimbo das mensagens (CH-D56); CS-484 com a Debby; P-R1 a P-R5 (CRN-3 e advogado, §15). Runbook de conferência em produção:
+`docs/operacao/recepcao.md`.

@@ -8,7 +8,7 @@ completado na T11b (telas, `EQUIPE_LIGADA`, E2E). Spec: `docs/superpowers/specs/
 
 Duas migrations (números dados pelo `pnpm db:generate` sobre a `main` do momento; nada reservado, `sessoes-paralelas.md` §5).
 No rebase sobre a `main` `c5a4050` (Plano 25 PR 1, com a `0132_mensagens` e a `0133_rls_mensagens`, e Plano 22 PR 3) ficaram
-`0134_recepcao` e `0135_rls_recepcao` — numeração definitiva (refeita em 03/12/2026 sobre a main com o #68) (seção "Antes do merge", abaixo):
+`0134_recepcao` e `0135_rls_recepcao` (numeração provisória do branch; na `main` são `0138_recepcao` e `0139_rls_recepcao`) — numeração definitiva (refeita em 03/12/2026 sobre a main com o #68) (seção "Antes do merge", abaixo):
 
 - **gerada `0134_recepcao`** — tabela `equipe_membros`; `user.ultimo_acesso_em` (anulável); CHECK `user_app_role_valido`
   com `recepcao` e o novo `user_recepcao_com_tenant`; `invites_tipo_valido` e `invites_alvo` com o convite `recepcao`.
@@ -183,6 +183,76 @@ Decisões desta revisão (registradas pela sessão, com a autorização do dono 
 - **Busca da recepção** casa por nome, nome social e e-mail, como a lista de pacientes dela (RN-589): ela já vê o e-mail no cadastro.
   Mantido. Os sinônimos "prontuário", "ficha", "convidar paciente", "cobrança" e "ranking" não achariam nada dela (`telas.ts`).
 
+## Risco aceito: link da sala nos lembretes da consulta online criada pela recepção
+
+Registrado no fechamento do Plano 26 (08/12/2026), com a Equipe ligada desde 07/12/2026 (15h05).
+
+- **O que acontece.** Quando a recepção marca uma consulta **online**, o e-mail "Consulta marcada" não sai (RE-D37), porque o
+  e-mail do paciente que ela cadastrou não foi conferido pela nutricionista. Mas os **lembretes de 24 h e de 2 h** da mesma
+  consulta levam o link da sala ao e-mail que a recepção digitou. Se o e-mail estiver errado ou for de outra pessoa, essa pessoa
+  recebe o link da sala de atendimento.
+- **Por que foi aceito.** Fechar isso exige saber quem criou a consulta, e o banco hoje não guarda isso (nenhuma coluna de
+  `appointments` diz se a consulta veio da recepção). Sem o marcador, o lembrete não tem como distinguir a consulta criada pela
+  recepção das demais. O dono autorizou a opção mais segura e mais simples da revisão do #100.
+- **Mitigações em vigor.** A recepção não vê o link da sala (fica fora da tela dela); no mesmo local com o campo vazio, remarcar
+  não regrava o link; o e-mail do paciente só a nutricionista corrige e o convite do app só ela envia.
+- **Como reduzir o risco hoje, sem código.** A nutricionista confere o e-mail de cada paciente novo cadastrado pela recepção
+  antes da primeira consulta online dele. Consultas presenciais não
+  têm o problema.
+- **Correção (próximo passo, com migration).** Um marcador de quem criou a consulta (coluna nova em `appointments`, *expand*),
+  usado pelo lembrete para só levar o link depois que a nutricionista confirmou o e-mail do paciente; ou a conferência do e-mail
+  pela nutricionista antes do primeiro envio. Exige migration, revisão do `revisor-rls` e OK do dono. Item P26-B1 do backlog.
+
+## Conferência em produção da recepção (runbook para o dono)
+
+Passo a passo para **você** executar pela tela, depois de qualquer deploy que mexa na recepção, ou a primeira vez agora que a
+Equipe está ligada. Nada aqui é executado pelo Claude; não consulte o banco de produção (regra 3 do `CLAUDE.md` do servidor).
+Sem snapshot da Hostinger.
+
+**Antes.** (a) O consultório da Debby tem o contrato (DPA) aceito: sem ele a recepção cai em `/painel/contrato-pendente`.
+(b) Tenha um e-mail de teste que só você lê (não use o de um paciente nem o de uma conta que já existe: "Este e-mail já tem uma
+conta no NutriDebby"). (c) O "Perfil e marca" (nome completo e CRN-4) **não** é pré-requisito: valem só para o carimbo das
+mensagens. A Debby os preenche em Configurações > Perfil e marca quando puder.
+
+1. **Conta de teste.** Entre como a nutricionista, abra Configurações > Equipe e clique em "Convidar recepcionista". Informe o
+   nome e o e-mail de teste. Deixe "Permitir acesso ao Controle Financeiro" desmarcado. Clique em "Enviar convite": aparece
+   "Convite enviado." e a linha fica "Convite enviado (vale até ...)".
+2. **Convite real.** No e-mail de teste, abra "Convite para a equipe de ... no NutriDebby" e clique em "Criar minha senha"
+   (vale 72 horas; vencido, a nutricionista usa "Reenviar convite").
+3. **Primeiro acesso.** Crie a senha, marque "Li e aceito o Termo de confidencialidade da equipe" e continue. O sistema leva
+   à Segurança da conta e pede a verificação em duas etapas (obrigatória): instale o autenticador, leia o QR Code, digite o
+   código de 6 dígitos e **guarde os códigos de recuperação**. Ao terminar, o Início da recepção abre.
+4. **O que a recepção vê.** Confira: menu com Início, Pacientes, Agenda e Relatórios (sem Financeiro); cadastro de um paciente
+   de teste sem anamnese, medidas, exames, planos, documentos, notas e observação; e o e-mail só para leitura ("Para corrigir o
+   e-mail, peça à nutricionista."). Marque uma consulta **presencial** de teste, remarque e cancele. Em `/painel/financeiro`
+   deve aparecer "Sem permissão".
+5. **Financeiro opcional.** Na conta da nutricionista, em Equipe, marque "Permitir acesso ao Controle Financeiro" na linha da
+   recepção e clique em "Salvar permissão". Na conta de teste, abra a próxima tela: o Financeiro aparece no menu, com
+   lançamentos, pagamentos pendentes e relatórios, sem Configurações do Financeiro nem a cobrança da consulta. Desmarque e
+   confirme que volta "Sem permissão".
+6. **Histórico.** Em Histórico de acessos do paciente de teste, as ações da recepção aparecem com o nome dela e "(recepção)".
+7. **Desativação.** Com a sessão da conta de teste aberta em outra janela, na Equipe clique em "Desativar" e confirme. Na
+   janela da conta de teste, a próxima ação cai em "Acesso desativado". Opcional: "Reativar" devolve o acesso com a mesma senha.
+8. **Limpeza.** Deixe a conta de teste desativada (a contagem de 3 pessoas ativas não a conta) e apague o paciente de teste pelo
+   fluxo normal do prontuário, se quiser. Não apague nada pelo banco.
+9. **Registre.** Anote a data e o resultado de cada passo aqui, em "Registro das conferências". Se algum passo falhar, não
+   improvise: avise a sessão com o passo e o texto que apareceu (sem capturar senha nem códigos).
+
+**Não faça** na conta de teste: consulta **online** com e-mail digitado por você sem conferir (risco aceito acima); cadastrar
+paciente real sem o e-mail conferido.
+
+### Registro das conferências
+
+| Data | Quem | Passos 1 a 8 | Observações |
+|---|---|---|---|
+| (preencher) | | | |
+
+### CS-484 com a Debby
+
+Duas semanas com uma recepcionista real da Debby, que marca, remarca e cancela consultas e cadastra pacientes sem pedir acesso
+a nada clínico. Combinar o início com a Debby; ao fim, anotar aqui: data de início e fim, quantas vezes pediu acesso ao que não
+vê, e o que a nutricionista achou do aviso de "Sem permissão". **Pendente: ainda não combinado.**
+
 ## Pendências desta página
 
 - Telas da Equipe: feitas no PR 3. `EQUIPE_LIGADA = true`: PR 4 (seção acima).
@@ -218,3 +288,13 @@ O que acontece depois do deploy, na próxima requisição de cada pessoa da rece
 
 Conferir depois do deploy, sem consultar o banco de produção por subagente: uma conta da recepção (de teste) entra, vê o
 formulário, aceita e chega ao Início.
+
+## Fechamento do Plano 26 (T12, 08/12/2026)
+
+Em produção: PR 1 (Relatórios), PR 2 (#84, banco, sessão, convite, termo), PR 3 (#100, telas de trabalho) e PR 4 (#112, Equipe
+ligada em 07/12/2026, 15h05). Pendências do fechamento (o que não coube em documentação): `docs/operacao/pendencias-fechamento-21-26.md`.
+Pré-condições e avisos para quem opera:
+
+- **DPA aceito é pré-condição da recepção.** Sem o contrato do consultório aceito, a recepção cai em `/painel/contrato-pendente`.
+- **Nome completo e CRN-4 da Debby** (Configurações > Perfil e marca) valem só para o carimbo das mensagens; não travam a recepção.
+- **Risco aceito** dos lembretes de consulta online: seção acima.

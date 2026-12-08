@@ -31,6 +31,8 @@ const TSX_FORA = ['src/modules/agenda', 'src/modules/conteudo', 'src/modules/doc
   .concat(path.resolve('src/modules/portal/diario-constantes.ts'))
   // Plano 19: os selos ("Meu alimento", "USDA (EUA)") saem de seloDaFonte (fontes.ts), não de um literal no .tsx
   .concat(path.resolve('src/modules/alimentos/fontes.ts'))
+  // Fechamento do Plano 26: o rótulo da permissão do Financeiro vem de MSG_EQUIPE (equipe-textos.ts)
+  .concat(path.resolve('src/modules/plataforma/equipe-textos.ts'))
   .map((f) => readFileSync(f, 'utf8'))
   .join('\n');
 
@@ -490,7 +492,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(2); // 2 = T11 (o gasto energético; só acrescenta)
+    expect(g.versao).toBe(3); // 3 = fechamento (T12: fotos e anexos, energia para o objetivo, itens não conferidos); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
@@ -573,7 +575,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(textos).toContain('"Incluir a observação"');
     expect(textos).toContain('"Sugerir equivalentes"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(17); // 17 = Plano 19 T12 (USDA no resumo; +1 sobre a 16 do Google Agenda, Plano 29 PR 3)
+    expect(config.versao).toBe(18); // 18 = fechamento do Plano 26 (o cartão "Equipe"); 17 = Plano 19 T12 (USDA no resumo; +1 sobre a 16 do Google Agenda, Plano 29 PR 3)
     expect(config.ajuda.resumo).toContain('a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência)');
     expect(config.ajuda.resumo).toContain('alimentos (TACO, USDA e os seus)');
   });
@@ -654,8 +656,8 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 17, // 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
-      financeiro: 2,
+      configuracoes: 18, // 18 no fechamento do Plano 26 (o cartão "Equipe"); 17 com 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      financeiro: 3, // 3 no fechamento do Plano 26 (a permissão do Financeiro da recepção); 2 no Plano 23
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
       boasVindas: 8, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
@@ -825,8 +827,26 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(modelos.versao).toBe(3); // +1 sobre a main
     expect(modelos.passos.find((p) => p.alvo === 'imprimir-em-branco')?.texto).toContain('"Imprimir em branco"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(17); // +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
+    expect(config.versao).toBe(18); // 18 = fechamento do Plano 26 (o cartão "Equipe"); +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Formulários para imprimir"');
+  });
+
+  // Fechamento do Plano 21 (T12): o guia sobe UMA vez, sobre a versão da main (4b9aa0f5)
+  it('Fechamento do Plano 21 (T12): "avaliacao-fisica" v3 cita fotos, anexos, "Comparar fotos" e "Energia para o objetivo", sem promessa de diagnóstico', () => {
+    const af = textosDoGuia(GUIAS.find((x) => x.id === 'avaliacao-fisica')!).join(' ');
+    for (const b of ['"Fotos e anexos"', '"Comparar fotos"', '"Energia para o objetivo"']) expect(af, b).toContain(b);
+    expect(af).not.toMatch(/diagnóstic|laudo clínico|trata(r|mento) de/i);
+  });
+  // Fechamento do Plano 26 (T12): cada guia sobe UMA vez, sobre a versão da main (4b9aa0f5)
+  it('Fechamento do Plano 26 (T12): "configuracoes" v18 cita a "Equipe"; "financeiro" v3 cita a permissão da recepção; a Segurança da nutricionista não muda', () => {
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.ajuda.resumo).toContain('equipe (convite e acessos da recepção)');
+    expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Equipe"');
+    const fin = GUIAS.find((x) => x.id === 'financeiro')!;
+    expect(fin.ajuda.resumo).toContain('Equipe');
+    expect(textosDoGuia(fin).join(' ')).toContain('"Permitir acesso ao Controle Financeiro"');
+    // a Segurança da nutricionista não muda (RE-D20): a recepção tem a dela
+    expect(GUIAS.find((x) => x.id === 'seguranca')!.versao).toBe(1);
   });
 });
 

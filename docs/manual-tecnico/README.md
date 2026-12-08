@@ -453,6 +453,10 @@ de produção para escrever o manual (regra 5 do `CLAUDE.md`).
 | Versão da avaliação | Uma linha de `anthropometry_versoes`: a avaliação **como era antes** de uma edição (o OLD das 20 colunas clínicas), com a justificativa, quem alterou e quando. Só de inclusão e exigida pelo banco na mesma transação do UPDATE; só a equipe vê ("Versões anteriores"), e o titular recebe os valores pela exportação | [§2.5.12](02-banco-de-dados.md#2512-avaliação-física-avaliacao-fisicats-plano-21); [§4.7.3](04-modulos-clinicos.md#473-serviço-registrar-editar-com-versão-excluir-detalhe-e-versões-rn-342-rn-343-rn-350-rn-368) |
 | MLG / EER | Massa livre de gordura (calculada pelo servidor da avaliação do próprio paciente, só para Katch-McArdle e Tinsley) / *Estimated Energy Requirement* (IOM 2005, NASEM 2023): dá o GET direto, sem TMB e sem fator | [§4.7.10](04-modulos-clinicos.md#4710-gasto-energético-2-plano-21-pr-3-rn-356-a-rn-366) |
 | Portão por fórmula (`validada`) | Cada protocolo, ferramenta e fórmula do Plano 21 tem `validada`; só os do Apêndice A do MVP (JP 3, JP 7 e Siri) nasceram `true`. Item `false` não aparece na tela e o servidor o recusa ("Protocolo indisponível."). Ligar = PR de uma linha **mais** o exemplo do artigo em `formulas-portao.test.ts` (P-08 da Debby) | [§4.7.2](04-modulos-clinicos.md#472-fórmulas-ferramentas-e-o-portão-af-d34-c-332-rn-339-rn-340-rn-356) |
+| Recepção (papel `recepcao`) | Quarto valor de `user.app_role`, depois de `admin`, `nutri` e `paciente` (Plano 26): a pessoa que cuida da agenda e do cadastro dos pacientes sob termo de confidencialidade e 2FA obrigatório. A sessão dela nasce com negação por padrão (`recepcao_negada` em toda tabela com `tenant_id`) e só toca o que `RECEPCAO_LIBERADO` libera; até 3 ativas por consultório. [§2.6.9](02-banco-de-dados.md#269-sessão-da-recepção-plano-26-pr-2) |
+| `equipe_membros` | Tabela do Plano 26: uma linha por conta da recepção do consultório (`papel`, `financeiro`, `convidada_por`, `desativada_em` e `desativada_por`); o aceite do termo fica em `consents`. O último acesso vem de `user.ultimo_acesso_em` |
+| `EQUIPE_LIGADA` | Constante de `src/modules/plataforma/equipe-textos.ts` (não é variável do Easypanel): `true` desde 07/12/2026 (PR 4). Desligada, `/painel/configuracoes/equipe` responde 404, o cartão "Equipe" some e toda action da Equipe recusa. Voltar atrás = reverter o commit que a ligou |
+| Termo de confidencialidade da equipe | Texto `sigilo-equipe` (versão em vigor em `SIGILO_EQUIPE_VERSAO`), aceito no convite e gravado em `consents`; versão nova pede novo aceite em `/conta/acesso-desativado` (`docs/operacao/recepcao.md`) |
 | Site profissional | A página de apresentação do consultório em `/n/<slug>` (foto, chamada, apresentação, áreas, formação, contatos, redes, "Onde atendo" e opiniões), em três estilos (Claro, Verde, Areia). Linha de `site_profissional`; só aparece com a linha publicada e o CRN e o nome profissional no Perfil | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
 | Opinião | A nota (1 a 5) e o comentário que um paciente com conta dá sobre o atendimento, uma por paciente (`opinioes`). Nasce anônima ("Paciente"); aparecer no site exige a **autorização** dele (caixa à parte, com o texto versionado `opiniao-publicar-n.n`) **e** a publicação da nutricionista | [§2.13](02-banco-de-dados.md#213-site-profissional-e-opiniões-no-banco-plano-28-pr-2) |
 | Moderação | O ato da nutricionista de "Publicar" ou "Não publicar" uma opinião `nova`; só com autorização de pé. Mudança do paciente (nota, comentário, nome) volta a opinião a `nova` | [§5.15](05-agenda-portal-conteudo.md#515-site-profissional-e-opiniões-dos-pacientes-plano-28-pr-2) |
@@ -920,21 +924,21 @@ no README, 13–14 no cap. 2 e 20–25 no cap. 4).
 | 161 | Spec §4.3 (`patient_cadastro`) | O `EXISTS` do paciente visível conta com a RLS de `patients` dentro da subconsulta | O `EXISTS` repete os filtros e não depende dela (em todas as filhas) | Doc | 2 #15 |
 | 162 | RN-505 | `RECEPCAO_CONDICOES` com os trechos exigidos (molde `AUDIENCIA_EXIGE`) | A expressão inteira, comparada por igualdade (revisão da T4: trecho deixaria passar `… OR true`) | Doc | 2 #16 |
 | 163 | §4.4, RN-511 | Três decisões; gatilho de tabela liberada "que lê `patients`" | Cinco decisões; também o gatilho que lê tabela negada à recepção (RE-D62) | Doc | 2 #17 |
-| 164 | §9.3, RN-510 | Três peças `SECURITY DEFINER` | Quatro, com `app_cpf_em_uso` (RE-D71); RE-D70 e RE-D71 ainda fora da spec §14 (entram na T12) | Doc | 2 #18 |
+| 164 | §9.3, RN-510 | Três peças `SECURITY DEFINER` | Quatro, com `app_cpf_em_uso` (RE-D71); RE-D70 e RE-D71 entraram na spec §14 no fechamento (08/12/2026) | Doc | 2 #18 |
 | 165 | RN-509 | INSERT da recepção "agendada (ou o estado de pedido que o 23 decidir)" | Só `agendada`; consulta encerrada imutável, relógio do banco e `confirmada_via` só a nulo (revisão da T5b) | Doc | 2 #19 |
 | 166 | RN-500, RN-503 | A recepção desativada recebe `forbidden` | Decisão própria `desativada`; também a conta ativa sem o termo aceito, com texto RASCUNHO | Doc | 3 #8 |
 | 167 | §4.2 | `membroAtivo(tx, userId)` em `equipe.ts` | `lerMembroDaEquipe` em `membro-da-equipe.ts`, com `termoAceito` | Doc | 3 #9, 4 #31 |
 | 168 | RN-500 | — ("Esqueci minha senha" não citado) | A recepção sem senha não recebe o link de redefinição (o termo só pelo convite) | Doc | 3 #10 |
-| 169 | RE-D70 | Fora da spec §14 | **Resolvida (`bfe38520`):** "Continuar na sessão" no código e no comentário do `POST /api/sessao/ativa`; falta só a §14 da spec (T12) | — | 3 #11 |
+| 169 | RE-D70 | Fora da spec §14 | **Resolvida (`bfe38520`):** "Continuar na sessão" no código e no comentário do `POST /api/sessao/ativa`; a §14 da spec recebeu a RE-D70 no fechamento (08/12/2026) | — | 3 #11 |
 | 170 | RN-500 | Aceite do `sigilo-equipe-1.0` no primeiro acesso | **Resolvida (code review do PR 2):** a recepção ativa, com o 2FA, sem o aceite da versão em vigor, aceita em `/conta/acesso-desativado` (`aceitarTermoAction`) e volta ao painel; a desativada vê só o aviso | — | 3 #12 |
 | 171 | RN-499 | Busca do e-mail sob a trava do consultório | Também a trava global do e-mail (sem `23505` com o e-mail no log) | Doc | 4 #32 |
 | 172 | Spec §6.2 | Lista fechada dos textos | Textos RASCUNHO: o do termo pendente, o do aceite da versão em vigor do termo (`aceiteDoTermo`: título, texto e botão), o do convite vencido da recepção, o "E-mail da conta: {e-mail}.", `MSG_INICIO_RECEPCAO` e o guia `recepcao-seguranca` | Pend. | 4 #33 |
-| 173 | Spec §14 | Decisões RE-D1 a RE-D48 e RE-D59 a RE-D69 | Também RE-D72 (o merge do PR 2 esperava o OK do dono ao texto do termo `sigilo-equipe-1.0`; resolvida em 24/11/2026, com a cl. 8 neutra e a cl. 7 com as cópias de segurança) e RE-D73 (`pedido_nao_confirmado` em `TIPOS_DA_AGENDA`, `aniversario` em `TIPOS_FORA_DA_RECEPCAO`), só no plano (`…/plans/2026-11-17-nutridebby-26-relatorios-recepcionista.md:557-558`); com RE-D70 e RE-D71 (#164, #169), entram na §14 na T12 | Doc | — |
+| 173 | Spec §14 | Decisões RE-D1 a RE-D48 e RE-D59 a RE-D69 | Também RE-D72 (o merge do PR 2 esperava o OK do dono ao texto do termo `sigilo-equipe-1.0`; resolvida em 24/11/2026, com a cl. 8 neutra e a cl. 7 com as cópias de segurança) e RE-D73 (`pedido_nao_confirmado` em `TIPOS_DA_AGENDA`, `aniversario` em `TIPOS_FORA_DA_RECEPCAO`), só no plano (`…/plans/2026-11-17-nutridebby-26-relatorios-recepcionista.md:557-558`); com RE-D70 e RE-D71 (#164, #169), entraram na §14 da spec no fechamento (08/12/2026) | Doc | — |
 | 174 | Spec R-498 | `lock_timeout` "para a execução inteira"; o laço pega "~100 tabelas" | Por espera de trava (as esperas somam; a trava de `user` fica até o fim); o laço pega 66 tabelas (com as sete do Plano 25) e a 67ª nasce negada | Doc | 2 #20 |
 | 175 | Spec §18.5, "Banco Minor 7" (linha 1302) | Na volta atrás, "a imagem antiga já recusa a recepção em `requireUser`/`requireNutri`" | Recusa sem mostrar dado, mas em **laço de redirecionamento**: o `forbidden` leva a `/conta/outro-papel`, que na imagem antiga também recusa `recepcao` (e o `/inicio`, destino do login, idem). Sem efeito no PR 2 (nenhuma conta `recepcao` em produção); depois do PR 3, a recepção fica fora até a imagem nova voltar | Comp. | 6 §6.8.1 |
 | 176 | Spec RNF-486 | "O CHECK de `user` só ganha um valor" | A `0138` também cria `user_recepcao_com_tenant` e `user.ultimo_acesso_em` e troca os CHECKs de `invites`; tudo expansão | Doc | 2 #21 |
 
-Pendências do Plano 26 para a T12 (registradas só aqui): o escopo do README e o glossário da numeração nova (M9 da revisão do PR 2) e a §14 da spec com RE-D49 a RE-D58 e RE-D70 a RE-D73.
+Pendências do Plano 26 para a T12: a §14 da spec com RE-D49 a RE-D58 e RE-D70 a RE-D73 e o glossário da numeração nova foram feitos no fechamento (08/12/2026, seção "Plano 26, fechamento" no fim deste README); o escopo do README (M9) segue pendente (`docs/operacao/pendencias-fechamento-21-26.md`).
 ### Agenda 2 (Plano 23, PR 2)
 
 Conferido no branch `plano-23-agenda-2` em `02fb478` (Tarefas 2–5 e as ondas de correção das revisões por tarefa, antes da
@@ -1398,4 +1402,20 @@ Runbook do dono: `docs/operacao/google-agenda.md` (P-T1, "Indisponível", volta 
 | Escopo | Fórmulas (`formulas-gasto.ts`), `energy_calcs` ampliada e imutável, serviço, tela com filtro Adulto/Atleta, "Usar como meta" e a marca "(estimado)" no editor do plano |
 | Migration | `0157_gasto_energetico_2` (gerada, com o gatilho `energy_calcs_imutavel` como SQL extra); sem custom. O número muda se outra migration entrar antes (§5 de `docs/operacao/sessoes-paralelas.md`) |
 | Detalhe | [§4.7.10 do cap. 4](04-modulos-clinicos.md#4710-gasto-energético-2-plano-21-pr-3-rn-356-a-rn-366) e §2.5.15 do [cap. 2](02-banco-de-dados.md) |
-| Fora do PR | Backlog, spec (decisões AF-D59 em diante), Central de Ajuda, manual do usuário e os pacotes do advogado e do CRN-3 ficam para o fechamento (T12); os textos da tela que a §6.2 não traz estão em `MSG_GASTO_TELA` como rascunho |
+| Fora do PR | **Entregue no fechamento (T12, 08/12/2026):** backlog (seção "Plano 21"), spec v0.3 (AF-D59 a AF-D77 na §14.2.2 e o registro na §21), guia `avaliacao-fisica` v3, proposta do manual do usuário e runbook `docs/operacao/avaliacao-fisica.md`; os pacotes do advogado e do CRN-3 seguem com a orquestradora. Antes, ficavam para a T12: os textos da tela que a §6.2 não traz estão em `MSG_GASTO_TELA` como rascunho |
+
+---
+
+## Plano 26, fechamento (T12)
+
+| Item | Valor |
+|---|---|
+| Conferido contra | `main` `4b9aa0f5` (08/12/2026): PR 1 (Relatórios), PR 2 (#84), PR 3 (#100) e PR 4 (#112, Equipe ligada em 07/12/2026) |
+| Entregue neste fechamento | Spec: RE-D49 a RE-D58 e RE-D70 a RE-D73 na §14, R-500 na §12 e a §19; backlog (seção "Plano 26"); guias `configuracoes` v18 e `financeiro` v3; proposta do manual do usuário (`docs/manual-usuario/2026-12-08-proposta-plano-26.md`); runbook de conferência e risco aceito em `docs/operacao/recepcao.md`; glossário (recepção, `equipe_membros`, `EQUIPE_LIGADA`, termo) |
+| Guia que **não** sobe | `seguranca` (nutricionista): v1 por decisão (RE-D20, RE-D42); a recepção tem `recepcao-seguranca` |
+| Risco aceito | Lembretes de 24 h e 2 h de consulta online criada pela recepção levam o link da sala ao e-mail digitado (R-500); correção exige marcador de quem criou a consulta, com migration |
+| Pendências | `docs/operacao/pendencias-fechamento-21-26.md` |
+
+## Plano 21, fechamento (T12)
+
+Ver [§4.7.11 do cap. 4](04-modulos-clinicos.md#4711-fechamento-do-plano-21-t12-entregue-dormente-e-pendente), a §21 da spec e `docs/operacao/avaliacao-fisica.md`.
