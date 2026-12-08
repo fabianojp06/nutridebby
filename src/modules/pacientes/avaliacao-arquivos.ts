@@ -235,6 +235,38 @@ async function converter(tipo: TipoDaLinha, conteudo: Buffer): Promise<{ conteud
 }
 
 /**
+ * Plano 21B (I-2, RN-643): a conversão do relatório da balança importado — a mesma do laudo da AF-04 (PDF como veio; JPEG
+ * sem metadados, 2.000 px, qualidade 85; PNG regravado sem metadados). Mora aqui (e não em `src/modules/ia`, que não pode
+ * importar este arquivo) para a rota de importação a chamar na vaga do semáforo `conversoesDaAvaliacao`. Tipo fora de PDF,
+ * JPEG e PNG → `AvaliacaoArquivoError`.
+ */
+export async function converterRelatorioDaBalanca(conteudo: Buffer): Promise<{ conteudo: Buffer; formato: 'jpg' | 'png' | 'pdf' }> {
+  return converter('laudo_equipamento', conteudo);
+}
+
+/**
+ * Plano 21B (T7, RN-650, LB-D27): o relatório que a tarefa guardava passa a ser o laudo do equipamento da avaliação — o
+ * INSERT da linha de `anthropometry_files` com o MESMO caminho (sem cópia), o formato e os bytes do `stored_files`. Roda na
+ * transação do "Salvar", DEPOIS de `encerrarImportacao` (que anula `ia_tarefas.laudo_path`; o gatilho de `anthropometry_files`
+ * recusa o caminho enquanto ele ainda é de uma tarefa). Mesmos tetos da AF-04: 8 MB e um laudo por avaliação.
+ */
+export async function anexarRelatorioImportado(tx: Tx, o: { tenantId: string; patientId: string; avaliacaoId: string; caminho: string; autoraId: string }): Promise<void> {
+  const [f] = await tx.select({ mime: storedFiles.mime, bytes: storedFiles.bytes }).from(storedFiles).where(and(eq(storedFiles.caminho, o.caminho), eq(storedFiles.patientId, o.patientId)));
+  if (!f) throw new AvaliacaoArquivoError({ arquivo: MSG_ANTROPO.anexoTipo });
+  const formato = f.mime === 'application/pdf' ? 'pdf' : f.mime === 'image/png' ? 'png' : 'jpg';
+  if (f.bytes > ARQUIVOS_POR_AVALIACAO_MAX_BYTES) throw new AvaliacaoArquivoError({ arquivo: MSG_ANTROPO.passariaDe8Mb });
+  const [ja] = await tx
+    .select({ id: anthropometryFiles.id })
+    .from(anthropometryFiles)
+    .where(and(eq(anthropometryFiles.anthropometryId, o.avaliacaoId), eq(anthropometryFiles.patientId, o.patientId), eq(anthropometryFiles.tipo, 'laudo_equipamento')));
+  if (ja) throw new AvaliacaoArquivoError({ arquivo: MSG_ANTROPO.laudoDuplicado });
+  await tx.insert(anthropometryFiles).values({
+    tenantId: o.tenantId, patientId: o.patientId, anthropometryId: o.avaliacaoId, tipo: 'laudo_equipamento', posicao: null,
+    arquivoPath: o.caminho, formato, bytes: f.bytes, concordanciaEm: null, criadoPor: o.autoraId,
+  });
+}
+
+/**
  * US-338 (RN-347, RN-348, RN-368): converte fora da transação e grava por `salvarArquivo`. No `antesDaReserva`, na ordem da
  * RN-368: paciente (`carregarPacienteParaEscrita`: bloqueado ou anonimizado → `PacienteBloqueadoError`) → avaliação
  * (`FOR UPDATE`, do paciente da URL) → os tetos conferidos sob a trava (posição livre, 5 anexos, 1 laudo, 8 MB somados com

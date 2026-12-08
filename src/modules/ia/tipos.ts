@@ -1,3 +1,4 @@
+import type { CampoLidoPelaIa } from '@/modules/pacientes/antropometria-constantes';
 /**
  * Plano 11 (spec v0.3, RN-111): a sugestão da leitura de laudo, como fica em `ia_tarefas.resultado` (dado de saúde, só
  * até ser aplicada, descartada, cancelada ou vencer — RN-106). Sem imports: o schema do banco e os componentes do painel
@@ -56,7 +57,20 @@ export type PlanoIa = { titulo: string; metaKcal: number | null; orientacoes: st
 /** O rascunho como fica em ia_tarefas.resultado (dado de saúde, só até usar, descartar, cancelar ou vencer — RN-106). */
 export type ResultadoRascunho = { tipo: 'rascunho'; versao: 1; plano: PlanoIa };
 
-/** O que `ia_tarefas.resultado` guarda: a leitura (Plano 11, sem `tipo`) ou o resumo/rascunho (Plano 14B, com `tipo`). */
-export type ResultadoIa = ResultadoLeitura | ResultadoResumo | ResultadoRascunho;
+/**
+ * Plano 21B (RN-646, RN-648): a leitura do relatório da balança como fica em `ia_tarefas.resultado` (dado de saúde, só até a
+ * avaliação ser salva, a sugestão ser descartada, cancelada ou vencer — RN-106). Um item por campo de `CAMPOS_LIDOS_PELA_IA`
+ * numérico (o equipamento vai à parte); o número sai de `lerValorLaudo`, nunca do modelo. Sem classificação, faixa, meta nem
+ * texto livre do modelo.
+ */
+export type LinhaBia =
+  | { id: CampoLidoNumerico; situacao: 'ok'; valor: number; texto: string; unidade: string; pagina: number; acimaDoPeso?: boolean }
+  | { id: CampoLidoNumerico; situacao: 'nao_encontrado' }
+  | { id: CampoLidoNumerico; situacao: 'fora_da_faixa' | 'unidade_diferente' | 'ambiguo' | 'nao_numerico'; texto: string; unidade: string; pagina: number };
+export type CampoLidoNumerico = Exclude<CampoLidoPelaIa, 'equipamento'>;
+export type ResultadoBioimpedancia = { tipo: 'bioimpedancia'; versao: 1; linhas: LinhaBia[]; equipamento: string | null; dataMedicao: string | null };
+
+/** O que `ia_tarefas.resultado` guarda: a leitura (Plano 11, sem `tipo`) ou o resumo/rascunho/relatório da balança (com `tipo`). */
+export type ResultadoIa = ResultadoLeitura | ResultadoResumo | ResultadoRascunho | ResultadoBioimpedancia;
 /** A leitura de laudo só lê o resultado da leitura (o resumo e o rascunho têm `tipo`). */
 export const ehLeitura = (r: ResultadoIa | null): r is ResultadoLeitura => !!r && !('tipo' in r);

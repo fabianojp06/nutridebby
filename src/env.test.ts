@@ -556,3 +556,30 @@ describe('Plano 29 (RN-629, TN-D54): Google Agenda', () => {
     expect(() => parseEnv({ ...base, ...falso })).not.toThrow();
   });
 });
+
+describe('Plano 21B (T8, LB-D39) — E2E_LIBERAR_BIA (só teste), no app e no worker', () => {
+  const prodApp = { ...base, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: 'chave-real', TURNSTILE_SECRET_KEY: 'segredo-real' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3100', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const prodWorker = { ...w, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', RESEND_API_KEY: 're_x' };
+
+  it('ausente por padrão; vazia conta como ausente', () => {
+    expect(parseEnv(base).E2E_LIBERAR_BIA).toBeUndefined();
+    expect(parseEnv({ ...base, E2E_LIBERAR_BIA: '' }).E2E_LIBERAR_BIA).toBeUndefined();
+    expect(parseWorkerEnv(w).E2E_LIBERAR_BIA).toBeUndefined();
+  });
+  it('só o valor 1; qualquer outro é recusado', () => {
+    expect(parseEnv({ ...base, E2E_LIBERAR_BIA: '1' }).E2E_LIBERAR_BIA).toBe('1');
+    expect(parseWorkerEnv({ ...w, E2E_LIBERAR_BIA: '1' }).E2E_LIBERAR_BIA).toBe('1');
+    for (const v of ['0', 'true', 'sim', '2']) {
+      expect(() => parseEnv({ ...base, E2E_LIBERAR_BIA: v }), v).toThrow(/E2E_LIBERAR_BIA/);
+      expect(() => parseWorkerEnv({ ...w, E2E_LIBERAR_BIA: v }), v).toThrow(/E2E_LIBERAR_BIA/);
+    }
+  });
+  it('aceita em dev, test e no E2E (produção em localhost); recusada em produção de verdade, no app e no worker', () => {
+    expect(parseEnv({ ...base, NODE_ENV: 'test', E2E_LIBERAR_BIA: '1' }).E2E_LIBERAR_BIA).toBe('1');
+    expect(parseEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: '10.0.0.0/8', E2E_LIBERAR_BIA: '1' }).E2E_LIBERAR_BIA).toBe('1');
+    expect(() => parseEnv({ ...prodApp, E2E_LIBERAR_BIA: '1' })).toThrow(/E2E_LIBERAR_BIA só fora de produção/);
+    expect(parseWorkerEnv({ ...w, NODE_ENV: 'production', E2E_LIBERAR_BIA: '1', RESEND_API_KEY: 're_x' }).E2E_LIBERAR_BIA).toBe('1');
+    expect(() => parseWorkerEnv({ ...prodWorker, E2E_LIBERAR_BIA: '1' })).toThrow(/E2E_LIBERAR_BIA só fora de produção/);
+  });
+});

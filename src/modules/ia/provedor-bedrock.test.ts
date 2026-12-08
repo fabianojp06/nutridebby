@@ -5,7 +5,7 @@ import { classificarErroBedrock, LIMITE_PEDIDO_BEDROCK_BYTES, PERFIL_BEDROCK_EU,
 // Nenhuma chamada sai da máquina: todo teste passa um fetch falso. As chaves são de mentira (só o formato).
 const CHAVES = { accessKeyId: 'AKIA' + 'T'.repeat(16), secretAccessKey: 's'.repeat(40) };
 const pedido: PedidoLeitura = {
-  modelo: 'claude-sonnet-5-5', geo: 'eu', sistema: 'SISTEMA', instrucao: 'INSTRUCAO',
+  modelo: 'claude-sonnet-5-5', geo: 'eu', finalidade: 'exame', sistema: 'SISTEMA', instrucao: 'INSTRUCAO',
   arquivo: { tipo: 'pdf', base64: 'JVBERi0xLjcK', paginas: 1 },
   schema: { type: 'object', additionalProperties: false, properties: {}, required: [] }, maxTokens: 16_000, esforco: 'low',
 };

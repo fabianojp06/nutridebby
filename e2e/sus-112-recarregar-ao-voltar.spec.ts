@@ -62,6 +62,7 @@ test('cópia do plano: servida sem rede em /p/inicio (com a marca e o selo) e re
   // SUS-117: limite do WebKit do Playwright, não do app
   test.skip(browserName === 'webkit',
     'no WebKit do Playwright, navegar com setOffline(true) dá "WebKit encountered an internal error" mesmo com o service worker servindo a cópia: a volta sem rede vale só no Chromium; o Safari do iPhone real fica no runbook (docs/operacao/go-live.md)');
+  test.setTimeout(90_000); // inclui a espera da segunda volta da cópia (ESPERA_DA_VOLTA, no fim)
   const p = await pacienteNoPortal(browser, nutri, '10.9.112.3');
   await publicarPlanoSimples(nutri, p.prontuario);
   await abrirControlada(p.page, '/p/inicio');
@@ -86,7 +87,12 @@ test('cópia do plano: servida sem rede em /p/inicio (com a marca e o selo) e re
   await p.page.context().setOffline(false);
   await recarregou;
   expect(await p.page.evaluate(() => (window as unknown as { sus112?: string }).sus112)).toBeUndefined();
-  await expect(p.page.locator(`[${MARCA_DA_COPIA}]`)).toHaveCount(0); // a página de verdade no lugar da cópia
-  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible();
+  // a página de verdade no lugar da cópia. O primeiro `load` pode ser de novo a cópia: logo depois do `setOffline(false)` o
+  // NetworkFirst do service worker (rede de 4 s) ainda pode cair na cópia, e então a nova cópia recarrega quando o ping do
+  // selo offline responde (/api/p/ping, repetido a cada REPETIR_PING_MS = 15 s, com prazo de 5 s). Esperar só os 5 s padrão
+  // reprovava essa segunda volta, que é o comportamento certo do app; o teto cobre uma repetição do ping.
+  const ESPERA_DA_VOLTA = 30_000;
+  await expect(p.page.locator(`[${MARCA_DA_COPIA}]`)).toHaveCount(0, { timeout: ESPERA_DA_VOLTA });
+  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible({ timeout: ESPERA_DA_VOLTA });
   await p.page.context().close();
 });

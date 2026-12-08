@@ -1,13 +1,20 @@
 import { and, count, desc, eq, max } from 'drizzle-orm';
 import type { z } from 'zod';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { anthropometry, anthropometryFiles, anthropometryVersoes, consultations, patients, type AnthropometryRow, type PatientRow } from '@/db/schema';
+import { anthropometry, anthropometryFiles, anthropometryVersoes, consultations, patients, type AnthropometryRow, type IaTarefaRow, type PatientRow } from '@/db/schema';
 import { TenantContextError, withTenant, type TenantContext } from '@/db/tenant';
 import { arredondar, casasDecimais, decimalEntre, decimalOpcionalEntre, formatarDecimal, lerDecimal } from '@/lib/numero';
+import { encerrarImportacao, travarTarefaBia, type TarefaBia } from '@/modules/ia/bioimpedancia/conferencia';
+import { removerRelatorio } from '@/modules/ia/bioimpedancia/pedido';
+import { autorizacaoDaTarefa, vigentePara } from '@/modules/ia/autorizacao';
+import type { DestinoIA } from '@/modules/ia/constantes';
+import { limpar } from '@/modules/ia/resposta-leitura';
+import type { ResultadoBioimpedancia } from '@/modules/ia/tipos';
 import { auditRead, nomesDosAtores } from '@/modules/plataforma/audit';
 import { apagarArquivo } from '@/modules/plataforma/armazenamento';
 import {
   CAMPOS_BIA,
+  CAMPOS_LIDOS_PELA_IA,
   CHAVES_DE_DIAMETRO,
   CHAVES_WELTMAN,
   CIRCUNFERENCIAS_LEGADAS,
@@ -17,14 +24,17 @@ import {
   IDS_DE_CIRCUNFERENCIA,
   METODOS,
   MSG_ANTROPO,
+  MSG_LEITURA_BIA,
   rotuloDaCircunferencia,
   SUCESSORA_DA_LEGADA,
   type Fase,
+  type CampoLidoPelaIa,
   type Lado,
   type MetodoComposicao,
 } from './antropometria-constantes';
 import { MSG_ATENDIMENTO } from './atendimentos';
 import {
+  anexarRelatorioImportado,
   apagarLinhaDoArquivo,
   arquivosDaAvaliacao,
   arquivosParaExcluir,
@@ -548,39 +558,141 @@ async function conferirAtendimento(tx: Tx, patientId: string, consultationId: st
 }
 
 /**
+ * Plano 21B (T7, RN-650): a importação do relatório da balança que o "Salvar" carrega — o id da tarefa, os ids dos campos que
+ * ainda têm o valor posto por "Preencher" (`ia_campos`, RN-649) e a caixa "Anexar este arquivo" (só lida nos motivos da
+ * RN-668). Só vale com o método `bioimpedancia`.
+ */
+export type Importacao = { tarefaId: string; iaCampos: string[]; anexarRelatorio: boolean };
+/** O que aconteceu com o relatório (a action escolhe a mensagem por ele, LB-D41). */
+export type DesfechoDaImportacao = 'anexado' | 'anexado_sem_origem' | 'cancelada_ao_salvar' | 'indisponivel' | 'removido' | 'remocao_pendente';
+/** RN-670: com `ia_campos` não vazio, a sugestão ou a autorização não valem mais — NADA é gravado. */
+export class ImportacaoRecusada extends Error {
+  override name = 'ImportacaoRecusada';
+  constructor(readonly motivo: 'autorizacao' | 'sugestao') {
+    super(motivo);
+  }
+}
+
+type ValoresGravados = Pick<ValoresClinicos, 'pesoKg' | 'percGordura' | 'bioimpedancia'>;
+const iguais = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+/** O valor gravado de um id da IA (`peso_kg` e `perc_gordura` são colunas; o resto, chaves de `bioimpedancia`). */
+function valorGravado(g: ValoresGravados, id: CampoLidoPelaIa): number | string | boolean | null {
+  if (id === 'peso_kg') return g.pesoKg;
+  if (id === 'perc_gordura') return g.percGordura;
+  return g.bioimpedancia[id] ?? null;
+}
+
+/**
+ * RN-650/RN-651 (pura): a origem por valor, calculada SÓ no servidor — um id de `ia_campos` entra só se o valor gravado é
+ * IGUAL ao da sugestão (o número que saiu de `lerValorLaudo`; o equipamento igual depois de `limpar`). Id fora de
+ * `CAMPOS_LIDOS_PELA_IA`, repetido ou sem linha `ok` na sugestão → ignorado.
+ */
+export function origemCalculada(sugestao: ResultadoBioimpedancia, gravado: ValoresGravados, iaCampos: string[]): CampoLidoPelaIa[] {
+  const ids = [...new Set(iaCampos)].filter((c): c is CampoLidoPelaIa => (CAMPOS_LIDOS_PELA_IA as readonly string[]).includes(c));
+  return ids.filter((id) => {
+    const g = valorGravado(gravado, id);
+    if (id === 'equipamento') return typeof g === 'string' && sugestao.equipamento !== null && limpar(g) === sugestao.equipamento;
+    const linha = sugestao.linhas.find((l) => l.id === id);
+    return linha?.situacao === 'ok' && typeof g === 'number' && iguais(linha.valor, g);
+  });
+}
+
+type PlanoDaImportacao = {
+  tarefa: IaTarefaRow;
+  campos: CampoLidoPelaIa[];
+  /** encerra a tarefa (`encerrarImportacao`) e anexa o relatório, nesta ordem, depois do INSERT da avaliação */
+  passar: boolean;
+  desfecho: DesfechoDaImportacao;
+  /** RN-668: depois do commit, o serviço chama a remoção */
+  removerDepois: boolean;
+};
+
+/**
+ * Dentro da transação, com o paciente travado: trava o tenant e a tarefa (RN-664) e decide o que a importação faz. Tarefa de
+ * outro paciente ou de outro tipo, ou inexistente → `null` (ignorada: sem origem, o relatório continua). RN-670: com
+ * `ia_campos` não vazio, autorização vigente PARA A TAREFA (`autorizacaoDaTarefa`, D14: vale a de quando foi pedida, não a
+ * situação de hoje) e tarefa `pronta` e não vencida; senão `ImportacaoRecusada`, antes de qualquer escrita.
+ */
+async function planejarImportacao(tx: Tx, ctx: TenantContext, p: PatientRow, valores: ValoresGravados, imp: Importacao, now: Date, destino: DestinoIA | null): Promise<PlanoDaImportacao | null> {
+  if (!idValido(imp.tarefaId)) return null;
+  const t = await travarTarefaBia(tx, { tenantId: ctx.tenantId, patientId: p.id, tarefaId: imp.tarefaId });
+  if (!t) return null;
+  const pedidos = [...new Set(imp.iaCampos)].filter((c) => (CAMPOS_LIDOS_PELA_IA as readonly string[]).includes(c));
+  const r = t.resultado;
+  const sugestao = t.status === 'pronta' && r && 'tipo' in r && r.tipo === 'bioimpedancia' ? r : null;
+  if (pedidos.length) {
+    if (!vigentePara(await autorizacaoDaTarefa(tx, { patientId: p.id, criadoEm: t.criadoEm }, destino), 'leitura_bioimpedancia')) throw new ImportacaoRecusada('autorizacao');
+    if (!sugestao || !t.laudoPath || !t.expiraEm || t.expiraEm <= now) throw new ImportacaoRecusada('sugestao');
+  }
+  if (!t.laudoPath) return { tarefa: t, campos: [], passar: false, desfecho: 'indisponivel', removerDepois: false };
+  // RN-668: arquivo que não é relatório não vira laudo sozinho — nem a tarefa é tocada (o encerramento anularia o ponteiro e deixaria o arquivo sem dono)
+  if (t.status === 'falhou' && (t.erro === 'documento_nao_reconhecido' || t.erro === 'arquivo_invalido') && !imp.anexarRelatorio) {
+    return { tarefa: t, campos: [], passar: false, desfecho: 'removido', removerDepois: true };
+  }
+  const campos = sugestao && pedidos.length ? origemCalculada(sugestao, valores, pedidos) : [];
+  const emAndamento = t.status === 'na_fila' || t.status === 'processando';
+  return { tarefa: t, campos, passar: true, desfecho: emAndamento ? 'cancelada_ao_salvar' : campos.length ? 'anexado' : 'anexado_sem_origem', removerDepois: false };
+}
+
+/**
  * US-013, US-330 a US-336. Todos os campos são validados antes de gravar (nenhum erro = nada salvo). Grava só os dados do
  * método escolhido (RN-333). `aviso`: cadastro incompleto ou dobras faltando (o %G não é calculado, as medidas são salvas);
  * `avisos`: população da fórmula (RN-356) e soma das massas (RN-335), que não bloqueiam.
+ *
+ * Plano 21B (T7, RN-650, RN-664): com `deps.importacao` (e o método `bioimpedancia`), na MESMA transação e na ordem das travas
+ * paciente → tenant → tarefa: a recusa da RN-670 (antes de qualquer escrita) → INSERT de `anthropometry` (com a origem, se
+ * houver; o gatilho ainda vê a tarefa `pronta`) → `encerrarImportacao` → INSERT do laudo (o MESMO arquivo). Sem `importacao`,
+ * é o de hoje. A remoção da RN-668 roda depois do commit (LB-D41). Sessão de paciente com importação → erro, nunca vazio.
  */
 export async function registrarAntropometria(
   ctx: TenantContext,
   tenant: { fuso: string },
   patientId: string,
   input: EntradaAntropometria,
-  deps: { db?: Db; now?: Date } = {},
-): Promise<{ id: string; aviso: string | null; avisos: string[] }> {
+  deps: { db?: Db; now?: Date; dataDir?: string; importacao?: Importacao; destino?: DestinoIA | null } = {},
+): Promise<{ id: string; aviso: string | null; avisos: string[]; importacao?: { desfecho: DesfechoDaImportacao } }> {
+  if (deps.importacao) assertNutri(ctx, 'a gravação com a importação do relatório');
   const db = deps.db ?? getDb();
   const now = deps.now ?? new Date();
   const erros: Record<string, string> = {};
   const v = validarCampos(input, tenant, now, true, erros);
   if (!v) throw new AntropometriaError(erros);
+  // com outro método, o formulário não manda os campos ocultos e o servidor ignora a importação (o relatório continua pendente)
+  const imp = deps.importacao && v.metodo === 'bioimpedancia' ? deps.importacao : null;
 
-  return withTenant(
+  const r = await withTenant(
     ctx,
     async (tx) => {
       const p = await carregarPacienteParaEscrita(tx, patientId);
       const consultationId = input.consultationId || null;
       await conferirAtendimento(tx, p.id, consultationId);
       const { valores, aviso, avisos } = montarValores(v, p, null);
+      const plano = imp ? await planejarImportacao(tx, ctx, p, valores, imp, now, deps.destino ?? null) : null;
+      const origem = plano && plano.passar && plano.campos.length ? { biaIaTarefaId: plano.tarefa.id, biaIaCampos: plano.campos, biaIaConferidoPor: ctx.actorUserId ?? null, biaIaConferidoEm: now } : {};
       // updated_at: o default do banco (now(), com microssegundos), como no UPDATE pelo gatilho (RN-342)
       const [row] = await tx
         .insert(anthropometry)
-        .values({ tenantId: ctx.tenantId, patientId: p.id, consultationId, ...valores, createdAt: now })
+        .values({ tenantId: ctx.tenantId, patientId: p.id, consultationId, ...valores, ...origem, createdAt: now })
         .returning({ id: anthropometry.id });
-      return { id: row.id, aviso, avisos };
+      if (plano?.passar) {
+        const t = plano.tarefa as TarefaBia;
+        await encerrarImportacao(tx, t, { agora: now, por: ctx.actorUserId ?? null, aplicadas: plano.campos.length });
+        await anexarRelatorioImportado(tx, { tenantId: ctx.tenantId, patientId: p.id, avaliacaoId: row.id, caminho: t.laudoPath, autoraId: ctx.actorUserId! });
+      }
+      return { id: row.id, aviso, avisos, plano };
     },
     db,
   );
+  if (!r.plano) return { id: r.id, aviso: r.aviso, avisos: r.avisos };
+  let desfecho = r.plano.desfecho;
+  if (r.plano.removerDepois) {
+    // LB-D41: melhor esforço, fora da transação do "Salvar"; falhou → a tarefa continua `falhou` com o ponteiro e o painel mostra "Remover o relatório"
+    desfecho = await removerRelatorio(ctx, patientId, r.plano.tarefa.id, { db, dataDir: deps.dataDir }).then(
+      (ok): DesfechoDaImportacao => (ok ? 'removido' : 'remocao_pendente'),
+      (): DesfechoDaImportacao => 'remocao_pendente',
+    );
+  }
+  return { id: r.id, aviso: r.aviso, avisos: r.avisos, importacao: { desfecho } };
 }
 
 /** As colunas clínicas de uma linha no formato de `anthropometry_versoes.dados` (nome da coluna → valor), por `COLUNAS_DA_VERSAO`. */
@@ -594,6 +706,19 @@ function canonico(v: unknown): string {
   return JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x,
   );
+}
+
+/**
+ * RN-652 (pura): a origem de IA depois da edição — a lista só ENCOLHE: sai o id cujo valor mudou (e tudo, se o método deixou
+ * de ser `bioimpedancia` ou a lista esvaziou); nunca acrescenta. O gatilho `anthropometry_origem_ia` faz o mesmo como rede.
+ * Sem origem ou sem mudança → `{}` (nada a gravar).
+ */
+export function origemAposEdicao(antes: Pick<AnthropometryRow, 'biaIaTarefaId' | 'biaIaCampos' | 'pesoKg' | 'percGordura' | 'bioimpedancia'>, depois: ValoresGravados & { metodoComposicao: string | null }): Partial<Pick<AnthropometryRow, 'biaIaTarefaId' | 'biaIaCampos' | 'biaIaConferidoPor' | 'biaIaConferidoEm'>> {
+  if (!antes.biaIaTarefaId || !antes.biaIaCampos) return {};
+  const restam = depois.metodoComposicao === 'bioimpedancia' ? antes.biaIaCampos.filter((id) => valorGravado(antes, id as CampoLidoPelaIa) === valorGravado(depois, id as CampoLidoPelaIa)) : [];
+  if (restam.length === antes.biaIaCampos.length) return {};
+  if (!restam.length) return { biaIaTarefaId: null, biaIaCampos: null, biaIaConferidoPor: null, biaIaConferidoEm: null };
+  return { biaIaCampos: restam };
 }
 
 function assertNutri(ctx: TenantContext, oQue: string): void {
@@ -667,7 +792,7 @@ export async function editarAntropometria(
       });
       await tx
         .update(anthropometry)
-        .set(valores)
+        .set({ ...valores, ...origemAposEdicao(linha, valores) })
         .where(and(eq(anthropometry.id, linha.id), eq(anthropometry.patientId, p.id)));
       return {
         recalculadoComVersao: calculouComVersao !== null && calculouComVersao !== linha.versaoFormulas ? calculouComVersao : null,
@@ -776,6 +901,8 @@ export type AvaliacaoDetalhada = {
   versoes: number;
   /** "Fotos e anexos" (RN-349): sem URL nem caminho, dentro desta leitura auditada. */
   arquivos: ArquivoDaAvaliacao[];
+  /** Plano 21B (RN-651, US-644): quais valores foram lidos com IA e conferidos, e quando — sem o id da tarefa nem quem conferiu (LB-D10). */
+  origem: { campos: CampoLidoPelaIa[]; conferidoEm: Date } | null;
 };
 
 /**
@@ -810,6 +937,7 @@ export async function avaliacaoDetalhada(ctx: TenantContext, patientId: string, 
         idade: nascimento ? idadeEm(nascimento, avaliacao.data) : null,
         versoes: n,
         arquivos,
+        origem: avaliacao.biaIaTarefaId && avaliacao.biaIaCampos && avaliacao.biaIaConferidoEm ? { campos: avaliacao.biaIaCampos as CampoLidoPelaIa[], conferidoEm: avaliacao.biaIaConferidoEm } : null,
       };
     },
     db,
@@ -825,6 +953,11 @@ const SEM_VALOR = '—';
 const num = (v: unknown, casas: number): string | null => (typeof v === 'number' && Number.isFinite(v) ? formatarDecimal(v, casas) : null);
 const simNao = (v: unknown): string | null => (v === true ? MSG_ANTROPO.jejum.sim : v === false ? MSG_ANTROPO.jejum.nao : null);
 const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** O rótulo de um id da IA (`peso_kg` é "Peso"; o resto, o de `CAMPOS_BIA`); id desconhecido não aparece. */
+export function rotuloDoCampoLido(id: string): string {
+  return id === 'peso_kg' ? MSG_ANTROPO.colunas.peso : (CAMPOS_BIA.find((c) => c.id === id)?.rotulo ?? '');
+}
 
 /**
  * Os campos de um `dados` (ou da linha atual, no mesmo formato), na ordem da tela, com o rótulo e o texto: a mesma lista
@@ -870,6 +1003,9 @@ function camposDaVersao(d: Record<string, unknown>, sexo: Sexo | null): { campo:
     add(x.rotulo, texto);
   }
   add(MSG_ANTROPO.colunas.percGordura, num(d.perc_gordura, 2));
+  // Plano 21B (US-644): a origem dos valores pelos RÓTULOS (nunca os ids); mudar um valor lido com IA tira o id e aparece como mudança
+  const origem = Array.isArray(d.bia_ia_campos) ? d.bia_ia_campos.filter((x): x is string => typeof x === 'string') : [];
+  add(MSG_LEITURA_BIA.origemNaVersao, origem.length ? origem.map((id) => rotuloDoCampoLido(id)).join(', ') : null);
   add(MSG_ANTROPO.tituloObservacao, typeof d.observacao === 'string' ? d.observacao : null);
   add(c.versaoFormulas, typeof d.versao_formulas === 'number' ? String(d.versao_formulas) : null);
   return out;

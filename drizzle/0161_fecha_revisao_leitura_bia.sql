@@ -1,0 +1,1 @@
+ALTER TABLE "ia_autorizacoes" ADD CONSTRAINT "ia_autorizacoes_bia_so_1_2" CHECK ("ia_autorizacoes"."usos" is null or not ('leitura_bioimpedancia' = any("ia_autorizacoes"."usos")) or "ia_autorizacoes"."versao" is null or "ia_autorizacoes"."versao" not in ('0.1-provisorio', '1.0', '1.1'));

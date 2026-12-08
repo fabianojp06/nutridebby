@@ -233,6 +233,8 @@ export const iaAutorizacoes = pgTable(
     foreignKey({ columns: [t.tenantId, t.patientId], foreignColumns: [patients.tenantId, patients.id], name: 'ia_autorizacoes_paciente_fk' }),
     check('ia_autorizacoes_evento_valido', sql`${t.evento} in ('autorizou', 'retirou', 'pedido_email')`),
     check('ia_autorizacoes_canal_valido', sql`${t.canal} in ('app', 'link', 'papel', 'nutricionista')`),
+    // Plano 21B (revisão do PR 1, item 2): o uso novo só existe a partir da versão 1.2 — a 0.1, a 1.0 e a 1.1 não o têm no texto
+    check('ia_autorizacoes_bia_so_1_2', sql`${t.usos} is null or not ('leitura_bioimpedancia' = any(${t.usos})) or ${t.versao} is null or ${t.versao} not in ('0.1-provisorio', '1.0', '1.1')`),
     check('ia_autorizacoes_versao', sql`(${t.evento} = 'retirou') = (${t.versao} is null) and (${t.versao} is null or char_length(${t.versao}) between 1 and 40)`),
     check(
       'ia_autorizacoes_usos',

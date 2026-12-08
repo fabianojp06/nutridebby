@@ -177,3 +177,11 @@ describe('Plano 27 (RN-531, RN-553): questionários pré-consulta e a nota SIC n
     expect(texto).toContain(`${TITULO}Nenhum.`);
   });
 });
+
+describe('Plano 21B (T7, US-644, LB-D10, m5): a marca "IA" não sai no PDF do prontuário', () => {
+  it('prontuario-pdf.tsx não lê a origem da IA nem os textos da marca', async () => {
+    const { readFileSync } = await import('node:fs');
+    const fonte = readFileSync('src/modules/pacientes/prontuario-pdf.tsx', 'utf8');
+    expect(fonte).not.toMatch(/biaIa|bia_ia_|marcaOrigem|notaOrigem|origemNaVersao/);
+  });
+});

@@ -99,6 +99,8 @@ export const MOTIVOS_FALHA = [
   'paciente_nao_informado', 'arquivo_invalido', 'laudo_longo', 'pdf_com_senha', 'exame_indisponivel', 'sem_autorizacao',
   // Plano 14B (RN-121, RN-124, D5): o laço de ferramentas parou antes de passar do limite de voltas, do prazo ou do teto
   'limite_voltas', 'limite_custo',
+  // Plano 21B (RN-645): o relatório da balança passa de 2 páginas
+  'relatorio_longo',
 ] as const;
 export type MotivoFalha = (typeof MOTIVOS_FALHA)[number];
 
@@ -191,6 +193,31 @@ export const MSG_FALHA: Record<MotivoFalha, string> = {
   // Plano 14B (US-122): o mesmo texto para o limite de voltas (ou o prazo) e o teto de custo do laço
   limite_voltas: 'A IA não conseguiu montar um rascunho com essas metas. Ajuste as metas ou monte o plano no editor.',
   limite_custo: 'A IA não conseguiu montar um rascunho com essas metas. Ajuste as metas ou monte o plano no editor.',
+  // Plano 21B: só a leitura do relatório da balança tem este motivo (o texto dela está em MSG_FALHA_BIA)
+  relatorio_longo: 'O relatório tem mais de 2 páginas. Envie só as páginas com os resultados.',
+};
+
+/**
+ * Plano 21B (spec §6.2, RN-662): os textos de falha da leitura do relatório da balança. Cobre todo `MotivoFalha` (o tipo
+ * obriga). Os motivos que valem igual ao exame (cota, teto, desligada, paciente, autorização) reaproveitam `MSG_FALHA`.
+ */
+const BIA_FORA = 'Não foi possível ler o relatório agora. Tente de novo em alguns minutos ou digite os valores.';
+const BIA_NAO_LEU = 'A IA não conseguiu ler este arquivo. Digite os valores.';
+export const MSG_FALHA_BIA: Record<MotivoFalha, string> = {
+  ...MSG_FALHA,
+  documento_nao_reconhecido: 'Este arquivo não parece um relatório de bioimpedância.',
+  nada_encontrado: 'A IA não encontrou valores neste relatório. Digite os valores.',
+  relatorio_longo: 'O relatório tem mais de 2 páginas. Envie só as páginas com os resultados.',
+  laudo_longo: 'O relatório tem mais de 2 páginas. Envie só as páginas com os resultados.',
+  pdf_com_senha: 'Este PDF está protegido por senha. Envie uma cópia sem senha.',
+  arquivo_invalido: 'Não foi possível preparar este arquivo para a IA. Digite os valores.',
+  provedor_indisponivel: BIA_FORA,
+  resultado_incerto: BIA_FORA,
+  interrompida: BIA_FORA,
+  credencial_invalida: BIA_FORA,
+  recusa: BIA_NAO_LEU,
+  resposta_invalida: BIA_NAO_LEU,
+  exame_indisponivel: 'Este relatório não está mais disponível.',
 };
 
 /** Plano 14A (US-105 a US-109): textos da autorização no painel, no app e no link (texto exato da spec v0.5.1). */

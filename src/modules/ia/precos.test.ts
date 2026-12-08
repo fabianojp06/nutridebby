@@ -47,3 +47,15 @@ describe('Plano 15 (D5, DP-8, §8): o Haiku 5.5 da IA Nutri do paciente', () => 
     expect(custoMaximoMicroUsd('claude-haiku-5-5', 'us', TOKENS_ENTRADA_TETO_CONVERSA, MAX_TOKENS_CONVERSA)).toBe(5500);
   });
 });
+
+describe('Plano 21B (m4, RN-658): a reserva da leitura do relatório da balança', () => {
+  it('PDF com o teto de 2 páginas e a saída curta; imagem; o exame continua com 15 páginas', async () => {
+    const { reservaDaLeituraBia, PAGINAS_MAX_BIA } = await import('./precos');
+    const { MAX_TOKENS_BIA } = await import('./bioimpedancia/instrucoes');
+    expect(PAGINAS_MAX_BIA).toBe(2);
+    expect(reservaDaLeituraBia('claude-opus-5-5', 'us', 'pdf')).toBe(custoMaximoMicroUsd('claude-opus-5-5', 'us', 2 * 8700 + 3000, MAX_TOKENS_BIA));
+    expect(reservaDaLeituraBia('claude-opus-5-5', 'us', 'imagem')).toBe(custoMaximoMicroUsd('claude-opus-5-5', 'us', 4784 + 3000, MAX_TOKENS_BIA));
+    expect(reservaDaLeituraBia('claude-opus-5-5', 'us', 'pdf')).toBeLessThan(reservaDaLeitura('claude-opus-5-5', 'us', 'pdf'));
+    expect(reservaDaLeitura('claude-opus-5-5', 'us', 'pdf')).toBe(Math.ceil((133_500 * 4 + 16_000 * 20) * 1.1));
+  });
+});

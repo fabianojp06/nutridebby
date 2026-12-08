@@ -516,7 +516,7 @@ describe('job da leitura (US-110 a US-112, RN-100, RN-104, RN-105)', () => {
   });
 });
 
-describe('Plano 21B (T3, volta atrás, m12): o job de hoje diante da tarefa leitura_bioimpedancia (antes do roteador do PR 2)', () => {
+describe('Plano 21B (T3 e T5, m12): a tarefa leitura_bioimpedancia vai ao roteador; com a função desligada nada sai', () => {
   it('termina em `falhou` sem chamar o provedor, com estorno, e MANTÉM o ponteiro (a varredura solta o relatório em 7 dias)', async () => {
     const T = await novoTenant(app.db);
     await iaPronta(app.db, T.tenantId);
@@ -525,9 +525,8 @@ describe('Plano 21B (T3, volta atrás, m12): o job de hoje diante da tarefa leit
     const f = provedorFake();
     expect(await processarTarefaIA({ tenantId: T.tenantId, tarefaId: r.tarefaId }, deps(f))).toBe('falhou');
     const [t] = await withTenant(T.ctx, (tx) => tx.select().from(iaTarefas).where(eq(iaTarefas.id, r.tarefaId)), app.db);
-    // o paciente não autorizou o uso novo (1.1): sem_autorizacao; com a 1.2 viria exame_indisponivel (exam_id é nulo)
-    expect(t).toMatchObject({ status: 'falhou', saiuEm: null, enviadoEm: null, laudoPath: r.caminho });
-    expect(['sem_autorizacao', 'exame_indisponivel']).toContain(t.erro);
+    // PR 2 (T5): a função está desligada (e o aditivo é o 1.2): ia_desligada, sem chamar o provedor; o ponteiro continua
+    expect(t).toMatchObject({ status: 'falhou', saiuEm: null, enviadoEm: null, laudoPath: r.caminho, erro: 'ia_desligada' });
     expect(f.chamadas.ler).toHaveLength(0);
   });
 });

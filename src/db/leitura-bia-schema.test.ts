@@ -247,7 +247,7 @@ describe('anthropometry_files_regras (um dono só)', () => {
   it('passagem do ponteiro: INSERT da avaliação → UPDATE da tarefa → INSERT do laudo passa; ordem invertida → 42501', async () => {
     const C = await cenario();
     const f = await guardar(C, 'avaliacao_laudo');
-    const id = await tarefa(C, f, { status: 'pronta', resultado: {} as never });
+    const id = await tarefa(C, f, { status: 'pronta', resultado: SUGESTAO as never });
     const idAv = randomUUID();
     await naTransacao(C.ctx, [
       avaliacaoSql(C, { id: idAv, ...comOrigem(id, ['perc_gordura']) }),
@@ -266,8 +266,18 @@ describe('anthropometry_files_regras (um dono só)', () => {
   });
 });
 
+/** A sugestão da tarefa `pronta` (PR 2, item 3 da revisão): as linhas `ok` dos valores que os testes gravam e o equipamento. */
+const SUGESTAO = {
+  tipo: 'bioimpedancia', versao: 1, equipamento: 'Modelo X1', dataMedicao: null,
+  linhas: [
+    { id: 'perc_gordura', situacao: 'ok', valor: 22.5, texto: '22,5', unidade: '%', pagina: 1 },
+    { id: 'massa_gorda_kg', situacao: 'ok', valor: 15.8, texto: '15,8', unidade: 'kg', pagina: 1 },
+    { id: 'peso_kg', situacao: 'ok', valor: 70, texto: '70', unidade: 'kg', pagina: 1 },
+    { id: 'agua_kg', situacao: 'ambiguo', texto: '1.234', unidade: 'kg', pagina: 1 },
+  ],
+};
 describe('gatilho anthropometry_origem_ia', () => {
-  const pronta = async (C: Cenario, o: Record<string, unknown> = {}) => tarefa(C, await guardar(C, 'avaliacao_laudo'), { status: 'pronta', resultado: {}, ...o });
+  const pronta = async (C: Cenario, o: Record<string, unknown> = {}) => tarefa(C, await guardar(C, 'avaliacao_laudo'), { status: 'pronta', resultado: SUGESTAO, ...o });
 
   it('INSERT pela nutri com tarefa pronta do mesmo paciente: grava conferido_por/em da sessão e do relógio', async () => {
     const C = await cenario();
@@ -281,7 +291,7 @@ describe('gatilho anthropometry_origem_ia', () => {
   it('tarefa de outro paciente, não pronta ou vencida → 42501', async () => {
     const C = await cenario();
     const outro = (await novoPaciente(app.db, C.ctx)).id;
-    const deOutro = await tarefaNoBanco(app.db, C.ctx, outro, null, { tipo: 'leitura_bioimpedancia', status: 'pronta', resultado: {}, laudoPath: await guardar(C, 'avaliacao_laudo', outro) } as never);
+    const deOutro = await tarefaNoBanco(app.db, C.ctx, outro, null, { tipo: 'leitura_bioimpedancia', status: 'pronta', resultado: SUGESTAO, laudoPath: await guardar(C, 'avaliacao_laudo', outro) } as never);
     await expect(em(C.ctx, avaliacaoSql(C, comOrigem(deOutro, ['perc_gordura'])))).rejects.toSatisfy(doGatilho(/inválida/));
     const naFila = await tarefa(C, await guardar(C, 'avaliacao_laudo'), { status: 'processando' });
     const D = await cenario();
@@ -290,7 +300,7 @@ describe('gatilho anthropometry_origem_ia', () => {
     const vencida = await pronta(E, { expiraEm: new Date(Date.now() - 60_000) });
     await expect(em(E.ctx, avaliacaoSql(E, comOrigem(vencida, ['perc_gordura'])))).rejects.toSatisfy(doGatilho(/inválida/));
     const F = await cenario();
-    const outroTipo = await tarefaNoBanco(app.db, F.ctx, F.p, null, { status: 'pronta', resultado: {} } as never);
+    const outroTipo = await tarefaNoBanco(app.db, F.ctx, F.p, null, { status: 'pronta', resultado: SUGESTAO } as never);
     await expect(em(F.ctx, avaliacaoSql(F, comOrigem(outroTipo, ['perc_gordura'])))).rejects.toSatisfy(doGatilho(/inválida/));
   });
 
@@ -302,6 +312,29 @@ describe('gatilho anthropometry_origem_ia', () => {
     await expect(
       em(C.ctx, avaliacaoSql(C, comOrigem(id, ['peso_kg'], { metodo_composicao: 'nenhum', perc_gordura: null, bioimpedancia: '{}' }))),
     ).rejects.toSatisfy(checkViolado('anthropometry_bia_ia_metodo'));
+  });
+
+  it('PR 2, item 3: só vale para o valor da sugestão — valor diferente, linha não `ok`, id sem linha e equipamento diferente → 42501', async () => {
+    const C = await cenario();
+    const id = await pronta(C);
+    // o mesmo valor da sugestão passa (peso_kg e equipamento também)
+    await expect(em(C.ctx, avaliacaoSql(C, comOrigem(id, ['perc_gordura', 'massa_gorda_kg'])))).resolves.toBeDefined();
+    const D = await cenario();
+    const t2 = await pronta(D);
+    await expect(em(D.ctx, avaliacaoSql(D, comOrigem(t2, ['peso_kg', 'equipamento'], { bioimpedancia: bioimpedancia({ equipamento: 'Modelo X1' }) })))).resolves.toBeDefined();
+    // valor digitado diferente do da sugestão, com a marca
+    const E = await cenario();
+    const t3 = await pronta(E);
+    await expect(em(E.ctx, avaliacaoSql(E, comOrigem(t3, ['perc_gordura'], { perc_gordura: 23.1, bioimpedancia: bioimpedancia({ perc_gordura: 23.1 }) })))).rejects.toSatisfy(doGatilho(/não é o da sugestão/));
+    // linha que não é `ok` (ambígua) e id sem linha na sugestão
+    await expect(em(E.ctx, avaliacaoSql(E, comOrigem(t3, ['agua_kg'], { bioimpedancia: bioimpedancia({ agua_kg: 1234 }) })))).rejects.toSatisfy(doGatilho(/não é o da sugestão/));
+    await expect(em(E.ctx, avaliacaoSql(E, comOrigem(t3, ['peso_osseo_kg'], { bioimpedancia: bioimpedancia({ peso_osseo_kg: 3 }) })))).rejects.toSatisfy(doGatilho(/não é o da sugestão/));
+    // equipamento diferente do da sugestão
+    await expect(em(E.ctx, avaliacaoSql(E, comOrigem(t3, ['equipamento'], { bioimpedancia: bioimpedancia({ equipamento: 'Outro modelo' }) })))).rejects.toSatisfy(doGatilho(/não é o da sugestão/));
+    // tarefa sem sugestão (resultado vazio) nunca dá origem
+    const F = await cenario();
+    const vazia = await pronta(F, { resultado: {} });
+    await expect(em(F.ctx, avaliacaoSql(F, comOrigem(vazia, ['perc_gordura'])))).rejects.toSatisfy(doGatilho(/não é o da sugestão/));
   });
 
   it('worker e contexto vazio com origem → 42501', async () => {
@@ -407,6 +440,19 @@ describe('ia_autorizacoes_usos', () => {
     await expect(aut(C, ['leitura_laudos', 'resumo_historico', 'rascunho_plano'])).resolves.toBeDefined();
     await expect(aut(C, ['leitura_laudos', 'resumo_historico', 'rascunho_plano', 'leitura_bioimpedancia'])).resolves.toBeDefined();
     await expect(aut(C, ['uso_inventado'])).rejects.toSatisfy(checkViolado('ia_autorizacoes_usos'));
+  });
+  it('PR 2, item 2 da revisão: o uso novo só nas versões 1.2 em diante — 0.1, 1.0 e 1.1 com ele → 23514 (ia_autorizacoes_bia_so_1_2)', async () => {
+    const C = await cenario();
+    const quatro = '{leitura_laudos,resumo_historico,rascunho_plano,leitura_bioimpedancia}';
+    const com = (versao: string, usos: string) =>
+      owner.pool.query(
+        `insert into ia_autorizacoes (tenant_id, patient_id, evento, versao, usos, destino, canal, email_hmac) values ($1, $2, 'autorizou', $3, $4::text[], 'teste', 'link', 'hmac-de-teste')`,
+        [C.tenantId, C.p, versao, usos],
+      );
+    for (const v of ['0.1-provisorio', '1.0', '1.1']) await expect(com(v, quatro), v).rejects.toSatisfy(checkViolado('ia_autorizacoes_bia_so_1_2'));
+    await expect(com('1.2', quatro)).resolves.toBeDefined();
+    await expect(com('1.1', '{leitura_laudos,resumo_historico,rascunho_plano}')).resolves.toBeDefined();
+    await expect(com('1.3', quatro)).resolves.toBeDefined();
   });
 });
 

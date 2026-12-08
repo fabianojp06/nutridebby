@@ -11,6 +11,8 @@ export type PedidoLeitura = {
   modelo: ModeloIA;
   /** A região efetiva (D5): `us`/`global` na API direta; `eu` no Bedrock (a região vem do perfil; nunca vai como parâmetro). */
   geo: RegiaoIA;
+  /** Plano 21B: o que está sendo lido (o sandbox e o fake respondem por ela; os provedores reais ignoram). */
+  finalidade: 'exame' | 'bioimpedancia';
   /** Instruções fixas versionadas (instrucoes/leitura.ts). */
   sistema: string;
   instrucao: string;

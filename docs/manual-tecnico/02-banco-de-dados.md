@@ -884,7 +884,7 @@ Testes do banco: `src/db/avaliacao-fisica-schema.test.ts` (colunas e CHECKs, o g
 políticas com a prova própria das tabelas em `COM_MAE`, a auditoria e a função) e `src/db/migrate-owner.test.ts` (a função
 `SECURITY DEFINER` com o dono sem superusuário, como em produção).
 ### 2.5.12 Plano alimentar 2 (`biblioteca-plano.ts`, `plano-alimentar.ts`, `alimentos.ts`, Plano 19)
-Migrations `0147`–`0156` (e a `0160_seed_usda`, do PR do seed), na ordem que o §5 de `docs/operacao/sessoes-paralelas.md` manda reaplicar ao regenerar:
+Migrations `0147`–`0156` (e a `0160_seed_usda`, do PR do seed; a `0161` e a `0162` são do Plano 21B, veja a §2.y), na ordem que o §5 de `docs/operacao/sessoes-paralelas.md` manda reaplicar ao regenerar:
 | Migration | O que faz |
 | `0147_plano19_plano_alimentar_2` (gerada, **editada à mão**) | As oito tabelas novas, as colunas novas de `foods`, `meal_plans` e `meals`, os CHECKs e índices. Entre o `ADD COLUMN` de `foods` e os CHECKs novos, o bloco marcado `-- Plano 19 (editado à mão)`: `ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY` → `UPDATE "foods" SET "fonte" = 'taco', "fonte_ref" = "taco_id"::text WHERE "tenant_id" IS NULL` → `FORCE` (`:118-126`, molde da `0042`). Só expansão: toda coluna nova tem default que a imagem antiga satisfaz (`foods.fonte DEFAULT 'propria'` permanente) |
 | `0148`–`0153` `rls_<tabela>` | `app_enable_tenant_rls` + `app_enable_staff_only` em `referencias_nutrientes`, `refeicoes_modelo`, `refeicoes_modelo_itens`, `listas_substituicao`, `listas_substituicao_grupos` e `listas_substituicao_itens` (biblioteca do consultório, sem paciente, sem auditoria) |
@@ -2055,3 +2055,11 @@ Nenhuma tabela nova (nada em `STAFF_ONLY`, `PUBLICO_LIBERADO`, `PACIENTE_ESCREVE
 - Divergência spec × código: a spec dá "trocar o método para dobras → a origem sai" por consequência dos valores; o gatilho faz isso
   de forma explícita (sem ela, `peso_kg` igual deixaria a origem de pé e o CHECK `_metodo` recusaria a linha).
 
+
+## 2.y Fechamento da revisão do PR 1 do 21B (PR 2: migrations `0161` e `0162`)
+
+- **`0161_fecha_revisao_leitura_bia` (gerada):** CHECK `ia_autorizacoes_bia_so_1_2` — o uso `leitura_bioimpedancia` só existe a partir da versão 1.2
+  (0.1, 1.0 e 1.1 com ele → 23514). Valida a tabela inteira (nenhuma linha tem o uso novo hoje: a função é dormente).
+- **`0162_rls_fecha_revisao_leitura_bia` (custom):** `app_anthropometry_origem_ia` refeita por cópia da 0159, acrescentando no INSERT com origem: o
+  `resultado` da tarefa `pronta` (lida `FOR KEY SHARE`) tem de trazer, para cada id da lista, a linha `ok` com o mesmo valor gravado (ou o mesmo
+  equipamento). Ids fora dos 14 ficam com o CHECK `anthropometry_bia_ia_campos`. O UPDATE não muda.

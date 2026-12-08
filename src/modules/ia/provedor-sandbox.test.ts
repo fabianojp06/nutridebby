@@ -5,7 +5,7 @@ import { provedorSandbox, RESPOSTA_SANDBOX } from './provedor-sandbox';
 
 const pedido = (base64 = 'JVBERi0x'): PedidoLeitura => ({
   modelo: 'claude-opus-5-5',
-  geo: 'us',
+  geo: 'us', finalidade: 'exame',
   sistema: 'S',
   instrucao: 'I',
   arquivo: { tipo: 'pdf', base64, paginas: 2 },
@@ -125,5 +125,27 @@ describe('provedor falso (testes)', () => {
   it('sem roteiro, devolve a resposta do sandbox (para IA_PROVEDOR=fake em dev)', async () => {
     const r = await provedorFake().lerDocumento(pedido());
     expect(r.tipo === 'ok' && JSON.parse(r.texto)).toEqual(RESPOSTA_SANDBOX);
+  });
+});
+
+describe('Plano 21B: o sandbox e o fake respondem a leitura do relatório da balança (RNF-107)', () => {
+  it('finalidade bioimpedancia → resposta fictícia fixa; a de exame não muda', async () => {
+    const { RESPOSTA_SANDBOX_BIA } = await import('./provedor-sandbox');
+    const p = provedorSandbox();
+    const r = await p.lerDocumento({ ...pedido(), finalidade: 'bioimpedancia' });
+    expect(r.tipo === 'ok' && JSON.parse(r.texto)).toEqual(RESPOSTA_SANDBOX_BIA);
+    const e = await p.lerDocumento(pedido());
+    expect(e.tipo === 'ok' && JSON.parse(e.texto)).toEqual(RESPOSTA_SANDBOX);
+  });
+  it('a resposta do sandbox passa pelo validador e traz a linha ambígua', async () => {
+    const { RESPOSTA_SANDBOX_BIA } = await import('./provedor-sandbox');
+    const { validarRespostaBia } = await import('./bioimpedancia/resposta');
+    const v = validarRespostaBia(JSON.parse(JSON.stringify(RESPOSTA_SANDBOX_BIA)), { hoje: '2026-12-06' });
+    expect(v.ok).toBe(true);
+    if (v.ok) {
+      expect(v.resultado.linhas.filter((l) => l.situacao === 'ok')).toHaveLength(9);
+      expect(v.resultado.linhas.find((l) => l.id === 'peso_residual_kg')?.situacao).toBe('ambiguo');
+      expect(v.resultado.equipamento).toBe('Balança fictícia B-100');
+    }
   });
 });

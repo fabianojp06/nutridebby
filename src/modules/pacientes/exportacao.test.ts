@@ -2182,7 +2182,9 @@ describe('Plano 21 (US-342, RN-353) — a avaliação física no dados.json e no
   it('Plano 21B (LB-D10, LB-D45, RN-660): a origem da IA (campos, conferidoEm, tarefaId; nunca quem conferiu) e o relatório pendente no ZIP e em relatoriosPendentes, nos dois escopos', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
-    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'pronta', extra: { resultado: {} as never } });
+    // PR 2 (item 3 da revisão): a origem só vale para valores que a sugestão da tarefa traz (linhas `ok`)
+    const sugestao = { tipo: 'bioimpedancia', versao: 1, equipamento: null, dataMedicao: null, linhas: [{ id: 'perc_gordura', situacao: 'ok', valor: 25, texto: '25', unidade: '%', pagina: 1 }, { id: 'massa_gorda_kg', situacao: 'ok', valor: 17, texto: '17', unidade: 'kg', pagina: 1 }] };
+    const r = await relatorioPendente(app.db, T.ctx, p.id, { dataDir, status: 'pronta', extra: { resultado: sugestao as never } });
     const [a] = await withTenant(
       T.ctx,
       (tx) =>

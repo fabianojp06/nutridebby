@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { FocoNaAncora } from '@/components/foco-na-ancora';
+import { getEnv } from '@/env';
+import { estadoDaLeituraBia } from '@/modules/ia/bioimpedancia/estado-servidor';
+import { configIA } from '@/modules/ia/modo';
 import { MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
 import { avaliacoesComArquivos } from '@/modules/pacientes/antropometria';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
@@ -33,11 +36,14 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
   // RN-350 (revisão da T6): o bloqueio no meio da exclusão volta com `?erro=bloqueado`, no `role="alert"` sempre montado
   const recusa = erro === 'bloqueado' ? MSG_BLOQUEADO : null;
   const base = `/painel/pacientes/${paciente.id}`;
+  // Plano 21B (T8, LB-D39): o painel de leitura do relatório da balança é decidido AQUI, no servidor (a função liberada só é
+  // lida no servidor); o formulário recebe o resultado por props. Com a função desligada: `nada` e o formulário é o de hoje.
+  const estadoBia = await estadoDaLeituraBia(ctx, tenant, paciente, configIA(getEnv()));
   return (
     <div className="space-y-8">
       <FocoNaAncora />
       <FocoNoTitulo alvo="avaliacoes" chave={excluida ?? recusa} />
-      <section aria-labelledby="nova-avaliacao" className="max-w-3xl space-y-3">
+      <section aria-labelledby="nova-avaliacao" className={`${estadoBia.tipo === 'nada' ? 'max-w-3xl' : 'max-w-3xl lg:max-w-none'} space-y-3`}>
         <h2 id="nova-avaliacao" tabIndex={-1} className="text-lg font-semibold">
           {M.tela.novaAvaliacao}
         </h2>
@@ -50,6 +56,7 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
           perfilHref={`${base}/perfil`}
           somenteLeitura={bloqueado}
           consultationId={typeof atendimento === 'string' ? atendimento : undefined}
+          leituraBia={estadoBia.tipo === 'nada' ? undefined : { patientId: paciente.id, nomePaciente: paciente.nome, estado: estadoBia }}
         />
       </section>
       <section aria-labelledby="avaliacoes" className="space-y-3">

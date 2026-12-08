@@ -22,4 +22,16 @@ describe('comLeituraBiaLiberada (LB-D39)', () => {
     ).rejects.toThrow('x');
     expect(leituraBiaLiberada()).toBe(false);
   });
+
+  it('chamadas sobrepostas só restauram quando a última termina (e o valor de antes é o da primeira)', async () => {
+    const r = await Promise.all([
+      comLeituraBiaLiberada(async () => {
+        await new Promise((x) => setTimeout(x, 30));
+        return leituraBiaLiberada();
+      }),
+      comLeituraBiaLiberada(async () => leituraBiaLiberada()),
+    ]);
+    expect(r).toEqual([true, true]);
+    expect(leituraBiaLiberada()).toBe(false);
+  });
 });

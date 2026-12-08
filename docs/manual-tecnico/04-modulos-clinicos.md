@@ -3023,3 +3023,15 @@ antes do merge; o seed da USDA é do PR seguinte):
     código do 19 entra antes do 18 PR 2, a contagem ficou com a sessão do Plano 18 (decisão da orquestradora,
     16/11/2026), usando a mesma projeção de `planoDoPaciente` (o paciente lê o `titulo` de `plano_conteudos` mesmo com
     o conteúdo despublicado, RN-240, então a contagem nunca usa a RLS do paciente sozinha). Pendência do 18.
+
+### 4.7.x Gravação com a importação do relatório da balança e a origem por valor (Plano 21B, PR 2, dormente)
+
+`registrarAntropometria` aceita `importacao` (`{ tarefaId, iaCampos, anexarRelatorio }`) só com o método `bioimpedancia` e devolve
+`importacao.desfecho`. Na MESMA transação, nesta ordem: paciente (`carregarPacienteParaEscrita`) → tenant → tarefa (`travarTarefaBia`) → recusa da RN-670
+(com `ia_campos` não vazio: autorização vigente para a tarefa e tarefa `pronta` e não vencida; senão `ImportacaoRecusada`, antes de qualquer escrita) →
+INSERT de `anthropometry` (origem só dos ids cujo valor gravado é IGUAL ao da sugestão, `origemCalculada`) → `encerrarImportacao` → INSERT do laudo
+(`anexarRelatorioImportado`, o MESMO arquivo). RN-668: arquivo que não é relatório (`documento_nao_reconhecido`, `arquivo_invalido`) sem
+`anexar_relatorio` não toca a tarefa e o serviço chama `removerRelatorio` depois do commit (`removido` ou `remocao_pendente`). A action só escolhe o
+texto pelo desfecho e, na recusa, esvazia os campos que ainda tinham o valor da IA (`limparCamposDaIa`). A edição só encolhe a origem
+(`origemAposEdicao`; o gatilho faz o mesmo como rede); o detalhe mostra "IA · conferido em {data}" por valor e as versões listam a origem pelos
+rótulos. A origem não vai ao PDF do prontuário (guarda de texto em `prontuario-pdf.test.ts`).

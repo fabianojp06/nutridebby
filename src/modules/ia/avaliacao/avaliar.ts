@@ -107,7 +107,7 @@ export async function avaliar(o: { dir: string; modelos: readonly ModeloIA[]; te
         m.errosDoProvedor[`preparo:${e instanceof PreparoError ? e.motivo : 'erro'}`] = (m.errosDoProvedor[`preparo:${e instanceof PreparoError ? e.motivo : 'erro'}`] ?? 0) + 1;
         continue;
       }
-      const pedido: PedidoLeitura = { modelo, geo: o.geo, sistema: SISTEMA_LEITURA, instrucao: INSTRUCAO_LEITURA, arquivo, schema: SCHEMA_LEITURA, maxTokens: MAX_TOKENS_LEITURA, esforco: o.esforco };
+      const pedido: PedidoLeitura = { modelo, geo: o.geo, finalidade: 'exame', sistema: SISTEMA_LEITURA, instrucao: INSTRUCAO_LEITURA, arquivo, schema: SCHEMA_LEITURA, maxTokens: MAX_TOKENS_LEITURA, esforco: o.esforco };
       const maximo = custoMaximoDoArquivo(modelo, o.geo, arquivo);
       if (gastoReal + Math.ceil(maximo * 1.1) > o.tetoMicroUsd) {
         parou = true;

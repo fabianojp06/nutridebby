@@ -21,7 +21,7 @@ function doAmbiente(nome: string, padraoDev: string): string {
 const SEGREDO = doAmbiente('EVOLUTION_WEBHOOK_SECRET', 'dev-webhook-secret-com-pelo-menos-32-caracteres');
 const BANCO = doAmbiente('DATABASE_URL', 'postgres://nutri_app:dev-app@localhost:54329/nutri');
 
-async function comBanco<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+export async function comBanco<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   const pool = new Pool({ connectionString: BANCO, max: 1 });
   try {
     return await fn(drizzle({ client: pool, schema }));

@@ -43,7 +43,7 @@ const CONTROLE = /\p{Cc}/gu;
 // ("ht\u200btps://…"). Somem antes da busca de links.
 const INVISIVEL = /[\p{Cf}\p{Cs}]/gu;
 /** Texto da IA → texto puro de uma linha (spec §5.8, 3 e 4): sem link, sem controle nem invisível, espaços colapsados. */
-function limpar(s: string): string {
+export function limpar(s: string): string {
   const palavras = s.normalize('NFC').replace(INVISIVEL, '').replace(CONTROLE, ' ').replace(/\s+/g, ' ').trim().split(' ');
   return palavras.filter((p) => !LINK.test(p)).join(' ');
 }
