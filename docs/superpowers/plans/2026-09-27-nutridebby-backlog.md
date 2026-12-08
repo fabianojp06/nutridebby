@@ -847,6 +847,28 @@ Itens de fechamento e pós-plano (todos fora do que está no ar):
 | P21-B9 | Pacotes do advogado (E-09, itens 2 a 6) e do CRN-3 (CRN-P21-1 a 3), via orquestradora | spec §10, AF-P2, AF-P3 | ⬜ espera resposta |
 | P21-B10 | Textos da Central de Ajuda e do manual do usuário (rascunhos): [`docs/manual-usuario/2026-12-08-proposta-plano-21.md`](../../manual-usuario/2026-12-08-proposta-plano-21.md) | AF-P5 | 🔄 entregue como proposta, a publicar pelo dono |
 
+### Plano 26 — Relatórios e recepcionista (PD-100 e PD-101)
+
+Plano 26 ([`2026-11-17-nutridebby-26-relatorios-recepcionista.md`](2026-11-17-nutridebby-26-relatorios-recepcionista.md), Tarefas 1 a 12), a partir da spec [v0.3](../specs/2026-11-17-nutridebby-26-relatorios-recepcionista-design.md) (US-480 a US-496; RN-480 a RN-519; RE-D1 a RE-D73). Em produção: PR 1 (relatórios), PR 2 (#84, fundação da recepção, `0138`/`0139`), PR 3 (#100, telas de trabalho) e PR 4 (#112, Equipe ligada em 07/12/2026, 15h05). Runbook: [`docs/operacao/recepcao.md`](../../operacao/recepcao.md); pendências: [`docs/operacao/pendencias-fechamento-21-26.md`](../../operacao/pendencias-fechamento-21-26.md).
+
+| ID | Tarefa | Refs | Depende de | Resp. | Prior. | Status |
+|---|---|---|---|---|---|---|
+| PD-100 | Relatórios (pacientes, atendimentos, planos, agenda, financeiro, ranking), período, local, CSV e impressão | US-480 a US-487 | — | Dev | M | ✅ PR 1 e PR 3 (filtro de local, retornos previstos) |
+| PD-101 | Recepcionista com permissões: banco com negação por padrão, convite, termo de confidencialidade, 2FA, cadastro, agenda, Financeiro opcional, Relatórios, desativação | US-488 a US-496 | PD-100 | Dev | M | ✅ PR 2, PR 3 e PR 4 (Equipe ligada) |
+
+Itens de fechamento e pós-plano:
+
+| ID | Item | Origem | Status |
+|---|---|---|---|
+| P26-B1 | **Marcador de quem criou a consulta (coluna nova, migration):** hoje os lembretes de 24 h e 2 h de uma consulta online criada pela recepção levam o link da sala ao e-mail que ela digitou, que a nutricionista não conferiu. Corrigir: o marcador, para o lembrete esperar a conferência do e-mail pela nutricionista. Risco aceito: `docs/operacao/recepcao.md`, "Risco aceito" | RE-D37, revisão do #100 | ⬜ próximo passo, exige migration e OK do dono |
+| P26-B2 | Conferência em produção da recepção (conta de teste, convite real, primeiro acesso, desativação), runbook para o dono | `docs/operacao/recepcao.md` | ⬜ o dono executa |
+| P26-B3 | CS-484: duas semanas com uma recepcionista da Debby, registradas no runbook | spec CS-484 | ⬜ combinar com a Debby |
+| P26-B4 | Pacote do advogado (E-09) e do CRN-3 (P-R1 a P-R5 e o termo 1.0), via orquestradora | spec §15 | ⬜ espera resposta |
+| P26-B5 | "Fora" da spec §2.2 que viram backlog: drill-down dos relatórios; gráficos e comparação com o ano anterior; relatório agendado por e-mail; "Equipe 2" (outros papéis e permissões finas); push e e-mail de aviso para a recepção; tela de registro de login da equipe; frase sobre a equipe no termo do paciente (P-R3) | spec §2.2 | ⬜ |
+| P26-B6 | Manual do usuário e Central de Ajuda (recepção e nutricionista): [`docs/manual-usuario/2026-12-08-proposta-plano-26.md`](../../manual-usuario/2026-12-08-proposta-plano-26.md) | T12 | 🔄 entregue como proposta, a publicar pelo dono |
+| P26-B7 | Nome completo e CRN-4 da Debby em Configurações > Perfil e marca: valem só para o carimbo das mensagens (CH-D56); não são pré-requisito da recepção | CH-D56 | ⬜ Debby preenche |
+| P26-B8 | Tabela "Textos de interface e mensagens" do Plano 26 no fim da spec de histórias, e CLAUDE.md (frases "Plano 26" das regras 1, 2 e 8): fora desta rodada, ver pendências | T12 | ⬜ |
+
 ## Pós-MVP — Fase 3 (Engajamento) e Fase 4 (Expansão)
 
 Itens **confirmados pelo dono em 03/10/2026**, a **especificar com brainstorming depois do Plano 05** (espelham o painel; não entram na contagem do MVP). Todos com IA ou dado de saúde enviado a terceiros exigem, ao especificar: suboperador declarado no DPA e no aviso de privacidade (LGPD), provedor sem retenção, cota/custo por tenant, nada de conteúdo em log e auditoria.

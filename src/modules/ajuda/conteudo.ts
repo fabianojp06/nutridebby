@@ -830,6 +830,7 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'configuracoes',
+    // 18 = Fechamento do Plano 26 (T12): o cartão "Equipe" (convidar a recepção) no resumo e no passo dos cartões (+1 sobre a main);
     // 17 = Plano 19 (seed USDA): a USDA no resumo do cartão "Alimentos" (+1 sobre a main, no rebase);
     // 16 = Plano 29 (T8b): o cartão "Google Agenda" (+1 sobre a main, no rebase);
     // 15 = Plano 19: a biblioteca do plano no resumo (cartões novos; +1 sobre a main, no rebase);
@@ -840,12 +841,12 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 17,
+    versao: 18,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
       // Plano 22 (T12, Minor da T10b): o cartão "Prescrição" só aparece com os documentos liberados
-      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos (TACO, USDA e os seus), modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
+      resumo: 'Perfil e marca, dados para documentos, horários, locais de atendimento, atendimento por mensagens, WhatsApp, alimentos (TACO, USDA e os seus), modelos, a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência), site profissional, formulários para imprimir, segurança, equipe (convite e acessos da recepção), exames do consultório, prescrição (com os documentos liberados), Google Agenda e o tema do painel. As dúvidas da IA Nutri para pacientes chegam à fila "Dúvidas da IA Nutri", em Mensagens.',
       secoes: [
         {
           titulo: 'Perguntas comuns',
@@ -881,7 +882,7 @@ export const GUIAS: readonly Guia[] = [
     },
     passos: [
       // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
-      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte das configurações. "Exames": catálogo e modelos. "Locais de atendimento": onde atende. "Atendimento por mensagens": horário. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco. "Google Agenda": horários no Google.' },
+      { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte. "Exames": catálogo e modelos. "Locais de atendimento": onde atende. "Atendimento por mensagens": horário. "Equipe": a recepção. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco. "Google Agenda": horários.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)
@@ -1376,11 +1377,11 @@ export const GUIAS: readonly Guia[] = [
     // (17/11/2026). O tour mostra todos os passos em qualquer tela do Financeiro: o passo cujo alvo não está na tela abre
     // no centro, e por isso o título dos passos de outras telas começa pelo nome da tela.
     id: 'financeiro',
-    versao: 2, // Plano 23 (T11, T12): o filtro de local em Lançamentos, Relatórios e no CSV
+    versao: 3, // 3 = fechamento do Plano 26 (T12): a permissão do Financeiro da recepção; 2 = Plano 23 (T11, T12): o filtro de local em Lançamentos, Relatórios e no CSV
     padrao: /^\/painel\/financeiro(\/.*)?$/,
     titulo: 'Financeiro',
     ajuda: {
-      resumo: 'O caixa do consultório: o saldo, o que entrou e saiu no mês, os pagamentos pendentes dos pacientes e os relatórios. Só você vê; nada é enviado ao paciente.',
+      resumo: 'O caixa do consultório: o saldo, o que entrou e saiu no mês, os pagamentos pendentes dos pacientes e os relatórios. Só você vê, e a pessoa da recepção que você autorizar em Configurações, Equipe; nada é enviado ao paciente.',
       secoes: [
         {
           titulo: 'Para começar',
@@ -1399,6 +1400,8 @@ export const GUIAS: readonly Guia[] = [
             'A categoria Consultas pode mudar de nome, mas não pode ser arquivada nem excluída.',
             'Um lançamento recebido ou pago conta no mês do pagamento; em aberto, no mês do vencimento.',
             'Se você incluir o nome dos pacientes no CSV, o download fica registrado no Histórico de acessos de cada paciente.',
+            // Fechamento do Plano 26 (RE-D47, RE-D61): a permissão é da Equipe; Configurações do Financeiro e a cobrança da consulta seguem só da nutricionista
+            'A recepção só abre o Financeiro se você marcar "Permitir acesso ao Controle Financeiro" em Configurações, Equipe. As configurações do Financeiro e a cobrança de cada consulta continuam só suas; tirar a permissão vale a partir da próxima tela que a pessoa abrir.',
             // Plano 23 (US-416, RN-437, AG-D79)
             'O filtro de local vale para os lançamentos ligados a uma consulta: "Sem local" reúne os outros. O saldo, o Resumo e o fluxo de caixa são do consultório inteiro. Os locais arquivados com lançamento aparecem em "Arquivados".',
           ],
