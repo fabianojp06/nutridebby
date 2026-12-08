@@ -83,7 +83,7 @@ os valores marcados "10A" abaixo. **Atualização do Plano 11** (`2efa27b`, PR #
 | `exclude` | Com `CI`, também os `*.tempo.test.ts` | Os **testes que medem tempo** (p95 da busca, RNF-01, em `busca.tempo.test.ts`; tempo linear do SVG em `logo.tempo.test.ts`; desde o Plano 19, a busca por nutriente e os equivalentes em `busca.tempo.test.ts`, p95 ≤ 500 ms, e o recálculo por tecla do editor com 50 refeições e 400 itens em `src/app/painel/planos/editor/estado.tempo.test.ts`, p95 < 16 ms; desde o Plano 25, PR 3, um recado a 500 destinatários numa transação em menos de 5 s, RNF-442, em `src/modules/mensagens/recados.tempo.test.ts`) rodam no CI depois da suíte, sozinhos: `pnpm test:tempo` (`VITEST_SO_TEMPO=1`, só esses arquivos, `fileParallelism: false`). Ao lado dos outros workers, a cota de 4 vCPU do runner pausa o grupo e o teste mede a pausa (CI do PR #34: p95 de 434 e 575 ms com o `acesso.test.ts` ao lado; 46–78 ms sozinho). Local: `pnpm test` roda tudo |
 | `globalSetup` | `test/global-setup.ts` | Sobe **um** Postgres para a suíte inteira |
 | `setupFiles` | `test/setup.ts` | Variáveis de ambiente de teste em cada arquivo |
-| `hookTimeout` | 120 s | Subir o container e rodar todas as migrations leva tempo |
+| `hookTimeout` | 120 s | Subir o container e rodar todas as migrations leva tempo. Um `afterAll` preso (`pool.end()` espera a conexão em uso) também espera isso; o `statement_timeout` do papel da aplicação (ponto 6 do `global-setup`) é quem o solta antes |
 | `testTimeout` | 30 s | Testes de integração com banco real |
 | `maxWorkers` | 3, só com `CI` (`test/arquivos-de-tempo.ts`) | O contêiner do job no runner próprio enxerga 8 núcleos numa cota de 4; o padrão daria 7 workers e expôs um deadlock de DDL do `rls-guard.test.ts` contra outro arquivo, que o SUS-100 corrigiu (banco próprio para DDL, `test/ddl.ts`). Local: o padrão do Vitest |
 | `resolve.tsconfigPaths` | `true` | O alias `@/` funciona nos testes |
@@ -136,7 +136,7 @@ Pontos que importam:
    (`DROP DATABASE … WITH (FORCE)`); `pool` é o superusuário, como `ownerDatabaseUrl`. O clone tem o mesmo catálogo.
    O `TEMPLATE` não copia a ACL do banco (`datacl`), então o helper reaplica o que o `ensureAppLogin` faz no banco
    compartilhado: `GRANT CONNECT` ao role da aplicação e `REVOKE TEMPORARY … FROM PUBLIC`. Configurações por banco
-   (`pg_db_role_setting`) o projeto não usa. Se as migrations, as fixtures ou o banco-modelo falharem, o setup para o
+   (`pg_db_role_setting` com `setdatabase` de um banco) o projeto não usa; a de papel, do ponto 6, vale no cluster todo e por isso chega aos clones. Se as migrations, as fixtures ou o banco-modelo falharem, o setup para o
    contêiner antes de relançar (o erro do modelo cita o SUS-100).
    **Por quê:** os testes de "a guarda funciona" (`rls-guard.test.ts`, `audit-guard.test.ts`) fazem `drop policy`,
    `create policy` e `drop trigger` em tabelas reais dentro de `begin`/`rollback`, o que pega `AccessExclusiveLock` até
@@ -155,6 +155,22 @@ Pontos que importam:
    comentários e os arquivos com cluster próprio (que importam `novoPostgres`: `test/global-setup.ts`,
    `src/db/migrate-owner.test.ts` e `src/modules/plataforma/ia-nutri-pausa.test.ts`, lista conferida pelo próprio
    teste). Controle positivo no mesmo arquivo: textos de exemplo com cada forma de DDL e sem o import são acusados.
+
+6. **Teto de consulta no papel da aplicação (08/12/2026).** Depois das migrations e das fixtures, o setup roda
+   `ALTER ROLE nutri_app SET statement_timeout = '60s'` (`aplicarStatementTimeoutDoApp`, `STATEMENT_TIMEOUT_APP` em
+   `test/postgres-teste.ts`). **Por quê:** em 07/12 o lote de 200 de `automatico-job.test.ts` pegou um plano ruim (sem
+   estatísticas do planner) e a consulta rodou por minutos; o `afterAll` ficou preso em `pool.end()` e o CI estourou
+   120 s e 300 s. Agora uma consulta presa falha com **SQLSTATE 57014** (`canceling statement due to statement timeout`),
+   o teste vermelho aponta a consulta e o `afterAll` termina. Vale só para `nutri_app` (o que o app e o worker usam nos
+   testes); o superusuário, que roda migrations, seed e fixtures (e a carga dos 6.622 alimentos), **não** tem teto.
+   Os testes que criam o próprio cluster (`migrate-owner.test.ts`, `ia-nutri-pausa.test.ts`) não são afetados.
+   **Valor:** medido com `log_min_duration_statement` no papel, sobre `src/db`, `src/modules/questionarios`,
+   `src/modules/agenda`, `src/modules/alimentos`, `src/modules/google-agenda` e `test/isolamento.test.ts` (1.224 testes):
+   a maior instrução legítima levou **2,2 s** (um `commit`), a segunda 1,1 s, e o resto menos. 60 s é 27x o maior e
+   cabe antes do `hookTimeout` de 120 s e do limite do job; no CI, com steal de CPU, a folga é grande. Se um teste
+   legítimo passar a se aproximar disso, meça de novo antes de subir o valor. Quem precisa de um prazo menor num teste
+   usa `SET statement_timeout`/`SET LOCAL` na própria sessão (`src/db/statement-timeout.test.ts` prova o mecanismo:
+   `SHOW` do papel, 57014 com `pg_sleep` e dono sem teto). `lock_timeout` e `deadlock_timeout` seguem como estavam.
 
 `test/setup.ts` define `NODE_ENV=test`, `APP_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `EMAIL_FROM`, `MAILPIT_URL`,
 `FILE_URL_SECRET`, as chaves de teste do Turnstile e um `DATA_DIR` temporário por arquivo (`mkdtempSync`),

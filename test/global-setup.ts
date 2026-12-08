@@ -2,7 +2,7 @@ import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import type { TestProject } from 'vitest/node';
 import { Pool } from 'pg';
 import { runMigrations } from '../src/db/migrate';
-import { novoPostgres, uriDoPostgres, urlDoBanco } from './postgres-teste';
+import { STATEMENT_TIMEOUT_APP, aplicarStatementTimeoutDoApp, novoPostgres, uriDoPostgres, urlDoBanco } from './postgres-teste';
 
 let container: StartedPostgreSqlContainer | undefined;
 
@@ -51,6 +51,9 @@ export async function setup(project: TestProject) {
       -- forçar a vítima. Não existe em produção e nunca deve virar migration.
       GRANT SET ON PARAMETER deadlock_timeout TO nutri_app_role;
     `);
+    // Rede de segurança da suíte: consulta presa no papel da aplicação falha com 57014 em vez de pendurar o teste e o
+    // afterAll (pool.end() espera a conexão em uso). Só nutri_app; o dono (migrations, seed, fixtures) fica sem teto.
+    await aplicarStatementTimeoutDoApp(owner, STATEMENT_TIMEOUT_APP);
     await owner.end();
 
     // SUS-100: modelo dos bancos próprios dos testes que fazem DDL em tabela real (test/ddl.ts). Congelado aqui, antes de
