@@ -18,7 +18,7 @@ describe('status.ts (Plano 23, AG-D57)', () => {
 
 const base: Consulta = {
   id: '1', patientId: 'p', paciente: 'Ana Souza', pacienteNovoPublico: false, inicio: new Date('2026-10-16T19:00:00Z'), fim: new Date('2026-10-16T20:00:00Z'), modalidade: 'presencial',
-  linkOnline: null, status: 'solicitada', origem: 'paciente', confirmadaVia: null, canceladoPor: null, pedidoRemarcacaoEm: null, remarcadaDe: null, localId: null, local: null,
+  linkOnline: null, status: 'solicitada', origem: 'paciente', confirmadaVia: null, canceladoPor: null, pedidoRemarcacaoEm: null, remarcadaDe: null, localId: null, criadoPorRecepcao: null, local: null,
 };
 
 describe('Plano 23 (T6a): o pedido nos selos e no portal (AG-D43, AG-D44, RN-427)', () => {

@@ -1,0 +1,2 @@
+ALTER TABLE "appointments" ADD COLUMN "criado_por_recepcao" boolean;--> statement-breakpoint
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_criado_por_recepcao_valido" CHECK ("appointments"."criado_por_recepcao" is null or "appointments"."criado_por_recepcao" = true);

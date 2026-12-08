@@ -227,6 +227,11 @@ deve respeitar essa ordem.
 O paciente age sem login pela página `/consulta/<token>` (`src/app/consulta/[token]/`). O link vai em todo e-mail de
 lembrete e de "Consulta marcada". **Nunca** vai por WhatsApp (decisão do dono de 02/10/2026, INT-01).
 
+Plano 26 (R-500): consulta com `appointments.criado_por_recepcao = true` (marcada na sessão `recepcao`, gatilho
+`appointments_marcador_criador`, migration 0164) não leva a sala da chamada: `salaLiberada` (`notificacoes/mensagens.ts`) tira o link
+do e-mail e do texto do WhatsApp, `abrirLinkConsulta` devolve `linkChamada` nulo e o portal (`paraPaciente`) devolve `linkOnline`
+nulo. O "Consulta marcada" da recepção em consulta online já era desligado (`avisaMarcada`). Sem backfill e sem limpeza pela tela.
+
 Formato do token (`src/modules/agenda/link-consulta.ts`, `assinarLinkConsulta`):
 
 | Bytes | Conteúdo |

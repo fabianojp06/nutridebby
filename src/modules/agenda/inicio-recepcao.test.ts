@@ -67,7 +67,7 @@ describe('inicioDaRecepcao (RN-514)', () => {
     expect(consultas.length).toBeGreaterThan(0);
     for (const c of consultas) {
       expect(Object.keys(c).sort()).toEqual(
-        ['canceladoPor', 'confirmadaVia', 'fim', 'id', 'inicio', 'linkOnline', 'local', 'localId', 'modalidade', 'origem', 'paciente', 'pacienteNovoPublico', 'patientId', 'pedidoRemarcacaoEm', 'remarcadaDe', 'status'].sort(),
+        ['canceladoPor', 'confirmadaVia', 'criadoPorRecepcao', 'fim', 'id', 'inicio', 'linkOnline', 'local', 'localId', 'modalidade', 'origem', 'paciente', 'pacienteNovoPublico', 'patientId', 'pedidoRemarcacaoEm', 'remarcadaDe', 'status'].sort(),
       );
       expect(JSON.stringify(c)).not.toContain('motivo da nutricionista');
     }

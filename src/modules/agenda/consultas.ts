@@ -39,6 +39,8 @@ export type Consulta = {
   remarcadaDe: string | null;
   /** Plano 23 (RN-407): nulo só na consulta anterior ao Plano 23 (o detalhe mostra "Consultório (endereço do perfil)"). */
   localId: string | null;
+  /** Plano 26 (R-500): marcada pela sessão da recepção; sem a sala nos avisos, na página do link e no portal. */
+  criadoPorRecepcao: boolean | null;
   /**
    * Nome e tipo do local, só nas leituras da equipe (`listarAgenda`, `buscarConsulta`/`listarConsultas` na sessão `nutri`);
    * nas outras, nulo: o portal e o link leem o local pela projeção `app_local_da_consulta` (RN-406), nunca pela tabela.
@@ -244,6 +246,7 @@ export const COLUNAS_SEM_MOTIVO = {
   createdAt: appointments.createdAt,
   updatedAt: appointments.updatedAt,
   localId: appointments.localId,
+  criadoPorRecepcao: appointments.criadoPorRecepcao, // só o marcador (R-500); a recepção pode lê-lo, não o muda
 };
 
 /** Consulta travada para escrita; outro tenant ou outro paciente (RLS) → não encontrada. */
@@ -334,6 +337,7 @@ const COLUNAS_DA_CONSULTA = {
   pedidoRemarcacaoEm: appointments.pedidoRemarcacaoEm,
   remarcadaDe: appointments.remarcadaDe,
   localId: appointments.localId,
+  criadoPorRecepcao: appointments.criadoPorRecepcao,
 };
 /**
  * Plano 26 (RN-509, revisão RLS #1): `semLink` — a recepção nunca seleciona `link_online` (pode ser a sala fixa do local, que não
@@ -365,6 +369,7 @@ const comoConsulta = ({ c, paciente, origemPaciente, nascimento, localNome, loca
   pedidoRemarcacaoEm: c.pedidoRemarcacaoEm,
   remarcadaDe: c.remarcadaDe,
   localId: c.localId,
+  criadoPorRecepcao: c.criadoPorRecepcao,
   local: localNome && localTipo ? { nome: localNome, tipo: localTipo as TipoDeLocal } : null,
 });
 

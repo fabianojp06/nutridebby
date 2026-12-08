@@ -622,6 +622,7 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_patients_da_recepcao: { decisao: 'só recepcao', motivo: 'RN-508, RE-D41: lista branca das colunas de patients' },
   app_patient_cadastro_da_recepcao: { decisao: 'só recepcao', motivo: 'RN-508, RE-D38, RE-D41: lista branca das colunas do cadastro (sem observação nem identidade de gênero)' },
   app_appointments_da_recepcao: { decisao: 'só recepcao', motivo: 'RN-509, RE-D41, RE-D59, RE-D62: lista branca de colunas e de passagens de situação' },
+  app_appointments_marcador_criador: { decisao: 'só recepcao', motivo: 'RE-D37, R-500: grava o marcador criado_por_recepcao só na sessão recepcao (INSERT); a recepção não o muda e nenhum papel o liga depois' },
   app_tenants_so_nutri: { decisao: 'só recepcao', motivo: 'RN-512: a recepção não muda o consultório' },
   app_retorno_das_consultas: { decisao: 'como nutri', motivo: 'RN-510: SECURITY DEFINER (molde 0083), nutri e recepcao; só o selo de retorno de consulta visível' },
   app_previsoes_de_retorno: { decisao: 'como nutri', motivo: 'RN-510: SECURITY DEFINER (molde 0083), nutri e recepcao; só a previsão de paciente visível' },

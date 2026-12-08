@@ -40,7 +40,7 @@ const paraPaciente = (c: Consulta, tenant: TenantAgenda, agora: Date, local: Loc
   inicio: c.inicio,
   fim: c.fim,
   modalidade: c.modalidade,
-  linkOnline: c.linkOnline,
+  linkOnline: c.criadoPorRecepcao === true ? null : c.linkOnline, // R-500: marcada pela recepção, sem a sala
   status: c.status,
   situacao: situacaoNoPortal(c, tenant, agora),
   pedido: ehPedido(c),
