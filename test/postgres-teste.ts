@@ -27,3 +27,17 @@ export function urlDoBanco(ownerUrl: string, nome: string): string {
   u.pathname = `/${nome}`;
   return u.toString();
 }
+
+/**
+ * Teto de `statement_timeout` do papel da aplicação (`nutri_app`) no Postgres de teste. Medido em 08/12/2026 (src/db,
+ * src/modules/questionarios, agenda, alimentos, google-agenda, isolamento; `log_min_duration_statement` no papel): a maior
+ * consulta legítima levou 2,2 s (um `commit`) e as demais ficaram abaixo de 1,1 s. 60 s é 27x isso, cobre o steal de CPU
+ * do CI e ainda estoura antes do `hookTimeout` (120 s) e do limite do job: o 57014 chega com o `afterAll` ainda vivo.
+ */
+export const STATEMENT_TIMEOUT_APP = '60s';
+
+/** `ALTER ROLE nutri_app SET statement_timeout`: vale para as conexões novas, em qualquer banco do cluster (inclusive os clones de test/ddl.ts). */
+export async function aplicarStatementTimeoutDoApp(owner: { query: (sql: string) => Promise<unknown> }, valor: string): Promise<void> {
+  if (!/^\d+(ms|s|min)?$/.test(valor)) throw new Error(`statement_timeout inválido: ${valor}`);
+  await owner.query(`ALTER ROLE nutri_app SET statement_timeout = '${valor}'`);
+}
