@@ -22,6 +22,17 @@ export type Guia = {
 };
 
 export const ID_BOAS_VINDAS = 'boas-vindas';
+
+/**
+ * Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatório da balança para "Perguntas comuns" do guia
+ * `avaliacao-fisica`. DORMENTE: não está em `GUIAS` enquanto `LEITURA_BIOIMPEDANCIA.liberada` for `false` (o bloco não aparece
+ * em nenhuma tela, e o guia dizer que aparece seria falso). Este arquivo é lido por componentes `'use client'`, que não podem
+ * importar a liberação (LB-D39): por isso o PR 4 (T12) acrescenta o item ao guia junto com a linha `liberada: true`, e um teste
+ * (`conteudo.test.ts`) quebra se a função for ligada sem o item. Sem subir a versão do guia, sem passo de tour (o painel só
+ * existe com a função liberada, a IA ativa, o aditivo 1.3 e a autorização do paciente), como no Plano 11, no 14B-2 e na D20.
+ */
+export const ITEM_GUIA_LEITURA_BIA =
+  'Quando o consultório usa IA e o paciente autorizou, o bloco "Ler o relatório da balança com IA" aparece em "Composição corporal" > "Bioimpedância". Você confere cada valor antes de salvar; o relatório fica anexado como "Laudo do equipamento".';
 const ID = '[0-9a-f-]{36}';
 
 export const GUIAS: readonly Guia[] = [

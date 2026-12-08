@@ -3,7 +3,8 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ID_GUIA } from '@/modules/plataforma/preferencias-tipos';
 import { EQUIPE_LIGADA } from '@/modules/plataforma/equipe-textos';
-import { GUIAS, guiaDaRota, guiasDoPapel, ID_BOAS_VINDAS, ID_TOUR_DO_INICIO, papeisDoGuia, precisaDoGuia } from './conteudo';
+import { LEITURA_BIOIMPEDANCIA, MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
+import { GUIAS, guiaDaRota, ITEM_GUIA_LEITURA_BIA, guiasDoPapel, ID_BOAS_VINDAS, ID_TOUR_DO_INICIO, papeisDoGuia, precisaDoGuia } from './conteudo';
 
 // code review do PR 2 do Plano 26: o valor real de EQUIPE_LIGADA, salvo quando um teste liga (`equipe.ligada`)
 const equipe = vi.hoisted(() => ({ ligada: null as boolean | null }));
@@ -848,3 +849,32 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(GUIAS.find((x) => x.id === 'seguranca')!.versao).toBe(1);
   });
 });
+
+describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatório da balança no guia avaliacao-fisica', () => {
+  const guia = () => GUIAS.find((g) => g.id === 'avaliacao-fisica')!;
+  const perguntas = () => guia().ajuda.secoes.find((x) => x.titulo === 'Perguntas comuns')!.itens;
+
+  it('o item cita só nomes que existem na tela e não promete diagnóstico, meta nem conduta', () => {
+    const citados = [...ITEM_GUIA_LEITURA_BIA.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(citados).toEqual(['Ler o relatório da balança com IA', 'Composição corporal', 'Bioimpedância', 'Laudo do equipamento']);
+    const fonte = readFileSync('src/modules/pacientes/antropometria-constantes.ts', 'utf8');
+    for (const c of citados) expect(fonte, c).toContain(c);
+    expect(MSG_LEITURA_BIA.titulo).toBe(citados[0]);
+    expect(ITEM_GUIA_LEITURA_BIA.length).toBeLessThanOrEqual(300);
+    expect(ITEM_GUIA_LEITURA_BIA).not.toMatch(/diagn[óo]stic|recomend|\bideal\b|\bmeta\b/i);
+  });
+
+  it('dormente: enquanto a função está desligada, o guia fica como está (versão, passos e perguntas)', () => {
+    if (LEITURA_BIOIMPEDANCIA.liberada) return; // ligada: o teste seguinte exige o item
+    expect(perguntas()).not.toContain(ITEM_GUIA_LEITURA_BIA);
+    expect(guia().ajuda.secoes.flatMap((x) => x.itens).join(' ')).not.toMatch(/relatório da balança/i);
+  });
+
+  it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão e sem passo de tour para o painel', () => {
+    if (!LEITURA_BIOIMPEDANCIA.liberada) return;
+    expect(perguntas()).toContain(ITEM_GUIA_LEITURA_BIA);
+    expect(guia().versao).toBe(2);
+    expect(guia().passos.map((p) => p.alvo)).not.toContain('leitura-bia');
+  });
+});
+

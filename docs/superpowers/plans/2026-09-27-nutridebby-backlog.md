@@ -869,6 +869,26 @@ Itens de fechamento e pós-plano:
 | P26-B7 | Nome completo e CRN-4 da Debby em Configurações > Perfil e marca: valem só para o carimbo das mensagens (CH-D56); não são pré-requisito da recepção | CH-D56 | ⬜ Debby preenche |
 | P26-B8 | Tabela "Textos de interface e mensagens" do Plano 26 no fim da spec de histórias, e CLAUDE.md (frases "Plano 26" das regras 1, 2 e 8): fora desta rodada, ver pendências | T12 | ⬜ |
 
+### Plano 21B — Leitura do relatório da balança pela IA (PD-44): adiados e pendências
+
+Plano 21B ([`2026-11-24-nutridebby-21b-laudo-balanca.md`](2026-11-24-nutridebby-21b-laudo-balanca.md)). PR 1 (#109) e PR 2
+(#111) em produção, dormentes; PR 3 (avaliação com 20 relatórios fictícios e ajuda) preparado; PR 4 (a linha `liberada: true`)
+espera a avaliação aprovada (CS-640) e a decisão do dono. Fica para depois, sem prazo:
+
+- Leitura também no detalhe da avaliação (LB-D14) e recorte do relatório na tela (LB-D13).
+- Campos a mais do que os 14 de `CAMPOS_LIDOS_PELA_IA` (R-647).
+- Envio do relatório pelo próprio paciente.
+- Rasterização do PDF para o "relatório ao lado" (hoje a imagem vai ao lado; o PDF abre em outra aba).
+- Gatilho adiado da §17.2 e gatilho de nascimento de `ia_tarefas` (m3).
+- `Sec-Fetch-Site` na rota do anexo do Plano 21 (m4).
+- "Já preenchido: {valor}" no painel (m6) e marca de origem sob o campo na edição (m8).
+- `NOT VALID` nos CHECKs novos, se o `ALTER` pesar (m9).
+- Da revisão de normas (pacote E-09): o prazo de **08/01/2027** da LB-D47 (CRN sem resposta: decisão do dono), as notas de
+  classificação guardadas por até 7 anos e a rotação das cópias no aviso de privacidade (M-1 e M-7).
+- Central de Ajuda (artigo "Ler o relatório da balança com IA") e manual do usuário (aba nova): escritos fora do repositório,
+  publicados só depois do deploy do PR 4. Item do guia `avaliacao-fisica` pronto e dormente (`ITEM_GUIA_LEITURA_BIA`): entra
+  em "Perguntas comuns" junto com o PR 4, sem subir a versão.
+
 ## Pós-MVP — Fase 3 (Engajamento) e Fase 4 (Expansão)
 
 Itens **confirmados pelo dono em 03/10/2026**, a **especificar com brainstorming depois do Plano 05** (espelham o painel; não entram na contagem do MVP). Todos com IA ou dado de saúde enviado a terceiros exigem, ao especificar: suboperador declarado no DPA e no aviso de privacidade (LGPD), provedor sem retenção, cota/custo por tenant, nada de conteúdo em log e auditoria.

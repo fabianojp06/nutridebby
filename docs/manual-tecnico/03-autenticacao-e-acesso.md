@@ -259,7 +259,7 @@ da mesa com o "Preparando o PDF…" na tela e a sessão só cai nas 8 h). Duas c
 
 ### Prazos de teste (`SESSAO_TESTE_MS`, só E2E)
 
-`src/lib/sessao-prazos.ts`: `prazosDaRequisicao(headers)` devolve os prazos de produção, salvo com a variável `SESSAO_TESTE_MS` **e** o cookie `nd_sessao_teste=1` no pedido — aí `prazosDeTeste(ms)`: inatividade = `ms`, aviso na metade, cadência 1/6, limite 16×. O E2E sobe o `next start` com `SESSAO_TESTE_MS=30000` (`playwright.config.ts`) e só `e2e/sessao-equipe.spec.ts` grava o cookie: as outras specs seguem com 30 min. `src/env.ts` recusa a variável em produção (`emProducao`: `NODE_ENV=production` fora de localhost — o E2E roda `next start` em localhost, o mesmo critério do `IA_PROVEDOR` sandbox/fake; teste em `src/env.test.ts`). O hook de criação da sessão não conhece o cookie (usa os 30 min); `evaluateSession` e `slideSession` usam os prazos da requisição.
+`src/lib/sessao-prazos.ts`: `prazosDaRequisicao(headers)` devolve os prazos de produção, salvo com a variável `SESSAO_TESTE_MS` **e** o cookie `nd_sessao_teste=1` no pedido — aí `prazosDeTeste(ms)`: inatividade = `ms`, aviso na metade, cadência 1/6, limite 16×. O E2E sobe o `next start` com `SESSAO_TESTE_MS=60000` (`playwright.config.ts`) e só `e2e/sessao-equipe.spec.ts` grava o cookie: as outras specs seguem com 30 min. `src/env.ts` recusa a variável em produção (`emProducao`: `NODE_ENV=production` fora de localhost — o E2E roda `next start` em localhost, o mesmo critério do `IA_PROVEDOR` sandbox/fake; teste em `src/env.test.ts`). O hook de criação da sessão não conhece o cookie (usa os 30 min); `evaluateSession` e `slideSession` usam os prazos da requisição.
 
 ### `requireUser` e `requireUserComTenant` (`src/lib/session.ts`)
 

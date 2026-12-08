@@ -1014,6 +1014,44 @@ export const E2E_RECEPCAO_TERMO_NOVO = { email: 'recepcao-termo-novo-e2e@nutride
   await db.insert(consents).values({ userId: id, tenantId: t.id, termoVersao: 'sigilo-equipe-0.9', ip: null });
 }
 
+// Sessão da equipe (e2e/sessao-equipe.spec.ts, P12-14): contas PRÓPRIAS, num consultório NOVO por execução, para o spec do
+// aviso de inatividade não depender de nenhuma outra spec (as outras 40 entram na `nutri-e2e` e a recepção principal é
+// desativada/reiniciada por specs da Equipe: sessão revogada de fora, o prazo curto de 1 min deste spec não tem folga para
+// isso). Mesma forma das contas arquivadas: `user` e `equipe_membros` não se apagam, então a execução anterior fica com o
+// e-mail trocado por um arquivado. `E2E_SESSAO_RECEPCAO`: o 2FA de teste (o segredo da E2E_DOCS, `Secret.fromUTF8` no spec),
+// a linha de equipe_membros ativa (gravada pela sessão `nutri` com o ator) e o aceite do termo em vigor. Copiadas no spec.
+export const E2E_SESSAO_NUTRI = { email: 'sessao-nutri-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Nutri Sessão E2E' };
+export const E2E_SESSAO_RECEPCAO = { email: 'sessao-recepcao-e2e@nutridebby.test', password: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', nome: 'Recepção Sessão E2E' };
+{
+  const [t] = await db
+    .insert(tenants)
+    .values({ slug: `e2e-sessao-${sufixo}`, nomeExibicao: 'Consultório Sessão E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date() })
+    .returning({ id: tenants.id });
+  for (const cred of [E2E_SESSAO_NUTRI, E2E_SESSAO_RECEPCAO]) {
+    const [anterior] = await db.select({ id: user.id }).from(user).where(eq(user.email, cred.email));
+    if (anterior) await db.update(user).set({ email: `sessao-arquivada-${anterior.id}@nutridebby.test` }).where(eq(user.id, anterior.id));
+  }
+  const nutriId = randomUUID();
+  const recepcaoId = randomUUID();
+  await db.insert(user).values({ id: nutriId, name: E2E_SESSAO_NUTRI.nome, email: E2E_SESSAO_NUTRI.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: nutriId, accountId: nutriId, providerId: 'credential', password: await hashPassword(E2E_SESSAO_NUTRI.password) });
+  await db.insert(user).values({ id: recepcaoId, name: E2E_SESSAO_RECEPCAO.nome, email: E2E_SESSAO_RECEPCAO.email, emailVerified: true, appRole: 'recepcao', tenantId: t.id, twoFactorEnabled: true, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: recepcaoId, accountId: recepcaoId, providerId: 'credential', password: await hashPassword(E2E_SESSAO_RECEPCAO.password) });
+  await db.insert(twoFactor).values({
+    id: randomUUID(),
+    userId: recepcaoId,
+    verified: true,
+    secret: await symmetricEncrypt({ key: chave, data: E2E_SESSAO_RECEPCAO.totp }),
+    backupCodes: await symmetricEncrypt({ key: chave, data: JSON.stringify([]) }),
+  });
+  await withTenant(
+    { tenantId: t.id, role: 'nutri', actorUserId: nutriId },
+    (tx) => tx.insert(equipeMembros).values({ tenantId: t.id, userId: recepcaoId, papel: 'recepcao', financeiro: false, convidadaPor: nutriId }),
+    db,
+  );
+  await db.insert(consents).values({ userId: recepcaoId, tenantId: t.id, termoVersao: SIGILO_EQUIPE_TERMO, ip: null });
+}
+
 // Plano 26 (T7, RE-D69): o primeiro acesso da recepção (e2e/equipe-primeiro-acesso.spec.ts) num consultório NOVO por
 // execução, com o DPA aceito e uma nutricionista sem senha (só o ator do convite), e o convite criado pelo módulo da Equipe
 // (`convidarRecepcao`, a mesma transação da tela) para um e-mail novo por execução: com um e-mail fixo, a 2ª execução cairia

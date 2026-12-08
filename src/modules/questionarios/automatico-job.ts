@@ -110,26 +110,33 @@ export async function processarQuestionariosAutomaticos(db: Db, agora: Date, o: 
 
 type Falha = (err: unknown, etapa: string, id?: string) => void;
 
-/** (a) RN-533: os envios que faltam, só no consultório `ativa` com modelo automático. */
-async function criar(tx: Tx, tenantId: string, agora: Date, appUrl: string, r: ResultadoAutomatico, falha: Falha): Promise<void> {
-  // leitura comum, sem trava (QP-D52): o consultório suspenso não manda e-mail em nome de ninguém
-  const [t] = await tx.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.status !== 'ativa') return;
-  const modelo = await modeloAutomaticoNaTransacao(tx);
-  if (!modelo) return;
-  const snapshot = snapshotDoModelo(modelo);
+/** O modelo automático do consultório, como `modeloAutomaticoNaTransacao` o devolve. */
+type ModeloAutomatico = NonNullable<Awaited<ReturnType<typeof modeloAutomaticoNaTransacao>>>;
+
+/**
+ * RN-533: a consulta do lote — um paciente por vez (a consulta mais próxima), as consultas mais próximas primeiro, até
+ * `LOTE_POR_TENANT`. Sem travas (leitura comum). Exportada só para o teste de plano (`EXPLAIN` sem estatísticas).
+ */
+export function consultaDoLote(tx: Tx, modelo: ModeloAutomatico, agora: Date) {
 
   const doPaciente = eq(questionarioEnvios.patientId, appointments.patientId);
   const desteModelo = and(doPaciente, eq(questionarioEnvios.modeloId, modelo.id));
   const respondidoDesteModelo = and(desteModelo, eq(questionarioEnvios.situacao, 'respondido'));
   // RN-535 (1), QP-D10: o envio aberto de consulta cancelada com remarcação que serve vai para a consulta nova na manutenção
-  // desta rodada; um envio novo agora (para a nova ou outra consulta do paciente) mandaria um segundo e-mail e mataria o link
+  // desta rodada; um envio novo agora (para a nova ou outra consulta do paciente) mandaria um segundo e-mail e mataria o link.
+  // O conjunto de pacientes nessa situação não depende da consulta candidata: sai UMA vez por rodada (subconsulta sem
+  // correlação, que o planner executa uma só vez e liga por anti-junção), não por consulta candidata. Correlacionada por
+  // `patient_id`, a consulta × envio aberto × consulta nova era refeita para cada consulta visitada — sem estatísticas
+  // (tabelas recém-carregadas) o planner a escolhia em nested loops: ~8 milhões de visitas para 200 pacientes.
   const remarcacaoPendente = tx
-    .select({ x: sql`1` })
+    .select({ patientId: questionarioEnvios.patientId })
     .from(questionarioEnvios)
     .innerJoin(antiga, daAntiga)
     .innerJoin(nova, novaQueServe(agora))
-    .where(and(doPaciente, eq(questionarioEnvios.situacao, 'enviado'), eq(antiga.status, 'cancelada')));
+    .where(and(eq(questionarioEnvios.situacao, 'enviado'), eq(antiga.status, 'cancelada')))
+    .groupBy(questionarioEnvios.patientId)
+    .as('remarcacao_pendente');
+  const semRemarcacaoPendente = notExists(tx.select({ x: sql`1` }).from(remarcacaoPendente).where(eq(remarcacaoPendente.patientId, appointments.patientId)));
   const regra =
     modelo.quando === 'primeira'
       ? // `primeira`: sem atendimento registrado, sem envio respondido deste modelo e sem envio aberto dele (ENVIO_VISIVEL;
@@ -161,13 +168,25 @@ async function criar(tx: Tx, tenantId: string, agora: Date, appUrl: string, r: R
         sql`btrim(coalesce(${patients.email}, '')) <> ''`,
         // sem envio da consulta, em qualquer situação: um cancelado pela nutricionista não volta sozinho
         notExists(tx.select({ x: sql`1` }).from(questionarioEnvios).where(eq(questionarioEnvios.appointmentId, appointments.id))),
-        notExists(remarcacaoPendente),
+        semRemarcacaoPendente,
         regra,
       ),
     )
     .orderBy(appointments.patientId, asc(appointments.inicio), asc(appointments.id))
     .as('por_paciente');
-  const lote = await tx.select().from(porPaciente).orderBy(asc(porPaciente.inicio), asc(porPaciente.appointmentId)).limit(LOTE_POR_TENANT);
+  return tx.select().from(porPaciente).orderBy(asc(porPaciente.inicio), asc(porPaciente.appointmentId)).limit(LOTE_POR_TENANT);
+}
+
+/** (a) RN-533: os envios que faltam, só no consultório `ativa` com modelo automático. */
+async function criar(tx: Tx, tenantId: string, agora: Date, appUrl: string, r: ResultadoAutomatico, falha: Falha): Promise<void> {
+  // leitura comum, sem trava (QP-D52): o consultório suspenso não manda e-mail em nome de ninguém
+  const [t] = await tx.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, tenantId));
+  if (t?.status !== 'ativa') return;
+  const modelo = await modeloAutomaticoNaTransacao(tx);
+  if (!modelo) return;
+  const snapshot = snapshotDoModelo(modelo);
+
+  const lote = await consultaDoLote(tx, modelo, agora);
 
   for (const c of lote) {
     try {

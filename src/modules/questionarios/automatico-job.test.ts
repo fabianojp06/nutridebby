@@ -17,10 +17,10 @@ import { QUEUES } from '@/jobs/queues';
 import { moverConsulta } from '@/modules/agenda/consultas';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { listAccessHistory, rotuloDaAcao } from '@/modules/plataforma/audit';
-import { LOTE_POR_TENANT, processarQuestionariosAutomaticos, type ResultadoAutomatico } from './automatico-job';
+import { consultaDoLote, LOTE_POR_TENANT, processarQuestionariosAutomaticos, type ResultadoAutomatico } from './automatico-job';
 import { NOME_QUESTIONARIO_PADRAO } from './constantes';
 import { cancelarEnvio, enviarQuestionario } from './envios';
-import { configurarEnvioAutomatico, listarQuestionarios } from './modelos';
+import { configurarEnvioAutomatico, listarQuestionarios, modeloAutomaticoNaTransacao } from './modelos';
 
 /**
  * Plano 27, Tarefa 5 (RN-533 a RN-535, spec §4.8, QP-D52, QP-D53, RN-559, R-523): a fila `questionarios-automaticos` —
@@ -230,6 +230,84 @@ describe('questionarios-automaticos: criar (RN-533)', () => {
     expect(await emailsDo(C)).toBe(n);
     // 201 pacientes e consultas em duas rodadas: sob a carga do CI passa dos 30 s do padrão (flaky no #97)
   }, 300_000);
+
+  /** `n` pacientes com e-mail, uma consulta de 15 min cada em sequência a partir de daqui a 1 h (todas na janela de 7 dias). */
+  const povoar = (C: TenantDeTeste, n: number) =>
+    withTenant(
+      C.ctx,
+      async (tx) => {
+        await tx.execute(sql`insert into patients (tenant_id, nome, data_nascimento, sexo, email)
+          select ${C.tenantId}, 'Paciente ' || i, '1990-01-01', 'F', 'lote-' || i || '-' || ${C.tenantId} || '@ex.com' from generate_series(1, ${n}) i`);
+        await tx.execute(sql`insert into appointments (tenant_id, patient_id, inicio, fim, modalidade, origem)
+          select ${C.tenantId}, p.id, now() + interval '1 hour' + (r.i * interval '15 minutes'), now() + interval '1 hour' + (r.i * interval '15 minutes') + interval '15 minutes', 'presencial', 'nutri'
+            from (select id, row_number() over (order by email) as i from patients where tenant_id = ${C.tenantId}) r join patients p on p.id = r.id`);
+      },
+      app.db,
+    );
+
+  /** As linhas que o plano visita (resultado + descartadas por filtro, vezes as passadas do nó), somadas em todos os nós. */
+  type No = { 'Actual Rows'?: number; 'Actual Loops'?: number; 'Rows Removed by Filter'?: number; 'Rows Removed by Index Recheck'?: number; Plans?: No[] };
+  const visitas = (n: No): number =>
+    ((n['Actual Rows'] ?? 0) + (n['Rows Removed by Filter'] ?? 0) + (n['Rows Removed by Index Recheck'] ?? 0)) * (n['Actual Loops'] ?? 1) + (n.Plans ?? []).reduce((t, f) => t + visitas(f), 0);
+
+  it('o plano da consulta do lote não depende de estatísticas: sem ANALYZE, com 200 envios abertos, as linhas visitadas ficam lineares (RN-533)', async () => {
+    const C = await cenario('todas', 7);
+    const n = LOTE_POR_TENANT + 1;
+    await povoar(C, n);
+    // sem ANALYZE de propósito: é o estado do banco logo depois de uma carga (o autovacuum ainda não passou). A rodada 1
+    // cria os 200 envios abertos; o plano medido é o da rodada 2, a do "travou": a remarcação pendente reavaliada por consulta
+    // visitava ~8 milhões de linhas (consulta × envio aberto × consulta nova) e deixava a rodada em segundos, ou em minutos no CI.
+    expect((await rodar(C)).criados).toBe(LOTE_POR_TENANT);
+    const plano = await withTenant(
+      C.ctx,
+      async (tx) => {
+        const modelo = (await modeloAutomaticoNaTransacao(tx))!;
+        const r = await tx.execute(sql`explain (analyze, format json) ${consultaDoLote(tx, modelo, new Date())}`);
+        return (r.rows[0] as { 'QUERY PLAN': { Plan: No }[] })['QUERY PLAN'][0].Plan;
+      },
+      app.db,
+    );
+    // linear = algumas passadas por tabela (o banco da suíte é dividido: as tabelas têm as linhas dos outros arquivos);
+    // quadrático, no volume de 200 × 200 × as consultas do tenant, passava de 8 milhões
+    expect(visitas(plano)).toBeLessThan(1_500_000);
+    expect((await rodar(C)).criados).toBe(1);
+    expect(await enviosDo(C)).toHaveLength(n);
+  }, 300_000);
+
+  it('remarcação pendente (RN-535 (1)): só o paciente com envio aberto de consulta cancelada e consulta nova que serve fica fora do lote; os outros recebem', async () => {
+    const C = await cenario('todas', 5);
+    const [pendente, novaCancelada, respondido, semEnvio, outroPaciente] = await Promise.all(Array.from({ length: 5 }, () => novoPaciente(app.db, C.ctx)));
+    // envio aberto SEM modelo: não é "deste modelo", então só a remarcação pendente segura o paciente (o ENVIO_VISIVEL não vê)
+    const aberto = (patientId: string, appointmentId: string) => envioManual(C, patientId, appointmentId, null);
+    // 1) pendente: envio aberto da consulta cancelada + nova ativa, futura e depois do envio, ligada por `remarcada_de`
+    const a1 = await consulta(C, pendente.id, 1 * DIA);
+    const envioPendente = await aberto(pendente.id, a1);
+    await cancelarConsulta(C, a1);
+    const n1 = await consulta(C, pendente.id, 2 * DIA, { remarcadaDe: a1 });
+    await consulta(C, pendente.id, 2 * DIA + 2 * H); // outra consulta na janela: também não recebe
+    // 2) a nova da remarcação foi cancelada: não serve → não está pendente (o envio aberto vai para o cancelamento na manutenção)
+    const a2 = await consulta(C, novaCancelada.id, 1 * DIA + 4 * H);
+    const envio2 = await aberto(novaCancelada.id, a2);
+    await cancelarConsulta(C, a2);
+    const n2 = await consulta(C, novaCancelada.id, 2 * DIA + 4 * H, { remarcadaDe: a2 });
+    await cancelarConsulta(C, n2);
+    const c2 = await consulta(C, novaCancelada.id, 3 * DIA);
+    // 3) o envio da consulta cancelada já foi respondido: não é "aberto" → não está pendente
+    const a3 = await consulta(C, respondido.id, 1 * DIA + 6 * H);
+    const envio3 = await aberto(respondido.id, a3);
+    await responder(C, respondido.id, envio3);
+    await cancelarConsulta(C, a3);
+    const n3 = await consulta(C, respondido.id, 2 * DIA + 6 * H, { remarcadaDe: a3 });
+    // 4) e 5) pacientes sem envio nenhum: a pendência de outro paciente não os segura
+    const c4 = await consulta(C, semEnvio.id, 3 * DIA + 2 * H);
+    const c5 = await consulta(C, outroPaciente.id, 3 * DIA + 4 * H);
+    expect(await rodar(C)).toMatchObject({ criados: 4, remarcados: 1, cancelados: 1, falhas: 0 });
+    // o pendente: só o envio dele, movido para a consulta nova (nenhum envio automático nasceu para ele)
+    expect(await enviosDoPaciente(pendente.id)).toEqual([expect.objectContaining({ id: envioPendente, situacao: 'enviado', appointmentId: n1 })]);
+    expect(await lerEnvio(envio2)).toMatchObject({ situacao: 'cancelado', canceladoMotivo: 'consulta_cancelada' });
+    const automaticos = (await enviosDo(C)).filter((e) => e.origem === 'automatico');
+    expect(automaticos.map((e) => e.appointmentId).sort()).toEqual([n3, c2, c4, c5].sort());
+  });
 
   it('consulta marcada pelo paciente → envio "automatico", sem autora; o Histórico mostra "Enviou questionário" (sistema) e esconde o alterar do worker', async () => {
     const C = await cenario('todas', 2);

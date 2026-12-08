@@ -70,12 +70,12 @@ export default defineConfig({
     {
       command: `node_modules/.bin/next start -p ${new URL(baseURL).port || 3000}`,
       url: `${baseURL}/entrar`,
-      // P12-14: prazos curtos da sessão da equipe (30 s) só para o contexto com o cookie nd_sessao_teste
+      // P12-14: prazos curtos da sessão da equipe (60 s) só para o contexto com o cookie nd_sessao_teste
       // (e2e/sessao-equipe.spec.ts); as outras specs seguem com os 30 min. Recusada em produção (src/env.ts).
       // Plano 14A (A-D4): retenção zero só no E2E/dev, com o sandbox (também no worker, abaixo: app e worker iguais)
       // IA_PROVEDOR=sandbox aqui também (R9, manual técnico 10.10): fora do CI, o .env.local não traz a IA — sem ela, a IA Nutri
       // fica `ausente` e /p/plano/ia/autorizar volta ao plano (o beforeAll do acessibilidade e do acessibilidade-painel)
-      env: { SESSAO_TESTE_MS: '30000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
+      env: { SESSAO_TESTE_MS: '60000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
