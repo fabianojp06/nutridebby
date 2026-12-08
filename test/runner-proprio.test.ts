@@ -37,7 +37,13 @@ const PROPRIO = 'runs-on: [self-hosted, nutri-ci]';
 describe('runner próprio: guardas dos workflows', () => {
   it('nenhum workflow usa gatilhos que rodam código de terceiros com segredos (GitHub M4)', () => {
     for (const { nome, texto } of workflows) {
-      expect(texto, nome).not.toMatch(/\b(pull_request_target|workflow_run|issue_comment)\b/);
+      // Única exceção: webkit-aviso.yml (SUS-117), `workflow_run` do ci só para abrir issue, sem checkout, segredos nem
+      // runner próprio (guardado em test/webkit-aviso.test.ts).
+      const proibidos =
+        nome === 'webkit-aviso.yml'
+          ? /\b(pull_request_target|issue_comment)\b/
+          : /\b(pull_request_target|workflow_run|issue_comment)\b/;
+      expect(texto, nome).not.toMatch(proibidos);
     }
   });
 
