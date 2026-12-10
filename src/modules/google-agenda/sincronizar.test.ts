@@ -404,7 +404,10 @@ describe('sincronizarTodos (RN-630) e o log (RN-633)', () => {
     await rodar(T, googleFalso().f);
     const tudo = JSON.stringify([...info.mock.calls, ...warn.mock.calls, ...erro.mock.calls]);
     expect(tudo).toContain(T.tenantId);
-    expect(tudo).not.toMatch(/Fabiana|Segredo|debby@gmail|refresh|acc|Consulta/);
+    // O tenantId é um UUID aleatório (hexadecimal): pode conter "acc" por acaso (~0,7% das rodadas) e reprovar sem vazamento
+    // nenhum. O resto do log é que não pode trazer nome, título, token nem e-mail.
+    const semTenant = tudo.split(T.tenantId).join('');
+    expect(semTenant).not.toMatch(/Fabiana|Segredo|debby@gmail|refresh|acc|Consulta/);
     vi.restoreAllMocks();
   });
 });

@@ -121,7 +121,8 @@ describe('desconectarTenant', () => {
     await rodar(T, google().f);
     const tudo = JSON.stringify(espioes.flatMap((e) => e.mock.calls));
     expect(tudo).toContain(T.tenantId);
-    expect(tudo).not.toMatch(/refresh-abc|debby@gmail|acc|cal-1/);
+    // O tenantId é um UUID aleatório: pode conter "acc" por acaso e reprovar sem vazamento nenhum.
+    expect(tudo.split(T.tenantId).join('')).not.toMatch(/refresh-abc|debby@gmail|acc|cal-1/);
     vi.restoreAllMocks();
   });
 });
