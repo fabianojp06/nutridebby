@@ -57,13 +57,18 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
   const [comando, setComando] = useState<PedidoDePreenchimento>({ n: 0, preencher: {}, limpar: [] });
   const [, iniciar] = useTransition();
   const regiaoStatus = useRef<HTMLParagraphElement | null>(null);
-  const tituloConferencia = useRef<HTMLHeadingElement | null>(null);
   // refs de callback: o objeto devolvido só tem funções (nenhuma ref lida durante a renderização)
   const marcarStatus = useCallback((el: HTMLParagraphElement | null) => {
     regiaoStatus.current = el;
   }, []);
+  // "Ver valores lidos" (§7.3): o foco vai ao título quando ele MONTA. O `setLeitura` roda dentro da transição (`iniciar`), que o
+  // React confirma depois de um `setTimeout(…, 0)`: focar por timeout achava o h5 ainda fora da página (E2E do PR 4)
+  const focarTituloAoMontar = useRef(false);
   const marcarTitulo = useCallback((el: HTMLHeadingElement | null) => {
-    tituloConferencia.current = el;
+    if (el && focarTituloAoMontar.current) {
+      focarTituloAoMontar.current = false;
+      el.focus();
+    }
   }, []);
   const iaCamposRef = useRef<string[]>([]);
   useEffect(() => {
@@ -183,10 +188,10 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
         setAlerta(r.erro);
         return;
       }
+      focarTituloAoMontar.current = true;
       setLeitura(r.leitura);
       setMarcadas({});
       setMostrarRelatorio(true);
-      setTimeout(() => tituloConferencia.current?.focus(), 0);
     });
 
   const alternarMarca = (id: string, v: boolean) => setMarcadas((m) => ({ ...m, [id]: v }));

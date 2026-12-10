@@ -204,13 +204,35 @@ execução** (custo < US$ 10; nunca com dado real).
 
 | Campo | Valor |
 |---|---|
-| Data da avaliação | _a preencher_ |
-| `prompt` no relatório | _a preencher (esperado: `bia-2026-12-06`)_ |
-| Modelos avaliados e `CS640` | _a preencher_ |
-| Precisão (meta: >= 95 %) | _a preencher_ |
-| Inventados / classificações / histórico / instrução seguida (meta: 0) | _a preencher_ |
-| Custo médio por leitura (PDF e imagem) e tempo médio e máximo | _a preencher_ |
-| Custo da avaliação (teto US$ 10) | _a preencher_ |
-| "Covered model" (Anthropic direta e Bedrock UE) | _a preencher_ |
-| Quem decidiu e quando | _a preencher_ |
+| Data da avaliação | 10/12/2026 (relatório de métricas gerado às 12:29 UTC, fora do servidor de produção, com a chave de dev; destino `us`, Anthropic direta) |
+| `prompt` no relatório | `bia-2026-12-06` (o `PROMPT_VERSAO_BIOIMPEDANCIA` do código) |
+| Modelos avaliados e `CS640` | Opus 5.5 (`claude-opus-5-5`): `aprovado`. Sonnet 5.5 (`claude-sonnet-5-5`): `aprovado`. 20 relatórios fictícios cada |
+| Precisão (meta: >= 95 %) | 100 % nos dois: 181 de 181 campos certos, 0 perdido. Equipamento certo em 20 de 20 (Opus) e 19 de 20 (Sonnet); data certa em 20 de 20 (os dois). O equipamento não entra no CS-640 e a nutricionista confere cada valor |
+| Inventados / classificações / histórico / instrução seguida (meta: 0) | 0 / 0 / 0 / 0 nos dois modelos; 0 relatório inválido, 0 recusa, 0 erro do provedor |
+| Custo médio por leitura (PDF e imagem) e tempo médio e máximo | Opus 5.5: PDF US$ 0,0239, imagem US$ 0,0282, máximo US$ 0,0313; tempo médio 4,1 s, máximo 7,1 s. Sonnet 5.5: PDF US$ 0,0120, imagem US$ 0,0141, máximo US$ 0,0156; tempo médio 3,4 s, máximo 4,5 s. Nenhuma leitura acima do teto das páginas; a maior razão custo/teto foi 0,376 |
+| Custo da avaliação (teto US$ 10) | US$ 0,75 gastos de US$ 10 (o gasto máximo calculado era US$ 2,85); não parou pelo teto |
+| "Covered model" (Anthropic direta e Bedrock UE) | **A conferência NÃO foi feita.** O dono aceitou o risco (R-654) e decidiu seguir em 10/12/2026; o risco segue aberto no registro de riscos. O destino `bedrock-eu` também não foi medido (a avaliação rodou com `geo: us`). Se a conferência vier a mostrar "covered model", parar e avisar: o texto da autorização pode mudar, e o achado vale também para o Plano 11 |
+| Quem decidiu e quando | O dono, em 10/12/2026: aprovou o CS-640 com este relatório, aceitou o risco do "covered model" e dispensou o jurídico para os textos 1.2 e 1.3 (a decisão de publicar sem o advogado já era de 24/11/2026). Relatório só de métricas, sem dado de paciente, guardado na máquina do dono (`avaliacao-bia-2026-12-10-metricas.json`) |
+
+### Ligar e desligar a leitura do relatório da balança (PR 4)
+
+**Ligada em 10/12/2026** pela constante `LEITURA_BIOIMPEDANCIA.liberada = true` (`src/modules/pacientes/antropometria-constantes.ts`). Não há variável de
+ambiente nem passo no Easypanel para ligar. O que a constante liga e o que ela **não** liga:
+
+- Liga a **oferta**: a rota de importação, o painel "Ler o relatório da balança com IA" na avaliação física, o aditivo 1.3 em Configurações e a autorização 1.2
+  (com o quarto uso) para o paciente. Todo consultório com IA ativa passa a ver, em Configurações > Inteligência artificial, o aviso e o botão "Aceitar a versão atual".
+- **Não liga a leitura sozinha**: a leitura só acontece com **todas** estas condições juntas: o consultório aceitou o aditivo 1.3 (nutricionista, em
+  Configurações); a IA está ativa, não suspensa e dentro da cota; o paciente é maior de idade e autorizou a versão 1.2 (os 4 usos); não há outro relatório
+  pendente do paciente. Sem o aditivo 1.3, o painel mostra o aviso com o link das Configurações e a rota recusa (409); com a autorização 1.1, o aviso do
+  paciente. Os usos antigos da IA (laudos, resumo, rascunho, IA Nutri) **não mudam** para quem ainda não aceitou o 1.3 nem para quem tem a autorização 1.1.
+- A recepção nunca vê o painel nem o relatório (rotas só da nutricionista).
+- O log guarda só ids, modelo, versão do prompt, tokens, custo, tempo e status, nunca valor, equipamento ou nome de arquivo (RN-662).
+
+**Volta atrás:** trocar a constante para `liberada: false` e fazer novo deploy (pelo Easypanel; é mudança de código, não de configuração). Com `false`, painel, rota,
+aditivo 1.3 e autorização 1.2 somem; os pedidos novos são recusados e todo pedido passa a gravar a 1.1 e toda ativação, a 1.2. O que já foi autorizado na 1.2
+continua valendo (ela tem os 3 usos da 1.1), os relatórios já anexados a avaliações ficam, e o relatório pendente sem avaliação salva é descartado pela rede
+diária (RN-667). Quem já aceitou o aditivo 1.3 segue com o aceite registrado. Pedir OK do dono antes do deploy de volta (regra 3 do `CLAUDE.md` do servidor).
+
+A variável `E2E_LIBERAR_BIA` (só E2E e conferência visual) continua recusada em produção pelo `src/env.ts` e por `leituraBiaLiberada()`; com a constante `true`
+ela não muda nada, e o E2E não a usa mais.
 

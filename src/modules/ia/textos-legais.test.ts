@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { comLeituraBiaLiberada } from '../../../test/liberar-bia';
+import { comLeituraBiaDesligada } from '../../../test/liberar-bia';
 import { CATEGORIAS, CATEGORIAS_DA_IA_NUTRI, CATEGORIAS_POR_USO, FRASE_DA_CATEGORIA, FRASE_DA_CATEGORIA_IA_NUTRI } from './campos-enviados';
 import { NOME_IA_NUTRI, RETENCAO_DIAS, RISCO_REVOGADO_MAX_DIAS } from './nutri-paciente/constantes';
 import {
@@ -153,8 +153,8 @@ describe('Plano 14A, A-D27, Plano 14B e Plano 15 — aditivo 1.2 (redação do p
   });
 
   it('fornecedor, mecanismo da transferência e retenção seguem o destino (F1: no Bedrock, a adequação; a autorização como exigência a mais)', () => {
-    const us = aditivoIa('anthropic-us');
-    const eu = aditivoIa('bedrock-eu');
+    const us = aditivoIa('anthropic-us', '1.2');
+    const eu = aditivoIa('bedrock-eu', '1.2');
     expect(eu.titulo).toBe('Aditivo de inteligência artificial ao contrato de tratamento de dados');
     const pu = us.paragrafos.map(textoCorrido);
     const pe = eu.paragrafos.map(textoCorrido);
@@ -289,7 +289,7 @@ describe('Plano 14B — autorização 1.1 com os usos da 14B (F2; parecer JUR-20
   it('aditivo 1.2: finalidades (b)–(e), item 5 com a máscara, selo no item 10, retenção de até 30 dias na anthropic-us', () => {
     expect(IA_ADITIVO_VERSAO).toBe('1.2');
     expect(IA_ADITIVO_VERSAO_MIN).toBe('1.1');
-    const a = aditivoIa('anthropic-us').paragrafos.map(textoCorrido);
+    const a = aditivoIa('anthropic-us', '1.2').paragrafos.map(textoCorrido);
     expect(a[5]).toContain('A Anthropic guarda o conteúdo enviado por até 30 dias');
     expect(a[1]).toContain('(b) resumir o histórico do paciente antes da consulta; (c) montar um rascunho de plano alimentar a partir das metas que a CONTROLADORA informar; (e) responder, no app do paciente,');
     expect(a[1]).toContain('nunca texto escrito pela IA. Sem dados de paciente: (d) sugerir modelos');
@@ -302,7 +302,7 @@ describe('Plano 14B — autorização 1.1 com os usos da 14B (F2; parecer JUR-20
 
   it('aditivo 1.2, itens 2, 5, 7, 8 e 9 inteiros (parecer 4.2 com os trechos [14B]; D27 do Plano 15; adaptação (e) do desvio 10)', () => {
     for (const destino of ['anthropic-us', 'bedrock-eu', 'teste'] as const) {
-      const a = aditivoIa(destino).paragrafos.map(textoCorrido);
+      const a = aditivoIa(destino, '1.2').paragrafos.map(textoCorrido);
       expect(a[1]).toBe('2. Finalidades. Com dados de paciente: (a) ler o laudo de exame que a CONTROLADORA escolher e sugerir os valores para o prontuário; (b) resumir o histórico do paciente antes da consulta; (c) montar um rascunho de plano alimentar a partir das metas que a CONTROLADORA informar; (e) responder, no app do paciente, dúvidas sobre o plano alimentar publicado e as orientações que a CONTROLADORA publicou, só para o paciente que ela liberar e que consentir, mostrando trechos do plano e nunca texto escrito pela IA. Sem dados de paciente: (d) sugerir modelos de plano alimentar e de anamnese por área de atendimento. A IA não diagnostica, não interpreta exames e não prescreve. Nos usos (a) a (d), a IA não fala com o paciente, nada entra no prontuário nem chega ao paciente sem a conferência e a ação da CONTROLADORA, e ela avalia criticamente cada sugestão. No uso (e), o paciente lê, sem revisão prévia da CONTROLADORA, só trechos do plano e das orientações que ela publicou e textos fixos da plataforma; a CONTROLADORA decide quem é liberado e acompanha o uso como no item 7. Em todos os usos, ela responde pela conduta profissional, conforme o Código de Ética e de Conduta do Nutricionista.');
       expect(a[4]).toBe('5. O que é enviado. Na leitura, só o arquivo do laudo, sem metadados. Os dados impressos nele vão junto. No resumo e no rascunho, os dados do prontuário necessários à tarefa e, no rascunho, as metas, as restrições e as preferências que a CONTROLADORA informar, como descritos no texto da autorização do paciente, sem nome, e-mail, telefone, endereço e documentos do cadastro do paciente, com a idade no lugar da data de nascimento e com os textos livres mascarados (nome, e-mail, telefone e CPF do paciente), com os limites descritos no texto da autorização: o primeiro nome sozinho, quando tem menos de três letras ou também é palavra comum de alimentação, o segundo nome e os sobrenomes sem o primeiro nome, apelidos e dados de terceiros podem ir junto. As anotações privadas da CONTROLADORA só vão quando ela marcar essa opção no pedido. Nos modelos, nenhum dado de paciente. Na IA Nutri, o plano publicado, as orientações dos últimos atendimentos e as perguntas do paciente, com os textos livres mascarados (nome, e-mail, telefone e CPF do paciente e os nomes da equipe e do consultório), com os limites descritos no texto do consentimento: o primeiro nome sozinho, quando tem menos de três letras ou também é palavra comum de alimentação, o segundo nome e os sobrenomes sem o primeiro nome, apelidos, endereços e outros documentos escritos no texto e dados de terceiros podem ir junto. A OPERADORA não envia nada além do que o texto da autorização ou, na IA Nutri, o do consentimento descreve. Qualquer mudança gera nova versão e nova autorização ou, na IA Nutri, novo consentimento.');
       expect(a[6]).toBe('7. Deveres da CONTROLADORA. Nos usos (a) a (d), antes de usar a IA com os dados de um paciente, a CONTROLADORA: (a) obtém a autorização dele pela plataforma: no app, pelo link enviado por e-mail ou pelo termo impresso, assinado e registrado com a foto ou o PDF de todas as páginas. Guarda o original em papel na pasta do paciente e entrega a ele uma via; (b) não pressiona nem condiciona o atendimento: recusar ou retirar não muda nada; (c) registra a retirada quando o paciente pedir; (d) confere cada sugestão antes de usá-la; (e) só usa a IA com pacientes adultos e com laudos do próprio paciente; (f) mantém o sigilo profissional. No uso (e), a CONTROLADORA: libera a IA Nutri paciente por paciente, avaliando se a ferramenta é adequada para ele, inclusive para quem está com o peso oculto no app; sabe que o consentimento é dado pelo próprio paciente, no app, e registra a desativação quando ele pedir; lê as dúvidas encaminhadas e as mensagens com sinal de risco e segue o protocolo de risco mostrado na fila; revisa todo mês uma amostra das conversas e as respostas marcadas como "Não ajudou"; e cumpre os deveres (b), (e) e (f). Vale a confidencialidade prevista nos contratos da OPERADORA com o fornecedor e neste aditivo.');
@@ -324,7 +324,7 @@ describe('Plano 15 (D27): aditivo 1.2 — a finalidade da IA Nutri, sem subir o 
     expect(IA_NUTRI_ADITIVO_VERSAO_MIN).toBe('1.2');
   });
   it.each(['anthropic-us', 'bedrock-eu', 'teste'] as const)('%s: finalidade (e), "Nos usos (a) a (d)" restringe a conferência prévia, o que vai na conversa, a guarda, os deveres da (e) e o rodapé 1.2', (destino) => {
-    const t = aditivoIa(destino).paragrafos.map(textoCorrido).join('\n');
+    const t = aditivoIa(destino, '1.2').paragrafos.map(textoCorrido).join('\n');
     expect(t).toContain('(e) responder, no app do paciente, dúvidas sobre o plano alimentar publicado e as orientações que a CONTROLADORA publicou');
     expect(t).toContain('Nos usos (a) a (d), a IA não fala com o paciente, nada entra no prontuário nem chega ao paciente sem a conferência e a ação da CONTROLADORA, e ela avalia criticamente cada sugestão.');
     expect(t).toContain('No uso (e), o paciente lê, sem revisão prévia da CONTROLADORA, só trechos do plano e das orientações que ela publicou e textos fixos da plataforma');
@@ -415,7 +415,7 @@ describe('Plano 15 (RN-171, US-171, D11): o consentimento da IA Nutri', () => {
   });
   it('D26 (revisão da T4): o aditivo nunca põe a autorização dos usos (a) a (c) como condição da IA Nutri', () => {
     for (const destino of ['anthropic-us', 'bedrock-eu', 'teste'] as const) {
-      const a = aditivoIa(destino).paragrafos.map(textoCorrido);
+      const a = aditivoIa(destino, '1.2').paragrafos.map(textoCorrido);
       const t = a.join('\n');
       expect(t, destino).not.toContain('Na IA Nutri, também');
       expect(t, destino).not.toContain('sem a autorização vigente dele, registrada');
@@ -438,12 +438,14 @@ describe('Plano 21B (LB-D4, LB-D25, RN-656, RN-657) — autorização 1.2 e adit
   const T12 = { iaAditivoVersao: '1.2' };
   const texto = (versao: string) => textoDaAutorizacao(versao, D)!.paragrafos.map(textoCorrido);
 
-  it('liberada false: a oferta é a de hoje (autorização 1.1 com 3 usos, aditivo 1.2) e a 1.1 e o aditivo 1.2 saem como sempre', () => {
-    expect(versaoDoAditivoAtual()).toBe('1.2');
-    expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.1', usos: [...AUTORIZACAO_IA_USOS] });
-    expect(textoExibido('teste', T13)).toEqual({ versao: '1.1', destino: 'teste', usos: [...AUTORIZACAO_IA_USOS] });
-    expect(aditivoIa('bedrock-eu').paragrafos.map(textoCorrido).join('\n')).toBe(aditivoIa('bedrock-eu', '1.2').paragrafos.map(textoCorrido).join('\n'));
-    expect(aditivoIa('bedrock-eu').paragrafos.at(-1)!.map((t) => t.texto).join('')).toBe(`Versão 1.2, de ${IA_ADITIVO_VERSAO_DATA.slice(8, 10)}/${IA_ADITIVO_VERSAO_DATA.slice(5, 7)}/${IA_ADITIVO_VERSAO_DATA.slice(0, 4)}.`);
+  it('volta atrás (constante liberada false): a oferta é a de antes (autorização 1.1 com 3 usos, aditivo 1.2) e a 1.1 e o aditivo 1.2 saem como sempre', async () => {
+    await comLeituraBiaDesligada(() => {
+      expect(versaoDoAditivoAtual()).toBe('1.2');
+      expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.1', usos: [...AUTORIZACAO_IA_USOS] });
+      expect(textoExibido('teste', T13)).toEqual({ versao: '1.1', destino: 'teste', usos: [...AUTORIZACAO_IA_USOS] });
+      expect(aditivoIa('bedrock-eu').paragrafos.map(textoCorrido).join('\n')).toBe(aditivoIa('bedrock-eu', '1.2').paragrafos.map(textoCorrido).join('\n'));
+      expect(aditivoIa('bedrock-eu').paragrafos.at(-1)!.map((t) => t.texto).join('')).toBe(`Versão 1.2, de ${IA_ADITIVO_VERSAO_DATA.slice(8, 10)}/${IA_ADITIVO_VERSAO_DATA.slice(5, 7)}/${IA_ADITIVO_VERSAO_DATA.slice(0, 4)}.`);
+    });
   });
 
   it('o mínimo da 1.1 não sobe (LB-D4): a 1.1 continua valendo para os 3 usos; a 1.2 só vale para o uso novo', () => {
@@ -452,20 +454,15 @@ describe('Plano 21B (LB-D4, LB-D25, RN-656, RN-657) — autorização 1.2 e adit
     expect(IA_BIA_ADITIVO_VERSAO_MIN).toBe('1.3');
   });
 
-  it('liberada: a 1.2 (4 usos) só no consultório com o aditivo 1.3; senão a 1.1', async () => {
-    await comLeituraBiaLiberada(() => {
-      expect(versaoDoAditivoAtual()).toBe('1.3');
-      expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.2', usos: [...AUTORIZACAO_IA_USOS_1_2] });
-      expect(versaoDaAutorizacaoPara(T12).versao).toBe('1.1');
-      expect(versaoDaAutorizacaoPara({ iaAditivoVersao: null }).versao).toBe('1.1');
-      // o texto exibido ao paciente é conferido contra a oferta de agora
-      expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T13)).toBe(true);
-      expect(conferirTextoExibido(textoExibido('teste', T12), 'teste', T13)).toBe(false);
-      expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T12)).toBe(false);
-    });
-    // fora do helper, de volta a 1.1
+  it('função ligada (PR 4): a 1.2 (4 usos) só no consultório com o aditivo 1.3; senão a 1.1; o aditivo oferecido é o 1.3', () => {
+    expect(versaoDoAditivoAtual()).toBe('1.3');
+    expect(versaoDaAutorizacaoPara(T13)).toEqual({ versao: '1.2', usos: [...AUTORIZACAO_IA_USOS_1_2] });
+    expect(versaoDaAutorizacaoPara(T12).versao).toBe('1.1'); // o consultório que ainda não aceitou o 1.3 segue na 1.1
+    expect(versaoDaAutorizacaoPara({ iaAditivoVersao: null }).versao).toBe('1.1');
+    // o texto exibido ao paciente é conferido contra a oferta de agora
     expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T13)).toBe(true);
-    expect(versaoDaAutorizacaoPara(T13).versao).toBe('1.1');
+    expect(conferirTextoExibido(textoExibido('teste', T12), 'teste', T13)).toBe(false);
+    expect(conferirTextoExibido(textoExibido('teste', T13), 'teste', T12)).toBe(false);
   });
 
   it('autorização 1.2: só acrescenta à 1.1 o uso (4), o que é enviado e o fecho (§10.2); o resto é a 1.1 palavra por palavra', () => {

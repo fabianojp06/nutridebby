@@ -85,7 +85,7 @@ describe('abrirLeituraBia, descartarLeituraBia e relatorioPendente (RN-649, RN-6
   const { and, eq } = await import('drizzle-orm');
   const { auditLog, iaTarefas } = await import('@/db/schema');
   const { cenaDeBia } = await import('../../../../test/bia');
-  const { comLeituraBiaLiberada } = await import('../../../../test/liberar-bia');
+  const { comLeituraBiaLiberada, comLeituraBiaDesligada } = await import('../../../../test/liberar-bia');
   const { pdfDeTeste } = await import('../../../../test/ia');
   const { abrirLeituraBia, descartarLeituraBia, relatorioPendente: pendente, urlDoRelatorioPendente } = await import('./conferencia');
   const { validarRespostaBia } = await import('./resposta');
@@ -110,7 +110,7 @@ describe('abrirLeituraBia, descartarLeituraBia e relatorioPendente (RN-649, RN-6
 
   it('abrir: devolve a sugestão e a URL assinada da imagem (PDF: null), com UM auditRead; só com a função liberada', async () => {
     const { C, tarefaId } = await pronta();
-    expect(await abrirLeituraBia(C.T.ctx, C.p.id, tarefaId, app.db)).toBeNull(); // função desligada
+    expect(await comLeituraBiaDesligada(() => abrirLeituraBia(C.T.ctx, C.p.id, tarefaId, app.db))).toBeNull(); // função desligada
     expect(await leituras(C.T.ctx, tarefaId)).toHaveLength(0);
     const a = await comLeituraBiaLiberada(() => abrirLeituraBia(C.T.ctx, C.p.id, tarefaId, app.db));
     expect(a).toMatchObject({ tarefaId, formato: 'pdf', urlImagem: null });

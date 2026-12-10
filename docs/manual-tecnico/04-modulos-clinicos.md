@@ -3043,7 +3043,7 @@ antes do merge; o seed da USDA é do PR seguinte):
     16/11/2026), usando a mesma projeção de `planoDoPaciente` (o paciente lê o `titulo` de `plano_conteudos` mesmo com
     o conteúdo despublicado, RN-240, então a contagem nunca usa a RLS do paciente sozinha). Pendência do 18.
 
-### 4.7.x Gravação com a importação do relatório da balança e a origem por valor (Plano 21B, PR 2, dormente)
+### 4.7.x Gravação com a importação do relatório da balança e a origem por valor (Plano 21B, PR 2; ligada no PR 4)
 
 `registrarAntropometria` aceita `importacao` (`{ tarefaId, iaCampos, anexarRelatorio }`) só com o método `bioimpedancia` e devolve
 `importacao.desfecho`. Na MESMA transação, nesta ordem: paciente (`carregarPacienteParaEscrita`) → tenant → tarefa (`travarTarefaBia`) → recusa da RN-670

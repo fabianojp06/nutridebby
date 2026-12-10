@@ -39,7 +39,7 @@ const { entradaDoFormulario, registrarAntropometria } = await import('@/modules/
 const { incluirArquivoDaAvaliacao } = await import('@/modules/pacientes/avaliacao-arquivos');
 const { registrarAntropometriaAction, excluirAntropometriaAction, abrirLeituraBiaAction, descartarLeituraBiaAction, lerDeNovoBiaAction, relatorioPendenteAction, removerRelatorioAction } = await import('./actions');
 const { cenaDeBia, relatorioPendente } = await import('../../../../../../test/bia');
-const { comLeituraBiaLiberada } = await import('../../../../../../test/liberar-bia');
+const { comLeituraBiaLiberada, comLeituraBiaDesligada } = await import('../../../../../../test/liberar-bia');
 const { MSG_LEITURA_BIA } = await import('@/modules/pacientes/antropometria-constantes');
 const { MSG_IA } = await import('@/modules/ia/constantes');
 
@@ -114,7 +114,7 @@ describe('Plano 21B (T6): as ações do painel de leitura do relatório da balan
   });
   it('ler de novo: com a função desligada devolve o texto de indisponível; ligada, a tarefa nova', async () => {
     const { C, tarefaId } = await comRelatorio();
-    expect(await lerDeNovoBiaAction(C.p.id, tarefaId)).toEqual({ ok: false, erro: MSG_IA.indisponivel });
+    expect(await comLeituraBiaDesligada(() => lerDeNovoBiaAction(C.p.id, tarefaId))).toEqual({ ok: false, erro: MSG_IA.indisponivel });
     const r = await comLeituraBiaLiberada(() => lerDeNovoBiaAction(C.p.id, tarefaId));
     expect(r).toMatchObject({ ok: true, novaCota: false, tarefaId: expect.any(String) });
   });

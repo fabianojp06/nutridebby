@@ -1689,6 +1689,11 @@ for (const [cred, slug, nome] of [
 export const E2E_BIA_NUTRI = { email: 'bia-nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_BIA_PACIENTE = { nome: 'Paciente Balança E2E', nascimento: '1988-03-14' };
 export const E2E_BIA_PACIENTE_ANTIGO = { nome: 'Paciente Autorização Antiga E2E', nascimento: '1985-07-02' };
+// PR 4: a nutricionista e a paciente do axe do painel de leitura (e2e/acessibilidade-painel.spec.ts), no mesmo consultório e à
+// parte da `bia-nutri-e2e` e da paciente do leitura-bia.spec: os dois specs rodam ao mesmo tempo (2 workers) e há UM relatório
+// pendente por paciente; o tema também é da conta (D17), e o axe o troca.
+export const E2E_BIA_NUTRI_AXE = { email: 'bia-nutri-axe-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_BIA_PACIENTE_AXE = { nome: 'Paciente Balança Axe E2E', nascimento: '1990-09-21' };
 const [consultorioBia] = await db
   .insert(tenants)
   .values({ slug: `e2e-bia-${sufixo}`, nomeExibicao: 'Consultório Balança E2E', dpaVersao: DPA_VERSAO, dpaAceitoEm: new Date(), ...IA, iaAditivoVersao: IA_BIA_ADITIVO_VERSAO })
@@ -1698,8 +1703,13 @@ const biaNutriId = randomUUID();
 await db.insert(user).values({ id: biaNutriId, name: 'Nutri Balança E2E', email: E2E_BIA_NUTRI.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioBia.id, guia: TUDO_VISTO, tema: 'sistema' });
 await db.insert(account).values({ id: randomUUID(), userId: biaNutriId, accountId: biaNutriId, providerId: 'credential', password: await hashPassword(E2E_BIA_NUTRI.password) });
 const ctxBiaNutri: TenantContext = { tenantId: consultorioBia.id, role: 'nutri', actorUserId: biaNutriId };
+await db.delete(user).where(eq(user.email, E2E_BIA_NUTRI_AXE.email));
+const biaNutriAxeId = randomUUID();
+await db.insert(user).values({ id: biaNutriAxeId, name: 'Nutri Balança Axe E2E', email: E2E_BIA_NUTRI_AXE.email, emailVerified: true, appRole: 'nutri', tenantId: consultorioBia.id, guia: TUDO_VISTO, tema: 'sistema' });
+await db.insert(account).values({ id: randomUUID(), userId: biaNutriAxeId, accountId: biaNutriAxeId, providerId: 'credential', password: await hashPassword(E2E_BIA_NUTRI_AXE.password) });
 for (const [paciente, versao, usos] of [
   [E2E_BIA_PACIENTE, '1.2', [...AUTORIZACAO_IA_USOS_1_2]],
+  [E2E_BIA_PACIENTE_AXE, '1.2', [...AUTORIZACAO_IA_USOS_1_2]],
   // a autorização 1.1 vigente: sem o uso novo ("semUsoBia", CS-643)
   [E2E_BIA_PACIENTE_ANTIGO, AUTORIZACAO_IA_VERSAO, [...AUTORIZACAO_IA_USOS]],
 ] as const) {

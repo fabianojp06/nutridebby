@@ -7,7 +7,7 @@ import { makeDb } from '../../../../test/db';
 import { novoPaciente } from '../../../../test/pacientes';
 import { cenaDeBia, relatorioPendente, reservaDaTarefa, tarefaDe } from '../../../../test/bia';
 import { IA_TESTE, pdfDeTeste } from '../../../../test/ia';
-import { comLeituraBiaLiberada } from '../../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../../test/liberar-bia';
 import { auditLog, iaTarefas, iaUso, patients, storedFiles, tenants } from '@/db/schema';
 import { closeDb } from '@/db/client';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -86,7 +86,7 @@ describe('importarRelatorio: o pedido', () => {
   describe('cada linha da RN-642 recusa sem gravar nada', () => {
     it('função desligada (constante false)', async () => {
       const C = await cenaDeBia(app.db);
-      const e = await recusa(importarRelatorio(C.T.ctx, C.tenant, C.p.id, await relatorio(), deps));
+      const e = await recusa(comLeituraBiaDesligada(async () => importarRelatorio(C.T.ctx, C.tenant, C.p.id, await relatorio(), deps)));
       expect(msg(e)).toBe(MSG_IA.indisponivel);
       expect(await contagens(C)).toEqual(NADA);
     });
@@ -266,7 +266,7 @@ describe('lerDeNovo (RN-653, I-5)', () => {
     });
     it('função desligada', async () => {
       const { C, tarefaId, caminho } = await falhada();
-      expect(msg(await recusa(lerDeNovo(C.T.ctx, C.tenant, C.p.id, tarefaId, deps)))).toBe(MSG_IA.indisponivel);
+      expect(msg(await recusa(comLeituraBiaDesligada(() => lerDeNovo(C.T.ctx, C.tenant, C.p.id, tarefaId, deps))))).toBe(MSG_IA.indisponivel);
       expect((await tarefaDe(app.db, C.T.ctx, tarefaId)).laudoPath).toBe(caminho);
     });
     it('limite de 2 em andamento e cota esgotada', async () => {
