@@ -7,7 +7,7 @@ import { makeDb } from '../../../../test/db';
 import { novoPaciente, novoTenant } from '../../../../test/pacientes';
 import { relatorioPendente, tarefaDe } from '../../../../test/bia';
 import { autorizacaoNoBanco, fotoDeTeste, IA_TESTE, iaPronta, pdfDeTeste } from '../../../../test/ia';
-import { comLeituraBiaLiberada } from '../../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../../test/liberar-bia';
 import { auditLog, iaTarefas, iaUso, patients } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { logger } from '@/lib/logger';
@@ -124,7 +124,7 @@ describe('portão: função, aditivo, autorização (revisão do PR 1, item 1)',
   it('função desligada (constante false): nada sai', async () => {
     const C = await cena();
     const f = provedorFake();
-    expect(await processarTarefaIA(C.d, deps(f))).toBe('falhou');
+    expect(await comLeituraBiaDesligada(() => processarTarefaIA(C.d, deps(f)))).toBe('falhou');
     expect(f.chamadas.ler).toHaveLength(0);
     expect((await tarefa(C)).erro).toBe('ia_desligada');
     expect((await usoDe(C)).situacao).toBe('estornado');

@@ -2,45 +2,55 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEITURA_BIOIMPEDANCIA } from '@/modules/pacientes/antropometria-constantes';
+import { comLeituraBiaDesligada } from '../../../../test/liberar-bia';
 import { leituraBiaLiberada } from './liberacao';
 
 /** Plano 21B (T8, LB-D39, RN-663): a única porta de leitura da liberação, só no servidor, com o `E2E_LIBERAR_BIA` recusado em produção. */
 afterEach(() => vi.unstubAllEnvs());
 
-describe('leituraBiaLiberada', () => {
-  it('a constante é false (só o PR 4 liga); sem a variável, desligada', () => {
-    expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(false);
-    expect(leituraBiaLiberada()).toBe(false);
-  });
-  it('E2E_LIBERAR_BIA=1 liga fora de produção (e em localhost); qualquer outro valor não', () => {
-    vi.stubEnv('NODE_ENV', 'test');
-    vi.stubEnv('APP_URL', 'http://localhost:3101');
-    vi.stubEnv('E2E_LIBERAR_BIA', '1');
+describe('leituraBiaLiberada (o ramo do E2E_LIBERAR_BIA só vale com a constante false: é o que a recusa em produção protege)', () => {
+  it('PR 4: a constante é true e a função está ligada, sem variável nenhuma', () => {
+    expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(true);
     expect(leituraBiaLiberada()).toBe(true);
-    for (const v of ['0', 'true', '', 'sim']) {
-      vi.stubEnv('E2E_LIBERAR_BIA', v);
-      expect(leituraBiaLiberada(), v).toBe(false);
-    }
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('APP_URL', 'http://localhost:3101');
-    vi.stubEnv('E2E_LIBERAR_BIA', '1');
-    expect(leituraBiaLiberada()).toBe(true); // o E2E roda `next start` como produção em localhost
   });
-  it('APP_URL vazio, ausente ou inválido conta como produção: a variável é ignorada', () => {
-    vi.stubEnv('NODE_ENV', 'test');
-    vi.stubEnv('E2E_LIBERAR_BIA', '1');
-    for (const v of ['', 'não é url']) {
-      vi.stubEnv('APP_URL', v);
-      expect(leituraBiaLiberada(), v).toBe(false);
-    }
-    vi.stubEnv('APP_URL', undefined as never);
-    expect(leituraBiaLiberada()).toBe(false);
+  it('volta atrás (constante false): sem a variável, desligada', async () => {
+    await comLeituraBiaDesligada(() => expect(leituraBiaLiberada()).toBe(false));
   });
-  it('em produção de verdade (fora de localhost), a variável é ignorada', () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('APP_URL', 'https://nutri.exemplo.com');
-    vi.stubEnv('E2E_LIBERAR_BIA', '1');
-    expect(leituraBiaLiberada()).toBe(false);
+  it('E2E_LIBERAR_BIA=1 liga fora de produção (e em localhost); qualquer outro valor não', async () => {
+    await comLeituraBiaDesligada(() => {
+      vi.stubEnv('NODE_ENV', 'test');
+      vi.stubEnv('APP_URL', 'http://localhost:3101');
+      vi.stubEnv('E2E_LIBERAR_BIA', '1');
+      expect(leituraBiaLiberada()).toBe(true);
+      for (const v of ['0', 'true', '', 'sim']) {
+        vi.stubEnv('E2E_LIBERAR_BIA', v);
+        expect(leituraBiaLiberada(), v).toBe(false);
+      }
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('APP_URL', 'http://localhost:3101');
+      vi.stubEnv('E2E_LIBERAR_BIA', '1');
+      expect(leituraBiaLiberada()).toBe(true); // o E2E roda `next start` como produção em localhost
+    });
+  });
+  it('APP_URL vazio, ausente ou inválido conta como produção: a variável é ignorada', async () => {
+    await comLeituraBiaDesligada(() => {
+      vi.stubEnv('NODE_ENV', 'test');
+      vi.stubEnv('E2E_LIBERAR_BIA', '1');
+      for (const v of ['', 'não é url']) {
+        vi.stubEnv('APP_URL', v);
+        expect(leituraBiaLiberada(), v).toBe(false);
+      }
+      vi.stubEnv('APP_URL', undefined as never);
+      expect(leituraBiaLiberada()).toBe(false);
+    });
+  });
+  it('em produção de verdade (fora de localhost), a variável é ignorada', async () => {
+    await comLeituraBiaDesligada(() => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('APP_URL', 'https://nutri.exemplo.com');
+      vi.stubEnv('E2E_LIBERAR_BIA', '1');
+      expect(leituraBiaLiberada()).toBe(false);
+    });
   });
 });
 

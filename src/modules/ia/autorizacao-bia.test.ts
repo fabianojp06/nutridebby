@@ -5,7 +5,7 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { makeDb } from '../../../test/db';
-import { comLeituraBiaLiberada } from '../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../test/liberar-bia';
 import { autorizacaoNoBanco, IA_TESTE, iaPronta } from '../../../test/ia';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
@@ -50,30 +50,34 @@ async function cenario(aditivo: string) {
   return { T, p, P, tenant, deps, eventos, situacao };
 }
 
-describe('liberada: false — nada muda (LB-D25)', () => {
+describe('volta atrás (constante liberada: false) — nada muda (LB-D25)', () => {
   it('o aceite do app grava a 1.1 com os 3 usos, mesmo com o aditivo 1.3 no consultório; a situação nunca tem faltamUsos', async () => {
-    const c = await cenario('1.3');
-    expect(await autorizarNoApp(c.P, textoExibido('teste', c.tenant), c.deps)).toBe('registrada');
-    const [e] = await c.eventos();
-    expect(e).toMatchObject({ versao: '1.1', usos: [...AUTORIZACAO_IA_USOS] });
-    expect(await autorizarNoApp(c.P, textoExibido('teste', c.tenant), c.deps)).toBe('ja_vigente');
-    const s = await c.situacao();
-    expect(s).toMatchObject({ tipo: 'vigente', faltamUsos: [] });
-    expect(vigentePara(s, 'leitura_bioimpedancia')).toBe(false);
-    expect(versaoDoAditivoAtual()).toBe('1.2');
+    await comLeituraBiaDesligada(async () => {
+      const c = await cenario('1.3');
+      expect(await autorizarNoApp(c.P, textoExibido('teste', c.tenant), c.deps)).toBe('registrada');
+      const [e] = await c.eventos();
+      expect(e).toMatchObject({ versao: '1.1', usos: [...AUTORIZACAO_IA_USOS] });
+      expect(await autorizarNoApp(c.P, textoExibido('teste', c.tenant), c.deps)).toBe('ja_vigente');
+      const s = await c.situacao();
+      expect(s).toMatchObject({ tipo: 'vigente', faltamUsos: [] });
+      expect(vigentePara(s, 'leitura_bioimpedancia')).toBe(false);
+      expect(versaoDoAditivoAtual()).toBe('1.2');
+    });
   });
 
   it('a ativação grava ia-aditivo-1.2', async () => {
-    const c = await cenario('1.1');
-    await app.db.update(tenants).set({ iaAtivadaEm: null }).where(eq(tenants.id, c.T.tenantId));
-    await ativarIa({ userId: c.T.nutriId, tenantId: c.T.tenantId, ip: null }, true, { db: app.db });
-    const linhas = await app.db.select({ v: consents.termoVersao }).from(consents).where(and(eq(consents.userId, c.T.nutriId), eq(consents.tenantId, c.T.tenantId)));
-    expect(linhas.map((l) => l.v)).toContain('ia-aditivo-1.2');
-    expect((await app.db.select().from(tenants).where(eq(tenants.id, c.T.tenantId)))[0].iaAditivoVersao).toBe('1.2');
+    await comLeituraBiaDesligada(async () => {
+      const c = await cenario('1.1');
+      await app.db.update(tenants).set({ iaAtivadaEm: null }).where(eq(tenants.id, c.T.tenantId));
+      await ativarIa({ userId: c.T.nutriId, tenantId: c.T.tenantId, ip: null }, true, { db: app.db });
+      const linhas = await app.db.select({ v: consents.termoVersao }).from(consents).where(and(eq(consents.userId, c.T.nutriId), eq(consents.tenantId, c.T.tenantId)));
+      expect(linhas.map((l) => l.v)).toContain('ia-aditivo-1.2');
+      expect((await app.db.select().from(tenants).where(eq(tenants.id, c.T.tenantId)))[0].iaAditivoVersao).toBe('1.2');
+    });
   });
 });
 
-describe('liberada: true (aditivo 1.3 no consultório)', () => {
+describe('função ligada (aditivo 1.3 no consultório)', () => {
   it('a 1.1 vigente tem faltamUsos = [leitura_bioimpedancia] e vale para os 3 usos antigos, não para o novo', async () => {
     await comLeituraBiaLiberada(async () => {
       const c = await cenario('1.3');
@@ -103,7 +107,8 @@ describe('liberada: true (aditivo 1.3 no consultório)', () => {
 
   it('o texto da 1.1 mostrado antes de a função ligar não grava depois (o texto mudou); consultório sem o aditivo 1.3 continua na 1.1', async () => {
     const antes = await cenario('1.3');
-    const lido11 = textoExibido('teste', antes.tenant);
+    const lido11 = await comLeituraBiaDesligada(() => textoExibido('teste', antes.tenant)); // o que a tela mostrava antes de a função ligar
+    expect(lido11.versao).toBe('1.1');
     await comLeituraBiaLiberada(async () => {
       await expect(autorizarNoApp(antes.P, lido11, antes.deps)).rejects.toMatchObject({ erros: { geral: MSG_AUTORIZACAO.textoMudou } });
       const sem = await cenario('1.2');

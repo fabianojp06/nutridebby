@@ -7,7 +7,7 @@ import { withTenant } from '@/db/tenant';
 import { getAuth } from '@/lib/auth';
 import { stopBoss } from '@/jobs/boss';
 import { IA_TESTE, autorizacaoNoBanco, iaPronta, pdfDeTeste } from '../../../../../../../../test/ia';
-import { comLeituraBiaLiberada } from '../../../../../../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../../../../../../test/liberar-bia';
 import { nutriComDpa } from '../../../../../../../../test/nutri';
 import { novoPaciente, novoTenant } from '../../../../../../../../test/pacientes';
 import { pacienteComConta } from '../../../../../../../../test/portal';
@@ -44,7 +44,7 @@ function enviar(id: string, campos: Record<string, string | Blob | File>, o: { c
   const f = new FormData();
   for (const [k, v] of Object.entries(campos)) f.set(k, v);
   const chamada = () => POST(new Request(url(id), { method: 'POST', body: f, headers: { ...(o.cookie ? { cookie: o.cookie } : {}), origin: o.origin ?? ORIGEM, ...o.headers } }), { params: Promise.resolve({ id }) });
-  return o.liberada === false ? chamada() : comLeituraBiaLiberada(chamada);
+  return o.liberada === false ? comLeituraBiaDesligada(chamada) : comLeituraBiaLiberada(chamada);
 }
 const pdf = async (paginas = 1) => new Blob([new Uint8Array(await pdfDeTeste({ paginas }))], { type: 'application/pdf' });
 const jpeg = async () => new Blob([new Uint8Array(await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#336699' } }).jpeg().toBuffer())], { type: 'image/jpeg' });

@@ -8,7 +8,7 @@ import { MSG_IA } from '@/modules/ia/constantes';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
 import { IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
-import { comLeituraBiaLiberada } from '../../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../../test/liberar-bia';
 import type { PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 
 // US-101 "E vejo 'IA ativada.'": a confirmação vem da página (?ia=ativada), não do estado do formulário, que some
@@ -168,8 +168,8 @@ describe('Configurações > IA Nutri (pacientes) (US-170)', () => {
 });
 
 describe('Plano 21B (US-646, RN-657): o aditivo 1.3 em Configurações, dormente até a liberação', () => {
-  it('liberada false: nada da leitura do relatório — sem aviso, sem "Ler o aditivo (versão 1.3)" e o subtítulo de sempre', async () => {
-    const h = await html(ativa);
+  it('volta atrás (liberada false): nada da leitura do relatório — sem aviso, sem "Ler o aditivo (versão 1.3)" e o subtítulo de sempre', async () => {
+    const h = await comLeituraBiaDesligada(() => html(ativa)); // a volta atrás (constante false): a tela de antes
     expect(h).not.toContain(MSG_IA.aditivoBiaConfig);
     expect(h).not.toContain(MSG_IA.lerAditivo13);
     expect(h).not.toContain('relatório da balança');

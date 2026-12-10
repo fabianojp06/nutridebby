@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
+import sharp from 'sharp';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
 import { refazerFolhaDeAvaliacaoFisicaPendente } from './formularios-banco';
@@ -1411,6 +1412,121 @@ test('Plano 29: Google Agenda — ativa com a confirmação do nome, reconectar 
     await ax.emulateMedia({ colorScheme: 'light' });
     await escolherTema(ax, 'Igual ao aparelho');
     await fetch(`${FALSO}/teste/atraso?ms=0`);
+    await ax.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Plano 21B (PR 4, T9 do PR 2 deixou de fora): os estados do painel "Ler o relatório da balança com IA" (`leitura-bia.tsx`),
+ * agora que a função está ligada — o aviso do paciente com a autorização 1.1, o aviso do aditivo (o consultório da nutri-e2e
+ * ainda no 1.2), o envio com a prévia do arquivo escolhido e os valores lidos para conferir — nos modos claro, escuro e "igual
+ * ao aparelho" escuro, a 1280 e a 360 px (a 360 px, sem rolagem lateral). Conta e paciente PRÓPRIOS (`E2E_BIA_*_AXE` do seed
+ * do 21B, no consultório da leitura-bia.spec, que roda ao mesmo tempo: um relatório pendente por paciente, tema por conta).
+ * IP 10.9.212.20 (bloco 10.9.212.x do 21B). O provedor é o sandbox (nenhuma chamada real); só arquivo sintético.
+ */
+const BIA_AXE = { email: 'bia-nutri-axe-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+test('Plano 21B: o painel de leitura do relatório da balança (aviso, envio com prévia e valores lidos), claro e escuro, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const ax = await entrarComo(browser, BIA_AXE.email, BIA_AXE.senha, '10.9.212.20', { viewport: { width: 1280, height: 720 } });
+  await expect(ax).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
+  const urls: Record<string, string> = {};
+  async function abrir(page: Page, nome: string, chave: string) {
+    if (urls[chave]) await page.goto(urls[chave]);
+    else {
+      await page.goto('/painel/pacientes');
+      await page.getByRole('link', { name: nome }).first().click();
+      await page.getByRole('link', { name: 'Avaliação física' }).first().click();
+      urls[chave] = page.url();
+    }
+    await expect(page.getByRole('heading', { name: 'Nova avaliação' })).toBeVisible();
+    await page.getByRole('heading', { name: 'Composição corporal' }).click();
+    await page.getByRole('radio', { name: 'Bioimpedância', exact: true }).check();
+    await expect(page.getByRole('heading', { name: 'Ler o relatório da balança com IA' })).toBeVisible();
+  }
+  const relatorio = await sharp({ create: { width: 600, height: 800, channels: 3, background: '#e8eef4' } }).png().toBuffer();
+  const escolher = async (page: Page) => {
+    await page.getByLabel('Relatório da balança').setInputFiles({ name: 'relatorio.png', mimeType: 'image/png', buffer: relatorio });
+    await expect(page.getByAltText('Prévia do arquivo escolhido')).toBeVisible();
+  };
+  type Estado = { nome: string; page: Page; preparar?: () => Promise<void>; pronta: () => Promise<void> };
+  const estados: Estado[] = [
+    {
+      nome: 'aviso: o paciente autorizou a 1.1 (sem o uso novo)',
+      page: ax,
+      pronta: async () => {
+        await abrir(ax, 'Paciente Autorização Antiga E2E', 'antigo');
+        await expect(ax.getByText(/^Este paciente ainda não autorizou a leitura do relatório da balança pela IA\./)).toBeVisible();
+      },
+    },
+    {
+      nome: 'aviso: o consultório ainda no aditivo 1.2 (com o link das Configurações)',
+      page: nutri,
+      pronta: async () => {
+        await nutri.goto(`/painel/pacientes/${ids.paciente}/antropometria`);
+        await nutri.getByRole('heading', { name: 'Composição corporal' }).click();
+        await nutri.getByRole('radio', { name: 'Bioimpedância', exact: true }).check();
+        await expect(nutri.getByRole('heading', { name: 'Ler o relatório da balança com IA' })).toBeVisible();
+        await expect(nutri.getByRole('link', { name: 'Abrir Configurações > Inteligência artificial' })).toBeVisible();
+      },
+    },
+    {
+      nome: 'envio: o arquivo escolhido, com a prévia e a conferência do paciente',
+      page: ax,
+      pronta: async () => {
+        await abrir(ax, 'Paciente Balança Axe E2E', 'axe');
+        await escolher(ax);
+        await expect(ax.getByText('Confira se este é o relatório de Paciente Balança Axe E2E.')).toBeVisible();
+      },
+    },
+    {
+      nome: 'valores lidos: as sugestões para conferir, com as caixas desmarcadas',
+      page: ax,
+      preparar: async () => {
+        await abrir(ax, 'Paciente Balança Axe E2E', 'axe');
+        await escolher(ax);
+        await ax.getByRole('button', { name: 'Enviar e ler com IA' }).click();
+        await expect(ax.getByText('Leitura concluída. Toque em "Ver valores lidos" para conferir.')).toBeVisible({ timeout: 90_000 });
+      },
+      pronta: async () => {
+        await abrir(ax, 'Paciente Balança Axe E2E', 'axe');
+        await ax.getByRole('button', { name: 'Ver valores lidos' }).click();
+        await expect(ax.getByRole('heading', { name: 'Valores lidos do relatório' })).toBeVisible();
+      },
+    },
+  ];
+  const falhas: string[] = [];
+  try {
+    for (const estado of estados) {
+      await estado.preparar?.();
+      const page = estado.page;
+      for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+        await escolherTema(page, tema);
+        await page.emulateMedia({ colorScheme: aparelho });
+        for (const largura of [1280, 360]) {
+          await page.setViewportSize({ width: largura, height: largura === 360 ? 780 : 720 });
+          await estado.pronta();
+          await page.waitForLoadState('networkidle');
+          for (const v of await violacoes(page, undefined, { ignorarForaDaTela: largura < 1280, refazer: estado.pronta })) falhas.push(`${tema} ${largura} px ${estado.nome} — ${v}`);
+          if (largura === 360 && !(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px ${estado.nome} — rola na horizontal`);
+        }
+      }
+    }
+  } finally {
+    // o relatório pendente da paciente do axe sai (a leitura-bia.spec não o usa, mas o seed é novo a cada execução e o limite é um por paciente)
+    try {
+      await ax.setViewportSize({ width: 1280, height: 720 });
+      await ax.emulateMedia({ colorScheme: 'light' });
+      await nutri.setViewportSize({ width: 1280, height: 720 });
+      await nutri.emulateMedia({ colorScheme: 'light' });
+      await escolherTema(nutri, 'Igual ao aparelho');
+      await abrir(ax, 'Paciente Balança Axe E2E', 'axe');
+      ax.once('dialog', (d) => void d.accept());
+      await ax.getByRole('button', { name: 'Remover o relatório' }).click({ timeout: 10_000 });
+    } catch {
+      // sem relatório pendente (o teste falhou antes de enviar): nada a remover
+    }
+    await escolherTema(ax, 'Igual ao aparelho');
     await ax.context().close();
   }
   expect(falhas).toEqual([]);

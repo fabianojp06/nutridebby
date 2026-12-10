@@ -123,8 +123,8 @@ describe('Plano 21B (T1): a leitura do relatório da balança', () => {
     expect(CAMPOS_LIDOS_PELA_IA).not.toContain('jejum');
   });
 
-  it('a função nasce desligada (RN-663: só o PR 4 liga) e a origem entra em COLUNAS_DA_VERSAO sem quem conferiu', () => {
-    expect(LEITURA_BIOIMPEDANCIA).toEqual({ liberada: false });
+  it('a função está ligada (PR 4, RN-663: decisão do dono em 10/12/2026) e a origem entra em COLUNAS_DA_VERSAO sem quem conferiu', () => {
+    expect(LEITURA_BIOIMPEDANCIA).toEqual({ liberada: true });
     const colunas = COLUNAS_DA_VERSAO.map((c) => c.coluna);
     expect(colunas).toEqual(expect.arrayContaining(['bia_ia_tarefa_id', 'bia_ia_campos', 'bia_ia_conferido_em']));
     expect(colunas).not.toContain('bia_ia_conferido_por');

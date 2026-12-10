@@ -864,16 +864,10 @@ describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatór
     expect(ITEM_GUIA_LEITURA_BIA).not.toMatch(/diagn[óo]stic|recomend|\bideal\b|\bmeta\b/i);
   });
 
-  it('dormente: enquanto a função está desligada, o guia fica como está (versão, passos e perguntas)', () => {
-    if (LEITURA_BIOIMPEDANCIA.liberada) return; // ligada: o teste seguinte exige o item
-    expect(perguntas()).not.toContain(ITEM_GUIA_LEITURA_BIA);
-    expect(guia().ajuda.secoes.flatMap((x) => x.itens).join(' ')).not.toMatch(/relatório da balança/i);
-  });
-
-  it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão e sem passo de tour para o painel', () => {
-    if (!LEITURA_BIOIMPEDANCIA.liberada) return;
+  it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão (continua a 3 do Plano 21) e sem passo de tour para o painel', () => {
+    expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(true); // PR 4: ligada, e o guia diz o que a tela mostra
     expect(perguntas()).toContain(ITEM_GUIA_LEITURA_BIA);
-    expect(guia().versao).toBe(2);
+    expect(guia().versao).toBe(3);
     expect(guia().passos.map((p) => p.alvo)).not.toContain('leitura-bia');
   });
 });

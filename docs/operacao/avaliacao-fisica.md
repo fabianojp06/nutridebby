@@ -62,4 +62,4 @@ fechamento a tratava como dormente; ver spec §21.2, divergência a confirmar.
   de peso da gestante.
 - **Dono e Debby (AF-P5):** textos da Central de Ajuda e do manual guiado (guia `avaliacao-fisica` v3) e de `MSG_GASTO_TELA`
   são rascunho. Manual do usuário: `docs/manual-usuario/2026-12-08-proposta-plano-21.md`.
-- **21B (laudo da balança lido pela IA):** na `main`, dormente; liga com o aditivo de IA 1.3 e a resposta do E-09, item 1.
+- **21B (laudo da balança lido pela IA):** ligado em 10/12/2026 (PR 4, `liberada: true`); a leitura só vale com o aditivo de IA 1.3 aceito pelo consultório e a autorização 1.2 do paciente. Runbook em `docs/operacao/ia.md`. A resposta do E-09, item 1, segue pendente.

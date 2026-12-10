@@ -135,11 +135,11 @@ export const CAMPOS_LIDOS_PELA_IA = [
 export type CampoLidoPelaIa = (typeof CAMPOS_LIDOS_PELA_IA)[number];
 
 /**
- * Plano 21B (RN-663): a leitura do relatório da balança pela IA. Muda só no PR 4 (uma linha: `liberada: true`). Lida SÓ
+ * Plano 21B (RN-663): a leitura do relatório da balança pela IA. Ligada no PR 4 (`liberada: true`, decisão do dono em 10/12/2026; a volta atrás é `false` e novo deploy). Lida SÓ
  * por `leituraBiaLiberada()` (`src/modules/ia/bioimpedancia/liberacao.ts`), na hora da chamada; nunca desestruturada no
  * carregamento do módulo (o `test/liberar-bia.ts` a liga e restaura) nem importada por arquivo `'use client'` (LB-D39).
  */
-export const LEITURA_BIOIMPEDANCIA: { liberada: boolean } = { liberada: false };
+export const LEITURA_BIOIMPEDANCIA: { liberada: boolean } = { liberada: true };
 
 /** RN-347: uma foto por posição, no máximo 5 por avaliação. */
 export const POSICOES_DE_FOTO = ['frente', 'direita', 'esquerda', 'costas', 'livre'] as const;

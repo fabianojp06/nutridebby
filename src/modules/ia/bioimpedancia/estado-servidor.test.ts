@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../../test/db';
 import { cenaDeBia, relatorioPendente } from '../../../../test/bia';
 import { IA_TESTE } from '../../../../test/ia';
-import { comLeituraBiaLiberada } from '../../../../test/liberar-bia';
+import { comLeituraBiaDesligada, comLeituraBiaLiberada } from '../../../../test/liberar-bia';
 import { patients, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
@@ -20,7 +20,7 @@ const estado = (C: Cena, ia = IA_TESTE) => comLeituraBiaLiberada(() => estadoDaL
 describe('estadoDaLeituraBia', () => {
   it('função desligada: nada (a tela é a de hoje, LB-D25), mesmo com tudo certo', async () => {
     const C = await cenaDeBia(app.db);
-    expect(await estadoDaLeituraBia(C.T.ctx, C.tenant, C.p, IA_TESTE, { agora, db: app.db })).toEqual({ tipo: 'nada' });
+    expect(await comLeituraBiaDesligada(() => estadoDaLeituraBia(C.T.ctx, C.tenant, C.p, IA_TESTE, { agora, db: app.db }))).toEqual({ tipo: 'nada' });
   });
   it('tudo certo: o envio; com a autorização 1.1, retirada ou nunca: o aviso do paciente; aditivo 1.2: o link das Configurações', async () => {
     expect(await estado(await cenaDeBia(app.db))).toEqual({ tipo: 'envio', avisoDaCota: null });

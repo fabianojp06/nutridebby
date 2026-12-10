@@ -5,14 +5,15 @@ import { entrarComo } from './helpers';
 
 // Plano 21B (T9, US-640 a US-644, CS-641 a CS-643): a leitura do relatório da balança pela IA de ponta a ponta, com o provedor
 // `sandbox` (nenhuma chamada à API real). IPs: bloco 10.9.212.x é o do 21B, NÃO o do 21 (10.9.21.x) — m17.
-// A função só liga com `E2E_LIBERAR_BIA=1` no `next start` e no `pnpm worker` do E2E (LB-D39); sem a variável, o spec se pula.
+// PR 4: a função está ligada no código (`LEITURA_BIOIMPEDANCIA.liberada = true`); o spec roda SEMPRE, sem `E2E_LIBERAR_BIA` (a
+// variável segue existindo, recusada em produção, mas nada aqui depende dela). O provedor é o `sandbox` (IA_PROVEDOR no `next
+// start` e no `pnpm worker`, playwright.config.ts e CI): nenhuma chave nem chamada à API real.
 // O consultório, a nutricionista e os pacientes (um com a autorização 1.2 e outro com a 1.1) são os do seed do 21B
 // (`E2E_BIA_*` em scripts/e2e-seed.ts); credenciais copiadas (importar o seed roda o seed). Só arquivos sintéticos (C-644).
-// NÃO foi executado na sessão que o escreveu (runner único ocupado): rodar `pnpm e2e:seed && pnpm build && … pnpm test:e2e e2e/leitura-bia.spec.ts`.
+// Para rodar à mão: `pnpm e2e:seed && pnpm build && pnpm test:e2e e2e/leitura-bia.spec.ts`.
 const NUTRI = { email: 'bia-nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 const PACIENTE = 'Paciente Balança E2E';
 const PACIENTE_ANTIGO = 'Paciente Autorização Antiga E2E';
-test.skip(process.env.E2E_LIBERAR_BIA !== '1', 'a leitura do relatório da balança só liga com E2E_LIBERAR_BIA=1 (next start e worker); veja o cabeçalho do spec');
 test.describe.configure({ mode: 'serial' });
 
 async function abrirNovaAvaliacao(page: Page, nome: string): Promise<void> {
