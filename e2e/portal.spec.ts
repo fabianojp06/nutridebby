@@ -24,10 +24,11 @@ const PRAZO_DO_PLANO_GUARDADO = 90_000;
 const noCache = { timeout: ESPERA_DO_SERVIDOR };
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(90_000); // login sob steal da VPS no WebKit estourou os 30 s do hook (PR #111)
   // O limite de login é por IP: cada spec usa o seu bloco (R6: portal.spec = 10.9.10.x — nutri em 10.9.10.1 e cada
   // pacienteNoPortal com um IP só seu, de 10.9.10.2 a 10.9.10.20)
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.10.1', painelNoComputador(browser));
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   await nutri?.context().close();
@@ -86,6 +87,19 @@ test('Meu plano: sem plano → "Sua nutricionista ainda está preparando seu pla
   await p.page.context().close();
 });
 
+/**
+ * Abre /p/plano e espera o fim da navegação. No WebKit, logo depois de um registro do "Comi assim" (ou do service worker
+ * assumindo a página), o `goto` pode ser "interrupted by another navigation to the same URL" (noturna de 09/12, na repetição
+ * do teste de "Comi assim"): é corrida entre a navegação do teste e a da página, não falha do app. Repete a navegação até
+ * a página ficar no plano; a asserção do teste vem depois e continua a mesma.
+ */
+async function abrirPlano(page: Page) {
+  await expect(async () => {
+    await page.goto('/p/plano');
+    await expect(page).toHaveURL(/\/p\/plano$/, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 // Revisão da T11 do Plano 16: no Chrome o botão ganha o foco no pointerdown, e o "Desfazer" pegava o foco (e pausava o prazo)
 // em todo toque — o registro não saía. IP 10.9.26.40 (bloco do Plano 16, livre depois dos da T16).
 test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre sozinho; pelo teclado o foco vai ao "Desfazer" e pausa; a página escondida envia', async ({ browser }) => {
@@ -101,19 +115,19 @@ test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre 
   const registrado = p.page.getByRole('status').filter({ hasText: 'Registrado no diário.' });
 
   // 1. Toque: o foco não vai ao "Desfazer" e o POST sai em cerca de 10 s, sem outra interação
-  await p.page.goto('/p/plano');
+  await abrirPlano(p.page);
   const tocouEm = Date.now();
   await comiAssim.tap();
-  await expect(registrado).toBeVisible();
+  await expect(registrado).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   await expect(desfazer).toBeVisible();
   await expect(desfazer).not.toBeFocused();
-  await expect.poll(() => posts.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => posts.length, { timeout: 25_000 }).toBe(1);
   expect(posts[0] - tocouEm).toBeGreaterThanOrEqual(9_000);
   await expect(desfazer).toHaveCount(0);
   await expect(registrado).toBeVisible();
 
   // 2. Teclado (Enter): o foco vai ao "Desfazer", o prazo pausa (nada sai em 12 s) e "Desfazer" devolve o foco ao botão
-  await p.page.goto('/p/plano');
+  await abrirPlano(p.page);
   await comiAssim.focus();
   await p.page.keyboard.press('Enter');
   await expect(desfazer).toBeFocused();
@@ -125,7 +139,7 @@ test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre 
   expect(posts).toHaveLength(1);
 
   // 3. A página escondida (tela inicial, outro app: só visibilitychange, sem pagehide) envia na hora o que está pendente
-  await p.page.goto('/p/plano');
+  await abrirPlano(p.page);
   await comiAssim.tap();
   await expect(desfazer).toBeVisible();
   const escondeuEm = Date.now();
@@ -133,7 +147,7 @@ test('"Comi assim" (US-192, RN-198, WCAG 2.2.1): no toque o prazo de 10 s corre 
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect.poll(() => posts.length, { timeout: 5_000 }).toBe(2);
+  await expect.poll(() => posts.length, { timeout: 15_000 }).toBe(2);
   expect(posts[1] - escondeuEm).toBeLessThan(5_000); // antes do fim do prazo de 10 s
   await p.page.context().close();
 });
@@ -387,6 +401,8 @@ test('Diários: a nutricionista vê o registro novo, abre, comenta; o paciente v
 });
 
 test('Todas as medidas: peso sem % de gordura; com a opção ligada, o % aparece (US-044, US-194)', async ({ browser }) => {
+  // cadastra o paciente, espera o convite, salva 2 avaliações e liga/desliga a opção: ~25 passos de servidor, estourou os 30 s no WebKit (noturna de 09/12)
+  test.setTimeout(90_000);
   const p = await pacienteNoPortal(browser, nutri, '10.9.10.14');
   await avaliar(nutri, p.prontuario, '2026-08-01', '80');
   await avaliar(nutri, p.prontuario, '2026-09-01', '77');
@@ -399,7 +415,7 @@ test('Todas as medidas: peso sem % de gordura; com a opção ligada, o % aparece
   try {
     await mostrarPercGordura(nutri, true);
     await p.page.reload();
-    await expect(tabela.getByRole('row', { name: /^% de gordura/ })).toBeVisible();
+    await expect(tabela.getByRole('row', { name: /^% de gordura/ })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   } finally {
     await mostrarPercGordura(nutri, false);
   }
