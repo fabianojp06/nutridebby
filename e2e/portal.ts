@@ -99,7 +99,7 @@ export async function avaliar(nutri: Page, prontuario: string, data: string, pes
   await nutri.getByLabel('Coxa', { exact: true }).fill('20');
   await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
   // a página tem outras regiões role="status" (a da lista e a do método); a do formulário pode trazer avisos depois do texto
-  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
 }
 
 /** Liga ou desliga "Mostrar % de gordura ao paciente" em Perfil e marca (o tenant do E2E é compartilhado: sempre voltar a desligar). */
@@ -107,7 +107,7 @@ export async function mostrarPercGordura(nutri: Page, ligar: boolean) {
   await nutri.goto('/painel/configuracoes/perfil');
   await nutri.getByLabel('Mostrar % de gordura ao paciente').setChecked(ligar);
   await nutri.getByRole('button', { name: 'Salvar perfil' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Perfil salvo.' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Perfil salvo.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
 }
 
 let seqHora = 0;

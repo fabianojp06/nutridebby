@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComo, painelNoComputador } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR, painelNoComputador } from './helpers';
 import { marcarParaPaciente, pacienteNoPortal, publicarPlanoDoDia } from './portal';
 
 // Plano 16 (CS-190): toda função do portal de antes do layout G é alcançável a partir de Hoje no número de toques da
@@ -43,8 +43,9 @@ let nutri: Page;
 let paciente: Awaited<ReturnType<typeof pacienteNoPortal>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000); // o hook tem o prazo do teste (30 s): login sob steal da VPS no WebKit o estourou (PR #111)
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.19.76', painelNoComputador(browser));
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   paciente = await pacienteNoPortal(browser, nutri, '10.9.19.77');
   await publicarPlanoDoDia(nutri, paciente.prontuario);
   await marcarParaPaciente(nutri, paciente.nome, paciente.email, -1); // a próxima consulta (Jornada › "Ver a consulta"); semana −1: só deste spec (R16)
@@ -52,10 +53,10 @@ test.beforeAll(async ({ browser }) => {
   await nutri.goto(`${paciente.prontuario}/ia-nutri`);
   await nutri.getByLabel('Liberar a IA Nutri para este paciente').check();
   await nutri.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'IA Nutri: liberada' })).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'IA Nutri: liberada' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
   await paciente.page.goto('/p/plano/ia/autorizar?de=plano');
   await paciente.page.getByRole('button', { name: 'Autorizo o uso da IA Nutri' }).click();
-  await expect(paciente.page).toHaveURL(/\/p\/plano\/ia$/);
+  await expect(paciente.page).toHaveURL(/\/p\/plano\/ia$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   await paciente?.page.context().close();

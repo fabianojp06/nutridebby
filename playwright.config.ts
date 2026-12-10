@@ -64,7 +64,13 @@ export default defineConfig({
     // O aparelho de verdade continua no runbook para instalar, push, VoiceOver e foto HEIC (docs/operacao/go-live.md).
     // Só com E2E_WEBKIT=1 (o job `e2e-webkit` do ci.yml a define): o host da VPS não tem as dependências de sistema do
     // WebKit, e assim nem o `pnpm test:e2e` local das sessões nem o job `e2e` precisam de lista de projetos.
-    ...(process.env.E2E_WEBKIT ? [{ name: 'webkit', use: { ...devices['iPhone 17'] }, testMatch: SPECS_DO_PORTAL }] : []),
+    // Prazo base de 60 s (o dobro do padrão) e até 2 repetições no CI, só aqui: na noturna de 09/12 o WebKit estourou os 30 s
+    // padrão em testes que cadastram paciente, esperam o convite e navegam pelo painel e pelo portal (portal.spec.ts:389), e o
+    // `beforeAll` de login estourou os mesmos 30 s em 07/12 — a VPS perde CPU para o hipervisor (steal, SUS-97) e o WebKit é o
+    // mais lento a carregar. O job é informativo e o prazo maior não toca em asserção; o `expect.timeout` segue o padrão.
+    ...(process.env.E2E_WEBKIT
+      ? [{ name: 'webkit', use: { ...devices['iPhone 17'] }, testMatch: SPECS_DO_PORTAL, timeout: 60_000, retries: process.env.CI ? 2 : 0 }]
+      : []),
   ],
   webServer: [
     {

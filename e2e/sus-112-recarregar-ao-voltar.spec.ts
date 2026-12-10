@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MARCA_DA_COPIA } from '@/app/sw-regras';
-import { entrarComo, painelNoComputador } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR, painelNoComputador } from './helpers';
 import { entradasDoPlano, pacienteNoPortal, publicarPlanoSimples } from './portal';
 
 /**
@@ -13,8 +13,9 @@ test.describe.configure({ mode: 'serial' });
 let nutri: Page;
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(90_000); // o hook tem o prazo do teste (30 s): login sob steal da VPS no WebKit o estourou (PR #111)
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.112.1', painelNoComputador(browser));
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   await nutri?.context().close();

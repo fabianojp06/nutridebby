@@ -9,8 +9,9 @@ const NUTRI = { email: 'nutri-e2e@nutridebby.test', senha: 'Nutri2026segura' };
 test.describe.configure({ mode: 'serial' });
 let nutri: Page;
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(90_000); // o hook tem o prazo do teste (30 s): login sob steal da VPS no WebKit o estourou (PR #111)
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.19.76', painelNoComputador(browser));
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   await nutri?.context().close();
