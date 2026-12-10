@@ -680,13 +680,22 @@ test('Plano 26: Início da recepção, "Sem permissão" e "Contrato pendente" co
   const nomeHoje = `Paciente Recepção Axe ${sufixo}`;
   await criarPacientePeloFormulario(nutri, { nome: nomeHoje, email: `rec-axe-${sufixo}@nutridebby.test` });
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  // a repetição do grupo serial (retries do CI) roda de novo no mesmo banco, minutos depois: a consulta da 1ª tentativa (60 min)
+  // pode cobrir o horário sorteado. No "Conflito com a consulta de …", tenta a próxima hora (19h a 22h, mesmo minuto: não se cobrem)
   const minutos = Math.floor(Date.now() / 60_000);
-  const hora = `${String(19 + (minutos % 4)).padStart(2, '0')}:${String((Math.floor(minutos / 4) % 4) * 15).padStart(2, '0')}`;
-  await nutri.goto(`/painel/agenda/nova?data=${hoje}`);
-  await nutri.getByLabel('Paciente').selectOption({ label: `${nomeHoje} (rec-axe-${sufixo}@nutridebby.test)` });
-  await nutri.getByLabel('Hora').fill(hora);
-  await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  const minuto = String((Math.floor(minutos / 4) % 4) * 15).padStart(2, '0');
+  const marcada = nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' });
+  const conflito = nutri.getByText(/^Conflito com a consulta de /);
+  for (let i = 0; i < 4; i++) {
+    const hora = `${String(19 + ((minutos + i) % 4)).padStart(2, '0')}:${minuto}`;
+    await nutri.goto(`/painel/agenda/nova?data=${hoje}`);
+    await nutri.getByLabel('Paciente').selectOption({ label: `${nomeHoje} (rec-axe-${sufixo}@nutridebby.test)` });
+    await nutri.getByLabel('Hora').fill(hora);
+    await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
+    await expect(marcada.or(conflito)).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+    if (await marcada.isVisible()) break;
+  }
+  await expect(marcada).toBeVisible();
   const rec = await entrarComoRecepcao(browser, RECEPCAO_AXE, '10.9.36.15', /\/painel$/);
   const contrato = await entrarComoRecepcao(browser, RECEPCAO_CONTRATO_AXE, '10.9.36.16', /\/painel\/contrato-pendente$/);
   // teclado (RN-514): o Tab percorre o menu dela, na ordem da tela, sem os itens da nutricionista (sem a permissão do Financeiro)
@@ -1435,8 +1444,9 @@ test('Plano 21B: o painel de leitura do relatório da balança (aviso, envio com
     if (urls[chave]) await page.goto(urls[chave]);
     else {
       await page.goto('/painel/pacientes');
-      await page.getByRole('link', { name: nome }).first().click();
-      await page.getByRole('link', { name: 'Avaliação física' }).first().click();
+      await page.getByRole('link', { name: nome, exact: true }).first().click();
+      await page.getByRole('link', { name: 'Antropometria', exact: true }).first().click(); // a aba da ficha (abas.tsx)
+      await expect(page).toHaveURL(/\/antropometria$/);
       urls[chave] = page.url();
     }
     await expect(page.getByRole('heading', { name: 'Nova avaliação' })).toBeVisible();
@@ -1446,7 +1456,7 @@ test('Plano 21B: o painel de leitura do relatório da balança (aviso, envio com
   }
   const relatorio = await sharp({ create: { width: 600, height: 800, channels: 3, background: '#e8eef4' } }).png().toBuffer();
   const escolher = async (page: Page) => {
-    await page.getByLabel('Relatório da balança').setInputFiles({ name: 'relatorio.png', mimeType: 'image/png', buffer: relatorio });
+    await page.getByLabel('Relatório da balança', { exact: true }).setInputFiles({ name: 'relatorio.png', mimeType: 'image/png', buffer: relatorio });
     await expect(page.getByAltText('Prévia do arquivo escolhido')).toBeVisible();
   };
   type Estado = { nome: string; page: Page; preparar?: () => Promise<void>; pronta: () => Promise<void> };
@@ -1490,6 +1500,8 @@ test('Plano 21B: o painel de leitura do relatório da balança (aviso, envio com
       },
       pronta: async () => {
         await abrir(ax, 'Paciente Balança Axe E2E', 'axe');
+        // a página recarregada mostra o relatório pendente ("Há um relatório importado em …"): "Retomar" e então os valores
+        await ax.getByRole('button', { name: 'Retomar' }).click();
         await ax.getByRole('button', { name: 'Ver valores lidos' }).click();
         await expect(ax.getByRole('heading', { name: 'Valores lidos do relatório' })).toBeVisible();
       },
