@@ -5,7 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoTenant } from '../../../test/pacientes';
 import { consents, tenants, user } from '@/db/schema';
-import { IA_ADITIVO_TERMO, IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
+import { IA_BIA_ADITIVO_VERSAO, termoDoAditivo } from '@/modules/ia/textos-legais'; // PR 4: o aceite grava o aditivo atual (1.3, função ligada)
 import { DPA_TERMO, DPA_VERSAO, registrarAceiteAditivoIa, registrarAceiteDpa } from './dpa';
 
 const app = makeDb(inject('appDatabaseUrl'));
@@ -138,7 +138,7 @@ it('Plano 11 (A-D20): o aceite do aditivo de IA não mexe no DPA e grava o consu
   // mesma versão de novo (reativação): não insere outra linha e avisa quem chama (log da ativação, D21)
   expect(await registrarAceiteAditivoIa(app.db, { userId: T.nutriId, tenantId: T.tenantId, ip: null, now: new Date('2026-10-06T12:01:00Z') })).toBe(false);
   const [t] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
-  expect(t).toMatchObject({ dpaVersao: null, iaAditivoVersao: IA_ADITIVO_VERSAO });
-  const [c] = await app.db.select().from(consents).where(and(eq(consents.userId, T.nutriId), eq(consents.termoVersao, IA_ADITIVO_TERMO)));
+  expect(t).toMatchObject({ dpaVersao: null, iaAditivoVersao: IA_BIA_ADITIVO_VERSAO });
+  const [c] = await app.db.select().from(consents).where(and(eq(consents.userId, T.nutriId), eq(consents.termoVersao, termoDoAditivo(IA_BIA_ADITIVO_VERSAO))));
   expect(c).toMatchObject({ tenantId: T.tenantId, patientId: null });
 });
