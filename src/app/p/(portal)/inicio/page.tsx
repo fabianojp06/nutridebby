@@ -81,10 +81,11 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
         </PainelDoDia>
         <MiniJornada variante="cartao" linha1={mini.linha1} linha2={mini.linha2} complemento={mini.complemento} pontos={mini.pontos} fuso={tenant.fuso} />
         <h2 className="font-portal-titulo px-1 pt-2 text-lg font-extrabold">{MSG_MURAL.titulo}</h2>
-        <MuralLista mural={mural} fuso={tenant.fuso} dono={vinculo.patientId} />
+        {/* antes do mural, como sempre foi: quatro cartões (IA Nutri, notificações, instalar, opinião) levam o foco para este id quando somem */}
         <p>
           <Link id="ver-todo-diario" href="/p/diario" className="inline-flex min-h-11 items-center font-semibold text-link underline">{MSG_MURAL.verTodoDiario}</Link>
         </p>
+        <MuralLista mural={mural} fuso={tenant.fuso} dono={vinculo.patientId} />
         <p className="text-sm text-suave">{MSG_MURAL.rodape}</p>
       </main>
       <NavInferior secoes={moldura.secoes} atual="/p/inicio" />

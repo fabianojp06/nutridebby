@@ -23,14 +23,16 @@ import type { Guia } from './conteudo';
  * Versão 7 (Plano 22, T11, EP-D52): "Compartilhar" o PDF assinado em Eu › Meus documentos (US-380), em "Perguntas comuns", com o
  * aviso de dado de saúde; o tour não muda.
  * Versão 8 (Plano 25, PR 3; CH-D55: a do PR 2 + 1): "Enviar foto" e os recados do consultório em "Perguntas comuns"; o tour não muda.
+ * Versão 10 (Proposta B, tela Hoje; +1 sobre a 9 da main): Hoje ganhou cabeçalho com a data e a saudação, o cartão de progresso do dia,
+ * os atalhos Refeições e Metas e a barra de seções embaixo; o passo "Seu acompanhamento" e o resumo deixam de dizer "no topo".
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 9,
+  versao: 10,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
-    resumo: 'O app do seu acompanhamento tem cinco partes, no topo: Hoje, Jornada, Plano, Exames e Eu.',
+    resumo: 'O app do seu acompanhamento tem cinco partes, na barra de navegação: Hoje, Jornada, Plano, Exames e Eu.',
     secoes: [
       {
         titulo: 'Onde fica cada coisa',
@@ -78,7 +80,7 @@ export const GUIA_PORTAL: Guia = {
       alvo: 'faixa',
       titulo: 'Seu acompanhamento',
       texto:
-        'No topo ficam o nome do consultório e as partes do app. Em Hoje, um resumo da sua jornada leva à Jornada. Quando o consultório liberar, o link "Mensagens" também fica aqui, para conversar com a sua nutricionista e ler os recados do consultório.',
+        'No topo de Hoje ficam a data, a saudação e o nome do consultório; a barra de baixo leva às partes do app. Um cartão com o resumo da sua jornada leva à Jornada. Quando o consultório liberar, o ícone de mensagens, ao lado da saudação, abre a conversa com a sua nutricionista e os recados do consultório.',
     },
     { alvo: 'mural', titulo: 'Hoje', texto: 'Aqui aparecem a próxima refeição, o que você registrou, os comentários da sua nutricionista e os avisos do consultório.' },
     // o alvo só existe com uma refeição na janela de 90 min: o texto não depende de haver uma na tela (sem alvo, o passo aparece centralizado)

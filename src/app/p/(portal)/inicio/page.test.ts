@@ -89,6 +89,15 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     expect(html).not.toContain('<dialog');
   });
 
+  it('o foco dos cartões que somem (IA Nutri, notificações, instalar, opinião) cai em "Ver todo o diário", que fica ANTES do mural', async () => {
+    const html = await pagina();
+    const iLink = html.indexOf('id="ver-todo-diario"');
+    expect(iLink).toBeGreaterThan(html.indexOf('>' + MSG_MURAL.titulo + '</h2>'));
+    expect(iLink).toBeLessThan(html.indexOf(MSG_MURAL.vazio)); // o mural (aqui, o texto de vazio) vem depois
+    expect(iLink).toBeLessThan(html.indexOf(MSG_MURAL.rodape));
+    for (const f of ['convite-ia-nutri.tsx', 'cartoes-do-aparelho.tsx', 'convite-opiniao.tsx']) expect(readFileSync(path.join('src/app/p/(portal)/inicio', f), 'utf8'), f).toContain("getElementById('ver-todo-diario')");
+  });
+
   it('P08-13: a seção "Exames" da moldura é a que a faixa decidiu (faixaDeHoje, RN-192)', async () => {
     estado.exames = true;
     await pagina();
@@ -202,8 +211,10 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     const card = /<section aria-labelledby="card-metas"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
     expect(card).toMatch(/<h2 id="card-metas"[^>]*>Metas de hoje<\/h2>/);
     // depois dos cartões do aparelho, antes de "Ver todo o diário" (§4.7)
-    expect(html.indexOf('card-metas')).toBeGreaterThan(html.indexOf('[cartões do aparelho'));
-    expect(html.indexOf('card-metas')).toBeLessThan(html.indexOf('id="ver-todo-diario"'));
+    // (âncora no próprio card: o atalho "Metas" também tem href="#card-metas", antes dele)
+    const iCard = html.indexOf('<h2 id="card-metas"');
+    expect(iCard).toBeGreaterThan(html.indexOf('[cartões do aparelho'));
+    expect(iCard).toBeLessThan(html.indexOf('id="ver-todo-diario"'));
     // um role="group" por meta, com o nome dado pelo título
     expect(card).toContain('<div role="group" aria-labelledby="meta-hoje-m1"');
     expect(card).toMatch(/<p id="meta-hoje-m1"[^>]*>Beber 2 L de água por dia<\/p>/);
