@@ -94,6 +94,6 @@ test('cópia do plano: servida sem rede em /p/inicio (com a marca e o selo) e re
   // reprovava essa segunda volta, que é o comportamento certo do app; o teto cobre uma repetição do ping.
   const ESPERA_DA_VOLTA = 30_000;
   await expect(p.page.locator(`[${MARCA_DA_COPIA}]`)).toHaveCount(0, { timeout: ESPERA_DA_VOLTA });
-  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible({ timeout: ESPERA_DA_VOLTA });
+  await expect(p.page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)(, |$)/ })).toBeVisible({ timeout: ESPERA_DA_VOLTA });
   await p.page.context().close();
 });

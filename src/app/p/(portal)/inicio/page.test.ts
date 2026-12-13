@@ -22,7 +22,7 @@ vi.mock('@/app/p/moldura', () => ({
   mensagensDaFaixa: async () => moldura.mensagens,
 }));
 const mural = vi.hoisted(() => ({ semPlano: true, semRefeicaoHoje: false }));
-vi.mock('@/modules/portal/mural', () => ({ muralDoPaciente: async () => ({ primeiroNome: 'Marina', vazio: true, semPlano: mural.semPlano, semRefeicaoHoje: mural.semRefeicaoHoje, hoje: [], anteriores: [] }) }));
+vi.mock('@/modules/portal/mural', () => ({ muralDoPaciente: async () => ({ primeiroNome: 'Marina', vazio: true, semPlano: mural.semPlano, semRefeicaoHoje: mural.semRefeicaoHoje, paraProgresso: { refeicoes: [], registrosDeHoje: [], consulta: null }, hoje: [], anteriores: [] }) }));
 const estado = vi.hoisted(() => ({ jaUsava: true, exames: false, guia: {} as Record<string, unknown>, questionarios: [] as { id: string; consultaInicio: Date | null; expiraEm: Date }[], metas: [] as { id: string; titulo: string; hoje: boolean | null }[] }));
 vi.mock('@/modules/portal/hoje', () => ({
   faixaDeHoje: async () => ({
@@ -37,6 +37,7 @@ vi.mock('@/modules/portal/hoje', () => ({
     exames: estado.exames,
     questionarios: estado.questionarios,
     metas: estado.metas,
+    diasComRegistro: [],
   }),
 }));
 vi.mock('../agenda/actions', () => ({ confirmarAction: async () => ({}) }));
@@ -69,9 +70,9 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     estado.questionarios = [];
     estado.metas = [];
   });
-  it('faixa com "Olá, Marina", a mini-jornada (link para Jornada, nome acessível que contém o texto visível), o rodapé fixo, "Ver todo o diário" e a barra de ações', async () => {
+  it('cabeçalho com "Bom dia, Marina", a mini-jornada (link para Jornada, nome acessível que contém o texto visível), o rodapé fixo, "Ver todo o diário" e a barra de ações', async () => {
     const html = await pagina();
-    expect(html).toMatch(/<h1[^>]*>Olá, Marina<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>(Bom dia|Boa tarde|Boa noite), Marina<\/h1>/);
     // WCAG 2.5.3 (Rótulo no nome): sem aria-label no link — o texto visível faz parte do nome; o resto vai em sr-only
     expect(html).not.toMatch(/<a[^>]*href="\/p\/jornada"[^>]*aria-label/);
     expect(html).toContain('<span class="sr-only">Sua jornada: </span>−4,2 kg desde março<span class="sr-only"> (78,6 kg na última consulta)</span>');
@@ -100,7 +101,10 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
   it('Plano 25 (T7): o link "Mensagens" da faixa com as não lidas (mensagensDaFaixa); sem conversa, sem link', async () => {
     expect(await pagina()).not.toContain('href="/p/mensagens"');
     moldura.mensagens = 2;
-    expect(await pagina()).toMatch(/<a (?=[^>]*href="\/p\/mensagens")(?=[^>]*aria-label="Mensagens, 2 não lidas")[^>]*>Mensagens \(2\)<\/a>/);
+    // Proposta B: o ícone com o contador (o número escrito; o nome acessível continua "Mensagens, 2 não lidas")
+    expect(await pagina()).toMatch(/<a (?=[^>]*href="\/p\/mensagens")(?=[^>]*aria-label="Mensagens, 2 não lidas")[^>]*>.*>2<\/span><\/a>/);
+    moldura.mensagens = 0;
+    expect(await pagina()).toMatch(/<a (?=[^>]*href="\/p\/mensagens")(?=[^>]*aria-label="Mensagens")[^>]*>/);
   });
   it('G-D17 = a: quem nunca abriu o app antes de hoje recebe as boas-vindas, não "O app mudou"', async () => {
     estado.jaUsava = false;

@@ -155,7 +155,7 @@ test('resposta no app a 360 px: Hoje → "Responder agora" → enviar (com uma U
   await expect(page.getByText(LINK_LONGO, { exact: false })).toBeVisible();
   expect(await semRolagem(), '360 px em "Suas respostas"').toBe(true);
   await page.goto('/p/inicio');
-  await expect(page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible(); // a página de Hoje carregou
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)(, |$)/ })).toBeVisible(); // a página de Hoje carregou
   await expect(page.getByRole('region', { name: 'Questionário para responder' })).toHaveCount(0);
 
   // a ficha mostra o canal do app

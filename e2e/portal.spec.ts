@@ -48,7 +48,7 @@ test('portal: o paciente entra no consultório, vê a navegação; arquivado per
   await nutri.getByRole('button', { name: 'Desarquivar paciente' }).click();
   await expect(nutri.getByRole('button', { name: 'Arquivar paciente', exact: true })).toBeVisible();
   await p.page.goto('/p/inicio');
-  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible();
+  await expect(p.page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)(, |$)/ })).toBeVisible();
   await p.page.context().close();
 });
 

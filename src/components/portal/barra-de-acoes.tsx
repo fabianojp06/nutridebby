@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { MSG_G } from './textos';
 
 /**
- * Plano 16 (§4.2): a barra de ações de Hoje, fixa embaixo. "Foto da refeição" abre o registro do diário com o campo da
- * câmera (Desvio 6); "Enviar exame" só com o recebimento ligado (RN-215); "Agendar" leva a "Minhas consultas" no teto de
- * consultas futuras (a tela já mostra o motivo). "Fixa embaixo" nos dois casos: com Hoje curta, o mt-auto leva a barra ao
- * fim do flex-col do (portal)/layout; com Hoje comprida, o sticky bottom-0 a prende no rodapé enquanto a tela rola.
+ * Plano 16 (§4.2): as ações de Hoje. "Foto da refeição" abre o registro do diário com o campo da câmera (Desvio 6); "Enviar
+ * exame" só com o recebimento ligado (RN-215); "Agendar" leva a "Minhas consultas" no teto de consultas futuras (a tela já
+ * mostra o motivo). Proposta B: a barra fixa embaixo deu lugar à barra de seções (NavInferior); as ações viraram uma fileira
+ * de botões em pílula logo depois dos atalhos, com o mesmo nome "Ações" e o mesmo `data-guia="acoes"` (o passo do tour).
  */
 export function BarraDeAcoes({ exames, podeAgendar }: { exames: boolean; podeAgendar: boolean }) {
   const acoes = [
@@ -14,11 +14,11 @@ export function BarraDeAcoes({ exames, podeAgendar }: { exames: boolean; podeAge
     { href: podeAgendar ? '/p/agenda/nova' : '/p/agenda', rotulo: MSG_G.acoes.agendar },
   ];
   return (
-    <nav aria-label={MSG_G.navAcoes} data-guia="acoes" className="sticky bottom-0 mt-auto border-t border-borda bg-cartao">
-      <ul className={`grid ${acoes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+    <nav aria-label={MSG_G.navAcoes} data-guia="acoes">
+      <ul className={`grid gap-2 ${acoes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {acoes.map((a) => (
           <li key={a.href} className="min-w-0">
-            <Link href={a.href} className="flex min-h-11 items-center justify-center px-1 py-2 text-center text-sm font-semibold text-link hyphens-auto wrap-break-word">
+            <Link href={a.href} className="flex min-h-11 items-center justify-center rounded-full border border-borda bg-cartao px-2 py-2 text-center text-sm font-semibold text-link hyphens-auto wrap-break-word">
               {a.rotulo}
             </Link>
           </li>
