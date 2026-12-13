@@ -9,7 +9,8 @@ import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { MSG_PLANO_PACIENTE, planoDoPaciente, versaoDaCopiaOffline, type PlanoDoPaciente } from '@/modules/portal/plano';
 import { agoraNoFuso, MSG_PLANO_DIAS } from '@/modules/portal/plano-regras';
-import { Faixa } from '@/components/portal/faixa';
+import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
+import { NavInferior } from '@/components/portal/nav-inferior';
 import { MSG_G } from '@/components/portal/textos';
 import { CABECALHO_PEDIDO_DA_COPIA, MARCA_DA_COPIA } from '@/app/sw-regras';
 import { GuardarPlano } from '../../plano-guardado';
@@ -48,8 +49,8 @@ export default async function MeuPlano({ searchParams }: PageProps<'/p/plano'>) 
   const copia = (await headers()).get(CABECALHO_PEDIDO_DA_COPIA) === '1';
   return (
     <>
-      <Faixa {...moldura} atual="/p/plano" titulo={MSG_G.titulos.plano} />
-      <main className="space-y-6 p-4">
+      <CabecalhoSecao marca={moldura.marca} titulo={MSG_G.titulos.plano} mensagens={moldura.mensagens} />
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {/* D6: plano novo = id novo (e US-054/RN-253: sugestões de receita ou conteúdos ligados mudaram = versão nova); o
             service worker só busca de novo se a versão ou o dono mudarem, ou 1 vez por dia */}
         <GuardarPlano dono={vinculo.patientId} versao={versaoDaCopiaOffline(plano)} />
@@ -85,6 +86,7 @@ export default async function MeuPlano({ searchParams }: PageProps<'/p/plano'>) 
           </>
         )}
       </main>
+      <NavInferior secoes={moldura.secoes} atual="/p/plano" />
     </>
   );
 }

@@ -4,7 +4,7 @@ import type { Jornada } from '@/modules/portal/jornada-regras';
 
 const estado = vi.hoisted(() => ({ jornada: null as unknown as Jornada, questionarios: 0 }));
 vi.mock('@/lib/paciente-session', () => ({ requirePaciente: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo', mostrarPercGorduraPaciente: false } }) }));
-vi.mock('@/app/p/moldura', () => ({ molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [] }) }));
+vi.mock('@/app/p/moldura', () => ({ molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [{ href: '/p/inicio', rotulo: 'Hoje', tambem: [] }, { href: '/p/jornada', rotulo: 'Jornada', tambem: [] }, { href: '/p/plano', rotulo: 'Plano', tambem: [] }, { href: '/p/exames', rotulo: 'Exames', tambem: [] }, { href: '/p/perfil', rotulo: 'Eu', tambem: [] }], mensagens: 3 }) }));
 vi.mock('@/modules/portal/jornada', () => ({ jornadaDoPaciente: async () => estado.jornada }));
 // Plano 27 (QP-D41): a contagem do botão "Meus questionários" (sem auditRead; o teste do módulo confere)
 vi.mock('@/modules/questionarios/paciente', () => ({ contarQuestionariosDoPaciente: async () => estado.questionarios }));
@@ -24,6 +24,11 @@ describe('/p/jornada (US-194)', () => {
       ],
     };
     const html = renderToStaticMarkup(await Jornada());
+    // Proposta B (PR 3): cabeçalho claro com o atalho da conversa (as 3 não lidas) e a barra de seções, com a atual marcada
+    expect(html).toContain('aria-label="Mensagens, 3 não lidas"');
+    expect(html).toMatch(/<nav aria-label="Seções" data-nav-inferior=""/);
+    expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/p\/jornada"|<a [^>]*href="\/p\/jornada"[^>]*aria-current="page"/);
+    expect(html).not.toContain('bg-faixa');
     expect(html).toMatch(/<h1[^>]*>Sua jornada desde março<\/h1>/);
     // título visível do gráfico (§4.5, GV-Jornada): não só o <title> do SVG
     expect(html).toMatch(/<h2[^>]*>Peso nas consultas<\/h2>/);

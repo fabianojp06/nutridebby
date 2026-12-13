@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { BarraDeAcoes } from '@/components/portal/barra-de-acoes';
+import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
 import { MiniJornada } from '@/components/portal/mini-jornada';
 import { NavInferior } from '@/components/portal/nav-inferior';
 import { MSG_G } from '@/components/portal/textos';
@@ -20,7 +21,6 @@ import { MSG_MURAL, saudacao } from '@/modules/portal/mural-regras';
 import { baseDoProgresso } from '@/modules/portal/progresso-dia-regras';
 import { mensagensDaFaixa, molduraComExames } from '../../moldura';
 import { AtualizarAoVoltar } from './atualizar-ao-voltar';
-import { CabecalhoHoje } from './cabecalho-hoje';
 import { CardMetas } from './card-metas';
 import { CardQuestionario } from './card-questionario';
 import { CartoesDoAparelho } from './cartoes-do-aparelho';
@@ -67,7 +67,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
   const base = baseDoProgresso(mural.paraProgresso, metas, diasComRegistro, hoje, agora);
   return (
     <>
-      <CabecalhoHoje marca={moldura.marca} titulo={titulo} data={dataCompletaDaFaixa(hoje)} mensagens={moldura.mensagens} />
+      <CabecalhoSecao marca={moldura.marca} titulo={titulo} data={dataCompletaDaFaixa(hoje)} mensagens={moldura.mensagens} />
       <main data-guia="mural" className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <PainelDoDia base={base} metasIniciais={metas}>
           <CartaoDeProgresso />

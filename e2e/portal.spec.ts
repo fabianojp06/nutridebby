@@ -460,7 +460,7 @@ test('agenda no PWA: a consulta marcada pela nutricionista aparece; confirmar pr
 // Plano 08, T18 (D18) e Plano 16 (RN-207): o portal usa a cor do consultório na faixa (`bg-faixa` = corDaFaixa, posta pelo
 // (portal)/layout em --nd-faixa) e na pílula da seção atual (`text-faixa` sobre branco), iguais no claro e com o aparelho
 // escuro (G-D7: só a faixa escurece a cor). Sem o --nd-faixa do layout, os dois dariam o verde padrão. IP deste teste: 10.9.13.86.
-test('cor do consultório no portal: a faixa e a seção atual, no claro e com o aparelho escuro (D18, RN-207)', async ({ browser }) => {
+test('cor do consultório no portal: o cartão de Hoje e a faixa das telas de detalhe, no claro e com o aparelho escuro (D18, RN-207)', async ({ browser }) => {
   const COR = '#2E7D32';
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
   await nutri.goto('/painel/configuracoes/perfil');
@@ -486,16 +486,20 @@ test('cor do consultório no portal: a faixa e a seção atual, no claro e com o
         const recebido = /^color\(/.test(await progresso.evaluate((el) => getComputedStyle(el).backgroundColor)) ? [r, g, b].map((v) => v * 255) : [r, g, b];
         recebido.forEach((v, i) => expect(Math.abs(v - esperado[i]), `Hoje: ${colorScheme}, canal ${i}`).toBeLessThan(1.5));
       }
-      // a faixa e a pílula da seção atual seguem nas outras seções, na cor da faixa (RN-207)
+      // PR 3 da Proposta B: as outras seções também perderam a faixa e a pílula branca; a seção atual é marcada na barra de baixo com o
+      // token de link (--nd-link, contraste fixo), não com a cor do consultório. A cor da faixa (RN-207) segue nas telas de detalhe.
       await p.page.goto('/p/jornada');
       const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Jornada' });
       await expect(item).toHaveAttribute('aria-current', 'page');
-      const cor = () => item.evaluate((el) => getComputedStyle(el).color);
-      const fundoDaFaixa = () => p.page.getByRole('banner').evaluate((el) => getComputedStyle(el).backgroundColor);
+      const fundoDoTopo = () => p.page.getByRole('banner').evaluate((el) => getComputedStyle(el).backgroundColor);
       for (const colorScheme of ['light', 'dark'] as const) {
         await p.page.emulateMedia({ colorScheme });
-        expect(await cor(), colorScheme).toBe(rgb(corDaFaixa(COR)));
-        expect(await fundoDaFaixa(), colorScheme).toBe(rgb(corDaFaixa(COR)));
+        expect(await fundoDoTopo(), `seção ${colorScheme}`).not.toBe(rgb(corDaFaixa(COR)));
+      }
+      await p.page.goto('/p/agenda');
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await p.page.emulateMedia({ colorScheme });
+        expect(await fundoDoTopo(), `detalhe ${colorScheme}`).toBe(rgb(corDaFaixa(COR)));
       }
     } finally {
       await p.page.context().close();
