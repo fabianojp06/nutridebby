@@ -72,7 +72,9 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
   ].filter((c) => c !== null);
 
   return (
-    <>
+    // um contêiner só: o Next rola a navegação até o primeiro elemento da página, e pula o `sticky` (o cabeçalho) — a página das
+    // anteriores (`?antes=`) abriria rolada até o `<main>`; com o contêiner na frente, o topo fica no topo
+    <div className="flex flex-1 flex-col">
       {/* rodada da T7: sem o selo "Offline — exibindo última versão" (aqui nada vem de cópia; sem rede, a região avisa) */}
       <CabecalhoDaConversa titulo={P.titulo} nome={nomeDaNutri} situacao={situacao} voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-3 px-3.5 pt-3 [--rodape:24rem]">
@@ -138,6 +140,6 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
           </div>
         </ProvedorDaLeitura>
       </main>
-    </>
+    </div>
   );
 }
