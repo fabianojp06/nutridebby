@@ -480,7 +480,11 @@ test('cor do consultório no portal: a faixa e a seção atual, no claro e com o
       const progresso = p.page.getByRole('region', { name: 'Progresso do dia' });
       for (const colorScheme of ['light', 'dark'] as const) {
         await p.page.emulateMedia({ colorScheme });
-        expect(await progresso.evaluate((el) => getComputedStyle(el).backgroundColor), `Hoje: ${colorScheme}`).toBe(rgb(COR));
+        // a cor do consultório com 15% de preto (o âmbar do marco precisa de contraste); o Chrome devolve color(srgb r g b)
+        const [r, g, b] = (await progresso.evaluate((el) => getComputedStyle(el).backgroundColor)).match(/[\d.]+/g)!.slice(-3).map(Number);
+        const esperado = [1, 3, 5].map((i) => parseInt(COR.slice(i, i + 2), 16) * 0.85);
+        const recebido = /^color\(/.test(await progresso.evaluate((el) => getComputedStyle(el).backgroundColor)) ? [r, g, b].map((v) => v * 255) : [r, g, b];
+        recebido.forEach((v, i) => expect(Math.abs(v - esperado[i]), `Hoje: ${colorScheme}, canal ${i}`).toBeLessThan(1.5));
       }
       // a faixa e a pílula da seção atual seguem nas outras seções, na cor da faixa (RN-207)
       await p.page.goto('/p/jornada');

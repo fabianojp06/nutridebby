@@ -29,8 +29,12 @@ function useProgresso() {
   return useMemo(() => comporProgresso(c.base, c.metas), [c.base, c.metas]);
 }
 
-/** A cor do destaque com 15% de preto, opaca (color-mix): o âmbar do marco passa de 3:1 com toda cor aceita (testado) e o axe mede o fundo. */
-const FUNDO = 'bg-[color-mix(in_srgb,var(--color-destaque),black_15%)]';
+/**
+ * A cor original do consultório (--nd-marca-base, posta pelo layout do portal: o mesmo valor de bg-destaque) com 15% de preto,
+ * opaca (color-mix): o âmbar do marco passa de 3:1 com toda cor aceita (testado) e o axe mede o fundo. Não vale `--color-destaque`
+ * aqui: ele é resolvido na raiz, onde o layout ainda não pôs a cor do consultório.
+ */
+const FUNDO = 'bg-[color-mix(in_srgb,var(--nd-marca-base),black_15%)]';
 
 /**
  * O anel "x/y feitos" (role="img" com o texto: não depende de cor), a sequência, os 7 pontos e a frase do que falta. Cor de
@@ -41,7 +45,7 @@ const FUNDO = 'bg-[color-mix(in_srgb,var(--color-destaque),black_15%)]';
 export function CartaoDeProgresso() {
   const p = useProgresso();
   const semTarefas = p.total === 0;
-  const anel = semTarefas ? 'rgb(255 255 255 / 0.3)' : `conic-gradient(var(--color-p-marco) ${(p.proporcao * 360).toFixed(1)}deg, rgb(255 255 255 / 0.3) 0)`;
+  const anel = semTarefas ? 'rgb(255 255 255 / 0.3)' : `conic-gradient(var(--nd-p-marco) ${(p.proporcao * 360).toFixed(1)}deg, rgb(255 255 255 / 0.3) 0)`;
   return (
     <section aria-label="Progresso do dia" data-sobre-marca="" className={`overflow-hidden rounded-[26px] text-white ${FUNDO}`}>
       <div className="flex items-center gap-4 p-4">
