@@ -26,7 +26,7 @@ export default async function Jornada() {
   const [moldura, j, questionarios] = await Promise.all([molduraDaSecao(acesso), jornadaDoPaciente(ctx, tenant, new Date()), contarQuestionariosDoPaciente(ctx)]);
   return (
     <>
-      <CabecalhoSecao marca={moldura.marca} titulo={j.titulo} mensagens={moldura.mensagens} />
+      <CabecalhoSecao {...moldura} titulo={j.titulo} />
       <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {/* título visível (§4.5, GV-Jornada): o <title> do SVG não aparece no celular, e o gráfico pode ser de cintura (G-D16 a) */}
         {j.grafico && (
