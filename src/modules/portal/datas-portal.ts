@@ -12,6 +12,12 @@ export function dataDaFaixa(data: string): string {
   return `${DIAS[diaDaSemana(data)]}, ${d} ${MESES[m - 1].slice(0, 3)}`;
 }
 
+/** "Terça, 15 de dezembro" — a data do cabeçalho de Hoje (Proposta B). */
+export function dataCompletaDaFaixa(data: string): string {
+  const [, m, d] = partes(data);
+  return `${DIAS[diaDaSemana(data)]}, ${d} de ${MESES[m - 1]}`;
+}
+
 /** "Ontem" ou "Ter, 6 out" — o separador de dia em "Dias anteriores" (RN-195). */
 export function separadorDoDia(data: string, hoje: string): string {
   if (data === somarDias(hoje, -1)) return 'Ontem';

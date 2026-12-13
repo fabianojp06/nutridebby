@@ -81,7 +81,7 @@ export async function muralDoPaciente(ctx: TenantContext, tenant: TenantAgenda, 
           : null,
         diario: diario.map((e) => {
           const r = paraRegistro(e);
-          return { id: r.id, dataHora: r.dataHora, refeicao: r.refeicao, texto: r.texto, foto: r.foto, resposta: r.resposta, refeicaoDoPlano: r.refeicaoDoPlano, comentario: r.comentario, comentadoEm: r.comentadoEm };
+          return { id: r.id, dataHora: r.dataHora, refeicao: r.refeicao, texto: r.texto, foto: r.foto, resposta: r.resposta, refeicaoDoPlano: r.refeicaoDoPlano, refeicaoSlot: e.refeicaoSlot, comentario: r.comentario, comentadoEm: r.comentadoEm };
         }),
         // mudouEm (FontesDoMural): o processamento não é mudança — só a revisão, a expiração e a falha
         envios: envios.map((e) => ({
@@ -92,7 +92,7 @@ export async function muralDoPaciente(ctx: TenantContext, tenant: TenantAgenda, 
           situacao: situacaoParaPaciente(e),
         })),
         consulta: consulta
-          ? { id: consulta.id, inicio: consulta.inicio, modalidade: consulta.modalidade, podeConfirmar: consulta.status === 'agendada' && podeAlterarPeloPaciente(consulta.inicio, tenant.cancelamentoMinH, agora) }
+          ? { id: consulta.id, inicio: consulta.inicio, modalidade: consulta.modalidade, podeConfirmar: consulta.status === 'agendada' && podeAlterarPeloPaciente(consulta.inicio, tenant.cancelamentoMinH, agora), status: consulta.status }
           : null,
         conteudos,
         documentosNovos,

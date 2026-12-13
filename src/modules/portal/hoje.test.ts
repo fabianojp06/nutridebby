@@ -4,10 +4,10 @@ import { afterAll, describe, expect, inject, it } from 'vitest';
 import { and, count, eq, sql } from 'drizzle-orm';
 import { consultaDireta } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
-import { metaNoBanco } from '../../../test/metas';
+import { metaNoBanco, registroNoBanco } from '../../../test/metas';
 import { envioNoBanco } from '../../../test/exames-enviados';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
-import { accessEvents, auditLog, tenants } from '@/db/schema';
+import { accessEvents, auditLog, diaryEntries, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { mostrarNoApp } from '@/modules/exames/edicao';
 import { criarExame } from '@/modules/pacientes/exames';
@@ -63,10 +63,29 @@ describe('faixaDeHoje (P08-13, D2 do Plano 16: a faixa de Hoje numa transação)
     const tenant = await tenantDe(T.tenantId);
     const f = await faixaDeHoje(ctx, tenant, agora, hoje, app.db);
     expect(await leituras(T, p.id)).toEqual({ antropometria: 1 });
-    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db), questionarios: await questionariosAbertosDoPaciente(ctx, { db: app.db, agora }), metas: [] });
+    expect(f).toEqual({ mini: await miniJornadaDoPaciente(ctx, tenant, agora, app.db), jaUsava: await jaUsavaOApp(ctx, hoje, app.db), exames: await temEnvioVisivel(ctx, app.db), questionarios: await questionariosAbertosDoPaciente(ctx, { db: app.db, agora }), metas: [], diasComRegistro: [] });
     // Plano 27 (§4.7): o card de questionário lê na mesma transação, sem auditRead (as leituras continuam só a da antropometria)
     expect(f).toMatchObject({ mini: { linha1: '−2,8 kg desde março' }, jaUsava: true, exames: true });
     expect(f.mini.linha2.semFuso).toMatch(/amanhã/);
+  });
+
+  it('Proposta B (RN-222): diasComRegistro = os dias, no fuso do consultório, com diário ou registro de meta — só do próprio paciente, só datas, com auditRead', async () => {
+    const { T, p, outro, ctx } = await comDados();
+    const tenant = await tenantDe(T.tenantId);
+    const nova = (patientId: string, dataHora: string) =>
+      withTenant(T.ctx, (tx) => tx.insert(diaryEntries).values({ tenantId: T.tenantId, patientId, dataHora: new Date(dataHora), refeicao: 'Almoço', texto: 'texto do paciente' }), app.db);
+    // 01:30 UTC de 07/10 = 22:30 de 06/10 em São Paulo (o dia é o do consultório, não o do UTC)
+    await nova(p.id, '2026-10-07T01:30:00Z');
+    await nova(p.id, '2026-10-08T12:00:00Z');
+    await nova(p.id, '2025-01-01T12:00:00Z'); // fora dos 120 dias
+    await nova(outro.id, '2026-10-05T12:00:00Z'); // de outro paciente: nunca aparece
+    const meta = await metaNoBanco(owner.db, T, p.id, { inicio: '2026-09-01' });
+    await registroNoBanco(owner.db, T, p.id, meta, '2026-10-03', false); // "Não cumpri" também é registro
+    await registroNoBanco(owner.db, T, p.id, meta, '2026-10-06', true); // o mesmo dia do diário: uma vez só
+    const f = await faixaDeHoje(ctx, tenant, agora, hoje, app.db);
+    expect(f.diasComRegistro).toEqual(['2026-10-03', '2026-10-06', '2026-10-08']);
+    expect(JSON.stringify(f.diasComRegistro)).not.toContain('texto do paciente');
+    expect(await leituras(T, p.id)).toMatchObject({ diario: 1, metas: 2 }); // metasDeHoje + a leitura das datas
   });
 
   it('só o próprio paciente: sem acesso anterior, sem envio e sem consulta dele; com o recebimento ligado, "Exames" aparece sem envio', async () => {

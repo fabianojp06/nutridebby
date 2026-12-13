@@ -9,6 +9,7 @@ import { examesVisiveis, temEnvioVisivelNaTransacao } from './exames-enviados';
 import { temExameLiberadoNaTransacao } from './exames-liberados';
 import { miniJornadaNaTransacao } from './jornada';
 import type { MiniJornada } from './jornada-regras';
+import { diasComRegistroNaTransacao } from './progresso-dia';
 import { pacienteDaSessao } from './sessao';
 
 /**
@@ -26,7 +27,7 @@ export async function faixaDeHoje(
   agora: Date,
   hoje: string,
   db: Db = getDb(),
-): Promise<{ mini: MiniJornada; jaUsava: boolean; exames: boolean; questionarios: QuestionarioAberto[]; metas: MetaDeHoje[] }> {
+): Promise<{ mini: MiniJornada; jaUsava: boolean; exames: boolean; questionarios: QuestionarioAberto[]; metas: MetaDeHoje[]; diasComRegistro: string[] }> {
   const patientId = pacienteDaSessao(ctx, 'faixaDeHoje');
   return withTenant(
     ctx,
@@ -40,6 +41,8 @@ export async function faixaDeHoje(
       ),
       questionarios: await questionariosAbertosNaTransacao(tx, patientId, agora),
       metas: await metasDeHojeNaTransacao(tx, patientId),
+      // Plano 16 (RN-222): só datas dos registros, para a sequência do cartão de progresso
+      diasComRegistro: await diasComRegistroNaTransacao(tx, patientId, tenant.fuso, hoje),
     }),
     db,
   );

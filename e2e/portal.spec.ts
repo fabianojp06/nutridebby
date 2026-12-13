@@ -48,7 +48,7 @@ test('portal: o paciente entra no consultório, vê a navegação; arquivado per
   await nutri.getByRole('button', { name: 'Desarquivar paciente' }).click();
   await expect(nutri.getByRole('button', { name: 'Arquivar paciente', exact: true })).toBeVisible();
   await p.page.goto('/p/inicio');
-  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible();
+  await expect(p.page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)(, |$)/ })).toBeVisible();
   await p.page.context().close();
 });
 
@@ -476,7 +476,19 @@ test('cor do consultório no portal: a faixa e a seção atual, no claro e com o
   try {
     const p = await pacienteNoPortal(browser, nutri, '10.9.13.86');
     try {
-      const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Hoje' });
+      // Proposta B: Hoje não tem mais a faixa colorida — o cartão de progresso leva a cor original do consultório nos dois modos
+      const progresso = p.page.getByRole('region', { name: 'Progresso do dia' });
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await p.page.emulateMedia({ colorScheme });
+        // a cor do consultório com 15% de preto (o âmbar do marco precisa de contraste); o Chrome devolve color(srgb r g b)
+        const [r, g, b] = (await progresso.evaluate((el) => getComputedStyle(el).backgroundColor)).match(/[\d.]+/g)!.slice(-3).map(Number);
+        const esperado = [1, 3, 5].map((i) => parseInt(COR.slice(i, i + 2), 16) * 0.85);
+        const recebido = /^color\(/.test(await progresso.evaluate((el) => getComputedStyle(el).backgroundColor)) ? [r, g, b].map((v) => v * 255) : [r, g, b];
+        recebido.forEach((v, i) => expect(Math.abs(v - esperado[i]), `Hoje: ${colorScheme}, canal ${i}`).toBeLessThan(1.5));
+      }
+      // a faixa e a pílula da seção atual seguem nas outras seções, na cor da faixa (RN-207)
+      await p.page.goto('/p/jornada');
+      const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Jornada' });
       await expect(item).toHaveAttribute('aria-current', 'page');
       const cor = () => item.evaluate((el) => getComputedStyle(el).color);
       const fundoDaFaixa = () => p.page.getByRole('banner').evaluate((el) => getComputedStyle(el).backgroundColor);

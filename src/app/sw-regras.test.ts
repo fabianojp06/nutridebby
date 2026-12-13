@@ -545,6 +545,11 @@ describe('Plano 25: a rede que volta não recarrega a conversa (o rascunho fica)
       const src = readFileSync(`${dir}/${f}`, 'utf8');
       expect(src, f).not.toMatch(/MARCA_DA_COPIA|data-nd-copia-offline|CABECALHO_PEDIDO_DA_COPIA/);
     }
-    expect(readFileSync(`${dir}/page.tsx`, 'utf8')).toMatch(/seloOffline=\{false\}/);
+    // sem o selo "Offline — exibindo última versão": layout B (13/12/2026) trocou o CabecalhoDetalhe (seloOffline={false}) pelo
+    // CabecalhoDaConversa, que não desenha selo nenhum; a garantia é a mesma e agora é provada pela AUSÊNCIA do selo nos dois arquivos
+    const pagina = readFileSync(`${dir}/page.tsx`, 'utf8');
+    expect(pagina).toMatch(/<CabecalhoDaConversa\b/);
+    expect(pagina).not.toMatch(/SeloOffline/);
+    expect(readFileSync('src/components/portal/cabecalho-conversa.tsx', 'utf8')).not.toMatch(/SeloOffline/);
   });
 });
