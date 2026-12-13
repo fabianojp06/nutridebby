@@ -87,9 +87,9 @@ describe('FORMULAS (US-343, AF-D22, AF-D34)', () => {
     }
   });
 
-  it('as três do Apêndice A nasceram validadas; em 13/12/2026 a P-08 ligou 7 das 8 novas, e o Schofield com peso e altura segue desligado', () => {
-    expect(FORMULAS.filter((f) => f.validada).map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
-    expect(FORMULAS.filter((f) => !f.validada).map((f) => f.id)).toEqual(['schofield']);
+  it('as três do Apêndice A nasceram validadas; em 13/12/2026 a P-08 ligou 6 das 8 novas, e o Schofield com peso e altura e Henry e Rees seguem desligados (aguardam conferência)', () => {
+    expect(FORMULAS.filter((f) => f.validada).map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
+    expect(FORMULAS.filter((f) => !f.validada).map((f) => f.id)).toEqual(['schofield', 'henry_rees']);
     for (const f of FORMULAS) expect(f.versao, f.id).toBe(1);
   });
 
@@ -327,9 +327,16 @@ describe('motivoNaoSeAplica (RN-357: aba → gestação → idade → MLG → ca
     expect(motivoNaoSeAplica(def('katch_mcardle'), { ...HOMEM, mlgKg: 60 }, 'atleta')).toBeNull();
   });
 
-  it('Henry e Rees aos 64 anos: sem equação para a faixa (o código não calcula a partir de 60)', () => {
-    expect(motivoNaoSeAplica(def('henry_rees'), { ...HOMEM, idade: 64 }, 'adulto')).toBe('Sem equação para esta faixa etária.');
-    expect(motivoNaoSeAplica(def('henry_rees'), { ...HOMEM, idade: 59 }, 'adulto')).toBeNull();
+  it('Henry e Rees desligada: "Fórmula indisponível." antes de olhar os dados (aguarda conferência)', () => {
+    expect(calcularGasto('henry_rees', HOMEM, SEM_EXTRAS)).toEqual({ ok: false, motivo: MSG_GASTO.formulaIndisponivel });
+    expect(calcularGasto('henry_rees', { ...HOMEM, idade: 64 }, SEM_EXTRAS)).toEqual({ ok: false, motivo: MSG_GASTO.formulaIndisponivel });
+  });
+
+  it('Henry e Rees (ligada só no teste) aos 64 anos: sem equação para a faixa (o código não calcula a partir de 60)', async () => {
+    await ligadas(['henry_rees'], () => {
+      expect(motivoNaoSeAplica(def('henry_rees'), { ...HOMEM, idade: 64 }, 'adulto')).toBe('Sem equação para esta faixa etária.');
+      expect(motivoNaoSeAplica(def('henry_rees'), { ...HOMEM, idade: 59 }, 'adulto')).toBeNull();
+    });
   });
 
   it('a ordem: aba antes de gestação, gestação antes de idade, idade antes de MLG, MLG antes de cadastro', () => {
@@ -354,7 +361,7 @@ describe('motivoNaoSeAplica (RN-357: aba → gestação → idade → MLG → ca
 });
 
 describe('o domínio de cada fórmula ligada em 13/12/2026 (RN-357, RN-358, RN-362): o código recusa fora dele', () => {
-  const LIGADAS: readonly FormulaId[] = ['fao_oms_2001', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023'];
+  const LIGADAS: readonly FormulaId[] = ['fao_oms_2001', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023'];
   const recusa = (id: FormulaId, d: Partial<DadosGasto>) => {
     const r = calcularGasto(id, { ...HOMEM, mlgKg: 60, nivel: 'ativo', ...d }, SEM_EXTRAS);
     return r.ok ? null : r.motivo;
@@ -367,15 +374,22 @@ describe('o domínio de cada fórmula ligada em 13/12/2026 (RN-357, RN-358, RN-3
     expect(recusa('tinsley_mlg', { mlgKg: null })).toBe(MSG_GASTO.precisaComposicao);
   });
 
-  it('menores de 18 anos: nenhuma calcula (RN-17); EER só a partir de 19; Henry e Rees só até 59', () => {
+  it('menores de 18 anos: nenhuma calcula (RN-17); EER só a partir de 19', () => {
     for (const id of LIGADAS) expect(recusa(id, { idade: 17 }), id).not.toBeNull();
     expect(recusa('fao_oms_2001', { idade: 17 })).toBe(MSG_GASTO.menor);
     expect(recusa('fao_oms_2001', { idade: 18 })).toBeNull();
     expect(recusa('eer_2005', { idade: 18 })).toBe(MSG_GASTO.precisa19Anos);
     expect(recusa('eer_2023', { idade: 18 })).toBe(MSG_GASTO.precisa19Anos);
     expect(recusa('eer_2023', { idade: 19 })).toBeNull();
-    expect(recusa('henry_rees', { idade: 59 })).toBeNull();
-    expect(recusa('henry_rees', { idade: 60 })).toBe(MSG_GASTO.semEquacaoParaIdade);
+  });
+
+  it('Henry e Rees: desligada recusa; ligada só no teste, calcula até 59 e recusa a partir de 60', async () => {
+    expect(recusa('henry_rees', {})).toBe(MSG_GASTO.formulaIndisponivel);
+    await ligadas(['henry_rees'], () => {
+      expect(recusa('henry_rees', { idade: 17 })).not.toBeNull();
+      expect(recusa('henry_rees', { idade: 59 })).toBeNull();
+      expect(recusa('henry_rees', { idade: 60 })).toBe(MSG_GASTO.semEquacaoParaIdade);
+    });
   });
 
   it('gestante: só o EER/IOM (2005) calcula; as demais e o EER/NASEM (2023) recusam', () => {
@@ -399,8 +413,8 @@ describe('avisos de população (RN-356, RN-358): nunca bloqueiam', () => {
   });
 
   it('EER com IMC de 25 ou mais', () => {
-    expect(avisosDaFormula(def('eer_2005'), { ...HOMEM, imc: 31 })).toEqual(['IMC de 25 ou mais: o relatório tem equações próprias para essa faixa.']);
-    expect(avisosDaFormula(def('eer_2023'), { ...HOMEM, imc: 25 })).toEqual(['IMC de 25 ou mais: o relatório tem equações próprias para essa faixa.']);
+    expect(avisosDaFormula(def('eer_2005'), { ...HOMEM, imc: 31 })).toEqual(['IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas.']);
+    expect(avisosDaFormula(def('eer_2023'), { ...HOMEM, imc: 25 })).toEqual(['IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas.']);
     expect(avisosDaFormula(def('eer_2005'), { ...HOMEM, imc: 24.9 })).toEqual([]);
     expect(avisosDaFormula(def('eer_2005'), { ...HOMEM, imc: null })).toEqual([]);
     expect(avisosDaFormula(def('mifflin'), { ...HOMEM, imc: 31 })).toEqual([]);

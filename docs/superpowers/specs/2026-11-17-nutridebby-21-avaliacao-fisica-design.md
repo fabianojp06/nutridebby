@@ -761,7 +761,7 @@ Cenário: Fórmula que não se aplica
   Dado um paciente de 18 anos
   Então as linhas do EER mostram "—" e "Precisa de 19 anos ou mais."
   Dado um paciente de 64 anos
-  Então a linha "Henry e Rees (1991)" mostra "—" e "Sem equação para esta faixa etária." (o código não calcula a partir de 60 anos; as faixas de 18 a 30 e de 30 a 60 anos foram conferidas em 13/12/2026)
+  Então a linha "Henry e Rees (1991)" mostra "—" e "Sem equação para esta faixa etária." (o código não calcula a partir de 60 anos; as faixas de 18 a 30 e de 30 a 60 anos aguardam conferência da fonte; a fórmula segue desligada)
 
 Cenário: EER
   Quando escolho "EER/IOM (2005)"
@@ -790,7 +790,7 @@ Cenário: Aviso de população
   Dado um paciente de 80 anos
   Então "Mifflin-St Jeor (1990)" mostra "Fora da população em que a fórmula foi criada (19 a 78 anos)." sem bloquear
   Dado IMC 31 no EER/IOM (2005)
-  Então vejo o aviso de população "IMC de 25 ou mais: o relatório tem equações próprias para essa faixa." até a P-08 decidir (AF-D23)
+  Então vejo o aviso de população "IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas." (aviso neutro, que não afirma nada sobre o relatório; AF-D23)
 
 Cenário: Salvar
   Quando toco em "Salvar cálculo"
@@ -965,7 +965,7 @@ do Dietbox.
 | Gasto: filtro e tabela | legenda "Mostrar fórmulas para" · "Adulto" · "Atleta" · `formulaEscondida` "A fórmula marcada não é desta lista e foi desmarcada." · caption "Comparação das fórmulas" · colunas "Fórmula" · "TMB" · "GET" · "Referência" · "Usar" · "Salvar cálculo" · "Cálculos salvos" |
 | Gasto: fórmulas (AF-D22) | "Harris e Benedict (1919)" · "Mifflin-St Jeor (1990)" · "FAO/OMS (1985)" · "FAO/OMS/UNU (2001)" · "Schofield, peso e altura (1985)" · "Henry e Rees (1991)" · "Katch-McArdle (1996)" · "Tinsley, com massa livre de gordura (2019)" · "Tinsley, com peso (2019)" · "EER/IOM (2005)" · "EER/NASEM (2023)" · referências curtas: FAO/OMS (1985) "Equações de Schofield, só peso, coeficientes arredondados"; FAO/OMS/UNU (2001) "Equações de Schofield, só peso, coeficientes do relatório de 2004"; Schofield "Equações com peso e altura"; Henry e Rees "Populações de regiões tropicais"; Tinsley "Criada com atletas de físico (27 pessoas)." |
 | Gasto: não se aplica | "Precisa de uma avaliação com composição corporal." · "Só na aba Atleta." · `gestacaoNaoCalcula` "Na gestação, o sistema não calcula esta fórmula." (emenda E-4) · "Precisa de 19 anos ou mais." · "Sem equação para esta faixa etária." |
-| EER | "Nível de atividade" ("Sedentário", "Pouco ativo", "Ativo", "Muito ativo") · `eerTotal` "O EER já é o gasto total: o fator de atividade, as atividades e o fator de injúria não se aplicam." · aviso "IMC de 25 ou mais: o relatório tem equações próprias para essa faixa." · erro "Escolha o nível de atividade." · gestante "Acréscimo do {n}º trimestre: {x} kcal (IOM, 2005)" |
+| EER | "Nível de atividade" ("Sedentário", "Pouco ativo", "Ativo", "Muito ativo") · `eerTotal` "O EER já é o gasto total: o fator de atividade, as atividades e o fator de injúria não se aplicam." · aviso "IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas." · erro "Escolha o nível de atividade." · gestante "Acréscimo do {n}º trimestre: {x} kcal (IOM, 2005)" |
 | MLG | `origemMlg` "Massa livre de gordura: {x} kg, da avaliação de {dd/mm/aaaa} ({método} — {protocolo})" · erro "Escolha uma avaliação deste paciente com composição corporal." (quando o id oculto não confere) · estado vazio com o link "Registrar avaliação" |
 | Estimados no gasto | "Peso: {x} kg (estimado)" · "Altura: {x} cm (estimado)" |
 | Atividades | "Atividades físicas" · "Incluir atividade" · "Atividade" · "Minutos por dia" · "Dias por semana" · "Remover" · "Parcela das atividades: {n} kcal por dia" · aviso `semExercicioNoFator` "Ao somar atividades, o fator de atividade vai até {teto} e não inclui o exercício." (emenda E-4) · erros "Com atividades somadas, o fator de atividade vai até {teto}." · "Atividade indisponível." · "Minutos por dia deve estar entre 5 e 600" · "Dias por semana deve estar entre 1 e 7" · "Até 10 atividades." |
@@ -1863,7 +1863,7 @@ coeficiente, MET e acréscimo foi conferido contra a referência; o que a confer
 
 | Grupo | Validado e ligado | Dormente |
 |---|---|---|
-| Fórmulas de gasto | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); **ligadas em 13/12/2026 (P-08, ligação de gasto):** FAO/OMS/UNU (2001), Henry e Rees (1991), Katch-McArdle (1996), Tinsley (MLG e peso, 2019) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados em fonte) |
+| Fórmulas de gasto | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); **ligadas em 13/12/2026 (P-08, ligação de gasto):** FAO/OMS/UNU (2001), Katch-McArdle (1996), Tinsley (MLG e peso, 2019) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados em fonte); Henry e Rees (1991): aguarda conferência da fonte (coeficientes F 30-59 e faixas etárias não confirmados) |
 | EER/IOM (2005) e EER/NASEM (2023) | **Ligados em 13/12/2026** (PR 3 em produção desde 06/12/2026 sem incidente; coeficientes conferidos); na gestação, só o EER/IOM (2005) (RN-362) | EER/NASEM (2023) na gestação e as equações próprias do IMC de 25 ou mais (§21.3) |
 | Composição | JP 3 e JP 7 (com Siri) | Guedes, Durnin e Womersley, Faulkner, Petroski, Weltman e o fracionamento em quatro massas |
 | Modo Atleta | O filtro Adulto/Atleta; Katch-McArdle e as duas de Tinsley ligados em 13/12/2026 | Nada |

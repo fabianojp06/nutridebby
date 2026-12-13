@@ -23,7 +23,7 @@ exemplo do artigo.
 
 | Grupo | Ligado hoje | Dormente |
 |---|---|---|
-| Fórmulas de gasto (`formulas-gasto.ts`) | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); desde 13/12/2026: FAO/OMS/UNU (2001), Henry e Rees (1991), Katch-McArdle (1996), Tinsley (MLG e peso) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes confirmados em fonte) |
+| Fórmulas de gasto (`formulas-gasto.ts`) | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); desde 13/12/2026: FAO/OMS/UNU (2001), Katch-McArdle (1996), Tinsley (MLG e peso) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes confirmados em fonte); Henry e Rees (1991), que aguarda conferência da fonte |
 | EER | EER/IOM (2005) e EER/NASEM (2023), desde 13/12/2026 (PR 3 em produção desde 06/12/2026). Na gestação, só o EER/IOM (2005) | EER/NASEM (2023) na gestação e equações próprias do IMC de 25 ou mais (backlog) |
 | Composição (`formulas-composicao.ts`) | JP 3, JP 7 (com Siri) | Guedes, Durnin e Womersley, Faulkner, Petroski, Weltman, fracionamento em quatro massas |
 | Atividades com MET, teto do fator | 13 atividades (MET conferidos no Compêndio de 2011) e o teto 1,40 (decisão clínica), desde 13/12/2026: a seção "Atividades físicas" aparece | Regra de bolso (sem referência verificável) |

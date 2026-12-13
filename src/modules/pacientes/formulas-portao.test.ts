@@ -224,31 +224,6 @@ const EXEMPLOS_DO_ARTIGO: Record<string, Exemplo> = {
     esperado: [1203.420],
   },
 
-  'formulas/henry_rees:M:18-29': {
-    tipo: 'gasto',
-    fonte: `Henry e Rees (1991), Eur J Clin Nutr 45:177–185, equações para os trópicos só com o peso, em MJ/dia (coeficientes conferidos em Ismail et al., Mal J Nutr 4:73–80, 1998, que as reproduz; o artigo original não estava acessível). Sem exemplo numérico publicado: o caso é DERIVADO da equação, com 1 MJ = 1000/4,184 kcal: homem, 70 kg, 25 anos → (0.056 × 70 + 2.8) MJ = 6.720 MJ = 1606.12 kcal`,
-    calcular: () => tmbGasto('henry_rees', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 25, mlgKg: null }),
-    esperado: [1606.12],
-  },
-  'formulas/henry_rees:M:30-59': {
-    tipo: 'gasto',
-    fonte: `Henry e Rees (1991), Eur J Clin Nutr 45:177–185, equações para os trópicos só com o peso, em MJ/dia (coeficientes conferidos em Ismail et al., Mal J Nutr 4:73–80, 1998, que as reproduz; o artigo original não estava acessível). Sem exemplo numérico publicado: o caso é DERIVADO da equação, com 1 MJ = 1000/4,184 kcal: homem, 70 kg, 45 anos → (0.046 × 70 + 3.16) MJ = 6.380 MJ = 1524.86 kcal`,
-    calcular: () => tmbGasto('henry_rees', { sexo: 'M', pesoKg: 70, alturaCm: 175, idade: 45, mlgKg: null }),
-    esperado: [1524.86],
-  },
-  'formulas/henry_rees:F:18-29': {
-    tipo: 'gasto',
-    fonte: `Henry e Rees (1991), Eur J Clin Nutr 45:177–185, equações para os trópicos só com o peso, em MJ/dia (coeficientes conferidos em Ismail et al., Mal J Nutr 4:73–80, 1998, que as reproduz; o artigo original não estava acessível). Sem exemplo numérico publicado: o caso é DERIVADO da equação, com 1 MJ = 1000/4,184 kcal: mulher, 60 kg, 25 anos → (0.048 × 60 + 2.562) MJ = 5.442 MJ = 1300.67 kcal`,
-    calcular: () => tmbGasto('henry_rees', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 25, mlgKg: null }),
-    esperado: [1300.67],
-  },
-  'formulas/henry_rees:F:30-59': {
-    tipo: 'gasto',
-    fonte: `Henry e Rees (1991), Eur J Clin Nutr 45:177–185, equações para os trópicos só com o peso, em MJ/dia (coeficientes conferidos em Ismail et al., Mal J Nutr 4:73–80, 1998, que as reproduz; o artigo original não estava acessível). Sem exemplo numérico publicado: o caso é DERIVADO da equação, com 1 MJ = 1000/4,184 kcal: mulher, 60 kg, 45 anos → (0.048 × 60 + 2.448) MJ = 5.328 MJ = 1273.42 kcal`,
-    calcular: () => tmbGasto('henry_rees', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 45, mlgKg: null }),
-    esperado: [1273.42],
-  },
-
   'formulas/katch_mcardle': {
     tipo: 'gasto',
     fonte: `McArdle, Katch e Katch, Exercise Physiology (equação 370 + 21,6 × MLG em kg, kcal/dia; o livro não estava acessível, a equação foi conferida em artigo revisado por pares que a reproduz: PMC5477436, estudo com levantadores de peso indianos). Sem exemplo numérico publicado: o caso é DERIVADO da equação: MLG de 60 kg → 370 + 21,6 × 60 = 1666 kcal`,
@@ -555,12 +530,12 @@ describe('portão por fórmula (CS-331)', () => {
   });
 
   it('gasto (T9): ligar uma fórmula, atividade, teto, motivo de injúria ou a regra de bolso sem exemplo faz a guarda falhar', async () => {
-    // Ligação de 13/12/2026: só ficam desligados o Schofield com peso e altura, os 4 motivos de injúria e a regra de bolso.
+    // Ligação de 13/12/2026: só ficam desligados o Schofield com peso e altura, Henry e Rees (aguarda conferência), os 4 motivos de injúria e a regra de bolso.
     const desligadas = FORMULAS.filter((f) => !f.validada);
-    expect(desligadas.map((f) => f.id)).toEqual(['schofield']);
+    expect(desligadas.map((f) => f.id)).toEqual(['schofield', 'henry_rees']);
     // Escrito à mão (não pelo chavesDaFormula): uma chave por equação ou coeficiente que muda.
     const porFaixa = (id: string, faixas: readonly string[]) => ['M', 'F'].flatMap((s) => faixas.map((x) => `formulas/${id}:${s}:${x}`));
-    const esperadas: Record<string, string[]> = { schofield: porFaixa('schofield', ['18-29', '30-59', '60+']) };
+    const esperadas: Record<string, string[]> = { schofield: porFaixa('schofield', ['18-29', '30-59', '60+']), henry_rees: porFaixa('henry_rees', ['18-29', '30-59']) };
     for (const f of desligadas) {
       await comItem(FORMULAS, f.id, { validada: true }, () => {
         expect(semExemplo(), f.id).toEqual(esperadas[f.id]);
@@ -569,8 +544,9 @@ describe('portão por fórmula (CS-331)', () => {
     // as ligadas (incluídas as atividades e o teto) têm exemplo com a fonte; as chaves à mão conferem com as do `chavesDaFormula`
     const porNivel = (id: string) => ['M', 'F'].flatMap((s) => ['sedentario', 'pouco_ativo', 'ativo', 'muito_ativo'].map((n) => `formulas/${id}:${s}:${n}`));
     const ligadas = FORMULAS.filter((f) => f.validada);
-    expect(chavesExigidas()).toEqual(expect.arrayContaining([...porFaixa('fao_oms_2001', ['18-29', '30-59', '60+']), ...porFaixa('henry_rees', ['18-29', '30-59']), ...porNivel('eer_2005'), ...porNivel('eer_2023'), 'formulas/eer_2005:gestacao', 'formulas/katch_mcardle', 'formulas/tinsley_mlg', 'formulas/tinsley_peso']));
-    expect(ligadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'henry_rees', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
+    expect(chavesExigidas()).toEqual(expect.arrayContaining([...porFaixa('fao_oms_2001', ['18-29', '30-59', '60+']), ...porNivel('eer_2005'), ...porNivel('eer_2023'), 'formulas/eer_2005:gestacao', 'formulas/katch_mcardle', 'formulas/tinsley_mlg', 'formulas/tinsley_peso']));
+    expect(ligadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'katch_mcardle', 'tinsley_mlg', 'tinsley_peso', 'eer_2005', 'eer_2023']);
+    expect(chavesExigidas().filter((k) => k.startsWith('formulas/henry_rees'))).toEqual([]); // desligada: a guarda não exige exemplo
     expect(ATIVIDADES.every((a) => a.validada)).toBe(true);
     expect(TETO_FATOR_COM_ATIVIDADES.validada).toBe(true);
     // desligar um item exigido tira a chave (a guarda acompanha a lista, nos dois sentidos)

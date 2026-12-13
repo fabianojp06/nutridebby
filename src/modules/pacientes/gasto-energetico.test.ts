@@ -134,7 +134,7 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
     const avaliacao = await avaliar(T, p.id, {});
     // as de TMB que não pedem MLG nem nível (a MLG e o EER têm testes próprios abaixo)
     const validadas = FORMULAS.filter((f) => f.validada && !f.daGetDireto && !f.entradas.includes('mlg'));
-    expect(validadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'henry_rees', 'tinsley_peso']);
+    expect(validadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'tinsley_peso']);
     for (const f of validadas) {
       const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: f.id }, deps);
       const c = await linha(T, r.id);
@@ -144,15 +144,15 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
       expect(c.tmb, f.id).toBeCloseTo(esperado.tmb as number, 6); // gravado em 6 casas (RN-14)
       expect(r.objetivo).toBeNull();
     }
-    // a única não validada (o Schofield com peso e altura) e as que o formulário não manda por este caminho continuam recusadas
+    // as não validadas (o Schofield com peso e altura e Henry e Rees, que aguarda conferência) e as que o formulário não manda por este caminho continuam recusadas
     const desligadas = FORMULAS.filter((f) => !f.validada).map((f) => f.id);
-    expect(desligadas).toEqual(['schofield']);
+    expect(desligadas).toEqual(['schofield', 'henry_rees']);
     for (const id of desligadas) {
       expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: id }, deps)), id).toEqual({ formula: MSG_GASTO.formulaIndisponivel });
     }
     // desligada de novo, a fórmula volta a ser recusada (CS-331)
-    await comItem(FORMULAS, 'henry_rees', { validada: false }, async () => {
-      expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: 'henry_rees' }, deps))).toEqual({ formula: MSG_GASTO.formulaIndisponivel });
+    await comItem(FORMULAS, 'fao_oms_2001', { validada: false }, async () => {
+      expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: 'fao_oms_2001' }, deps))).toEqual({ formula: MSG_GASTO.formulaIndisponivel });
     });
     expect(await listarCalculos(T.ctx, p.id, app.db)).toHaveLength(validadas.length);
   });

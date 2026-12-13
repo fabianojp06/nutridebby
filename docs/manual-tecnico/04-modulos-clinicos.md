@@ -2706,17 +2706,18 @@ atividades, injúria e objetivo num contêiner rolável focável.
 `campos-enviados.test.ts`); o PDF do prontuário não imprime atividades, injúria nem objetivo (RN-354); o app não os lê.
 
 **Estado das fórmulas (13/12/2026).** Estão `validada: true` `harris_benedict`, `mifflin`, `fao_oms` (Apêndice A) e, desde a
-ligação da P-08, `fao_oms_2001`, `henry_rees`, `katch_mcardle`, `tinsley_mlg`, `tinsley_peso`, `eer_2005` e `eer_2023` (o
+ligação da P-08, `fao_oms_2001`, `katch_mcardle`, `tinsley_mlg`, `tinsley_peso`, `eer_2005` e `eer_2023` (o
 EER ligou com o PR 3 em produção desde 06/12/2026, R-338), as 13 `ATIVIDADES` e o `TETO_FATOR_COM_ATIVIDADES` (1,40:
 decisão clínica do plano, sem referência publicada). Seguem `false`: `schofield` (peso e altura; só 2 dos 6 conjuntos de
-coeficientes foram achados em fonte), os 4 `FATORES_INJURIA` (as faixas de Long et al., 1979 divergem entre as
+coeficientes foram achados em fonte), `henry_rees` (coeficientes F 30-59 e faixas etárias não confirmados em fonte; aguarda
+conferência da fonte), os 4 `FATORES_INJURIA` (as faixas de Long et al., 1979 divergem entre as
 reproduções) e `REGRA_DE_BOLSO` (sem referência verificável). Cada item ligado tem o exemplo em `formulas-portao.test.ts`
 (derivado da equação publicada, dito na fonte, onde o artigo não traz número). Referências conferidas: FAO/WHO/UNU (2004),
-tabela 5.2; Henry e Rees (1991), via Ismail et al. (1998), que reproduz as quatro equações; Katch-McArdle, via artigo que a
+tabela 5.2; Katch-McArdle, via artigo que a
 reproduz (o livro não estava acessível); Tinsley et al. (2019), no resumo; IOM (2005) e NASEM (2023), em artigos revisados
 que reproduzem as equações; Compêndio de Ainsworth et al. (2011), na tabela do material suplementar (o código 01030 do
 comentário de `ciclismo_lazer` era 01020). O domínio segue recusado fora dele: menores de 18 (RN-17), EER
-abaixo de 19, Henry e Rees a partir de 60, gestante em tudo menos o `eer_2005`.
+abaixo de 19, gestante em tudo menos o `eer_2005`.
 
 **Testes.** `src/db/gasto-energetico-schema.test.ts`, `gasto-energetico.test.ts`, `formulas-gasto.test.ts`,
 `formulas-portao.test.ts`, `textos-gasto.test.ts`, `leitores-gasto.test.ts`, `rotulos-por-id.test.ts`, `meta.test.ts`,
@@ -2731,7 +2732,7 @@ Spec §21 e runbook `docs/operacao/avaliacao-fisica.md` têm o registro completo
 **Dormente por desenho (`validada: false`, portão AF-D34).** Em `formulas-gasto.ts`, no fechamento: as oito fórmulas além de
 `harris_benedict`, `mifflin` e `fao_oms` (entre elas as duas do EER, que só ligam com o PR 3 estável, R-338), as 13
 `ATIVIDADES`, o `TETO_FATOR_COM_ATIVIDADES` e os 4 `FATORES_INJURIA`; **em 13/12/2026 a P-08 ligou tudo isso, menos o
-`schofield`, os 4 `FATORES_INJURIA` e a `REGRA_DE_BOLSO` (ver "Estado das fórmulas", §4.7.10).** Em `formulas-composicao.ts`: os protocolos além de JP 3 e
+`schofield`, o `henry_rees` (aguarda conferência da fonte), os 4 `FATORES_INJURIA` e a `REGRA_DE_BOLSO` (ver "Estado das fórmulas", §4.7.10).** Em `formulas-composicao.ts`: os protocolos além de JP 3 e
 JP 7, o `WELTMAN` e o `FRACIONAMENTO`. A tela do gasto esconde a seção sem item validado e o servidor recusa o item
 ("Fórmula indisponível." ou "Motivo indisponível.", emenda E-9 da spec); "Energia para o objetivo" não depende dessas listas
 e some só no EER. Ligar = trocar `validada` por `true` e acrescentar o exemplo do artigo em `formulas-portao.test.ts`.

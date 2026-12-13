@@ -13,9 +13,10 @@ import { MSG_GASTO } from './gasto-constantes';
  *
  * PORTÃO POR FÓRMULA (AF-D34, C-332): nasceram `validada: true` só as do Apêndice A do MVP (Harris e Benedict, Mifflin-St
  * Jeor, FAO/OMS 1985). Em 13/12/2026, com a conferência clínica da P-08 (AF-P1) dada pela clínica da Debby e cada coeficiente,
- * MET e acréscimo conferido contra a referência (relatório da ligação), foram ligados: FAO/OMS/UNU (2001), Henry e Rees,
+ * MET e acréscimo conferido contra a referência (relatório da ligação), foram ligados: FAO/OMS/UNU (2001),
  * Katch-McArdle, as duas de Tinsley, o EER/IOM (2005) e o EER/NASEM (2023), as 13 `ATIVIDADES` e o teto do fator. Seguem
- * `validada: false`: Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados), `FATORES_INJURIA`
+ * `validada: false`: Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados), Henry e Rees
+ * (coeficientes F 30-59 e faixas etárias não confirmados em fonte), `FATORES_INJURIA`
  * (as faixas de Long et al. (1979) divergem entre as reproduções) e `REGRA_DE_BOLSO` (sem referência única, AF-D30). Ligar =
  * PR de uma linha (`validada: true`) + o exemplo do artigo em `formulas-portao.test.ts` (a guarda falha sem ele). Mudar
  * coeficiente = `versao` + 1 (o cálculo grava `versao_formula`).
@@ -176,7 +177,8 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'idade', 'sexo'],
     daGetDireto: false,
     versao: 1,
-    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
+    // NÃO ligada (13/12/2026): coeficientes F 30-59 e faixas etárias não confirmados em fonte; aguarda conferência.
+    validada: false,
   },
   {
     // McArdle, Katch e Katch, Exercise Physiology (4ª ed., 1996): 370 + 21,6 × MLG
@@ -295,7 +297,7 @@ export function motivoNaoSeAplica(f: DefFormula, d: DadosGasto, aba: 'adulto' | 
   return motivoDosDados(f, d);
 }
 
-/** Avisos de população (RN-356, RN-358): nunca bloqueiam. No EER, IMC de 25 ou mais até a P-08 escolher a equação (AF-D23). */
+/** Avisos de população (RN-356, RN-358): nunca bloqueiam. No EER, IMC de 25 ou mais (o app usa a mesma equação; aviso neutro, AF-D23). */
 export function avisosDaFormula(f: DefFormula, d: Pick<DadosGasto, 'idade' | 'imc'>): string[] {
   const avisos = avisosDePopulacao(f.populacao, { idade: d.idade, imc: d.imc });
   if (f.daGetDireto && d.imc !== null && d.imc >= 25) avisos.push(MSG_GASTO.eerImc25);
@@ -354,7 +356,7 @@ const COEF_SCHOFIELD: Record<Sexo, readonly (readonly [number, number, number])[
   ],
 };
 
-/** Henry e Rees (1991), só peso, em MJ/dia: [a, b] de a × P + b; 18 a 29 e 30 a 59 anos. Conferida em 13/12/2026 (Ismail et al., Mal J Nutr 1998, que as reproduz). */
+/** Henry e Rees (1991), só peso, em MJ/dia: [a, b] de a × P + b; 18 a 29 e 30 a 59 anos. NÃO conferida: o F 30-59 não foi confirmado em fonte e os demais só em fonte secundária (Ismail et al., Mal J Nutr 1998); aguarda conferência (a fórmula segue desligada). */
 const COEF_HENRY_REES: Record<Sexo, readonly (readonly [number, number])[]> = {
   M: [
     [0.056, 2.8],
@@ -378,7 +380,7 @@ const PA_EER_2005: Record<Sexo, Record<NivelAtividade, number>> = {
 /**
  * EER/NASEM (2023), adultos de 19 anos ou mais, uma equação por nível: [c, i, a, p] de c + i × I + a × A[cm] + p × P.
  * Conferida em 13/12/2026 (NASEM 2023, tabela das equações de adultos); a gestação do NASEM (com a idade gestacional) segue
- * fora (RN-362), e as equações próprias do IMC de 25 ou mais também (aviso `eerImc25`).
+ * fora (RN-362), e equações próprias do IMC de 25 ou mais não existem aqui: o app usa a mesma equação (aviso `eerImc25`, que não bloqueia).
  */
 const COEF_EER_2023: Record<Sexo, Record<NivelAtividade, readonly [number, number, number, number]>> = {
   M: {
