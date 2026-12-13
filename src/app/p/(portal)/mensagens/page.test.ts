@@ -164,6 +164,37 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     expect(itemCom(depois, 'segunda')).toContain(`>${P.lida}<`);
   });
 
+  it('layout B: "Visto HH:MM" (a hora do marcador do consultório, no fuso dele) só na última própria lida, com "Lida" para o leitor de tela; sem leitura, nada de "Visto"', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    await enviarComoPaciente(ana.P, { texto: 'primeira' }, db);
+    await enviarComoPaciente(ana.P, { texto: 'segunda' }, db);
+    await entrarComo(T, ana);
+    expect(await pagina()).not.toMatch(/Visto/);
+    await conversaNoPainel(T.ctx, ana.p, {}, db);
+    const h = await pagina();
+    expect(h.match(/Visto \d{2}:\d{2}/g)).toHaveLength(1);
+    expect(itemCom(h, 'segunda')).toMatch(/<span class="sr-only">Lida<\/span><span>Visto \d{2}:\d{2}<\/span>/);
+    expect(itemCom(h, 'primeira')).not.toContain('Visto');
+  });
+
+  it('layout B: cabeçalho com o nome da nutricionista e o h1 "Mensagens" (foco ao abrir); a situação só com dado (horário ligado dentro/fora, pausa); avatar só na última do grupo; nunca "digitando"/"online"', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    await enviarComoNutri(T.ctx, ana.p, { texto: 'Bom dia' }, db);
+    await enviarComoNutri(T.ctx, ana.p, { texto: 'Como vai?' }, db);
+    await entrarComo(T, ana);
+    const h = await pagina();
+    expect(h).toMatch(/<h1 id="titulo-da-tela"[^>]*>Mensagens<\/h1>/);
+    expect(h).toContain(`>${NOME_PROF}</p>`);
+    expect(h).not.toMatch(/Em horário de atendimento|Fora do horário de atendimento|Conversa pausada/); // horário desligado: sem situação
+    expect(h).not.toMatch(/digitando|Ativa agora|>Online</i);
+    expect(itemCom(h, 'Bom dia')).not.toMatch(/bg-destaque text-white">D</); // não é a última do grupo: só o espaço do avatar
+    expect(itemCom(h, 'Como vai?')).toMatch(/bg-destaque text-white">D</);
+    await pausarConversa(T.ctx, ana.p, db);
+    expect(await pagina()).toContain('>Conversa pausada</p>');
+  });
+
   it('vazio: "Nenhuma mensagem ainda…" e o campo', async () => {
     const T = await consultorio();
     const ana = await pacienteDoChat(db, T);
