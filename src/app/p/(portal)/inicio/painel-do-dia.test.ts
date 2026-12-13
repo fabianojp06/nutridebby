@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { secoesDoPortal } from '@/app/p/navegacao';
@@ -16,7 +16,7 @@ const base = (o: Partial<BaseDoProgresso> = {}): BaseDoProgresso => ({
   ...o,
 });
 const tela = (b: BaseDoProgresso, metas: { hoje: boolean | null }[] = [{ hoje: true }, { hoje: null }]) =>
-  renderToStaticMarkup(createElement(PainelDoDia, { base: b, metasIniciais: metas }, createElement(CartaoDeProgresso), createElement(AtalhosDoDia)));
+  renderToStaticMarkup(createElement(PainelDoDia, { base: b, metasIniciais: metas }, createElement(Fragment, null, createElement(CartaoDeProgresso), createElement(AtalhosDoDia))));
 
 describe('Hoje: cartão de progresso e atalhos (Proposta B)', () => {
   it('anel com role="img" e texto, sequência, 7 pontos com texto, frase do que falta e foco branco (data-sobre-marca)', () => {

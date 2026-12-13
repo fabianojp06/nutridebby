@@ -83,7 +83,7 @@ export const GUIA_PORTAL: Guia = {
     { alvo: 'mural', titulo: 'Hoje', texto: 'Aqui aparecem a próxima refeição, o que você registrou, os comentários da sua nutricionista e os avisos do consultório.' },
     // o alvo só existe com uma refeição na janela de 90 min: o texto não depende de haver uma na tela (sem alvo, o passo aparece centralizado)
     { alvo: 'respostas', titulo: 'Responder à refeição', texto: 'Quando uma refeição estiver perto do horário, ela aparece em Hoje. Toque em "Comi assim" para registrar no diário sem escrever. Se comeu outra coisa, abra a refeição e toque em "Comi outra coisa".' },
-    { alvo: 'acoes', titulo: 'Atalhos', texto: 'Aqui embaixo: foto da refeição, enviar exame e agendar consulta.' },
+    { alvo: 'acoes', titulo: 'Atalhos', texto: 'Aqui: foto da refeição, enviar exame e agendar consulta.' },
     { alvo: 'secao-eu', titulo: 'Eu', texto: 'Sua conta, documentos, notificações, privacidade, este passeio e o Sair ficam em Eu.' },
   ],
 };

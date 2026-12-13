@@ -12,7 +12,7 @@ import { comporProgresso, estadoDasMetas, MSG_PROGRESSO, type BaseDoProgresso, t
 type Contexto = { base: BaseDoProgresso; metas: EstadoDasMetas; avisar: (m: EstadoDasMetas) => void };
 const Ctx = createContext<Contexto | null>(null);
 
-export function PainelDoDia({ base, metasIniciais, children }: { base: BaseDoProgresso; metasIniciais: readonly { hoje: boolean | null }[]; children: ReactNode }) {
+export function PainelDoDia({ base, metasIniciais, children }: { base: BaseDoProgresso; metasIniciais: readonly { hoje: boolean | null }[]; children?: ReactNode }) {
   const [metas, setMetas] = useState<EstadoDasMetas>(() => estadoDasMetas(metasIniciais));
   const valor = useMemo(() => ({ base, metas, avisar: setMetas }), [base, metas]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
