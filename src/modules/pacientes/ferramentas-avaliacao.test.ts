@@ -108,18 +108,26 @@ async function comReferencias(fn: () => void, ids: readonly IdFerramenta[] = LIS
   await comItem(LISTA_REFERENCIAS, primeira, { validada: true }, () => comReferencias(fn, resto));
 }
 
+/** Desliga as referências pedidas durante `fn` (as ligadas em 13/12/2026 voltam a `null`). */
+async function semReferencias(fn: () => void, ids: readonly IdFerramenta[]): Promise<void> {
+  const [primeira, ...resto] = ids;
+  if (primeira === undefined) return fn();
+  await comItem(LISTA_REFERENCIAS, primeira, { validada: false }, () => semReferencias(fn, resto));
+}
+const LIGADAS_NA_P08: readonly IdFerramenta[] = ['imc_oms', 'imc_lipschitz', 'rcq_oms', 'faixa_peso', 'mosteller'];
+
 describe('REFERENCIAS (C-332, AF-D34)', () => {
-  it('as 8 ferramentas, todas validada: false, versão 1, com o texto da referência', () => {
+  it('as 8 ferramentas, versão 1, com o texto da referência; 5 ligadas na P-08 (13/12/2026), Chumlea e o ganho gestacional desligados', () => {
     expect(Object.keys(REFERENCIAS).sort()).toEqual(['chumlea_altura', 'chumlea_peso', 'faixa_peso', 'ganho_gestacional', 'imc_lipschitz', 'imc_oms', 'mosteller', 'rcq_oms']);
     for (const [id, r] of Object.entries(REFERENCIAS)) {
       expect(r.id, id).toBe(id);
-      expect(r.validada, id).toBe(false);
+      expect(r.validada, id).toBe(LIGADAS_NA_P08.includes(id as IdFerramenta));
       expect(r.versao, id).toBe(1);
       expect(r.texto.trim(), id).not.toBe('');
     }
   });
 
-  it('com o padrão (validada: false), todas devolvem null', () => {
+  it('desligadas (as 3 do padrão e as 5 desligadas pelo comItem), todas devolvem null', () => semReferencias(() => {
     expect(classificarImc(27.3, 'adulto')).toBeNull();
     expect(classificarImc(23, 'idoso')).toBeNull();
     expect(rcq(88, 100, 'F')).toBeNull();
@@ -131,7 +139,7 @@ describe('REFERENCIAS (C-332, AF-D34)', () => {
     expect(estimarPesoChumlea({ joelhoCm: 52, bracoRelaxadoCm: 28, panturrilhaCm: 33, subescapularMm: 15, idade: 70, sexo: 'F' })).toBeNull();
     expect(estimarPesoChumlea({ joelhoCm: 52, bracoRelaxadoCm: null, panturrilhaCm: 33, subescapularMm: 15, idade: 70, sexo: 'F' })).toBeNull();
     expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })).toBeNull();
-  });
+  }, LIGADAS_NA_P08));
 });
 
 describe('classificarImc (RN-339)', () => {
@@ -164,11 +172,16 @@ describe('classificarImc (RN-339)', () => {
       expect(faixa(27.1)).toBe('Sobrepeso');
     }));
 
-  it('cada fase depende só da própria referência', () =>
-    comReferencias(() => {
+  it('cada fase depende só da própria referência', async () => {
+    await semReferencias(() => {
       expect(classificarImc(27.3, 'adulto')).not.toBeNull();
       expect(classificarImc(23, 'idoso')).toBeNull();
-    }, ['imc_oms']));
+    }, ['imc_lipschitz']);
+    await semReferencias(() => {
+      expect(classificarImc(27.3, 'adulto')).toBeNull();
+      expect(classificarImc(23, 'idoso')).not.toBeNull();
+    }, ['imc_oms']);
+  });
 });
 
 describe('rcq (RN-339)', () => {
@@ -212,8 +225,9 @@ describe('faixaDePesoPeloImc (RN-339, AF-D11)', () => {
     }));
 
   it('precisa da própria referência e da classificação da fase', async () => {
-    await comReferencias(() => expect(faixaDePesoPeloImc(170, 'adulto')).toBeNull(), ['faixa_peso']);
-    await comReferencias(() => expect(faixaDePesoPeloImc(170, 'adulto')).toBeNull(), ['imc_oms']);
+    await semReferencias(() => expect(faixaDePesoPeloImc(170, 'adulto')).toBeNull(), ['faixa_peso']);
+    await semReferencias(() => expect(faixaDePesoPeloImc(170, 'adulto')).toBeNull(), ['imc_oms']);
+    await semReferencias(() => expect(faixaDePesoPeloImc(170, 'idoso')).toBeNull(), ['imc_lipschitz']);
   });
 });
 
@@ -300,12 +314,10 @@ describe('gestação (US-336, RN-341)', () => {
     }));
 
   it('sem a faixa de ganho validada, a faixa total é null; sem a OMS, nada', async () => {
-    await comReferencias(() => {
-      expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })?.faixaTotal).toBeNull();
-    }, ['imc_oms']);
-    await comReferencias(() => {
+    expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })?.faixaTotal).toBeNull();
+    await semReferencias(() => {
       expect(gestacao({ idadeGestacionalDias: 150, pesoPreKg: 60, pesoAtualKg: 66.2, alturaCm: 158 })).toBeNull();
-    }, ['ganho_gestacional']);
+    }, ['imc_oms']);
   });
 });
 

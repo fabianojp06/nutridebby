@@ -2493,14 +2493,24 @@ módulo de servidor): o formulário `'use client'` calcula a prévia com as mesm
 
 ### 4.7.2 Fórmulas, ferramentas e o portão (AF-D34, C-332, RN-339, RN-340, RN-356)
 
-**Portão por fórmula.** Cada protocolo, o Weltman, o fracionamento e cada ferramenta têm `id`, `versao` e `validada`. Só
-nasceram `validada: true` os do Apêndice A do MVP: **Jackson e Pollock 3 e 7 dobras** (com Siri). Guedes 3, Durnin e
-Womersley 4, Faulkner 4, Petroski 4, Weltman, fracionamento e **todas** as `REFERENCIAS` (classificação do IMC pela OMS e por
-Lipschitz, RCQ, faixa de peso, Mosteller, Chumlea altura e peso, ganho gestacional) estão `validada: false`, com o
-comentário "a conferir na P-08 (AF-P1)". Item desligado não aparece na tela e o servidor o recusa
-(`calcularComposicao` → "Protocolo indisponível."). Hoje, portanto, a tela oferece os métodos Nenhum, Dobras (JP 3 e JP 7)
-e Bioimpedância, e o detalhe não mostra classificação, RCQ, faixa de peso, superfície corporal, fracionamento, estimativas
-de Chumlea nem o bloco da gestação (`gestacao` devolve `null` sem `imc_oms`).
+**Portão por fórmula.** Cada protocolo, o Weltman, o fracionamento e cada ferramenta têm `id`, `versao` e `validada`.
+Nasceram `validada: true` só os do Apêndice A do MVP: **Jackson e Pollock 3 e 7 dobras** (com Siri). Em **13/12/2026** o dono
+informou que a clínica da Debby está de acordo com as fórmulas (a conferência clínica P-08, AF-P1, foi dada) e, depois de
+conferir os coeficientes contra a referência (o aval clínico não substitui o coeficiente digitado errado), foram ligados:
+**Guedes 3, Durnin e Womersley 4, Faulkner 4, Weltman** e as ferramentas **imc_oms, imc_lipschitz, rcq_oms, faixa_peso e
+mosteller**, cada um com o exemplo em `formulas-portao.test.ts` (nenhum artigo traz exemplo resolvido: os casos são derivados
+da equação publicada, calculados à mão, e o comentário diz isso). Seguem `validada: false`, com a evidência abaixo:
+**Petroski 4** (a equação da mulher do código, com peso e altura, diverge das reproduções publicadas, que trazem
+`D = 1,19547130 − 0,07513507·log10(Σ) − 0,00041072·idade` para axilar média, supra-ilíaca, coxa e panturrilha medial; a do
+homem confere); o **fracionamento** (Von Döbeln/Rocha e Würch sem fonte aberta conferida); **chumlea_altura** e **chumlea_peso**
+(coeficientes do peso e do homem na altura conferem em reproduções, mas a equação da mulher da altura não foi achada e o lado
+medido diverge: o código usa o esquerdo e uma reprodução diz direito); e **ganho_gestacional** (só a faixa de baixo peso, 9,7 a
+12,2 kg, foi confirmada). Na conferência do Durnin e Womersley achou-se a faixa "< 17 anos" da tabela, que faltava: foi
+acrescentada (até 16 anos, `c` e `m` próprios). Item desligado não aparece na tela e o servidor o recusa
+(`calcularComposicao` → "Protocolo indisponível."). Hoje, portanto, a tela oferece os métodos Nenhum, Dobras (JP 3, JP 7,
+Guedes, Durnin e Faulkner), Weltman e Bioimpedância, e o detalhe mostra classificação do IMC, RCQ, faixa de peso e superfície
+corporal; não mostra fracionamento, estimativas de Chumlea nem a faixa de ganho da gestação (o bloco da gestação sem a faixa
+total aparece, porque `imc_oms` está ligada).
 
 Ligar um item = PR de uma linha (`validada: true`) **mais** o exemplo do artigo, com a fonte no comentário, em
 `formulas-portao.test.ts` (chave `<lista>/<id>`; a guarda "portão por fórmula (CS-331)" falha com o id se faltar).
@@ -2512,12 +2522,12 @@ O aviso de população ("Fora da população em que a fórmula foi criada ({popu
 |---|---|---|---|
 | `jp3` | peitoral, abdominal, coxa / tríceps, supra-ilíaca, coxa | sim | `true` |
 | `jp7` | as 7 (peitoral, axilar média, tríceps, subescapular, abdominal, supra-ilíaca, coxa) | sim | `true` |
-| `guedes3` | tríceps, abdominal, supra-ilíaca / subescapular, supra-ilíaca, coxa | sim (log10) | `false` |
-| `durnin4` | bíceps, tríceps, subescapular, supra-ilíaca (os dois) | sim (por faixa de idade) | `false` |
-| `faulkner4` | tríceps, subescapular, abdominal, supra-ilíaca (os dois) | **não** (CHECK `anthropometry_faulkner_sem_densidade`) | `false` |
+| `guedes3` | tríceps, abdominal, supra-ilíaca / subescapular, supra-ilíaca, coxa | sim (log10) | `true` (P-08, 13/12/2026) |
+| `durnin4` | bíceps, tríceps, subescapular, supra-ilíaca (os dois) | sim (por faixa de idade) | `true` (P-08, 13/12/2026) |
+| `faulkner4` | tríceps, subescapular, abdominal, supra-ilíaca (os dois) | **não** (CHECK `anthropometry_faulkner_sem_densidade`) | `true` (P-08, 13/12/2026) |
 | `petroski4` | tríceps, subescapular, supra-ilíaca, panturrilha medial / axilar média, supra-ilíaca, coxa, panturrilha medial (revisão da T2, F1: dobras e coeficientes da mesma variante) | sim (com peso e altura) | `false` |
 
-Weltman (US-334): média de dois sítios abdominais (`abdome_1`, `abdome_2`, 30 a 250 cm, os dois obrigatórios), sem
+Weltman (US-334; ligado na P-08, 13/12/2026): média de dois sítios abdominais (`abdome_1`, `abdome_2`, 30 a 250 cm, os dois obrigatórios), sem
 densidade; precisa só do sexo. Bioimpedância (US-333): os valores do equipamento, digitados (`CAMPOS_BIA`: percentuais
 0–100, massas de 0 até o peso, gordura visceral 1–59 como nível do equipamento, idade metabólica 10–120, equipamento 2–60
 caracteres, jejum); o `perc_gordura` do equipamento também vai para a coluna `perc_gordura` (`anthropometry_bia_com_gordura`);
@@ -2665,7 +2675,7 @@ Bloqueio e anonimização: §6.12.
 
 | Tarefa | Passos |
 |---|---|
-| Ligar um protocolo, o Weltman, o fracionamento ou uma ferramenta (P-08) | `validada: true` na linha do item **e** o exemplo do artigo original, com a fonte no comentário, em `formulas-portao.test.ts`; nada mais muda (a tela e o servidor leem a lista) |
+| Ligar um protocolo, o Weltman, o fracionamento ou uma ferramenta (P-08) | Conferir os coeficientes contra a referência; `validada: true` na linha do item **e** o exemplo do artigo original (ou um caso derivado da equação publicada, dito no comentário), com a fonte, em `formulas-portao.test.ts`; nada mais muda (a tela e o servidor leem a lista). Ligar também obriga a ajustar testes que esperavam o item desligado (use o `comItem` com `validada: false`). Pendentes: Petroski, fracionamento, Chumlea (altura e peso) e ganho gestacional |
 | Mudar um coeficiente | `versao` nova do item e o teste do exemplo; as linhas antigas continuam reproduzíveis pela versão gravada |
 | Coluna clínica nova em `anthropometry` | Entrar em `COLUNAS_DA_VERSAO` (o gatilho já exige versão por diferença), no mapa de `avaliacao-colunas-decididas.test.ts` (exportação, anonimização, IA, portal) e no `camposDaVersao` de `antropometria.ts`; CHECK *expand* |
 | Circunferência nova no app ou na IA | Só por id em `CIRCUNFERENCIAS_DO_APP`/`CIRCUNFERENCIAS_DA_IA` (decisão de produto; para a IA, conferir o texto da autorização) |
@@ -2962,14 +2972,14 @@ Plano 21, PRs 1 e 2 (avaliação física, [§4.7](#47-avaliação-física-plano-
     para quando não for possível medir." (`antropometria-constantes.ts:228`): **factual**, sem o imperativo, porque a
     RN-339 proíbe instrução de conduta nos textos do sistema e o teste de textos recusa "use só" (decisão da T3); e a
     população **por estimativa** (`POPULACAO_CHUMLEA`, `ferramentas-avaliacao.ts:206`): a altura (1985) com pessoas de 60 a
-    90 anos e o peso (1988) com pessoas de 65 a 104 anos (revisão de normas da T3, N-02). Hoje as duas estimativas estão
-    `validada: false` e o aviso não aparece.
+    90 anos e o peso (1988) com pessoas de 65 a 104 anos (revisão de normas da T3, N-02). Em 13/12/2026 as duas
+    estimativas seguem `validada: false` (P-08: lado medido e equação da mulher da altura sem confirmação) e o aviso não aparece.
 21. **AF-06, AF-D13, US-336, §6.2 (`faixaDeGanho`), AF-P1 e as referências da spec: a faixa de ganho total na gestação
     "segundo Kac et al. (2021)".** O código cita "Surita et al. (2023)" no texto (`MSG_ANTROPO.faixaDeGanho`) e, em
     `REFERENCIAS`, "Surita et al. (2023), Rev Bras Ginecol Obstet 45:104–108 (com base em Carrilho et al. e nas curvas de
     Kac et al., 2021); Ministério da Saúde (2022)": as curvas de Kac 2021 não são recomendação de ganho (revisão de normas
     da T3, N-01). O id da ferramenta é `ganho_gestacional` (`ferramentas-avaliacao.ts:61`), não o `kac_ganho` do plano
-    (Tarefa 3) e da spec. Desligada (`validada: false`) até a P-08.
+    (Tarefa 3) e da spec. Segue desligada (`validada: false`) na P-08 de 13/12/2026: só a faixa de baixo peso foi confirmada.
 22. **US-336, cenário "Gestante": "IMC antes da gestação: 24,1" (com "Ganho até agora: 6,2 kg").** A spec não dá as
     medidas; o teste do código usa 60 kg antes, 1,58 m e 66,2 kg agora (ganho 6,2 kg), e 60 ÷ 1,58² = 24,03 sai **24,0**
     (`ferramentas-avaliacao.test.ts:287`; a classificação usa o valor de 1 casa que a tela mostra). A revisão de normas

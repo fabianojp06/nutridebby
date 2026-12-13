@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { comItem } from '../../../test/formulas';
-import { REFERENCIAS } from './ferramentas-avaliacao';
+import { MSG_ANTROPO } from './antropometria-constantes';
+import { classificarImc, faixaDePesoPeloImc, rcq, REFERENCIAS, superficieCorporal } from './ferramentas-avaliacao';
 import { calcularComposicao, FRACIONAMENTO, fracionamento, PROTOCOLOS, WELTMAN } from './formulas-composicao';
 import {
   ATIVIDADES,
@@ -52,6 +53,8 @@ const tmbDe = (id: (typeof FORMULAS)[number]['id'], d: Pick<DadosGasto, 'sexo' |
 
 /** As 7 dobras somando 100 mm (a mesma montagem de `formulas.test.ts`). */
 const SETE_100 = { peitoral: 16, axilar_media: 14, triceps: 14, subescapular: 14, abdominal: 14, suprailiaca: 14, coxa: 14 };
+
+const ORDEM_FAIXAS: readonly string[] = Object.values(MSG_ANTROPO.faixasImc);
 
 const EXEMPLOS_DO_ARTIGO: Record<string, Exemplo> = {
   // Jackson e Pollock (1978), Br J Nutr 40:497–504; Siri (1961). Homem, 30 anos, S = 50 mm → D 1,06432 → 15,08 %.
@@ -151,6 +154,115 @@ const EXEMPLOS_DO_ARTIGO: Record<string, Exemplo> = {
     calcular: () => tmbDe('fao_oms', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 65 }),
     esperado: [1226],
   },
+  // ——— Plano 21, ligação da P-08 (AF-P1), 13/12/2026: aval clínico da clínica + coeficientes conferidos contra a referência. ———
+  // Nenhum artigo abaixo traz exemplo numérico resolvido: cada caso é DERIVADO da equação publicada, calculado à mão (Python
+  // independente, sem chamar a função do código) e arredondado como o código grava (densidade 5 casas, %G 2).
+  // Guedes (1985), Sampedro e Guedes, Semina 6(3):160–171: D = 1,17136 − 0,06706·log10(S), homem, S = tríceps + supra-ilíaca +
+  // abdominal = 15 + 20 + 25 = 60 mm → D = 1,05212; Siri (1961) → 20,48 %.
+  'protocolos/guedes3:M': {
+    tipo: 'composicao',
+    fonte: 'Guedes (1985), equação publicada, caso DERIVADO à mão: homem, S (tríceps 15 + supra-ilíaca 20 + abdominal 25) = 60 mm → D = 1,17136 − 0,06706 × log10(60) = 1,05212 → 20,48 %',
+    entrada: { metodo: 'dobras', protocolo: 'guedes3', sexo: 'M', idade: 25, pesoKg: 70, alturaCm: 175, dobras: { triceps: 15, suprailiaca: 20, abdominal: 25 } },
+    esperado: { densidade: 1.05212, percGordura: 20.48 },
+  },
+  // Guedes (1985): D = 1,1665 − 0,07063·log10(S), mulher, S = subescapular + supra-ilíaca + coxa = 15 + 20 + 25 = 60 mm → 1,04091 → 25,55 %.
+  'protocolos/guedes3:F': {
+    tipo: 'composicao',
+    fonte: 'Guedes (1985), equação publicada, caso DERIVADO à mão: mulher, S (subescapular 15 + supra-ilíaca 20 + coxa 25) = 60 mm → D = 1,1665 − 0,07063 × log10(60) = 1,04091 → 25,55 %',
+    entrada: { metodo: 'dobras', protocolo: 'guedes3', sexo: 'F', idade: 25, pesoKg: 60, alturaCm: 165, dobras: { subescapular: 15, suprailiaca: 20, coxa: 25 } },
+    esperado: { densidade: 1.04091, percGordura: 25.55 },
+  },
+  // Durnin e Womersley (1974), Br J Nutr 32:77–97, tabela de constantes (conferida em topendsports.com/testing/density-durnin-womersley.htm):
+  // homem de 30 a 39 anos, c = 1,1422 e m = 0,0544; S = 6 + 10 + 12 + 12 = 40 mm → D = 1,05505 → 19,17 %.
+  'protocolos/durnin4:M': {
+    tipo: 'composicao',
+    fonte: 'Durnin e Womersley (1974), tabela de constantes, caso DERIVADO à mão: homem, 30 anos, S (bíceps 6 + tríceps 10 + subescapular 12 + supra-ilíaca 12) = 40 mm → D = 1,1422 − 0,0544 × log10(40) = 1,05505 → 19,17 %',
+    entrada: { metodo: 'dobras', protocolo: 'durnin4', sexo: 'M', idade: 30, pesoKg: 70, alturaCm: 175, dobras: { biceps: 6, triceps: 10, subescapular: 12, suprailiaca: 12 } },
+    esperado: { densidade: 1.05505, percGordura: 19.17 },
+  },
+  // Durnin e Womersley (1974): mulher de 30 a 39 anos, c = 1,1423 e m = 0,0632; S = 40 mm → D = 1,04105 → 25,48 %.
+  'protocolos/durnin4:F': {
+    tipo: 'composicao',
+    fonte: 'Durnin e Womersley (1974), tabela de constantes, caso DERIVADO à mão: mulher, 35 anos, S (bíceps 6 + tríceps 10 + subescapular 12 + supra-ilíaca 12) = 40 mm → D = 1,1423 − 0,0632 × log10(40) = 1,04105 → 25,48 %',
+    entrada: { metodo: 'dobras', protocolo: 'durnin4', sexo: 'F', idade: 35, pesoKg: 60, alturaCm: 165, dobras: { biceps: 6, triceps: 10, subescapular: 12, suprailiaca: 12 } },
+    esperado: { densidade: 1.04105, percGordura: 25.48 },
+  },
+  // Faulkner (1968), %G = 0,153·S + 5,783 (a mesma equação para os dois sexos), S = 12 + 16 + 18 + 14 = 60 mm → 14,96 %.
+  'protocolos/faulkner4:M': {
+    tipo: 'composicao',
+    fonte: 'Faulkner (1968), equação publicada, caso DERIVADO à mão: S (tríceps 12 + subescapular 16 + abdominal 18 + supra-ilíaca 14) = 60 mm → %G = 0,153 × 60 + 5,783 = 14,96 %',
+    entrada: { metodo: 'dobras', protocolo: 'faulkner4', sexo: 'M', idade: 30, pesoKg: 70, alturaCm: 175, dobras: { triceps: 12, subescapular: 16, abdominal: 18, suprailiaca: 14 } },
+    esperado: { percGordura: 14.96 },
+  },
+  'protocolos/faulkner4:F': {
+    tipo: 'composicao',
+    fonte: 'Faulkner (1968), equação publicada, caso DERIVADO à mão: S (tríceps 12 + subescapular 16 + abdominal 18 + supra-ilíaca 14) = 60 mm → %G = 0,153 × 60 + 5,783 = 14,96 %',
+    entrada: { metodo: 'dobras', protocolo: 'faulkner4', sexo: 'F', idade: 30, pesoKg: 60, alturaCm: 165, dobras: { triceps: 12, subescapular: 16, abdominal: 18, suprailiaca: 14 } },
+    esperado: { percGordura: 14.96 },
+  },
+  // Weltman, Seip e Tran (1987), Hum Biol 59(3) (abstract: digitalcommons.wayne.edu/humbiol/vol59/iss3/12): %G = 0,31457·abdome médio −
+  // 0,10969·peso + 10,8336. Abdomes 98 e 102 cm (média 100), 110 kg → 31,457 − 12,0659 + 10,8336 = 30,22 %. Caso DERIVADO.
+  'weltman:M': {
+    tipo: 'composicao',
+    fonte: 'Weltman, Seip e Tran (1987), equação do abstract, caso DERIVADO à mão: homem, abdomes 98 e 102 cm (média 100), 110 kg → 0,31457 × 100 − 0,10969 × 110 + 10,8336 = 30,22 %',
+    entrada: { metodo: 'weltman', sexo: 'M', pesoKg: 110, alturaCm: 175, abdome1Cm: 98, abdome2Cm: 102 },
+    esperado: { percGordura: 30.22 },
+  },
+  // Weltman et al. (1988), Am J Clin Nutr 48:1179–1183 (AGRIS 65ded04d4c5aef494fde13d0): %G = 0,11077·abdome médio − 0,17666·altura +
+  // 0,14354·peso + 51,03301. Abdomes 98 e 102 cm (média 100), 165 cm, 100 kg → 11,077 − 29,1489 + 14,354 + 51,03301 = 47,32 %. DERIVADO.
+  'weltman:F': {
+    tipo: 'composicao',
+    fonte: 'Weltman et al. (1988), equação do abstract, caso DERIVADO à mão: mulher, abdomes 98 e 102 cm (média 100), 165 cm, 100 kg → 0,11077 × 100 − 0,17666 × 165 + 0,14354 × 100 + 51,03301 = 47,32 %',
+    entrada: { metodo: 'weltman', sexo: 'F', pesoKg: 100, alturaCm: 165, abdome1Cm: 98, abdome2Cm: 102 },
+    esperado: { percGordura: 47.32 },
+  },
+  // OMS (2000), TRS 894: cortes 18,5 / 25 / 30 / 35 / 40. A lista é a ordem das faixas (0 baixo peso … 5 obesidade III) para IMC de
+  // 18,4 / 18,5 / 24,9 / 25 / 29,9 / 30 / 34,9 / 35 / 39,9 / 40.
+  'ferramentas/imc_oms': {
+    tipo: 'ferramenta',
+    fonte: 'OMS (2000), WHO TRS 894, cortes de IMC 18,5 / 25 / 30 / 35 / 40 (conferidos na Wikipédia "Body mass index"); caso DERIVADO dos cortes',
+    calcular: () => [18.4, 18.5, 24.9, 25, 29.9, 30, 34.9, 35, 39.9, 40].map((imc) => ORDEM_FAIXAS.indexOf(classificarImc(imc, 'adulto')?.faixa ?? '')),
+    esperado: [0, 1, 1, 2, 2, 3, 3, 4, 4, 5],
+  },
+  // Lipschitz (1994), Prim Care 21:55–67: abaixo de 22 baixo peso, de 22 a 27 eutrofia, acima de 27 sobrepeso (conferido em SciELO/SISVAN).
+  'ferramentas/imc_lipschitz': {
+    tipo: 'ferramenta',
+    fonte: 'Lipschitz (1994): IMC < 22 baixo peso, 22 a 27 eutrofia, > 27 sobrepeso (idoso); caso DERIVADO dos cortes (21,9 / 22 / 27 / 27,1)',
+    calcular: () => [21.9, 22, 27, 27.1].map((imc) => ORDEM_FAIXAS.indexOf(classificarImc(imc, 'idoso')?.faixa ?? '')),
+    esperado: [0, 1, 1, 2],
+  },
+  // OMS (2008), report of a WHO expert consultation: RCQ acima de 0,90 (homens) / 0,85 (mulheres) = obesidade abdominal.
+  // Cintura 90 e quadril 100 (homem) → 0,90, o corte; cintura 85 e quadril 100 (mulher) → 0,85, o corte. Lista: [valor, corte] de cada sexo.
+  'ferramentas/rcq_oms': {
+    tipo: 'ferramenta',
+    fonte: 'OMS (2008), WHO expert consultation on waist circumference and waist-hip ratio: cortes 0,90 (homens) e 0,85 (mulheres); caso DERIVADO: 90/100 cm e 85/100 cm',
+    calcular: () => {
+      const h = rcq(90, 100, 'M');
+      const m = rcq(85, 100, 'F');
+      return [h && 'valor' in h ? h.valor : null, h && 'valor' in h ? h.corte : null, m && 'valor' in m ? m.valor : null, m && 'valor' in m ? m.corte : null];
+    },
+    esperado: [0.9, 0.9, 0.85, 0.85],
+  },
+  // OMS (2000), eutrofia 18,5 a 24,9 (adulto) e Lipschitz (1994), 22 a 27 (idoso), a 170 cm (altura² = 2,89 m²):
+  // 18,5 × 2,89 = 53,465; 24,9 × 2,89 = 71,961; 22 × 2,89 = 63,58; 27 × 2,89 = 78,03.
+  'ferramentas/faixa_peso': {
+    tipo: 'ferramenta',
+    fonte: 'OMS (2000) adulto 18,5–24,9 e Lipschitz (1994) idoso 22–27, a 170 cm; caso DERIVADO: 18,5 × 2,89 = 53,465; 24,9 × 2,89 = 71,961; 22 × 2,89 = 63,58; 27 × 2,89 = 78,03',
+    calcular: () => {
+      const a = faixaDePesoPeloImc(170, 'adulto');
+      const i = faixaDePesoPeloImc(170, 'idoso');
+      return [a?.deKg ?? null, a?.ateKg ?? null, i?.deKg ?? null, i?.ateKg ?? null];
+    },
+    esperado: [53.465, 71.961, 63.58, 78.03],
+  },
+  // Mosteller (1987), N Engl J Med 317:1098: SC = √(altura cm × peso kg / 3600). 170 cm e 70 kg → √(11900 / 3600) = 1,8181 m².
+  'ferramentas/mosteller': {
+    tipo: 'ferramenta',
+    fonte: 'Mosteller (1987), N Engl J Med 317:1098 (fórmula conferida na Wikipédia "Body surface area"); caso DERIVADO: 170 cm, 70 kg → √(11900 / 3600) = 1,8181 m²',
+    calcular: () => [superficieCorporal(70, 170)?.m2 ?? null],
+    esperado: [1.8181],
+  },
+
 };
 
 /** As chaves de uma fórmula: o produto do que muda o coeficiente (sexo × faixa etária × nível) e, com `ig`, a da gestação. */
@@ -217,16 +329,13 @@ describe('portão por fórmula (CS-331)', () => {
   });
 
   it('ligar um item sem exemplo faz a guarda falhar com o id', async () => {
-    await comItem(PROTOCOLOS, 'guedes3', { validada: true }, () => {
-      expect(semExemplo()).toEqual(['protocolos/guedes3:M', 'protocolos/guedes3:F']);
-    });
-    await comItem([WELTMAN], 'weltman', { validada: true }, () => {
-      expect(semExemplo()).toEqual(['weltman:M', 'weltman:F']);
+    await comItem(PROTOCOLOS, 'petroski4', { validada: true }, () => {
+      expect(semExemplo()).toEqual(['protocolos/petroski4:M', 'protocolos/petroski4:F']);
     });
     await comItem([FRACIONAMENTO], 'fracionamento', { validada: true }, () => {
       expect(semExemplo()).toEqual(['fracionamento:M', 'fracionamento:F']);
     });
-    for (const id of Object.keys(REFERENCIAS)) {
+    for (const id of Object.values(REFERENCIAS).filter((r) => !r.validada).map((r) => r.id)) {
       await comItem(Object.values(REFERENCIAS), id, { validada: true }, () => {
         expect(semExemplo()).toEqual([`ferramentas/${id}`]);
       });

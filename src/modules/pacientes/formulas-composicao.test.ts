@@ -58,11 +58,11 @@ describe('DOBRAS e protocolos (RN-334, §9.7)', () => {
     for (const p of PROTOCOLOS) for (const s of ['M', 'F'] as const) for (const d of p.dobras[s]) expect(ids.has(d), `${p.id}/${s}/${d}`).toBe(true);
   });
 
-  it('portão (AF-D34): só JP 3 e JP 7 nascem validados; os outros, Weltman e o fracionamento, não', () => {
+  it('portão (AF-D34): JP 3 e JP 7 nasceram validados; em 13/12/2026 a P-08 ligou Guedes, Durnin, Faulkner e Weltman; Petroski e o fracionamento seguem desligados', () => {
     expect(PROTOCOLOS.map((p) => p.id)).toEqual(['jp3', 'jp7', 'guedes3', 'durnin4', 'faulkner4', 'petroski4']);
-    expect(protocolosValidados().map((p) => p.id)).toEqual(['jp3', 'jp7']);
-    expect(PROTOCOLOS.filter((p) => !p.validada).map((p) => p.id)).toEqual(['guedes3', 'durnin4', 'faulkner4', 'petroski4']);
-    expect(WELTMAN.validada).toBe(false);
+    expect(protocolosValidados().map((p) => p.id)).toEqual(['jp3', 'jp7', 'guedes3', 'durnin4', 'faulkner4']);
+    expect(PROTOCOLOS.filter((p) => !p.validada).map((p) => p.id)).toEqual(['petroski4']);
+    expect(WELTMAN.validada).toBe(true);
     expect(FRACIONAMENTO.validada).toBe(false);
     for (const p of PROTOCOLOS) expect(p.versao, p.id).toBe(1);
     expect(PROTOCOLOS.find((p) => p.id === 'faulkner4')!.temDensidade).toBe(false);
@@ -134,10 +134,24 @@ describe('calcularComposicao — dobras', () => {
     for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -1]) expect(dobras('jp3', 'M', 30, { peitoral: x, abdominal: 20, coxa: 15 })).toMatchObject({ ok: false, faltando: ['peitoral'] });
   });
 
-  it('protocolo validada: false → indisponível (antes de olhar as dobras)', () => {
-    for (const p of ['guedes3', 'durnin4', 'faulkner4', 'petroski4'] as const) {
-      for (const s of ['M', 'F'] as const) expect(dobras(p, s, 30, {}), `${p}/${s}`).toEqual({ ok: false, motivo: 'indisponivel' });
+  it('protocolo validada: false → indisponível (antes de olhar as dobras)', async () => {
+    for (const s of ['M', 'F'] as const) expect(dobras('petroski4', s, 30, {}), `petroski4/${s}`).toEqual({ ok: false, motivo: 'indisponivel' });
+    // os ligados em 13/12/2026 voltam a ficar indisponíveis se desligados pelo comItem
+    for (const p of ['guedes3', 'durnin4', 'faulkner4'] as const) {
+      await comItem(PROTOCOLOS, p, { validada: false }, () => {
+        for (const s of ['M', 'F'] as const) expect(dobras(p, s, 30, {}), `${p}/${s}`).toEqual({ ok: false, motivo: 'indisponivel' });
+      });
     }
+  });
+
+  it('Durnin e Womersley: até 16 anos usa a linha "< 17" da tabela (c e m próprios), 17 a 19 a seguinte', () => {
+    // soma 40 mm, log10(40) = 1,60206. Mulher de 16: 1,1369 − 0,0598 × log10(40) = 1,04110; de 17: 1,1549 − 0,0678 × log10(40) = 1,04627.
+    const d = { biceps: 6, triceps: 10, subescapular: 12, suprailiaca: 12 };
+    const r16 = dobras('durnin4', 'F', 16, d);
+    const r17 = dobras('durnin4', 'F', 17, d);
+    if (!r16.ok || !r17.ok) throw new Error('esperava ok');
+    expect(r16.densidade).toBeCloseTo(1.0411, 4);
+    expect(r17.densidade).toBeCloseTo(1.04627, 4);
   });
 
   it('JP desligado pelo comItem também fica indisponível', async () => {
@@ -227,8 +241,10 @@ describe('calcularComposicao — Weltman', () => {
   const welt = (sexo: Sexo, a1: number, a2: number, peso = 100, altura = 170) =>
     calcularComposicao({ metodo: 'weltman', sexo, pesoKg: peso, alturaCm: altura, abdome1Cm: a1, abdome2Cm: a2 });
 
-  it('validada: false → indisponível', () => {
-    expect(welt('M', 110, 112)).toEqual({ ok: false, motivo: 'indisponivel' });
+  it('validada: false → indisponível', async () => {
+    await comItem([WELTMAN], 'weltman', { validada: false }, () => {
+      expect(welt('M', 110, 112)).toEqual({ ok: false, motivo: 'indisponivel' });
+    });
   });
 
   it('usa a média dos dois abdomes; sem densidade; propriedades numa grade plausível', async () => {

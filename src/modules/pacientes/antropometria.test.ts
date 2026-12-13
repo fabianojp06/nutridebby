@@ -208,7 +208,9 @@ describe('registrarAntropometria (Plano 21)', () => {
   it('Weltman: os dois abdomes obrigatórios e o %G pela média; sem validação → "Protocolo indisponível."', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
-    expect(await erros(registrarAntropometria(T.ctx, T.tenant, p.id, nova({ metodo: 'weltman', ...WELT }), deps))).toEqual({ metodo: 'Protocolo indisponível.' });
+    await comItem([WELTMAN], 'weltman', { validada: false }, async () => {
+      expect(await erros(registrarAntropometria(T.ctx, T.tenant, p.id, nova({ metodo: 'weltman', ...WELT }), deps))).toEqual({ metodo: 'Protocolo indisponível.' });
+    });
     await comItem([WELTMAN], 'weltman', { validada: true, versao: 3 }, async () => {
       expect(await erros(registrarAntropometria(T.ctx, T.tenant, p.id, nova({ metodo: 'weltman', weltman_abdome_1: '88' }), deps))).toEqual({ weltman_abdome_2: MSG_ANTROPO.weltmanFaixa });
       const r = await registrarAntropometria(T.ctx, T.tenant, p.id, nova({ metodo: 'weltman', ...WELT, ...SETE, ...BIA }), deps);
