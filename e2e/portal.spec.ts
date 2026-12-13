@@ -476,7 +476,15 @@ test('cor do consultório no portal: a faixa e a seção atual, no claro e com o
   try {
     const p = await pacienteNoPortal(browser, nutri, '10.9.13.86');
     try {
-      const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Hoje' });
+      // Proposta B: Hoje não tem mais a faixa colorida — o cartão de progresso leva a cor original do consultório nos dois modos
+      const progresso = p.page.getByRole('region', { name: 'Progresso do dia' });
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await p.page.emulateMedia({ colorScheme });
+        expect(await progresso.evaluate((el) => getComputedStyle(el).backgroundColor), `Hoje: ${colorScheme}`).toBe(rgb(COR));
+      }
+      // a faixa e a pílula da seção atual seguem nas outras seções, na cor da faixa (RN-207)
+      await p.page.goto('/p/jornada');
+      const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Jornada' });
       await expect(item).toHaveAttribute('aria-current', 'page');
       const cor = () => item.evaluate((el) => getComputedStyle(el).color);
       const fundoDaFaixa = () => p.page.getByRole('banner').evaluate((el) => getComputedStyle(el).backgroundColor);

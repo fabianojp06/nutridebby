@@ -22,12 +22,11 @@ describe('Hoje: cartão de progresso e atalhos (Proposta B)', () => {
   it('anel com role="img" e texto, sequência, 7 pontos com texto, frase do que falta e foco branco (data-sobre-marca)', () => {
     const html = tela(base());
     expect(html).toContain('data-sobre-marca=""');
-    expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="3 de 6 tarefas do dia feitas"/);
+    expect(html).toMatch(/role="img" aria-label="3 de 6 tarefas do dia feitas"/);
     expect(html).toContain('3 dias seguidos');
     expect(html).toMatch(/role="img" aria-label="Últimos 7 dias: 3 dias com registro"/);
     expect((html.match(/rounded-full border-2 border-p-marco bg-p-marco/g) ?? []).length).toBe(3);
     expect(html).toContain('Falta registrar 2 refeições e marcar 1 meta.');
-    expect(html).toContain('motion-safe:transition'); // prefers-reduced-motion: sem animação
     expect(html).not.toMatch(/#[0-9a-f]{3,6}\b/i); // só tokens do tema
   });
   it('atalhos: Refeições "2 de 4" com Registrar; Metas "1 de 2" com o botão para o card', () => {

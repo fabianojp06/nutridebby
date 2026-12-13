@@ -26,10 +26,6 @@ const EXCECOES: Record<string, { motivo: string; classes: string[] }> = {
     motivo: 'o logo do consultório em Hoje (Proposta B) fica sobre fundo branco (um logo escuro sumiria no aparelho escuro), como na faixa',
     classes: ['bg-white'],
   },
-  'src/app/p/(portal)/inicio/painel-do-dia.tsx': {
-    motivo: 'o cartão de progresso é bg-destaque (a cor original do consultório nos dois modos); a camada de 15% de preto garante ≥ 3:1 do âmbar do marco com toda cor aceita (progresso-dia-regras.test.ts); nenhum token é preto nos dois modos',
-    classes: ['bg-black'],
-  },
   'src/app/p/(portal)/perfil/page.tsx': {
     motivo: 'o logo do consultório em Eu fica sobre fundo branco (um logo escuro sumiria no aparelho escuro), como na faixa',
     classes: ['bg-white'],

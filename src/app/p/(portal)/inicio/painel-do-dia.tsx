@@ -29,38 +29,24 @@ function useProgresso() {
   return useMemo(() => comporProgresso(c.base, c.metas), [c.base, c.metas]);
 }
 
-const RAIO = 36;
-const CIRCUNFERENCIA = 2 * Math.PI * RAIO;
+/** A cor do destaque com 15% de preto, opaca (color-mix): o âmbar do marco passa de 3:1 com toda cor aceita (testado) e o axe mede o fundo. */
+const FUNDO = 'bg-[color-mix(in_srgb,var(--color-destaque),black_15%)]';
 
 /**
  * O anel "x/y feitos" (role="img" com o texto: não depende de cor), a sequência, os 7 pontos e a frase do que falta. Cor de
- * destaque do consultório com texto branco; a camada escura de 15% (bg-black/15) garante o contraste do âmbar do marco
- * (p-marco) com toda cor que o perfil aceita (testado). `data-sobre-marca`: o foco branco sobre a cor (T12).
+ * destaque do consultório com texto branco, escurecida em 15% para o âmbar do marco (p-marco) ter contraste com toda cor que o
+ * perfil aceita. O anel é um gradiente cônico com o miolo opaco (o número fica sobre um fundo só: contraste medido sem dúvida).
+ * `data-sobre-marca`: o foco branco sobre a cor (T12).
  */
 export function CartaoDeProgresso() {
   const p = useProgresso();
   const semTarefas = p.total === 0;
+  const anel = semTarefas ? 'rgb(255 255 255 / 0.3)' : `conic-gradient(var(--color-p-marco) ${(p.proporcao * 360).toFixed(1)}deg, rgb(255 255 255 / 0.3) 0)`;
   return (
-    <section aria-label="Progresso do dia" data-sobre-marca="" className="overflow-hidden rounded-[26px] bg-destaque text-white">
-      <div className="flex items-center gap-4 bg-black/15 p-4">
-        <div className="relative size-22 shrink-0">
-          <svg viewBox="0 0 88 88" className="size-22" role="img" aria-label={semTarefas ? MSG_PROGRESSO.semTarefas : MSG_PROGRESSO.anel(p.feitos, p.total)}>
-            <circle cx="44" cy="44" r={RAIO} fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="9" />
-            {!semTarefas && p.proporcao > 0 && (
-              <circle
-                cx="44"
-                cy="44"
-                r={RAIO}
-                fill="none"
-                className="stroke-p-marco motion-safe:transition-[stroke-dasharray] motion-safe:duration-500"
-                strokeWidth="9"
-                strokeLinecap="round"
-                strokeDasharray={`${(p.proporcao * CIRCUNFERENCIA).toFixed(1)} ${CIRCUNFERENCIA.toFixed(1)}`}
-                transform="rotate(-90 44 44)"
-              />
-            )}
-          </svg>
-          <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+    <section aria-label="Progresso do dia" data-sobre-marca="" className={`overflow-hidden rounded-[26px] text-white ${FUNDO}`}>
+      <div className="flex items-center gap-4 p-4">
+        <div role="img" aria-label={semTarefas ? MSG_PROGRESSO.semTarefas : MSG_PROGRESSO.anel(p.feitos, p.total)} className="relative size-22 shrink-0 rounded-full" style={{ background: anel }}>
+          <div aria-hidden="true" className={`absolute inset-[9px] flex flex-col items-center justify-center rounded-full leading-none ${FUNDO}`}>
             <span className="font-portal-titulo text-2xl font-extrabold">{semTarefas ? '—' : `${p.feitos}/${p.total}`}</span>
             <span className="mt-0.5 text-xs">{semTarefas ? 'livre' : 'feitos'}</span>
           </div>

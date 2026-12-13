@@ -249,7 +249,7 @@ test('foco visível sobre a faixa do portal: contorno branco ≥ 3:1 contra a co
   for (const modo of ['light', 'dark'] as const) {
     await paciente.page.emulateMedia({ colorScheme: modo });
     try {
-      await paciente.page.goto('/p/inicio');
+      await paciente.page.goto('/p/jornada'); // Proposta B: Hoje não tem mais a faixa colorida (o cartão de progresso não tem link); as outras seções têm
       const alvos = paciente.page.locator('header[data-sobre-marca] a[href]');
       expect(await alvos.count()).toBeGreaterThan(4);
       await paciente.page.keyboard.press('Tab'); // modalidade de teclado: o focus() programático acende o :focus-visible
