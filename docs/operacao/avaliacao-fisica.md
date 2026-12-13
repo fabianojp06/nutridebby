@@ -23,12 +23,12 @@ exemplo do artigo.
 
 | Grupo | Ligado hoje | Dormente |
 |---|---|---|
-| Fórmulas de gasto (`formulas-gasto.ts`) | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985) | FAO/OMS/UNU (2001), Schofield, Henry e Rees, Katch-McArdle, Tinsley (MLG e peso), EER/IOM (2005), EER/NASEM (2023) |
-| EER | nenhum | Só depois do PR 3 estável em produção (R-338) e da P-08. Na gestação, só o EER/IOM (2005) |
+| Fórmulas de gasto (`formulas-gasto.ts`) | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); desde 13/12/2026: FAO/OMS/UNU (2001), Henry e Rees (1991), Katch-McArdle (1996), Tinsley (MLG e peso) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes confirmados em fonte) |
+| EER | EER/IOM (2005) e EER/NASEM (2023), desde 13/12/2026 (PR 3 em produção desde 06/12/2026). Na gestação, só o EER/IOM (2005) | EER/NASEM (2023) na gestação e equações próprias do IMC de 25 ou mais (backlog) |
 | Composição (`formulas-composicao.ts`) | JP 3, JP 7 (com Siri) | Guedes, Durnin e Womersley, Faulkner, Petroski, Weltman, fracionamento em quatro massas |
-| Atividades com MET, teto do fator, regra de bolso | nenhum | 13 atividades e o teto: a seção "Atividades físicas" só aparece com item validado |
-| Fator de injúria | nenhum | 4 motivos (Long et al., 1979): a seção só aparece com motivo validado |
-| Modo Atleta | filtro Adulto/Atleta | Sem fórmula própria visível enquanto Katch-McArdle e Tinsley estiverem dormentes |
+| Atividades com MET, teto do fator | 13 atividades (MET conferidos no Compêndio de 2011) e o teto 1,40 (decisão clínica), desde 13/12/2026: a seção "Atividades físicas" aparece | Regra de bolso (sem referência verificável) |
+| Fator de injúria | nenhum | 4 motivos (Long et al., 1979): faixas não confirmadas no artigo; a seção só aparece com motivo validado |
+| Modo Atleta | filtro Adulto/Atleta; Katch-McArdle e Tinsley desde 13/12/2026 | Nada |
 
 "Energia para o objetivo" não depende dessas listas: aparece nas fórmulas que a aceitam (não no EER). O pedido de
 fechamento a tratava como dormente; ver spec §21.2, divergência a confirmar.

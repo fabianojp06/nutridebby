@@ -11,11 +11,14 @@ import { MSG_GASTO } from './gasto-constantes';
  * `./formulas` (que só reexporta este arquivo), `gasto-energetico.ts` nem módulo de servidor.
  * Unidades: kg, cm, anos. Números em `number`; arredonda só na saída (kcal inteiros pela `kcal()`, RN-14; 6 casas gravadas).
  *
- * PORTÃO POR FÓRMULA (AF-D34, C-332): só nascem `validada: true` as do Apêndice A do MVP (Harris e Benedict, Mifflin-St
- * Jeor, FAO/OMS 1985). As 8 novas, `ATIVIDADES`, o teto do fator com atividades, `FATORES_INJURIA` e `REGRA_DE_BOLSO` trazem
- * os coeficientes da referência citada e ficam `validada: false` até a Debby conferir cada um na P-08 (AF-P1): a conferir
- * na P-08. Ligar = PR de uma linha (`validada: true`) + o exemplo do artigo em `formulas-portao.test.ts` (a guarda falha
- * sem ele). Mudar coeficiente = `versao` + 1 (o cálculo grava `versao_formula`).
+ * PORTÃO POR FÓRMULA (AF-D34, C-332): nasceram `validada: true` só as do Apêndice A do MVP (Harris e Benedict, Mifflin-St
+ * Jeor, FAO/OMS 1985). Em 13/12/2026, com a conferência clínica da P-08 (AF-P1) dada pela clínica da Debby e cada coeficiente,
+ * MET e acréscimo conferido contra a referência (relatório da ligação), foram ligados: FAO/OMS/UNU (2001), Henry e Rees,
+ * Katch-McArdle, as duas de Tinsley, o EER/IOM (2005) e o EER/NASEM (2023), as 13 `ATIVIDADES` e o teto do fator. Seguem
+ * `validada: false`: Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados), `FATORES_INJURIA`
+ * (as faixas de Long et al. (1979) divergem entre as reproduções) e `REGRA_DE_BOLSO` (sem referência única, AF-D30). Ligar =
+ * PR de uma linha (`validada: true`) + o exemplo do artigo em `formulas-portao.test.ts` (a guarda falha sem ele). Mudar
+ * coeficiente = `versao` + 1 (o cálculo grava `versao_formula`).
  *
  * ESTIMATIVA NÃO É CONDUTA (C-333, RN-339): energia para o objetivo e regra de bolso são estimativas, só no painel, nunca
  * conduta (textos em `MSG_GASTO`, teste em `textos-gasto.test.ts`).
@@ -147,7 +150,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'idade', 'sexo'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
   },
   {
     // Schofield (1985), Hum Nutr Clin Nutr 39 Suppl 1:5–41, equações com peso e altura
@@ -159,10 +162,12 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'altura', 'idade', 'sexo'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    // NÃO ligada (13/12/2026): só 2 dos 6 conjuntos de coeficientes (homens de 18 a 29 e de 30 a 59 anos) foram achados numa
+    // reprodução do artigo; os outros 4 não foram confirmados em fonte nenhuma. Liga quando a tabela do artigo for conferida.
+    validada: false,
   },
   {
-    // Henry e Rees (1991), Eur J Clin Nutr 45:177–185; sem equação para 60 anos ou mais (faixa a conferir na P-08)
+    // Henry e Rees (1991), Eur J Clin Nutr 45:177–185; só 18 a 59 anos: o código não calcula a partir de 60 (RN-357)
     id: 'henry_rees',
     nome: 'Henry e Rees (1991)',
     referencia: 'Populações de regiões tropicais',
@@ -171,7 +176,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'idade', 'sexo'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
   },
   {
     // McArdle, Katch e Katch, Exercise Physiology (4ª ed., 1996): 370 + 21,6 × MLG
@@ -183,7 +188,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['mlg'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
   },
   {
     // Tinsley, Graybeal e Moore (2019), Appl Physiol Nutr Metab 44:397–406 (on-line em 2018): 27 atletas de físico
@@ -195,7 +200,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['mlg'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
   },
   {
     id: 'tinsley_peso',
@@ -206,7 +211,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso'],
     daGetDireto: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferida em 13/12/2026 (exemplo em formulas-portao.test.ts)
   },
   {
     // Institute of Medicine (2002/2005), Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids,
@@ -219,8 +224,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'altura', 'idade', 'sexo', 'nivel', 'ig'],
     daGetDireto: true,
     versao: 1,
-    // a conferir na P-08 (AF-P1); e só liga com o PR 3 estável em produção (R-338, PM-AF13)
-    validada: false,
+    validada: true, // conferida em 13/12/2026, com o PR 3 (#107) em produção desde 06/12/2026 (R-338, PM-AF13)
   },
   {
     // National Academies of Sciences, Engineering, and Medicine (2023), Dietary Reference Intakes for Energy
@@ -232,8 +236,7 @@ export const FORMULAS: readonly DefFormula[] = [
     entradas: ['peso', 'altura', 'idade', 'sexo', 'nivel'],
     daGetDireto: true,
     versao: 1,
-    // a conferir na P-08 (AF-P1); e só liga com o PR 3 estável em produção (R-338, PM-AF13)
-    validada: false,
+    validada: true, // conferida em 13/12/2026, com o PR 3 (#107) em produção desde 06/12/2026 (R-338, PM-AF13)
   },
 ];
 
@@ -264,7 +267,7 @@ export type DadosGasto = {
 
 export type ResultadoGasto = { ok: true; tmb: number | null; get: number; acrescimoGestacao: number | null } | { ok: false; motivo: string };
 
-/** Idade a partir da qual a fórmula não tem equação (RN-357). Henry e Rees (1991) vão até 60 anos (a conferir na P-08). */
+/** Idade a partir da qual a fórmula não tem equação (RN-357). Henry e Rees (1991): só 18 a 59 anos (as faixas de 18 a 30 e de 30 a 60). */
 const IDADE_SEM_EQUACAO: Partial<Record<FormulaId, number>> = { henry_rees: 60 };
 /** RN-358: as equações de adulto do EER valem a partir de 19 anos. */
 const IDADE_MINIMA_EER = 19;
@@ -299,7 +302,7 @@ export function avisosDaFormula(f: DefFormula, d: Pick<DadosGasto, 'idade' | 'im
   return avisos;
 }
 
-/** 1 MJ = 1000/4,184 kcal (caloria termoquímica): Schofield e Henry e Rees publicaram em MJ/dia. a conferir na P-08. */
+/** 1 MJ = 1000/4,184 kcal (caloria termoquímica): Schofield e Henry e Rees publicaram em MJ/dia (Henry usa 239, diferença de 0,003 %). */
 const KCAL_POR_MJ = 1000 / 4.184;
 
 /** Faixa etária das equações por idade: 18 a 29, 30 a 59 e 60 ou mais (índices 0, 1 e 2). */
@@ -318,8 +321,8 @@ export const FAIXAS_DA_FORMULA: Partial<Record<FormulaId, readonly FaixaEtaria[]
 };
 
 /**
- * FAO/WHO/UNU (2004), FNTRS 1, tabela das equações de Schofield só com o peso, em kcal/dia: [a, b] de a × P + b.
- * a conferir na P-08 (AF-P1).
+ * FAO/WHO/UNU (2004), FNTRS 1, tabela 5.2 (equações de Schofield só com o peso), em kcal/dia: [a, b] de a × P + b. Conferida
+ * linha a linha em 13/12/2026 (fao.org/4/y5686e/y5686e07.htm).
  */
 const COEF_FAO_2001: Record<Sexo, readonly (readonly [number, number])[]> = {
   M: [
@@ -335,7 +338,8 @@ const COEF_FAO_2001: Record<Sexo, readonly (readonly [number, number])[]> = {
 };
 
 /**
- * Schofield (1985), equações com peso (kg) e altura (m), em MJ/dia: [a, b, c] de a × P + b × A + c. a conferir na P-08.
+ * Schofield (1985), equações com peso (kg) e altura (m), em MJ/dia: [a, b, c] de a × P + b × A + c. A conferir: só as duas
+ * linhas masculinas de 18 a 29 e de 30 a 59 anos foram achadas numa reprodução (fórmula desligada).
  */
 const COEF_SCHOFIELD: Record<Sexo, readonly (readonly [number, number, number])[]> = {
   M: [
@@ -350,7 +354,7 @@ const COEF_SCHOFIELD: Record<Sexo, readonly (readonly [number, number, number])[
   ],
 };
 
-/** Henry e Rees (1991), só peso, em MJ/dia: [a, b] de a × P + b; 18 a 29 e 30 a 59 anos. a conferir na P-08. */
+/** Henry e Rees (1991), só peso, em MJ/dia: [a, b] de a × P + b; 18 a 29 e 30 a 59 anos. Conferida em 13/12/2026 (Ismail et al., Mal J Nutr 1998, que as reproduz). */
 const COEF_HENRY_REES: Record<Sexo, readonly (readonly [number, number])[]> = {
   M: [
     [0.056, 2.8],
@@ -364,7 +368,7 @@ const COEF_HENRY_REES: Record<Sexo, readonly (readonly [number, number])[]> = {
 
 /**
  * EER/IOM (2005), adultos de 19 anos ou mais: homem 662 − 9,53 × I + PA × (15,91 × P + 539,6 × A[m]); mulher
- * 354 − 6,91 × I + PA × (9,36 × P + 726 × A[m]). Coeficiente de atividade física (PA) por nível. a conferir na P-08.
+ * 354 − 6,91 × I + PA × (9,36 × P + 726 × A[m]). Coeficiente de atividade física (PA) por nível. Conferida em 13/12/2026 (IOM 2005).
  */
 const PA_EER_2005: Record<Sexo, Record<NivelAtividade, number>> = {
   M: { sedentario: 1, pouco_ativo: 1.11, ativo: 1.25, muito_ativo: 1.48 },
@@ -373,14 +377,15 @@ const PA_EER_2005: Record<Sexo, Record<NivelAtividade, number>> = {
 
 /**
  * EER/NASEM (2023), adultos de 19 anos ou mais, uma equação por nível: [c, i, a, p] de c + i × I + a × A[cm] + p × P.
- * a conferir na P-08 (AF-P1); a gestação do NASEM (com a idade gestacional) fica fora até a P-08 (RN-362).
+ * Conferida em 13/12/2026 (NASEM 2023, tabela das equações de adultos); a gestação do NASEM (com a idade gestacional) segue
+ * fora (RN-362), e as equações próprias do IMC de 25 ou mais também (aviso `eerImc25`).
  */
 const COEF_EER_2023: Record<Sexo, Record<NivelAtividade, readonly [number, number, number, number]>> = {
   M: {
     sedentario: [753.07, -10.83, 6.5, 14.1],
     pouco_ativo: [581.47, -10.83, 8.3, 14.94],
-    // a conferir na P-08 — divergência: 6,52/15,91 × 4,68/20,69 (altura/peso; 15,91 é o coeficiente do peso do IOM 2005,
-    // possível erro de cópia). Sem palpite: fica até a P-08 conferir no relatório (revisão da T9)
+    // conferido em 13/12/2026: 6,52 (altura) e 15,91 (peso) são os do NASEM (2023); a dúvida da revisão da T9 (4,68 e 20,69)
+    // não se sustenta (o 15,91 só coincide com o do IOM 2005 por acaso)
     ativo: [1004.82, -10.83, 6.52, 15.91],
     muito_ativo: [-517.88, -10.83, 15.61, 19.11],
   },
@@ -392,7 +397,7 @@ const COEF_EER_2023: Record<Sexo, Record<NivelAtividade, readonly [number, numbe
   },
 };
 
-/** RN-362: acréscimo do EER/IOM (2005) na gestação por trimestre (IOM, 2005). a conferir na P-08 (AF-P1). */
+/** RN-362: acréscimo do EER/IOM (2005) na gestação por trimestre (IOM, 2005; NAS, 2009). Conferido em 13/12/2026. */
 export const ACRESCIMO_GESTACAO_EER_2005: Record<1 | 2 | 3, number> = { 1: 0, 2: 340, 3: 452 };
 
 function exigirFinitos(...v: number[]) {
@@ -477,34 +482,36 @@ export function calcularGasto(id: FormulaId, d: DadosGasto, o: { fator: number |
 
 /**
  * Lista fechada de atividades com o MET do Compêndio de Atividades Físicas (Ainsworth et al., 2011; código do Compêndio no
- * comentário). Todas a conferir na P-08 (AF-P1): a seção "Atividades físicas" só aparece com as atividades e o teto
- * validados. `readonly` só no tipo: os testes ligam `validada` pelo `comItem`.
+ * comentário). Os 13 MET e códigos foram conferidos em 13/12/2026 contra a tabela do material suplementar do artigo (a edição
+ * de 2024 do Compêndio mudou alguns valores, p. ex. 12030 de 8,3 para 8,5; a lista segue a de 2011, que ela cita). A seção
+ * "Atividades físicas" só aparece com as atividades e o teto validados. `readonly` só no tipo: os testes ligam `validada`.
  */
 export const ATIVIDADES: readonly { id: string; rotulo: string; met: number; validada: boolean }[] = [
-  { id: 'caminhada_moderada', rotulo: 'Caminhada, ritmo moderado (cerca de 5 km/h)', met: 3.5, validada: false }, // 17190
-  { id: 'caminhada_rapida', rotulo: 'Caminhada, ritmo rápido (cerca de 5,6 km/h)', met: 4.3, validada: false }, // 17200
-  { id: 'corrida_8', rotulo: 'Corrida, 8 km/h', met: 8.3, validada: false }, // 12030
-  { id: 'corrida_9_7', rotulo: 'Corrida, 9,7 km/h', met: 9.8, validada: false }, // 12050
-  { id: 'ciclismo_lazer', rotulo: 'Ciclismo, de 16 a 19 km/h', met: 6.8, validada: false }, // 01030
-  { id: 'bicicleta_ergometrica', rotulo: 'Bicicleta ergométrica', met: 7, validada: false }, // 02010
-  { id: 'musculacao', rotulo: 'Musculação', met: 3.5, validada: false }, // 02054
-  { id: 'musculacao_vigorosa', rotulo: 'Musculação, esforço vigoroso', met: 6, validada: false }, // 02050
-  { id: 'natacao_moderada', rotulo: 'Natação, crawl, ritmo leve ou moderado', met: 5.8, validada: false }, // 18240
-  { id: 'hidroginastica', rotulo: 'Hidroginástica', met: 5.5, validada: false }, // 18355
-  { id: 'pilates', rotulo: 'Pilates', met: 3, validada: false }, // 02105
-  { id: 'ioga', rotulo: 'Ioga (Hatha)', met: 2.5, validada: false }, // 02150
-  { id: 'futebol', rotulo: 'Futebol recreativo', met: 7, validada: false }, // 15610
+  { id: 'caminhada_moderada', rotulo: 'Caminhada, ritmo moderado (cerca de 5 km/h)', met: 3.5, validada: true }, // 17190
+  { id: 'caminhada_rapida', rotulo: 'Caminhada, ritmo rápido (cerca de 5,6 km/h)', met: 4.3, validada: true }, // 17200
+  { id: 'corrida_8', rotulo: 'Corrida, 8 km/h', met: 8.3, validada: true }, // 12030
+  { id: 'corrida_9_7', rotulo: 'Corrida, 9,7 km/h', met: 9.8, validada: true }, // 12050
+  { id: 'ciclismo_lazer', rotulo: 'Ciclismo, de 16 a 19 km/h', met: 6.8, validada: true }, // 01020 (o código 01030 é 12 a 13,9 mph, 8,0 MET)
+  { id: 'bicicleta_ergometrica', rotulo: 'Bicicleta ergométrica', met: 7, validada: true }, // 02010
+  { id: 'musculacao', rotulo: 'Musculação', met: 3.5, validada: true }, // 02054
+  { id: 'musculacao_vigorosa', rotulo: 'Musculação, esforço vigoroso', met: 6, validada: true }, // 02050
+  { id: 'natacao_moderada', rotulo: 'Natação, crawl, ritmo leve ou moderado', met: 5.8, validada: true }, // 18240
+  { id: 'hidroginastica', rotulo: 'Hidroginástica', met: 5.5, validada: true }, // 18355
+  { id: 'pilates', rotulo: 'Pilates', met: 3, validada: true }, // 02105
+  { id: 'ioga', rotulo: 'Ioga (Hatha)', met: 2.5, validada: true }, // 02150
+  { id: 'futebol', rotulo: 'Futebol recreativo', met: 7, validada: true }, // 15610
 ];
 
 /**
- * RN-360: com uma atividade ou mais, o fator de atividade vai de 1,00 até este teto (1,40 proposto, AF-D26). O teto e a
- * fonte vêm da mesma linha validada da P-08. `id` só para o `comItem` dos testes.
+ * RN-360: com uma atividade ou mais, o fator de atividade vai de 1,00 até este teto (1,40, AF-D26). Não há referência
+ * publicada: é decisão clínica do plano (barra a contagem dupla do exercício), aceita pela clínica da Debby na P-08 em
+ * 13/12/2026. `id` só para o `comItem` dos testes.
  */
 export const TETO_FATOR_COM_ATIVIDADES: { id: 'teto_fator_atividades'; valor: number; fonte: string; validada: boolean } = {
   id: 'teto_fator_atividades',
   valor: 1.4,
-  fonte: 'Proposta do Plano 21 (AF-D26), a conferir na P-08',
-  validada: false, // a conferir na P-08 (AF-P1)
+  fonte: 'Decisão clínica do Plano 21 (AF-D26), aceita pela clínica na P-08',
+  validada: true, // decisão clínica aceita em 13/12/2026 (sem referência publicada; exemplo derivado em formulas-portao.test.ts)
 };
 
 /** RN-360: parcela diária líquida = Σ (MET − 1) × peso (kg) × (minutos/60) × dias/7, sem contar o repouso duas vezes. */
@@ -519,8 +526,9 @@ export function parcelaAtividades(pesoKg: number, a: readonly { met: number; min
 // ——— Fator de injúria (RN-361, AF-D27) ———
 
 /**
- * Motivos e faixas do fator de injúria (Long et al., 1979, JPEN 3:452–456). Todos a conferir na P-08 (AF-P1): as faixas
- * são as da tabela de Long como costumam ser reproduzidas, e a P-08 confere cada uma no artigo. O CHECK do banco é largo
+ * Motivos e faixas do fator de injúria (Long et al., 1979, JPEN 3:452–456). NÃO LIGADOS (13/12/2026): o resumo do artigo
+ * (PubMed 575168) não traz os números, e as reproduções divergem entre si (sepse de 1,4 a 1,8 numas, 1,5 ou 1,6 noutras;
+ * queimadura de 1,5 a 2,1 numas, 1,75 noutras). Liga quando as faixas forem conferidas no artigo. O CHECK do banco é largo
  * (1,00 a 2,50); a faixa do motivo vale no serviço.
  */
 export const FATORES_INJURIA: readonly { codigo: string; rotulo: string; min: number; max: number; fonte: string; validada: boolean }[] = [
@@ -547,8 +555,9 @@ export function energiaParaObjetivo(e: { getKcal: number; pesoAtualKg: number; p
 
 /**
  * RN-365: faixas em kcal por kg de peso atual, só com a tabela e a fonte validadas pela Debby (AF-D30: não há referência
- * única, normas D-j). Calculada na tela, nunca gravada, só no painel. As faixas abaixo são as de uso comum, a conferir na
- * P-08 (AF-P1). `id` só para o `comItem` dos testes.
+ * única, normas D-j). Calculada na tela, nunca gravada, só no painel. NÃO LIGADA (13/12/2026): as faixas abaixo são as de uso
+ * comum, mas só se achou blog e material de estudo, sem diretriz que as traga; a `fonte` precisa de uma citação verificável
+ * para a tela. `id` só para o `comItem` dos testes.
  */
 export const REGRA_DE_BOLSO: {
   id: 'regra_de_bolso';
@@ -557,7 +566,7 @@ export const REGRA_DE_BOLSO: {
   faixas: readonly { rotulo: string; deKcalKg: number; ateKcalKg: number }[];
 } = {
   id: 'regra_de_bolso',
-  validada: false, // a conferir na P-08 (AF-P1)
+  validada: false, // sem fonte verificável (13/12/2026)
   fonte: 'A conferir na P-08',
   faixas: [
     { rotulo: 'Perda de peso', deKcalKg: 20, ateKcalKg: 25 },

@@ -20,7 +20,8 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 describe('tela do gasto energético (T11)', () => {
   it('só as fórmulas validadas na tabela, com caption, th scope e contêiner rolável focável', () => {
     const h = html();
-    for (const f of FORMULAS) expect(h.includes(f.nome), f.id).toBe(f.validada);
+    // a aba Adulto (a de abertura) não lista as de Tinsley, que são da aba Atleta (AF-D53)
+    for (const f of FORMULAS) expect(h.includes(f.nome), f.id).toBe(f.validada && f.aba !== 'atleta');
     expect(h).toContain('<caption class="sr-only">Comparação das fórmulas</caption>');
     expect(h).toMatch(/role="region"[^>]*tabindex="0"/);
     expect(h).toContain('scope="col"');
@@ -36,10 +37,11 @@ describe('tela do gasto energético (T11)', () => {
     expect(html({ abaInicial: 'atleta' })).toMatch(/name="aba" checked="" value="atleta"/);
   });
 
-  it('Tinsley só na aba Atleta (quando validada) e role="status" sempre montado', async () => {
-    await comItem(FORMULAS, 'tinsley_peso', { validada: true }, () => {
-      expect(html({ abaInicial: 'adulto' })).not.toContain('Tinsley, com peso (2019)');
-      expect(html({ abaInicial: 'atleta' })).toContain('Tinsley, com peso (2019)');
+  it('Tinsley só na aba Atleta (validada desde 13/12/2026) e role="status" sempre montado', async () => {
+    expect(html({ abaInicial: 'adulto' })).not.toContain('Tinsley, com peso (2019)');
+    expect(html({ abaInicial: 'atleta' })).toContain('Tinsley, com peso (2019)');
+    await comItem(FORMULAS, 'tinsley_peso', { validada: false }, () => {
+      expect(html({ abaInicial: 'atleta' })).not.toContain('Tinsley, com peso (2019)');
     });
     expect(html()).toContain('role="status"');
   });
@@ -58,7 +60,12 @@ describe('tela do gasto energético (T11)', () => {
     const h = html({ mlg });
     expect(h).toContain('name="anthropometryId" value="a1"');
     expect(h).toContain('name="mlgAnthropometryId" value="m1"');
-    expect(h).not.toContain('Massa livre de gordura'); // nenhuma fórmula de MLG validada hoje
+    // Katch-McArdle (validada desde 13/12/2026) é fórmula de MLG: a origem aparece. Sem fórmula de MLG validada, não aparece.
+    await comItem(FORMULAS, 'katch_mcardle', { validada: false }, () =>
+      comItem(FORMULAS, 'tinsley_mlg', { validada: false }, () => {
+        expect(html({ mlg })).not.toContain('Massa livre de gordura');
+      }),
+    );
     await comItem(FORMULAS, 'katch_mcardle', { validada: true }, () => {
       const c = html({ mlg });
       expect(texto(c)).toContain('Massa livre de gordura: 58,4 kg, da avaliação de 10/11/2026 (dobras — Jackson e Pollock, 7 dobras (1978))');
@@ -77,24 +84,36 @@ describe('tela do gasto energético (T11)', () => {
       expect(texto(html({ idade: 19 }))).not.toContain(MSG_GASTO.precisa19Anos);
       expect(texto(html({ idade: 18 }))).toContain(MSG_GASTO.precisa19Anos);
     });
-    expect(html()).not.toContain('name="nivel"');
+    // sem EER validado, o campo de nível não existe
+    await comItem(FORMULAS, 'eer_2005', { validada: false }, () =>
+      comItem(FORMULAS, 'eer_2023', { validada: false }, () => {
+        expect(html()).not.toContain('name="nivel"');
+      }),
+    );
   });
 
   it('"Atividades físicas", "Fator de injúria" e "Regra de bolso" só aparecem com a lista validada', async () => {
     const h = html();
-    expect(h).not.toContain(MSG_GASTO.atividadesTitulo);
+    // atividades e teto validados em 13/12/2026: a seção aparece; injúria e regra de bolso seguem desligadas
+    expect(h).toContain(MSG_GASTO.atividadesTitulo);
+    expect(h).toContain(MSG_GASTO.incluirAtividade);
+    expect(texto(h)).toContain(MSG_GASTO.semExercicioNoFator('1,40'));
     expect(h).not.toContain('Fator de injúria');
     expect(h).not.toContain(MSG_GASTO.regraTitulo);
-    await comItem(ATIVIDADES, 'musculacao', { validada: true }, async () => {
-      // atividade validada sem o teto validado: a seção não aparece (o servidor também recusa)
+    // atividade validada sem o teto validado: a seção não aparece (o servidor também recusa)
+    await comItem([TETO_FATOR_COM_ATIVIDADES], 'teto_fator_atividades', { validada: false }, () => {
       expect(html()).not.toContain(MSG_GASTO.atividadesTitulo);
-      await comItem([TETO_FATOR_COM_ATIVIDADES], 'teto_fator_atividades', { validada: true }, () => {
-        const a = html();
-        expect(a).toContain(MSG_GASTO.atividadesTitulo);
-        expect(a).toContain(MSG_GASTO.incluirAtividade);
-        expect(texto(a)).toContain(MSG_GASTO.semExercicioNoFator('1,40'));
-      });
     });
+    // teto validado sem nenhuma atividade validada: idem
+    const semAtividades = async (ids: readonly string[], fn: () => void): Promise<void> => {
+      const [id, ...resto] = ids;
+      if (id === undefined) return fn();
+      await comItem(ATIVIDADES, id, { validada: false }, () => semAtividades(resto, fn));
+    };
+    await semAtividades(
+      ATIVIDADES.map((a) => a.id),
+      () => expect(html()).not.toContain(MSG_GASTO.atividadesTitulo),
+    );
     await comItem(FATORES_INJURIA, 'cirurgia_eletiva', { validada: true }, () => {
       const a = html();
       expect(a).toContain('Fator de injúria');
