@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { MSG_METAS } from '@/modules/metas/constantes';
 import type { MetaDeHoje } from '@/modules/metas/paciente';
+import { useAvisarMetas } from './painel-do-dia';
 import { AlertaDoRegistro, BotoesDoDia, StatusDoRegistro, useRegistroDoDia, valoresIniciais } from '../metas/registro-do-dia';
 
 const M = MSG_METAS.portal;
@@ -16,6 +18,11 @@ const M = MSG_METAS.portal;
  */
 export function CardMetas({ metas, hoje }: { metas: MetaDeHoje[]; hoje: string }) {
   const { valor, registrar, aviso, ultimo } = useRegistroDoDia(valoresIniciais(metas), '/p/inicio', hoje);
+  // Proposta B: o anel e o atalho "Metas" de Hoje acompanham o toque (só dois números; o foco não sai do botão)
+  const avisar = useAvisarMetas();
+  const feitas = metas.filter((m) => valor(m.id, 'hoje') === true).length;
+  const registradas = metas.filter((m) => valor(m.id, 'hoje') !== null).length;
+  useEffect(() => avisar({ feitas, registradas }), [avisar, feitas, registradas]);
   if (metas.length === 0) return null;
   return (
     <section aria-labelledby="card-metas" className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">

@@ -59,6 +59,7 @@ const EXCECOES: Record<string, { n: number; motivo: string }> = {
   'src/modules/notificacoes/whatsapp/evolution.ts': { n: 1, motivo: 'falso positivo: status HTTP da Evolution, não da consulta' },
   'src/modules/portal/agenda.ts': { n: 4, motivo: 'Minhas consultas: o pedido entra em "Próximas" (STATUS_OCUPA, §4.3); alterar só em STATUS_ATIVOS; "Desistir do pedido" só no `solicitada` no prazo (US-408, T8)' },
   'src/modules/portal/mural.ts': { n: 2, motivo: 'mural: STATUS_ATIVOS (o pedido não aparece, §4.3) e "Confirmar presença" só agendada' },
+  'src/modules/portal/progresso-dia-regras.ts': { n: 2, motivo: 'Proposta B (RN-221): a consulta vira tarefa do dia só se confirmada ou agendada e ainda confirmável (o pedido `solicitada` não conta, §4.3); não há helper de "confirmada"' },
   'src/modules/portal/jornada.ts': { n: 1, motivo: 'jornada: STATUS_ATIVOS (o pedido não aparece, §4.3)' },
   // Plano 26 (Relatórios, na main antes do 23 PR 3): o pedido não conta em nenhum número (§4.3)
   'src/modules/google-agenda/evento.ts': { n: 3, motivo: 'Plano 29 (TN-D73): o pedido `solicitada` nunca leva o nome do paciente (RN-615) e vai como `tentative` ao Google (RN-614); o título é um switch exaustivo sobre o tipo' },

@@ -118,7 +118,7 @@ test('US-529 "Meta encerrada": a nutricionista encerra e a tela antiga recebe "E
   await expect(card.getByRole('listitem').filter({ has: page.getByRole('group', { name: titulo }) }).getByRole('alert')).toHaveText('Esta meta não está mais ativa.');
   await expect(cumpri).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: /^Olá, / })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)(, |$)/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Metas de hoje' })).toHaveCount(0);
   await page.goto('/p/metas');
   await expect(page.getByText('Nenhuma meta ativa no momento.')).toBeVisible();

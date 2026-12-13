@@ -208,7 +208,7 @@ describe('Plano 19 — o app do paciente (RN-240, RN-247, RN-252, RN-253)', () =
     expect(r.listas).toEqual([{ nome: 'Trocas do dia a dia', orientacao: 'Troque um item do grupo por outro.', grupos: [{ nome: 'Carboidratos — 1 porção', itens: [{ nome: 'Pão da casa', quantidade: '100 g', kcal: '100 kcal' }] }] }]);
 
     const mural = await muralDoPaciente(ctx, await tenantEm(T.tenantId, SP), new Date(), app.db);
-    expect(Object.keys(mural).sort()).toEqual(['anteriores', 'hoje', 'primeiroNome', 'semPlano', 'semRefeicaoHoje', 'vazio']);
+    expect(Object.keys(mural).sort()).toEqual(['anteriores', 'hoje', 'paraProgresso', 'primeiroNome', 'semPlano', 'semRefeicaoHoje', 'vazio']);
     const compras = (await listaDoPlano(ctx, SP, 7, { db: app.db }))!;
     expect(Object.keys(compras).sort()).toEqual(['grupos', 'planoId', 'semAlimentos']);
     expect(Object.keys(compras.grupos[0]).sort()).toEqual(['grupo', 'itens']);
