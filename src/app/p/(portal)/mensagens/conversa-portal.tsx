@@ -274,8 +274,8 @@ function Foto({
         aria-describedby={descritoPor}
         className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl border border-borda bg-cartao p-2"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- miniatura local (blob:), antes de enviar */}
         {previa?.de === foto && (
+          // eslint-disable-next-line @next/next/no-img-element -- miniatura local (blob:), antes de enviar
           <img src={previa.url} alt="" className="h-16 w-16 rounded-xl object-cover" />
         )}
         <p id="foto-escolhida" className="min-w-0 flex-1 text-sm wrap-anywhere">
@@ -484,7 +484,7 @@ function Texto({
       id="texto-mensagem"
       name="texto"
       rows={compacto ? 1 : 2}
-      placeholder={compacto ? P.campo : undefined}
+      placeholder={compacto ? P.campoApoio : undefined}
       defaultValue={estado?.texto ?? ''}
       // rodada da T8a (I4, também no app): o `longo` nem chega a ser digitado
       maxLength={TEXTO_MAX}

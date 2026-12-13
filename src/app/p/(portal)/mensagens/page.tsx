@@ -75,7 +75,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
     <>
       {/* rodada da T7: sem o selo "Offline — exibindo última versão" (aqui nada vem de cópia; sem rede, a região avisa) */}
       <CabecalhoDaConversa titulo={P.titulo} nome={nomeDaNutri} situacao={situacao} voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
-      <main className="flex flex-1 flex-col gap-3 px-3.5 pt-3 [--rodape:24rem]">
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-3 px-3.5 pt-3 [--rodape:24rem]">
         <div className="space-y-2">
           {tenant.nomeProfissional && tenant.crn && <p className="text-sm text-suave">{P.conversaCom(tenant.nomeProfissional, tenant.crn)}</p>}
           {contatos.length > 0 && (

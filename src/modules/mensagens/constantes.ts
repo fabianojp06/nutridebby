@@ -344,6 +344,8 @@ export const MSG_PORTAL_MENSAGENS = {
   foraDoHorario: 'Agora é fora do horário de atendimento por mensagens. Sua mensagem fica guardada e será lida quando sua nutricionista voltar ao atendimento por mensagens.',
   semHorario: 'Sua nutricionista ainda não definiu o horário de atendimento por mensagens.',
   campo: 'Escreva sua mensagem',
+  /** Layout B: o texto de apoio do campo (curto, cabe a 360 px); o nome do campo continua "Escreva sua mensagem". */
+  campoApoio: 'Mensagem',
   enviar: 'Enviar',
   enviarFoto: 'Enviar foto',
   ajudaFoto: 'Foto (JPG, PNG ou HEIC), até 10 MB. Para enviar um exame em PDF, use Exames.',
