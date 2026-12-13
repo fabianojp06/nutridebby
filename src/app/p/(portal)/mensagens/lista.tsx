@@ -29,15 +29,13 @@ const tamanho = (bytes: number | null) =>
  */
 function Anexo({ m }: { m: MensagemNaTela }) {
   const a = m.anexo!;
-  const cor = m.minha ? 'text-white' : 'text-texto';
-  const link = m.minha ? 'text-white' : 'text-link';
   const abrir = (
-    <a href={`/api/p/mensagens/anexos/${m.id}`} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center font-semibold underline ${link}`}>
+    <a href={`/api/p/mensagens/anexos/${m.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 scroll-mt-24 scroll-mb-(--rodape) items-center font-semibold text-link underline">
       {C.abrirAnexo}
       <span className="sr-only"> ({MSG_MENSAGENS.duvida.abreEmNovaAba})</span>
     </a>
   );
-  const cartao = `flex flex-wrap items-center gap-x-3 rounded-xl px-3 py-1 text-sm ${m.minha ? 'bg-white/15' : 'bg-p-clara'} ${cor}`;
+  const cartao = `flex flex-wrap items-center gap-x-3 rounded-xl px-3 py-1 text-sm text-texto ${m.minha ? 'bg-cartao' : 'bg-p-clara'}`;
   if (m.minha) {
     if (a.status === 'processando') return <p className={`${cartao} min-h-11`}>{P.enviandoFoto}</p>;
     if (a.status === 'falhou') return <p className={`${cartao} min-h-11 font-semibold`}>{P.fotoFalhou}</p>;
@@ -95,16 +93,11 @@ export function ListaDoPortal({
   mensagens,
   fuso,
   inicial,
-  vistoHora,
-  vistoNoId,
 }: {
   mensagens: MensagemNaTela[];
   fuso: string;
   /** A inicial do nome da nutricionista, no avatar. */
   inicial: string;
-  /** A hora do "Visto" (no fuso do consultório) e a mensagem a que ela vale (a última lida do render). */
-  vistoHora: string | null;
-  vistoNoId: string | null;
 }) {
   const hoje = hojeNoFuso(fuso);
   const itens: ReactNode[] = [];
@@ -141,7 +134,8 @@ export function ListaDoPortal({
               {fim ? inicial : ''}
             </span>
           )}
-          <div className={`space-y-1 px-3.5 py-2.5 ${bolha}`}>
+          {/* data-sobre-marca: o balão próprio é a cor da marca; o foco branco (globals.css) não some sobre ela */}
+          <div data-sobre-marca={m.minha ? '' : undefined} className={`space-y-1 px-3.5 py-2.5 ${bolha}`}>
             {m.recado && autor && (
               <p className="flex items-start gap-2 text-sm font-semibold text-link">
                 <IconeRecado />
@@ -152,7 +146,7 @@ export function ListaDoPortal({
             {m.anexo && <Anexo m={m} />}
             <p className={`flex flex-wrap items-center justify-end gap-x-3 text-sm ${m.minha ? 'text-white' : 'text-suave'}`}>
               <time dateTime={m.criadaEm.toISOString()}>{p.hora}</time>
-              {m.minha && <EstadoDaMinhaNoPortal id={m.id} vistoHora={vistoHora} vistoNoId={vistoNoId} />}
+              {m.minha && <EstadoDaMinhaNoPortal id={m.id} />}
             </p>
           </div>
         </div>

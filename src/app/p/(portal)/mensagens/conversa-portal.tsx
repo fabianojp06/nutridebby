@@ -483,7 +483,7 @@ function Texto({
       ref={ref}
       id="texto-mensagem"
       name="texto"
-      rows={compacto ? 1 : 2}
+      rows={2}
       placeholder={compacto ? P.campoApoio : undefined}
       defaultValue={estado?.texto ?? ''}
       // rodada da T8a (I4, também no app): o `longo` nem chega a ser digitado
@@ -493,7 +493,7 @@ function Texto({
       aria-invalid={idErro ? true : undefined}
       className={
         compacto
-          ? 'block max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-4 py-2.5 text-texto field-sizing-content placeholder:text-suave focus:outline-none disabled:opacity-60'
+          ? 'block max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-4 py-2.5 text-texto field-sizing-content placeholder:text-suave focus-visible:outline-offset-[-3px] disabled:opacity-60'
           : 'block w-full resize-y rounded-2xl border border-campo bg-cartao p-3 text-texto disabled:opacity-60'
       }
     />
@@ -647,7 +647,7 @@ export function CampoDoPortal({
                 descritoPor={descritoPorDaFoto}
               />
             )}
-            <div className="flex min-w-0 flex-1 items-end rounded-3xl border border-campo bg-cartao has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-(--nd-foco)">
+            <div className="flex min-w-0 flex-1 items-end rounded-3xl border border-campo bg-cartao">
               {/* sem `key`: o mesmo textarea a cada resposta (o texto devolvido entra pelo efeito do Texto) */}
               <Texto estado={estado} idErro={daFoto ? undefined : idErro} desabilitado={!online} depois={depois} compacto />
               {!foto && (

@@ -8,11 +8,10 @@ const P = MSG_PORTAL_MENSAGENS;
 
 /**
  * RN-448 no layout B: o mesmo "Enviada"/"Lida" do `EstadoDaMinha` (a mesma regra e o mesmo contexto da leitura), com o ícone
- * de visto. A lida mostra "Visto HH:MM" (a hora do marcador do consultório, calculada no servidor no fuso dele) e mantém
- * "Lida" para o leitor de tela. Se a consulta "há novas?" avançou a leitura depois do render (a hora não veio da página),
- * mostra só "Visto". A cor vem da linha da hora (herdada).
+ * de visto. A lida mostra "Visto" (sem hora: não há coluna com a hora real da leitura, só o marcador `lida_ate`) e mantém
+ * "Lida" para o leitor de tela. A cor vem da linha da hora (herdada).
  */
-export function EstadoDaMinhaNoPortal({ id, vistoHora, vistoNoId }: { id: string; vistoHora: string | null; vistoNoId: string | null }) {
+export function EstadoDaMinhaNoPortal({ id }: { id: string }) {
   const { minhas, ultimaLida } = useContext(ContextoDaLeitura);
   const i = minhas.indexOf(id);
   const j = ultimaLida === null ? -1 : minhas.indexOf(ultimaLida);
@@ -23,7 +22,7 @@ export function EstadoDaMinhaNoPortal({ id, vistoHora, vistoNoId }: { id: string
       <span className="inline-flex items-center gap-1">
         <IconeVisto />
         <span className="sr-only">{P.lida}</span>
-        <span>{P.visto(vistoNoId === id ? vistoHora : null)}</span>
+        <span>{P.visto}</span>
       </span>
     );
   }

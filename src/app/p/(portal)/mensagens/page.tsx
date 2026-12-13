@@ -7,7 +7,6 @@ import { MedidaDoRodape } from '@/components/mensagens/medida-do-rodape';
 import { ProvedorDaLeitura } from '@/components/mensagens/leitura';
 import { CabecalhoDaConversa, inicialDoNome } from '@/components/portal/cabecalho-conversa';
 import { requirePaciente } from '@/lib/paciente-session';
-import { partesNoFuso } from '@/modules/agenda/fuso';
 import { erroDoUpload, MSG_PORTAL_MENSAGENS, RISCO_DO_TEXTO_FIXO } from '@/modules/mensagens/constantes';
 import { minhaConversa } from '@/modules/mensagens/conversa';
 import { CABECALHO_SOCORRO, codigoDoSocorro } from '@/modules/mensagens/socorro-flash';
@@ -24,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: MSG_PORTAL_MENSAGENS.titulo };
 
 const P = MSG_PORTAL_MENSAGENS;
-const LINK = 'inline-flex min-h-11 items-center font-semibold text-link underline';
+const LINK = 'inline-flex min-h-11 scroll-mt-24 scroll-mb-(--rodape) items-center font-semibold text-link underline';
 
 /**
  * Plano 25, T7 (US-443; RN-449 a RN-452, RN-463, RN-471 a RN-473; §6.2 e §7.3): a conversa no app. Tela de detalhe de Hoje
@@ -40,7 +39,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
   const { ctx, tenant } = await requirePaciente('/p/mensagens');
   const sp = await searchParams;
   const antes = typeof sp.antes === 'string' ? sp.antes : undefined;
-  const { estado, horario, mensagens, haAnteriores, ultimaLida, vistoEm, temRecado } = await minhaConversa(ctx, { antes });
+  const { estado, horario, mensagens, haAnteriores, ultimaLida, temRecado } = await minhaConversa(ctx, { antes });
   const liberada = estado.liberadaEm !== null;
   // /code-review do PR 2 (nit 3): a regra do link "Mensagens" da faixa (`mensagensNaFaixa`) — sem a conversa liberada e sem
   // recado não há o que mostrar ("só recados" seria falso)
@@ -64,8 +63,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
         ? { texto: P.situacao.foraDoHorario, tom: 'aviso' as const }
         : { texto: P.situacao.emHorario, tom: 'ok' as const }
       : null;
-  // "Visto HH:MM": a hora do marcador do consultório no fuso do consultório
-  const vistoHora = vistoEm ? partesNoFuso(vistoEm, tenant.fuso).hora : null;
+
   const contatos = [
     tenant.contatoEmail ? { href: `mailto:${tenant.contatoEmail}`, texto: tenant.contatoEmail } : null,
     tenant.contatoTelefoneE164 ? { href: `tel:${tenant.contatoTelefoneE164}`, texto: formatarTelefone(tenant.contatoTelefoneE164) } : null,
@@ -120,7 +118,7 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
               </p>
             )}
             {mensagens.length === 0 && podeEnviar && <p className="text-suave">{P.vazio}</p>}
-            <ListaDoPortal mensagens={mensagens} fuso={tenant.fuso} inicial={inicialDoNome(nomeDaNutri)} vistoHora={vistoHora} vistoNoId={ultimaLida} />
+            <ListaDoPortal mensagens={mensagens} fuso={tenant.fuso} inicial={inicialDoNome(nomeDaNutri)} />
             {emProcessamento.length > 0 && <AtualizarAoProcessar url={`/api/p/mensagens/processando?ids=${emProcessamento.join(',')}`} total={emProcessamento.length} />}
           </div>
           <div id="rodape-da-conversa" className="sticky bottom-0 -mx-3.5 space-y-2 border-t border-borda bg-fundo px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

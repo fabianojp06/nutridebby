@@ -358,8 +358,8 @@ export const MSG_PORTAL_MENSAGENS = {
   carimboRecado: (nome: string, crn: string) => `Recado do consultório · ${nome} · Nutricionista · ${crn}`,
   enviada: 'Enviada',
   lida: 'Lida',
-  /** Layout B: "Visto 19:44" (a hora do marcador do consultório, no fuso dele); sem a hora conhecida, só "Visto". */
-  visto: (hora: string | null) => (hora ? `Visto ${hora}` : 'Visto'),
+  /** Layout B: "Visto" nas mensagens que o consultório já passou (`lida_ate`); a hora depende de coluna nova (spec 17.5). */
+  visto: 'Visto',
   /** Layout B, cabeçalho: só o que o Plano 25 sabe (horário de atendimento e pausa); nunca presença nem "digitando". */
   situacao: { emHorario: 'Em horário de atendimento', foraDoHorario: 'Fora do horário de atendimento', pausada: 'Conversa pausada' },
   nutricionistaPadrao: 'Sua nutricionista',

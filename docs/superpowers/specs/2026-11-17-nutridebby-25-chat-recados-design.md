@@ -1279,9 +1279,11 @@ um UPDATE condicional é que deixaria o JPEG registrado sem mensagem).
 ### 17.5 Layout B da conversa do paciente (13/12/2026): só apresentação, e o que fica para um PR futuro
 
 O dono aprovou a Proposta B (estilo aplicativo de mensagens) para o portal `/p`; esta conversa (`/p/mensagens`) foi refeita só na
-apresentação: nenhuma regra do chat, tabela, migration ou URL mudou (C-195). Dados lidos como antes; a única leitura nova é o
-`updated_at` do marcador `chat_leituras` do lado `consultorio` (já legível pelo paciente), que dá a hora do "Visto HH:MM" na
-própria mensagem lida (RN-448: "Enviada"/"Lida" continuam as mesmas, "Lida" segue no texto para o leitor de tela).
+apresentação: nenhuma regra do chat, tabela, migration ou URL mudou (C-195). Nenhum dado novo é lido. A própria mensagem que o
+consultório já passou (`lida_ate >= criada_em`, RN-448) mostra "Visto" com o ícone de dois vistos ("Lida" segue no texto para o
+leitor de tela); as demais, "Enviada". **A HORA do visto ("Visto 19:44") NÃO foi feita:** o `chat_leituras.updated_at` é regravado a
+cada abertura da conversa pela nutricionista, mesmo sem mensagem nova, então mostraria uma hora de leitura que não houve. Ela
+depende de uma coluna nova com a hora real da primeira leitura (PR futuro, com migration).
 
 Decisões do desenho: o cabeçalho mostra o nome profissional e só as situações que o Plano 25 conhece (horário de atendimento
 ligado: "Em horário de atendimento" / "Fora do horário de atendimento"; "Conversa pausada"); **nada de "Ativa agora",

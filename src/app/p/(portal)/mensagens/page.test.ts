@@ -164,7 +164,7 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     expect(itemCom(depois, 'segunda')).toContain(`>${P.lida}<`);
   });
 
-  it('layout B: "Visto HH:MM" (a hora do marcador do consultório, no fuso dele) só na última própria lida, com "Lida" para o leitor de tela; sem leitura, nada de "Visto"', async () => {
+  it('layout B: "Visto" (sem hora: não há coluna com a hora real da leitura) só na última própria lida, com "Lida" para o leitor de tela; sem leitura, nada de "Visto"', async () => {
     const T = await consultorio();
     const ana = await pacienteDoChat(db, T);
     await enviarComoPaciente(ana.P, { texto: 'primeira' }, db);
@@ -173,8 +173,9 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     expect(await pagina()).not.toMatch(/Visto/);
     await conversaNoPainel(T.ctx, ana.p, {}, db);
     const h = await pagina();
-    expect(h.match(/Visto \d{2}:\d{2}/g)).toHaveLength(1);
-    expect(itemCom(h, 'segunda')).toMatch(/<span class="sr-only">Lida<\/span><span>Visto \d{2}:\d{2}<\/span>/);
+    expect(h.match(/Visto/g)).toHaveLength(1);
+    expect(h).not.toMatch(/Visto \d/);
+    expect(itemCom(h, 'segunda')).toMatch(/<span class="sr-only">Lida<\/span><span>Visto<\/span>/);
     expect(itemCom(h, 'primeira')).not.toContain('Visto');
   });
 
@@ -193,6 +194,17 @@ describe('/p/mensagens — a conversa no app (US-443)', () => {
     expect(itemCom(h, 'Como vai?')).toMatch(/bg-destaque text-white">D</);
     await pausarConversa(T.ctx, ana.p, db);
     expect(await pagina()).toContain('>Conversa pausada</p>');
+  });
+
+  it('layout B (WCAG 2.4.11): links focáveis da conversa (contatos, "Ver mensagens anteriores") com margem de rolagem sob o cabeçalho sticky; o balão próprio com `data-sobre-marca` (foco branco)', async () => {
+    const T = await consultorio({ contatos: true });
+    const ana = await pacienteDoChat(db, T);
+    await enviarComoPaciente(ana.P, { texto: 'minha' }, db);
+    await entrarComo(T, ana);
+    const h = await pagina();
+    expect(/<a [^>]*href="mailto:[^"]*"[^>]*>/.exec(h)?.[0]).toMatch(/\bscroll-mt-24\b/);
+    expect(itemCom(h, 'minha')).toMatch(/<div data-sobre-marca=""/);
+    expect(h).not.toMatch(/bg-white|outline-none/);
   });
 
   it('vazio: "Nenhuma mensagem ainda…" e o campo', async () => {

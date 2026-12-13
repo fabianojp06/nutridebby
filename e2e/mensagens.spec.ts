@@ -613,7 +613,7 @@ test('T7: 400 px sem rolagem lateral, alvos de 44 px no rodapé; axe de /p/mensa
   expect(falhas).toEqual([]);
 });
 
-// Layout B (conversa do paciente, PR 2 de 2): os estados novos da conversa — "Visto HH:MM" (a nutricionista abriu a conversa),
+// Layout B (conversa do paciente, PR 2 de 2): os estados novos da conversa — "Visto" (a nutricionista abriu a conversa),
 // os balões agrupados com o avatar, o recado em destaque, o socorro, o campo com "+", câmera e o botão redondo, e a prévia
 // da foto escolhida — no laço de acessibilidade do portal: claro e escuro, 1280 e 360 px; sem rolagem lateral e alvos de 44 px.
 // Bloco de IP: .33.
@@ -631,7 +631,7 @@ test('layout B: estados da conversa (visto, grupos, recado, socorro, campo e pr�
       await paciente.waitForLoadState('networkidle');
       await expect(listaDoApp(paciente).locator('li[data-recado]').first()).toBeVisible();
       await expect(listaDoApp(paciente).locator('[data-socorro]').first()).toBeVisible();
-      await expect(listaDoApp(paciente).getByText(/^Visto \d{2}:\d{2}$/).first()).toBeVisible();
+      await expect(listaDoApp(paciente).getByText('Visto', { exact: true }).first()).toBeVisible();
       expect(await paciente.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${quando}: sem rolagem lateral`).toBe(true);
       for (const v of await violacoes(paciente)) falhas.push(`${quando} /p/mensagens — ${v}`);
       // alvos de toque: voltar, "+", câmera e enviar

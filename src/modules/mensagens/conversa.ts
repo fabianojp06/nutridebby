@@ -14,7 +14,7 @@
  */
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { chatConversas, chatLeituras, chatMensagens, FORMAS_TCLE, patients, tenants, type FormaTcle, type LadoLeitura, type RiscoChat, type StatusAnexo, type TipoAnexo } from '@/db/schema';
+import { chatConversas, chatMensagens, FORMAS_TCLE, patients, tenants, type FormaTcle, type LadoLeitura, type RiscoChat, type StatusAnexo, type TipoAnexo } from '@/db/schema';
 import { sessaoDePacienteComConta, withTenant, type TenantContext } from '@/db/tenant';
 import { idValido, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { auditRead, recordAudit } from '@/modules/plataforma/audit';
@@ -368,7 +368,7 @@ export async function minhaConversa(
   ctx: TenantContext,
   o: { antes?: string },
   db: Db = getDb(),
-): Promise<{ estado: EstadoDaConversa; horario: HorarioNoPortal; mensagens: MensagemNaTela[]; haAnteriores: boolean; ultimaLida: string | null; vistoEm: Date | null; temRecado: boolean }> {
+): Promise<{ estado: EstadoDaConversa; horario: HorarioNoPortal; mensagens: MensagemNaTela[]; haAnteriores: boolean; ultimaLida: string | null; temRecado: boolean }> {
   exigirPacienteComConta(ctx);
   return withTenant(
     ctx,
@@ -387,14 +387,7 @@ export async function minhaConversa(
       const rec = await tx.execute<{ tem: boolean }>(sql`
         select exists (select 1 from chat_mensagens r
                         where r.tenant_id = app_current_tenant() and r.patient_id = ${lido.patientId} and r.recado_id is not null) as tem`);
-      // "Visto HH:MM" (layout B): a hora em que o consultório passou a conversa pela última vez — o `updated_at` do marcador
-      // que já existe (`chat_leituras`, lado `consultorio`); sem marcador, nada. Só a hora, nunca texto de mensagem
-      const [visto] = await tx
-        .select({ em: chatLeituras.updatedAt })
-        .from(chatLeituras)
-        .where(and(sql`${chatLeituras.tenantId} = app_current_tenant()`, eq(chatLeituras.patientId, lido.patientId), eq(chatLeituras.lado, 'consultorio')))
-        .limit(1);
-      return { estado: lido.estado, horario, mensagens, haAnteriores, ultimaLida: ultimaLidaNaTela(mensagens), vistoEm: visto?.em ?? null, temRecado: rec.rows[0]?.tem === true };
+      return { estado: lido.estado, horario, mensagens, haAnteriores, ultimaLida: ultimaLidaNaTela(mensagens), temRecado: rec.rows[0]?.tem === true };
     },
     db,
   );
