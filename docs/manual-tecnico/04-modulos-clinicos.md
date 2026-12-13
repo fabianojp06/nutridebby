@@ -2518,6 +2518,9 @@ Mudar um coeficiente = `versao` nova: a avaliação grava `versao_formulas` (a d
 método não calcula) e `editarAntropometria` devolve `recalculadoComVersao` quando o %G recalculado sai de outra versão.
 O aviso de população ("Fora da população em que a fórmula foi criada ({população}).", `avisosDePopulacao`) nunca bloqueia.
 
+**Precisão do IMC (RN-339).** A classificação usa o IMC com a mesma precisão que a tela mostra: 2 casas no formulário e no detalhe (a coluna `imc` também tem 2), então 27,04 é "Sobrepeso" no Lipschitz e 24,96 segue "Eutrofia" na OMS; o IMC pré-gestacional aparece e classifica com 1 casa (`imcDaTela`, `ferramentas-avaliacao.ts`). A spec (US-335) não fixa a precisão.
+**RCQ só para adultos.** Os cortes da OMS (2008) valem para adultos: `rcq(cintura, quadril, sexo, { fase, idade })` devolve `null` (indisponível, como o IMC e a faixa de peso da gestante) para gestante ou idade menor que 18 anos.
+
 | Protocolo (`PROTOCOLOS`) | Dobras (homem / mulher) | Densidade | `validada` |
 |---|---|---|---|
 | `jp3` | peitoral, abdominal, coxa / tríceps, supra-ilíaca, coxa | sim | `true` |

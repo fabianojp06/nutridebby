@@ -150,13 +150,13 @@ describe('classificarImc (RN-339)', () => {
       expect(classificarImc(23, 'gestante')).toBeNull();
     }));
 
-  it('os cortes do adulto, com o IMC de 1 casa (o que a tela mostra)', () =>
+  it('os cortes do adulto, com o IMC de 2 casas (o que a tela mostra)', () =>
     comReferencias(() => {
       const faixa = (v: number) => classificarImc(v, 'adulto')?.faixa;
       expect(faixa(18.4)).toBe('Baixo peso');
       expect(faixa(18.5)).toBe('Eutrofia');
       expect(faixa(24.9)).toBe('Eutrofia');
-      expect(faixa(24.96)).toBe('Sobrepeso'); // aparece 25,0
+      expect(faixa(24.96)).toBe('Eutrofia'); // aparece 24,96, abaixo de 25
       expect(faixa(29.9)).toBe('Sobrepeso');
       expect(faixa(30)).toBe('Obesidade grau I');
       expect(faixa(35)).toBe('Obesidade grau II');
@@ -170,6 +170,34 @@ describe('classificarImc (RN-339)', () => {
       expect(faixa(22)).toBe('Eutrofia');
       expect(faixa(27)).toBe('Eutrofia');
       expect(faixa(27.1)).toBe('Sobrepeso');
+    }));
+
+  it('a classificação usa o mesmo IMC de 2 casas que a tela mostra (fronteiras da OMS)', () =>
+    comReferencias(() => {
+      const faixa = (v: number) => classificarImc(v, 'adulto')?.faixa;
+      expect(faixa(18.49)).toBe('Baixo peso');
+      expect(faixa(18.5)).toBe('Eutrofia');
+      expect(faixa(18.504)).toBe('Eutrofia'); // 18,50
+      expect(faixa(24.95)).toBe('Eutrofia');
+      expect(faixa(24.999)).toBe('Sobrepeso'); // aparece 25,00
+      expect(faixa(25.04)).toBe('Sobrepeso');
+      expect(faixa(29.96)).toBe('Sobrepeso');
+      expect(faixa(30.04)).toBe('Obesidade grau I');
+      expect(faixa(34.96)).toBe('Obesidade grau I');
+      expect(faixa(35.04)).toBe('Obesidade grau II');
+      expect(faixa(39.96)).toBe('Obesidade grau II');
+      expect(faixa(40.04)).toBe('Obesidade grau III');
+    }));
+
+  it('a classificação do idoso usa o mesmo IMC de 2 casas que a tela mostra (fronteiras de Lipschitz)', () =>
+    comReferencias(() => {
+      const faixa = (v: number) => classificarImc(v, 'idoso')?.faixa;
+      expect(faixa(21.96)).toBe('Baixo peso'); // aparece 21,96, abaixo de 22
+      expect(faixa(21.999)).toBe('Eutrofia'); // aparece 22,00
+      expect(faixa(22)).toBe('Eutrofia');
+      expect(faixa(27)).toBe('Eutrofia');
+      expect(faixa(27.004)).toBe('Eutrofia'); // aparece 27,00
+      expect(faixa(27.04)).toBe('Sobrepeso'); // aparece 27,04, acima de 27
     }));
 
   it('cada fase depende só da própria referência', async () => {
@@ -206,6 +234,23 @@ describe('rcq (RN-339)', () => {
       expect(rcq(88, null, 'F')).toEqual({ faltando: 'Para a relação cintura/quadril, informe a cintura e o quadril.' });
       expect(rcq(null, 100, 'M')).toEqual({ faltando: 'Para a relação cintura/quadril, informe a cintura e o quadril.' });
       expect(rcq(88, 100, null)).toBeNull();
+    }));
+});
+
+describe('rcq: só para adultos (OMS 2008)', () => {
+  it('gestante e menor de 18 anos: indisponível (null), como o IMC e a faixa de peso da gestante', () =>
+    comReferencias(() => {
+      expect(rcq(88, 100, 'F', { fase: 'gestante', idade: 30 })).toBeNull();
+      expect(rcq(88, 100, 'F', { fase: 'adulto', idade: 17 })).toBeNull();
+      expect(rcq(88, 100, 'M', { fase: 'adulto', idade: 12 })).toBeNull();
+      expect(rcq(88, null, 'F', { fase: 'gestante', idade: 30 })).toBeNull();
+    }));
+
+  it('adulto (18 anos ou mais), idoso e idade ainda desconhecida: calcula', () =>
+    comReferencias(() => {
+      expect(rcq(88, 100, 'F', { fase: 'adulto', idade: 18 })).toMatchObject({ valor: 0.88, posicao: 'acima' });
+      expect(rcq(88, 100, 'F', { fase: 'idoso', idade: 70 })).toMatchObject({ valor: 0.88 });
+      expect(rcq(88, 100, 'F', { fase: 'adulto', idade: null })).toMatchObject({ valor: 0.88 });
     }));
 });
 
