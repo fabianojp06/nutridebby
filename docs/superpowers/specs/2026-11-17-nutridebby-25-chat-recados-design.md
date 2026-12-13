@@ -1275,3 +1275,26 @@ um UPDATE condicional é que deixaria o JPEG registrado sem mensagem).
 | CH-D76 (erro ao salvar o atendimento por mensagens) — revisão da T6c | §6.2 "Configuração", §14.1 |
 | CH-D77 (socorro na recusa do envio, sem "enviada") — revisão CFN da T7 | §6.2 "Portal: socorro", RN-449, §14.1 |
 | CH-D84 (socorro da recusa sem JS por cookie flash, nunca na URL) — /code-review do PR 3 | §6.2 "Portal: socorro", RN-449, §14.1 |
+
+### 17.5 Layout B da conversa do paciente (13/12/2026): só apresentação, e o que fica para um PR futuro
+
+O dono aprovou a Proposta B (estilo aplicativo de mensagens) para o portal `/p`; esta conversa (`/p/mensagens`) foi refeita só na
+apresentação: nenhuma regra do chat, tabela, migration ou URL mudou (C-195). Dados lidos como antes; a única leitura nova é o
+`updated_at` do marcador `chat_leituras` do lado `consultorio` (já legível pelo paciente), que dá a hora do "Visto HH:MM" na
+própria mensagem lida (RN-448: "Enviada"/"Lida" continuam as mesmas, "Lida" segue no texto para o leitor de tela).
+
+Decisões do desenho: o cabeçalho mostra o nome profissional e só as situações que o Plano 25 conhece (horário de atendimento
+ligado: "Em horário de atendimento" / "Fora do horário de atendimento"; "Conversa pausada"); **nada de "Ativa agora",
+"digitando" ou presença** (CH-D73: não prometer leitura nem prazo; não há dado de presença). Não há função de respostas rápidas
+hoje, então nenhuma foi criada. A foto da paciente abre pela rota que audita a leitura (RN-454), sem miniatura no balão.
+
+**Para um PR futuro (dependem de migration e de decisão do dono, NÃO implementados):**
+
+- **Resposta citada** (a faixa com o trecho da mensagem respondida acima do balão): exige uma coluna `responde_a` em
+  `chat_mensagens` (a tabela é só de inclusão, com gatilhos e política `paciente_chat_envio`), regra de quem pode citar o quê e
+  a anonimização/apagamento do trecho (LGPD, `app_chat_apagar_do_titular`).
+- **Reação com coração** (e a contagem sob o balão): exige tabela nova (reações por mensagem e por lado), RLS, auditoria e a
+  decisão de a nutricionista ver a reação no painel.
+- **"Digitando" e presença ("Ativa agora" de verdade)**: exigem canal em tempo real (hoje a tela consulta "há novas?" a cada
+  15 s) e uma decisão de privacidade/prazo (CH-D73).
+- **"Responde em até X"**: exigiria um limite de resposta configurado pelo consultório; não existe (só o horário de atendimento).
