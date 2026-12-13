@@ -613,6 +613,45 @@ test('T7: 400 px sem rolagem lateral, alvos de 44 px no rodapé; axe de /p/mensa
   expect(falhas).toEqual([]);
 });
 
+// Layout B (conversa do paciente, PR 2 de 2): os estados novos da conversa — "Visto" (a nutricionista abriu a conversa),
+// os balões agrupados com o avatar, o recado em destaque, o socorro, o campo com "+", câmera e o botão redondo, e a prévia
+// da foto escolhida — no laço de acessibilidade do portal: claro e escuro, 1280 e 360 px; sem rolagem lateral e alvos de 44 px.
+// Bloco de IP: .33.
+test('layout B: estados da conversa (visto, grupos, recado, socorro, campo e prévia da foto) — axe, 44 px e sem rolagem lateral, claro e escuro, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.33');
+  await abrirConversa(nutri, CHAT_PACIENTE.nome); // a nutricionista abre a conversa: o marcador dela vira o "Visto"
+  const falhas: string[] = [];
+  for (const largura of [1280, 360] as const) {
+    await paciente.setViewportSize({ width: largura, height: largura === 360 ? 740 : 900 });
+    for (const esquema of ['light', 'dark'] as const) {
+      const quando = `${largura}px ${esquema}`;
+      await paciente.emulateMedia({ colorScheme: esquema });
+      await paciente.goto('/p/mensagens');
+      await paciente.waitForLoadState('networkidle');
+      await expect(listaDoApp(paciente).locator('li[data-recado]').first()).toBeVisible();
+      await expect(listaDoApp(paciente).locator('[data-socorro]').first()).toBeVisible();
+      await expect(listaDoApp(paciente).getByText('Visto', { exact: true }).first()).toBeVisible();
+      expect(await paciente.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${quando}: sem rolagem lateral`).toBe(true);
+      for (const v of await violacoes(paciente)) falhas.push(`${quando} /p/mensagens — ${v}`);
+      // alvos de toque: voltar, "+", câmera e enviar
+      for (const alvo of [paciente.getByRole('link', { name: 'Voltar para Hoje' }), paciente.getByRole('button', { name: 'Enviar', exact: true }), paciente.locator('label:has(input#foto-mensagem)'), paciente.locator('label:has-text("Tirar foto")')]) {
+        const caixa = (await alvo.boundingBox())!;
+        expect(caixa.height, `${quando}: alvo de 44 px`).toBeGreaterThanOrEqual(44);
+        expect(caixa.width, `${quando}: alvo de 44 px`).toBeGreaterThanOrEqual(44);
+      }
+      // a foto escolhida: a prévia ("Remover foto") no lugar do "+" e da câmera
+      await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'prato.png', mimeType: 'image/png', buffer: PNG_E2E() });
+      await expect(paciente.getByRole('button', { name: 'Remover foto' })).toBeVisible();
+      expect(await paciente.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${quando}: com a prévia, sem rolagem lateral`).toBe(true);
+      for (const v of await violacoes(paciente)) falhas.push(`${quando} /p/mensagens com a prévia — ${v}`);
+      await paciente.getByRole('button', { name: 'Remover foto' }).click();
+    }
+  }
+  await paciente.context().close();
+  expect(falhas).toEqual([]);
+});
+
 test('T7: sem rede — "Sem conexão. Escreva quando voltar." na região, campo e botão desabilitados com o texto preservado; recarregar sem rede mostra o aviso, nunca o plano', async ({ browser }) => {
   const paciente = await primeiraPacienteNoApp(browser, '10.9.25.23');
   await paciente.goto('/p/mensagens');
