@@ -6,6 +6,7 @@ import { JANELA_CONVITE_OPINIAO_DIAS, MSG_OPINIAO_PACIENTE } from '@/modules/sit
 import { horaComFuso, quandoRelativo, quandoRelativoComFuso, separadorDoDia } from './datas-portal';
 import { rotuloDaRefeicao, type RespostaDoDiario } from './diario-constantes';
 import { MSG_PLANO_DIAS } from './plano-regras';
+import type { FontesDoProgresso } from './progresso-dia-regras';
 
 /**
  * Plano 16 (§4.3): o mural "Hoje" é LEITURA — nenhuma tabela, nenhuma mensagem (spec C, D24 = b). Esta função pura decide
@@ -30,6 +31,8 @@ export const MSG_MURAL = {
   nadaAgora: 'Nada para agora. Suas refeições aparecem aqui perto do horário de cada uma.',
   /** Plano 19 (RN-247 b): plano publicado sem nenhuma refeição que vale hoje — no lugar de `nadaAgora`. */
   semRefeicaoHoje: MSG_PLANO_DIAS.semRefeicaoHoje,
+  /** Proposta B: o mural vira o feed de cartões. Não é "Da {nutricionista}": os avisos do app não são a voz dela (RN-194, C-197). */
+  titulo: 'Do consultório para você',
   verTodoDiario: 'Ver todo o diário',
   diasAnteriores: 'Dias anteriores',
   /** Autor VISÍVEL de cada item (RN-194, §11.1): o lado do balão não basta. O comentário da nutricionista usa o rótulo próprio. */
@@ -70,6 +73,8 @@ export type FontesDoMural = {
     foto: FotoDoRegistro;
     resposta: RespostaDoDiario | null;
     refeicaoDoPlano: string | null;
+    /** Plano 16 (RN-221): a refeição do plano de que o registro veio, mesmo sem resposta (só para o progresso do dia) */
+    refeicaoSlot?: string | null;
     comentario: string | null;
     comentadoEm: Date | null;
   }[];
@@ -78,7 +83,7 @@ export type FontesDoMural = {
    * (revisão, expiração, falha); para "processando" e "recebido", igual a `enviadoEm` (o processamento não é mudança).
    */
   envios: readonly { id: string; nome: string | null; enviadoEm: Date; mudouEm: Date; situacao: string }[];
-  consulta: { id: string; inicio: Date; modalidade: 'presencial' | 'online'; podeConfirmar: boolean } | null;
+  consulta: { id: string; inicio: Date; modalidade: 'presencial' | 'online'; podeConfirmar: boolean; status?: string } | null;
   conteudos: readonly { id: string; titulo: string; publicadoEm: Date }[];
   documentosNovos: number;
   /**
@@ -110,6 +115,8 @@ export type Mural = {
   semPlano: boolean;
   /** Plano 19 (RN-247 b): plano publicado sem refeição que vale hoje — "Seu plano não tem refeições para hoje." */
   semRefeicaoHoje: boolean;
+  /** Plano 16 (RN-221): o que o progresso do dia lê da mesma leitura (refeições de hoje, registros de hoje, consulta) */
+  paraProgresso: FontesDoProgresso;
 };
 
 const minuscula = (s: string) => s.charAt(0).toLocaleLowerCase('pt-BR') + s.slice(1);
@@ -228,5 +235,10 @@ export function comporMural(f: FontesDoMural, agora: Date, fuso: string): Mural 
     vazio: ordenados.length === 0,
     semPlano: f.plano === null,
     semRefeicaoHoje: f.plano !== null && f.plano.refeicoes.length === 0,
+    paraProgresso: {
+      refeicoes: (f.plano?.refeicoes ?? []).map((r) => ({ nome: r.nome, horario: r.horario })),
+      registrosDeHoje: f.diario.filter((e) => e.dataHora >= inicioHoje).map((e) => ({ refeicao: e.refeicao, refeicaoDoPlano: e.refeicaoDoPlano, refeicaoSlot: e.refeicaoSlot ?? null })),
+      consulta: c ? { inicio: c.inicio, status: c.status ?? 'agendada', podeConfirmar: c.podeConfirmar } : null,
+    },
   };
 }

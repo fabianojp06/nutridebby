@@ -249,7 +249,7 @@ test('foco visível sobre a faixa do portal: contorno branco ≥ 3:1 contra a co
   for (const modo of ['light', 'dark'] as const) {
     await paciente.page.emulateMedia({ colorScheme: modo });
     try {
-      await paciente.page.goto('/p/inicio');
+      await paciente.page.goto('/p/jornada'); // Proposta B: Hoje não tem mais a faixa colorida (o cartão de progresso não tem link); as outras seções têm
       const alvos = paciente.page.locator('header[data-sobre-marca] a[href]');
       expect(await alvos.count()).toBeGreaterThan(4);
       await paciente.page.keyboard.press('Tab'); // modalidade de teclado: o focus() programático acende o :focus-visible
@@ -396,18 +396,19 @@ test('celular (RNF-09): a 360 px (o menor Android da R16), nenhuma tela do PWA r
   }
 });
 
-// Plano 16 (§4.2, revisão da T4): a barra "Ações" de Hoje fica fixa embaixo também com Hoje curta (mt-auto no flex-col do
-// (portal)/layout; o sticky bottom-0 só prende quando a página passa da tela). A 360 × 780 e numa janela alta, em que Hoje
-// sempre sobra, o fim da barra é o fim da janela.
-test('Hoje: a barra "Ações" fica fixa embaixo, com a página curta ou comprida (§4.2)', async () => {
+// Plano 16 (§4.2, revisão da T4), Proposta B: a barra de seções de Hoje fica fixa embaixo também com Hoje curta (mt-auto no
+// flex-col do (portal)/layout; o sticky bottom-0 só prende quando a página passa da tela). A 360 × 780 e numa janela alta, em
+// que Hoje sempre sobra, o fim da barra é o fim da janela. As "Ações" viraram uma fileira de botões dentro de Hoje.
+test('Hoje: a barra "Seções" fica fixa embaixo, com a página curta ou comprida; "Ações" continua na tela (§4.2)', async () => {
   try {
     for (const altura of [780, 1600]) {
       await paciente.page.setViewportSize({ width: 360, height: altura });
       await paciente.page.goto('/p/inicio');
       await paciente.page.waitForLoadState('networkidle');
-      const acoes = paciente.page.getByRole('navigation', { name: 'Ações' });
-      await expect(acoes).toBeVisible();
-      expect(await acoes.evaluate((nav) => Math.round(nav.getBoundingClientRect().bottom)), `360 × ${altura}`).toBe(altura);
+      await expect(paciente.page.getByRole('navigation', { name: 'Ações' })).toBeVisible();
+      const secoes = paciente.page.getByRole('navigation', { name: 'Seções' });
+      await expect(secoes).toBeVisible();
+      expect(await secoes.evaluate((nav) => Math.round(nav.getBoundingClientRect().bottom)), `360 × ${altura}`).toBe(altura);
     }
   } finally {
     await paciente.page.setViewportSize(devices['Pixel 7'].viewport);
@@ -428,7 +429,7 @@ test('nenhuma tela do portal põe <form> dentro de <p> no HTML do servidor (hidr
 test('alvo de toque ≥ 44 px (RNF-10): a barra de ações e "Ver todo o diário" em Hoje, as semanas do agendamento, os botões da conversa da IA Nutri e o "Desativar…" de Eu', async () => {
   const altura = async (l: ReturnType<Page['getByRole']>) => (await l.boundingBox())?.height ?? 0;
   await paciente.page.goto('/p/inicio');
-  for (const link of [paciente.page.getByRole('navigation', { name: 'Ações' }).getByRole('link').first(), paciente.page.getByRole('link', { name: 'Ver todo o diário' })])
+  for (const link of [paciente.page.getByRole('navigation', { name: 'Ações' }).getByRole('link').first(), paciente.page.getByRole('navigation', { name: 'Seções' }).getByRole('link').first(), paciente.page.getByRole('link', { name: 'Registrar' }), paciente.page.getByRole('link', { name: 'Ver todo o diário' })])
     expect(await altura(link)).toBeGreaterThanOrEqual(44);
   await paciente.page.goto('/p/agenda/nova');
   expect(await altura(paciente.page.getByRole('navigation', { name: 'Semana' }).getByRole('link', { name: 'Próxima semana' }))).toBeGreaterThanOrEqual(44);
@@ -806,6 +807,49 @@ test('metas (Plano 27): axe em Hoje com o card "Metas de hoje" e em /p/metas, co
     }
   } finally {
     await page.context().close();
+  }
+});
+
+// Proposta B (Plano 16, RN-220 a RN-224): Hoje com o cartão de progresso do dia (anel com texto, sequência, 7 pontos), os atalhos
+// Refeições e Metas e o mural em cartões. Dois estados: a paciente do plano (refeições, registro no diário de hoje) e uma paciente
+// nova, sem plano nem meta ("Sem tarefas hoje", sequência neutra). Claro e escuro em 1280 px e em 360 px, sem rolagem lateral,
+// o anel com nome textual e o contraste do axe. IP 10.9.16.78.
+test('Hoje (Proposta B): axe com o cartão de progresso, os atalhos e o mural; com tarefas e sem tarefas; claro e escuro, 1280 e 360 px', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const semPlano = await pacienteNoPortal(browser, nutri, '10.9.16.78', undefined, devices['Desktop Chrome']);
+  const casos = [
+    { quem: 'com tarefas', page: paciente.page, anel: /^\d+ de \d+ tarefas do dia feitas$/, atalho: /^\d+ de \d+$/ },
+    { quem: 'sem tarefas', page: semPlano.page, anel: /^Sem tarefas hoje$/, atalho: /^Sem refeições no plano hoje$/ },
+  ];
+  try {
+    for (const c of casos) {
+      for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 780 }]) {
+        await c.page.setViewportSize(viewport);
+        for (const modo of ['light', 'dark'] as const) {
+          await c.page.emulateMedia({ colorScheme: modo });
+          const rotulo = `${c.quem}, ${modo}, ${viewport.width} px`;
+          await c.page.goto('/p/inicio');
+          await c.page.waitForLoadState('networkidle');
+          const cartao = c.page.getByRole('region', { name: 'Progresso do dia' });
+          await expect(cartao, rotulo).toBeVisible();
+          await expect(cartao.getByRole('img', { name: c.anel }), rotulo).toBeVisible();
+          await expect(cartao.getByRole('img', { name: /^Últimos 7 dias: \d dias? com registro$|^Últimos 7 dias: 0 dias com registro$/ }), rotulo).toBeVisible();
+          await expect(c.page.getByRole('region', { name: 'Refeições', exact: true }), rotulo).toBeVisible();
+          await expect(c.page.getByRole('region', { name: 'Metas', exact: true }), rotulo).toBeVisible();
+          await expect(c.page.getByRole('heading', { level: 2, name: 'Do consultório para você' }), rotulo).toBeVisible();
+          expect(await c.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), rotulo).toBe(true);
+          expect(await violacoes(c.page), rotulo).toEqual([]);
+        }
+      }
+    }
+    // alvo de toque: os botões dos atalhos e o atalho da conversa (quando existe) têm 44 px ou mais
+    await semPlano.page.emulateMedia({ colorScheme: 'light' });
+    await semPlano.page.goto('/p/inicio');
+    for (const nome of ['Registrar', 'Ver metas']) expect((await semPlano.page.getByRole('link', { name: nome, exact: true }).boundingBox())?.height ?? 0, nome).toBeGreaterThanOrEqual(44);
+  } finally {
+    await paciente.page.emulateMedia({ colorScheme: 'light' });
+    await paciente.page.setViewportSize(devices['Pixel 7'].viewport);
+    await semPlano.page.context().close();
   }
 });
 

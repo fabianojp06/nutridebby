@@ -13,11 +13,11 @@ const FONTES = ['src/app/p', 'src/components/portal']
   .join('\n');
 
 describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
-  it('id no formato do progresso e fora dos guias do painel; versão 9 (Plano 19: a página Plano com os dias e "Ligado ao seu plano"; 8 = Plano 25, PR 3: "Enviar foto"; 7 = Plano 22: o "Compartilhar" do PDF; 6 = Plano 25: as Mensagens; 5 = Plano 23: pedidos e aniversário; 4 = Plano 22: os resultados liberados em Exames); 5 passos com "1 de 5"', () => {
+  it('id no formato do progresso e fora dos guias do painel; versão 10 (Proposta B: a tela Hoje nova; 9 = Plano 19: a página Plano com os dias e "Ligado ao seu plano"; 8 = Plano 25, PR 3: "Enviar foto"; 7 = Plano 22: o "Compartilhar" do PDF; 6 = Plano 25: as Mensagens; 5 = Plano 23: pedidos e aniversário; 4 = Plano 22: os resultados liberados em Exames); 5 passos com "1 de 5"', () => {
     expect(GUIA_PORTAL.id).toBe('portal-novidades');
     expect(GUIA_PORTAL.id).toMatch(ID_GUIA);
     expect(GUIAS.map((g) => g.id)).not.toContain(GUIA_PORTAL.id);
-    expect(GUIA_PORTAL.versao).toBe(9); // 9 = Plano 19 (Plano com os dias, +1 sobre a main, no rebase); 8 = Plano 25, PR 3: "Enviar foto" e os recados (CH-D55: a do PR 2 + 1); 7 = Plano 22 (Compartilhar); 6 = Plano 25 (Mensagens)
+    expect(GUIA_PORTAL.versao).toBe(10); // 10 = Proposta B (tela Hoje: cabeçalho, progresso, barra embaixo; +1 sobre a 9 da main); 9 = Plano 19 (Plano com os dias, +1 sobre a main, no rebase); 8 = Plano 25, PR 3: "Enviar foto" e os recados (CH-D55: a do PR 2 + 1); 7 = Plano 22 (Compartilhar); 6 = Plano 25 (Mensagens)
     expect(GUIA_PORTAL.passos).toHaveLength(5);
   });
   it('todo alvo do tour existe numa tela do portal (data-guia); a faixa, o mural, as respostas, as ações e a seção Eu', () => {
@@ -65,7 +65,8 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 4, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // a versão 4 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 7, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 25, PR 3: a versão 7 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 8, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 19: a versão 8 já é anterior
-    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 9, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 9, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Proposta B: a versão 9 já é anterior
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 10, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
     expect(avisoDoGuia({ outro: { v: 1, estado: 'visto' } }, false)).toBe(AVISO_PORTAL.boasVindas); // o progresso de outro guia não conta
   });
 
@@ -99,7 +100,10 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
       'Posso usar as Mensagens numa urgência? Não. Em caso de urgência, ligue para o SAMU no 192 ou vá ao pronto-socorro mais próximo. Sua nutricionista lê as mensagens no horário de atendimento por mensagens, não em tempo real, e a conversa fica guardada no seu prontuário.',
     );
     const faixa = GUIA_PORTAL.passos.find((p) => p.alvo === 'faixa')?.texto ?? '';
-    expect(faixa).toContain('Quando o consultório liberar, o link "Mensagens" também fica aqui');
+    expect(faixa).toContain('Quando o consultório liberar, o ícone de mensagens, ao lado da saudação, abre a conversa');
+    // Proposta B: a tela Hoje não tem mais a faixa de seções no topo; o texto não promete o que não existe
+    expect(faixa).not.toMatch(/No topo ficam o nome do consultório e as partes do app|o link "Mensagens" também fica aqui/);
+    expect(GUIA_PORTAL.ajuda.resumo).not.toContain('no topo');
     // o rótulo citado existe numa tela do portal (a faixa)
     expect(FONTES).toMatch(/entrada\.rotulo|E\.rotulo/);
     // CH-D73: nenhuma promessa de prazo de leitura

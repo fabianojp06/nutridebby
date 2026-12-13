@@ -11,12 +11,14 @@ const { ItemConviteOpiniao } = await import('./convite-opiniao');
 const { CARTAO_OPINIAO, dispensado, dispensar } = await import('@/components/portal/cartoes-dispensados');
 
 const quando = new Date('2026-10-08T12:00:00Z');
+const PROGRESSO = { refeicoes: [], registrosDeHoje: [], consulta: null };
 const hora = { semFuso: '09:00', comFuso: '09:00 (horário de Brasília)' };
 const MURAL: Mural = {
   primeiroNome: 'Marina',
   vazio: false,
   semPlano: false,
   semRefeicaoHoje: false,
+  paraProgresso: PROGRESSO,
   anteriores: [{ dia: '2026-10-07', rotulo: 'Ontem', itens: [{ chave: 'plano', tipo: 'plano', autor: 'consultorio', quando, hora, texto: 'Seu novo plano alimentar está disponível.' }] }],
   hoje: [
     { chave: 'refeicao:r1', tipo: 'refeicao', autor: 'consultorio', quando, hora: { semFuso: '12:30', comFuso: '12:30' }, texto: 'Próxima refeição às 12:30 — Almoço: arroz.', refeicaoId: 'r1', respondida: false },
@@ -53,9 +55,9 @@ describe('mural "Hoje" (US-191, RNF-191)', () => {
     expect(html).not.toMatch(/<textarea|<input[^>]*type="text"/);
   });
   it('vazio: sem plano, o texto da spec; com plano e nada para agora, o texto neutro (nunca diz que ela não publicou)', () => {
-    const semPlano = renderToStaticMarkup(createElement(MuralLista, { mural: { primeiroNome: '', vazio: true, semPlano: true, semRefeicaoHoje: false, hoje: [], anteriores: [] }, fuso: 'America/Sao_Paulo' }));
+    const semPlano = renderToStaticMarkup(createElement(MuralLista, { mural: { primeiroNome: '', vazio: true, semPlano: true, semRefeicaoHoje: false, paraProgresso: PROGRESSO, hoje: [], anteriores: [] }, fuso: 'America/Sao_Paulo' }));
     expect(semPlano).toContain('Nada por aqui ainda. Quando sua nutricionista publicar seu plano, suas refeições aparecem aqui.');
-    const comPlano = renderToStaticMarkup(createElement(MuralLista, { mural: { primeiroNome: '', vazio: true, semPlano: false, semRefeicaoHoje: false, hoje: [], anteriores: [] }, fuso: 'America/Sao_Paulo' }));
+    const comPlano = renderToStaticMarkup(createElement(MuralLista, { mural: { primeiroNome: '', vazio: true, semPlano: false, semRefeicaoHoje: false, paraProgresso: PROGRESSO, hoje: [], anteriores: [] }, fuso: 'America/Sao_Paulo' }));
     expect(comPlano).toContain(MSG_MURAL.nadaAgora);
     expect(comPlano).not.toContain('publicar seu plano');
   });

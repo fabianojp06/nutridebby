@@ -519,7 +519,7 @@ async function nutriEscreve(texto: string): Promise<string> {
   return url;
 }
 
-test('T7: a paciente abre pela faixa ("Mensagens (1)"), vê o cabeçalho e o aviso, envia ("Você", "Enviada"); a faixa volta a "Mensagens"; no painel, aberta → no app, "Lida"', async ({ browser }) => {
+test('T7: a paciente abre pelo atalho de Hoje (contador "1"), vê o cabeçalho e o aviso, envia ("Você", "Enviada"); a faixa volta a "Mensagens"; no painel, aberta → no app, "Lida"', async ({ browser }) => {
   test.setTimeout(120_000);
   // rodada da T7 (I4): sem depender da ordem — a paciente lê tudo antes, e só a mensagem deste teste fica não lida
   const paciente = await primeiraPacienteNoApp(browser, '10.9.25.20');
@@ -529,7 +529,7 @@ test('T7: a paciente abre pela faixa ("Mensagens (1)"), vê o cabeçalho e o avi
   const url = await nutriEscreve(daNutri);
   await paciente.goto('/p/inicio');
   const link = paciente.getByRole('link', { name: 'Mensagens, 1 não lida' });
-  await expect(link).toHaveText('Mensagens (1)');
+  await expect(link).toHaveText('1'); // Proposta B: o ícone com o contador (o nome acessível é o de antes)
   await link.click();
   await expect(paciente).toHaveURL(/\/p\/mensagens$/);
   await expect(paciente.getByRole('heading', { level: 1, name: 'Mensagens' })).toBeVisible();

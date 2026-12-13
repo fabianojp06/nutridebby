@@ -5,6 +5,7 @@ export const MSG_G = {
   voltarPara: (secao: string) => `Voltar para ${secao}`,
   navSecoes: 'Seções',
   navAcoes: 'Ações',
-  titulos: { hoje: (nome: string) => (nome ? `Olá, ${nome}` : 'Olá'), jornada: 'Sua jornada', plano: 'Plano de hoje', exames: 'Meus exames', eu: 'Eu' },
+  titulos: { /** Proposta B: "Bom dia, Marina" (a saudação é a de `saudacao`, RN-196) */
+    hoje: (saudacao: string, nome: string) => (nome ? `${saudacao}, ${nome}` : saudacao), jornada: 'Sua jornada', plano: 'Plano de hoje', exames: 'Meus exames', eu: 'Eu' },
   acoes: { foto: 'Foto da refeição', exame: 'Enviar exame', agendar: 'Agendar' },
 } as const;
