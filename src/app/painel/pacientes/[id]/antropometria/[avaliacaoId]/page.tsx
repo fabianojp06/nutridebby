@@ -88,7 +88,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
     fase === 'gestante' && a.idadeGestacionalDias !== null && a.pesoPreGestacionalKg !== null
       ? gestacao({ idadeGestacionalDias: a.idadeGestacionalDias, pesoPreKg: a.pesoPreGestacionalKg, pesoAtualKg: a.pesoKg, alturaCm: a.alturaCm })
       : null;
-  const r2 = rcq(circ.cintura ?? null, circ.quadril ?? null, sexo);
+  const r2 = rcq(circ.cintura ?? null, circ.quadril ?? null, sexo, { fase, idade });
   const faixa = faixaDePesoPeloImc(a.alturaCm, fase);
   const superficie = superficieCorporal(a.pesoKg, a.alturaCm);
   const frac =

@@ -98,8 +98,8 @@ describe('detalhe da avaliação (/antropometria/[avaliacaoId])', () => {
     expect(h).toContain('24,44');
     expect(h).toMatch(/<th scope="row"[^>]*>Braço relaxado<\/th><td[^>]*>30,0<\/td><td[^>]*>—<\/td>/);
     expect(h).toMatch(/<th scope="row"[^>]*>Cintura<\/th><td colSpan="2"[^>]*>80,0<\/td>/);
-    // estimativa não é conduta: sem referência validada, nada de classificação nem de "diagnóstico"
-    expect(h).not.toContain('Classificação segundo');
+    // estimativa não é conduta: a classificação sempre "segundo {referência}" (OMS ligada na P-08, 13/12/2026; IMC 22,9), nunca "diagnóstico"
+    expect(h).toContain('Classificação segundo a OMS (2000): Eutrofia');
     expect(h).not.toMatch(/diagn[óo]stico/i);
   });
 

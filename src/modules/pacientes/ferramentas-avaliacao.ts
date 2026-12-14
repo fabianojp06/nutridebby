@@ -63,19 +63,19 @@ export type DefReferencia = { id: IdFerramenta; texto: string; versao: number; v
 
 /**
  * A referência de cada ferramenta. `readonly` só no tipo (nunca `Object.freeze`): os testes ligam `validada` pelo `comItem`
- * (`test/formulas.ts`) sobre `Object.values(REFERENCIAS)`. Todas `validada: false` — a conferir na P-08 (AF-P1).
+ * (`test/formulas.ts`) sobre `Object.values(REFERENCIAS)`. Em 13/12/2026 (P-08, AF-P1) foram ligadas imc_oms, imc_lipschitz, rcq_oms, faixa_peso e mosteller; seguem `false` chumlea_altura, chumlea_peso e ganho_gestacional (ver o manual técnico).
  */
 export const REFERENCIAS: Record<IdFerramenta, DefReferencia> = {
-  // a conferir na P-08 (AF-P1): cortes 18,5 / 25 / 30 / 35 / 40
-  imc_oms: { id: 'imc_oms', texto: 'OMS (2000), WHO Technical Report Series 894', versao: 1, validada: false },
-  // a conferir na P-08 (AF-P1): cortes 22 e 27
-  imc_lipschitz: { id: 'imc_lipschitz', texto: 'Lipschitz (1994), Prim Care 21:55–67', versao: 1, validada: false },
-  // a conferir na P-08 (AF-P1): pontos de corte 0,85 (mulheres) e 0,90 (homens), os da spec §6.2
-  rcq_oms: { id: 'rcq_oms', texto: 'OMS (2008), Waist circumference and waist–hip ratio: report of a WHO expert consultation (publicado em 2011)', versao: 1, validada: false },
-  // a conferir na P-08 (AF-P1): a eutrofia da OMS (18,5 a 24,9) no adulto e a de Lipschitz (22 a 27) no idoso
-  faixa_peso: { id: 'faixa_peso', texto: 'OMS (2000), WHO TRS 894 (adulto); Lipschitz (1994), Prim Care 21:55–67 (idoso)', versao: 1, validada: false },
-  // a conferir na P-08 (AF-P1): SC (m²) = √(altura em cm × peso em kg / 3600)
-  mosteller: { id: 'mosteller', texto: 'Mosteller (1987), N Engl J Med 317:1098', versao: 1, validada: false },
+  // conferido (P-08): cortes 18,5 / 25 / 30 / 35 / 40
+  imc_oms: { id: 'imc_oms', texto: 'OMS (2000), WHO Technical Report Series 894', versao: 1, validada: true },
+  // conferido (P-08): cortes 22 e 27
+  imc_lipschitz: { id: 'imc_lipschitz', texto: 'Lipschitz (1994), Prim Care 21:55–67', versao: 1, validada: true },
+  // conferido (P-08): pontos de corte 0,85 (mulheres) e 0,90 (homens), os da spec §6.2
+  rcq_oms: { id: 'rcq_oms', texto: 'OMS (2008), Waist circumference and waist–hip ratio: report of a WHO expert consultation (publicado em 2011)', versao: 1, validada: true },
+  // conferido (P-08): a eutrofia da OMS (18,5 a 24,9) no adulto e a de Lipschitz (22 a 27) no idoso
+  faixa_peso: { id: 'faixa_peso', texto: 'OMS (2000), WHO TRS 894 (adulto); Lipschitz (1994), Prim Care 21:55–67 (idoso)', versao: 1, validada: true },
+  // conferido (P-08): SC (m²) = √(altura em cm × peso em kg / 3600)
+  mosteller: { id: 'mosteller', texto: 'Mosteller (1987), N Engl J Med 317:1098', versao: 1, validada: true },
   // a conferir na P-08 (AF-P1): coeficientes e o lado da medida
   chumlea_altura: { id: 'chumlea_altura', texto: 'Chumlea, Roche e Steinbaugh (1985), J Am Geriatr Soc 33:116–120', versao: 1, validada: false },
   // a conferir na P-08 (AF-P1): coeficientes e o lado das medidas
@@ -92,15 +92,19 @@ export const REFERENCIAS: Record<IdFerramenta, DefReferencia> = {
 
 const ligada = (id: IdFerramenta): boolean => REFERENCIAS[id].validada;
 
-/** O IMC classificado é o de 1 casa, o que a tela mostra (nunca "24,96 → 25,0 Eutrofia"). */
-const imcDaTela = (imc: number): number => arredondar(imc, 1);
+/**
+ * O IMC classificado é o que a tela mostra. Na avaliação atual (formulário e detalhe) a tela mostra 2 casas (a coluna `imc` do
+ * banco também tem 2), então 27,04 é "Sobrepeso" no Lipschitz e 24,96 segue "Eutrofia" na OMS (< 25). O IMC pré-gestacional
+ * aparece com 1 casa ("24,0", US-336), e a classificação dele usa 1 casa. A spec não fixa a precisão (US-335 só dá 27,3 e 23,0).
+ */
+const imcDaTela = (imc: number, casas: 1 | 2 = 2): number => arredondar(imc, casas);
 const imcDe = (pesoKg: number, alturaCm: number): number => pesoKg / (alturaCm / 100) ** 2;
 /** Número curto: "8", "12", "9,7" (sem ",0"), para as faixas de ganho gestacional. */
 const enxuto = (v: number): string => formatarDecimal(v, 1).replace(/,0$/, '');
 
 /** OMS (2000), adulto. a conferir na P-08 (AF-P1). */
-function faixaOms(imc: number): string {
-  const v = imcDaTela(imc);
+function faixaOms(imc: number, casas: 1 | 2 = 2): string {
+  const v = imcDaTela(imc, casas);
   const f = MSG_ANTROPO.faixasImc;
   if (v < 18.5) return f.baixoPeso;
   if (v < 25) return f.eutrofia;
@@ -140,13 +144,17 @@ const CORTE_RCQ: Record<Sexo, number> = { F: 0.85, M: 0.9 };
 /**
  * RN-339: relação cintura/quadril com o ponto de corte por sexo, nunca "risco aumentado" sozinho. A posição é a do valor
  * de 2 casas (o que a tela mostra). Sem cintura ou quadril → `{ faltando }`; sem sexo no cadastro → `null` (sem corte).
+ * Os cortes da OMS (2008) valem para adultos: gestante ou menor de 18 anos → `null` (indisponível, como o IMC e a faixa de peso
+ * da gestante). `contexto` ausente = adulto (fase e idade desconhecidas não bloqueiam).
  */
 export function rcq(
   cinturaCm: number | null,
   quadrilCm: number | null,
   sexo: Sexo | null,
+  contexto: { fase?: Fase; idade?: number | null } = {},
 ): { valor: number; corte: number; posicao: 'acima' | 'abaixo' | 'no'; texto: string } | { faltando: string } | null {
   if (!ligada('rcq_oms')) return null;
+  if (contexto.fase === 'gestante' || (contexto.idade != null && contexto.idade < 18)) return null;
   if (cinturaCm === null || quadrilCm === null || quadrilCm <= 0) return { faltando: MSG_ANTROPO.rcqFaltando };
   if (sexo === null) return null;
   const valor = arredondar(cinturaCm / quadrilCm, 2);
@@ -282,10 +290,10 @@ export function gestacao(e: { idadeGestacionalDias: number; pesoPreKg: number; p
   if (!ligada('imc_oms') || e.alturaCm <= 0) return null;
   const imcPre = imcDe(e.pesoPreKg, e.alturaCm);
   const ganhoKg = e.pesoAtualKg - e.pesoPreKg;
-  const faixa = GANHO_GESTACIONAL.find((k) => imcDaTela(imcPre) < k.imcAbaixoDe)!;
+  const faixa = GANHO_GESTACIONAL.find((k) => imcDaTela(imcPre, 1) < k.imcAbaixoDe)!;
   return {
     imcPre,
-    textoImcPre: MSG_ANTROPO.imcPreGestacional(formatarDecimal(imcPre, 1), faixaOms(imcPre)),
+    textoImcPre: MSG_ANTROPO.imcPreGestacional(formatarDecimal(imcPre, 1), faixaOms(imcPre, 1)),
     ganhoKg,
     textoGanho: MSG_ANTROPO.ganhoAteAgora(formatarDecimal(ganhoKg, 1)),
     faixaTotal: ligada('ganho_gestacional') ? { deKg: faixa.de, ateKg: faixa.ate, texto: MSG_ANTROPO.faixaDeGanho(enxuto(faixa.de), enxuto(faixa.ate)) } : null,
