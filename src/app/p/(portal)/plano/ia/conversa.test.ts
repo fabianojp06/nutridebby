@@ -130,7 +130,7 @@ describe('a conversa no app (US-172, RNF-160, RNF-167)', () => {
     expect(html).not.toContain('>Pergunta 8<');
     expect(html).toContain('>Pergunta 10<');
     expect(html).toContain('>Resposta 29<');
-    expect(html).toMatch(new RegExp(`<button type="button" class="[^"]*min-h-11[^"]*">${MSG_IA_NUTRI.mostrarAnteriores}</button><ol`));
+    expect(html).toMatch(new RegExp(`<button class="[^"]*min-h-11[^"]*" type="button">${MSG_IA_NUTRI.mostrarAnteriores}</button><ol`));
     html = tela({ mensagens: conversa.slice(0, 8) });
     expect(html).not.toContain(MSG_IA_NUTRI.mostrarAnteriores);
   });

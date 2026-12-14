@@ -55,6 +55,16 @@ describe('moldura do portal (Plano 16, §4.2)', () => {
     expect(html).not.toContain('aria-label="Seções"');
   });
 
+  it('tela de detalhe no layout B: cabeçalho claro e fixo (sem faixa colorida nem foco branco), h1 visível', () => {
+    const html = renderToStaticMarkup(createElement(CabecalhoDetalhe, { titulo: 'Minhas consultas', voltar: { href: '/p/jornada', secao: 'Jornada' } }));
+    const cabecalho = /<header class="([^"]*)"/.exec(html)?.[1].split(' ') ?? [];
+    for (const c of ['sticky', 'top-0', 'z-10', 'border-b', 'border-borda', 'bg-fundo', 'text-texto']) expect(cabecalho).toContain(c);
+    expect(html).not.toContain('bg-faixa');
+    expect(html).not.toContain('data-sobre-marca');
+    expect(html).not.toContain('text-white');
+    expect(html).not.toMatch(/<h1[^>]*sr-only/);
+  });
+
   it('barra de ações (só em Hoje): "Enviar exame" só com o recebimento ligado (RN-215); "Agendar" leva a Minhas consultas no teto', () => {
     const com = renderToStaticMarkup(createElement(BarraDeAcoes, { exames: true, podeAgendar: true }));
     expect(com).toContain('<nav aria-label="Ações" data-guia="acoes"');

@@ -6,6 +6,7 @@ import { localInicial } from '@/modules/agenda/horarios';
 import { idValido } from '@/modules/pacientes/base';
 import { formatarData } from '@/modules/pacientes/datas';
 import { consultaDoPaciente, horariosDaSemana } from '@/modules/portal/agenda';
+import { classeDoBotao } from '@/components/ui/botao';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../../quando-local';
 import { AcoesConsulta, DesistirDoPedido } from '../acoes-consulta';
@@ -31,17 +32,19 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
   return (
     <>
       <CabecalhoDetalhe titulo="Sua consulta" voltar={{ href: '/p/agenda', secao: 'Minhas consultas' }} />
-      <main className="space-y-4 p-6">
-        {remarcada && <p role="status" className="rounded bg-ok-fundo p-3">{remarcada}</p>}
-        <p>
-          <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} />
-          {` · ${ROTULO_MODALIDADE[c.modalidade]}`}
-          {c.local?.nome && ` · ${c.local.nome}`}
-        </p>
-        {endereco && <p className="text-sm">{`Endereço: ${endereco}`}</p>}
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
+        {remarcada && <p role="status" className="rounded-2xl border border-ok bg-ok-fundo p-3">{remarcada}</p>}
+        <div className="space-y-1 rounded-2xl border border-borda bg-cartao p-4">
+          <p className="font-semibold">
+            <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} />
+            {` · ${ROTULO_MODALIDADE[c.modalidade]}`}
+            {c.local?.nome && ` · ${c.local.nome}`}
+          </p>
+          {endereco && <p className="text-sm text-suave">{`Endereço: ${endereco}`}</p>}
+        </div>
         {ativa && c.modalidade === 'online' && c.linkOnline && (
           <p>
-            <a href={c.linkOnline} className="inline-flex min-h-11 items-center underline" rel="noreferrer">Link da chamada</a>
+            <a href={c.linkOnline} className={classeDoBotao('secundario')} rel="noreferrer">Link da chamada</a>
           </p>
         )}
         {ativa ? (
@@ -56,13 +59,13 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
           // Plano 23 (AG-D43, AG-D44): o pedido mostra a situação dele ("Aguardando…", "Não confirmado", "Pedido cancelado");
           // o que ainda aguarda, no prazo, tem "Desistir do pedido" (US-408, T8)
           <>
-            <p>{c.pedido ? c.situacao : c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
+            <p className="rounded-2xl border border-borda bg-cartao p-4">{c.pedido ? c.situacao : c.status === 'cancelada' ? 'Esta consulta foi cancelada.' : 'Consulta encerrada'}</p>
             {c.podeDesistir && <DesistirDoPedido acao={desistirAction.bind(null, c.id)} />}
           </>
         )}
         {s && (
           <section aria-labelledby="remarcar" className="space-y-3">
-            <h2 id="remarcar" className="text-lg font-semibold">Remarcar</h2>
+            <h2 id="remarcar" className="font-portal-titulo text-lg font-extrabold">Remarcar</h2>
             {/* Plano 23 (US-403): abre com o local da consulta (ou o `?local=` da troca de semana); pode trocar por outro */}
             <AgendarForm
               acao={remarcarAction.bind(null, c.id)}

@@ -13,7 +13,7 @@ export function AvisoDaLista({ texto }: { texto: string }) {
     if (texto) ref.current?.focus();
   }, [texto]);
   return (
-    <p ref={ref} role="status" tabIndex={-1} className={texto ? 'rounded bg-ok-fundo p-3' : 'sr-only'}>
+    <p ref={ref} role="status" tabIndex={-1} className={texto ? 'rounded-2xl border border-ok bg-ok-fundo p-3' : 'sr-only'}>
       {texto}
     </p>
   );

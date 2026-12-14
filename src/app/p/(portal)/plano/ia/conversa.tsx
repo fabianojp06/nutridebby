@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import { useOnline } from '@/components/portal/online';
+import { Botao } from '@/components/ui/botao';
 import { CONSULTA_AUTOMATICA } from '@/lib/consulta-automatica';
 import { CONSULTA_LENTA_MS, CONSULTA_RAPIDA_MS, MAX_PERGUNTA, MSG_IA_NUTRI, SESSAO_MS } from '@/modules/ia/nutri-paciente/constantes';
 import type { MensagemDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
@@ -88,8 +89,7 @@ export function textoDoStatus(o: { online: boolean; emAndamento: boolean; envian
  */
 export const avisoAoVoltarARede = (aviso: string): string => (aviso === MSG_IA_NUTRI.semConexao ? '' : aviso);
 
-const CAIXA = 'rounded-xl border border-borda p-3 text-sm';
-const BOTAO = 'min-h-11 rounded-xl border border-borda bg-cartao px-4 disabled:opacity-60';
+const CAIXA = 'rounded-2xl border border-borda bg-cartao p-3 text-sm';
 
 /**
  * RNF-167 (§7.8): rótulo visível "Sua dúvida" e contador por aria-describedby (sem anunciar a cada tecla); UMA região
@@ -230,9 +230,9 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
     <div className="space-y-4">
       {/* I4: a conversa guardada (até 180 dias) não empurra o campo para o fim de uma página enorme */}
       {inicio > 0 && (
-        <button type="button" onClick={mostrarAnteriores} className={BOTAO}>
+        <Botao variante="secundario" type="button" onClick={mostrarAnteriores}>
           {MSG_IA_NUTRI.mostrarAnteriores}
-        </button>
+        </Botao>
       )}
       <ol className="space-y-3" aria-label="Conversa">
         {mensagens.map((m, i) => {
@@ -308,13 +308,13 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
           {/* I3 (US-172 "Pergunta longa"): sem maxLength — o navegador cortaria em silêncio (e conta em UTF-16) */}
           {longa && <p id={longaId} className="text-sm text-erro">{MSG_IA_NUTRI.longa}</p>}
           <div className="flex flex-wrap gap-2">
-            <button disabled={!online || enviando || emAndamento || vazio || longa} className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white disabled:opacity-60">
+            <Botao disabled={!online || enviando || emAndamento || vazio || longa}>
               {MSG_IA_NUTRI.enviar}
-            </button>
+            </Botao>
             {/* DP-16: direto à fila — também com o limite do dia/mês ou a cota esgotada */}
-            <button type="button" onClick={() => enviar(enviarANutriAction)} disabled={!online || enviando || vazio || longa} className={BOTAO}>
+            <Botao variante="secundario" type="button" onClick={() => enviar(enviarANutriAction)} disabled={!online || enviando || vazio || longa}>
               {MSG_IA_NUTRI.enviarDireto}
-            </button>
+            </Botao>
           </div>
         </form>
       )}
@@ -329,12 +329,12 @@ function Avaliar({ tenantId, mensagemId, aoConcluir }: { tenantId: string; mensa
   const avaliar = (valor: 'ajudou' | 'nao_ajudou') => iniciar(async () => aoConcluir(await chamar(() => avaliarAction(tenantId, mensagemId, valor))));
   return (
     <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => avaliar('ajudou')} disabled={!online || pendente} className={BOTAO}>
+      <Botao variante="secundario" type="button" onClick={() => avaliar('ajudou')} disabled={!online || pendente}>
         {MSG_IA_NUTRI.ajudou}
-      </button>
-      <button type="button" onClick={() => avaliar('nao_ajudou')} disabled={!online || pendente} className={BOTAO}>
+      </Botao>
+      <Botao variante="secundario" type="button" onClick={() => avaliar('nao_ajudou')} disabled={!online || pendente}>
         {MSG_IA_NUTRI.naoAjudou}
-      </button>
+      </Botao>
     </div>
   );
 }
@@ -344,8 +344,8 @@ function Encaminhar({ tenantId, perguntaId, aoConcluir }: { tenantId: string; pe
   const online = useOnline();
   const [pendente, iniciar] = useTransition();
   return (
-    <button type="button" onClick={() => iniciar(async () => aoConcluir(await chamar(() => encaminharAction(tenantId, perguntaId))))} disabled={!online || pendente} className={BOTAO}>
+    <Botao variante="secundario" type="button" onClick={() => iniciar(async () => aoConcluir(await chamar(() => encaminharAction(tenantId, perguntaId))))} disabled={!online || pendente}>
       {MSG_IA_NUTRI.encaminhar}
-    </button>
+    </Botao>
   );
 }

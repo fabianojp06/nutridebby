@@ -17,7 +17,7 @@ export default async function NovaConsulta({ searchParams }: PageProps<'/p/agend
   return (
     <>
       <CabecalhoDetalhe titulo="Agendar consulta" voltar={{ href: '/p/agenda', secao: 'Minhas consultas' }} />
-      <main className="space-y-4 p-6">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <AgendarForm
           acao={agendarAction}
           horarios={s.horarios}
