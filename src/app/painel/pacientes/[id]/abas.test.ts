@@ -33,7 +33,7 @@ describe('Abas da ficha (Plano 18, D12)', () => {
 
   it('rótulos e ordem: Início, Perfil, …, Histórico por último', () => {
     expect(links(render()).map((l) => l.texto)).toEqual([
-      'Início', 'Perfil', 'Antropometria', 'Gasto energético', 'Anamnese', 'Atendimentos', 'Exames', 'Evolução', 'Privacidade',
+      'Início', 'Perfil', 'Antropometria', 'Gasto energético', 'Anamnese', 'Atendimentos', 'Exames', 'Evolução', 'Composição', 'Privacidade',
       'Plano alimentar', 'Documentos', 'IA Nutri', 'Histórico',
     ]);
     const [inicio, perfil] = links(render());

@@ -364,10 +364,11 @@ export const GUIAS: readonly Guia[] = [
     // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). Versão 2 (T11): o gasto energético (filtro Adulto/Atleta,
     // comparação das fórmulas); só acrescenta itens e passos. Versão 3 (fechamento, T12): fotos e anexos, "Comparar fotos", a
     // energia para o objetivo e o aviso de que o que ainda não foi conferido não aparece na tela. Versão 4 (13/12/2026): a P-08
-    // ligou as fórmulas de gasto, as atividades e o teto; o item diz o que há e o que segue desligado (+1 sobre a main).
+    // ligou as fórmulas de gasto, as atividades e o teto; o item diz o que há e o que segue desligado (+1 sobre a main). Versão 5
+    // (14/12/2026): a aba Composição (entrega 1 do relatório de composição corporal; +1 sobre a main).
     id: 'avaliacao-fisica',
-    versao: 4,
-    padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
+    versao: 5,
+    padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao|composicao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
       resumo: 'Na aba Antropometria ficam as avaliações do paciente: as medidas, a fase da vida, as circunferências, os diâmetros e a composição corporal, com um método por avaliação.',
@@ -394,6 +395,8 @@ export const GUIAS: readonly Guia[] = [
             // Versão 4 (ligação da P-08, 13/12/2026): o que o gasto energético passou a trazer e o que segue fora da tela
             'Em Gasto energético, a tabela traz as fórmulas já conferidas: Harris-Benedict, Mifflin-St Jeor, FAO/OMS (1985 e 2001), Katch-McArdle, EER (IOM 2005 e NASEM 2023) e, na aba Atleta, Tinsley. O EER pede o "Nível de atividade" e já é o gasto total. Em "Atividades físicas", a lista fechada soma o exercício, e o fator de atividade vai até 1,40.',
             'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDebby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
+            // Versão 5 (14/12/2026): a aba Composição
+            'A aba Composição mostra os valores da última avaliação com bioimpedância como foram digitados, sem classificação, e a diferença para a avaliação anterior e para a primeira, só entre avaliações do mesmo método e da mesma fase da vida. Os gráficos mostram a massa magra e a massa gorda ao longo do tempo. Sem avaliação com bioimpedância, a aba traz o link para registrar uma.',
             // Plano 21B (PR 4): a leitura do relatório da balança, sem subir a versão (LB-D31)
             ITEM_GUIA_LEITURA_BIA,
           ],

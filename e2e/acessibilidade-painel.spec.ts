@@ -182,22 +182,23 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
 });
 
 /**
- * Plano 18 (D12, US-262 "Abas"): com Documentos e IA Nutri ligados (seed), as 13 abas da ficha — Início e Perfil na frente,
- * "Histórico" por último — cabem inteiras a 1280 px (a faixa não rola e o axe não deixa nada em "incomplete"); o cadastro,
+ * Plano 18 (D12, US-262 "Abas"): com Documentos e IA Nutri ligados (seed), as 14 abas da ficha — Início e Perfil na frente,
+ * "Histórico" por último — cabem inteiras a 1440 px (a faixa não rola e o axe não deixa nada em "incomplete"); o cadastro,
  * o "Acesso ao app" e as "Etiquetas" ficam no Perfil, e o Início não tem mais o formulário.
  */
-test('Plano 18: a faixa de abas da ficha cabe a 1280 px sem "incomplete"; o cadastro fica no Perfil', async () => {
+test('Plano 18: a faixa de abas da ficha cabe a 1440 px sem "incomplete"; o cadastro fica no Perfil', async () => {
   await escolherTema(nutri, 'Claro');
   try {
-    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await nutri.setViewportSize({ width: 1440, height: 720 }); // 14 abas desde a "Composição" (14/12/2026): a 1280 px a faixa rola
     await nutri.goto(`/painel/pacientes/${ids.paciente}/perfil`);
     const faixa = nutri.getByRole('navigation', { name: 'Seções do prontuário' });
-    await expect(faixa.getByRole('link')).toHaveCount(13);
+    await expect(faixa.getByRole('link')).toHaveCount(14);
+    await expect(faixa.getByRole('link', { name: 'Composição', exact: true })).toHaveAttribute('href', `/painel/pacientes/${ids.paciente}/composicao`);
     await expect(faixa.getByRole('link').first()).toHaveText('Início');
     await expect(faixa.getByRole('link', { name: 'Perfil', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(faixa.getByRole('link').last()).toHaveText('Histórico');
     await expect(faixa.getByRole('link').last()).toHaveAccessibleName('Histórico de acessos');
-    expect(await faixa.locator('ul').evaluate((ul) => ul.scrollWidth <= ul.clientWidth), 'a faixa de abas rola a 1280 px').toBe(true);
+    expect(await faixa.locator('ul').evaluate((ul) => ul.scrollWidth <= ul.clientWidth), 'a faixa de abas rola a 1440 px').toBe(true);
     await garantirTema(nutri, 'Claro');
     const r = await new AxeBuilder({ page: nutri }).withTags(TAGS).include('nav[aria-label="Seções do prontuário"]').analyze();
     expect(r.violations.map((v) => v.id)).toEqual([]);

@@ -16,6 +16,7 @@ export const ABAS: readonly { seg: string; rotulo: string; nome?: string }[] = [
   { seg: 'atendimentos', rotulo: 'Atendimentos' },
   { seg: 'exames', rotulo: 'Exames' },
   { seg: 'evolucao', rotulo: 'Evolução' },
+  { seg: 'composicao', rotulo: 'Composição' },
   { seg: 'privacidade', rotulo: 'Privacidade' },
   { seg: 'plano-alimentar', rotulo: 'Plano alimentar' },
   { seg: 'documentos', rotulo: 'Documentos' },
@@ -35,7 +36,7 @@ export function Abas({ patientId, documentos, iaNutri = false }: { patientId: st
   const base = `/painel/pacientes/${patientId}`;
   return (
     <nav aria-label="Seções do prontuário" data-guia="abas-prontuario">
-      {/* 13 abas (Documentos, Plano 10A; IA Nutri, Plano 15; Início e Perfil, Plano 18): sem o gap e com px-1.25 (5 px), cabem
+      {/* 14 abas desde a "Composição" (entrega 1, 14/12/2026; a faixa rola abaixo de cerca de 1330 px, estimado). Antes, 13 abas (Documentos, Plano 10A; IA Nutri, Plano 15; Início e Perfil, Plano 18): sem o gap e com px-1.25 (5 px), cabem
           inteiras a partir de 1280 px. Medido com 12 abas: 1213 de 1232 px (com px-2 eram 1285 e a última ficava cortada —
           "incomplete" no axe). Plano 18: "Perfil" soma cerca de 46 px, "Histórico" no lugar de "Histórico de acessos" tira
           cerca de 85 e "Início" no lugar de "Resumo", poucos. Com 13 abas, o valor é estimado (não medido): perto de 1170 de
