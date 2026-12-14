@@ -249,9 +249,14 @@ test('foco visível sobre a faixa do portal: contorno branco ≥ 3:1 contra a co
   for (const modo of ['light', 'dark'] as const) {
     await paciente.page.emulateMedia({ colorScheme: modo });
     try {
-      await paciente.page.goto('/p/jornada'); // Proposta B: Hoje não tem mais a faixa colorida (o cartão de progresso não tem link); as outras seções têm
+      // Proposta B (PR 3): nenhuma das cinco seções tem mais a faixa colorida; ela ficou no cabeçalho das telas de detalhe (o "Voltar")
+      await paciente.page.goto('/p/agenda');
       const alvos = paciente.page.locator('header[data-sobre-marca] a[href]');
-      expect(await alvos.count()).toBeGreaterThan(4);
+      expect(await alvos.count()).toBeGreaterThanOrEqual(1);
+      // e as seções não têm mais a faixa: o cabeçalho delas é claro, sem [data-sobre-marca]
+      await paciente.page.goto('/p/jornada');
+      expect(await paciente.page.locator('header[data-sobre-marca]').count()).toBe(0);
+      await paciente.page.goto('/p/agenda');
       await paciente.page.keyboard.press('Tab'); // modalidade de teclado: o focus() programático acende o :focus-visible
       for (let k = 0; k < (await alvos.count()); k++) {
         const r = await alvos.nth(k).evaluate((el) => {
@@ -409,6 +414,34 @@ test('Hoje: a barra "Seções" fica fixa embaixo, com a página curta ou comprid
       const secoes = paciente.page.getByRole('navigation', { name: 'Seções' });
       await expect(secoes).toBeVisible();
       expect(await secoes.evaluate((nav) => Math.round(nav.getBoundingClientRect().bottom)), `360 × ${altura}`).toBe(altura);
+    }
+  } finally {
+    await paciente.page.setViewportSize(devices['Pixel 7'].viewport);
+  }
+});
+
+// Proposta B, PR 3 (RN-225 a RN-227): a mesma barra fixa em Jornada, Plano, Exames e Eu (página curta ou comprida), com o cabeçalho claro
+// (sem a faixa colorida) e o `scroll-padding-bottom` que a impede de cobrir o foco (WCAG 2.4.11); as telas de detalhe não a têm.
+test('as cinco seções têm a barra "Seções" fixa embaixo e o cabeçalho claro; as telas de detalhe não têm a barra (RN-225 a RN-227)', async () => {
+  try {
+    for (const altura of [780, 1600]) {
+      await paciente.page.setViewportSize({ width: 360, height: altura });
+      for (const url of ['/p/jornada', '/p/plano', '/p/exames', '/p/perfil']) {
+        await paciente.page.goto(url);
+        await paciente.page.waitForLoadState('networkidle');
+        const secoes = paciente.page.getByRole('navigation', { name: 'Seções' });
+        await expect(secoes, url).toBeVisible();
+        expect(await secoes.evaluate((nav) => Math.round(nav.getBoundingClientRect().bottom)), `${url} 360 × ${altura}`).toBe(altura);
+        await expect(secoes.locator('[aria-current="page"]'), url).toHaveCount(1);
+        expect(await paciente.page.locator('header[data-sobre-marca]').count(), url).toBe(0);
+        await expect(paciente.page.getByRole('heading', { level: 1 }), url).toHaveCount(1);
+        expect(await paciente.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom)), url).toBeGreaterThanOrEqual(80);
+      }
+    }
+    for (const url of ['/p/agenda', '/p/diario', '/p/evolucao', '/p/compras', '/p/conteudos', '/p/ajuda', '/p/metas']) {
+      await paciente.page.goto(url);
+      await expect(paciente.page.getByRole('navigation', { name: 'Seções' }), url).toHaveCount(0);
+      await expect(paciente.page.getByRole('link', { name: /^Voltar para / }), url).toBeVisible();
     }
   } finally {
     await paciente.page.setViewportSize(devices['Pixel 7'].viewport);

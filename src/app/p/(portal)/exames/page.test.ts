@@ -23,7 +23,7 @@ vi.mock('./atualizar-enquanto-processa', () => ({
   AtualizarEnquantoProcessa: ({ processando }: { processando: string[] }) => createElement('span', { 'data-atualizador': processando.join(',') }),
 }));
 vi.mock('@/app/p/moldura', () => ({
-  molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [] }),
+  molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [{ href: '/p/inicio', rotulo: 'Hoje', tambem: [] }, { href: '/p/jornada', rotulo: 'Jornada', tambem: [] }, { href: '/p/plano', rotulo: 'Plano', tambem: [] }, { href: '/p/exames', rotulo: 'Exames', tambem: [] }, { href: '/p/perfil', rotulo: 'Eu', tambem: [] }], mensagens: 3 }),
 }));
 const { default: MeusExames } = await import('./page');
 
@@ -50,6 +50,11 @@ describe('/p/exames (US-160, US-161)', () => {
   it('com o recebimento ligado: o formulário e a lista com a situação em texto, o download e o cancelamento', async () => {
     lista.push(envio({}), envio({ id: '00000000-0000-4000-8000-0000000000e2', nome: null, status: 'aceito', situacao: 'Recebido no seu prontuário', podeBaixar: false, mostraCancelar: false }));
     const html = await render();
+    // Proposta B (PR 3): cabeçalho claro com o atalho da conversa (as 3 não lidas) e a barra de seções, com a atual marcada
+    expect(html).toContain('aria-label="Mensagens, 3 não lidas"');
+    expect(html).toMatch(/<nav aria-label="Seções" data-nav-inferior=""/);
+    expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/p\/exames"|<a [^>]*href="\/p\/exames"[^>]*aria-current="page"/);
+    expect(html).not.toContain('bg-faixa');
     expect(html).toContain('Enviar exame');
     expect(html).toContain('Meus exames enviados');
     expect(html).toContain('Aguardando sua nutricionista');

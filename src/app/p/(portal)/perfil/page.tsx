@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Faixa } from '@/components/portal/faixa';
+import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
+import { NavInferior } from '@/components/portal/nav-inferior';
 import { MSG_G } from '@/components/portal/textos';
 import { getEnv } from '@/env';
 import { aniversarioNoApp } from '@/modules/agenda/aniversarios';
@@ -79,8 +80,8 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
   const aniversario = await aniversarioNoApp(ctx, tenant);
   return (
     <>
-      <Faixa {...moldura} atual="/p/perfil" titulo={MSG_G.titulos.eu} />
-      <main className="space-y-4 p-4">
+      <CabecalhoSecao marca={moldura.marca} titulo={MSG_G.titulos.eu} mensagens={moldura.mensagens} />
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <section aria-labelledby="eu-conta" className={CARTAO}>
           <h2 id="eu-conta" className={H2}>Conta</h2>
           <p>{`Conectado como ${data.user.email}.`}</p>
@@ -149,6 +150,7 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
           <SairPortal />
         </div>
       </main>
+      <NavInferior secoes={moldura.secoes} atual="/p/perfil" />
     </>
   );
 }

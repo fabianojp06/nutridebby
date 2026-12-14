@@ -25,10 +25,13 @@ import type { Guia } from './conteudo';
  * Versão 8 (Plano 25, PR 3; CH-D55: a do PR 2 + 1): "Enviar foto" e os recados do consultório em "Perguntas comuns"; o tour não muda.
  * Versão 10 (Proposta B, tela Hoje; +1 sobre a 9 da main): Hoje ganhou cabeçalho com a data e a saudação, o cartão de progresso do dia,
  * os atalhos Refeições e Metas e a barra de seções embaixo; o passo "Seu acompanhamento" e o resumo deixam de dizer "no topo".
+ * Versão 11 (Proposta B, PR 3; +1 sobre a 10 da main): a barra de seções embaixo também em Jornada, Plano, Exames e Eu, que perdem a faixa
+ * colorida (cabeçalho com o nome da parte e do consultório); o ícone de mensagens fica no canto do cabeçalho de cada parte. O passo
+ * "Seu acompanhamento" diz isso; os alvos do tour não mudam.
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 10,
+  versao: 11,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -80,7 +83,7 @@ export const GUIA_PORTAL: Guia = {
       alvo: 'faixa',
       titulo: 'Seu acompanhamento',
       texto:
-        'No topo de Hoje ficam a data, a saudação e o nome do consultório; a barra de baixo leva às partes do app. Um cartão com o resumo da sua jornada leva à Jornada. Quando o consultório liberar, o ícone de mensagens, ao lado da saudação, abre a conversa com a sua nutricionista e os recados do consultório.',
+        'No topo de Hoje ficam a data, a saudação e o nome do consultório; as outras partes abrem com o nome da parte e do consultório. A barra de baixo, sempre à vista, leva de uma parte do app a outra. Um cartão com o resumo da sua jornada leva à Jornada. Quando o consultório liberar, o ícone de mensagens, no canto do cabeçalho de cada parte do app, abre a conversa com a sua nutricionista e os recados do consultório.',
     },
     { alvo: 'mural', titulo: 'Hoje', texto: 'Aqui aparecem a próxima refeição, o que você registrou, os comentários da sua nutricionista e os avisos do consultório.' },
     // o alvo só existe com uma refeição na janela de 90 min: o texto não depende de haver uma na tela (sem alvo, o passo aparece centralizado)

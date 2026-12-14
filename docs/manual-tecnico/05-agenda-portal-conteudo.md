@@ -999,7 +999,8 @@ flowchart TD
 ### 5.5.2 Rotas e seções
 
 Plano 16 (layout G, spec `docs/superpowers/specs/2026-10-08-nutridebby-app-paciente-g-design.md` §4.1): sai a barra de
-7 abas no rodapé (P06 D23) e entram **cinco seções** na faixa do topo, nesta ordem: Hoje, Jornada, Plano, Exames, Eu.
+7 abas no rodapé (P06 D23) e entram **cinco seções**, nesta ordem: Hoje, Jornada, Plano, Exames, Eu (na faixa do topo até a
+Proposta B; desde o PR 3 da Proposta B, 13/12/2026, numa barra fixa embaixo, spec §18, RN-225 a RN-227).
 Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo `tambem`.
 
 | Seção | Rota | Também marca (`tambem`) | Título (h1) |
@@ -1017,11 +1018,24 @@ Nenhuma URL mudou (C-195): as telas que não são seção marcam a seção pelo 
 - **Regra: toda página de `src/app/p/(portal)` marca exatamente uma seção.** O teste `src/app/p/navegacao.test.ts`
   ("RN-191: toda página de /p/(portal) marca exatamente uma seção") lista os `page.tsx` e quebra quando uma rota nova
   fica sem seção.
-- Moldura de **servidor** (D10): cada página de seção renderiza a `Faixa` (`src/components/portal/faixa.tsx`: `<header
-  data-sobre-marca data-guia="faixa">` com o nome do consultório, o título, os `children` e a `NavSecoes`) com o próprio
-  título; as telas de detalhe renderizam o `CabecalhoDetalhe` (`src/components/portal/cabecalho-detalhe.tsx`: `Voltar` +
-  h1 `#titulo-da-tela`, que recebe o foco no carregamento). A `NavSecoes` recebe `atual` da página (sem `usePathname`: a
-  navegação funciona sem JavaScript), marca a seção com `aria-current="page"` e pílula branca, em 5 (ou 4) colunas iguais.
+- Moldura de **servidor** (D10; Proposta B, PR 3): cada uma das cinco páginas de seção renderiza o seu cabeçalho claro
+  (`CabecalhoSecao`, `src/components/portal/cabecalho-secao.tsx`, nas cinco (em Hoje com a data):
+  `<header>` (`data-guia="faixa"` só em Hoje) com o h1 da seção, "Acompanhamento com {consultório}" e o logo, e o `AtalhoDaConversa`
+  com o contador de novas) e, depois do `main`, a `NavInferior` (`src/components/portal/nav-inferior.tsx`: `<nav
+  aria-label="Seções" data-nav-inferior>` `sticky bottom-0`, 5 ou 4 colunas iguais, ícone + rótulo, `aria-current="page"`,
+  pílula e negrito na atual). A **regra de quais telas têm a barra** (RN-225): só as cinco telas de seção (as raízes
+  `/p/inicio`, `/p/jornada`, `/p/plano`, `/p/exames`, `/p/perfil`); toda tela do `tambem` (diário, conversa, medidas, consultas,
+  questionários, lista de compras, conteúdos, metas, documentos, meus dados, ajuda, opinião, lembretes, IA) e toda subpágina
+  é de detalhe: `CabecalhoDetalhe`/`CabecalhoDaConversa` com "Voltar", **sem** a barra (a seção continua marcada pelo
+  `secaoDe`, só para o "Voltar" e a guarda `navegacao.test.ts`). As telas de detalhe seguem com o cabeçalho colorido
+  (`bg-faixa`); só as cinco seções deixaram a faixa. Por que não no `layout.tsx`: o layout não roda de novo na navegação
+  entre telas (a lista de seções, com ou sem "Exames", e o número de mensagens saem da transação de cada visita, e a
+  moldura de Hoje vem da transação da faixa) e a barra teria de adivinhar a tela por `usePathname` (JavaScript no cliente
+  para o que hoje é servidor puro, e a navegação sem JavaScript é requisito); por isso cada página põe o mesmo par
+  cabeçalho + barra, e o `h1` e o `header` não são `sticky` (o Next pula elementos fixos ao rolar a navegação: o primeiro
+  elemento da página não pode ser fixo). A `NavInferior` recebe `atual` da página (sem `usePathname`), e o `globals.css`
+  dá `scroll-padding-bottom` ao `html` quando há `[data-nav-inferior]` (WCAG 2.4.11: o campo ou o link que recebe o foco
+  rola para acima da barra). O Faixa e a `NavSecoes` (faixa colorida com pílula branca) foram apagados.
   `molduraDaSecao` (`src/app/p/moldura.ts`) devolve a marca e as seções (Jornada, Plano, Exames e Eu); com o
   recebimento desligado, decide o "Exames" numa transação própria (`temEnvioVisivel`). Hoje usa `molduraComExames(tenant, exames)` (mesmo arquivo) com o
   `exames` que `faixaDeHoje` (`src/modules/portal/hoje.ts`) já decidiu na transação da faixa (P08-13; §5.5.13). A regra
@@ -1866,8 +1880,8 @@ O portal segue o modo do aparelho, **sem botão**: `data-tema="sistema"` fixo (`
   em `.next/static/media`). O E2E agora também limita a **2 arquivos** (`expect(fontes.length, 'só as fontes do
   portal').toBeLessThanOrEqual(2)`), além dos 160 KB. Para o portal não puxar a Bricolage pelo tour, o `Tour` recebe a
   fonte do título por prop (`classeTitulo`, §5.8.4).
-- **Disposição (§4.2).** Faixa no topo com as seções, `main` e, em Hoje, a barra "Ações" fixa embaixo; marcos de região
-  `header`, `nav "Seções"`, `main`, `nav "Ações"`. Alvos de toque ≥ 44 px (`min-h-11`); WCAG 2.1 AA a 360 e 320 px,
+- **Disposição (§4.2).** Cabeçalho claro, `main` e, nas cinco seções, a barra "Seções" fixa embaixo (em Hoje também a "Ações" no `main`); marcos de região
+  `header`, `main`, `nav "Seções"` (e `nav "Ações"` em Hoje). Alvos de toque ≥ 44 px (`min-h-11`); WCAG 2.1 AA a 360 e 320 px,
   claro e escuro, sem rolagem horizontal com o texto em 200% (E2E `acessibilidade.spec.ts`); `prefers-reduced-motion`
   sem animação; linguagem neutra sobre o corpo (RN-206).
 
@@ -2116,9 +2130,11 @@ plano"."; o tour não mudou; a 4 chega pouco depois da 3, em deploys próximos).
   atualizado. Quer ver o que há de novo?" uma vez a todo paciente que já viu a v2** (`avisoDoGuia`, teste em
   `src/modules/ajuda/portal.test.ts`), em qualquer consultório, tenha ou não lembretes (alternativa registrada no plano e não
   escolhida: acrescentar o item sem subir a versão). Título "Como usar o app", a ajuda da página `/p/ajuda` e 5 passos com os alvos
-  `faixa`, `mural`, `respostas`, `acoes` e `secao-eu` (`data-guia` na `Faixa`, no `main` de Hoje, no primeiro item de
-  refeição do mural, na `BarraDeAcoes` e no link de Eu da `NavSecoes`). O passo "Responder à refeição" tem texto que
+  `faixa`, `mural`, `respostas`, `acoes` e `secao-eu` (`data-guia` no cabeçalho (`CabecalhoSecao` de Hoje), no `main` de Hoje, no primeiro item de
+  refeição do mural, na `BarraDeAcoes` e no link de Eu da `NavInferior`). O passo "Responder à refeição" tem texto que
   independe do item (fora da janela de 90 min não há alvo). Ajuda, passos e aviso não falam de peso nem de IMC (teste em
+  Versões 10 e 11 (Proposta B, spec §17 e §18): a v10 reescreveu o passo "Seu acompanhamento" para o cabeçalho e a barra de Hoje; a v11 (PR 3,
+  +1 sobre a 10 da main) estende a barra e o cabeçalho às outras quatro seções e põe o ícone de mensagens "no canto do cabeçalho de cada parte".
   `src/modules/ajuda/portal.test.ts`). Textos em rascunho até a Debby (G-D10).
 - **Aviso** (`AVISO_PORTAL`): só ele abre sozinho, uma vez por conta, em Hoje (`GuiaDoPortal`,
   `src/app/p/(portal)/inicio/guia-do-portal.tsx`), e grava "visto" ao aparecer — "O app mudou. Quer ver onde ficou cada
@@ -2179,7 +2195,7 @@ O checklist de tela nova (painel e portal) está no [§7.4.5](07-testes-qualidad
   limpeza.
 - Seções (Plano 16): toda página nova de `src/app/p/(portal)` marca uma seção — ponha a rota no `tambem` da seção certa em
   `SECOES_DO_PORTAL` (o teste `src/app/p/navegacao.test.ts` quebra se esquecer). Seção nova (sexta coluna) exige decisão
-  do dono. Tela de seção usa a `Faixa`; tela de detalhe, o `CabecalhoDetalhe` com "Voltar para {destino}". Medida
+  do dono. Tela de seção usa o `CabecalhoSecao` e a `NavInferior`; tela de detalhe, o `CabecalhoDetalhe` com "Voltar para {destino}". Medida
   corporal nova no portal entra no objeto `respostas` de `src/modules/portal/peso-oculto-portal.test.ts` (§5.5.14).
 
 ### Novo conteúdo visível ao paciente
@@ -3818,8 +3834,9 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
 
 ### 5.14.9 No app do paciente (US-443; RN-449 a RN-452, RN-463, RN-471 a RN-473; CH-D15, CH-D46, CH-D48)
 
-- **Entrada** (`LinkDeMensagens`, `src/components/portal/faixa.tsx:59`): o link "Mensagens" / "Mensagens ({n})" à direita
-  na linha do consultório da faixa, com o `aria-label` "Mensagens, {n} não lidas" / "Mensagens, 1 não lida", 44 px e sem
+- **Entrada** (`AtalhoDaConversa`, `src/components/portal/atalho-da-conversa.tsx`, desde a Proposta B; antes, o link
+  "Mensagens ({n})" da `Faixa`): o ícone de conversa de 48 px no canto do cabeçalho de cada seção, com o contador escrito no
+  selo e o `aria-label` "Mensagens" / "Mensagens, {n} não lidas" / "Mensagens, 1 não lida", sem
   prefetch. Aparece só com a conversa liberada ou com recado (`mensagensNaFaixa`, `conversa.ts:447`: `null` = sem link;
   só contagem, sem `auditRead`, sem mexer no marcador). `mensagensDaFaixa` (`src/app/p/moldura.ts:33`) zera o número
   quando a busca é a da cópia offline de `/p/plano` (cabeçalho `x-nd-copia`, `CABECALHO_PEDIDO_DA_COPIA`): a cópia fica
@@ -3843,7 +3860,7 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   voltar." em `role="status"`, o aviso de urgência com o 192 discável e "Voltar para Hoje" — nunca o plano guardado no
   lugar da conversa e nenhum dado do paciente. Com a tela aberta e a rede caindo, o campo mostra o mesmo "Sem conexão.
   Escreva quando voltar." e preserva o texto.
-- **Manual do portal**: `GUIA_PORTAL` na **v6** (`src/modules/ajuda/portal.ts:25`). Na v5 (PR 2, T7), o passo da faixa
+- **Manual do portal** (hoje na **v11**; as versões 10 e 11 são da Proposta B, §5.8.4): `GUIA_PORTAL` na **v6** (`src/modules/ajuda/portal.ts:25`). Na v5 (PR 2, T7), o passo da faixa
   cita o link "Mensagens" ("Quando o consultório liberar…") e "Perguntas comuns" ganha "Posso usar as Mensagens numa
   urgência?" com a resposta da §6.2 (sem prazo de leitura, CH-D73); na v6 (PR 3; CH-D55: a do PR 2 + 1), "Enviar foto" e
   os recados do consultório em "Perguntas comuns". O tour não muda. Quem já viu uma versão anterior recebe "O manual do
