@@ -23,7 +23,7 @@ import { getBoss } from '@/jobs/boss';
 import { detectarTipo } from '@/lib/file-type';
 import { idValido, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { CotaEsgotadaError, salvarArquivo, TipoNaoPermitidoError } from '@/modules/plataforma/armazenamento';
-import { auditRead } from '@/modules/plataforma/audit';
+import { auditRead, auditReadNaJanela } from '@/modules/plataforma/audit';
 import { avisarPaciente } from './avisos';
 import { ANEXO_MAX_BYTES, ANEXO_NOME_MAX, LIMITE_ANEXOS_NUTRI_DIA, MSG_MENSAGENS, MSG_PORTAL_MENSAGENS, type CodigoTextoFixo } from './constantes';
 import { conferirDoPaciente, conferirEnvioDaNutri, gravarDoPaciente, textoDoEnvio } from './envio';
@@ -284,6 +284,51 @@ export async function caminhoDoAnexo(ctx: TenantContext, o: { patientId?: string
         );
       if (!m?.caminho) return null;
       await auditRead(tx, { entidade: 'chat', entidadeId: m.id, patientId: m.patientId });
+      return m.caminho;
+    },
+    db,
+  );
+}
+
+/**
+ * Spec 25 v0.5 (CH-D85, RN-453, R-444): a janela da auditoria da foto no balão — uma linha `ler` por pessoa, por foto e por
+ * janela. Aqui, e não em `constantes.ts`: é regra do servidor (nenhum texto de tela), e `constantes.ts` é disputado com os
+ * componentes da foto (PR 2). O valor foi aprovado com a spec v0.5; a função do banco aceita de 1 s a 24 h.
+ */
+export const JANELA_AUDITORIA_FOTO_S = 30 * 60;
+
+/**
+ * Spec 25 v0.5 (CH-D85; RN-454): o caminho da FOTO pronta de uma mensagem, para o `src` do balão (rota `/foto`, 303 para
+ * signFileUrl). O mesmo corpo de `caminhoDoAnexo` — painel (`nutri`) pelo `patientId` da URL; portal (paciente com conta)
+ * pelo paciente da sessão, ignorando o recebido; outra sessão → Error antes da transação — com `anexo_tipo = 'imagem'`: PDF,
+ * imagem em processamento, com falha ou removida, mensagem de outra conversa ou de outro consultório e id inválido → null
+ * (404), sem audit_log. Achou → `auditReadNaJanela` (entidade `chat`, a mensagem, o paciente da linha; uma linha por pessoa
+ * e por janela de JANELA_AUDITORIA_FOTO_S) na mesma transação. Nunca devolve `anexo_original_path` (EXIF e GPS).
+ */
+export async function fotoDoAnexo(ctx: TenantContext, o: { patientId?: string; mensagemId: string }, db: Db = getDb()): Promise<string | null> {
+  let patientId: string | undefined;
+  if (ctx.role === 'nutri') patientId = o.patientId;
+  else if (sessaoDePacienteComConta(ctx)) patientId = ctx.patientId;
+  else throw new Error('mensagens: só a sessão nutri ou a de paciente com conta');
+  if (!patientId || !idValido(patientId) || !idValido(o.mensagemId)) return null;
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const [m] = await tx
+        .select({ id: chatMensagens.id, patientId: chatMensagens.patientId, caminho: chatMensagens.anexoPath })
+        .from(chatMensagens)
+        .where(
+          and(
+            eq(chatMensagens.tenantId, ctx.tenantId),
+            eq(chatMensagens.patientId, patientId),
+            eq(chatMensagens.id, o.mensagemId),
+            eq(chatMensagens.anexoTipo, 'imagem'),
+            eq(chatMensagens.anexoStatus, 'pronto'),
+            isNotNull(chatMensagens.anexoPath),
+          ),
+        );
+      if (!m?.caminho) return null;
+      await auditReadNaJanela(tx, { entidade: 'chat', entidadeId: m.id, patientId: m.patientId }, JANELA_AUDITORIA_FOTO_S);
       return m.caminho;
     },
     db,

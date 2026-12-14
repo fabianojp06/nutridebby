@@ -1156,6 +1156,13 @@
       "when": 1796710155205,
       "tag": "0164_rls_marcador_criador_consulta",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1797224609509,
+      "tag": "0165_audit_ler_na_janela",
+      "breakpoints": true
     }
   ]
 }

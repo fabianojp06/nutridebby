@@ -635,6 +635,8 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_opinioes_config: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
   app_opinioes_publicadas: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
   app_opinioes_resumo: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
+  // Spec 25 v0.5 (CH-D85, 0165): a auditoria da foto no balão por janela; a conversa é negada à recepção (CH-D71)
+  app_audit_ler_na_janela: { decisao: 'recusa', motivo: 'Plano 25 v0.5 (CH-D85): só a sessão nutri e a de paciente com conta, do próprio paciente; a recepção recebe 42501' },
 };
 
 /** Regex do Postgres (ARE) do que conta como "olhar o papel" (RN-511). */

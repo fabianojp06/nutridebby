@@ -2292,3 +2292,130 @@ describe('Plano 28: peças SECURITY DEFINER com dono NOBYPASSRLS', () => {
     expect(await em(t, NUTRI, (q) => q(`delete from site_profissional returning tenant_id`))).toEqual([{ tenant_id: t }]);
   });
 });
+
+describe('Spec 25 v0.5 (CH-D85): app_audit_ler_na_janela com dono NOBYPASSRLS', () => {
+  const NUTRI = '00000000-0000-4000-8000-0000000085a1';
+  const OUTRA = '00000000-0000-4000-8000-0000000085a2';
+  let c: PoolClient;
+  beforeAll(async () => {
+    c = await app.connect();
+  });
+  afterAll(async () => {
+    await c?.query('rollback').catch(() => undefined);
+    c?.release();
+  });
+  const ctx = async (t: string, role: string, o: { patient?: string; user?: string } = {}) => {
+    await c.query('begin');
+    await c.query(
+      `select set_config('app.tenant_id', $1, true), set_config('app.role', $2, true), set_config('app.patient_id', $3, true), set_config('app.user_id', $4, true), set_config('app.ip', '203.0.113.7', true)`,
+      [t, role, o.patient ?? '', o.user ?? ''],
+    );
+  };
+  const fim = () => c.query('commit');
+  const tenta = async (q: string, params: unknown[] = []) => {
+    await c.query('savepoint p85');
+    try {
+      await c.query(q, params);
+      await c.query('release savepoint p85');
+      return null;
+    } catch (e) {
+      await c.query('rollback to savepoint p85');
+      return e as { code?: string };
+    }
+  };
+  const contexto = async () =>
+    (await c.query(`select current_setting('app.role', true) as r, current_setting('app.patient_id', true) as p, current_setting('app.user_id', true) as u`)).rows[0];
+  const ler = (m: string, p: string, janela = 1800) => c.query('select app_audit_ler_na_janela($1, $2, $3, $4)', ['chat', m, p, janela]);
+  async function cenario() {
+    const t = (
+      await c.query(`insert into tenants (slug, nome_exibicao, nome_profissional, crn) values ($1, 'Foto', 'Débora Nutricionista', 'CRN-3 85085') returning id`, [
+        `foto-dono-${randomUUID().slice(0, 8)}`,
+      ])
+    ).rows[0].id as string;
+    await ctx(t, 'worker');
+    const novo = async (nome: string) =>
+      (await c.query(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, $2, '1990-01-01', 'F', $3) returning id`, [t, nome, `${nome}-${randomUUID().slice(0, 6)}@foto.dev`]))
+        .rows[0].id as string;
+    const p1 = await novo('p1');
+    const p2 = await novo('p2');
+    await fim();
+    return { t, p1, p2, conta1: randomUUID(), m: randomUUID() };
+  }
+  /** As linhas `ler` da mensagem, lidas pelo worker do tenant. */
+  const linhas = async (t: string, m: string) => {
+    await ctx(t, 'worker');
+    const r = (await c.query(`select actor_user_id as ator, patient_id as p, ip from audit_log where entidade = 'chat' and entidade_id = $1 and acao = 'ler' order by criado_em`, [m])).rows;
+    await fim();
+    return r;
+  };
+
+  it('está na custom 0165, é SECURITY DEFINER do dono sem superusuário, com search_path fixo; o PUBLIC não executa e o app sim', async () => {
+    const arquivo = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) => f.endsWith('_audit_ler_na_janela.sql'));
+    expect(arquivo).toBe('0165_audit_ler_na_janela.sql');
+    const sqlDaCustom = readFileSync(new URL(`../../drizzle/${arquivo}`, import.meta.url), 'utf8');
+    expect([...sqlDaCustom.matchAll(/CREATE OR REPLACE FUNCTION (\w+)\(/g)].map((m) => m[1])).toEqual(['app_audit_ler_na_janela']);
+    expect(sqlDaCustom).not.toMatch(/CREATE (TABLE|INDEX|TRIGGER)|ALTER TABLE/i); // expand-only: só a função
+    const { rows } = await owner.query(
+      `select p.prosecdef as definer, pg_get_userbyid(p.proowner) as dono, p.proconfig as config,
+              exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) as publico,
+              has_function_privilege('nutri_app', p.oid, 'EXECUTE') as app
+         from pg_proc p where p.proname = 'app_audit_ler_na_janela'`,
+    );
+    expect(rows).toEqual([{ definer: true, dono: 'nutri_owner', config: ['search_path=public, pg_temp'], publico: false, app: true }]);
+  });
+
+  it('nutri e paciente com conta: a 1ª grava (ator, paciente e IP da sessão), a 2ª na janela não; outro ator grava a sua; depois da janela, de novo; contexto devolvido', async () => {
+    const S = await cenario();
+    await ctx(S.t, 'nutri', { user: NUTRI });
+    await ler(S.m, S.p1);
+    await ler(S.m, S.p1);
+    expect(await contexto()).toEqual({ r: 'nutri', p: '', u: NUTRI });
+    await fim();
+    expect(await linhas(S.t, S.m)).toEqual([{ ator: NUTRI, p: S.p1, ip: '203.0.113.7' }]);
+    await ctx(S.t, 'nutri', { user: OUTRA });
+    await ler(S.m, S.p1);
+    await fim();
+    await ctx(S.t, 'paciente', { patient: S.p1, user: S.conta1 });
+    await ler(S.m, S.p1);
+    await ler(S.m, S.p1);
+    expect(await contexto()).toEqual({ r: 'paciente', p: S.p1, u: S.conta1 });
+    expect((await c.query('select 1 from audit_log')).rowCount).toBe(0); // a sessão de paciente segue sem ler audit_log
+    await fim();
+    expect((await linhas(S.t, S.m)).map((l) => l.ator)).toEqual([NUTRI, OUTRA, S.conta1]);
+    // janela de 1 s: passou, grava de novo (o relógio é clock_timestamp, dentro da mesma transação)
+    await ctx(S.t, 'nutri', { user: NUTRI });
+    await ler(S.m, S.p1, 1);
+    await c.query('select pg_sleep(1.1)');
+    await ler(S.m, S.p1, 1);
+    await fim();
+    expect((await linhas(S.t, S.m)).filter((l) => l.ator === NUTRI)).toHaveLength(2);
+  });
+
+  it('42501 para recepcao, worker, publico, conta, contexto vazio, paciente sem conta, paciente com o p_patient_id de outro e entidade fora de chat; 22023 para janela fora de 1..86400; nada gravado e contexto intacto', async () => {
+    const S = await cenario();
+    for (const [role, o, t] of [
+      ['recepcao', { user: NUTRI }, S.t],
+      ['worker', {}, S.t],
+      ['publico', {}, S.t],
+      ['conta', { user: S.conta1 }, ''],
+      ['', {}, ''],
+      ['paciente', { patient: S.p1 }, S.t],
+      ['paciente', { patient: S.p2, user: randomUUID() }, S.t], // a conta do p2 lendo como se fosse o p1
+    ] as const) {
+      await ctx(t, role, o);
+      const e = await tenta('select app_audit_ler_na_janela($1, $2, $3, 60)', ['chat', S.m, S.p1]);
+      expect(e?.code, `${role}/${'patient' in o ? o.patient : ''}`).toBe('42501');
+      expect(await contexto(), role).toMatchObject({ r: role });
+      await fim();
+    }
+    await ctx(S.t, 'nutri', { user: NUTRI });
+    expect((await tenta('select app_audit_ler_na_janela($1, $2, $3, 60)', ['patients', S.m, S.p1]))?.code).toBe('42501');
+    for (const janela of [0, 86_401, null]) {
+      expect((await tenta('select app_audit_ler_na_janela($1, $2, $3, $4)', ['chat', S.m, S.p1, janela]))?.code, String(janela)).toBe('22023');
+    }
+    expect((await tenta('select app_audit_ler_na_janela($1, null, $2, 60)', ['chat', S.p1]))?.code).toBe('22023');
+    expect(await contexto()).toEqual({ r: 'nutri', p: '', u: NUTRI });
+    await fim();
+    expect(await linhas(S.t, S.m)).toEqual([]);
+  });
+});

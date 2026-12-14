@@ -32,6 +32,19 @@ export async function auditRead(
   await recordAudit(tx, lista.map((x) => ({ ...x, acao: 'ler' as const })));
 }
 
+/**
+ * Plano 25, spec v0.5 (CH-D85, RN-453): leitura auditada UMA vez por pessoa, por registro e por janela de `janelaS` segundos —
+ * só para a foto no balão da conversa (entidade `chat`, `entidadeId` = id da mensagem). Chama `app_audit_ler_na_janela`
+ * (migration 0165, SECURITY DEFINER: a sessão de paciente não lê audit_log, então só a função deduplica), que trava por
+ * tenant, ator e mensagem, procura uma linha `ler` do mesmo ator dentro da janela e, se não houver, grava como recordAudit.
+ * Só a sessão `nutri` e a de paciente com conta (do próprio paciente); as outras recebem 42501. Chamar na transação que leu.
+ */
+export async function auditReadNaJanela(tx: Tx, e: Omit<AuditEntry, 'acao'>, janelaS: number): Promise<void> {
+  if (e.entidadeId === null || e.patientId === null) throw new Error('auditReadNaJanela: entidadeId e patientId obrigatórios');
+  if (!Number.isInteger(janelaS) || janelaS < 1 || janelaS > 86_400) throw new Error('auditReadNaJanela: janela de 1 a 86400 s');
+  await tx.execute(sql`select app_audit_ler_na_janela(${e.entidade}, ${e.entidadeId}, ${e.patientId}::uuid, ${janelaS}::int)`);
+}
+
 export const HISTORICO_POR_PAGINA = 50;
 
 export const ACAO_ROTULO: Record<AuditAction, string> = {
