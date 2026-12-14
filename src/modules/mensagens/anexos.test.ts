@@ -12,9 +12,11 @@ import { getBoss, stopBoss } from '@/jobs/boss';
 import { PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { COTA_BYTES, resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { makeDb } from '../../../test/db';
-import { consultorioDoChat, esperarBloqueio, mensagemDoDono, naSessao, pacienteDoChat } from '../../../test/mensagens';
+import { anexoDoDono, consultorioDoChat, esperarBloqueio, mensagemDoDono, naSessao, pacienteDoChat } from '../../../test/mensagens';
 import type { TenantDeTeste } from '../../../test/pacientes';
-import { anexosEmProcessamento, caminhoDoAnexo, nomeDoAnexo, salvarAnexoDaNutri, salvarFotoDoPaciente } from './anexos';
+import { withTenant } from '@/db/tenant';
+import { auditReadNaJanela } from '@/modules/plataforma/audit';
+import { anexosEmProcessamento, caminhoDoAnexo, fotoDoAnexo, JANELA_AUDITORIA_FOTO_S, nomeDoAnexo, salvarAnexoDaNutri, salvarFotoDoPaciente } from './anexos';
 import { ANEXO_NOME_MAX, LIMITE_ANEXOS_NUTRI_DIA, LIMITE_FOTOS_DIA, MSG_MENSAGENS, MSG_PORTAL_MENSAGENS } from './constantes';
 import { pausarConversa } from './conversa';
 
@@ -254,6 +256,156 @@ describe('Plano 25 — caminhoDoAnexo (RN-454; RLS Minor 5)', () => {
     const { db, transaction } = semTransacao();
     await expect(caminhoDoAnexo({ tenantId: T.tenantId, role: 'worker' }, { patientId: randomUUID(), mensagemId: randomUUID() }, db)).rejects.toThrow('mensagens:');
     expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('Spec 25 v0.5 (CH-D85) — fotoDoAnexo: só a imagem pronta, com a auditoria por janela', () => {
+  /** As linhas `ler` da foto (entidade `chat`, a mensagem) — lidas pela sessão nutri, que lê audit_log. */
+  const daFoto = async (T: TenantDeTeste, id: string) => (await leituras(T)).filter((l) => l.entidade === 'chat' && l.entidade_id === id);
+  /** Erro do Postgres (o drizzle embrulha em `cause`). */
+  const codigoDe = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return (((e as { cause?: unknown }).cause ?? e) as { code?: string }).code ?? 'sem código';
+    }
+  };
+
+  it('painel e portal: a foto pronta → o caminho do JPEG convertido (nunca o original), com uma linha `ler` de cada pessoa', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const foto = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto_com_original');
+    const [jpeg, original] = foto.caminhos;
+    expect(await fotoDoAnexo(T.ctx, { patientId: c.p, mensagemId: foto.id }, app.db)).toBe(jpeg);
+    expect(await fotoDoAnexo(c.P, { mensagemId: foto.id }, app.db)).toBe(jpeg);
+    expect(jpeg).toContain('/chat_anexo/');
+    expect(original).toContain('/chat_anexo_original/');
+    expect(await daFoto(T, foto.id)).toEqual([
+      { entidade: 'chat', entidade_id: foto.id, patient_id: c.p, actor_user_id: T.nutriId },
+      { entidade: 'chat', entidade_id: foto.id, patient_id: c.p, actor_user_id: c.u },
+    ]);
+    expect(JANELA_AUDITORIA_FOTO_S).toBe(30 * 60);
+  });
+
+  it('PDF pronto, imagem em processamento, com falha ou removida → null e nenhum audit_log (nos dois lados)', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const pdf = (await salvarAnexoDaNutri(T.ctx, c.p, { conteudo: PDF(), nome: 'a.pdf' }, deps)) as { id: string };
+    const processando = await anexoDoDono(owner.pool, dataDir, T, c, 'processando');
+    const falhou = await anexoDoDono(owner.pool, dataDir, T, c, 'falhou_com_original');
+    const removida = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto');
+    await owner.pool.query("update chat_mensagens set anexo_status = 'removido', anexo_path = null where id = $1", [removida.id]);
+    const antes = (await leituras(T)).length;
+    for (const id of [pdf.id, processando.id, falhou.id, removida.id]) {
+      expect(await fotoDoAnexo(T.ctx, { patientId: c.p, mensagemId: id }, app.db), id).toBeNull();
+      expect(await fotoDoAnexo(c.P, { mensagemId: id }, app.db), id).toBeNull();
+    }
+    expect((await leituras(T)).length).toBe(antes);
+  });
+
+  it('outra conversa, outro consultório ou id inválido → null sem audit_log; no portal o patientId recebido é ignorado', async () => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(app.db, T);
+    const bia = await pacienteDoChat(app.db, T, { nome: 'Bia Lima' });
+    const daBia = await anexoDoDono(owner.pool, dataDir, T, bia, 'pronto');
+    const daAna = await anexoDoDono(owner.pool, dataDir, T, ana, 'pronto');
+    const outro = await consultorio();
+    const deOutro = await pacienteDoChat(app.db, outro);
+    const doOutro = await anexoDoDono(owner.pool, dataDir, outro, deOutro, 'pronto');
+    const antes = (await leituras(T)).length;
+    expect(await fotoDoAnexo(T.ctx, { patientId: ana.p, mensagemId: daBia.id }, app.db)).toBeNull(); // a da Bia pela conversa da Ana
+    expect(await fotoDoAnexo(ana.P, { patientId: bia.p, mensagemId: daBia.id }, app.db)).toBeNull(); // a Ana pedindo a da Bia
+    expect(await fotoDoAnexo(T.ctx, { patientId: deOutro.p, mensagemId: doOutro.id }, app.db)).toBeNull();
+    expect(await fotoDoAnexo(T.ctx, { patientId: ana.p, mensagemId: 'abc' }, app.db)).toBeNull();
+    expect(await fotoDoAnexo(T.ctx, { patientId: 'abc', mensagemId: daAna.id }, app.db)).toBeNull();
+    expect((await leituras(T)).length).toBe(antes);
+    expect(await daFoto(outro, doOutro.id)).toEqual([]);
+    // o patientId de outro paciente na chamada do portal não muda nada: vale o da sessão
+    expect(await fotoDoAnexo(ana.P, { patientId: bia.p, mensagemId: daAna.id }, app.db)).toBe(daAna.caminhos[0]);
+    expect(await daFoto(T, daAna.id)).toEqual([{ entidade: 'chat', entidade_id: daAna.id, patient_id: ana.p, actor_user_id: ana.u }]);
+  });
+
+  it('janela: a 1ª leitura grava 1; a 2ª dentro da janela, 0; outra pessoa grava a sua; depois da janela, 1 de novo', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const B = await outraNutri(T);
+    const foto = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto');
+    const abrir = (ctx: TenantContext) => fotoDoAnexo(ctx, { patientId: c.p, mensagemId: foto.id }, app.db);
+    await abrir(T.ctx);
+    expect(await daFoto(T, foto.id)).toHaveLength(1);
+    await abrir(T.ctx);
+    await abrir(T.ctx);
+    expect(await daFoto(T, foto.id)).toHaveLength(1);
+    await abrir(B); // outra nutricionista
+    await abrir(c.P); // o paciente (a sessão dele não lê audit_log: a função deduplica por ele)
+    await abrir(c.P);
+    expect((await daFoto(T, foto.id)).map((l) => l.actor_user_id).sort()).toEqual([T.nutriId, B.actorUserId, c.u].sort());
+    // a linha da nutricionista passa da janela (o dono envelhece a linha): a próxima abertura grava de novo, só a dela
+    await owner.pool.query(
+      `update audit_log set criado_em = criado_em - make_interval(secs => $3) where tenant_id = $1 and entidade_id = $2 and actor_user_id = $4`,
+      [T.tenantId, foto.id, JANELA_AUDITORIA_FOTO_S + 1, T.nutriId],
+    );
+    await abrir(T.ctx);
+    await abrir(c.P);
+    const linhas = await daFoto(T, foto.id);
+    expect(linhas).toHaveLength(4);
+    expect(linhas.filter((l) => l.actor_user_id === T.nutriId)).toHaveLength(2);
+    // a sessão de paciente segue sem ler audit_log (paciente_sem_leitura)
+    expect(await naSessao(app.db, c.P, sql`select 1 from audit_log`)).toEqual([]);
+  });
+
+  it('duas buscas da mesma pessoa ao mesmo tempo gravam UMA linha: a segunda espera a trava da primeira e acha a linha dela', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const foto = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto');
+    const presa = async () => {
+      for (let i = 0; i < 500; i++) {
+        const r = await owner.pool.query(
+          "select 1 from pg_locks where locktype = 'advisory' and not granted and objsubid = 2 and classid = hashtext('audit-ler-na-janela')::oid",
+        );
+        if (r.rowCount) return;
+        await new Promise((ok) => setTimeout(ok, 10));
+      }
+      throw new Error('a segunda não ficou presa na trava da janela');
+    };
+    let segunda!: Promise<string | null>;
+    await withTenant(
+      c.P,
+      async (tx) => {
+        await auditReadNaJanela(tx, { entidade: 'chat', entidadeId: foto.id, patientId: c.p }, JANELA_AUDITORIA_FOTO_S);
+        segunda = fotoDoAnexo(c.P, { mensagemId: foto.id }, app.db);
+        await presa();
+      },
+      app.db,
+    );
+    expect(await segunda).toBe(foto.caminhos[0]);
+    expect(await daFoto(T, foto.id)).toEqual([{ entidade: 'chat', entidade_id: foto.id, patient_id: c.p, actor_user_id: c.u }]);
+    // e sem a trava segurada: as duas ao mesmo tempo, uma linha
+    const outra = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto');
+    await Promise.all([1, 2, 3].map(() => fotoDoAnexo(T.ctx, { patientId: c.p, mensagemId: outra.id }, app.db)));
+    expect(await daFoto(T, outra.id)).toHaveLength(1);
+  });
+
+  it('a recepção (e o worker) → Error antes da transação; no banco, a função recusa a recepção, o worker, o paciente sem conta e o de outro paciente (42501)', async () => {
+    const T = await consultorio();
+    const c = await pacienteDoChat(app.db, T);
+    const bia = await pacienteDoChat(app.db, T, { nome: 'Bia Lima' });
+    const foto = await anexoDoDono(owner.pool, dataDir, T, c, 'pronto');
+    const { db, transaction } = semTransacao();
+    const recepcao: TenantContext = { tenantId: T.tenantId, role: 'recepcao', actorUserId: randomUUID() };
+    await expect(fotoDoAnexo(recepcao, { patientId: c.p, mensagemId: foto.id }, db)).rejects.toThrow('mensagens:');
+    await expect(fotoDoAnexo({ tenantId: T.tenantId, role: 'worker' }, { patientId: c.p, mensagemId: foto.id }, db)).rejects.toThrow('mensagens:');
+    await expect(fotoDoAnexo({ tenantId: T.tenantId, role: 'paciente', patientId: c.p, semConta: true }, { mensagemId: foto.id }, db)).rejects.toThrow('mensagens:');
+    expect(transaction).not.toHaveBeenCalled();
+    const chamar = (ctx: TenantContext, patientId = c.p, entidade = 'chat') =>
+      naSessao(app.db, ctx, sql`select app_audit_ler_na_janela(${entidade}, ${foto.id}, ${patientId}::uuid, 60)`);
+    expect(await codigoDe(chamar(recepcao))).toBe('42501');
+    expect(await codigoDe(chamar({ tenantId: T.tenantId, role: 'worker' }))).toBe('42501');
+    expect(await codigoDe(chamar({ tenantId: T.tenantId, role: 'paciente', patientId: c.p, semConta: true }))).toBe('42501');
+    expect(await codigoDe(chamar(bia.P, c.p))).toBe('42501'); // a Bia gravando como se lesse a foto da Ana
+    expect(await codigoDe(chamar(T.ctx, c.p, 'patients'))).toBe('42501'); // só a entidade chat
+    expect(await daFoto(T, foto.id)).toEqual([]);
   });
 });
 

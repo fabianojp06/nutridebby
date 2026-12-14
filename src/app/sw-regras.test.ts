@@ -314,6 +314,29 @@ describe('Plano 25 (T7): /p/mensagens fora do cache e do plano guardado', () => 
   });
 });
 
+describe('Spec 25 v0.5 (CH-D85, CH-D46): a rota /foto da conversa nunca vai para o cache do service worker', () => {
+  it('portal e painel, como <img> (no-cors), fetch ou navegação: nenhuma regra do SW casa (só rede), e a resposta nunca é guardada', () => {
+    const ID = '0b6f8f1e-3c1a-4f7e-9d2a-1a2b3c4d5e6f';
+    for (const rota of [`/api/p/mensagens/anexos/${ID}/foto`, `/api/painel/mensagens/${ID}/anexos/${ID}/foto`]) {
+      const u = new URL(`${O}${rota}`);
+      for (const modo of ['no-cors', 'cors', 'same-origin', 'navigate'] as RequestMode[]) {
+        expect(ehPaginaDoPlano(u, modo, O), `${rota} ${modo}`).toBe(false);
+        expect(ehConversaDoPortal(u, modo, O), `${rota} ${modo}`).toBe(false);
+        expect(ehNavegacaoDoPortal(u, modo, O), `${rota} ${modo}`).toBe(false);
+      }
+      expect(podeGuardarPlano(resposta({ url: `${O}${rota}`, tipo: 'image/jpeg' }), O), rota).toBe(false);
+      // o destino do 303 também não
+      expect(podeGuardarPlano(resposta({ url: `${O}/api/arquivos?c=x&e=1&s=y`, tipo: 'image/jpeg' }), O)).toBe(false);
+    }
+  });
+
+  it('sw.ts: nenhuma regra por imagem/destino nem estratégia que guarda (CacheFirst, StaleWhileRevalidate); só /p/plano vai para o cache', () => {
+    const sw = readFileSync('src/app/sw.ts', 'utf8');
+    expect(sw).not.toMatch(/CacheFirst|StaleWhileRevalidate|destination|\/api\/|\/foto/);
+    expect([...sw.matchAll(/\.put\(([^,]+),/g)].map((m) => m[1].trim())).toEqual(['URL_PLANO']);
+  });
+});
+
 // SUS-112: o `reloadOnOnline` padrão do Serwist recarregava qualquer página do portal quando a rede voltava e apagava o que o
 // paciente digitava. A regra é por PERMISSÃO: só o documento que é a cópia offline de "Meu plano" recarrega — nunca uma lista
 // de rotas excluídas (a do Plano 25 só excluía /p/mensagens, e o questionário do Plano 27 continuava perdendo as respostas).
