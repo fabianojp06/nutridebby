@@ -215,9 +215,9 @@ test.describe('bioimpedância, laudo, foto, edição com versão e exclusão (US
   });
 });
 
-// Plano 21 (T11/T12, RN-356 a RN-363): o gasto energético. IP 10.9.21.20. Só fórmulas validadas (Mifflin): Katch-McArdle,
-// EER, atividades, injúria e regra de bolso entram no caso feliz no PR que ligar cada uma (AF-D67). NÃO rodado no PR 3
-// (sem runner de e2e na sessão): conferir no CI.
+// Plano 21 (T11/T12, RN-356 a RN-363): o gasto energético. IP 10.9.21.20. O caso feliz usa o Mifflin; as fórmulas ligadas em
+// 13/12/2026 (Katch-McArdle, EER, Tinsley, atividades) não mudam estes passos, e o caso feliz delas entra em outro PR (AF-D67).
+// NÃO rodado (sem runner de e2e na sessão): conferir no CI.
 test.describe('gasto energético: Mifflin salvo com objetivo, filtro Atleta e "Cálculos salvos" (US-343, US-345)', () => {
   let nutri: Page;
   let prontuario = '';

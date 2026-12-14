@@ -761,7 +761,7 @@ Cenário: Fórmula que não se aplica
   Dado um paciente de 18 anos
   Então as linhas do EER mostram "—" e "Precisa de 19 anos ou mais."
   Dado um paciente de 64 anos
-  Então a linha "Henry e Rees (1991)" mostra "—" e "Sem equação para esta faixa etária." (faixa a conferir na P-08)
+  Então a linha "Henry e Rees (1991)" mostra "—" e "Sem equação para esta faixa etária." (o código não calcula a partir de 60 anos; as faixas de 18 a 30 e de 30 a 60 anos aguardam conferência da fonte; a fórmula segue desligada)
 
 Cenário: EER
   Quando escolho "EER/IOM (2005)"
@@ -790,7 +790,7 @@ Cenário: Aviso de população
   Dado um paciente de 80 anos
   Então "Mifflin-St Jeor (1990)" mostra "Fora da população em que a fórmula foi criada (19 a 78 anos)." sem bloquear
   Dado IMC 31 no EER/IOM (2005)
-  Então vejo o aviso de população "IMC de 25 ou mais: o relatório tem equações próprias para essa faixa." até a P-08 decidir (AF-D23)
+  Então vejo o aviso de população "IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas." (aviso neutro, que não afirma nada sobre o relatório; AF-D23)
 
 Cenário: Salvar
   Quando toco em "Salvar cálculo"
@@ -799,7 +799,7 @@ Cenário: Salvar
 
 Cenário: Gestante
   Dado a última avaliação como Gestante com 20 semanas
-  Então só "EER/IOM (2005)" tem resultado, com "Acréscimo do 2º trimestre: 340 kcal (IOM, 2005)" (valor a conferir na P-08)
+  Então só "EER/IOM (2005)" tem resultado, com "Acréscimo do 2º trimestre: 340 kcal (IOM, 2005)" (valor conferido em 13/12/2026: IOM 2005 e relatório do IOM de 2009)
   E as outras linhas mostram "Na gestação, o sistema não calcula esta fórmula." (emenda E-4)
 ```
 
@@ -965,7 +965,7 @@ do Dietbox.
 | Gasto: filtro e tabela | legenda "Mostrar fórmulas para" · "Adulto" · "Atleta" · `formulaEscondida` "A fórmula marcada não é desta lista e foi desmarcada." · caption "Comparação das fórmulas" · colunas "Fórmula" · "TMB" · "GET" · "Referência" · "Usar" · "Salvar cálculo" · "Cálculos salvos" |
 | Gasto: fórmulas (AF-D22) | "Harris e Benedict (1919)" · "Mifflin-St Jeor (1990)" · "FAO/OMS (1985)" · "FAO/OMS/UNU (2001)" · "Schofield, peso e altura (1985)" · "Henry e Rees (1991)" · "Katch-McArdle (1996)" · "Tinsley, com massa livre de gordura (2019)" · "Tinsley, com peso (2019)" · "EER/IOM (2005)" · "EER/NASEM (2023)" · referências curtas: FAO/OMS (1985) "Equações de Schofield, só peso, coeficientes arredondados"; FAO/OMS/UNU (2001) "Equações de Schofield, só peso, coeficientes do relatório de 2004"; Schofield "Equações com peso e altura"; Henry e Rees "Populações de regiões tropicais"; Tinsley "Criada com atletas de físico (27 pessoas)." |
 | Gasto: não se aplica | "Precisa de uma avaliação com composição corporal." · "Só na aba Atleta." · `gestacaoNaoCalcula` "Na gestação, o sistema não calcula esta fórmula." (emenda E-4) · "Precisa de 19 anos ou mais." · "Sem equação para esta faixa etária." |
-| EER | "Nível de atividade" ("Sedentário", "Pouco ativo", "Ativo", "Muito ativo") · `eerTotal` "O EER já é o gasto total: o fator de atividade, as atividades e o fator de injúria não se aplicam." · aviso "IMC de 25 ou mais: o relatório tem equações próprias para essa faixa." · erro "Escolha o nível de atividade." · gestante "Acréscimo do {n}º trimestre: {x} kcal (IOM, 2005)" |
+| EER | "Nível de atividade" ("Sedentário", "Pouco ativo", "Ativo", "Muito ativo") · `eerTotal` "O EER já é o gasto total: o fator de atividade, as atividades e o fator de injúria não se aplicam." · aviso "IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas." · erro "Escolha o nível de atividade." · gestante "Acréscimo do {n}º trimestre: {x} kcal (IOM, 2005)" |
 | MLG | `origemMlg` "Massa livre de gordura: {x} kg, da avaliação de {dd/mm/aaaa} ({método} — {protocolo})" · erro "Escolha uma avaliação deste paciente com composição corporal." (quando o id oculto não confere) · estado vazio com o link "Registrar avaliação" |
 | Estimados no gasto | "Peso: {x} kg (estimado)" · "Altura: {x} cm (estimado)" |
 | Atividades | "Atividades físicas" · "Incluir atividade" · "Atividade" · "Minutos por dia" · "Dias por semana" · "Remover" · "Parcela das atividades: {n} kcal por dia" · aviso `semExercicioNoFator` "Ao somar atividades, o fator de atividade vai até {teto} e não inclui o exercício." (emenda E-4) · erros "Com atividades somadas, o fator de atividade vai até {teto}." · "Atividade indisponível." · "Minutos por dia deve estar entre 5 e 600" · "Dias por semana deve estar entre 1 e 7" · "Até 10 atividades." |
@@ -1698,7 +1698,7 @@ A crítica foi aplicada quase toda, e cada ajuste está marcado "*Acertada pela 
 - **Entidade de auditoria das versões (crítica §4.6): aceita com nome próprio**, `antropometria_versoes`, separada da
   dos arquivos.
 - **Teto do fator de atividade com atividades e do fator de injúria (crítica §2.11 e §2.12): aceitos com ajuste.** O
-  1,40 vale até a P-08 confirmar, e o CHECK do banco da injúria é largo (o teto vem da lista validada).
+  1,40 valia até a P-08 confirmar (confirmado em 13/12/2026 como decisão clínica, sem referência publicada), e o CHECK do banco da injúria é largo (o teto vem da lista validada).
 - **"Anexar laudo do equipamento" (crítica §6.1): aceito como tipo da linha** (`laudo_equipamento`, no máximo 1, conta
   nos 5 anexos); o tipo de `stored_files` continua `avaliacao_anexo`.
 
@@ -1857,15 +1857,17 @@ plano próprios (`2026-11-24-nutridebby-21b-laudo-balanca`); entrou na `main` do
 ### 21.2 Dormente por desenho (portão por fórmula, AF-D34)
 
 Cada item abaixo tem `validada: false` no código: não aparece na tela, o servidor o recusa e ligar é um PR de uma linha
-com o exemplo do artigo em `formulas-portao.test.ts`. O que liga depende da P-08 (a Debby confere a fonte item a item).
+com o exemplo do artigo em `formulas-portao.test.ts`. O que liga depende da P-08 (a Debby confere a fonte item a item). A
+tabela abaixo foi atualizada em 13/12/2026, depois que a clínica da Debby deu a conferência clínica (AF-P1) e cada
+coeficiente, MET e acréscimo foi conferido contra a referência; o que a conferência não sustentou ficou desligado.
 
 | Grupo | Validado e ligado | Dormente |
 |---|---|---|
-| Fórmulas de gasto | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985) | FAO/OMS/UNU (2001), Schofield, Henry e Rees, Katch-McArdle, Tinsley (MLG e peso) e as duas do EER |
-| EER/IOM (2005) e EER/NASEM (2023) | nenhum | Só ligam com o PR 3 estável em produção (R-338) e depois da P-08; na gestação, só o EER/IOM (2005) (RN-362) |
+| Fórmulas de gasto | Harris e Benedict (1919), Mifflin-St Jeor (1990), FAO/OMS (1985); **ligadas em 13/12/2026 (P-08, ligação de gasto):** FAO/OMS/UNU (2001), Katch-McArdle (1996), Tinsley (MLG e peso, 2019) | Schofield com peso e altura (só 2 dos 6 conjuntos de coeficientes foram confirmados em fonte); Henry e Rees (1991): aguarda conferência da fonte (coeficientes F 30-59 e faixas etárias não confirmados) |
+| EER/IOM (2005) e EER/NASEM (2023) | **Ligados em 13/12/2026** (PR 3 em produção desde 06/12/2026 sem incidente; coeficientes conferidos); na gestação, só o EER/IOM (2005) (RN-362) | EER/NASEM (2023) na gestação e as equações próprias do IMC de 25 ou mais (§21.3) |
 | Composição | JP 3 e JP 7 (com Siri) | Guedes, Durnin e Womersley, Faulkner, Petroski, Weltman e o fracionamento em quatro massas |
-| Modo Atleta | O filtro Adulto/Atleta existe | A aba Atleta só mostra o que estiver validado: Katch-McArdle e Tinsley dormentes |
-| Atividades com MET, teto do fator, regra de bolso, fator de injúria | nenhum | Toda a lista (13 atividades, 4 motivos de injúria): a seção só aparece com item validado |
+| Modo Atleta | O filtro Adulto/Atleta; Katch-McArdle e as duas de Tinsley ligados em 13/12/2026 | Nada |
+| Atividades com MET, teto do fator, regra de bolso, fator de injúria | **Ligados em 13/12/2026:** as 13 atividades (MET e código conferidos na tabela do Compêndio de 2011) e o teto 1,40 (decisão clínica do plano, sem referência publicada, aceita pela clínica) | Os 4 motivos de injúria (as faixas de Long et al., 1979 divergem entre as reproduções; o resumo do artigo não traz números) e a regra de bolso (sem referência verificável, AF-D30) |
 
 Divergência a confirmar com o dono: o pedido de fechamento tratava "VENTA" (energia para o objetivo, AF-D28) como
 dormente. No código, só as atividades, o fator de injúria e a regra de bolso dependem de lista validada; a energia para o
@@ -1881,13 +1883,13 @@ equações próprias para IMC de 25 ou mais (AF-D23); dobras cruas da gestante (
 
 | ID | Com quem | O quê | Enquanto isso |
 |---|---|---|---|
-| AF-P1 | Debby (P-08) | Apêndice com fonte e exemplo, item a item (as listas da §21.2): é o portão AF-D34 de cada fórmula | Itens dormentes; ligar = PR de uma linha |
+| AF-P1 | Debby (P-08) | Apêndice com fonte e exemplo, item a item (as listas da §21.2): é o portão AF-D34 de cada fórmula | Gasto ligado em 13/12/2026, salvo Schofield com peso e altura, injúria e regra de bolso; composição e ferramentas seguem dormentes; ligar = PR de uma linha |
 | AF-P2 | Advogado (E-09, itens 2 a 6 da §10) | Termo do paciente e fotos, direito de imagem, bloqueio das fotos, justificativa fora da cópia do titular, texto livre desidentificado | Termo 1.0 sem mudança; R-342 se a resposta pedir o termo 1.1 antes das fotos |
 | AF-P3 | CRN-3 (CRN-P21-1 a 3) | Foto do corpo como prontuário; relatório com valores lidos pela IA; referência da gestante | A faixa de ganho é a de Surita et al. (2023) |
 | AF-P5 | Dono e Debby | Textos da Central de Ajuda e do manual guiado: rascunhos (`MSG_GASTO_TELA`, guia `avaliacao-fisica`) | Guia v3 publicado como rascunho |
 
 ### 21.5 Riscos que seguem abertos
 
-R-330 (coeficiente errado): fechado enquanto o portão valer; reabre a cada fórmula ligada. R-338: o EER só liga com o PR 3
-estável. R-346: a volta atrás para antes do PR 1 deixa fotos de titular anonimizado no disco até a imagem nova voltar (a
+R-330 (coeficiente errado): fechado enquanto o portão valer; reabre a cada fórmula ligada. R-338: o EER só ligava com o PR 3
+estável; ligou em 13/12/2026, com o PR 3 em produção desde 06/12/2026. R-346: a volta atrás para antes do PR 1 deixa fotos de titular anonimizado no disco até a imagem nova voltar (a
 varredura diária limpa). Runbook: `docs/operacao/avaliacao-fisica.md`.

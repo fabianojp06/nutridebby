@@ -363,9 +363,10 @@ export const GUIAS: readonly Guia[] = [
     // Plano 21 (AF-D54): antes do `prontuario`, que casa todas as abas (o primeiro que casa ganha); o `prontuario` fica na
     // versão 3. RASCUNHO para o revisor-interface e a Debby (AF-P5). Versão 2 (T11): o gasto energético (filtro Adulto/Atleta,
     // comparação das fórmulas); só acrescenta itens e passos. Versão 3 (fechamento, T12): fotos e anexos, "Comparar fotos", a
-    // energia para o objetivo e o aviso de que o que ainda não foi conferido não aparece na tela.
+    // energia para o objetivo e o aviso de que o que ainda não foi conferido não aparece na tela. Versão 4 (13/12/2026): a P-08
+    // ligou as fórmulas de gasto, as atividades e o teto; o item diz o que há e o que segue desligado (+1 sobre a main).
     id: 'avaliacao-fisica',
-    versao: 3,
+    versao: 4,
     padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
@@ -390,7 +391,9 @@ export const GUIAS: readonly Guia[] = [
             // Fechamento do Plano 21 (T12): PR 2 (fotos e anexos) e PR 3 (energia para o objetivo, itens ainda não conferidos)
             'Em "Fotos e anexos" cabem até 5 fotos (uma por posição) e até 5 anexos por avaliação, só para a equipe: nem o app do paciente nem a IA recebem esses arquivos. Antes de incluir foto, marque que o paciente concordou. "Comparar fotos" mostra duas avaliações lado a lado, só na tela, sem baixar nem imprimir.',
             'Em "Energia para o objetivo", informe o peso desejado e o prazo: o sistema mostra uma estimativa em kcal por dia, calculada a partir do gasto energético. É uma estimativa de cálculo, e a decisão sobre a meta continua sendo sua.',
-            'Algumas fórmulas, atividades físicas, fatores e ferramentas só aparecem na tela depois de conferidos pela equipe do NutriDebby. O que não aparece ainda não foi liberado.',
+            // Versão 4 (ligação da P-08, 13/12/2026): o que o gasto energético passou a trazer e o que segue fora da tela
+            'Em Gasto energético, a tabela traz as fórmulas já conferidas: Harris-Benedict, Mifflin-St Jeor, FAO/OMS (1985 e 2001), Katch-McArdle, EER (IOM 2005 e NASEM 2023) e, na aba Atleta, Tinsley. O EER pede o "Nível de atividade" e já é o gasto total. Em "Atividades físicas", a lista fechada soma o exercício, e o fator de atividade vai até 1,40.',
+            'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDebby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
             // Plano 21B (PR 4): a leitura do relatório da balança, sem subir a versão (LB-D31)
             ITEM_GUIA_LEITURA_BIA,
           ],

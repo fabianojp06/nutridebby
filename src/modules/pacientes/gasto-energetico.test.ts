@@ -8,7 +8,7 @@ import { anthropometry, auditLog, energyCalcs } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { registrarAntropometria, entradaDoFormulario } from './antropometria';
 import { MSG_CADASTRO_INCOMPLETO, PacienteNaoEncontradoError } from './base';
-import { ATIVIDADES, calcularGasto, FATORES_INJURIA, FORMULAS, kcal, TETO_FATOR_COM_ATIVIDADES, tmb } from './formulas';
+import { ATIVIDADES, calcularGasto, FATORES_INJURIA, FORMULAS, kcal, TETO_FATOR_COM_ATIVIDADES } from './formulas';
 import { GastoError, listarCalculos, medidasRecentes, MSG_GASTO, salvarCalculo, ultimaComComposicao } from './gasto-energetico';
 
 const app = makeDb(inject('appDatabaseUrl'));
@@ -132,19 +132,29 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
     const avaliacao = await avaliar(T, p.id, {});
-    const validadas = FORMULAS.filter((f) => f.validada);
-    expect(validadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms']);
+    // as de TMB que não pedem MLG nem nível (a MLG e o EER têm testes próprios abaixo)
+    const validadas = FORMULAS.filter((f) => f.validada && !f.daGetDireto && !f.entradas.includes('mlg'));
+    expect(validadas.map((f) => f.id)).toEqual(['harris_benedict', 'mifflin', 'fao_oms', 'fao_oms_2001', 'tinsley_peso']);
     for (const f of validadas) {
       const r = await salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: f.id }, deps);
       const c = await linha(T, r.id);
       expect(c, f.id).toMatchObject({ formula: f.id, versaoFormula: f.versao, anthropometryId: avaliacao, fase: 'adulto', nivelAtividade: null, mlgKg: null, atividades: [] });
-      expect(c.tmb, f.id).toBe(tmb(f.id as 'mifflin', { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35 }));
+      const esperado = calcularGasto(f.id, { sexo: 'F', pesoKg: 60, alturaCm: 165, idade: 35, mlgKg: null, nivel: null, fase: 'adulto', idadeGestacionalDias: null, imc: null }, { fator: 1.55, atividadesKcal: 0, injuria: null });
+      if (!esperado.ok) throw new Error(f.id);
+      expect(c.tmb, f.id).toBeCloseTo(esperado.tmb as number, 6); // gravado em 6 casas (RN-14)
       expect(r.objetivo).toBeNull();
     }
-    for (const id of ['fao_oms_2001', 'schofield', 'katch_mcardle', 'eer_2005', 'eer_2023']) {
+    // as não validadas (o Schofield com peso e altura e Henry e Rees, que aguarda conferência) e as que o formulário não manda por este caminho continuam recusadas
+    const desligadas = FORMULAS.filter((f) => !f.validada).map((f) => f.id);
+    expect(desligadas).toEqual(['schofield', 'henry_rees']);
+    for (const id of desligadas) {
       expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: id }, deps)), id).toEqual({ formula: MSG_GASTO.formulaIndisponivel });
     }
-    expect(await listarCalculos(T.ctx, p.id, app.db)).toHaveLength(3);
+    // desligada de novo, a fórmula volta a ser recusada (CS-331)
+    await comItem(FORMULAS, 'fao_oms_2001', { validada: false }, async () => {
+      expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, formula: 'fao_oms_2001' }, deps))).toEqual({ formula: MSG_GASTO.formulaIndisponivel });
+    });
+    expect(await listarCalculos(T.ctx, p.id, app.db)).toHaveLength(validadas.length);
   });
 
   it('nível enviado numa fórmula que não é EER: salva e não grava o nível (CHECK energy_calcs_eer_nivel)', async () => {
@@ -276,10 +286,15 @@ describe('Plano 21 (T10): salvarCalculo 2', () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
     const caminhada = [{ id: 'caminhada_moderada', minutosDia: '30', diasSemana: '5', met: '99' }];
-    expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,2', atividades: caminhada }, deps))).toEqual({ atividades: MSG_GASTO.atividadeIndisponivel });
+    // desligada, a atividade é recusada (lista fechada validada)
+    await comItem(ATIVIDADES, 'caminhada_moderada', { validada: false }, async () => {
+      expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,2', atividades: caminhada }, deps))).toEqual({ atividades: MSG_GASTO.atividadeIndisponivel });
+    });
     await comItem(ATIVIDADES, 'caminhada_moderada', { validada: true }, async () => {
       // sem o teto validado, a seção não existe
-      expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,2', atividades: caminhada }, deps))).toEqual({ atividades: MSG_GASTO.atividadeIndisponivel });
+      await comItem([TETO_FATOR_COM_ATIVIDADES], 'teto_fator_atividades', { validada: false }, async () => {
+        expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,2', atividades: caminhada }, deps))).toEqual({ atividades: MSG_GASTO.atividadeIndisponivel });
+      });
       await comItem([TETO_FATOR_COM_ATIVIDADES], 'teto_fator_atividades', { validada: true }, async () => {
         expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,55', atividades: caminhada }, deps))).toEqual({ fator: MSG_GASTO.fatorAcimaDoTeto('1,40') });
         expect(await erros(salvarCalculo(T.ctx, T.tenant, p.id, { ...MIFFLIN, fator: '1,2', atividades: Array(11).fill(caminhada[0]) }, deps))).toEqual({ atividades: MSG_GASTO.ateDezAtividades });

@@ -49,7 +49,7 @@ const DA_SPEC: Record<string, Esperado> = {
   nivelLegenda: 'Nível de atividade',
   niveis: { sedentario: 'Sedentário', pouco_ativo: 'Pouco ativo', ativo: 'Ativo', muito_ativo: 'Muito ativo' },
   eerTotal: 'O EER já é o gasto total: o fator de atividade, as atividades e o fator de injúria não se aplicam.',
-  eerImc25: 'IMC de 25 ou mais: o relatório tem equações próprias para essa faixa.',
+  eerImc25: 'IMC de 25 ou mais: o app calcula o EER com a mesma equação das demais faixas.',
   escolhaNivel: 'Escolha o nível de atividade.',
   acrescimoGestacao: f(['{n}', '{x}'], 'Acréscimo do {n}º trimestre: {x} kcal (IOM, 2005)'),
   // MLG

@@ -492,7 +492,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(3); // 3 = fechamento (T12: fotos e anexos, energia para o objetivo, itens não conferidos); 2 = T11 (o gasto energético; só acrescenta)
+    expect(g.versao).toBe(4); // 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
@@ -837,6 +837,13 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     for (const b of ['"Fotos e anexos"', '"Comparar fotos"', '"Energia para o objetivo"']) expect(af, b).toContain(b);
     expect(af).not.toMatch(/diagnóstic|laudo clínico|trata(r|mento) de/i);
   });
+  // Ligação da P-08 (13/12/2026): o guia sobe UMA vez, sobre a versão da main (3), e diz o que a tela do gasto passou a trazer
+  it('Ligação do gasto: "avaliacao-fisica" v4 lista as fórmulas liberadas e o que segue fora, sem promessa de conduta', () => {
+    const af = textosDoGuia(GUIAS.find((x) => x.id === 'avaliacao-fisica')!).join(' ');
+    for (const b of ['Katch-McArdle', 'EER (IOM 2005 e NASEM 2023)', 'Tinsley', '"Nível de atividade"', '"Atividades físicas"', '"Fator de injúria"']) expect(af, b).toContain(b);
+    expect(af).not.toContain('Algumas fórmulas, atividades físicas, fatores e ferramentas só aparecem');
+    expect(af).not.toMatch(/diagnóstic|recomend|\bideal\b/i);
+  });
   // Fechamento do Plano 26 (T12): cada guia sobe UMA vez, sobre a versão da main (4b9aa0f5)
   it('Fechamento do Plano 26 (T12): "configuracoes" v18 cita a "Equipe"; "financeiro" v3 cita a permissão da recepção; a Segurança da nutricionista não muda', () => {
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
@@ -864,10 +871,10 @@ describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatór
     expect(ITEM_GUIA_LEITURA_BIA).not.toMatch(/diagn[óo]stic|recomend|\bideal\b|\bmeta\b/i);
   });
 
-  it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão (continua a 3 do Plano 21) e sem passo de tour para o painel', () => {
+  it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão por si (a 4 vem da ligação do gasto) e sem passo de tour para o painel', () => {
     expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(true); // PR 4: ligada, e o guia diz o que a tela mostra
     expect(perguntas()).toContain(ITEM_GUIA_LEITURA_BIA);
-    expect(guia().versao).toBe(3);
+    expect(guia().versao).toBe(4); // 3 do Plano 21 + 1 da ligação das fórmulas de gasto (13/12/2026); o item da BIA não subiu a versão
     expect(guia().passos.map((p) => p.alvo)).not.toContain('leitura-bia');
   });
 });
