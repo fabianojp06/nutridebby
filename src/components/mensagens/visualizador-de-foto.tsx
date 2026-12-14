@@ -20,7 +20,7 @@
  * Cores: tela cheia escura nos dois temas (a foto pede fundo escuro), então o fundo é um `rgb()` literal (como o `backdrop`
  * do `<Dialogo>`) e o texto/controles são brancos, sem token do tema.
  */
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
 import { alvoDoFocoAoFechar, aoFecharPeloNavegador, devolveFocoAoDesmontar } from '@/components/dialogo-fechar';
 import {
@@ -80,6 +80,7 @@ export function VisualizadorDeFoto({
   const devolvido = useRef(false);
   const idTitulo = `${useId()}-titulo`;
   const idDica = `${useId()}-dica`;
+  const [anuncio, setAnuncio] = useState('');
 
   useEffect(() => {
     aoFecharAgora.current = aoFechar;
@@ -151,7 +152,10 @@ export function VisualizadorDeFoto({
       <h2 id={idTitulo} className="sr-only">
         {titulo}
       </h2>
-      {aberto && <Conteudo src={src} titulo={titulo} textos={textos} idDica={idDica} aoFechar={() => aoFecharAgora.current()} />}
+      {aberto && <Conteudo src={src} titulo={titulo} textos={textos} idDica={idDica} aoFechar={() => aoFecharAgora.current()} aoAnunciar={setAnuncio} />}
+      <p role="status" className="sr-only">
+        {aberto ? anuncio : ''}
+      </p>
     </dialog>
   );
 }
@@ -163,12 +167,14 @@ function Conteudo({
   textos,
   idDica,
   aoFechar,
+  aoAnunciar,
 }: {
   src: string;
   titulo: string;
   textos: TextosDoVisualizador;
   idDica: string;
   aoFechar: () => void;
+  aoAnunciar: (texto: string) => void;
 }) {
   const [estado, setEstado] = useState<Estado>(ESTADO_INICIAL);
   /** Transição só nos botões e no teclado; durante o gesto, o transform acompanha o dedo sem atraso. */
@@ -295,17 +301,29 @@ function Conteudo({
     if (semZoom(estadoRef.current) && foraDaImagem({ x: e.clientX - esq, y: e.clientY - topo }, caixa, { largura: img?.naturalWidth ?? 0, altura: img?.naturalHeight ?? 0 })) aoFechar();
   };
 
-  const aoTeclarNoVisualizador = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl/Cmd + "+"/"-" é o zoom do navegador
-    const novo = aoTeclar(estadoRef.current, e.key, medir().caixa);
-    if (!novo) return;
-    e.preventDefault();
-    aplicar(novo, true);
-  };
+  // As teclas valem no <dialog> inteiro (depois de clicar ou arrastar o palco, o foco fica no próprio <dialog>, fora da div interna).
+  useEffect(() => {
+    const d = palco.current?.closest('dialog');
+    if (!d) return;
+    const aoTeclarNoVisualizador = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl/Cmd + "+"/"-" é o zoom do navegador
+      const novo = aoTeclar(estadoRef.current, e.key, medir().caixa);
+      if (!novo) return;
+      e.preventDefault();
+      aplicar(novo, true);
+    };
+    d.addEventListener('keydown', aoTeclarNoVisualizador);
+    return () => d.removeEventListener('keydown', aoTeclarNoVisualizador);
+  }, [aplicar, medir]);
+
+  // A região viva fica sempre montada no <dialog> (pai); aqui só se manda o texto do zoom.
+  useEffect(() => {
+    aoAnunciar(textos.zoom(porcentagem(estado.escala)));
+  }, [estado.escala, textos, aoAnunciar]);
 
   const mover = estado.escala > 1;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={aoTeclarNoVisualizador}>
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 p-3">
         <button type="button" className={BOTAO} aria-disabled={estado.escala <= 1 || undefined} onClick={() => aplicar(reduzirUmPasso(estadoRef.current, medir().caixa), true)}>
           {textos.reduzir}
@@ -350,9 +368,6 @@ function Conteudo({
       </div>
       <p id={idDica} className="shrink-0 p-3 text-center text-sm">
         {textos.dica}
-      </p>
-      <p role="status" className="sr-only">
-        {textos.zoom(porcentagem(estado.escala))}
       </p>
     </div>
   );

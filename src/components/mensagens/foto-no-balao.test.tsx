@@ -46,6 +46,7 @@ describe('FotoNoBalao (HTML do servidor)', () => {
     const h = html();
     expect(h).toContain('<dialog');
     expect(h).toMatch(/aria-labelledby="[^"]+"/);
+    expect(h).toMatch(/<p(?=[^>]*role="status")[^>]*><\/p>/); // a região viva sempre montada, vazia
     expect(h).toContain('Foto enviada por Você em 12/12 às 10:30</h2>');
     expect(h).not.toMatch(/baixar|compartilhar|download/i);
   });

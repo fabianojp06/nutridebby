@@ -1064,11 +1064,23 @@ test('CH-D85: o visualizador abre com mouse e com Enter; foco em Fechar, Tab pre
   await expect(dialogo).toBeVisible();
   await expect(dialogo).toHaveAccessibleName(/^Foto enviada por .+ em \d{2}\/\d{2} às \d{2}:\d{2}$/);
   await expect(dialogo.getByRole('button', { name: 'Fechar' })).toBeFocused();
-  // Tab preso: depois de percorrer todos os controles, o foco continua dentro do diálogo
+  // Tab preso: no Chromium o Tab pode passar pelo <body> (o fundo está inerte) e volta ao diálogo; o foco nunca chega a um
+  // elemento da conversa por trás
   for (let i = 0; i < 8; i++) {
     await nutri.keyboard.press('Tab');
-    expect(await nutri.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+    expect(await nutri.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog[open]'))).toBe(true);
   }
+  await dialogo.getByRole('button', { name: 'Fechar' }).focus();
+  // alvos de pelo menos 44 px
+  for (const b of await dialogo.getByRole('button').all()) {
+    const c = (await b.boundingBox())!;
+    expect(c.width, await b.innerText()).toBeGreaterThanOrEqual(44);
+    expect(c.height, await b.innerText()).toBeGreaterThanOrEqual(44);
+  }
+  // movimento reduzido: sem transição na foto
+  await nutri.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await dialogo.locator('img').evaluate((e) => getComputedStyle(e).transitionDuration)).toBe('0s');
+  await nutri.emulateMedia({ reducedMotion: 'no-preference' });
   // +, - e 0 mudam o transform; a região viva anuncia
   const viva = dialogo.getByRole('status');
   await expect(viva).toHaveText('Zoom 100%');
@@ -1136,10 +1148,14 @@ test('CH-D85 (com `pnpm worker`): a paciente envia uma foto — "Enviando foto�
     const texto = `Meu prato de hoje ${Date.now()}`;
     await paciente.getByLabel(NO_APP.campo).fill(texto);
     await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'prato.png', mimeType: 'image/png', buffer: PNG_E2E() });
+    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toBeVisible();
     await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
     const minha = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
     await expect(minha).toContainText('Enviando foto…');
     await expect(miniatura(minha)).toHaveCount(0);
+    // enviou: o campo esvazia e a prévia sai
+    await expect(paciente.getByLabel(NO_APP.campo)).toHaveValue('');
+    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toHaveCount(0);
     await expect
       .poll(
         async () => {
@@ -1186,19 +1202,23 @@ test('CH-D85: axe com o visualizador aberto, nos temas claro e escuro, a 360 px 
   } finally {
     await paciente.context().close();
   }
-  for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light']] as const) {
-    for (const largura of [1280, 360]) {
-      await escolherTema(nutri, tema);
-      await nutri.emulateMedia({ colorScheme: aparelho });
-      await nutri.setViewportSize({ width: largura, height: 800 });
-      await nutri.goto(url);
-      const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
-      await miniatura(item).click();
-      await expect(nutri.locator('dialog[open]').getByRole('button', { name: 'Fechar' })).toBeFocused();
-      await expect.poll(() => nutri.locator('dialog[open] img').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
-      for (const v of await violacoes(nutri)) falhas.push(`painel ${tema} ${largura}px — ${v}`);
-      await nutri.keyboard.press('Escape');
+  try {
+    for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light']] as const) {
+      for (const largura of [1280, 360]) {
+        await escolherTema(nutri, tema);
+        await nutri.emulateMedia({ colorScheme: aparelho });
+        await nutri.setViewportSize({ width: largura, height: 800 });
+        await nutri.goto(url);
+        const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+        await miniatura(item).click();
+        await expect(nutri.locator('dialog[open]').getByRole('button', { name: 'Fechar' })).toBeFocused();
+        await expect.poll(() => nutri.locator('dialog[open] img').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+        for (const v of await violacoes(nutri)) falhas.push(`painel ${tema} ${largura}px — ${v}`);
+        await nutri.keyboard.press('Escape');
+      }
     }
+  } finally {
+    await escolherTema(nutri, 'Igual ao aparelho');
   }
   await nutri.setViewportSize({ width: 1280, height: 900 });
   await nutri.emulateMedia({ colorScheme: 'light' });
