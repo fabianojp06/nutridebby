@@ -71,11 +71,19 @@ export default async function ComposicaoPage({ params }: PageProps<'/painel/paci
       <section aria-labelledby="composicao-diferenca" className="space-y-4">
         <h2 id="composicao-diferenca" className="text-lg font-semibold">{C.diferencaTitulo}</h2>
         <p className="text-suave">{C.mesmoMetodo}</p>
-        {c.outrasFases && <p>{C.outrasFases}</p>}
+        {c.outrasFases && (
+          <p>
+            {C.outrasFases}{' '}
+            <Link href={`${base}/evolucao`} className="inline-flex min-h-11 items-center text-link underline">
+              {C.verNaEvolucao}
+            </Link>
+          </p>
+        )}
         {!c.anterior || !c.primeira ? (
           <p>{C.umaSoNaFase}</p>
         ) : (
-          <table className="w-full max-w-3xl text-left">
+          <div className="max-w-3xl overflow-x-auto focus-visible:outline-offset-[-3px]" tabIndex={0} role="region" aria-label={C.diferencaTitulo}>
+          <table className="w-full text-left">
             <caption className="sr-only">{C.diferencaTitulo}</caption>
             <thead className="text-sm text-suave">
               <tr>
@@ -96,6 +104,7 @@ export default async function ComposicaoPage({ params }: PageProps<'/painel/paci
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
 

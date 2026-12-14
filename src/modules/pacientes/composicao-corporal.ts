@@ -35,11 +35,12 @@ export const MSG_COMPOSICAO = {
   diferencaTitulo: 'Diferença para a avaliação anterior e para a primeira',
   colunaMedida: 'Medida',
   colunaUltima: 'Última',
-  colunaAnterior: (data: string) => `Anterior (${data})`,
-  colunaPrimeira: (data: string) => `Primeira (${data})`,
+  colunaAnterior: (data: string) => `Diferença para a anterior (${data})`,
+  colunaPrimeira: (data: string) => `Diferença para a primeira (${data})`,
   semDadoNaOutra: 'Não registrado nessa avaliação.',
   umaSoNaFase: 'Só há uma avaliação com bioimpedância nesta fase da vida. A diferença aparece a partir da segunda.',
   outrasFases: 'Avaliações de outra fase da vida não entram na comparação.',
+  verNaEvolucao: 'Abrir a Evolução, que filtra por fase',
   mesmoMetodo: 'A comparação vale só entre avaliações por bioimpedância da mesma fase da vida.',
   graficosTitulo: 'Gráficos',
   empilhadoTitulo: 'Massa magra e massa gorda',
@@ -50,3 +51,8 @@ export const MSG_COMPOSICAO = {
   soma: 'Soma',
   gorduraTitulo: '% de gordura por método',
 } as const;
+
+/** A unidade da DIFERENÇA nesta aba: pontos percentuais para o que é % ("−1,0 p.p."); o nível não tem unidade. Só a aba Composição usa. */
+export function unidadeDaDiferenca(unidade: CampoDaComposicao['unidade']): string {
+  return unidade === '%' ? 'p.p.' : unidade === 'nivel' ? '' : unidade;
+}

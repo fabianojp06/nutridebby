@@ -719,7 +719,7 @@ flowchart TD
 **Painel** — seção "Lembretes no app" (`data-guia="lembretes-app"`) no fim da aba Plano alimentar
 (`src/app/painel/pacientes/[id]/plano-alimentar/lembretes/`: `secao.tsx`, `lista.tsx`, `form-lembrete.tsx`, `actions.ts`);
 não há aba nova (com 12 abas, uma 13ª não caberia a 1280 px; desde o Plano 18 a ficha tem 13 — Início e Perfil no lugar do
-Resumo, "Histórico" encurtado — e uma 14ª não cabe, R-266; [§4.2.10](04-modulos-clinicos.md#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1)).
+Resumo, "Histórico" encurtado — e uma 15ª não cabe a 1280 px, R-266 (14 abas com `px-1` desde a Composição); [§4.2.10](04-modulos-clinicos.md#4210-ficha-do-paciente-início-perfil-cabeçalho-e-registro-de-seções-plano-18-pr-1)).
 
 - Primeira visão (nenhum lembrete): "Sugestão — confira e salve", com água 08:00–20:00 a cada 2 h, todos os dias, e
   refeições na hora, sem diário; só vale depois de "Salvar". A sugestão fica guardada no cliente (`ListaDeLembretes`):

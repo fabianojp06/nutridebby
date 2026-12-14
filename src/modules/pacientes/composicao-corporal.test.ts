@@ -76,7 +76,7 @@ describe('composicaoDasAvaliacoes (cartões, diferença, gráficos)', () => {
     expect(c.primeira).toEqual({ data: '2026-01-01' });
     const g = c.diferencas.find((d) => d.id === 'massa_gorda_kg')!;
     expect(g).toMatchObject({ rotulo: 'Massa gorda (kg)', ultima: '20,5 kg', anterior: '−1,5 kg', primeira: '−3,5 kg' });
-    expect(c.diferencas.find((d) => d.id === 'perc_gordura')).toMatchObject({ anterior: '−2 %', primeira: '−5 %' });
+    expect(c.diferencas.find((d) => d.id === 'perc_gordura')).toMatchObject({ anterior: '−2 p.p.', primeira: '−5 p.p.' });
     expect(c.diferencas.find((d) => d.id === 'massa_magra_kg')).toMatchObject({ anterior: '+1 kg', primeira: '+2 kg' });
   });
 

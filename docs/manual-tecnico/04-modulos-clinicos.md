@@ -802,7 +802,7 @@ no worker. O módulo usa `pacientes` (6 imports), `documentos` (2) e `plataforma
 O Início também fica ativo em `/app` e `/resumo-ia`, páginas que saem dele sem aba própria (`DO_INICIO`,
 `abas.tsx:27,47`; a `/app` é a página "No app do paciente" do PR 2). Com 13 abas, a faixa cabe a 1280 px sem rolar: o comentário de `abas.tsx`
 estima cerca de 1170 de 1232 px, e o E2E confere (`acessibilidade-painel.spec.ts`, caso "Plano 18: a faixa de abas…",
-`scrollWidth <= clientWidth` e axe sem "incomplete"). Uma 14ª aba não cabe (R-266).
+`scrollWidth <= clientWidth` e axe sem "incomplete"). Desde a aba Composição são 14 abas, que cabem a 1280 px com `px-1`; uma 15ª não cabe (R-266).
 
 **Perfil** (`perfil/page.tsx:18`) recebeu, como estavam no Resumo:
 
@@ -2652,8 +2652,8 @@ com `SerieDoApp`, sem `fase` nem `marca`).
 Regras da tela (AF-D50): os valores saem como digitados, sem cor, sem classificação e sem faixa ideal; o campo ausente não aparece
 (nem 0 nem traço); na diferença, o campo que a outra avaliação não tem mostra "Não registrado nessa avaliação.". O gráfico de %
 de gordura por método é o de `seriesDasAvaliacoes` (grupo `composicao`), da fase da última. Estado vazio: "Nenhuma avaliação com
-bioimpedância ainda." com o link para a aba Antropometria. A faixa de abas passou a ter 14 abas (com Documentos e IA Nutri): a
-1280 px ela rola (o e2e das abas mede a 1440 px). Guia `avaliacao-fisica` na versão 5. Testes: `composicao-corporal.test.ts`,
+bioimpedância ainda." com o link para a aba Antropometria. A faixa de abas passou a ter 14 abas (com Documentos e IA Nutri): com `px-1`
+cabem a 1280 px (o e2e das abas mede a 1280 px). Guia `avaliacao-fisica` na versão 5. Testes: `composicao-corporal.test.ts`,
 `ui/grafico-empilhado.test.ts`, `composicao/page.test.ts`, `abas.test.ts` e `conteudo.test.ts`.
 
 ### 4.7.7 LGPD: exportação e PDF do prontuário (RN-352 a RN-354)

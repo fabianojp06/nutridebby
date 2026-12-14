@@ -183,13 +183,13 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
 
 /**
  * Plano 18 (D12, US-262 "Abas"): com Documentos e IA Nutri ligados (seed), as 14 abas da ficha — Início e Perfil na frente,
- * "Histórico" por último — cabem inteiras a 1440 px (a faixa não rola e o axe não deixa nada em "incomplete"); o cadastro,
+ * "Histórico" por último — cabem inteiras a 1280 px (a faixa não rola e o axe não deixa nada em "incomplete"); o cadastro,
  * o "Acesso ao app" e as "Etiquetas" ficam no Perfil, e o Início não tem mais o formulário.
  */
-test('Plano 18: a faixa de abas da ficha cabe a 1440 px sem "incomplete"; o cadastro fica no Perfil', async () => {
+test('Plano 18: a faixa de abas da ficha cabe a 1280 px sem "incomplete"; o cadastro fica no Perfil', async () => {
   await escolherTema(nutri, 'Claro');
   try {
-    await nutri.setViewportSize({ width: 1440, height: 720 }); // 14 abas desde a "Composição" (14/12/2026): a 1280 px a faixa rola
+    await nutri.setViewportSize({ width: 1280, height: 720 });
     await nutri.goto(`/painel/pacientes/${ids.paciente}/perfil`);
     const faixa = nutri.getByRole('navigation', { name: 'Seções do prontuário' });
     await expect(faixa.getByRole('link')).toHaveCount(14);
@@ -198,7 +198,7 @@ test('Plano 18: a faixa de abas da ficha cabe a 1440 px sem "incomplete"; o cada
     await expect(faixa.getByRole('link', { name: 'Perfil', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(faixa.getByRole('link').last()).toHaveText('Histórico');
     await expect(faixa.getByRole('link').last()).toHaveAccessibleName('Histórico de acessos');
-    expect(await faixa.locator('ul').evaluate((ul) => ul.scrollWidth <= ul.clientWidth), 'a faixa de abas rola a 1440 px').toBe(true);
+    expect(await faixa.locator('ul').evaluate((ul) => ul.scrollWidth <= ul.clientWidth), 'a faixa de abas rola a 1280 px').toBe(true);
     await garantirTema(nutri, 'Claro');
     const r = await new AxeBuilder({ page: nutri }).withTags(TAGS).include('nav[aria-label="Seções do prontuário"]').analyze();
     expect(r.violations.map((v) => v.id)).toEqual([]);
@@ -1541,6 +1541,58 @@ test('Plano 21B: o painel de leitura do relatório da balança (aviso, envio com
     }
     await escolherTema(ax, 'Igual ao aparelho');
     await ax.context().close();
+  }
+  expect(falhas).toEqual([]);
+});
+
+/**
+ * Composição corporal (entrega 1, 14/12/2026): a aba com duas avaliações de bioimpedância (mesma fase e método) — cartões,
+ * tabela de diferenças e os gráficos —, nos três modos de tema, a 1280 e 360 px, sem rolagem lateral da página a 360 px.
+ * Usa a nutricionista do arquivo (10.9.13.84); a paciente é nova (e2e do avaliacao-fisica.spec faz o mesmo no 10.9.21.x).
+ */
+test('Composição corporal: cartões, diferença e gráficos com 2 avaliações de bioimpedância, claro e escuro, 1280 e 360 px', async () => {
+  test.setTimeout(240_000);
+  const sufixo = Date.now().toString(36);
+  const prontuario = await criarPacientePeloFormulario(nutri, { nome: `Composição Axe ${sufixo}`, email: `comp-${sufixo}@nutridebby.test`, nascimento: '1988-06-15' });
+  const bia = async (data: string, peso: string, gordura: string, kgGorda: string, kgMagra: string) => {
+    await nutri.goto(`${prontuario}/antropometria`);
+    await nutri.getByLabel('Data da avaliação').fill(data);
+    await nutri.getByLabel('Peso (kg)').fill(peso);
+    await nutri.getByLabel('Altura (cm)').fill('165');
+    await nutri.locator('summary', { hasText: 'Composição corporal' }).click();
+    await nutri.getByRole('radio', { name: 'Bioimpedância', exact: true }).check();
+    await nutri.getByLabel('% de gordura', { exact: true }).fill(gordura);
+    await nutri.getByLabel('Massa gorda (kg)').fill(kgGorda);
+    await nutri.getByLabel('Massa magra (kg)').fill(kgMagra);
+    await nutri.getByLabel('Equipamento', { exact: true }).fill('InBody 270');
+    await nutri.getByRole('button', { name: 'Salvar avaliação' }).click();
+    await expect(nutri.getByRole('status').filter({ hasText: /^Avaliação salva\./ })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  };
+  await bia('2026-06-01', '70', '30', '21', '49');
+  await bia('2026-09-01', '68', '27,5', '18,7', '49,3');
+  const url = `${prontuario}/composicao`;
+  const falhas: string[] = [];
+  try {
+    for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light'], ['Igual ao aparelho', 'dark']] as const) {
+      await escolherTema(nutri, tema);
+      await nutri.emulateMedia({ colorScheme: aparelho });
+      for (const largura of [1280, 360]) {
+        await nutri.setViewportSize({ width: largura, height: largura === 360 ? 780 : 720 });
+        const abrir = async () => {
+          await nutri.goto(url);
+          await expect(nutri.getByRole('heading', { level: 2, name: 'Última avaliação com bioimpedância' })).toBeVisible();
+          await expect(nutri.getByRole('table', { name: 'Diferença para a avaliação anterior e para a primeira' })).toBeVisible();
+        };
+        await abrir();
+        await nutri.waitForLoadState('networkidle');
+        for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura < 1280, tema, refazer: abrir })) falhas.push(`${tema} ${largura} px — ${v}`);
+        if (largura === 360 && !(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))) falhas.push(`${tema} 360 px — rola na horizontal`);
+      }
+    }
+  } finally {
+    await nutri.setViewportSize({ width: 1280, height: 720 });
+    await nutri.emulateMedia({ colorScheme: 'light' });
+    await escolherTema(nutri, 'Igual ao aparelho');
   }
   expect(falhas).toEqual([]);
 });

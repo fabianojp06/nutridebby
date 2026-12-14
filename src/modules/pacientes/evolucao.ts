@@ -6,7 +6,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { lerAvaliacoes } from './antropometria';
 import type { AnthropometryRow } from '@/db/schema';
 import { FASES, type Fase } from './antropometria-constantes';
-import { CARTOES_DA_COMPOSICAO, MSG_COMPOSICAO, type CampoDaComposicao } from './composicao-corporal';
+import { CARTOES_DA_COMPOSICAO, MSG_COMPOSICAO, unidadeDaDiferenca, type CampoDaComposicao } from './composicao-corporal';
 import { arquivosPorAvaliacao } from './avaliacao-arquivos';
 import { idValido } from './base';
 import { agruparMarcadores, lerExames, type SerieMarcador } from './exames';
@@ -198,7 +198,7 @@ export function composicaoDasAvaliacoes(avaliacoes: readonly AvaliacaoParaCompos
     if (!de) return null;
     const antes = valorDoCampo(de, id);
     if (antes === null) return MSG_COMPOSICAO.semDadoNaOutra;
-    return formatarDiferenca(v - antes, Math.max(casasDoValor(v), casasDoValor(antes)), unidade === 'nivel' ? '' : unidade === 'anos' ? 'anos' : unidade);
+    return formatarDiferenca(v - antes, Math.max(casasDoValor(v), casasDoValor(antes)), unidadeDaDiferenca(unidade as CampoDaComposicao['unidade']));
   };
   const linhasDeDiferenca = CARTOES_DA_COMPOSICAO.flatMap((c) => c.campos).flatMap((f): LinhaDeDiferenca[] => {
     const v = valorDoCampo(u, f.id);

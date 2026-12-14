@@ -94,6 +94,9 @@ describe('/painel/pacientes/[id]/composicao', () => {
     ]);
     const h = await render(T, p);
     expect(h).toContain(C.outrasFases);
+    expect(h).toMatch(new RegExp(`<a [^>]*href="/painel/pacientes/${p.id}/evolucao"[^>]*>${C.verNaEvolucao}</a>`));
+    expect(h).toContain('p.p.'); // a diferença do % de gordura, só nesta aba
+    expect(h).toMatch(/<div[^>]*overflow-x-auto[^>]*tabindex="0"|<div[^>]*tabindex="0"[^>]*overflow-x-auto/);
     expect(h).toContain('<td>19 kg</td><td>−2 kg</td><td>−2 kg</td>'); // contra a de junho (adulto), não a de agosto (gestante)
     expect(h).toContain(C.colunaAnterior('01/06/2026'));
   });
