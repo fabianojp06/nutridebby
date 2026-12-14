@@ -495,7 +495,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
     expect(g.versao).toBe(6); // 6 = relatório de composição corporal em PDF (Entrega 2, 14/12/2026; a Entrega 1 usa a 5); 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
-    for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
+    for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao', 'composicao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
     }
     expect(guiaDaRota(`/painel/pacientes/${UUID}/antropometria-x`)?.id).toBe('prontuario');
@@ -844,6 +844,15 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     for (const b of ['Katch-McArdle', 'EER (IOM 2005 e NASEM 2023)', 'Tinsley', '"Nível de atividade"', '"Atividades físicas"', '"Fator de injúria"']) expect(af, b).toContain(b);
     expect(af).not.toContain('Algumas fórmulas, atividades físicas, fatores e ferramentas só aparecem');
     expect(af).not.toMatch(/diagnóstic|recomend|\bideal\b/i);
+  });
+  // Aba Composição (14/12/2026): o guia sobe UMA vez, sobre a versão da main (4)
+  it('Aba Composição: "avaliacao-fisica" v5 descreve a aba sem classificação nem promessa de conduta', () => {
+    const af = textosDoGuia(GUIAS.find((x) => x.id === 'avaliacao-fisica')!).join(' ');
+    expect(af).toContain('A aba Composição mostra');
+    expect(af).toContain('sem classificação');
+    expect(af).toContain('mesmo método e da mesma fase da vida');
+    expect(af).not.toMatch(/diagnóstic|recomend|\bideal\b/i);
+    expect(guiaDaRota(`/painel/pacientes/${UUID}/composicao`)?.id).toBe('avaliacao-fisica');
   });
   // Fechamento do Plano 26 (T12): cada guia sobe UMA vez, sobre a versão da main (4b9aa0f5)
   it('Fechamento do Plano 26 (T12): "configuracoes" v18 cita a "Equipe"; "financeiro" v3 cita a permissão da recepção; a Segurança da nutricionista não muda', () => {

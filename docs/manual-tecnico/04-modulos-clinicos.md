@@ -802,7 +802,7 @@ no worker. O módulo usa `pacientes` (6 imports), `documentos` (2) e `plataforma
 O Início também fica ativo em `/app` e `/resumo-ia`, páginas que saem dele sem aba própria (`DO_INICIO`,
 `abas.tsx:27,47`; a `/app` é a página "No app do paciente" do PR 2). Com 13 abas, a faixa cabe a 1280 px sem rolar: o comentário de `abas.tsx`
 estima cerca de 1170 de 1232 px, e o E2E confere (`acessibilidade-painel.spec.ts`, caso "Plano 18: a faixa de abas…",
-`scrollWidth <= clientWidth` e axe sem "incomplete"). Uma 14ª aba não cabe (R-266).
+`scrollWidth <= clientWidth` e axe sem "incomplete"). Desde a aba Composição são 14 abas, que cabem a 1280 px com `px-1`; uma 15ª não cabe (R-266).
 
 **Perfil** (`perfil/page.tsx:18`) recebeu, como estavam no Resumo:
 
@@ -2634,6 +2634,27 @@ de antes: `circunferencias_cm` só com os ids de `CIRCUNFERENCIAS_DA_IA` present
 `altura_cm` e `imc` nulos com peso **ou** altura estimados (revisão da T1b, NORMAS-T1b-01) e `imc` nulo na gestante; nunca
 diâmetros, bioimpedância, Weltman, fase, gestação, observação, versões, fotos ou anexos. A tabela "Dados usados" sai dos
 mesmos valores enviados (`tabelaDadosUsados`, `:201`; revisão da T1b). Nada muda na autorização (1.1).
+
+### 4.7.6.1 Aba Composição (relatório de composição corporal, entrega 1, 14/12/2026)
+
+Aba "Composição" da ficha da nutricionista (`src/app/painel/pacientes/[id]/composicao/page.tsx`), ao lado de "Evolução" (`abas.tsx`).
+**Só lê**: sem action, sem gravação e sem migration; nada vai ao app do paciente nem à IA (RN-345, RN-346; o portal continua
+com `SerieDoApp`, sem `fase` nem `marca`).
+
+| Peça | O que faz |
+|---|---|
+| `composicaoDoPaciente(ctx, patientId)` (`evolucao.ts`) | Uma transação: `lerAvaliacoes` (com o `auditRead` de `antropometria`, como a Evolução) e o nascimento para a fase das linhas legadas. Cada linha vira `AvaliacaoParaSeries` por `paraSeries` (`metodoDaAvaliacao`, `faseDaAvaliacao`: a mesma conversão da Evolução, sem regra paralela) mais `id` e `bioimpedancia` |
+| `composicaoDasAvaliacoes(avaliacoes)` (pura) | A última avaliação de método `bioimpedancia` vira os cartões; a diferença para a anterior e para a primeira só entre as de bioimpedância da MESMA fase da última (RN-354, RN-338); `outrasFases` avisa que as de outra fase ficam fora |
+| `seriesDeComposicao(avaliacoes)` (pura) | Série nova: `massa_gorda_kg` e `massa_magra_kg` por avaliação de bioimpedância, em ordem cronológica, com `fase` por ponto (o filtro é `seriesDaFase`); valor ausente não gera ponto |
+| `composicao-corporal.ts` | Os cartões (`CARTOES_DA_COMPOSICAO`, ids de `CAMPOS_BIA`) e os textos novos (`MSG_COMPOSICAO`) |
+| `ui/grafico-empilhado.tsx` | Barras empilhadas no servidor (massa magra preenchida, massa gorda só contorno; tokens `fill-marca`, `fill-cartao`, `stroke-marca`), título e descrição, dica por barra e tabela "Ver os dados em tabela" |
+
+Regras da tela (AF-D50): os valores saem como digitados, sem cor, sem classificação e sem faixa ideal; o campo ausente não aparece
+(nem 0 nem traço); na diferença, o campo que a outra avaliação não tem mostra "Não registrado nessa avaliação.". O gráfico de %
+de gordura por método é o de `seriesDasAvaliacoes` (grupo `composicao`), da fase da última. Estado vazio: "Nenhuma avaliação com
+bioimpedância ainda." com o link para a aba Antropometria. A faixa de abas passou a ter 14 abas (com Documentos e IA Nutri): com `px-1`
+cabem a 1280 px (o e2e das abas mede a 1280 px). Guia `avaliacao-fisica` na versão 5. Testes: `composicao-corporal.test.ts`,
+`ui/grafico-empilhado.test.ts`, `composicao/page.test.ts`, `abas.test.ts` e `conteudo.test.ts`.
 
 ### 4.7.7 LGPD: exportação e PDF do prontuário (RN-352 a RN-354)
 
