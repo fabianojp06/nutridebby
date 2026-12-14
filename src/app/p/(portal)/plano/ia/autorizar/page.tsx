@@ -1,6 +1,7 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { Aviso } from '@/components/ui/aviso';
+import { Botao, BotaoLink } from '@/components/ui/botao';
 import { TextoLegalView } from '@/components/texto-legal';
 import { getEnv } from '@/env';
 import { requirePaciente } from '@/lib/paciente-session';
@@ -35,19 +36,19 @@ export default async function AutorizarIaNutri({ searchParams }: PageProps<'/p/p
   return (
     <>
       <CabecalhoDetalhe titulo={texto.titulo} voltar={origem} />
-      <main className="space-y-4 p-4">
-        <p className="text-suave">{tenant.nomeExibicao}</p>
-        {aviso && <p role="status" className="font-semibold">{aviso}</p>}
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
+        <p className="text-sm text-suave">{tenant.nomeExibicao}</p>
+        {aviso && <Aviso tipo="aviso">{aviso}</Aviso>}
         <section className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">
-          <TextoLegalView texto={texto} id="consentimento-ia-nutri" nivel="h2" classeTitulo="font-portal-titulo text-lg font-bold" />
+          <TextoLegalView texto={texto} id="consentimento-ia-nutri" nivel="h2" classeTitulo="font-portal-titulo text-lg font-extrabold" />
         </section>
         <div className="flex flex-wrap gap-3">
           <form action={aceitarIaNutriAction.bind(null, tenant.id, textoExibidoIaNutri(ia.destino), de)}>
-            <button className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">{MSG_IA_NUTRI.autorizo}</button>
+            <Botao>{MSG_IA_NUTRI.autorizo}</Botao>
           </form>
-          <Link href={origem.href} className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-4">
+          <BotaoLink href={origem.href} variante="secundario">
             {MSG_IA_NUTRI.agoraNao}
-          </Link>
+          </BotaoLink>
         </div>
       </main>
     </>

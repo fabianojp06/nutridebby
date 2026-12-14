@@ -34,11 +34,11 @@ export default async function Refeicao({ params }: PageProps<'/p/plano/refeicao/
   return (
     <>
       <CabecalhoDetalhe titulo={refeicao.nome} voltar={{ href: '/p/plano', secao: 'Plano' }} />
-      <main className="space-y-4 p-4">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <p>
           <span className="inline-flex rounded-full bg-p-marco px-3 py-1 text-sm font-semibold text-p-marco-texto">{rotulo}</span>
         </p>
-        {resumo && <h2 className="font-portal-titulo text-xl font-bold">{resumo.charAt(0).toLocaleUpperCase('pt-BR') + resumo.slice(1)}</h2>}
+        {resumo && <h2 className="font-portal-titulo text-lg font-extrabold">{resumo.charAt(0).toLocaleUpperCase('pt-BR') + resumo.slice(1)}</h2>}
         <RefeicaoDetalhe refeicao={refeicao} respondida={respondida} perguntarSobre={perguntarSobre} valeHoje={valeHoje} />
       </main>
     </>

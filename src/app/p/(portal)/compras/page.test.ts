@@ -29,7 +29,7 @@ describe('/p/compras (RN-248)', () => {
   it('janela sem nenhuma refeição que valha (ex.: 1 dia num domingo, plano de seg a sex): texto de vazio em região de status, sem lista nem dica de marcação', async () => {
     lista.atual = { planoId: 'p1', grupos: [], semAlimentos: false };
     const html = await pagina({ dias: '1' });
-    expect(html).toMatch(/<p role="status">Nenhuma refeição com alimentos do seu plano cai nesses dias\. Aumente o número de dias\.<\/p>/);
+    expect(html).toMatch(/<p role="status" class="[^"]*">Nenhuma refeição com alimentos do seu plano cai nesses dias\. Aumente o número de dias\.<\/p>/);
     expect(html).not.toContain('Marque o que já comprou');
     expect(html).not.toContain('<fieldset');
   });

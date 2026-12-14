@@ -1857,9 +1857,9 @@ O portal segue o modo do aparelho, **sem botão**: `data-tema="sistema"` fixo (`
   sobre o cartão translúcido** da mini-jornada (a faixa misturada a 16% com o verde claro `#e2efe9`,
   `OPACIDADE_CARTAO_FAIXA`, `VERDE_CLARO_PORTAL`); a cor padrão `#1d6b5a` já passa e não muda. Por quê: a cor aceita pelo
   `perfilSchema` tem ≥ 4,5:1 com o branco, mas o cartão translúcido clareia o fundo (com `#767676`, 3,52:1). Calculada no
-  servidor e posta em `--nd-faixa` pelo `src/app/p/(portal)/layout.tsx`; vale só na faixa e nos cabeçalhos do portal —
-  botões e links continuam com `--nd-marca`. Sobre a faixa (`[data-sobre-marca]`) o foco é branco (`--nd-foco: #ffffff`),
-  conferido no E2E (contorno ≥ 3:1 contra a cor da faixa, claro e escuro). O anel duplo de 2 px da RN-207 não foi feito
+  servidor e posta em `--nd-faixa` pelo `src/app/p/(portal)/layout.tsx`; vale só no cartão de progresso de Hoje (a partir do Plano 26 nenhum cabeçalho do portal tem a faixa colorida: os de seção e de detalhe são claros, `bg-fundo`; a cor do consultório fica em Hoje) —
+  botões e links continuam com `--nd-marca`. Sobre a cor (`[data-sobre-marca]`, o cartão de Hoje) o foco é branco (`--nd-foco: #ffffff`); no cabeçalho de detalhe o foco usa o token do tema,
+  conferido no E2E (contorno ≥ 3:1 contra o `bg-fundo` do cabeçalho, claro e escuro). O cabeçalho de detalhe é `sticky` (`data-cabecalho-fixo`, `scroll-padding-top` no `globals.css`). O anel duplo de 2 px da RN-207 não foi feito
   (Desvio 15, backlog).
 - **Fontes (D9, RNF-193).** `src/app/p/fontes.ts`: Red Hat Display (títulos e números, pesos 700/800/900,
   `--font-redhat`) e Atkinson Hyperlegible Next (texto, 400/700, `--font-atkinson`) por `next/font/local` (SUS-106: woff2

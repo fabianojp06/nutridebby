@@ -9,6 +9,7 @@ import { quantidadeDoItem } from '@/modules/plano-alimentar/calculo';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { conteudoDoPaciente } from '@/modules/portal/conteudos';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { Botao, classeDoBotao } from '@/components/ui/botao';
 import { favoritoAction } from '../actions';
 import { MarcarVisto } from '../marcar-visto';
 
@@ -28,23 +29,23 @@ export default async function ConteudoDoPaciente({ params, searchParams }: PageP
   return (
     <>
       <CabecalhoDetalhe titulo={c.titulo} voltar={c.soPeloPlano ? { href: '/p/plano', secao: 'Plano' } : { href: '/p/conteudos', secao: 'Conteúdos' }} />
-      <main className="space-y-4 p-6">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {/* D14: só pela audiência — quem abre só pelo cartão do plano não registra visualização nem favorita */}
         {!c.soPeloPlano && <MarcarVisto id={c.id} />}
         {!c.soPeloPlano && (
           <form action={favoritoAction.bind(null, c.id, !c.favorito)}>
-            <button className="min-h-11 rounded-xl border border-borda bg-cartao px-4">{c.favorito ? MSG_PORTAL_CONTEUDO.desfavoritar : MSG_PORTAL_CONTEUDO.favoritar}</button>
+            <Botao variante="secundario">{c.favorito ? MSG_PORTAL_CONTEUDO.desfavoritar : MSG_PORTAL_CONTEUDO.favoritar}</Botao>
           </form>
         )}
         {c.tipo === 'video' && c.video ? <PlayerVideo video={c.video} titulo={c.titulo} /> : <CapaDoConteudo tipo={c.tipo} capaUrl={c.capaUrl} />}
-        {c.resumo && <p>{c.resumo}</p>}
+        {c.resumo && <p className="text-suave">{c.resumo}</p>}
         {c.receita && (
           <>
             <p>{`Rendimento: ${g(c.receita.rendimentoG)} g · Porção: ${g(c.receita.porcaoG)} g`}</p>
             {c.receita.tempoMin && <p>{`Tempo de preparo: ${c.receita.tempoMin} min`}</p>}
             {c.porPorcao && <p className="font-medium">{c.porPorcao}</p>}
-            <section aria-labelledby="ingredientes">
-              <h2 id="ingredientes" className="font-semibold">
+            <section aria-labelledby="ingredientes" className="space-y-2 rounded-2xl border border-borda bg-cartao p-4">
+              <h2 id="ingredientes" className="font-portal-titulo text-lg font-extrabold">
                 Ingredientes
               </h2>
               <ul className="ml-5 list-disc">
@@ -60,8 +61,8 @@ export default async function ConteudoDoPaciente({ params, searchParams }: PageP
             {/* US-051 "Vídeo opcional": o vídeo aparece acima do modo de preparo */}
             {c.video && <PlayerVideo video={c.video} titulo={c.titulo} />}
             {c.receita.modoPreparo && (
-              <section aria-labelledby="modo-preparo" className="space-y-2">
-                <h2 id="modo-preparo" className="font-semibold">
+              <section aria-labelledby="modo-preparo" className="space-y-2 rounded-2xl border border-borda bg-cartao p-4">
+                <h2 id="modo-preparo" className="font-portal-titulo text-lg font-extrabold">
                   Modo de preparo
                 </h2>
                 <Markdown texto={c.receita.modoPreparo} className="space-y-2" />
@@ -70,11 +71,11 @@ export default async function ConteudoDoPaciente({ params, searchParams }: PageP
           </>
         )}
         {c.tipo === 'orientacao' && (
-          <Markdown texto={c.corpoMd} className="space-y-3 [&_a]:underline [&_h2]:text-lg [&_h2]:font-semibold [&_ol]:ml-5 [&_ol]:list-decimal [&_ul]:ml-5 [&_ul]:list-disc" />
+          <Markdown texto={c.corpoMd} className="space-y-3 [&_a]:underline [&_h2]:font-portal-titulo [&_h2]:text-lg [&_h2]:font-extrabold [&_ol]:ml-5 [&_ol]:list-decimal [&_ul]:ml-5 [&_ul]:list-disc" />
         )}
         {/* RN-253: aberto só pelo plano, o PDF também (sem ?de=plano a rota dá 404 para a orientação fora da audiência) */}
         {c.temPdf && (
-          <a href={`/api/p/conteudos/${c.id}/pdf${c.soPeloPlano ? '?de=plano' : ''}`} className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-4">
+          <a href={`/api/p/conteudos/${c.id}/pdf${c.soPeloPlano ? '?de=plano' : ''}`} className={classeDoBotao('secundario')}>
             {MSG_PORTAL_CONTEUDO.baixarPdf}
           </a>
         )}

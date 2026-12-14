@@ -21,20 +21,20 @@ export default async function TodasAsMedidas() {
   return (
     <>
       <CabecalhoDetalhe titulo="Todas as medidas" voltar={{ href: '/p/jornada', secao: 'Jornada' }} />
-      <main className="space-y-8 p-4">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {/* nenhuma medida que o paciente possa ver (ex.: peso oculto e avaliações só de peso): texto neutro, sem pedir outra
             avaliação nem dizer que houve medição (RN-214, §4.5); menos de 2 avaliações, ou 2+ sem medida repetida: nada a comparar */}
         {e.series.length === 0 ? (
-          <p>{MSG_JORNADA.semMedidas}</p>
+          <p className="rounded-2xl border border-borda bg-cartao p-4">{MSG_JORNADA.semMedidas}</p>
         ) : !e.series.some((s) => s.pontos.length >= 2) ? (
-          <p>{MSG_POUCOS_DADOS}</p>
+          <p className="rounded-2xl border border-borda bg-cartao p-4">{MSG_POUCOS_DADOS}</p>
         ) : (
           <>
             <TabelaMedidas series={e.series} diferencas={e.diferencas} desde={mesPorExtenso(primeira, hojeNoFuso(tenant.fuso))} />
             {/* cada gráfico com o título visível (o <title> do SVG não aparece no celular) */}
             {e.series.filter((s) => s.pontos.length >= 2).map((s) => (
-              <section key={s.id} aria-labelledby={`serie-${s.id}-h`} className="space-y-2">
-                <h2 id={`serie-${s.id}-h`} className="font-portal-titulo text-lg font-bold">{s.unidade ? `${s.rotulo} (${s.unidade})` : s.rotulo}</h2>
+              <section key={s.id} aria-labelledby={`serie-${s.id}-h`} className="space-y-2 rounded-2xl border border-borda bg-cartao p-3">
+                <h2 id={`serie-${s.id}-h`} className="font-portal-titulo text-lg font-extrabold">{s.unidade ? `${s.rotulo} (${s.unidade})` : s.rotulo}</h2>
                 <GraficoLinha id={`serie-${s.id}`} titulo={s.rotulo} unidade={s.unidade} casas={s.casas} pontos={s.pontos} />
               </section>
             ))}

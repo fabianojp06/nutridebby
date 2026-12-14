@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { classeDoBotao } from '@/components/ui/botao';
 import { recusaDoPortal } from '@/app/p/recusa-api';
 import { MSG_DIARIO, ROTULO_RESPOSTA } from '@/modules/portal/diario-constantes';
 import { focoVaiAoDesfazer, mensagemDaFase, mostraBotao, MSG_COMI_ASSIM, PRAZO_DESFAZER_MS, saiuDaTela, sobra, type FaseComiAssim } from './comi-assim-estado';
@@ -21,7 +22,8 @@ function focoVisivel(el: Element): boolean {
   }
 }
 
-export function ComiAssim({ refeicaoId }: { refeicaoId: string }) {
+/** `primario` (Plano 26, refeição aberta): a ação principal da tela, no botão cheio; sem ele, o contorno de Hoje. */
+export function ComiAssim({ refeicaoId, primario = false }: { refeicaoId: string; primario?: boolean }) {
   const router = useRouter();
   const online = useOnline();
   const [fase, setFase] = useState<FaseComiAssim>('pronto');
@@ -127,7 +129,7 @@ export function ComiAssim({ refeicaoId }: { refeicaoId: string }) {
           onClick={tocar}
           disabled={!online}
           aria-describedby={online ? undefined : `sem-rede-${refeicaoId}`}
-          className="min-h-11 rounded-full border-2 border-marca bg-cartao px-4 font-semibold text-texto disabled:opacity-60"
+          className={primario ? classeDoBotao('primario') : 'min-h-11 rounded-full border-2 border-marca bg-cartao px-4 font-semibold text-texto disabled:opacity-60'}
         >
           {ROTULO_RESPOSTA.como_no_plano}
         </button>

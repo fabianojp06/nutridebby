@@ -27,12 +27,12 @@ export default async function MinhasMetas() {
   return (
     <>
       <CabecalhoDetalhe titulo={M.pagina} voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
-      <main className="space-y-4 p-4">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {metas.length === 0 ? (
-          <p>{M.vazio}</p>
+          <p className="rounded-2xl border border-borda bg-cartao p-4">{M.vazio}</p>
         ) : (
           <>
-            <p>{M.dica}</p>
+            <p className="text-sm text-suave">{M.dica}</p>
             <ListaDeMetas key={chaveDoRegistro(hoje, metas)} metas={metas} hoje={hoje} />
           </>
         )}

@@ -11,7 +11,7 @@ import type { DiferencaDoApp, SerieDoApp } from '@/modules/pacientes/evolucao-re
 export function TabelaMedidas({ series, diferencas, desde }: { series: SerieDoApp[]; diferencas: DiferencaDoApp[]; desde: string }) {
   const datas = [...new Set(series.flatMap((s) => s.pontos.map((p) => p.data)))].sort();
   return (
-    <div role="region" aria-labelledby="tabela-medidas" tabIndex={0} className="overflow-x-auto p-2 focus-visible:outline-offset-[-3px]">
+    <div role="region" aria-labelledby="tabela-medidas" tabIndex={0} className="overflow-x-auto rounded-2xl border border-borda bg-cartao p-2 focus-visible:outline-offset-[-3px]">
       <table className="min-w-full text-left text-sm tabular-nums [&_th]:px-2 [&_td]:px-2 [&_th]:py-2 [&_td]:py-2 [&_thead_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:text-right [&_thead_th+th]:text-right">
         <caption id="tabela-medidas" className="pb-2 text-left font-semibold">Medidas por avaliação</caption>
         <thead>

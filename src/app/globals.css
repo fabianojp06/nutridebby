@@ -97,6 +97,12 @@ html:has([data-nav-inferior]) {
   scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
 
+/* Plano 26 (WCAG 2.4.11): o cabeçalho de detalhe do portal é fixo no topo (data-cabecalho-fixo, ~4 rem): o foco e as âncoras rolam
+   até ficar abaixo dele. */
+html:has([data-cabecalho-fixo]) {
+  scroll-padding-top: 4.5rem;
+}
+
 /* Plano 16 (§4.7, C-193): tokens do portal do paciente — só dentro de [data-app='paciente'] (o painel não muda). Os
    outros tokens do portal são os gerais (fundo, cartão, texto, suave, borda). Valores conferidos em tema.test.ts. */
 [data-app='paciente'] {

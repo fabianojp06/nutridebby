@@ -12,8 +12,8 @@ export function ListaCompras({ planoId, grupos }: { planoId: string; grupos: Gru
   return (
     <div className="space-y-4">
       {grupos.map((g, gi) => (
-        <fieldset key={g.grupo} className="space-y-1">
-          <legend className="font-semibold">{g.grupo}</legend>
+        <fieldset key={g.grupo} className="space-y-1 rounded-2xl border border-borda bg-cartao p-3">
+          <legend className="px-1 font-portal-titulo text-lg font-extrabold">{g.grupo}</legend>
           {g.itens.map((i, ii) => {
             const id = `item-${gi}-${ii}`;
             const marcado = comprados.includes(i.nome);

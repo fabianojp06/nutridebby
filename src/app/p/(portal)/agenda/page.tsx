@@ -3,6 +3,7 @@ import { requirePaciente } from '@/lib/paciente-session';
 import { MSG_AGENDA, MSG_SOLICITACOES, ROTULO_MODALIDADE } from '@/modules/agenda/constantes';
 import { formatarQuando, quandoComFuso } from '@/modules/agenda/fuso';
 import { consultasDoPaciente, type ConsultaDoPaciente } from '@/modules/portal/agenda';
+import { BotaoLink } from '@/components/ui/botao';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../quando-local';
 import { AvisoDaLista } from './aviso-da-lista';
@@ -20,7 +21,7 @@ export default async function Agenda({ searchParams }: PageProps<'/p/agenda'>) {
   const { proximas, anteriores, podeAgendar } = await consultasDoPaciente(ctx, tenant, new Date());
   const linha = (c: ConsultaDoPaciente) => (
     <li key={c.id}>
-      <Link href={`/p/agenda/${c.id}`} className="flex min-h-11 items-center underline">
+      <Link href={`/p/agenda/${c.id}`} className="flex min-h-11 flex-wrap items-center rounded-2xl border border-borda bg-cartao p-3 hover:bg-linha">
         <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} />
         {/* Plano 23 (I-03, AG-D43): a situação vem do módulo (SITUACAO_NO_PORTAL, Record<StatusConsulta, string>) */}
         {` · ${ROTULO_MODALIDADE[c.modalidade]} · ${c.situacao}`}
@@ -30,21 +31,21 @@ export default async function Agenda({ searchParams }: PageProps<'/p/agenda'>) {
   return (
     <>
       <CabecalhoDetalhe titulo="Minhas consultas" voltar={{ href: '/p/jornada', secao: 'Jornada' }} />
-      <main className="space-y-6 p-6">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <AvisoDaLista texto={aviso} />
         {podeAgendar ? (
-          <p><Link href="/p/agenda/nova" className="inline-flex min-h-11 items-center rounded-xl bg-destaque px-4 font-semibold text-white">Agendar consulta</Link></p>
+          <p><BotaoLink href="/p/agenda/nova">Agendar consulta</BotaoLink></p>
         ) : (
-          <p>{MSG_AGENDA.limitePublico}</p> // T-1: no teto (RN-16) o botão levaria a uma recusa
+          <p className="rounded-2xl border border-borda bg-cartao p-4">{MSG_AGENDA.limitePublico}</p> // T-1: no teto (RN-16) o botão levaria a uma recusa
         )}
-        <section aria-labelledby="proximas">
-          <h2 id="proximas" className="text-lg font-semibold">Próximas</h2>
-          {proximas.length ? <ul>{proximas.map(linha)}</ul> : <p>Nenhuma consulta marcada.</p>}
+        <section aria-labelledby="proximas" className="space-y-2">
+          <h2 id="proximas" className="font-portal-titulo text-lg font-extrabold">Próximas</h2>
+          {proximas.length ? <ul className="space-y-2">{proximas.map(linha)}</ul> : <p className="rounded-2xl border border-borda bg-cartao p-4 text-suave">Nenhuma consulta marcada.</p>}
         </section>
         {anteriores.length > 0 && (
-          <section aria-labelledby="anteriores">
-            <h2 id="anteriores" className="text-lg font-semibold">Anteriores</h2>
-            <ul>{anteriores.map(linha)}</ul>
+          <section aria-labelledby="anteriores" className="space-y-2">
+            <h2 id="anteriores" className="font-portal-titulo text-lg font-extrabold">Anteriores</h2>
+            <ul className="space-y-2">{anteriores.map(linha)}</ul>
           </section>
         )}
       </main>
