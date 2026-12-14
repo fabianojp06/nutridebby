@@ -64,7 +64,8 @@ O PR 2 não tem efeito em produção (nada usa os componentes ainda). O PR 1 nã
 | `drizzle/<NNNN>_audit_ler_na_janela.sql` + journal | 1 | A função `app_audit_ler_na_janela` |
 | `src/modules/plataforma/audit.ts` | 1 | `auditReadNaJanela` |
 | `src/modules/mensagens/anexos.ts` | 1 | `fotoDoAnexo` |
-| `src/modules/mensagens/constantes.ts` | 1 e 2 | `JANELA_AUDITORIA_FOTO_S` (PR 1, fora dos textos); `MSG_MENSAGENS.foto` (PR 2) |
+| `src/modules/mensagens/anexos.ts` | 1 | `JANELA_AUDITORIA_FOTO_S` (fica ao lado de `fotoDoAnexo`, para não colidir com os textos do PR 2) |
+| `src/modules/mensagens/constantes.ts` | 2 | `MSG_MENSAGENS.foto` |
 | `src/app/api/p/mensagens/anexos/[mensagemId]/foto/route.ts` | 1 | GET do portal |
 | `src/app/api/painel/mensagens/[patientId]/anexos/[mensagemId]/foto/route.ts` | 1 | GET do painel |
 | `src/db/rls-guard.ts`, `src/db/migrate-owner.test.ts` | 1 | `FUNCOES_COM_PAPEL`; prova com dono `NOBYPASSRLS` |
