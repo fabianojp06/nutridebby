@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Páginas que exigem vínculo escolhido e termo aceito (todas de /p/, menos /p/escolher, /p/sem-acesso e /p/termo).
- * Cada página chama requirePaciente de novo (o layout não roda de novo na navegação entre seções). Plano 16: a faixa
- * (marca e seções) é de cada página (Faixa / CabecalhoDetalhe, D10); aqui só as cores do consultório: --nd-marca-base
+ * Cada página chama requirePaciente de novo (o layout não roda de novo na navegação entre seções). Plano 16: o cabeçalho
+ * e a barra de seções são de cada página (Proposta B: CabecalhoSecao + NavInferior nas cinco seções; CabecalhoDetalhe nas de detalhe, D10; ver o PR 3 na emenda da spec); aqui só as cores do consultório: --nd-marca-base
  * (botões e links), --nd-marca-clara (o escuro) e --nd-faixa (corDaFaixa, RN-207).
  */
 export default async function PortalLayout({ children }: LayoutProps<'/p'>) {

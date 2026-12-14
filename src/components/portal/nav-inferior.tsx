@@ -24,13 +24,13 @@ const ICONES: Record<string, ReactNode> = {
 };
 
 /**
- * Proposta B (tela Hoje): as mesmas cinco seções (RN-190; quatro sem "Exames", RN-192) numa barra fixa embaixo, com ícone,
+ * Proposta B (Hoje e as outras quatro seções, PR 3: RN-225): as mesmas cinco seções (RN-190; quatro sem "Exames", RN-192) numa barra fixa embaixo, com ícone,
  * rótulo escrito e alvo de 44 px ou mais. A atual leva `aria-current="page"`, a pílula e o rótulo em negrito: o estado não
  * depende só de cor. Servidor, sem JavaScript. `data-guia="secao-eu"` continua em "Eu" (o foco ao fechar o tour). Nenhuma URL muda (C-195).
  */
 export function NavInferior({ secoes, atual }: { secoes: readonly SecaoPortal[]; atual: string }) {
   return (
-    <nav aria-label={MSG_G.navSecoes} className="sticky bottom-0 mt-auto border-t border-borda bg-cartao px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+    <nav aria-label={MSG_G.navSecoes} data-nav-inferior="" className="sticky bottom-0 mt-auto border-t border-borda bg-cartao px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
       <ul className={`grid gap-1 ${secoes.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
         {secoes.map((s) => {
           const ativa = s.href === atual;

@@ -7,7 +7,8 @@ import { formatarData, formatarDataNoFuso, hojeNoFuso } from '@/modules/paciente
 import { MSG_ENVIO, nomeDoEnvio } from '@/modules/pacientes/exames-enviados-constantes';
 import { meusEnvios } from '@/modules/portal/exames-enviados';
 import { examesLiberadosDoPaciente } from '@/modules/portal/exames-liberados';
-import { Faixa } from '@/components/portal/faixa';
+import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
+import { NavInferior } from '@/components/portal/nav-inferior';
 import { MSG_G } from '@/components/portal/textos';
 import { AnunciarSituacoes } from './anunciar-situacoes';
 import { cancelarEnvioAction } from './actions';
@@ -43,8 +44,8 @@ export default async function MeusExames() {
   const envios = lista.map((e) => ({ ...e, rotulo: nomeDoEnvio(e.nome, data(e.enviadoEm)) }));
   return (
     <>
-      <Faixa {...moldura} atual="/p/exames" titulo={MSG_G.titulos.exames} />
-      <main className="space-y-6 p-6">
+      <CabecalhoSecao marca={moldura.marca} titulo={MSG_G.titulos.exames} mensagens={moldura.mensagens} />
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {liberados.length > 0 && (
           <section aria-labelledby="liberados" className="space-y-3">
             <h2 id="liberados" className="font-portal-titulo text-lg font-bold">{R.titulo}</h2>
@@ -108,6 +109,7 @@ export default async function MeusExames() {
           </section>
         )}
       </main>
+      <NavInferior secoes={moldura.secoes} atual="/p/exames" />
     </>
   );
 }

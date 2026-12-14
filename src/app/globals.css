@@ -90,6 +90,13 @@
   --nd-foco: #ffffff;
 }
 
+/* Proposta B (PR 3, WCAG 2.4.11 foco não encoberto): as telas de seção do portal têm a barra de seções fixa embaixo
+   (NavInferior, data-nav-inferior). O elemento que recebe o foco, ou a âncora, rola até ficar acima dela: 5,5rem cobre os 4 rem
+   da barra mais a área segura (as telas sem a barra não mudam). */
+html:has([data-nav-inferior]) {
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
 /* Plano 16 (§4.7, C-193): tokens do portal do paciente — só dentro de [data-app='paciente'] (o painel não muda). Os
    outros tokens do portal são os gerais (fundo, cartão, texto, suave, borda). Valores conferidos em tema.test.ts. */
 [data-app='paciente'] {
