@@ -218,7 +218,7 @@ export function OpiniaoForm({ modo, noSite, nomeProfissional, nomeComIniciais, a
       {/* normas I-3: a caixa como nasceu mantém a autorização gravada (também quando a tela não mostrou a caixa) */}
       {modo === 'alterar' && autorizar === autorizarInicial && <input type="hidden" name="manter" value="1" />}
       {noSite && (
-        <div className="rounded-2xl border border-borda bg-cartao p-3 space-y-2">
+        <div className="space-y-2 rounded-2xl border border-borda bg-cartao p-3 wrap-anywhere">
           <input type="hidden" name="versao" value={autorizacao.versao} />
           {/* RN-576: o texto sempre visível ANTES da caixa, ligado a ela por aria-describedby, com a versão e a data (M-2) */}
           <div id="autorizacao-texto" className="space-y-2 text-sm">

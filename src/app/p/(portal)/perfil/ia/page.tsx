@@ -37,7 +37,7 @@ export default async function AutorizacaoIa() {
       <main className={CORPO}>
         <p className="text-suave">{tenant.nomeExibicao}</p>
         <section className={`${CARTAO} space-y-3`}>
-          <TextoLegalView texto={texto} id="autorizacao-ia" nivel="h2" classeTitulo="font-portal-titulo text-lg font-extrabold" />
+          <TextoLegalView texto={texto} id="autorizacao-ia" nivel="h2" classeTitulo="font-portal-titulo text-lg font-bold" />
         </section>
         <div className="flex flex-wrap gap-3">
           <form action={autorizarIaAction.bind(null, tenant.id, textoExibido(ia.destino, tenant))}>

@@ -34,16 +34,16 @@ export default async function NovoTermo({ searchParams }: PageProps<'/p/termo'>)
       <main className="mx-auto w-full max-w-md flex-1 space-y-4 px-4 pb-4 pt-2">
         <section className={`${CARTAO} space-y-4`}>
           <h1 className="font-portal-titulo text-2xl font-extrabold">{TERMO_PACIENTE_TITULO}</h1>
-        <p className="text-sm text-suave">{`Acompanhamento com ${tenant.nomeExibicao}`}</p>
-        {mudou && (
-          <p role="status" className="rounded-2xl border border-borda bg-fundo p-3 font-medium">
-            {TERMO_PACIENTE_MUDOU}
-          </p>
-        )}
-        {TERMO_PACIENTE_PARAGRAFOS.map((t) => (
-          <p key={t}>{t}</p>
-        ))}
-        <TermoForm volta={volta} />
+          <p className="text-sm text-suave">{`Acompanhamento com ${tenant.nomeExibicao}`}</p>
+          {mudou && (
+            <p role="status" className="rounded-2xl border border-borda bg-fundo p-3 font-medium">
+              {TERMO_PACIENTE_MUDOU}
+            </p>
+          )}
+          {TERMO_PACIENTE_PARAGRAFOS.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+          <TermoForm volta={volta} />
         </section>
         {comOpiniao && (
           <p>

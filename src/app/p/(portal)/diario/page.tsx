@@ -26,7 +26,7 @@ export default async function Diario({ searchParams }: PageProps<'/p/diario'>) {
       <CabecalhoDetalhe titulo="Diário" voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
       <main className={CORPO}>
         <section aria-labelledby="registrar" className={`${CARTAO} space-y-3`}>
-          <h2 id="registrar" className="font-portal-titulo text-lg font-extrabold">Registrar refeição</h2>
+          <h2 id="registrar" className="font-portal-titulo text-lg font-bold">Registrar refeição</h2>
           <DiarioForm
             refeicaoDoPlano={doPlano ? { id: doPlano.id, rotulo: rotuloDaRefeicao(doPlano.nome, doPlano.horario) } : null}
             resposta={q.resposta === 'outra_coisa' ? 'outra_coisa' : null}
@@ -51,7 +51,7 @@ export default async function Diario({ searchParams }: PageProps<'/p/diario'>) {
                 {r.foto.estado === 'processando' && <p className="text-sm">{MSG_DIARIO.processando}</p>}
                 {r.foto.estado === 'falhou' && <p className="text-sm text-erro">{MSG_DIARIO.fotoFalhou}</p>}
                 {r.comentario && (
-                  <div className="rounded-2xl bg-ok-fundo p-3">
+                  <div className="rounded-2xl border border-ok bg-ok-fundo p-3">
                     <p className="text-sm font-medium">Comentário da nutricionista</p>
                     <p className="whitespace-pre-line wrap-break-word">{r.comentario}</p>
                   </div>

@@ -144,7 +144,7 @@ export function DiarioForm({ refeicaoDoPlano = null, resposta = null, foto: comC
           )}
         </p>
       )}
-      {ok && <p role="status" className="rounded-2xl bg-ok-fundo p-3">{ok}</p>}
+      {ok && <p role="status" className="rounded-2xl border border-ok bg-ok-fundo p-3">{ok}</p>}
       <Botao disabled={enviando || !hidratado}>Registrar</Botao>
     </form>
   );

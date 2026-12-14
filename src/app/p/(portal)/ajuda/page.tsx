@@ -16,7 +16,7 @@ export default async function ComoUsarOApp() {
         <p className="text-suave">{GUIA_PORTAL.ajuda.resumo}</p>
         {GUIA_PORTAL.ajuda.secoes.map((s, i) => (
           <section key={s.titulo} aria-labelledby={`ajuda-${i}`} className={CARTAO}>
-            <h2 id={`ajuda-${i}`} className="font-portal-titulo text-lg font-extrabold">
+            <h2 id={`ajuda-${i}`} className="font-portal-titulo text-lg font-bold">
               {s.titulo}
             </h2>
             <ul className="list-disc space-y-1 pl-5">

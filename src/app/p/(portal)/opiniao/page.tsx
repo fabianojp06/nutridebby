@@ -54,7 +54,7 @@ export default async function OpiniaoPage({ searchParams }: PageProps<'/p/opinia
             <CartaoDaOpiniao opiniao={o} noSite={dados.noSite} fuso={tenant.fuso} />
             {o.resposta && (
               <section aria-labelledby="opiniao-resposta" className={CARTAO_DA_OPINIAO}>
-                <h2 id="opiniao-resposta" className="font-portal-titulo text-lg font-extrabold">
+                <h2 id="opiniao-resposta" className="font-portal-titulo text-lg font-bold">
                   {MSG.respostaDe(dados.nomeProfissional)}
                 </h2>
                 <p className="whitespace-pre-line">{o.resposta.texto}</p>
