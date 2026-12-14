@@ -8,7 +8,7 @@ vi.mock('@/lib/paciente-session', () => ({
   requirePaciente: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo' }, vinculo: { patientId: '00000000-0000-4000-8000-0000000000a1' } }),
 }));
 vi.mock('@/app/p/moldura', () => ({
-  molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [] }),
+  molduraDaSecao: async () => ({ marca: { nome: 'Consultório', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [{ href: '/p/inicio', rotulo: 'Hoje', tambem: [] }, { href: '/p/jornada', rotulo: 'Jornada', tambem: [] }, { href: '/p/plano', rotulo: 'Plano', tambem: [] }, { href: '/p/exames', rotulo: 'Exames', tambem: [] }, { href: '/p/perfil', rotulo: 'Eu', tambem: [] }], mensagens: 3 }),
 }));
 const LINK = vi.hoisted(() => 'https://exemplo.com.br/receitas/lanche-integral-com-frutas-vermelhas-e-aveia-em-flocos-finos');
 const respostas = vi.hoisted(() => vi.fn(async () => new Set<string>()));
@@ -55,6 +55,11 @@ const { default: MeuPlano } = await import('./page');
 describe('/p/plano em sanfona (US-196, F-Plano)', () => {
   it('cada refeição é um <details> com o h3 "{nome} · {HH:MM}" e o summary sem flex/grid (marcador visível); as trocas escritas; nada do diário na cópia offline', async () => {
     const html = renderToStaticMarkup(await MeuPlano({ searchParams: Promise.resolve({}) } as never));
+    // Proposta B (PR 3): cabeçalho claro com o atalho da conversa (as 3 não lidas) e a barra de seções, com a atual marcada
+    expect(html).toContain('aria-label="Mensagens, 3 não lidas"');
+    expect(html).toMatch(/<nav aria-label="Seções" data-nav-inferior=""/);
+    expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/p\/plano"|<a [^>]*href="\/p\/plano"[^>]*aria-current="page"/);
+    expect(html).not.toContain('bg-faixa');
     expect(html).toMatch(/<details id="ref-r1"[^>]*><summary[^>]*><h3[^>]*>Almoço · 12:00<\/h3>/);
     expect(html).not.toMatch(/<summary[^>]*class="[^"]*\b(flex|grid|inline-flex)\b/);
     expect(html).toContain('ou batata, 150 g');

@@ -7,8 +7,10 @@ import { MSG_ANTROPO } from './antropometria-constantes';
  * `./antropometria-constantes` — nunca `./formulas` (que só reexporta este arquivo) nem módulo de servidor.
  * Unidades: kg, cm, anos, mm. Números em `number`; arredonda só na saída (densidade 5 casas, %G 2).
  *
- * PORTÃO POR FÓRMULA (AF-D34, C-332): só nascem `validada: true` as do Apêndice A do MVP (JP 3, JP 7 e Siri). As outras
- * trazem os coeficientes da referência citada e ficam `validada: false` até a Debby conferir cada uma na P-08 (AF-P1).
+ * PORTÃO POR FÓRMULA (AF-D34, C-332): nasceram `validada: true` só as do Apêndice A do MVP (JP 3, JP 7 e Siri). Em 13/12/2026 a
+ * clínica deu o aval clínico (P-08, AF-P1) e os coeficientes foram conferidos contra a referência: ligados Guedes, Durnin e
+ * Womersley, Faulkner e Weltman. Seguem `validada: false` Petroski (a equação da mulher diverge das reproduções publicadas) e o
+ * fracionamento (Rocha e Würch sem fonte aberta conferida).
  * Ligar = PR de uma linha (`validada: true`) + o exemplo do artigo em `formulas-portao.test.ts` (a guarda falha sem ele).
  * Mudar coeficiente = `versao` + 1 (as linhas antigas guardam `versao_formulas`).
  */
@@ -80,7 +82,7 @@ export const PROTOCOLOS: readonly DefProtocolo[] = [
     id: 'guedes3',
     nome: { M: 'Guedes, 3 dobras (1985)', F: 'Guedes, 3 dobras (1985)' },
     referencia: 'Guedes (1985), dissertação de mestrado',
-    // a conferir na P-08 (AF-P1): universitários; a faixa etária exata vem da dissertação
+    // faixa etária da amostra (universitários) a confirmar na dissertação; só afeta o aviso de população
     populacao: {
       M: { texto: '18 a 30 anos', idadeMin: 18, idadeMax: 30, fonteNaoRevisada: 'dissertação de mestrado' },
       F: { texto: '18 a 30 anos', idadeMin: 18, idadeMax: 30, fonteNaoRevisada: 'dissertação de mestrado' },
@@ -88,29 +90,29 @@ export const PROTOCOLOS: readonly DefProtocolo[] = [
     dobras: { M: ['triceps', 'abdominal', 'suprailiaca'], F: ['subescapular', 'suprailiaca', 'coxa'] },
     temDensidade: true,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferido na P-08 (AF-P1, 13/12/2026); exemplo em formulas-portao.test.ts
   },
   {
     id: 'durnin4',
     nome: { M: 'Durnin e Womersley, 4 dobras (1974)', F: 'Durnin e Womersley, 4 dobras (1974)' },
     referencia: 'Durnin e Womersley (1974), Br J Nutr 32:77–97',
-    // a conferir na P-08 (AF-P1): 209 homens de 17 a 72 anos e 272 mulheres de 16 a 68 anos
+    // 209 homens de 17 a 72 anos e 272 mulheres de 16 a 68 anos
     populacao: { M: { texto: '17 a 72 anos', idadeMin: 17, idadeMax: 72 }, F: { texto: '16 a 68 anos', idadeMin: 16, idadeMax: 68 } },
     dobras: { M: ['biceps', 'triceps', 'subescapular', 'suprailiaca'], F: ['biceps', 'triceps', 'subescapular', 'suprailiaca'] },
     temDensidade: true,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferido na P-08 (AF-P1, 13/12/2026); exemplo em formulas-portao.test.ts
   },
   {
     id: 'faulkner4',
     nome: { M: 'Faulkner, 4 dobras (1968)', F: 'Faulkner, 4 dobras (1968)' },
     referencia: 'Faulkner (1968), capítulo de livro',
-    // a conferir na P-08 (AF-P1): a fonte é um capítulo de livro, sem a faixa etária da amostra
+    // a fonte é um capítulo de livro, sem a faixa etária da amostra
     populacao: { M: { texto: 'adultos' }, F: { texto: 'adultos' } },
     dobras: { M: ['triceps', 'subescapular', 'abdominal', 'suprailiaca'], F: ['triceps', 'subescapular', 'abdominal', 'suprailiaca'] },
     temDensidade: false,
     versao: 1,
-    validada: false, // a conferir na P-08 (AF-P1)
+    validada: true, // conferido na P-08 (AF-P1, 13/12/2026); exemplo em formulas-portao.test.ts
   },
   {
     id: 'petroski4',
@@ -133,7 +135,7 @@ export const PROTOCOLOS: readonly DefProtocolo[] = [
 export const WELTMAN: { id: 'weltman'; versao: number; validada: boolean; referencia: string; populacao: Populacao } = {
   id: 'weltman',
   versao: 1,
-  validada: false, // a conferir na P-08 (AF-P1): coeficientes por sexo e o sítio exato dos dois abdomes
+  validada: true, // conferido na P-08 (AF-P1, 13/12/2026): coeficientes dos abstracts de 1987 e 1988; exemplo em formulas-portao.test.ts
   referencia: 'Weltman et al. (1987), Hum Biol 59(3); Weltman et al. (1988), Am J Clin Nutr 48:1179–1183',
   populacao: { texto: 'adultos com obesidade', imcMin: 30 },
 };
@@ -196,14 +198,15 @@ export function densidadeJP(p: Protocolo, sexo: Sexo, somaMm: number, idade: num
 }
 
 // Guedes (1985). D = a − b·log10(S). Homem: tríceps, supra-ilíaca, abdominal; mulher: subescapular, supra-ilíaca, coxa.
-// a conferir na P-08 (AF-P1)
+// Conferido na P-08 (AF-P1, 13/12/2026) contra reproduções publicadas (Guedes, 1985 não está em acesso aberto).
 const COEF_GUEDES: Record<Sexo, readonly [number, number]> = { M: [1.17136, 0.06706], F: [1.1665, 0.07063] };
 
 // Durnin e Womersley (1974), tabela das 4 dobras (bíceps, tríceps, subescapular, supra-ilíaca). D = c − m·log10(S), com c e m
-// pela faixa etária: [idade máxima da faixa, c, m]. Abaixo da primeira faixa, vale a primeira (o aviso de população avisa).
-// a conferir na P-08 (AF-P1)
+// pela faixa etária: [idade máxima da faixa, c, m]: até 16 anos (a tabela traz "< 17"), 17 a 19, 20 a 29, 30 a 39, 40 a 49 e 50 ou mais.
+// Conferido na P-08 (AF-P1, 13/12/2026) contra a tabela de constantes do artigo (topendsports.com/testing/density-durnin-womersley.htm).
 const COEF_DURNIN: Record<Sexo, readonly (readonly [number, number, number])[]> = {
   M: [
+    [16, 1.1533, 0.0643],
     [19, 1.162, 0.063],
     [29, 1.1631, 0.0632],
     [39, 1.1422, 0.0544],
@@ -211,6 +214,7 @@ const COEF_DURNIN: Record<Sexo, readonly (readonly [number, number, number])[]> 
     [Number.POSITIVE_INFINITY, 1.1715, 0.0779],
   ],
   F: [
+    [16, 1.1369, 0.0598],
     [19, 1.1549, 0.0678],
     [29, 1.1599, 0.0717],
     [39, 1.1423, 0.0632],
@@ -232,10 +236,10 @@ function densidadePetroski(sexo: Sexo, x: number, idade: number, pesoKg: number,
 }
 
 // Faulkner (1968): %G = 0,153·S + 5,783 (tríceps, subescapular, supra-ilíaca, abdominal), sem densidade.
-// a conferir na P-08 (AF-P1)
+// Conferido na P-08 (AF-P1, 13/12/2026).
 const faulkner = (soma: number) => 0.153 * soma + 5.783;
 
-// Weltman et al., com a média dos dois abdomes (cm), P em kg e A em cm. a conferir na P-08 (AF-P1)
+// Weltman et al., com a média dos dois abdomes (cm), P em kg e A em cm. Conferido nos abstracts originais (P-08, 13/12/2026)
 // Homem (Weltman, Seip e Tran, 1987, Hum Biol 59(3)): %G = 0,31457·abdome − 0,10969·P + 10,8336
 // Mulher (Weltman et al., 1988, Am J Clin Nutr 48:1179–1183): %G = 0,11077·abdome − 0,17666·A + 0,14354·P + 51,03301
 function weltman(sexo: Sexo, abdome: number, pesoKg: number, alturaCm: number): number {

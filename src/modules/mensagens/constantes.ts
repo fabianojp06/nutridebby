@@ -344,6 +344,8 @@ export const MSG_PORTAL_MENSAGENS = {
   foraDoHorario: 'Agora é fora do horário de atendimento por mensagens. Sua mensagem fica guardada e será lida quando sua nutricionista voltar ao atendimento por mensagens.',
   semHorario: 'Sua nutricionista ainda não definiu o horário de atendimento por mensagens.',
   campo: 'Escreva sua mensagem',
+  /** Layout B: o texto de apoio do campo (curto, cabe a 360 px); o nome do campo continua "Escreva sua mensagem". */
+  campoApoio: 'Mensagem',
   enviar: 'Enviar',
   enviarFoto: 'Enviar foto',
   ajudaFoto: 'Foto (JPG, PNG ou HEIC), até 10 MB. Para enviar um exame em PDF, use Exames.',
@@ -356,6 +358,12 @@ export const MSG_PORTAL_MENSAGENS = {
   carimboRecado: (nome: string, crn: string) => `Recado do consultório · ${nome} · Nutricionista · ${crn}`,
   enviada: 'Enviada',
   lida: 'Lida',
+  /** Layout B: "Visto" nas mensagens que o consultório já passou (`lida_ate`); a hora depende de coluna nova (spec 17.5). */
+  visto: 'Visto',
+  /** Layout B, cabeçalho: só o que o Plano 25 sabe (horário de atendimento e pausa); nunca presença nem "digitando". */
+  situacao: { emHorario: 'Em horário de atendimento', foraDoHorario: 'Fora do horário de atendimento', pausada: 'Conversa pausada' },
+  nutricionistaPadrao: 'Sua nutricionista',
+  tirarFoto: 'Tirar foto',
   foto: 'Foto',
   enviandoFoto: 'Enviando foto…',
   fotoFalhou: 'Não foi possível processar a foto. Tente outra.',

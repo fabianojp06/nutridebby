@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { comItem } from '../../../../../../test/formulas';
 import { GRUPOS_DE_CIRCUNFERENCIA, IDS_DE_CIRCUNFERENCIA, MSG_ANTROPO } from '@/modules/pacientes/antropometria-constantes';
 import { REFERENCIAS } from '@/modules/pacientes/ferramentas-avaliacao';
-import { DOBRAS, PROTOCOLOS, type Sexo } from '@/modules/pacientes/formulas-composicao';
+import { DOBRAS, PROTOCOLOS, WELTMAN, type Sexo } from '@/modules/pacientes/formulas-composicao';
 import type { IaNaLeituraBia } from '@/modules/ia/bioimpedancia/estado';
 import { AntropometriaForm } from './antropometria-form';
 import { legadosDaAvaliacao, SECOES } from './valores-do-formulario';
@@ -78,10 +78,14 @@ describe('formulário da avaliação em seções (spec §7)', () => {
     }
   });
 
-  it('método em radiogroup com "Nenhum", "Dobras cutâneas" e "Bioimpedância" (o Weltman só validado) e o role="status" sempre montado', () => {
+  it('método em radiogroup com "Nenhum", "Dobras cutâneas" e "Bioimpedância" (o Weltman só validado) e o role="status" sempre montado', async () => {
     const h = html();
     expect(h).toMatch(/<fieldset role="radiogroup" data-guia="metodo-avaliacao"[^>]*><legend[^>]*>Método<\/legend>/);
-    expect(radiosDe(h, 'metodo').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(['nenhum', 'dobras', 'bioimpedancia']);
+    expect(radiosDe(h, 'metodo').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(['nenhum', 'dobras', 'bioimpedancia', 'weltman']);
+    // desligado, o Weltman some do seletor
+    await comItem([WELTMAN], 'weltman', { validada: false }, () => {
+      expect(radiosDe(html(), 'metodo').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(['nenhum', 'dobras', 'bioimpedancia']);
+    });
     expect(h).toContain(MSG_ANTROPO.metodoUnico);
     // o da troca de método (vazio) e o do sucesso do formulário (vazio)
     expect(h.match(/<p role="status"[^>]*><\/p>/g)).toHaveLength(2);
@@ -91,13 +95,13 @@ describe('formulário da avaliação em seções (spec §7)', () => {
     const h = html({ inicial: comDobras() });
     expect(radiosDe(h, 'protocolo').map((r) => /value="([^"]+)"/.exec(r)![1])).toEqual(PROTOCOLOS.filter((p) => p.validada).map((p) => p.id));
     expect(h).toContain('Jackson, Pollock e Ward, 3 dobras (1980)');
-    expect(h).not.toContain('Guedes');
+    expect(h).not.toContain('Petroski'); // Petroski segue desligado (a equação da mulher diverge das reproduções publicadas)
     expect(nomes(h, 'dobra_')).toEqual(DOBRAS.map((d) => `dobra_${d.id}`));
     expect(h.match(/>usada neste protocolo</g)).toHaveLength(3); // JP 3 da mulher: tríceps, supra-ilíaca e coxa
     expect(h).toMatch(/aria-describedby="dobra_triceps-usada"/);
     expect(h).toContain(MSG_ANTROPO.conversao);
-    await comItem(PROTOCOLOS, 'guedes3', { validada: true }, () => {
-      expect(radiosDe(html({ inicial: comDobras() }), 'protocolo').map((r) => /value="([^"]+)"/.exec(r)![1])).toContain('guedes3');
+    await comItem(PROTOCOLOS, 'petroski4', { validada: true }, () => {
+      expect(radiosDe(html({ inicial: comDobras() }), 'protocolo').map((r) => /value="([^"]+)"/.exec(r)![1])).toContain('petroski4');
     });
   });
 
@@ -178,10 +182,15 @@ describe('formulário da avaliação em seções (spec §7)', () => {
   });
 
   it('ferramentas: sem referência validada, nenhuma (e nada de "Estimar"); validadas, "Estimar altura"/"Estimar peso" com os campos estimativa_* e "Usar valor estimado"', async () => {
-    const h = html();
-    expect(h).toContain(MSG_ANTROPO.tela.semFerramentas);
-    expect(h).not.toContain(MSG_ANTROPO.estimarAltura);
     const lista = Object.values(REFERENCIAS);
+    // IMC, Lipschitz, RCQ, faixa de peso e Mosteller foram ligados na P-08 (13/12/2026): para ver "nenhuma", desliga-se as cinco
+    const desligar = (ids: string[], fn: () => void): void | Promise<void> => (ids.length ? comItem(lista, ids[0]!, { validada: false }, () => desligar(ids.slice(1), fn)) : fn());
+    await desligar(['imc_oms', 'imc_lipschitz', 'rcq_oms', 'faixa_peso', 'mosteller'], () => {
+      const h = html();
+      expect(h).toContain(MSG_ANTROPO.tela.semFerramentas);
+      expect(h).not.toContain(MSG_ANTROPO.estimarAltura);
+    });
+    expect(html()).not.toContain(MSG_ANTROPO.tela.semFerramentas);
     await comItem(lista, 'chumlea_altura', { validada: true }, () =>
       comItem(lista, 'chumlea_peso', { validada: true }, () => {
         const v = html();

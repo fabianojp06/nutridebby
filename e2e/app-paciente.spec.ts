@@ -22,7 +22,7 @@ test('Hoje: a refeição que vem aí; "Comi assim" com "Desfazer"; depois do pra
   const p = await pacienteNoPortal(browser, nutri, '10.9.19.77');
   const horario = await publicarPlanoDoDia(nutri, p.prontuario);
   await p.page.goto('/p/inicio');
-  await expect(p.page.getByRole('heading', { level: 1, name: /^Olá, Paula$/ })).toBeVisible();
+  await expect(p.page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Paula$/ })).toBeVisible();
   const item = p.page.getByRole('listitem').filter({ hasText: 'Almoço' }).filter({ hasText: horario });
   await expect(item).toBeVisible();
   await expect(item).not.toContainText('Sua nutricionista'); // RN-194: o lembrete é do app do consultório

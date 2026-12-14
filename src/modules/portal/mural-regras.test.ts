@@ -134,7 +134,7 @@ describe('comporMural (RN-193 a RN-201)', () => {
     // o último registro (e44) é de 06/10 20:00: nenhum de ontem nem de hoje
     expect(m.anteriores.map((d) => d.rotulo)).toEqual(['Qui, 1 out', 'Sex, 2 out', 'Sáb, 3 out', 'Dom, 4 out', 'Seg, 5 out', 'Ter, 6 out']);
     expect(m.hoje).toEqual([]);
-    expect(comporMural(vazio(), AGORA, SP)).toEqual({ primeiroNome: 'Marina', hoje: [], anteriores: [], vazio: true, semPlano: true, semRefeicaoHoje: false });
+    expect(comporMural(vazio(), AGORA, SP)).toEqual({ primeiroNome: 'Marina', hoje: [], anteriores: [], vazio: true, semPlano: true, semRefeicaoHoje: false, paraProgresso: { refeicoes: [], registrosDeHoje: [], consulta: null } });
     // plano publicado e nada para agora (05:00, primeira refeição às 08:00): vazio, mas NÃO "sem plano" (o texto não diz que ela não publicou)
     const cedo = comporMural({ ...vazio(), plano: { publicadoEm: sp('2026-09-20T10:00'), refeicoes: [{ id: 'r-cafe', nome: 'Café da manhã', horario: '08:00', itens: [{ nome: 'Pão' }] }] } }, sp('2026-10-08T05:00'), SP);
     expect(cedo).toMatchObject({ vazio: true, semPlano: false });
@@ -202,5 +202,25 @@ describe('Plano 28 (RN-578): o convite da opinião no mural', () => {
     expect(convite(comporMural(com(false, sp('2026-10-05T15:00')), AGORA, SP))).toEqual([]);
     expect(convite(comporMural(com(true, null), AGORA, SP))).toEqual([]);
     expect(convite(comporMural(vazio(), AGORA, SP))).toEqual([]);
+  });
+});
+
+describe('comporMural: o que o progresso do dia lê (Proposta B, RN-221)', () => {
+  it('todas as refeições do plano que valem hoje (também as sem horário e as ainda longe), só os registros de hoje e a consulta com o status', () => {
+    const consulta = { id: 'c1', inicio: sp('2026-10-09T09:00'), modalidade: 'online' as const, podeConfirmar: true, status: 'agendada' };
+    const f: FontesDoMural = {
+      ...vazio(),
+      plano: { publicadoEm: sp('2026-09-01T10:00'), refeicoes: [CAFE, ALMOCO, JANTAR, CEIA] },
+      consulta,
+      diario: [
+        { id: 'e1', dataHora: sp('2026-10-08T07:10'), refeicao: 'Café da manhã', texto: 'pão', foto: { estado: 'sem_foto' }, resposta: null, refeicaoDoPlano: null, refeicaoSlot: 'Café da manhã · 07:00', comentario: null, comentadoEm: null },
+        { id: 'e0', dataHora: sp('2026-10-07T12:40'), refeicao: 'Almoço', texto: 'ontem', foto: { estado: 'sem_foto' }, resposta: null, refeicaoDoPlano: null, comentario: null, comentadoEm: null },
+      ],
+    };
+    const p = comporMural(f, AGORA, SP).paraProgresso;
+    expect(p.refeicoes).toEqual([CAFE, ALMOCO, JANTAR, CEIA].map((r) => ({ nome: r.nome, horario: r.horario })));
+    expect(p.registrosDeHoje).toEqual([{ refeicao: 'Café da manhã', refeicaoDoPlano: null, refeicaoSlot: 'Café da manhã · 07:00' }]);
+    expect(p.consulta).toEqual({ inicio: consulta.inicio, status: 'agendada', podeConfirmar: true });
+    expect(comporMural(vazio(), AGORA, SP).paraProgresso).toEqual({ refeicoes: [], registrosDeHoje: [], consulta: null });
   });
 });

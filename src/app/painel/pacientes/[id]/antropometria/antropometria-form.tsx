@@ -290,7 +290,7 @@ function Campos(props: Props & { inicial: Valores; erros: Record<string, string>
     ferramentas.push(<Previa key="classificacao" texto={imcPrevia === null ? '' : (classificarImc(imcPrevia, faseP)?.texto ?? '')} />);
   }
   if (REFERENCIAS.rcq_oms.validada) {
-    const r = rcq(num(p, 'circ_cintura'), num(p, 'circ_quadril'), sexo);
+    const r = rcq(num(p, 'circ_cintura'), num(p, 'circ_quadril'), sexo, { fase: faseP, idade });
     ferramentas.push(<Previa key="rcq" texto={r === null ? '' : 'texto' in r ? r.texto : r.faltando} />);
   }
   if (REFERENCIAS.faixa_peso.validada) ferramentas.push(<Previa key="faixa" texto={medidasOk ? faixaDePesoPeloImc(altura, faseP)?.texto : ''} />);

@@ -18,16 +18,12 @@ const ARQUIVOS = PASTAS.flatMap((p) =>
 const EXCECOES: Record<string, { motivo: string; classes: string[] }> = {
   'src/app/painel/whatsapp/conectar.tsx': { motivo: 'o QR precisa de fundo branco para ser lido, também no modo escuro', classes: ['bg-white'] },
   'src/app/painel/cabecalho.tsx': { motivo: 'o logo do consultório fica sobre fundo branco (um logo escuro sem fundo sumiria no escuro)', classes: ['bg-white'] },
-  'src/components/portal/faixa.tsx': {
-    motivo: 'o logo do consultório fica sobre fundo branco e a seção atual é a pílula branca da faixa (texto na cor da faixa, ≥ 4,5:1 por corDaFaixa); nenhum token é branco nos dois modos',
+  'src/components/portal/cabecalho-secao.tsx': {
+    motivo: 'o logo do consultório no cabeçalho das cinco seções (Proposta B) fica sobre fundo branco (um logo escuro sumiria no aparelho escuro)',
     classes: ['bg-white'],
   },
   'src/app/p/(portal)/perfil/page.tsx': {
     motivo: 'o logo do consultório em Eu fica sobre fundo branco (um logo escuro sumiria no aparelho escuro), como na faixa',
-    classes: ['bg-white'],
-  },
-  'src/components/portal/nav-secoes.tsx': {
-    motivo: 'a seção atual é a pílula branca da faixa (texto na cor da faixa, ≥ 4,5:1 por corDaFaixa); nenhum token é branco nos dois modos',
     classes: ['bg-white'],
   },
   'src/app/painel/inicio/comum.ts': {
@@ -87,11 +83,13 @@ describe('sem cor fixa nas telas da nutricionista (D24)', () => {
 });
 
 describe('marca do consultório no portal (US-005, RN-207)', () => {
-  it('a faixa usa a cor da faixa (bg-faixa = corDaFaixa, posta pelo layout em --nd-faixa), nunca a cor original em style', () => {
-    const faixa = readFileSync('src/components/portal/faixa.tsx', 'utf8');
-    expect(faixa).toMatch(/(?<![\w-])bg-faixa(?![\w-])/);
-    expect(faixa).toMatch(/<img [^>]*className="[^"]*\bbg-white\b/);
-    expect(faixa).not.toMatch(/backgroundColor/);
+  it('o cabeçalho de detalhe usa a cor da faixa (bg-faixa = corDaFaixa, posta pelo layout em --nd-faixa), nunca a cor original em style; o logo das seções vai sobre branco', () => {
+    const detalhe = readFileSync('src/components/portal/cabecalho-detalhe.tsx', 'utf8');
+    expect(detalhe).toMatch(/(?<![\w-])bg-faixa(?![\w-])/);
+    expect(detalhe).not.toMatch(/backgroundColor/);
+    const secao = readFileSync('src/components/portal/cabecalho-secao.tsx', 'utf8');
+    expect(secao).toMatch(/<img [^>]*className="[^"]*\bbg-white\b/);
+    expect(secao).not.toMatch(/backgroundColor/);
     expect(readFileSync('src/app/p/(portal)/layout.tsx', 'utf8')).toMatch(/'--nd-faixa': corDaFaixa\(marca\.cor\)/);
   });
 });

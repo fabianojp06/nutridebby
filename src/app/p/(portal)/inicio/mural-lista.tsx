@@ -5,6 +5,7 @@ import { MSG_DIARIO, ROTULO_RESPOSTA } from '@/modules/portal/diario-constantes'
 import { MSG_MURAL, type ItemDoMural, type Mural } from '@/modules/portal/mural-regras';
 import { QuandoLocal } from '../../quando-local';
 import { ConfirmarNoMural } from './confirmar-no-mural';
+import { IconeDoMural } from './icone-do-mural';
 import { ConviteOpiniao } from './convite-opiniao';
 
 const B = MSG_MURAL.botoes;
@@ -20,7 +21,7 @@ function Acoes({ item, guia }: { item: ItemDoMural; guia: boolean }) {
   switch (item.tipo) {
     case 'refeicao':
       return (
-        <div data-guia={guia ? 'respostas' : undefined} className="flex flex-wrap items-start gap-2">
+        <div data-guia={guia ? 'respostas' : undefined} className="flex flex-col items-stretch gap-2">
           {link(`/p/plano/refeicao/${item.refeicaoId}`, B.verRefeicao)}
           {!item.respondida && <ComiAssim refeicaoId={item.refeicaoId} />}
         </div>
@@ -32,7 +33,7 @@ function Acoes({ item, guia }: { item: ItemDoMural; guia: boolean }) {
       return link('/p/exames', B.verExames);
     case 'consulta':
       return (
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-col items-stretch gap-2">
           {link(`/p/agenda/${item.consultaId}`, B.verConsulta)}
           {/* sempre montado: depois do refresh (podeConfirmar = false) a confirmação continua na tela e anunciada */}
           <ConfirmarNoMural id={item.consultaId} podeConfirmar={item.podeConfirmar} />
@@ -78,10 +79,12 @@ function Corpo({ item, fuso }: { item: ItemDoMural; fuso: string }) {
  */
 // wrap-break-word (overflow-wrap, herdado pelo corpo e pelo rótulo do autor): o texto livre — comentário com um link longo
 // (RN-194), o diário, o título do conteúdo — quebra dentro do balão e nunca alarga a página a 320 px (RNF-191, CS-193)
+// Proposta B: cartão compacto — miniatura, contexto + texto e a ação à direita (que desce quando falta largura, a 360 px)
+const BASE = 'flex flex-wrap items-center gap-3 rounded-[22px] border border-borda p-3 wrap-break-word';
 const ESTILO = {
-  voce: 'ml-8 space-y-2 rounded-2xl bg-p-clara p-3 wrap-break-word',
-  consultorio: 'mr-8 space-y-2 rounded-2xl border border-borda bg-cartao p-3 wrap-break-word',
-  nutricionista: 'mr-8 space-y-2 rounded-2xl border border-borda border-l-4 border-l-marca bg-cartao p-3 wrap-break-word',
+  voce: `${BASE} bg-p-clara`,
+  consultorio: `${BASE} bg-cartao`,
+  nutricionista: `${BASE} border-l-4 border-l-marca bg-cartao`,
 } as const;
 function Item({ item, fuso, guia, dono }: { item: ItemDoMural; fuso: string; guia: boolean; dono: string }) {
   // Plano 28 (RN-578): o convite da opinião, com "Agora não" (30 dias no aparelho) — componente de cliente, como o da IA Nutri
@@ -89,12 +92,15 @@ function Item({ item, fuso, guia, dono }: { item: ItemDoMural; fuso: string; gui
   const autor = item.tipo === 'comentario' ? MSG_MURAL.nutricionistaComentou(item.sobre) : MSG_MURAL.autor[item.autor];
   return (
     <li className={ESTILO[item.autor]}>
-      <p className="text-sm text-suave">
-        <span className="font-semibold text-texto">{autor}</span>
-        {item.hora && ' · '}
-        {item.hora && <QuandoLocal semFuso={item.hora.semFuso} comFuso={item.hora.comFuso} fuso={fuso} />}
-      </p>
-      <Corpo item={item} fuso={fuso} />
+      <IconeDoMural tipo={item.tipo} />
+      <div className="min-w-0 flex-1 basis-40 space-y-1">
+        <p className="text-sm text-suave">
+          <span className="font-semibold text-texto">{autor}</span>
+          {item.hora && ' · '}
+          {item.hora && <QuandoLocal semFuso={item.hora.semFuso} comFuso={item.hora.comFuso} fuso={fuso} />}
+        </p>
+        <Corpo item={item} fuso={fuso} />
+      </div>
       <Acoes item={item} guia={guia} />
     </li>
   );

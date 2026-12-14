@@ -22,7 +22,7 @@ vi.mock('@/lib/paciente-session', () => ({
     tenant: { documentosLiberados: estado.documentos, fuso: 'America/Sao_Paulo' },
   }),
 }));
-vi.mock('@/app/p/moldura', () => ({ molduraDaSecao: async () => ({ marca: { nome: 'Consultório Debby', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [] }) }));
+vi.mock('@/app/p/moldura', () => ({ molduraDaSecao: async () => ({ marca: { nome: 'Consultório Debby', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: null }, secoes: [{ href: '/p/inicio', rotulo: 'Hoje', tambem: [] }, { href: '/p/jornada', rotulo: 'Jornada', tambem: [] }, { href: '/p/plano', rotulo: 'Plano', tambem: [] }, { href: '/p/exames', rotulo: 'Exames', tambem: [] }, { href: '/p/perfil', rotulo: 'Eu', tambem: [] }], mensagens: 3 }) }));
 vi.mock('@/modules/portal/perfil', () => ({ situacaoDoWhatsapp: async () => ({ ativo: false }) }));
 vi.mock('@/modules/ia/autorizacao', () => ({ blocoIaDoApp: async () => blocoIa.valor }));
 vi.mock('@/modules/ia/nutri-paciente/estado', () => ({ blocoIaNutriDoApp: async () => blocoNutri.valor }));
@@ -52,6 +52,11 @@ describe('/p/perfil — Eu (US-197, molde D-Assuntos)', () => {
   it('na ordem da spec: conta, consultório e "Trocar de nutricionista", meus documentos, lembretes, notificações, instalar, privacidade com a RN-214, "Como usar o app" e o Sair no fim', async () => {
     blocoIa.valor = null;
     const html = renderToStaticMarkup(await eu());
+    // Proposta B (PR 3): cabeçalho claro com o atalho da conversa (as 3 não lidas) e a barra de seções, com a atual marcada
+    expect(html).toContain('aria-label="Mensagens, 3 não lidas"');
+    expect(html).toMatch(/<nav aria-label="Seções" data-nav-inferior=""/);
+    expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/p\/perfil"|<a [^>]*href="\/p\/perfil"[^>]*aria-current="page"/);
+    expect(html).not.toContain('bg-faixa');
     const ordem = ['Conectado como marina@ex.com.', 'Consultório Debby', 'Trocar de nutricionista', 'Meus documentos', '>Lembretes<', 'Ver meus lembretes', 'Notificações', 'Instalar o app', 'Privacidade', 'Como usar o app', '>Sair<'];
     const corpo = html.slice(html.indexOf('<main')); // a faixa também diz o nome do consultório
     const posicoes = ordem.map((t) => corpo.indexOf(t));

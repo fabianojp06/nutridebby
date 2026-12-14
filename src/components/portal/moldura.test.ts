@@ -4,28 +4,44 @@ import { describe, expect, it } from 'vitest';
 import { secoesDoPortal } from '@/app/p/navegacao';
 import { BarraDeAcoes } from './barra-de-acoes';
 import { CabecalhoDetalhe } from './cabecalho-detalhe';
-import { Faixa } from './faixa';
+import { CabecalhoSecao } from './cabecalho-secao';
+import { NavInferior } from './nav-inferior';
 
 const MARCA = { nome: 'Consultório Debby', cor: '#1d6b5a', corNoEscuro: '#6fcfb2', logoUrl: '/api/arquivos?x=1' };
 
 describe('moldura do portal (Plano 16, §4.2)', () => {
-  it('faixa: marca, h1 da seção, nav "Seções" com a atual marcada (aria-current + pílula), foco branco (data-sobre-marca)', () => {
-    const html = renderToStaticMarkup(createElement(Faixa, { marca: MARCA, titulo: 'Plano de hoje', secoes: secoesDoPortal({ exames: true }), atual: '/p/plano' }));
+  it('cabeçalho da seção: marca, h1 da seção, sem a lista de seções (que mora na barra de baixo) e sem faixa colorida', () => {
+    const html = renderToStaticMarkup(createElement(CabecalhoSecao, { marca: MARCA, titulo: 'Plano de hoje', mensagens: null }));
     // (o React 19 põe um <link rel="preload"> do logo antes: sem âncora no começo)
-    expect(html).toMatch(/<header data-sobre-marca="" data-guia="faixa" class="[^"]*\bbg-faixa\b[^"]*\btext-white\b/);
+    expect(html).toMatch(/<header class="[^"]*\bflex\b/);
+    expect(html).not.toContain('bg-faixa');
     expect(html).toContain('Acompanhamento com Consultório Debby');
     expect(html).toContain('alt="Logo de Consultório Debby"');
     expect(html).toMatch(/<h1[^>]*>Plano de hoje<\/h1>/);
+    expect(html).not.toContain('<nav');
+    expect(html).toMatch(/<\/header><p role="status"/); // o SeloOffline logo depois do cabeçalho (região viva sempre montada)
+  });
+
+  it('cabeçalho de Hoje (com a data): a data por extenso acima do h1 e o data-guia="faixa" do tour, só nele', () => {
+    const hoje = renderToStaticMarkup(createElement(CabecalhoSecao, { marca: MARCA, titulo: 'Bom dia, Paula', mensagens: 2, data: 'domingo, 13 de dezembro' }));
+    expect(hoje).toContain('data-guia="faixa"');
+    expect(hoje).toMatch(/domingo, 13 de dezembro<\/p><h1/);
+    expect(renderToStaticMarkup(createElement(CabecalhoSecao, { marca: MARCA, titulo: 'Plano', mensagens: null }))).not.toContain('data-guia');
+  });
+
+  it('barra de seções fixa: nav "Seções" com a atual marcada (aria-current + pílula), grade de 5 colunas e data-guia da seção Eu', () => {
+    const html = renderToStaticMarkup(createElement(NavInferior, { secoes: secoesDoPortal({ exames: true }), atual: '/p/plano' }));
     expect(html).toContain('<nav aria-label="Seções"');
+    expect(html).toContain('data-nav-inferior=""');
+    expect(html).toMatch(/<nav [^>]*class="[^"]*\bsticky\b[^"]*\bbottom-0\b/);
     expect(html).toMatch(/<ul class="[^"]*\bgrid-cols-5\b/);
     expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/p\/plano"|<a [^>]*href="\/p\/plano"[^>]*aria-current="page"/);
     expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1);
     expect(html).toContain('data-guia="secao-eu"');
-    expect(html).toMatch(/<\/header><p role="status"/); // o SeloOffline logo depois da faixa (região viva sempre montada)
   });
 
   it('quatro seções sem "Exames" (RN-192): grade de 4 colunas', () => {
-    const html = renderToStaticMarkup(createElement(Faixa, { marca: MARCA, titulo: 'Eu', secoes: secoesDoPortal({ exames: false }), atual: '/p/perfil' }));
+    const html = renderToStaticMarkup(createElement(NavInferior, { secoes: secoesDoPortal({ exames: false }), atual: '/p/perfil' }));
     expect(html).toMatch(/<ul class="[^"]*\bgrid-cols-4\b/);
     expect(html).not.toContain('>Exames<');
   });

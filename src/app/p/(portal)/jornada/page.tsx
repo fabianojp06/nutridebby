@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Faixa } from '@/components/portal/faixa';
+import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
+import { NavInferior } from '@/components/portal/nav-inferior';
 import { requirePaciente } from '@/lib/paciente-session';
 import { GraficoLinha } from '@/modules/pacientes/ui/grafico-linha';
 import { jornadaDoPaciente } from '@/modules/portal/jornada';
@@ -25,8 +26,8 @@ export default async function Jornada() {
   const [moldura, j, questionarios] = await Promise.all([molduraDaSecao(acesso), jornadaDoPaciente(ctx, tenant, new Date()), contarQuestionariosDoPaciente(ctx)]);
   return (
     <>
-      <Faixa {...moldura} atual="/p/jornada" titulo={j.titulo} />
-      <main className="space-y-6 p-4">
+      <CabecalhoSecao {...moldura} titulo={j.titulo} />
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {/* título visível (§4.5, GV-Jornada): o <title> do SVG não aparece no celular, e o gráfico pode ser de cintura (G-D16 a) */}
         {j.grafico && (
           <section aria-labelledby="grafico-jornada-h" className="space-y-2">
@@ -42,6 +43,7 @@ export default async function Jornada() {
         </p>
         {j.vazia ? <p>{MSG_JORNADA.comeca}</p> : <LinhaDoTempo marcos={j.marcos} fuso={tenant.fuso} />}
       </main>
+      <NavInferior secoes={moldura.secoes} atual="/p/jornada" />
     </>
   );
 }

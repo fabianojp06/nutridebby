@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { AtualizarAoProcessar } from '@/components/mensagens/atualizar-ao-processar';
 import { MedidaDoRodape } from '@/components/mensagens/medida-do-rodape';
 import { ProvedorDaLeitura } from '@/components/mensagens/leitura';
-import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { CabecalhoDaConversa, inicialDoNome } from '@/components/portal/cabecalho-conversa';
 import { requirePaciente } from '@/lib/paciente-session';
 import { erroDoUpload, MSG_PORTAL_MENSAGENS, RISCO_DO_TEXTO_FIXO } from '@/modules/mensagens/constantes';
 import { minhaConversa } from '@/modules/mensagens/conversa';
@@ -14,6 +14,7 @@ import { formatarTelefone } from '@/modules/pacientes/telefone';
 import { ComTelefones } from '../plano/ia/texto-fixo';
 import { CampoDoPortal, SituacaoDoPortal } from './conversa-portal';
 import { ID_AVISO_URGENCIA } from './ids';
+import { IconeRelogio } from './icones';
 import { ListaDoPortal } from './lista';
 import { Socorro } from './socorro';
 
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: MSG_PORTAL_MENSAGENS.titulo };
 
 const P = MSG_PORTAL_MENSAGENS;
-const LINK = 'inline-flex min-h-11 items-center font-semibold text-link underline';
+const LINK = 'inline-flex min-h-11 scroll-mt-24 scroll-mb-(--rodape) items-center font-semibold text-link underline';
 
 /**
  * Plano 25, T7 (US-443; RN-449 a RN-452, RN-463, RN-471 a RN-473; §6.2 e §7.3): a conversa no app. Tela de detalhe de Hoje
@@ -53,18 +54,30 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
   // revisão da T8b (I9): com foto ou anexo em processamento na tela, a consulta leve refaz a página quando ele termina
   const emProcessamento = mensagens.filter((m) => m.anexo?.status === 'processando').map((m) => m.id);
   const ultima = mensagens.at(-1)?.id ?? null;
+  const nomeDaNutri = tenant.nomeProfissional || P.nutricionistaPadrao;
+  // layout B: a situação do cabeçalho só com dado que existe (Plano 25): a pausa e o horário de atendimento — nunca presença
+  const situacao = estado.pausada
+    ? { texto: P.situacao.pausada, tom: 'aviso' as const }
+    : podeEnviar && horario.horarioAtivo && horario.faixas.length > 0
+      ? horario.foraDoHorario
+        ? { texto: P.situacao.foraDoHorario, tom: 'aviso' as const }
+        : { texto: P.situacao.emHorario, tom: 'ok' as const }
+      : null;
+
   const contatos = [
     tenant.contatoEmail ? { href: `mailto:${tenant.contatoEmail}`, texto: tenant.contatoEmail } : null,
     tenant.contatoTelefoneE164 ? { href: `tel:${tenant.contatoTelefoneE164}`, texto: formatarTelefone(tenant.contatoTelefoneE164) } : null,
   ].filter((c) => c !== null);
 
   return (
-    <>
+    // um contêiner só: o Next rola a navegação até o primeiro elemento da página, e pula o `sticky` (o cabeçalho) — a página das
+    // anteriores (`?antes=`) abriria rolada até o `<main>`; com o contêiner na frente, o topo fica no topo
+    <div className="flex flex-1 flex-col">
       {/* rodada da T7: sem o selo "Offline — exibindo última versão" (aqui nada vem de cópia; sem rede, a região avisa) */}
-      <CabecalhoDetalhe titulo={P.titulo} voltar={{ href: '/p/inicio', secao: 'Hoje' }} seloOffline={false} />
-      <main className="flex flex-1 flex-col gap-4 p-4 [--rodape:24rem]">
+      <CabecalhoDaConversa titulo={P.titulo} nome={nomeDaNutri} situacao={situacao} voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-3 px-3.5 pt-3 [--rodape:24rem]">
         <div className="space-y-2">
-          {tenant.nomeProfissional && tenant.crn && <p className="font-semibold">{P.conversaCom(tenant.nomeProfissional, tenant.crn)}</p>}
+          {tenant.nomeProfissional && tenant.crn && <p className="text-sm text-suave">{P.conversaCom(tenant.nomeProfissional, tenant.crn)}</p>}
           {contatos.length > 0 && (
             <ul className="flex flex-wrap gap-x-4">
               {contatos.map((c) => (
@@ -82,10 +95,15 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
           </p>
           {/* o horário só com o envio aberto: na conversa pausada, "fica guardada e será lida…" enganaria */}
           {podeEnviar && horario.horarioAtivo && (
-            <>
-              {horario.faixas.length === 0 ? <p>{P.semHorario}</p> : <p>{P.horario(horario.resumo)}</p>}
-              {horario.foraDoHorario && <p>{P.foraDoHorario}</p>}
-            </>
+            <div className="flex items-start gap-2 rounded-2xl border border-aviso bg-aviso-fundo p-3 text-texto">
+              <span className="mt-0.5 text-aviso">
+                <IconeRelogio />
+              </span>
+              <div className="space-y-1">
+                {horario.faixas.length === 0 ? <p>{P.semHorario}</p> : <p>{P.horario(horario.resumo)}</p>}
+                {horario.foraDoHorario && <p>{P.foraDoHorario}</p>}
+              </div>
+            </div>
           )}
         </div>
 
@@ -100,20 +118,26 @@ export default async function Mensagens({ searchParams }: PageProps<'/p/mensagen
               </p>
             )}
             {mensagens.length === 0 && podeEnviar && <p className="text-suave">{P.vazio}</p>}
-            <ListaDoPortal mensagens={mensagens} fuso={tenant.fuso} />
+            <ListaDoPortal mensagens={mensagens} fuso={tenant.fuso} inicial={inicialDoNome(nomeDaNutri)} />
             {emProcessamento.length > 0 && <AtualizarAoProcessar url={`/api/p/mensagens/processando?ids=${emProcessamento.join(',')}`} total={emProcessamento.length} />}
           </div>
-          <div id="rodape-da-conversa" className="sticky bottom-0 space-y-3 border-t border-borda bg-fundo pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div id="rodape-da-conversa" className="sticky bottom-0 -mx-3.5 space-y-2 border-t border-borda bg-fundo px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <MedidaDoRodape />
             <SituacaoDoPortal depois={ultima} consultar={antes === undefined} abrirNoFim={antes === undefined} aviso={podeEnviar ? '' : (erroDaUrl ?? '')} />
             {/* CH-D84: sem o campo (a conversa pausada no meio), o socorro da recusa fica junto ao aviso da região */}
             {!podeEnviar && socorroDaRecusa && <Socorro risco={RISCO_DO_TEXTO_FIXO[socorroDaRecusa]} recusa />}
             {/* rodada da T7 (I1): só recados ou pausada — o texto no lugar do campo (a tela abre no fim, nunca o esconde) */}
             {/* /code-review do PR 2 (I2): o envio a partir de `?antes=` leva à conversa sem `?antes=` (a mensagem nova aparece) */}
-            {podeEnviar ? <CampoDoPortal erroInicial={erroDaUrl} socorroInicial={socorroDaRecusa} naAnterior={antes !== undefined} comExames={Boolean(tenant.examesPacienteAtivadoEm)} /> : !liberada ? <p>{P.soRecados}</p> : estado.pausada ? <p>{P.pausada}</p> : null}
+            {podeEnviar ? (
+              <CampoDoPortal erroInicial={erroDaUrl} socorroInicial={socorroDaRecusa} naAnterior={antes !== undefined} comExames={Boolean(tenant.examesPacienteAtivadoEm)} />
+            ) : !liberada ? (
+              <p className="rounded-2xl bg-cartao p-3">{P.soRecados}</p>
+            ) : estado.pausada ? (
+              <p className="rounded-2xl border border-aviso bg-aviso-fundo p-3">{P.pausada}</p>
+            ) : null}
           </div>
         </ProvedorDaLeitura>
       </main>
-    </>
+    </div>
   );
 }
