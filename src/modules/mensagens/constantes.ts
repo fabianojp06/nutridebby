@@ -281,23 +281,23 @@ export const MSG_MENSAGENS = {
   },
   /**
    * Foto aberta na conversa (src/components/mensagens/foto-no-balao.tsx e visualizador-de-foto.tsx), paciente e painel.
-   * Texto provisório até a spec (PR 0) fixar o exato: ajuste aqui, em um só lugar. `autor`: "Você", o nome do
+   * Textos da spec 25 v0.5 §6.2 (CH-D85): ajuste aqui, em um só lugar. `autor`: "Você", o nome do
    * profissional ou o primeiro nome do paciente; `dia` = "dd/mm"; `hora` = "HH:MM".
    */
   foto: {
-    /** Nome acessível do botão da miniatura. */
+    /** Nome do botão da miniatura (o `alt` do <img> dentro dele). */
     verFoto: (autor: string, dia: string, hora: string) => `Ver foto enviada por ${autor} em ${dia} às ${hora}`,
-    /** `alt` da miniatura e da foto ampliada, e o título (oculto) do visualizador. */
+    /** Título (oculto) do visualizador e `alt` da foto ampliada. */
     alt: (autor: string, dia: string, hora: string) => `Foto enviada por ${autor} em ${dia} às ${hora}`,
     fechar: 'Fechar',
     ampliar: 'Ampliar',
     reduzir: 'Reduzir',
-    ajustar: 'Ajustar',
+    ajustar: 'Ajustar à tela',
     /** Anunciado pela região viva a cada mudança de zoom. */
     zoom: (porcentagem: number) => `Zoom ${porcentagem}%`,
-    dica: 'Toque duas vezes ou use + e − para ampliar. Arraste para mover.',
-    carregando: 'Carregando a foto…',
-    indisponivel: 'Foto indisponível',
+    dica: 'Para ampliar, use os botões, as teclas + e -, dois dedos ou dois toques na foto. Para mover a foto ampliada, arraste ou use as setas.',
+    carregando: 'Carregando foto…',
+    indisponivel: 'Foto indisponível.',
   },
 } as const;
 

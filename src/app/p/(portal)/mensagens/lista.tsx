@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FotoNoBalao } from '@/components/mensagens/foto-no-balao';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { MSG_MENSAGENS, MSG_PORTAL_MENSAGENS } from '@/modules/mensagens/constantes';
 import type { MensagemNaTela } from '@/modules/mensagens/conversa';
@@ -22,12 +23,13 @@ const tamanho = (bytes: number | null) =>
   !bytes ? '' : bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 /**
- * O que aparece do anexo, como um cartão dentro do balão: a foto do paciente (o envio é da T8b) e o arquivo da nutricionista —
- * pronto, com "Abrir" (T8a, RN-454): um `<a>` comum para a rota que audita a leitura e redireciona para a URL assinada (5 min)
- * no clique; nunca a URL assinada no HTML (nem no cache do app), nunca prefetch, e por isso nunca a miniatura da imagem
- * (cada exibição seria uma leitura auditada). Nas próprias mensagens (balão de cor da marca) o texto é branco.
+ * O que aparece do anexo. Imagem pronta (a foto do paciente e a imagem da nutricionista, CH-D85): a miniatura dentro do balão
+ * (`FotoNoBalao`), cujo `src` é a rota `/foto` — ela audita a leitura por janela e redireciona para a URL assinada (5 min);
+ * nunca a URL assinada no HTML (nem no cache do app), e sem "Abrir" nem link de nova aba. PDF da nutricionista: o cartão
+ * com "Abrir" (RN-454), um `<a>` para a rota que audita a cada abertura. Processando e falhou: só o texto, sem `<img>`.
+ * Nas próprias mensagens (balão de cor da marca) o texto é branco.
  */
-function Anexo({ m }: { m: MensagemNaTela }) {
+function Anexo({ m, fuso }: { m: MensagemNaTela; fuso: string }) {
   const a = m.anexo!;
   const abrir = (
     <a href={`/api/p/mensagens/anexos/${m.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 scroll-mt-24 scroll-mb-(--rodape) items-center font-semibold text-link underline">
@@ -36,26 +38,28 @@ function Anexo({ m }: { m: MensagemNaTela }) {
     </a>
   );
   const cartao = `flex flex-wrap items-center gap-x-3 rounded-xl px-3 py-1 text-sm text-texto ${m.minha ? 'bg-cartao' : 'bg-p-clara'}`;
-  if (m.minha) {
-    if (a.status === 'processando') return <p className={`${cartao} min-h-11`}>{P.enviandoFoto}</p>;
-    if (a.status === 'falhou') return <p className={`${cartao} min-h-11 font-semibold`}>{P.fotoFalhou}</p>;
-    if (a.status !== 'pronto') return null;
-    // T8b: a própria foto, já convertida (sem metadados), também abre pela rota que audita a leitura
+  if (a.status === 'processando') return <p className={`${cartao} min-h-11`}>{m.minha ? P.enviandoFoto : C.imagemProcessando}</p>;
+  if (a.status === 'falhou') {
+    return m.minha ? <p className={`${cartao} min-h-11 font-semibold`}>{P.fotoFalhou}</p> : <p className="min-h-11 rounded-xl bg-erro-fundo px-3 py-2 text-sm text-erro">{C.imagemFalhou}</p>;
+  }
+  if (a.status !== 'pronto') return null;
+  if (a.tipo !== 'pdf') {
     return (
-      <p className={cartao}>
-        <IconeImagem />
-        <span>{P.foto}</span>
-        {abrir}
-      </p>
+      <FotoNoBalao
+        src={`/api/p/mensagens/anexos/${m.id}/foto`}
+        autor={m.minha ? P.voce.toLowerCase() : (m.autorNome ?? P.nutricionistaPadrao.toLowerCase())}
+        criadaEm={m.criadaEm}
+        fuso={fuso}
+        sobreMarca={m.minha}
+        className="bg-cartao"
+        classeIndisponivel="bg-cartao text-texto"
+      />
     );
   }
-  if (a.status === 'processando') return <p className={`${cartao} min-h-11`}>{C.imagemProcessando}</p>;
-  if (a.status === 'falhou') return <p className="min-h-11 rounded-xl bg-erro-fundo px-3 py-2 text-sm text-erro">{C.imagemFalhou}</p>;
-  if (a.status !== 'pronto') return null;
   return (
     <p className={cartao}>
       <IconeImagem />
-      <span className="wrap-anywhere">{a.tipo === 'pdf' ? C.arquivoPdf(a.nome, tamanho(a.bytes)) : MSG_MENSAGENS.caixa.tipos.imagem}</span>
+      <span className="wrap-anywhere">{C.arquivoPdf(a.nome, tamanho(a.bytes))}</span>
       {abrir}
     </p>
   );
@@ -143,7 +147,7 @@ export function ListaDoPortal({
               </p>
             )}
             {m.texto !== null && <p className="wrap-break-word whitespace-pre-line">{m.texto}</p>}
-            {m.anexo && <Anexo m={m} />}
+            {m.anexo && <Anexo m={m} fuso={fuso} />}
             <p className={`flex flex-wrap items-center justify-end gap-x-3 text-sm ${m.minha ? 'text-white' : 'text-suave'}`}>
               <time dateTime={m.criadaEm.toISOString()}>{p.hora}</time>
               {m.minha && <EstadoDaMinhaNoPortal id={m.id} />}

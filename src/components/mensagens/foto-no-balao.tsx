@@ -58,8 +58,11 @@ export function FotoNoBalao({
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
+  const itemDaMensagem = useRef<HTMLElement | null>(null);
   const { dia, hora } = diaEHora(criadaEm, fuso);
-  const alt = textos.alt(autor, dia, hora);
+  // Um texto só (spec §6.2): o nome do botão é o `alt` do <img> dentro dele ("Ver foto enviada por..."); o título do visualizador é "Foto enviada por...".
+  const alt = textos.verFoto(autor, dia, hora);
+  const titulo = textos.alt(autor, dia, hora);
 
   // A caixa fixa vale também para o cartão: a troca por "Foto indisponível" não muda a altura da linha.
   if (falhou) {
@@ -73,9 +76,11 @@ export function FotoNoBalao({
         ref={botao}
         type="button"
         aria-haspopup="dialog"
-        aria-label={textos.verFoto(autor, dia, hora)}
         data-sobre-marca={sobreMarca ? '' : undefined}
-        onClick={() => setAberto(true)}
+        onClick={() => {
+          itemDaMensagem.current = botao.current?.closest<HTMLElement>('li[data-mensagem]') ?? null;
+          setAberto(true);
+        }}
         className={`relative block h-[150px] min-h-11 w-[210px] min-w-11 max-w-full overflow-hidden rounded-[15px] p-0 ${className}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- a URL é a rota /foto (303 para o arquivo assinado); next/image não vale aqui */}
@@ -94,10 +99,10 @@ export function FotoNoBalao({
       <VisualizadorDeFoto
         aberto={aberto}
         src={src}
-        titulo={alt}
+        titulo={titulo}
         textos={textos}
         aoFechar={() => setAberto(false)}
-        focoAoFechar={focoAoFechar ?? (() => botao.current)}
+        focoAoFechar={focoAoFechar ?? (() => (botao.current?.isConnected ? botao.current : itemDaMensagem.current))}
       />
     </>
   );

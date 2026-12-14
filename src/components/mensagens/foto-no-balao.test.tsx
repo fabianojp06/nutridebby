@@ -16,7 +16,8 @@ describe('FotoNoBalao (HTML do servidor)', () => {
     const h = html();
     expect(h).toMatch(/<button[^>]*type="button"/);
     expect(h).toContain('aria-haspopup="dialog"');
-    expect(h).toContain('aria-label="Ver foto enviada por Você em 12/12 às 10:30"');
+    expect(h).toContain('alt="Ver foto enviada por Você em 12/12 às 10:30"');
+    expect(h).not.toContain('aria-label="Ver foto');
   });
   it('a miniatura é um <img> com lazy, async, no-referrer, sem arrastar, na caixa fixa com object-cover', () => {
     const h = html();
@@ -54,7 +55,7 @@ describe('FotoNoBalao (HTML do servidor)', () => {
   });
   it('textos por prop', () => {
     const textos = { ...MSG_MENSAGENS.foto, verFoto: (a: string) => `Abrir ${a}` };
-    expect(renderToStaticMarkup(<FotoNoBalao src={SRC} autor="Ana" criadaEm={QUANDO} textos={textos} />)).toContain('aria-label="Abrir Ana"');
+    expect(renderToStaticMarkup(<FotoNoBalao src={SRC} autor="Ana" criadaEm={QUANDO} textos={textos} />)).toContain('alt="Abrir Ana"');
   });
   it('fuso do consultório, não o do servidor', () => {
     expect(diaEHora(QUANDO, 'America/Sao_Paulo')).toEqual({ dia: '12/12', hora: '10:30' });

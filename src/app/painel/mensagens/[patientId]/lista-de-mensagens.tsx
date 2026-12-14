@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FotoNoBalao } from '@/components/mensagens/foto-no-balao';
 import { Selo } from '@/components/ui/selo';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { MSG_MENSAGENS } from '@/modules/mensagens/constantes';
@@ -7,7 +8,6 @@ import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { EstadoDaMinha } from './situacao';
 
 const C = MSG_MENSAGENS.conversa;
-const CAIXA = MSG_MENSAGENS.caixa;
 
 /** 'AAAA-MM-DD' do dia anterior (calendário puro). */
 function diaAnterior(data: string): string {
@@ -29,18 +29,31 @@ function tamanho(bytes: number | null): string {
 }
 
 /**
- * O que aparece do anexo: processando, falhou, PDF com nome e tamanho, imagem — e, pronto, "Abrir" (T8a, RN-454): um `<a>`
- * comum para a rota que audita a leitura e redireciona para a URL assinada (5 min) no clique; nunca a URL assinada no HTML,
- * nunca prefetch. O link fica no mesmo parágrafo do rótulo do anexo (o propósito vem do contexto, WCAG 2.4.4).
+ * O que aparece do anexo: processando e falhou (só o texto, sem `<img>`); a imagem pronta (CH-D85) como miniatura no balão
+ * (`FotoNoBalao`), com o `src` na rota `/foto`, que audita a leitura por janela e redireciona para a URL assinada (5 min) —
+ * nunca a URL assinada no HTML, e sem "Abrir" nem link de nova aba; o PDF com nome, tamanho e "Abrir" (T8a, RN-454): um `<a>`
+ * comum para a rota que audita a cada abertura. O link fica no mesmo parágrafo do rótulo do anexo (WCAG 2.4.4).
  */
-function Anexo({ anexo, href }: { anexo: NonNullable<MensagemNaTela['anexo']>; href: string }) {
+function Anexo({ anexo, patientId, mensagem, autor, fuso }: { anexo: NonNullable<MensagemNaTela['anexo']>; patientId: string; mensagem: MensagemNaTela; autor: string; fuso: string }) {
   if (anexo.status === 'processando') return <p className="text-sm text-suave">{C.imagemProcessando}</p>;
   if (anexo.status === 'falhou') return <p className="text-sm text-erro">{C.imagemFalhou}</p>;
   if (anexo.status !== 'pronto') return null;
+  if (anexo.tipo !== 'pdf') {
+    return (
+      <FotoNoBalao
+        src={`/api/painel/mensagens/${patientId}/anexos/${mensagem.id}/foto`}
+        autor={autor}
+        criadaEm={mensagem.criadaEm}
+        fuso={fuso}
+        className="border border-borda bg-linha"
+        classeIndisponivel="border border-borda bg-linha text-suave"
+      />
+    );
+  }
   return (
     <p className="flex flex-wrap items-center gap-x-3 text-sm">
-      <span className="wrap-anywhere">{anexo.tipo === 'pdf' ? C.arquivoPdf(anexo.nome, tamanho(anexo.bytes)) : CAIXA.tipos.imagem}</span>
-      <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
+      <span className="wrap-anywhere">{C.arquivoPdf(anexo.nome, tamanho(anexo.bytes))}</span>
+      <a href={`/api/painel/mensagens/${patientId}/anexos/${mensagem.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
         {C.abrirAnexo}
         <span className="sr-only"> ({MSG_MENSAGENS.duvida.abreEmNovaAba})</span>
       </a>
@@ -89,7 +102,7 @@ export function ListaDeMensagens({ patientId, mensagens, fuso, primeiroNome }: {
           {m.recado && <Selo>{C.recado}</Selo>}
           {m.duvidaEm && <p className="text-sm text-suave">{C.respostaADuvida(formatarData(hojeNoFuso(fuso, m.duvidaEm)))}</p>}
           {m.texto !== null && <p className="wrap-break-word whitespace-pre-line">{m.texto}</p>}
-          {m.anexo && <Anexo anexo={m.anexo} href={`/api/painel/mensagens/${patientId}/anexos/${m.id}`} />}
+          {m.anexo && <Anexo anexo={m.anexo} patientId={patientId} mensagem={m} autor={m.minha ? C.voce.toLowerCase() : autor || primeiroNome} fuso={fuso} />}
           <p className="flex flex-wrap items-center gap-2 text-xs text-suave">
             <time dateTime={m.criadaEm.toISOString()}>{p.hora}</time>
             {m.risco && <Selo variante="alerta">{C.seloRisco}</Selo>}

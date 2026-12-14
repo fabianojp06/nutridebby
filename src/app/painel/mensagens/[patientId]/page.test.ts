@@ -825,3 +825,43 @@ describe('E2E do PR 3 — sem JS, o erro do "Enviar" volta à página', () => {
     expect(pagina).toMatch(/<CampoDaConversa[\s\S]*?enviar=\{enviarAction\.bind\(null, patientId\)\}/);
   });
 });
+
+describe('Foto no balão (CH-D85, spec 25 v0.5) — o painel', () => {
+  const item = (h: string, id: string) => [...h.matchAll(/<li\b[^>]*data-mensagem="[^"]+"[^>]*>[\s\S]*?<\/li>/g)].map((m) => m[0]).find((li) => li.includes(id)) ?? '';
+  const comFoto = async (estado: 'pronto' | 'processando' | 'falhou_com_original') => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    const { anexoDoDono } = await import('../../../../../test/mensagens');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const foto = await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-painel-balao-`), T, ana, estado);
+    return { h: await conversa(ana.p), foto, ana };
+  };
+
+  it('imagem pronta: botão com <img src="/api/painel/.../foto" loading="lazy"> e o nome acessível; sem URL assinada, sem "Abrir"', async () => {
+    const { h, foto, ana } = await comFoto('pronto');
+    const li = item(h, foto.id);
+    expect(li).toMatch(/<button[^>]*type="button"[^>]*aria-haspopup="dialog"/);
+    const img = /<img[^>]*>/.exec(li)?.[0] ?? '';
+    expect(img).toContain(`src="/api/painel/mensagens/${ana.p}/anexos/${foto.id}/foto"`);
+    expect(img).toContain('loading="lazy"');
+    expect(img).toMatch(/alt="Ver foto enviada por [^"]+ em \d{2}\/\d{2} às \d{2}:\d{2}"/);
+    expect(li).toContain('<dialog');
+    expect(li).not.toContain(M.conversa.abrirAnexo);
+    expect(h).not.toMatch(/\/api\/arquivos/);
+    expect(h).not.toMatch(/[?&;](s|e)=/);
+  });
+
+  it('processando e falhou: os textos de hoje, sem <img>', async () => {
+    const a = await comFoto('processando');
+    expect(item(a.h, a.foto.id)).toContain(M.conversa.imagemProcessando);
+    expect(item(a.h, a.foto.id)).not.toContain('<img');
+    const b = await comFoto('falhou_com_original');
+    expect(item(b.h, b.foto.id)).toContain(M.conversa.imagemFalhou);
+    expect(item(b.h, b.foto.id)).not.toContain('<img');
+  });
+
+  it('guarda: nenhum next/image nos arquivos do chat do painel', () => {
+    for (const f of ['lista-de-mensagens.tsx', 'campo.tsx', 'page.tsx']) expect(readFileSync(`src/app/painel/mensagens/[patientId]/${f}`, 'utf8'), f).not.toMatch(/next\/image/);
+  });
+});

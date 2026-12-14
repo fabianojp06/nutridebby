@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { entradasDoPlano, pacienteNoPortal, publicarPlanoSimples } from './portal';
+import { leiturasDaMensagem } from './mensagens-banco';
 import { escolherTema } from './painel';
 
 // Plano 25 (PD-90): Mensagens no painel, no consultório próprio do E2E do chat (scripts/e2e-seed.ts, CH-D67: novo a cada
@@ -985,33 +986,250 @@ test('T8a: a nutricionista envia um PDF com texto — "Arquivo PDF · {nome} · 
   await paciente.context().close();
 });
 
-test('T8a (com `pnpm worker`): a nutricionista envia uma imagem — "Imagem em processamento…" e depois "Imagem" com "Abrir" (JPEG); a paciente vê a imagem', async ({ browser }) => {
-  test.setTimeout(180_000);
+// ——— CH-D85: a foto no balão e o visualizador. Bloco de IP .80 a .89 (CH-D50, spec 25 v0.5): a paciente que vê a imagem da
+// nutricionista .80, a paciente que envia a foto .81, o axe do visualizador no app .82, a pinça (só Chromium) .83. ———
+
+/** O `<img>` da miniatura de uma mensagem: dentro do botão que abre o visualizador. */
+const miniatura = (item: Locator) => item.locator('button[aria-haspopup="dialog"] img');
+/** A escala do `transform` da foto aberta (translate3d(...) scale(n)). */
+const escalaAberta = async (page: Page) => Number(/scale\(([\d.]+)\)/.exec((await page.locator('dialog[open] img').getAttribute('style')) ?? '')?.[1] ?? NaN);
+let fotoDaNutri: { texto: string; url: string } | null = null;
+
+/** Garante uma imagem da nutricionista já convertida (precisa do `pnpm worker`) e devolve o texto que a identifica. */
+async function fotoDaNutriPronta(): Promise<{ texto: string; url: string }> {
+  if (fotoDaNutri) return fotoDaNutri;
   const texto = `Foto do cardápio ${Date.now()}`;
   const { url, item } = await nutriAnexa({ name: 'cardapio.png', mimeType: 'image/png', buffer: PNG_E2E() }, texto);
   await expect(item).toContainText('Imagem em processamento…');
-  await expect(item.getByRole('link', { name: 'Abrir' })).toHaveCount(0);
+  await expect(miniatura(item)).toHaveCount(0); // processando: sem <img>
   // o worker converte: recarregar até a imagem ficar pronta (a conversa não se atualiza sozinha com a mensagem própria)
   await expect
     .poll(
       async () => {
         await nutri.goto(url);
-        return listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto }).getByRole('link', { name: 'Abrir' }).count();
+        return miniatura(listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto })).count();
       },
       { timeout: 120_000, intervals: [2_000] },
     )
     .toBe(1);
+  fotoDaNutri = { texto, url };
+  return fotoDaNutri;
+}
+
+/** A miniatura carregou (`naturalWidth > 0`), a rota responde 303 e depois 200 `image/jpeg`, e a URL assinada não está no HTML. */
+async function conferirFoto(page: Page, item: Locator, rotaEsperada: RegExp) {
+  const img = miniatura(item);
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  const src = (await img.getAttribute('src'))!;
+  expect(src).toMatch(rotaEsperada);
+  const r = await page.request.get(src, { maxRedirects: 0 });
+  expect(r.status()).toBe(303);
+  expect(r.headers()['cache-control']).toContain('no-store');
+  const destino = r.headers()['location'];
+  expect(destino).toMatch(/^\/api\/arquivos\?/);
+  const arquivo = await page.request.get(destino);
+  expect([arquivo.status(), arquivo.headers()['content-type']]).toEqual([200, 'image/jpeg']);
+  expect(await page.content()).not.toContain('/api/arquivos?');
+  expect(await page.content()).not.toMatch(/[?&;](s|e)=/);
+  await expect(item.getByRole('link', { name: 'Abrir' })).toHaveCount(0); // imagem: sem "Abrir"
+}
+
+test('T8a (com `pnpm worker`): a nutricionista envia uma imagem — "Imagem em processamento…" e depois a miniatura no balão (JPEG pela rota /foto); a paciente vê a imagem', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { texto } = await fotoDaNutriPronta();
   const pronto = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
-  await expect(pronto).toContainText('Imagem');
   await expect(pronto).not.toContainText('Imagem em processamento…');
-  const jpeg = await abrirAnexo(nutri, (await pronto.getByRole('link', { name: 'Abrir' }).getAttribute('href'))!);
-  expect([jpeg.status(), jpeg.headers()['content-type']]).toEqual([200, 'image/jpeg']);
-  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.41');
-  await paciente.goto('/p/mensagens');
-  const doApp = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
-  await expect(doApp).toContainText('Imagem');
-  await expect(doApp.getByRole('link', { name: 'Abrir' })).toBeVisible();
-  await paciente.context().close();
+  await conferirFoto(nutri, pronto, new RegExp(`^/api/painel/mensagens/${UUID}/anexos/${UUID}/foto$`));
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.80');
+  try {
+    await paciente.goto('/p/mensagens');
+    const doApp = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(miniatura(doApp)).toHaveAccessibleName(/^Ver foto enviada por .+ em \d{2}\/\d{2} às \d{2}:\d{2}$/);
+    await conferirFoto(paciente, doApp, new RegExp(`^/api/p/mensagens/anexos/${UUID}/foto$`));
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+test('CH-D85: o visualizador abre com mouse e com Enter; foco em Fechar, Tab preso, +, - e 0, região viva, clique duplo; Esc fecha e o foco volta; a última mensagem fica acima do rodapé', async () => {
+  test.setTimeout(180_000);
+  const { texto, url } = await fotoDaNutriPronta();
+  await nutri.goto(url);
+  const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+  const botao = item.locator('button[aria-haspopup="dialog"]');
+  const dialogo = nutri.locator('dialog[open]');
+  // mouse
+  await botao.click();
+  await expect(dialogo).toBeVisible();
+  await expect(dialogo).toHaveAccessibleName(/^Foto enviada por .+ em \d{2}\/\d{2} às \d{2}:\d{2}$/);
+  await expect(dialogo.getByRole('button', { name: 'Fechar' })).toBeFocused();
+  // Tab preso: depois de percorrer todos os controles, o foco continua dentro do diálogo
+  for (let i = 0; i < 8; i++) {
+    await nutri.keyboard.press('Tab');
+    expect(await nutri.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+  }
+  // +, - e 0 mudam o transform; a região viva anuncia
+  const viva = dialogo.getByRole('status');
+  await expect(viva).toHaveText('Zoom 100%');
+  await nutri.keyboard.press('+');
+  await expect.poll(() => escalaAberta(nutri)).toBe(1.5);
+  await expect(viva).toHaveText('Zoom 150%');
+  await nutri.keyboard.press('+');
+  await expect.poll(() => escalaAberta(nutri)).toBe(2);
+  await nutri.keyboard.press('-');
+  await expect.poll(() => escalaAberta(nutri)).toBe(1.5);
+  await nutri.keyboard.press('0');
+  await expect.poll(() => escalaAberta(nutri)).toBe(1);
+  await expect(viva).toHaveText('Zoom 100%');
+  // clique duplo amplia (2,5x) e outro volta
+  await dialogo.locator('img').dblclick();
+  await expect.poll(() => escalaAberta(nutri)).toBe(2.5);
+  await expect(viva).toHaveText('Zoom 250%');
+  // Esc fecha e o foco volta à miniatura
+  await nutri.keyboard.press('Escape');
+  await expect(nutri.locator('dialog[open]')).toHaveCount(0);
+  await expect(botao).toBeFocused();
+  // Enter abre (teclado); o botão "Fechar" também fecha
+  await botao.focus();
+  await nutri.keyboard.press('Enter');
+  await expect(dialogo).toBeVisible();
+  await expect(dialogo.getByRole('button', { name: 'Fechar' })).toBeFocused();
+  await dialogo.getByRole('button', { name: 'Fechar' }).click();
+  await expect(nutri.locator('dialog[open]')).toHaveCount(0);
+  await expect(botao).toBeFocused();
+  // sem baixar nem compartilhar
+  await botao.click();
+  await expect(dialogo.getByRole('button', { name: /baixar|salvar|compartilhar/i })).toHaveCount(0);
+  await expect(dialogo.locator('a')).toHaveCount(0);
+  await nutri.keyboard.press('Escape');
+  // a última mensagem continua acima do rodapé depois da carga das fotos
+  const ultima = listaDeMensagens(nutri).locator('li[data-mensagem]').last();
+  await ultima.scrollIntoViewIfNeeded();
+  const rodape = (await nutri.locator('#rodape-da-conversa').boundingBox())!;
+  const caixa = (await ultima.boundingBox())!;
+  expect(caixa.y + caixa.height).toBeLessThanOrEqual(rodape.y + 1);
+});
+
+test('CH-D85: abrir a conversa duas vezes e abrir o visualizador grava 1 linha de leitura da foto (janela de 30 min)', async () => {
+  test.setTimeout(180_000);
+  const { texto, url } = await fotoDaNutriPronta();
+  await nutri.goto(url);
+  const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+  const id = (await item.getAttribute('data-mensagem'))!;
+  await expect.poll(() => miniatura(item).evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await nutri.goto(url); // a segunda abertura da conversa
+  await expect.poll(() => miniatura(item).evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await item.locator('button[aria-haspopup="dialog"]').click();
+  await expect(nutri.locator('dialog[open] img')).toBeVisible();
+  await expect.poll(() => nutri.locator('dialog[open] img').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+  await nutri.keyboard.press('Escape');
+  expect(await leiturasDaMensagem(CHAT_NUTRI.email, id)).toBe(1);
+});
+
+test('CH-D85 (com `pnpm worker`): a paciente envia uma foto — "Enviando foto…", depois a miniatura no balão (sem "Abrir"); a nutricionista vê a foto da paciente no painel', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.81');
+  try {
+    await paciente.goto('/p/mensagens');
+    await paciente.waitForLoadState('networkidle');
+    const texto = `Meu prato de hoje ${Date.now()}`;
+    await paciente.getByLabel(NO_APP.campo).fill(texto);
+    await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'prato.png', mimeType: 'image/png', buffer: PNG_E2E() });
+    await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
+    const minha = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(minha).toContainText('Enviando foto…');
+    await expect(miniatura(minha)).toHaveCount(0);
+    await expect
+      .poll(
+        async () => {
+          await paciente.goto('/p/mensagens');
+          return miniatura(listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto })).count();
+        },
+        { timeout: 120_000, intervals: [2_000] },
+      )
+      .toBe(1);
+    const doApp = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+    await expect(miniatura(doApp)).toHaveAccessibleName(/^Ver foto enviada por você em \d{2}\/\d{2} às \d{2}:\d{2}$/);
+    await conferirFoto(paciente, doApp, new RegExp(`^/api/p/mensagens/anexos/${UUID}/foto$`));
+    // o visualizador da própria foto
+    await miniatura(doApp).click();
+    await expect(paciente.locator('dialog[open]').getByRole('button', { name: 'Fechar' })).toBeFocused();
+    await paciente.keyboard.press('Escape');
+    // no painel: a foto da paciente na miniatura
+    await abrirConversa(nutri, CHAT_PACIENTE.nome);
+    const noPainel = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+    await conferirFoto(nutri, noPainel, new RegExp(`^/api/painel/mensagens/${UUID}/anexos/${UUID}/foto$`));
+  } finally {
+    await paciente.context().close();
+  }
+});
+
+test('CH-D85: axe com o visualizador aberto, nos temas claro e escuro, a 360 px e a 1280 px — no app e no painel', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { texto, url } = await fotoDaNutriPronta();
+  const falhas: string[] = [];
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.82');
+  try {
+    for (const [tema, largura] of [['light', 1280], ['dark', 1280], ['light', 360], ['dark', 360]] as const) {
+      await paciente.setViewportSize({ width: largura, height: 800 });
+      await paciente.emulateMedia({ colorScheme: tema });
+      await paciente.goto('/p/mensagens');
+      const item = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
+      await miniatura(item).click();
+      await expect(paciente.locator('dialog[open]').getByRole('button', { name: 'Fechar' })).toBeFocused();
+      await expect.poll(() => paciente.locator('dialog[open] img').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+      expect(await paciente.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      for (const v of await violacoes(paciente)) falhas.push(`app ${tema} ${largura}px — ${v}`);
+      await paciente.keyboard.press('Escape');
+    }
+  } finally {
+    await paciente.context().close();
+  }
+  for (const [tema, aparelho] of [['Claro', 'light'], ['Escuro', 'light']] as const) {
+    for (const largura of [1280, 360]) {
+      await escolherTema(nutri, tema);
+      await nutri.emulateMedia({ colorScheme: aparelho });
+      await nutri.setViewportSize({ width: largura, height: 800 });
+      await nutri.goto(url);
+      const item = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
+      await miniatura(item).click();
+      await expect(nutri.locator('dialog[open]').getByRole('button', { name: 'Fechar' })).toBeFocused();
+      await expect.poll(() => nutri.locator('dialog[open] img').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+      for (const v of await violacoes(nutri)) falhas.push(`painel ${tema} ${largura}px — ${v}`);
+      await nutri.keyboard.press('Escape');
+    }
+  }
+  await nutri.setViewportSize({ width: 1280, height: 900 });
+  await nutri.emulateMedia({ colorScheme: 'light' });
+  expect(falhas).toEqual([]);
+});
+
+test('CH-D85: a pinça com dois dedos amplia a foto (CDP, só Chromium)', async ({ browser }) => {
+  test.skip(browser.browserType().name() !== 'chromium', 'a pinça vem do Input.dispatchTouchEvent do CDP');
+  test.setTimeout(180_000);
+  const { texto } = await fotoDaNutriPronta();
+  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.83', { hasTouch: true, viewport: { width: 400, height: 800 } });
+  try {
+    await paciente.goto('/p/mensagens');
+    await miniatura(listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto })).click();
+    const img = paciente.locator('dialog[open] img');
+    await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+    expect(await escalaAberta(paciente)).toBe(1);
+    const cdp = await paciente.context().newCDPSession(paciente);
+    const meio = { x: 200, y: 400 };
+    const toque = async (tipo: 'touchStart' | 'touchMove' | 'touchEnd', abertura: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type: tipo,
+        touchPoints: tipo === 'touchEnd' ? [] : [{ x: meio.x - abertura, y: meio.y, id: 1 }, { x: meio.x + abertura, y: meio.y, id: 2 }],
+      });
+    await toque('touchStart', 40);
+    for (const a of [60, 80, 100, 120]) await toque('touchMove', a);
+    await toque('touchEnd', 0);
+    await expect.poll(() => escalaAberta(paciente)).toBeGreaterThan(1.5);
+  } finally {
+    await paciente.context().close();
+  }
 });
 
 test('T8a: formato recusado pelo conteúdo (SVG com nome .pdf) — o erro junto ao campo, o texto e o anexo escolhido continuam; "Remover anexo" devolve o foco ao seletor', async () => {
@@ -1091,42 +1309,7 @@ test('/code-review do PR 3 (CR-3, CH-D78): sem JavaScript e sem anexo, o "Enviar
 // foto .45, a paciente sem JS .46, a paciente do formato recusado .47. O teste da foto convertida precisa do `pnpm worker` da
 // sessão rodando (fila `chat-anexo`); os outros, não. ———
 
-test('T8b (com `pnpm worker`): a paciente envia uma foto com texto — "Enviando foto…" e depois "Foto" com "Abrir"; no painel, "Imagem" com "Abrir" (JPEG)', async ({ browser }) => {
-  test.setTimeout(180_000);
-  const paciente = await primeiraPacienteNoApp(browser, '10.9.25.45');
-  try {
-    await paciente.goto('/p/mensagens');
-    await paciente.waitForLoadState('networkidle');
-    const texto = `Meu almoço de hoje ${Date.now()}`;
-    await paciente.getByLabel(NO_APP.campo).fill(texto);
-    await paciente.getByLabel('Enviar foto').setInputFiles({ name: 'almoco.png', mimeType: 'image/png', buffer: PNG_E2E() });
-    await expect(paciente.getByText(/^almoco\.png · /)).toBeVisible();
-    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toBeVisible();
-    await paciente.getByRole('button', { name: 'Enviar', exact: true }).click();
-    const minha = listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto });
-    await expect(minha).toContainText('Enviando foto…');
-    await expect(paciente.getByLabel(NO_APP.campo)).toHaveValue('');
-    await expect(paciente.getByRole('button', { name: 'Remover foto' })).toHaveCount(0);
-    await expect
-      .poll(
-        async () => {
-          await paciente.goto('/p/mensagens');
-          return listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto }).getByRole('link', { name: 'Abrir' }).count();
-        },
-        { timeout: 120_000, intervals: [2_000] },
-      )
-      .toBe(1);
-    await expect(listaDoApp(paciente).locator('li[data-mensagem]').filter({ hasText: texto })).toContainText('Foto');
-    // no painel: "Imagem" com "Abrir", que serve o JPEG convertido
-    await abrirConversa(nutri, CHAT_PACIENTE.nome);
-    const noPainel = listaDeMensagens(nutri).locator('li[data-mensagem]').filter({ hasText: texto });
-    await expect(noPainel).toContainText('Imagem');
-    const jpeg = await abrirAnexo(nutri, (await noPainel.getByRole('link', { name: 'Abrir' }).getAttribute('href'))!);
-    expect([jpeg.status(), jpeg.headers()['content-type']]).toEqual([200, 'image/jpeg']);
-  } finally {
-    await paciente.context().close();
-  }
-});
+// (a foto da paciente convertida e vista nos dois lados: o teste 'CH-D85 (com `pnpm worker`): a paciente envia uma foto', acima)
 
 test('T8b: sem JavaScript, "Enviar foto" manda texto e foto à rota da foto — volta à conversa com a foto; PDF com nome .jpg volta com o erro junto ao campo (RNF-443, CH-D80)', async ({ browser }) => {
   const comJs = await primeiraPacienteNoApp(browser, '10.9.25.46');
