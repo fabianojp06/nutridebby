@@ -1,4 +1,5 @@
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { MSG_G } from '@/components/portal/textos';
 import { getEnv } from '@/env';
 import { requirePaciente } from '@/lib/paciente-session';
@@ -24,12 +25,12 @@ export default async function Lembretes() {
   return (
     <>
       <CabecalhoDetalhe titulo="Lembretes" voltar={{ href: '/p/perfil', secao: MSG_G.titulos.eu }} />
-      <main className="space-y-4 p-4">
+      <main className={CORPO}>
         {lembretes.length === 0 ? (
-          <p>Sua nutricionista ainda não configurou lembretes para você.</p>
+          <p className={CARTAO}>Sua nutricionista ainda não configurou lembretes para você.</p>
         ) : (
           <>
-            <p>{INTRODUCAO}</p>
+            <p className="text-suave">{INTRODUCAO}</p>
             <AtivarAviso chavePublica={getEnv().VAPID_PUBLIC_KEY ?? null} dono={vinculo.patientId} />
             <LembretesDoPaciente lembretes={lembretes} pausado={pausadoEm !== null} />
           </>

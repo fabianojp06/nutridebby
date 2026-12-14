@@ -1,13 +1,14 @@
 'use client';
 import { unstable_rethrow } from 'next/navigation';
 import { startTransition, useOptimistic, useState, useTransition } from 'react';
+import { classeDoBotao } from '@/components/ui/botao';
+import { CARTAO } from '@/components/portal/estilos';
 import { MSG_LEMBRETES } from '@/modules/lembretes/constantes';
 import type { LembreteDoPaciente } from '@/modules/lembretes/paciente';
 import { desligarLembreteAction, pausarLembretesAction, type LembreteDoPacienteState } from './actions';
 
 const FALHOU = MSG_LEMBRETES.falhou;
 const PAUSADOS = 'Lembretes pausados. Você não vai receber avisos até retomar.';
-const CARTAO = 'space-y-2 rounded-2xl border border-borda bg-cartao p-4';
 
 /** A ação com o alerta: `erro` da ação (lembrete que não é mais do paciente) ou a falha de rede/servidor (exceção). */
 export async function chamar(acao: () => Promise<LembreteDoPacienteState>): Promise<LembreteDoPacienteState> {
@@ -103,7 +104,7 @@ export function LembretesDoPaciente({ lembretes, pausado: pausadoSalvo }: { lemb
               });
             })
           }
-          className="min-h-11 rounded-xl border border-borda bg-cartao px-4 font-semibold aria-disabled:opacity-60"
+          className={`${classeDoBotao('secundario')} aria-disabled:opacity-60`}
         >
           {pausado ? 'Retomar os lembretes' : 'Pausar todos os lembretes'}
         </button>

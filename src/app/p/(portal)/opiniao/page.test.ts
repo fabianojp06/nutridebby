@@ -101,7 +101,7 @@ describe('/p/opiniao (US-565, §7.4)', () => {
     expect(anonimo).toContain('checked');
     expect(texto(h)).toContain('Paciente (sem nome)');
     expect(texto(h)).toContain('Ana S.');
-    expect(h).toMatch(/<button type="submit"[^>]*>Enviar opinião<\/button>/);
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*>Enviar opinião<\/button>/);
   });
 
   it('site sem opiniões: sem a caixa, sem "Mostrar como", sem a frase da média e sem a versão; a opinião vai só para a nutricionista', async () => {
@@ -110,7 +110,7 @@ describe('/p/opiniao (US-565, §7.4)', () => {
     expect(h).not.toContain('mostrar-como');
     expect(h).not.toContain('name="versao"');
     expect(texto(h)).not.toContain('Sua nota pode entrar na média');
-    expect(h).toMatch(/<button type="submit"[^>]*>Enviar opinião<\/button>/);
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*>Enviar opinião<\/button>/);
   });
 
   it('não elegível (três motivos) e opiniões não abertas: só a frase, sem formulário', async () => {
@@ -132,7 +132,7 @@ describe('/p/opiniao (US-565, §7.4)', () => {
     expect(texto(h)).toContain('Atendimento atencioso.');
     expect(texto(h)).toContain('Ainda não está no site. Sua nutricionista decide se publica.');
     expect(texto(h)).not.toMatch(/\bNo site\b/);
-    expect(h).toMatch(/<button type="submit"[^>]*>Salvar alterações<\/button>/);
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*>Salvar alterações<\/button>/);
     expect(h).toMatch(/<button[^>]*>Retirar autorização de publicar<\/button>/);
     expect(h).toMatch(/<button[^>]*>Apagar minha opinião<\/button>/);
     // o formulário vem com o que está gravado: nota 4, o comentário, a caixa marcada, iniciais

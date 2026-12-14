@@ -1,8 +1,9 @@
+import { CARTAO } from '@/components/portal/estilos';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { MSG_OPINIAO_PACIENTE as MSG, NOTAS_DA_OPINIAO, ROTULO_DA_NOTA } from '@/modules/site/constantes';
 import type { MinhaOpiniao } from '@/modules/site/opinioes';
 
-export const CARTAO_DA_OPINIAO = 'space-y-2 rounded-2xl border border-borda bg-cartao p-4 wrap-anywhere';
+export const CARTAO_DA_OPINIAO = `${CARTAO} wrap-anywhere`;
 
 /**
  * A opinião enviada (US-566): data, nota, comentário e a situação no site. Comum a `/p/opiniao` e à visão mínima com o
