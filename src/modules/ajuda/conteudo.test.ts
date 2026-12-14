@@ -493,7 +493,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(4); // 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
+    expect(g.versao).toBe(6); // 6 = relatório de composição corporal em PDF (Entrega 2, 14/12/2026; a Entrega 1 usa a 5); 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');

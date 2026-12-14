@@ -366,7 +366,7 @@ export const GUIAS: readonly Guia[] = [
     // energia para o objetivo e o aviso de que o que ainda não foi conferido não aparece na tela. Versão 4 (13/12/2026): a P-08
     // ligou as fórmulas de gasto, as atividades e o teto; o item diz o que há e o que segue desligado (+1 sobre a main).
     id: 'avaliacao-fisica',
-    versao: 4,
+    versao: 6, // 6 = relatório de composição corporal em PDF (Entrega 2, 14/12/2026; +1 sobre a 5 da Entrega 1, que sobe a main de 4 para 5)
     padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
@@ -394,6 +394,8 @@ export const GUIAS: readonly Guia[] = [
             // Versão 4 (ligação da P-08, 13/12/2026): o que o gasto energético passou a trazer e o que segue fora da tela
             'Em Gasto energético, a tabela traz as fórmulas já conferidas: Harris-Benedict, Mifflin-St Jeor, FAO/OMS (1985 e 2001), Katch-McArdle, EER (IOM 2005 e NASEM 2023) e, na aba Atleta, Tinsley. O EER pede o "Nível de atividade" e já é o gasto total. Em "Atividades físicas", a lista fechada soma o exercício, e o fator de atividade vai até 1,40.',
             'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDebby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
+            // Versão 6 (Entrega 2, 14/12/2026): o PDF de composição corporal, só para a nutricionista
+            'Na avaliação, "Relatório de composição corporal" gera um PDF só para você (não vai ao app do paciente) com o resumo, o mapa de medidas e a evolução. "Incluir % de gordura" só existe com a opção "Mostrar % de gordura ao paciente" ligada no Perfil e marca. As variações só comparam avaliações do mesmo método e da mesma fase da vida, e os valores saem como digitados, sem classificação.',
             // Plano 21B (PR 4): a leitura do relatório da balança, sem subir a versão (LB-D31)
             ITEM_GUIA_LEITURA_BIA,
           ],

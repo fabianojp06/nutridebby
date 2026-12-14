@@ -16,6 +16,7 @@ import { alturaNaTela, decimalOuTraco, mbNaTela, metodoNaTela, pesoNaTela } from
 import { FocoNoTitulo } from '../foco-no-titulo';
 import { ArquivosDaAvaliacao, type LinhaDeArquivo } from './arquivos';
 import { excluirArquivoAction } from './actions';
+import { RelatorioDeComposicao } from './relatorio-composicao';
 
 export const dynamic = 'force-dynamic';
 
@@ -326,6 +327,8 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
         temLaudo={r.arquivos.some((f) => f.tipo === 'laudo_equipamento')}
         verFotos={fotos.length ? `${base}/${a.id}/fotos` : null}
       />
+
+      <RelatorioDeComposicao ctx={ctx} patientId={paciente.id} avaliacaoId={a.id} opcaoDeGordura={tenant.mostrarPercGorduraPaciente} bloqueado={bloqueado} />
 
       {a.observacao && (
         <section aria-labelledby="avaliacao-observacao" className="space-y-2">
