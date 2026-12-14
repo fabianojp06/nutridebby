@@ -279,6 +279,26 @@ export const MSG_MENSAGENS = {
     sinalDeRisco: 'Sinal de risco',
     enviarMensagem: 'Enviar mensagem',
   },
+  /**
+   * Foto aberta na conversa (src/components/mensagens/foto-no-balao.tsx e visualizador-de-foto.tsx), paciente e painel.
+   * Textos da spec 25 v0.5 §6.2 (CH-D85): ajuste aqui, em um só lugar. `autor`: "Você", o nome do
+   * profissional ou o primeiro nome do paciente; `dia` = "dd/mm"; `hora` = "HH:MM".
+   */
+  foto: {
+    /** Nome do botão da miniatura (o `alt` do <img> dentro dele). */
+    verFoto: (autor: string, dia: string, hora: string) => `Ver foto enviada por ${autor} em ${dia} às ${hora}`,
+    /** Título (oculto) do visualizador e `alt` da foto ampliada. */
+    alt: (autor: string, dia: string, hora: string) => `Foto enviada por ${autor} em ${dia} às ${hora}`,
+    fechar: 'Fechar',
+    ampliar: 'Ampliar',
+    reduzir: 'Reduzir',
+    ajustar: 'Ajustar à tela',
+    /** Anunciado pela região viva a cada mudança de zoom. */
+    zoom: (porcentagem: number) => `Zoom ${porcentagem}%`,
+    dica: 'Para ampliar, use os botões, as teclas + e -, dois dedos ou dois toques na foto. Para mover a foto ampliada, arraste ou use as setas.',
+    carregando: 'Carregando foto…',
+    indisponivel: 'Foto indisponível.',
+  },
 } as const;
 
 /** §6.2: textos dos recados (painel). */

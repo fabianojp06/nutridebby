@@ -3990,6 +3990,17 @@ convertido) e `chat_anexo_original` (a imagem original, da nutricionista ou do p
   "(abre em nova aba)" em `sr-only`, no parágrafo de "Arquivo PDF · {nome} · {tamanho}" / "Imagem" / "Foto" — nunca a
   URL assinada no HTML, nunca prefetch. Estados: "Imagem em processamento…", "Não foi possível processar a imagem.", e no
   app, na própria foto, "Enviando foto…", "Não foi possível processar a foto. Tente outra." e "Foto".
+- **Foto no balão** (CH-D85, spec 25 v0.5; `fotoDoAnexo`, `anexos.ts`): a imagem `pronto` (da nutricionista e do paciente)
+  aparece dentro do balão, sem "Abrir", pelo componente cliente `FotoNoBalao` (`src/components/mensagens/`): um
+  `<button aria-haspopup="dialog">` de caixa fixa (210 × 150 px, `object-cover`, a carga não desloca a rolagem) com o `<img
+  loading="lazy">` cujo `src` é a rota `GET /api/p/mensagens/anexos/[mensagemId]/foto` (app) ou `GET
+  /api/painel/mensagens/[patientId]/anexos/[mensagemId]/foto` (painel). A rota confere a sessão, só serve imagem `pronto`,
+  grava `auditReadNaJanela` (uma linha por pessoa, foto e janela de 30 min) e responde 303 para `signFileUrl` com `no-store`;
+  PDF e os outros estados → 404. A URL assinada nunca está no HTML. Tocar abre o `VisualizadorDeFoto` (`<dialog>` nativo em
+  tela cheia, zoom de 1x a 4x por botões, `+`/`-`/`0`, pinça, clique duplo e Ctrl com a roda; foco inicial em "Fechar", Esc
+  fecha e o foco volta; sem baixar, compartilhar nem link). `lista.tsx` (app) e `lista-de-mensagens.tsx` (painel) continuam
+  componentes de servidor; o PDF segue como cartão com "Abrir". Textos em `MSG_MENSAGENS.foto`; sem `next/image` (guarda nos
+  testes). E2E: `e2e/mensagens.spec.ts`, bloco "CH-D85".
 - **Fim do processamento na tela** (revisão da T8b, I9): com anexo em `processando` na página, `AtualizarAoProcessar`
   consulta `GET /api/painel/mensagens/[patientId]/processando?ids=` (`requireApiNutri(req, { renovar: false })`) ou
   `GET /api/p/mensagens/processando?ids=` (`requireApiPaciente`) — `anexosEmProcessamento` (`anexos.ts:302`): só

@@ -574,7 +574,7 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'mensagens',
-    versao: 2, // Plano 25 (T6a): a caixa e a nova conversa; a T6b acrescenta os passos da conversa sem subir a versão; 2 na T10 (CH-D55): Recados; a rodada da T10 e a onda final do PR 3 (o anexo) não sobem (o guia ainda não está na main)
+    versao: 3, // Plano 25 (T6a): a caixa e a nova conversa; a T6b acrescenta os passos da conversa sem subir a versão; 2 na T10 (CH-D55): Recados; a rodada da T10 e a onda final do PR 3 (o anexo) não subiram (o guia ainda não estava na main); 3 na foto no balão (CH-D85, plano 25): a imagem pronta aparece na conversa e abre ampliada
     padrao: /^\/painel\/mensagens(\/.*)?$/,
     titulo: 'Mensagens',
     ajuda: {
@@ -599,7 +599,7 @@ export const GUIAS: readonly Guia[] = [
             'O recado não libera a conversa: para conversar com o paciente, libere com o TCLE.',
             'Ao responder uma dúvida da IA Nutri pela conversa, a faixa "Respondendo à dúvida de {data}" fica acima do campo. A mensagem leva só a data da dúvida, não a pergunta: retome na resposta, entre aspas, o que o paciente perguntou.',
             // onda final do PR 3 (revisor-interface I1): o anexo, com os rótulos da tela (MSG_MENSAGENS.conversa.ajudaAnexo)
-            'Para mandar uma imagem ou um PDF, toque em "Anexar arquivo" (JPG, PNG, HEIC ou PDF, até 10 MB); para trocar, "Remover anexo". Na conversa, a imagem aparece como "Imagem em processamento…" até ficar pronta, e o arquivo abre em "Abrir". Receita, parecer e plano alimentar vão por Documentos, assinados, não por aqui.',
+            'Para mandar uma imagem ou um PDF, toque em "Anexar arquivo" (JPG, PNG, HEIC ou PDF, até 10 MB); para trocar, "Remover anexo". Na conversa, a imagem aparece como "Imagem em processamento…" até ficar pronta e então a foto aparece dentro da mensagem: toque nela para ampliar (botões "Ampliar", "Reduzir" e "Ajustar à tela", ou dois toques; "Fechar" volta à conversa). O PDF abre em "Abrir". Receita, parecer e plano alimentar vão por Documentos, assinados, não por aqui.',
           ],
         },
       ],

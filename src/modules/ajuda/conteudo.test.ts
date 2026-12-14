@@ -368,7 +368,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 25 (T10, CH-D55): o guia "mensagens" sobe para a versão 2 com Recados e Novo recado (o aviso do consultório, sem campanha — CH-D18) e vale para as telas de recados', () => {
     const g = GUIAS.find((x) => x.id === 'mensagens')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBe(3);
     for (const r of ['/painel/mensagens/recados', '/painel/mensagens/recados/novo']) expect(guiaDaRota(r)?.id, r).toBe('mensagens');
     expect(g.passos.map((p) => p.alvo)).toEqual(expect.arrayContaining(['recados-lista', 'novo-recado', 'recado-para-quem', 'recado-revisar']));
     expect(g.passos.at(-1)!.alvo).toBe('busca-nova-conversa');
@@ -378,9 +378,9 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(textos).toMatch(/não pode ser apagado/);
     expect(textos).toMatch(/promoç/);
   });
-  it('rodada da T10 (revisão CFN M1/M3; revisor-interface I4/M1): "orientação de alimentação"; o recado não libera a conversa; a faixa da dúvida (com CH-D82) antes de "Escrever"; "Recados" nas abas; a versão continua 2 (o guia não está na main)', () => {
+  it('rodada da T10 (revisão CFN M1/M3; revisor-interface I4/M1): "orientação de alimentação"; o recado não libera a conversa; a faixa da dúvida (com CH-D82) antes de "Escrever"; "Recados" nas abas; a versão é 3 (CH-D85)', () => {
     const g = GUIAS.find((x) => x.id === 'mensagens')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBe(3);
     const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
     expect(textos).not.toContain('orientação de dieta');
     expect(textos).toContain('orientação de alimentação');
@@ -397,12 +397,13 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(MSG_RECADOS.novo.ajuda).toContain('nem orientação de alimentação');
     expect(MSG_RECADOS.novo.ajuda).not.toContain('dieta');
   });
-  it('onda final do PR 3 (revisor-interface I1): o guia "mensagens" fala do anexo com os rótulos da tela e de Documentos; a versão continua 2', () => {
+  it('onda final do PR 3 (revisor-interface I1): o guia "mensagens" fala do anexo com os rótulos da tela e de Documentos; a versão é 3 (CH-D85: a foto no balão, toque para ampliar)', () => {
     const g = GUIAS.find((x) => x.id === 'mensagens')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBe(3);
     const textos = [g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens), ...g.passos.map((p) => p.texto)].join(' ');
     for (const rotulo of ['"Anexar arquivo"', '"Remover anexo"', '"Imagem em processamento…"', '"Abrir"', 'JPG, PNG, HEIC ou PDF', 'até 10 MB']) expect(textos).toContain(rotulo);
     expect(textos).toMatch(/[Rr]eceita, parecer e plano alimentar vão por Documentos/);
+    expect(textos).toContain('toque nela para ampliar');
   });
   it('Plano 25 (T6c): o guia "configuracoes-mensagens" (versão 1) casa com a tela antes do genérico; "configuracoes" 9 → 10 cita o cartão e as mensagens', () => {
     const g = GUIAS.find((x) => x.id === 'configuracoes-mensagens')!;

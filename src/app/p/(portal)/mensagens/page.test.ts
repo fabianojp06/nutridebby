@@ -620,7 +620,7 @@ describe('Plano 25, T8b — a foto no app (RN-455; §6.2 v0.3; CH-D80)', () => {
     expect(await pagina()).toContain(P.ajudaFoto);
   });
 
-  it('`?erro=` do envio sem JS: `limite` e `vazio` mostram o texto junto ao campo; a própria foto pronta tem "Abrir"', async () => {
+  it('`?erro=` do envio sem JS: `limite` e `vazio` mostram o texto junto ao campo; a própria foto pronta aparece no balão, sem "Abrir"', async () => {
     const T = await consultorio();
     const ana = await pacienteDoChat(db, T);
     await entrarComo(T, ana);
@@ -630,13 +630,14 @@ describe('Plano 25, T8b — a foto no app (RN-455; §6.2 v0.3; CH-D80)', () => {
     const { mkdtempSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const foto = await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-portal-foto-`), T, ana, 'pronto');
-    const item = itemCom(await pagina(), P.foto);
-    expect(item).toMatch(new RegExp(`<a href="/api/p/mensagens/anexos/${foto.id}"[^>]*>${MSG_MENSAGENS.conversa.abrirAnexo}<span class="sr-only"> \\(abre em nova aba\\)</span></a>`));
+    const item = itemCom(await pagina(), foto.id);
+    expect(item).toContain(`src="/api/p/mensagens/anexos/${foto.id}/foto"`);
+    expect(item).not.toContain(MSG_MENSAGENS.conversa.abrirAnexo);
   });
 });
 
 describe('Rodada da T8a — "Abrir" em nova aba no app (I1)', () => {
-  it('o anexo da nutricionista e a própria foto abrem em nova aba, com "(abre em nova aba)" no nome acessível', async () => {
+  it('o PDF da nutricionista abre em nova aba, com "(abre em nova aba)" no nome acessível; a própria foto não tem link', async () => {
     const T = await consultorio();
     const ana = await pacienteDoChat(db, T);
     const { salvarAnexoDaNutri } = await import('@/modules/mensagens/anexos');
@@ -647,11 +648,53 @@ describe('Rodada da T8a — "Abrir" em nova aba no app (I1)', () => {
     await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-portal-aba-`), T, ana, 'pronto');
     await entrarComo(T, ana);
     const links = [...(await pagina()).matchAll(/<a href="\/api\/p\/mensagens\/anexos\/[^"]+"[^>]*>([\s\S]*?)<\/a>/g)];
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(1);
     for (const l of links) {
       expect(l[0]).toContain('target="_blank"');
       expect(l[0]).toContain('rel="noopener noreferrer"');
       expect(l[1].replace(/<[^>]+>/g, '')).toBe(`${MSG_MENSAGENS.conversa.abrirAnexo} (abre em nova aba)`);
     }
+  });
+});
+
+describe('Foto no balão (CH-D85, spec 25 v0.5) — o portal', () => {
+  const abrirConversa = async (estado: 'pronto' | 'processando' | 'falhou_com_original') => {
+    const T = await consultorio();
+    const ana = await pacienteDoChat(db, T);
+    const { anexoDoDono } = await import('../../../../../test/mensagens');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const foto = await anexoDoDono(owner.pool, mkdtempSync(`${tmpdir()}/nd-portal-balao-`), T, ana, estado);
+    await entrarComo(T, ana);
+    return { h: await pagina(), foto };
+  };
+
+  it('imagem pronta: botão com <img src="/api/p/.../foto" loading="lazy"> e o nome acessível; sem URL assinada, sem "Abrir"', async () => {
+    const { h, foto } = await abrirConversa('pronto');
+    const item = itemCom(h, foto.id);
+    expect(item).toMatch(/<button[^>]*type="button"[^>]*aria-haspopup="dialog"/);
+    const img = /<img[^>]*>/.exec(item)?.[0] ?? '';
+    expect(img).toContain(`src="/api/p/mensagens/anexos/${foto.id}/foto"`);
+    expect(img).toContain('loading="lazy"');
+    expect(img).toMatch(/alt="Ver foto enviada por você em \d{2}\/\d{2} às \d{2}:\d{2}"/);
+    expect(item).toContain('data-sobre-marca');
+    expect(item).toContain('<dialog');
+    expect(item).not.toContain(MSG_MENSAGENS.conversa.abrirAnexo);
+    expect(h).not.toMatch(/\/api\/arquivos/);
+    expect(h).not.toMatch(/[?&;](s|e)=/);
+  });
+
+  it('processando e falhou: os textos de hoje, sem <img>', async () => {
+    const a = await abrirConversa('processando');
+    expect(itemCom(a.h, a.foto.id)).toContain(P.enviandoFoto);
+    expect(itemCom(a.h, a.foto.id)).not.toContain('<img');
+    const b = await abrirConversa('falhou_com_original');
+    expect(itemCom(b.h, b.foto.id)).toContain(P.fotoFalhou);
+    expect(itemCom(b.h, b.foto.id)).not.toContain('<img');
+  });
+
+  it('guarda: nenhum next/image nos arquivos do chat do portal', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const f of ['lista.tsx', 'conversa-portal.tsx', 'page.tsx']) expect(readFileSync(`src/app/p/(portal)/mensagens/${f}`, 'utf8'), f).not.toMatch(/next\/image/);
   });
 });
