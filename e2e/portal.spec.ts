@@ -488,7 +488,8 @@ test('cor do consultório no portal: o cartão de Hoje leva a cor; seções e de
       }
       // PR 3 da Proposta B: as outras seções também perderam a faixa e a pílula branca; a seção atual é marcada na barra de baixo com o
       // token de link (--nd-link, contraste fixo), não com a cor do consultório. Plano 26: os detalhes também têm o cabeçalho claro.
-      const fundoDaPagina = () => p.page.evaluate(() => { const sonda = document.createElement('div'); sonda.style.backgroundColor = 'var(--nd-fundo)'; document.body.append(sonda); const cor = getComputedStyle(sonda).backgroundColor; sonda.remove(); return cor; });
+      // a sonda entra DENTRO do cabeçalho: o tema escuro vive num ancestral do conteúdo (não no body), e só assim o --nd-fundo resolve como o do cabeçalho
+      const fundoDaPagina = () => p.page.getByRole('banner').evaluate((el) => { const sonda = document.createElement('div'); sonda.style.backgroundColor = 'var(--nd-fundo)'; el.append(sonda); const cor = getComputedStyle(sonda).backgroundColor; sonda.remove(); return cor; });
       await p.page.goto('/p/jornada');
       const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Jornada' });
       await expect(item).toHaveAttribute('aria-current', 'page');
