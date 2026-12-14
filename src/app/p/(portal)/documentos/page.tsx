@@ -4,6 +4,8 @@ import { linhaDaAssinatura, rotuloDaVersao, TIPO_DOCUMENTO_COM_ARTIGO } from '@/
 import { documentosDoPaciente, MSG_PORTAL_DOC } from '@/modules/documentos/portal';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { Botao } from '@/components/ui/botao';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { CompartilharPdf } from '@/components/portal/compartilhar-pdf';
 import { nomeDoPdf } from '@/components/portal/compartilhar-pdf-estado';
 import { confirmarRecebimentoAction } from './actions';
@@ -22,12 +24,12 @@ export default async function MeusDocumentos() {
   return (
     <>
       <CabecalhoDetalhe titulo="Meus documentos" voltar={{ href: '/p/perfil', secao: 'Eu' }} />
-      <main className="space-y-6 p-6">
-        {lista.length === 0 && <p>{MSG_PORTAL_DOC.vazio}</p>}
-        <ul className="space-y-4">
+      <main className={CORPO}>
+        {lista.length === 0 && <p className={CARTAO}>{MSG_PORTAL_DOC.vazio}</p>}
+        <ul className="space-y-3">
           {lista.map((d) => (
-            <li key={d.id} className="space-y-2 rounded-2xl border border-borda bg-cartao p-4">
-              <h2 className="font-semibold">{`${d.titulo} · ${data(d.data)}${d.versao > 1 ? ` · ${rotuloDaVersao(d.versao)}` : ''}`}</h2>
+            <li key={d.id} className={CARTAO}>
+              <h2 className="font-portal-titulo text-lg font-bold">{`${d.titulo} · ${data(d.data)}${d.versao > 1 ? ` · ${rotuloDaVersao(d.versao)}` : ''}`}</h2>
               <p className="text-sm text-suave">{linhaDaAssinatura(d.assinaturaTipo)}</p>
               {d.status === 'substituido' && <p>{MSG_PORTAL_DOC.substituido}</p>}
               {d.status === 'cancelado' && (
@@ -36,7 +38,7 @@ export default async function MeusDocumentos() {
                 </p>
               )}
               {/* texto da spec ("Abrir PDF"); o complemento só para leitor de tela distingue os links da lista */}
-              <a href={`/api/p/documentos/${d.id}/pdf`} className="inline-flex min-h-11 items-center underline">
+              <a href={`/api/p/documentos/${d.id}/pdf`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
                 Abrir PDF<span className="sr-only">{` ${TIPO_DOCUMENTO_COM_ARTIGO[d.tipo]} de ${data(d.data)}`}</span>
               </a>
               {/* Plano 22 (US-380, RN-396): "Compartilhar" só no assinado em vigor, pela mesma rota do "Abrir PDF" */}
@@ -48,9 +50,7 @@ export default async function MeusDocumentos() {
                   <p role="status">{`Recebimento confirmado em ${data(d.recebidoEm)}.`}</p>
                 ) : (
                   <form action={confirmarRecebimentoAction.bind(null, d.id)}>
-                    <button className="inline-flex min-h-11 items-center justify-center rounded-full border border-current px-5 font-semibold">
-                      {MSG_PORTAL_DOC.confirmar}
-                    </button>
+                    <Botao variante="secundario">{MSG_PORTAL_DOC.confirmar}</Botao>
                   </form>
                 ))}
             </li>

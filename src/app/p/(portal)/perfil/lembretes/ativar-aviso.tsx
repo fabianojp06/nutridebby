@@ -1,10 +1,10 @@
 'use client';
 import { useSyncExternalStore, type ReactNode } from 'react';
+import { CARTAO_COMPACTO as MOLDURA } from '@/components/portal/estilos';
 import { ehIos } from '../../../instalacao';
 import { Instalar, standalone } from '../../../instalar';
 import { AtivarNotificacoes } from '../../../notificacoes';
 
-const MOLDURA = 'space-y-2 rounded-2xl border border-borda bg-cartao p-3';
 const semAssinatura = () => () => {};
 
 /** TRI-17-20 #47 (T6-N2): notificações já bloqueadas no aparelho (texto provisório, a revisar pela Debby). */

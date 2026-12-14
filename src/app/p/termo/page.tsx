@@ -7,6 +7,7 @@ import { TERMO_PACIENTE_PARAGRAFOS } from '@/modules/pacientes/termo-paciente-te
 import { situacaoDoTermo } from '@/modules/portal/termo';
 import { MSG_OPINIAO_PACIENTE, TELA_TERMO_PENDENTE } from '@/modules/site/constantes';
 import { temOpiniao } from '@/modules/site/opinioes';
+import { CARTAO } from '@/components/portal/estilos';
 import { CabecalhoSair } from '@/components/portal/cabecalho-sair';
 import { TermoForm } from './termo-form';
 
@@ -30,18 +31,20 @@ export default async function NovoTermo({ searchParams }: PageProps<'/p/termo'>)
   return (
     <>
       <CabecalhoSair />
-      <main className="mx-auto max-w-md space-y-4 p-6">
-        <h1 className="font-portal-titulo text-2xl font-semibold">{TERMO_PACIENTE_TITULO}</h1>
-        <p className="text-sm text-suave">{`Acompanhamento com ${tenant.nomeExibicao}`}</p>
-        {mudou && (
-          <p role="status" className="rounded-2xl border border-borda bg-cartao p-3 font-medium">
-            {TERMO_PACIENTE_MUDOU}
-          </p>
-        )}
-        {TERMO_PACIENTE_PARAGRAFOS.map((t) => (
-          <p key={t}>{t}</p>
-        ))}
-        <TermoForm volta={volta} />
+      <main className="mx-auto w-full max-w-md flex-1 space-y-4 px-4 pb-4 pt-2">
+        <section className={`${CARTAO} space-y-4`}>
+          <h1 className="font-portal-titulo text-2xl font-extrabold">{TERMO_PACIENTE_TITULO}</h1>
+          <p className="text-sm text-suave">{`Acompanhamento com ${tenant.nomeExibicao}`}</p>
+          {mudou && (
+            <p role="status" className="rounded-2xl border border-borda bg-fundo p-3 font-medium">
+              {TERMO_PACIENTE_MUDOU}
+            </p>
+          )}
+          {TERMO_PACIENTE_PARAGRAFOS.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+          <TermoForm volta={volta} />
+        </section>
         {comOpiniao && (
           <p>
             <Link href={TELA_TERMO_PENDENTE} className="inline-flex min-h-11 items-center font-semibold text-link underline">

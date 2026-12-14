@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { requirePaciente } from '@/lib/paciente-session';
 import { AVISO_PORTAL, GUIA_PORTAL } from '@/modules/ajuda/portal';
@@ -11,10 +12,10 @@ export default async function ComoUsarOApp() {
   return (
     <>
       <CabecalhoDetalhe titulo={GUIA_PORTAL.titulo} voltar={{ href: '/p/perfil', secao: 'Eu' }} />
-      <main className="space-y-4 p-4">
-        <p>{GUIA_PORTAL.ajuda.resumo}</p>
+      <main className={CORPO}>
+        <p className="text-suave">{GUIA_PORTAL.ajuda.resumo}</p>
         {GUIA_PORTAL.ajuda.secoes.map((s, i) => (
-          <section key={s.titulo} aria-labelledby={`ajuda-${i}`} className="space-y-2 rounded-2xl border border-borda bg-cartao p-4">
+          <section key={s.titulo} aria-labelledby={`ajuda-${i}`} className={CARTAO}>
             <h2 id={`ajuda-${i}`} className="font-portal-titulo text-lg font-bold">
               {s.titulo}
             </h2>

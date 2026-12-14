@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { Botao } from '@/components/ui/botao';
 import { TERMO_PACIENTE_ROTULO, TERMO_PACIENTE_VERSAO } from '@/modules/pacientes/termo-paciente';
 import { aceitarTermoAction } from './actions';
 
@@ -22,9 +23,7 @@ export function TermoForm({ volta }: { volta: string }) {
           {estado.erro}
         </p>
       )}
-      <button disabled={!marcado || enviando} className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white disabled:opacity-50">
-        Continuar
-      </button>
+      <Botao disabled={!marcado || enviando}>Continuar</Botao>
     </form>
   );
 }

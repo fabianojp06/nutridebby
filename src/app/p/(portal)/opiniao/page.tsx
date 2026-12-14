@@ -1,4 +1,5 @@
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { MSG_G } from '@/components/portal/textos';
 import { requirePaciente } from '@/lib/paciente-session';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
@@ -46,7 +47,7 @@ export default async function OpiniaoPage({ searchParams }: PageProps<'/p/opinia
   return (
     <>
       <CabecalhoDetalhe titulo={MSG.titulo} voltar={{ href: '/p/perfil', secao: MSG_G.titulos.eu }} />
-      <main className="space-y-4 p-4">
+      <main className={CORPO}>
         <RetornoNaTela texto={retorno.texto} marca={retorno.marca} />
         {o ? (
           <>
@@ -70,7 +71,7 @@ export default async function OpiniaoPage({ searchParams }: PageProps<'/p/opinia
             <AcaoDaOpiniao tipo="apagar" falhou={MSG.falhouApagar} />
           </>
         ) : dados.motivo ? (
-          <p>{MSG_DO_MOTIVO[dados.motivo]}</p>
+          <p className={CARTAO}>{MSG_DO_MOTIVO[dados.motivo]}</p>
         ) : (
           <OpiniaoForm modo="enviar" {...comum} inicial={{ nota: '', comentario: '', autorizar: false, mostrarComo: 'anonimo' }} />
         )}

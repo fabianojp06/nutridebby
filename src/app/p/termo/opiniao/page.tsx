@@ -36,8 +36,8 @@ export default async function OpiniaoComTermoPendente({ searchParams }: PageProp
   return (
     <>
       <CabecalhoSair />
-      <main className="mx-auto max-w-md space-y-4 p-6">
-        <h1 className="font-portal-titulo text-2xl font-semibold">{MSG.titulo}</h1>
+      <main className="mx-auto w-full max-w-md flex-1 space-y-4 px-4 pb-4 pt-2">
+        <h1 className="font-portal-titulo text-2xl font-extrabold">{MSG.titulo}</h1>
         <RetornoNaTela texto={retorno.texto} marca={retorno.marca} />
         {o && (
           <>

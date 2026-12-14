@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
 import { NavInferior } from '@/components/portal/nav-inferior';
+import { CARTAO } from '@/components/portal/estilos';
 import { MSG_G } from '@/components/portal/textos';
 import { getEnv } from '@/env';
 import { aniversarioNoApp } from '@/modules/agenda/aniversarios';
@@ -25,7 +26,6 @@ import { WhatsappForm } from './whatsapp-form';
 
 export const dynamic = 'force-dynamic';
 
-const CARTAO = 'space-y-2 rounded-2xl border border-borda bg-cartao p-4';
 const H2 = 'font-portal-titulo text-lg font-bold';
 const LINK = 'inline-flex min-h-11 items-center font-semibold text-link underline';
 

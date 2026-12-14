@@ -71,8 +71,8 @@ describe('OpiniaoForm (RN-575, RN-576)', () => {
     expect(/<input[^>]*name="autorizar"[^>]*>/.exec(h)?.[0]).toContain('aria-expanded="true"');
     expect(h).toMatch(/<fieldset id="mostrar-como" class="/);
     expect(/<input[^>]*value="iniciais"[^>]*>/.exec(h)?.[0]).toContain('checked');
-    expect(h).toMatch(/<button type="submit"[^>]*>Enviar opinião<\/button>/);
-    expect(html({ modo: 'alterar' })).toMatch(/<button type="submit"[^>]*>Salvar alterações<\/button>/);
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*>Enviar opinião<\/button>/);
+    expect(html({ modo: 'alterar' })).toMatch(/<button[^>]*type="submit"[^>]*>Salvar alterações<\/button>/);
   });
 });
 
@@ -101,9 +101,9 @@ describe('revisões da T7 (normas I-3, interface I3, I5, M4)', () => {
   it('interface M4: durante o envio, "Enviando…" com o botão desabilitado', () => {
     retorno.estado = {};
     retorno.pendente = true;
-    expect(html()).toMatch(/<button type="submit" disabled=""[^>]*>Enviando…<\/button>/);
+    expect(html()).toMatch(/<button[^>]*type="submit" disabled=""[^>]*>Enviando…<\/button>/);
     retorno.pendente = false;
-    expect(html()).toMatch(/<button type="submit"[^>]*>Enviar opinião<\/button>/);
+    expect(html()).toMatch(/<button[^>]*type="submit"[^>]*>Enviar opinião<\/button>/);
   });
 
   it('interface I5: "Retirar" e "Apagar" com a mensagem de falha de cada um, nunca a do envio', () => {

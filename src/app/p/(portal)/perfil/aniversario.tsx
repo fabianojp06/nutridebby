@@ -1,5 +1,6 @@
 'use client';
 import { useActionState } from 'react';
+import { CARTAO } from '@/components/portal/estilos';
 import { MSG_ANIVERSARIO } from '@/modules/agenda/constantes';
 import { autorizarAniversarioAction, retirarAniversarioAction, type PerfilState } from './actions';
 
@@ -25,7 +26,7 @@ export function Aniversario({ estado }: { estado: AniversarioNaTela }) {
   const menor = estado.situacao === 'menor';
   const situacao = estado.situacao === 'autorizado' ? M.autorizadoEm(estado.autorizadoEm ?? '') : menor ? M.menor : M.naoAutorizado;
   return (
-    <section aria-labelledby="eu-aniversario" className="space-y-2 rounded-2xl border border-borda bg-cartao p-4">
+    <section aria-labelledby="eu-aniversario" className={CARTAO}>
       <h2 id="eu-aniversario" className="font-portal-titulo text-lg font-bold">{M.titulo}</h2>
       <p className="text-sm">{M.ajuda}</p>
       <p id="eu-aniversario-situacao" role="status" className="font-semibold">{situacao}</p>

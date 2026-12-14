@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { Botao, classeDoBotao } from '@/components/ui/botao';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { COMENTARIO_OPINIAO_MAX, MSG_OPINIAO_PACIENTE as MSG, NOTAS_DA_OPINIAO, ROTULO_DA_NOTA, TELA_DA_OPINIAO, type RetornoDaOpiniao } from '@/modules/site/constantes';
 import { sinaisNaOpiniao } from '@/modules/site/textos';
@@ -9,10 +10,9 @@ import { comRecusaDaRede, type ValoresDaOpiniao } from './valores';
 import { semResetAutomatico } from '@/lib/form-sem-reset';
 
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
-const BOTAO = 'min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white disabled:opacity-60';
-const BOTAO_COM_BORDA = 'min-h-11 rounded-xl border border-borda bg-cartao px-4 disabled:opacity-60';
+const BOTAO_COM_BORDA = classeDoBotao('secundario');
 /** Interface M5: o destrutivo só com a borda de erro (sem `border-borda` brigando com ela). */
-const BOTAO_DESTRUTIVO = 'min-h-11 rounded-xl border border-erro bg-cartao px-4 text-erro disabled:opacity-60';
+const BOTAO_DESTRUTIVO = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-erro bg-cartao px-5 font-semibold text-erro disabled:opacity-60';
 
 /** Caracteres (code points), como o `char_length` do banco e o módulo: um emoji conta 1. */
 const tamanho = (t: string) => [...t].length;
@@ -218,7 +218,7 @@ export function OpiniaoForm({ modo, noSite, nomeProfissional, nomeComIniciais, a
       {/* normas I-3: a caixa como nasceu mantém a autorização gravada (também quando a tela não mostrou a caixa) */}
       {modo === 'alterar' && autorizar === autorizarInicial && <input type="hidden" name="manter" value="1" />}
       {noSite && (
-        <div className="space-y-2 rounded-xl border border-borda p-3">
+        <div className="space-y-2 rounded-2xl border border-borda bg-cartao p-3 wrap-anywhere">
           <input type="hidden" name="versao" value={autorizacao.versao} />
           {/* RN-576: o texto sempre visível ANTES da caixa, ligado a ela por aria-describedby, com a versão e a data (M-2) */}
           <div id="autorizacao-texto" className="space-y-2 text-sm">
@@ -270,9 +270,9 @@ export function OpiniaoForm({ modo, noSite, nomeProfissional, nomeComIniciais, a
           {erros.geral}
         </p>
       )}
-      <button type="submit" disabled={ocupado} className={BOTAO}>
+      <Botao type="submit" disabled={ocupado}>
         {ocupado ? MSG.enviando : modo === 'enviar' ? MSG.enviar : MSG.salvarAlteracoes}
-      </button>
+      </Botao>
     </form>
   );
 }

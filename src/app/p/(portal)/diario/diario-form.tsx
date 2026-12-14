@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Botao } from '@/components/ui/botao';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import { FOTO_DIARIO_MAX_BYTES, MSG_DIARIO, REFEICOES_DO_DIARIO, ROTULO_RESPOSTA, TEXTO_DIARIO_MAX } from '@/modules/portal/diario-constantes';
 import { linkDaRecusa, recusaDoPortal } from '../../recusa-api';
@@ -143,8 +144,8 @@ export function DiarioForm({ refeicaoDoPlano = null, resposta = null, foto: comC
           )}
         </p>
       )}
-      {ok && <p role="status" className="rounded bg-ok-fundo p-3">{ok}</p>}
-      <button disabled={enviando || !hidratado} className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">Registrar</button>
+      {ok && <p role="status" className="rounded-2xl border border-ok bg-ok-fundo p-3">{ok}</p>}
+      <Botao disabled={enviando || !hidratado}>Registrar</Botao>
     </form>
   );
 }

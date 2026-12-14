@@ -5,6 +5,7 @@ import { idValido } from '@/modules/pacientes/base';
 import { diarioDoPaciente } from '@/modules/portal/diario';
 import { MSG_DIARIO, ROTULO_RESPOSTA, rotuloDaRefeicao } from '@/modules/portal/diario-constantes';
 import { planoDoPaciente } from '@/modules/portal/plano';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { DiarioForm } from './diario-form';
 
@@ -23,9 +24,9 @@ export default async function Diario({ searchParams }: PageProps<'/p/diario'>) {
   return (
     <>
       <CabecalhoDetalhe titulo="Diário" voltar={{ href: '/p/inicio', secao: 'Hoje' }} />
-      <main className="space-y-6 p-6">
-        <section aria-labelledby="registrar" className="space-y-3">
-          <h2 id="registrar" className="text-lg font-semibold">Registrar refeição</h2>
+      <main className={CORPO}>
+        <section aria-labelledby="registrar" className={`${CARTAO} space-y-3`}>
+          <h2 id="registrar" className="font-portal-titulo text-lg font-bold">Registrar refeição</h2>
           <DiarioForm
             refeicaoDoPlano={doPlano ? { id: doPlano.id, rotulo: rotuloDaRefeicao(doPlano.nome, doPlano.horario) } : null}
             resposta={q.resposta === 'outra_coisa' ? 'outra_coisa' : null}
@@ -33,11 +34,11 @@ export default async function Diario({ searchParams }: PageProps<'/p/diario'>) {
           />
         </section>
         {registros.length === 0 ? (
-          <p>{MSG_DIARIO.nenhum}</p>
+          <p className={CARTAO}>{MSG_DIARIO.nenhum}</p>
         ) : (
-          <ol className="space-y-4">
+          <ol className="space-y-3">
             {registros.map((r) => (
-              <li key={r.id} className="space-y-2 rounded-xl border border-borda bg-cartao p-3">
+              <li key={r.id} className={CARTAO}>
                 <p className="font-medium">{`${r.refeicaoDoPlano ?? r.refeicao} · ${quandoComFuso(r.dataHora, tenant.fuso)}`}</p>
                 {r.resposta && <p className="text-sm font-medium">{ROTULO_RESPOSTA[r.resposta]}</p>}
                 {r.texto && <p className="whitespace-pre-line wrap-break-word">{r.texto}</p>}
@@ -50,7 +51,7 @@ export default async function Diario({ searchParams }: PageProps<'/p/diario'>) {
                 {r.foto.estado === 'processando' && <p className="text-sm">{MSG_DIARIO.processando}</p>}
                 {r.foto.estado === 'falhou' && <p className="text-sm text-erro">{MSG_DIARIO.fotoFalhou}</p>}
                 {r.comentario && (
-                  <div className="rounded bg-ok-fundo p-2">
+                  <div className="rounded-2xl border border-ok bg-ok-fundo p-3">
                     <p className="text-sm font-medium">Comentário da nutricionista</p>
                     <p className="whitespace-pre-line wrap-break-word">{r.comentario}</p>
                   </div>

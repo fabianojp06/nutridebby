@@ -1,7 +1,8 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { CARTAO, CORPO } from '@/components/portal/estilos';
 import { MSG_G } from '@/components/portal/textos';
+import { Botao, BotaoLink } from '@/components/ui/botao';
 import { TextoLegalView } from '@/components/texto-legal';
 import { getEnv } from '@/env';
 import { requirePaciente } from '@/lib/paciente-session';
@@ -33,18 +34,18 @@ export default async function AutorizacaoIa() {
   return (
     <>
       <CabecalhoDetalhe titulo={MSG_AUTORIZACAO.blocoTitulo} voltar={{ href: '/p/perfil', secao: MSG_G.titulos.eu }} />
-      <main className="space-y-4 p-4">
+      <main className={CORPO}>
         <p className="text-suave">{tenant.nomeExibicao}</p>
-        <section className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">
+        <section className={`${CARTAO} space-y-3`}>
           <TextoLegalView texto={texto} id="autorizacao-ia" nivel="h2" classeTitulo="font-portal-titulo text-lg font-bold" />
         </section>
         <div className="flex flex-wrap gap-3">
           <form action={autorizarIaAction.bind(null, tenant.id, textoExibido(ia.destino, tenant))}>
-            <button className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">{MSG_AUTORIZACAO.autorizo}</button>
+            <Botao>{MSG_AUTORIZACAO.autorizo}</Botao>
           </form>
-          <Link href="/p/perfil?ia=agora-nao#eu-ia" className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-4">
+          <BotaoLink href="/p/perfil?ia=agora-nao#eu-ia" variante="secundario">
             {MSG_AUTORIZACAO.agoraNao}
-          </Link>
+          </BotaoLink>
         </div>
       </main>
     </>
