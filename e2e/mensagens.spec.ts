@@ -1079,7 +1079,9 @@ test('CH-D85: o visualizador abre com mouse e com Enter; foco em Fechar, Tab pre
   }
   // movimento reduzido: sem transição na foto
   await nutri.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await dialogo.locator('img').evaluate((e) => getComputedStyle(e).transitionDuration)).toBe('0s');
+  // o globals.css força 0.01ms (computado como 1e-05s) em prefers-reduced-motion: na prática, sem transição
+  const duracaoReduzida = await dialogo.locator('img').evaluate((e) => getComputedStyle(e).transitionDuration);
+  expect(Number.parseFloat(duracaoReduzida)).toBeLessThanOrEqual(0.001);
   await nutri.emulateMedia({ reducedMotion: 'no-preference' });
   // +, - e 0 mudam o transform; a região viva anuncia
   const viva = dialogo.getByRole('status');
