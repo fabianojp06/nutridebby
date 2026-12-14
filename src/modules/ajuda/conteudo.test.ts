@@ -875,7 +875,7 @@ describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatór
   it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão por si (a 4 vem da ligação do gasto) e sem passo de tour para o painel', () => {
     expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(true); // PR 4: ligada, e o guia diz o que a tela mostra
     expect(perguntas()).toContain(ITEM_GUIA_LEITURA_BIA);
-    expect(guia().versao).toBe(4); // 3 do Plano 21 + 1 da ligação das fórmulas de gasto (13/12/2026); o item da BIA não subiu a versão
+    expect(guia().versao).toBe(6); // 3 do Plano 21 + 1 da ligação das fórmulas de gasto (13/12/2026) + a Entrega 1 (5) + o relatório de composição em PDF (6); o item da BIA não subiu a versão
     expect(guia().passos.map((p) => p.alvo)).not.toContain('leitura-bia');
   });
 });

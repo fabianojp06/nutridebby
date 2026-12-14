@@ -21,6 +21,7 @@ vi.mock('next/navigation', async (orig) => ({
   },
 }));
 vi.mock('../../prontuario', () => ({ carregarProntuario: async () => atual.prontuario }));
+vi.mock('@/modules/pacientes/relatorio-composicao-pedido', () => ({ estadoDoRelatorioDeComposicao: async () => ({ estado: 'nenhum', arquivoId: null }) }));
 vi.mock('../actions', () => ({ excluirAntropometriaAction: vi.fn(), editarAntropometriaAction: vi.fn() }));
 vi.mock('../antropometria-form', () => ({
   AntropometriaForm: (props: Record<string, unknown>) => {

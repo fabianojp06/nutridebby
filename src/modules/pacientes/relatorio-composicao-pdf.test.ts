@@ -6,13 +6,14 @@ import { montarRelatorio, ORIENTACAO_LINHAS_MAX, ORIENTACAO_MAX, type LinhaParaR
 
 const TODAS = ['pescoco', 'ombro', 'peitoral', 'braco_relaxado_d', 'braco_relaxado_e', 'braco_contraido_d', 'braco_contraido_e', 'antebraco_d', 'antebraco_e', 'punho_d', 'punho_e', 'cintura', 'abdome', 'quadril', 'coxa_d', 'coxa_e', 'coxa_proximal_d', 'coxa_proximal_e', 'panturrilha_d', 'panturrilha_e'];
 
-function cenario(o: { gordura: boolean; completo?: boolean }) {
+function cenario(o: { gordura: boolean; completo?: boolean; n?: number }) {
   const linhas: LinhaParaRelatorio[] = [];
-  for (let i = 0; i < 5; i++) {
-    const circ = Object.fromEntries(TODAS.map((id, k) => [id, 30 + k + (4 - i) * 0.5]));
+  const n = o.n ?? 5;
+  for (let i = 0; i < n; i++) {
+    const circ = Object.fromEntries(TODAS.map((id, k) => [id, 30 + k + (n - 1 - i) * 0.5]));
     linhas.push(
       linha({
-        data: `2026-0${i + 1}-10`,
+        data: `2026-${String(Math.floor(i / 28) + 1).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`,
         pesoKg: 70 - i,
         percGordura: 34.3 - i * 1.2,
         circunferencias: o.completo === false ? {} : circ,
@@ -20,7 +21,7 @@ function cenario(o: { gordura: boolean; completo?: boolean }) {
       }),
     );
   }
-  const r = montarRelatorio({ linhas, nascimento: null, avaliacaoId: linhas[4].id, incluirGordura: o.gordura });
+  const r = montarRelatorio({ linhas, nascimento: null, avaliacaoId: linhas[n - 1].id, incluirGordura: o.gordura });
   if (!r.ok) throw new Error('cenário');
   return r.relatorio;
 }
@@ -75,6 +76,24 @@ describe('PDF do relatório de composição corporal', () => {
     expect(textoDoPdf(pdf)).toContain('linha 19');
     const longa = 'palavra '.repeat(187).trim(); // 1500 caracteres numa linha só, quebrada pela largura
     expect(paginasDoPdf(await renderizarRelatorioComposicao(dados(cenario({ gordura: true }), longa)))).toBe(3);
+  });
+
+  it('30 avaliações com orientação no limite: exatamente 3 folhas, as últimas 12 no gráfico e um só "Folha 3 de 3"', async () => {
+    const texto = Array.from({ length: ORIENTACAO_LINHAS_MAX }, (_, i) => `linha ${String(i).padStart(2, '0')} ${'x'.repeat(68)}`).join('\n').slice(0, ORIENTACAO_MAX);
+    const pdf = await renderizarRelatorioComposicao(dados(cenario({ gordura: true, n: 30 }), texto));
+    expect(paginasDoPdf(pdf)).toBe(3);
+    const t = textoDoPdf(pdf);
+    expect(t.match(/Folha 3 de 3/g)).toHaveLength(1);
+    expect(t).toContain('Últimas 12 avaliações do mesmo método e da mesma fase (de 30).');
+  });
+
+  it('sem método (nenhum), a faixa não diz "Nenhum"; sem as massas, não sobra título solto', async () => {
+    const l = [linha({ data: '2026-01-10', metodoComposicao: 'nenhum', percGordura: null, bioimpedancia: {}, circunferencias: { cintura: 80 } })];
+    const r = montarRelatorio({ linhas: l, nascimento: null, avaliacaoId: l[0].id, incluirGordura: true });
+    if (!r.ok) throw new Error();
+    const t = textoDoPdf(await renderizarRelatorioComposicao(dados(r.relatorio)));
+    expect(t).not.toContain('Nenhum');
+    expect(t).not.toMatch(/Evolução(?!:)/);
   });
 
   it('o texto digitado passa por paraWinAnsi (emoji vira "?"), nunca quebra o PDF', async () => {

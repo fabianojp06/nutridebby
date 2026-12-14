@@ -50,8 +50,12 @@ export function BlocoDoRelatorio({ patientId, avaliacaoId, estado, opcaoDeGordur
   );
 }
 
-/** O estado vem do job (pg-boss): se não der para ler, a seção aparece sem ele (nunca derruba a página da avaliação). */
-export async function RelatorioDeComposicao({ ctx, patientId, avaliacaoId, opcaoDeGordura, bloqueado }: { ctx: TenantContext; patientId: string; avaliacaoId: string; opcaoDeGordura: boolean; bloqueado: boolean }) {
-  const estado = await estadoDoRelatorioDeComposicao(ctx, patientId, avaliacaoId).then((e) => e.estado, () => 'nenhum' as const);
-  return <BlocoDoRelatorio patientId={patientId} avaliacaoId={avaliacaoId} estado={estado} opcaoDeGordura={opcaoDeGordura} bloqueado={bloqueado} />;
+/**
+ * O estado vem do job (pg-boss) e a PÁGINA o lê (`await`), passando o resultado ao bloco síncrono. Se não der para ler (ou
+ * demorar mais de 1,5 s), a seção aparece sem ele: nunca derruba nem segura a página da avaliação.
+ */
+export async function lerEstadoDoRelatorio(ctx: TenantContext, patientId: string, avaliacaoId: string): Promise<EstadoDoRelatorio> {
+  const limite = new Promise<EstadoDoRelatorio>((resolve) => setTimeout(() => resolve('nenhum'), 1500).unref?.());
+  const lido = estadoDoRelatorioDeComposicao(ctx, patientId, avaliacaoId).then((e) => e.estado, () => 'nenhum' as const);
+  return Promise.race([lido, limite]);
 }

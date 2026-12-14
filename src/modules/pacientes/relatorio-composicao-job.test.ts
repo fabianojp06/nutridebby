@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../test/db';
+import { varreduraSo } from '../../../test/varredura';
 import { paginasDoPdf, textoDoPdf } from '../../../test/pdf';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
@@ -10,12 +11,19 @@ import { anthropometry, auditLog, patients, storedFiles, tenants } from '@/db/sc
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { FILA_DO_RELATORIO_DE_COMPOSICAO, QUEUES } from '@/jobs/queues';
-import { COTA_BYTES, resolverCaminho } from '@/modules/plataforma/armazenamento';
+import { COTA_BYTES, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { gerarRelatorioComposicao } from './relatorio-composicao-job';
 import { estadoDoRelatorioDeComposicao, pedirRelatorioDeComposicao, urlDoRelatorioDeComposicao, type DadosDoJobRelatorio } from './relatorio-composicao-pedido';
+import { empacotarOrientacao } from './relatorio-composicao-orientacao';
 import { ORIENTACAO_MAX } from './relatorio-composicao-regras';
-import { anexosDoPaciente } from './lgpd';
+import { anexosDoPaciente, anonimizarVencidos } from './lgpd';
 import { renderizarRelatorioComposicao } from './relatorio-composicao-pdf';
+
+// a varredura da anonimização (listarTenantsParaVarredura) só passa pelo tenant deste teste (molde do plano-pdf-job.test.ts)
+vi.mock('@/modules/plataforma/tenant-status', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/modules/plataforma/tenant-status')>();
+  return { ...real, listarTenantsParaVarredura: vi.fn(real.listarTenantsParaVarredura) };
+});
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(async () => {
@@ -28,16 +36,17 @@ const now = new Date('2026-12-14T15:00:00Z');
 
 /** Um pg-boss de mentira (o app só usa findJobs e send): guarda os jobs e deixa o teste mudar o estado. */
 function bossFalso() {
-  const jobs: { id: string; name: string; data: DadosDoJobRelatorio; state: string; output: unknown; createdOn: Date }[] = [];
+  const jobs: { id: string; name: string; data: DadosDoJobRelatorio; state: string; output: unknown; createdOn: Date; singletonKey?: string }[] = [];
   return {
     jobs,
     boss: {
       findJobs: vi.fn(async (name: string, o: { data?: Record<string, unknown> }) =>
         jobs.filter((j) => j.name === name && Object.entries(o.data ?? {}).every(([k, v]) => (j.data as unknown as Record<string, unknown>)[k] === v)),
       ),
-      send: vi.fn(async (name: string, data: DadosDoJobRelatorio) => {
+      send: vi.fn(async (name: string, data: DadosDoJobRelatorio, o?: { singletonKey?: string }) => {
+        if (o?.singletonKey && jobs.some((j) => j.singletonKey === o.singletonKey && j.state === 'created')) return null; // o throttle do pg-boss
         const id = randomUUID();
-        jobs.push({ id, name, data, state: 'created', output: null, createdOn: new Date(Date.now() + jobs.length) });
+        jobs.push({ id, name, data, state: 'created', output: null, createdOn: new Date(Date.now() + jobs.length), singletonKey: o?.singletonKey });
         return id;
       }),
     } as never,
@@ -66,7 +75,7 @@ async function cenario(opcaoGordura = true) {
   return { T, p, a1, a2 };
 }
 const job = (T: TenantDeTeste, p: { id: string }, avaliacaoId: string, extra: Partial<DadosDoJobRelatorio> = {}, deps: Partial<Parameters<typeof gerarRelatorioComposicao>[1]> = {}) =>
-  gerarRelatorioComposicao({ tenantId: T.tenantId, patientId: p.id, avaliacaoId, incluirGordura: true, orientacao: null, ...extra }, { db: app.db, dataDir, now, ultimaTentativa: false, ...deps });
+  gerarRelatorioComposicao({ tenantId: T.tenantId, patientId: p.id, avaliacaoId, incluirGordura: true, orientacaoArquivoId: null, ...extra }, { db: app.db, dataDir, now, ultimaTentativa: false, ...deps });
 
 describe('fila do relatório de composição', () => {
   it('existe em QUEUES, com concluídos por 3 dias (o estado da tela é o do job)', () => {
@@ -79,7 +88,8 @@ describe('job do relatório (worker)', () => {
   it('gera o PDF de 3 folhas como avaliacao_laudo do paciente, com a marca, o % de gordura e a orientação', async () => {
     const { T, p, a2 } = await cenario();
     let pdf: Buffer | null = null;
-    const r = await job(T, p, a2, { orientacao: 'Volte em 30 dias.' }, { renderizar: async (d) => (pdf = await renderizarRelatorioComposicao(d)) });
+    const guardada = await salvarArquivo(T.ctx, { tipo: 'avaliacao_laudo', conteudo: empacotarOrientacao('Volte em 30 dias.'), permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    const r = await job(T, p, a2, { orientacaoArquivoId: guardada.id }, { renderizar: async (d) => (pdf = await renderizarRelatorioComposicao(d)) });
     expect(r).toMatchObject({ estado: 'pronto' });
     expect(paginasDoPdf(pdf!)).toBe(3);
     const t = textoDoPdf(pdf!);
@@ -87,6 +97,23 @@ describe('job do relatório (worker)', () => {
     const [f] = await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(and(eq(storedFiles.id, (r as { arquivoId: string }).arquivoId), eq(storedFiles.patientId, p.id))), app.db);
     expect(f).toMatchObject({ tipo: 'avaliacao_laudo', mime: 'application/pdf' });
     expect(existsSync(resolverCaminho(dataDir, f.caminho))).toBe(true);
+    // a orientação guardada para o job sai ao terminar (texto de saúde não fica)
+    expect(await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.id, guardada.id)), app.db)).toHaveLength(0);
+    expect(existsSync(resolverCaminho(dataDir, guardada.caminho))).toBe(false);
+  });
+
+  it('erro que o pg-boss repete NÃO apaga a orientação; na última tentativa apaga; orientação sumida: falhou', async () => {
+    const { T, p, a2 } = await cenario();
+    const guardada = await salvarArquivo(T.ctx, { tipo: 'avaliacao_laudo', conteudo: empacotarOrientacao('Texto'), permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    const quebra = async () => {
+      throw new Error('x');
+    };
+    await expect(job(T, p, a2, { orientacaoArquivoId: guardada.id }, { renderizar: quebra })).rejects.toThrow();
+    const existe = async () => (await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.id, guardada.id)), app.db)).length;
+    expect(await existe()).toBe(1);
+    expect(await job(T, p, a2, { orientacaoArquivoId: guardada.id }, { renderizar: quebra, ultimaTentativa: true })).toEqual({ estado: 'falhou' }); // na última tentativa o job devolve falhou (não relança)
+    expect(await existe()).toBe(0);
+    expect(await job(T, p, a2, { orientacaoArquivoId: randomUUID() })).toEqual({ estado: 'falhou' });
   });
 
   it('o % de gordura só sai com a marca E a opção do consultório (relida no worker)', async () => {
@@ -135,6 +162,23 @@ describe('job do relatório (worker)', () => {
   });
 });
 
+describe('anonimização do titular', () => {
+  it('apaga os PDFs do relatório e as orientações guardadas na mesma etapa dos arquivos da avaliação (não deixa o nome do titular no disco)', async () => {
+    const { T, p, a2 } = await cenario();
+    const guardada = await salvarArquivo(T.ctx, { tipo: 'avaliacao_laudo', conteudo: empacotarOrientacao('Texto'), permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    const r = (await job(T, p, a2)) as { arquivoId: string };
+    const [pdf] = await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.id, r.arquivoId)), app.db);
+    expect(existsSync(resolverCaminho(dataDir, pdf.caminho))).toBe(true);
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-01-01' }).where(eq(patients.id, p.id)), app.db);
+    varreduraSo(T);
+    await anonimizarVencidos(app.db, now, { dataDir });
+    expect((await withTenant(T.ctx, (tx) => tx.select().from(patients).where(eq(patients.id, p.id)), app.db))[0].anonimizadoEm).not.toBeNull();
+    expect(await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.patientId, p.id)), app.db)).toHaveLength(0);
+    expect(existsSync(resolverCaminho(dataDir, pdf.caminho))).toBe(false);
+    expect(existsSync(resolverCaminho(dataDir, guardada.caminho))).toBe(false);
+  });
+});
+
 describe('pedido, estado e download (app)', () => {
   it('enfileira o job com paciente e avaliação da URL, grava o `ler` da avaliação e não repete com job vivo', async () => {
     const { T, p, a2 } = await cenario();
@@ -142,12 +186,25 @@ describe('pedido, estado e download (app)', () => {
     const r = await pedirRelatorioDeComposicao(T.ctx, p.id, a2, { incluirGordura: true, orientacao: '  Beba água  ' }, { db: app.db, boss });
     expect(r).toEqual({ ok: true, jaGerando: false });
     expect(jobs).toHaveLength(1);
-    expect(jobs[0].data).toEqual({ tenantId: T.tenantId, patientId: p.id, avaliacaoId: a2, incluirGordura: true, orientacao: 'Beba água' });
+    // o payload leva SÓ ids: a orientação fica num stored_files do paciente (RLS e anonimização), nunca no pg-boss
+    expect(jobs[0].data).toEqual({ tenantId: T.tenantId, patientId: p.id, avaliacaoId: a2, incluirGordura: true, orientacaoArquivoId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(JSON.stringify(jobs[0])).not.toContain('Beba');
+    const [guard] = await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.id, jobs[0].data.orientacaoArquivoId!)), app.db);
+    expect(guard).toMatchObject({ tipo: 'avaliacao_laudo', patientId: p.id });
     expect(await pedirRelatorioDeComposicao(T.ctx, p.id, a2, { incluirGordura: true, orientacao: '' }, { db: app.db, boss })).toEqual({ ok: true, jaGerando: true });
     expect(jobs).toHaveLength(1);
     const lidas = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.acao, 'ler'), eq(auditLog.entidade, 'antropometria'), eq(auditLog.entidadeId, a2))), app.db);
     expect(lidas.length).toBe(2); // cada pedido (inclusive o que achou o job vivo) é uma leitura auditada
     expect(await estadoDoRelatorioDeComposicao(T.ctx, p.id, a2, { db: app.db, boss })).toEqual({ estado: 'gerando', arquivoId: null });
+  });
+
+  it('pedidos simultâneos: o singletonKey do pg-boss segura o segundo (send devolve null) e o arquivo da orientação dele sai', async () => {
+    const { T, p, a2 } = await cenario();
+    const enviados: unknown[] = [];
+    const boss = { findJobs: async () => [], send: vi.fn(async (_n: string, d: unknown, o: unknown) => (enviados.push(o), null)) } as never;
+    expect(await pedirRelatorioDeComposicao(T.ctx, p.id, a2, { incluirGordura: false, orientacao: 'texto' }, { db: app.db, boss, dataDir })).toEqual({ ok: true, jaGerando: true });
+    expect(enviados).toEqual([{ singletonKey: `${T.tenantId}:${a2}`, singletonSeconds: 30 }]);
+    expect(await withTenant(T.ctx, (tx) => tx.select().from(storedFiles).where(eq(storedFiles.patientId, p.id)), app.db)).toHaveLength(0);
   });
 
   it('a opção do consultório desligada tira o % já no pedido', async () => {

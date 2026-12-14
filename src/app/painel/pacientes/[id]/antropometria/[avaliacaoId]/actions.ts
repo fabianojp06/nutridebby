@@ -42,6 +42,10 @@ export type GerarRelatorioState = {
   ok?: string;
   /** A recusa (orientação grande demais, sem dados, paciente bloqueado), em `role="alert"`. */
   erro?: string;
+  /** De que campo é o erro (`aria-invalid` só nele). */
+  campo?: 'orientacao';
+  /** O que a nutricionista digitou: o React 19 limpa o formulário depois da action (SUS-108), a tela devolve estes valores. */
+  valores?: { orientacao: string; incluirGordura: boolean };
 };
 
 /**
@@ -51,18 +55,20 @@ export type GerarRelatorioState = {
  */
 export async function gerarRelatorioAction(patientId: string, avaliacaoId: string, _prev: GerarRelatorioState, formData: FormData): Promise<GerarRelatorioState> {
   const { ctx } = await requireNutri(`/painel/pacientes/${patientId}/antropometria/${avaliacaoId}`);
+  const orientacao = formData.get('orientacao');
+  const valores = { orientacao: typeof orientacao === 'string' ? orientacao : '', incluirGordura: formData.get('incluirGordura') === 'on' };
   let r;
   try {
-    r = await pedirRelatorioDeComposicao(ctx, patientId, avaliacaoId, { incluirGordura: formData.get('incluirGordura') === 'on', orientacao: formData.get('orientacao') });
+    r = await pedirRelatorioDeComposicao(ctx, patientId, avaliacaoId, { incluirGordura: valores.incluirGordura, orientacao });
   } catch (e) {
-    if (e instanceof PacienteBloqueadoError) return { erro: MSG_RELATORIO.bloqueado };
+    if (e instanceof PacienteBloqueadoError) return { erro: MSG_RELATORIO.bloqueado, valores };
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;
   }
   if (!r.ok) {
     if (r.motivo === 'nao_encontrado') notFound();
-    return { erro: r.erro };
+    return { erro: r.erro, valores, ...(r.motivo === 'orientacao' ? { campo: 'orientacao' as const } : {}) };
   }
   revalidatePath(`/painel/pacientes/${patientId}/antropometria/${avaliacaoId}`);
-  return { ok: r.jaGerando ? MSG_RELATORIO.jaGerando : MSG_RELATORIO.pedido };
+  return { ok: r.jaGerando ? MSG_RELATORIO.jaGerando : MSG_RELATORIO.pedido, valores };
 }

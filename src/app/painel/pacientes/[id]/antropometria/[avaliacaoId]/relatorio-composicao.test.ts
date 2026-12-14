@@ -57,14 +57,16 @@ describe('gerarRelatorioAction', () => {
   it('enfileira com paciente e avaliação da URL (nunca do formulário) e responde "Pedido recebido"', async () => {
     const { T, p, avaliacao } = await cenario();
     const r = await gerarRelatorioAction(p.id, avaliacao, {}, form({ orientacao: 'Volte em 30 dias', patientId: randomUUID(), avaliacaoId: randomUUID() }));
-    expect(r).toEqual({ ok: MSG_RELATORIO.pedido });
-    expect(h.enviados).toEqual([{ name: 'relatorio-composicao-pdf', data: { tenantId: T.tenantId, patientId: p.id, avaliacaoId: avaliacao, incluirGordura: false, orientacao: 'Volte em 30 dias' } }]);
+    expect(r).toMatchObject({ ok: MSG_RELATORIO.pedido, valores: { orientacao: 'Volte em 30 dias', incluirGordura: false } });
+    expect(h.enviados).toEqual([{ name: 'relatorio-composicao-pdf', data: { tenantId: T.tenantId, patientId: p.id, avaliacaoId: avaliacao, incluirGordura: false, orientacaoArquivoId: expect.stringMatching(/^[0-9a-f-]{36}$/) } }]);
   });
 
   it('orientação acima de 1500 caracteres: recusa com a mensagem, nada enfileirado', async () => {
     const { p, avaliacao } = await cenario();
     const r = await gerarRelatorioAction(p.id, avaliacao, {}, form({ orientacao: 'a'.repeat(ORIENTACAO_MAX + 1) }));
-    expect(r).toEqual({ erro: MSG_RELATORIO.orientacaoMax(ORIENTACAO_MAX) });
+    expect(r).toMatchObject({ erro: MSG_RELATORIO.orientacaoMax(ORIENTACAO_MAX), campo: 'orientacao' });
+    // o que a nutricionista digitou volta (o React 19 limpa o formulário depois da action)
+    expect(r.valores?.orientacao).toHaveLength(ORIENTACAO_MAX + 1);
     expect(h.enviados).toEqual([]);
   });
 
@@ -72,7 +74,7 @@ describe('gerarRelatorioAction', () => {
     const { T, p } = await cenario();
     const vazia = randomUUID();
     await withTenant(T.ctx, (tx) => tx.insert(anthropometry).values({ id: vazia, tenantId: T.tenantId, patientId: p.id, data: '2026-12-15', pesoKg: 70, alturaCm: 170, fase: 'adulto', metodoComposicao: 'nenhum' }), db);
-    expect(await gerarRelatorioAction(p.id, vazia, {}, form({}))).toEqual({ erro: MSG_RELATORIO.semDados });
+    expect(await gerarRelatorioAction(p.id, vazia, {}, form({}))).toMatchObject({ erro: MSG_RELATORIO.semDados });
     expect(h.enviados).toEqual([]);
   });
 
@@ -86,7 +88,7 @@ describe('gerarRelatorioAction', () => {
     await expect(gerarRelatorioAction(p.id, avaliacao, {}, form({}))).rejects.toThrow('notFound');
     h.sessao = { ctx: T.ctx };
     await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2046-09-30' }).where(eq(patients.id, p.id)), db);
-    expect(await gerarRelatorioAction(p.id, avaliacao, {}, form({}))).toEqual({ erro: MSG_RELATORIO.bloqueado });
+    expect(await gerarRelatorioAction(p.id, avaliacao, {}, form({}))).toMatchObject({ erro: MSG_RELATORIO.bloqueado });
     expect(h.enviados).toEqual([]);
   });
 });

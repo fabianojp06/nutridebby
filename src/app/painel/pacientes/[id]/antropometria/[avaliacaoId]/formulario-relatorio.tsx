@@ -19,7 +19,7 @@ export function FormularioRelatorio({ acao, opcaoDeGordura, gerando, rotuloDoBot
     <form action={enviar} className="space-y-3">
       {opcaoDeGordura ? (
         <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" name="incluirGordura" className="size-5" />
+          <input type="checkbox" name="incluirGordura" defaultChecked={estado.valores?.incluirGordura ?? false} className="size-5" />
           <span>{MSG_RELATORIO.incluirGordura}</span>
         </label>
       ) : (
@@ -29,7 +29,7 @@ export function FormularioRelatorio({ acao, opcaoDeGordura, gerando, rotuloDoBot
         <label htmlFor="relatorio-orientacao" className="block font-medium">
           {MSG_RELATORIO.orientacao}
         </label>
-        <textarea id="relatorio-orientacao" name="orientacao" rows={4} maxLength={maxLengthPorCaracteres(ORIENTACAO_MAX)} aria-describedby="relatorio-orientacao-dica" aria-invalid={estado.erro ? true : undefined} className={CAMPO} />
+        <textarea id="relatorio-orientacao" name="orientacao" rows={4} defaultValue={estado.valores?.orientacao ?? ''} maxLength={maxLengthPorCaracteres(ORIENTACAO_MAX)} aria-describedby="relatorio-orientacao-dica" aria-invalid={estado.campo === 'orientacao' ? true : undefined} className={CAMPO} />
         <p id="relatorio-orientacao-dica" className="text-sm text-suave">
           {MSG_RELATORIO.orientacaoDica(ORIENTACAO_MAX, ORIENTACAO_LINHAS_MAX)}
         </p>

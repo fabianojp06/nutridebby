@@ -7,7 +7,9 @@ import { getBoss } from '@/jobs/boss';
 import { FILA_DO_RELATORIO_DE_COMPOSICAO } from '@/jobs/queues';
 import { signFileUrl } from '@/lib/signed-url';
 import { auditRead } from '@/modules/plataforma/audit';
+import { apagarArquivo, CotaEsgotadaError, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { buscarTenant } from '@/modules/plataforma/tenant-status';
+import { empacotarOrientacao } from './relatorio-composicao-orientacao';
 import { carregarPacienteParaEscrita, idValido, PacienteNaoEncontradoError } from './base';
 import { montarRelatorio, normalizarOrientacao, type LinhaParaRelatorio } from './relatorio-composicao-regras';
 
@@ -24,16 +26,19 @@ export type DadosDoJobRelatorio = {
   avaliacaoId: string;
   /** "Incluir % de gordura" marcado (o worker ainda confere a opção do consultório). */
   incluirGordura: boolean;
-  /** Texto já normalizado e limitado (ORIENTACAO_MAX); `null` sem orientação. */
-  orientacao: string | null;
+  /**
+   * A orientação NÃO vai no payload (o pg-boss não tem RLS nem anonimização): fica num `stored_files` do paciente
+   * (`relatorio-composicao-orientacao.ts`) e o job leva só o id; `null` sem orientação.
+   */
+  orientacaoArquivoId: string | null;
 };
 export type ResultadoDoJobRelatorio = { estado: 'pronto'; arquivoId: string } | { estado: 'falhou' | 'ignorado' };
 export type EstadoDoRelatorio = 'nenhum' | 'gerando' | 'pronto' | 'falhou';
-type Deps = { db?: Db; boss?: Pick<PgBoss, 'findJobs' | 'send'> };
+type Deps = { db?: Db; dataDir?: string; boss?: Pick<PgBoss, 'findJobs' | 'send'> };
 
 const VIVO = new Set(['created', 'retry', 'active']);
 
-export type RecusaDoPedido = 'orientacao' | 'sem_dados' | 'bloqueado' | 'nao_encontrado';
+export type RecusaDoPedido = 'orientacao' | 'sem_dados' | 'bloqueado' | 'nao_encontrado' | 'cota';
 export type ResultadoDoPedido = { ok: true; jaGerando: boolean } | { ok: false; motivo: RecusaDoPedido; erro: string };
 
 const assertNutri = (ctx: TenantContext) => {
@@ -84,8 +89,30 @@ export async function pedirRelatorioDeComposicao(
   const dados = { tenantId: ctx.tenantId, patientId, avaliacaoId };
   const atual = await ultimoJob(boss, dados);
   if (atual && VIVO.has(atual.state)) return { ok: true, jaGerando: true };
-  const payload: DadosDoJobRelatorio = { ...dados, incluirGordura, orientacao: o.valor };
-  await boss.send(FILA_DO_RELATORIO_DE_COMPOSICAO, payload);
+  const arquivos = { db, dataDir: deps.dataDir };
+  let guardada: Awaited<ReturnType<typeof salvarArquivo>> | null = null;
+  if (o.valor) {
+    try {
+      guardada = await salvarArquivo(ctx, { tipo: 'avaliacao_laudo', conteudo: empacotarOrientacao(o.valor), permitidos: ['pdf'], patientId }, arquivos);
+    } catch (e) {
+      if (e instanceof CotaEsgotadaError) return { ok: false, motivo: 'cota', erro: e.message };
+      throw e;
+    }
+  }
+  const soltar = () => (guardada ? apagarArquivo(ctx, { caminho: guardada.caminho }, arquivos).catch(() => false) : Promise.resolve(false));
+  const payload: DadosDoJobRelatorio = { ...dados, incluirGordura, orientacaoArquivoId: guardada?.id ?? null };
+  let id: string | null;
+  try {
+    // `singletonKey` + `singletonSeconds`: dois pedidos ao mesmo tempo (duplo clique, duas abas) criam um job só
+    id = await boss.send(FILA_DO_RELATORIO_DE_COMPOSICAO, payload, { singletonKey: `${ctx.tenantId}:${avaliacaoId}`, singletonSeconds: 30 });
+  } catch (e) {
+    await soltar();
+    throw e;
+  }
+  if (!id) {
+    await soltar();
+    return { ok: true, jaGerando: true };
+  }
   return { ok: true, jaGerando: false };
 }
 

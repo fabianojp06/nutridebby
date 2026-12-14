@@ -40,7 +40,7 @@ const s = StyleSheet.create({
   heroCompacto: { backgroundColor: VERDE, color: '#ffffff', paddingHorizontal: MARGEM, paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   marca: { flexDirection: 'row', alignItems: 'center' },
   logo: { width: 34, height: 34, objectFit: 'contain', marginRight: 8, backgroundColor: '#ffffff' },
-  nomeConsultorio: { fontFamily: 'Helvetica-Bold', fontSize: 12, color: '#ffffff' },
+  nomeConsultorio: { fontFamily: 'Helvetica-Bold', fontSize: 12, lineHeight: 1.2, marginBottom: 2, color: '#ffffff' },
   pequeno: { fontSize: 8, color: '#d6e6df' },
   titulo: { fontFamily: 'Helvetica-Bold', fontSize: 20, color: '#ffffff', marginTop: 10 },
   direita: { alignItems: 'flex-end', maxWidth: 200 },
@@ -51,9 +51,9 @@ const s = StyleSheet.create({
   cartoes: { flexDirection: 'row', marginTop: 4 },
   cartao: { flexGrow: 1, flexBasis: 0, borderWidth: 0.75, borderColor: BORDA, borderRadius: 6, padding: 7, marginRight: 6 },
   cartaoRotulo: { fontSize: 8, color: SUAVE },
-  cartaoValor: { fontFamily: 'Helvetica-Bold', fontSize: 17, marginTop: 2 },
+  cartaoValor: { fontFamily: 'Helvetica-Bold', fontSize: 17, lineHeight: 1.15, marginTop: 2, marginBottom: 2 },
   cartaoUn: { fontSize: 9, color: SUAVE },
-  cartaoDif: { fontSize: 7.5, color: SUAVE, marginTop: 2 },
+  cartaoDif: { fontSize: 7.5, lineHeight: 1.25, color: SUAVE, marginTop: 2 },
   barra: { flexDirection: 'row', height: 20, borderRadius: 5, overflow: 'hidden', marginTop: 4 },
   legenda: { flexDirection: 'row', marginTop: 4, fontSize: 8.5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
@@ -64,7 +64,7 @@ const s = StyleSheet.create({
   tr: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: BORDA, paddingVertical: 3 },
   trCab: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: CONTORNO, paddingVertical: 3 },
   th: { fontFamily: 'Helvetica-Bold', fontSize: 7.5, color: SUAVE },
-  trMedida: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: BORDA, paddingVertical: 1, fontSize: 8 },
+  trMedida: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: BORDA, paddingVertical: 1, fontSize: 7 },
   orientacao: { borderWidth: 0.75, borderColor: CONTORNO, borderStyle: 'dashed', borderRadius: 6, padding: 8, marginTop: 4, fontSize: 9, lineHeight: 1.25 },
   rodape: { position: 'absolute', top: 807.89, left: 0, right: 0, paddingHorizontal: MARGEM, flexDirection: 'row', justifyContent: 'space-between', fontSize: 8, color: SUAVE, borderTopWidth: 0.5, borderTopColor: BORDA, paddingTop: 5 },
 });
@@ -106,7 +106,7 @@ function Topo({ d, completo }: { d: DadosDoPdfRelatorio; completo: boolean }) {
         {dir}
       </View>
       <View style={s.faixa}>
-        <Text>{w(`${r.metodoRotulo}${r.equipamento ? ` · ${r.equipamento}` : ''}`)}</Text>
+        <Text>{w([r.metodo === 'nenhum' ? null : r.metodoRotulo, r.equipamento].filter(Boolean).join(' · '))}</Text>
         <Text>{w(`${r.avaliacoes} ${r.avaliacoes === 1 ? 'avaliação' : 'avaliações'} · ${r.primeiraData} a ${r.dataAtual}`)}</Text>
       </View>
     </>
@@ -179,7 +179,7 @@ const PONTOS: Record<string, { lado: 'L' | 'R'; y: number; marcador: [number, nu
 };
 
 function Mapa({ r }: { r: RelatorioMontado }) {
-  const largura = 330;
+  const largura = UTIL - 15;
   return (
     <Svg viewBox="0 0 640 585" style={{ width: largura, height: (largura * 585) / 640, alignSelf: 'center' }}>
       <Silhueta />
@@ -214,9 +214,9 @@ function Mapa({ r }: { r: RelatorioMontado }) {
 
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function GraficoMassas({ e }: { e: NonNullable<RelatorioMontado['evolucaoMassas']> }) {
+function GraficoMassas({ e, compacto }: { e: NonNullable<RelatorioMontado['evolucaoMassas']>; compacto: boolean }) {
   const W = 640;
-  const H = 175;
+  const H = compacto ? 135 : 175;
   const ml = 46;
   const mr = 16;
   const mt = 12;
@@ -266,9 +266,9 @@ function GraficoMassas({ e }: { e: NonNullable<RelatorioMontado['evolucaoMassas'
   );
 }
 
-function GraficoGordura({ e }: { e: NonNullable<RelatorioMontado['evolucaoGordura']> }) {
+function GraficoGordura({ e, compacto }: { e: NonNullable<RelatorioMontado['evolucaoGordura']>; compacto: boolean }) {
   const W = 640;
-  const H = 115;
+  const H = compacto ? 92 : 115;
   const ml = 46;
   const mr = 16;
   const mt = 16;
@@ -395,7 +395,7 @@ function Folha1({ d }: { d: DadosDoPdfRelatorio }) {
 
 function Folha2({ d }: { d: DadosDoPdfRelatorio }) {
   const r = d.relatorio;
-  const cw = [170, 90, 90, 185];
+  const cw = [92, 36, 36, 91];
   return (
     <Page size="A4" style={s.pagina}>
       <Topo d={d} completo={false} />
@@ -406,20 +406,24 @@ function Folha2({ d }: { d: DadosDoPdfRelatorio }) {
         ) : (
           <>
             <Text style={s.sub}>
-              {w(`Circunferências em cm, avaliação de ${r.dataAtual}. A variação (- menor, + maior) é desde a primeira avaliação do mesmo método e da mesma fase, em cm e em %. Sem classificação.`)}
+              {w(`Medidas em cm, avaliação de ${r.dataAtual}. A variação (- menor, + maior) é desde a primeira avaliação do mesmo método e da mesma fase, em cm e em %. Sem classificação.`)}
             </Text>
             <Mapa r={r} />
             <Text style={s.h3}>Todas as medidas</Text>
-            <View style={s.tabela}>
-              <View style={s.trCab}>
-                {['MEDIDA', 'PRIMEIRA (CM)', 'ATUAL (CM)', 'VARIAÇÃO'].map((c, i) => (
-                  <Text key={c} style={[s.th, { width: cw[i] }]}>{w(c)}</Text>
-                ))}
-              </View>
-              {r.medidas.map((m) => (
-                <View key={m.id} style={s.trMedida} wrap={false}>
-                  {[m.rotulo, m.primeira, m.atual, m.variacao].map((t, i) => (
-                    <Text key={i} style={{ width: cw[i] }}>{w(t)}</Text>
+            <View style={{ flexDirection: 'row' }}>
+              {[r.medidas.slice(0, Math.ceil(r.medidas.length / 2)), r.medidas.slice(Math.ceil(r.medidas.length / 2))].map((metade, k) => (
+                <View key={k} style={[s.tabela, { width: (UTIL - 12) / 2, marginRight: k === 0 ? 12 : 0 }]}>
+                  <View style={s.trCab}>
+                    {['MEDIDA', 'PRIM.', 'ATUAL', 'VARIAÇÃO'].map((c, i) => (
+                      <Text key={c} style={[s.th, { width: cw[i], fontSize: 6.5 }]}>{w(c)}</Text>
+                    ))}
+                  </View>
+                  {metade.map((m) => (
+                    <View key={m.id} style={s.trMedida} wrap={false}>
+                      {[m.rotulo, m.primeira, m.atual, m.variacao].map((x, i) => (
+                        <Text key={i} style={{ width: cw[i] }}>{w(x)}</Text>
+                      ))}
+                    </View>
                   ))}
                 </View>
               ))}
@@ -434,6 +438,8 @@ function Folha2({ d }: { d: DadosDoPdfRelatorio }) {
 
 function Folha3({ d }: { d: DadosDoPdfRelatorio }) {
   const r = d.relatorio;
+  // orientação longa: gráficos mais baixos e letra menor, para o texto do limite (1500 caracteres, 20 linhas, mesmo com letras largas) caber na folha 3
+  const compacto = (d.orientacao?.length ?? 0) > 600;
   const legenda = (cor: string, t: string, ultimo = false) => (
     <>
       <Svg viewBox="0 0 8 8" style={{ width: 8, height: 8, marginRight: 4, marginTop: 2 }}><Rect x={0} y={0} width={8} height={8} fill={cor} /></Svg>
@@ -447,26 +453,26 @@ function Folha3({ d }: { d: DadosDoPdfRelatorio }) {
         {r.evolucaoMassas ? (
           <View wrap={false}>
             <Text style={[s.h3, { marginTop: 0 }]}>Evolução: massa magra e massa gorda (kg)</Text>
-            <GraficoMassas e={r.evolucaoMassas} />
+            {r.ultimas ? <Text style={s.sub}>{`Últimas ${r.ultimas} avaliações do mesmo método e da mesma fase (de ${r.avaliacoes}).`}</Text> : null}
+            <GraficoMassas e={r.evolucaoMassas} compacto={compacto} />
             <View style={s.legenda}>
               {legenda(MAGRA, 'Massa magra')}
               {legenda(GORDA, 'Massa gorda', true)}
             </View>
           </View>
-        ) : (
-          <Text style={[s.h3, { marginTop: 0 }]}>Evolução</Text>
-        )}
+        ) : null}
         {r.evolucaoGordura ? (
           <View wrap={false}>
-            <Text style={s.h3}>Evolução: % de gordura (bioimpedância)</Text>
-            <GraficoGordura e={r.evolucaoGordura} />
+            <Text style={[s.h3, r.evolucaoMassas ? {} : { marginTop: 0 }]}>Evolução: % de gordura (bioimpedância)</Text>
+            {r.ultimas && !r.evolucaoMassas ? <Text style={s.sub}>{`Últimas ${r.ultimas} avaliações do mesmo método e da mesma fase (de ${r.avaliacoes}).`}</Text> : null}
+            <GraficoGordura e={r.evolucaoGordura} compacto={compacto} />
           </View>
         ) : null}
         {!r.evolucaoMassas && !r.evolucaoGordura ? <Text style={s.sub}>Esta avaliação não tem massa magra e massa gorda para o gráfico.</Text> : null}
         {d.orientacao ? (
           <View wrap={false}>
             <Text style={s.h3}>Orientação da nutricionista</Text>
-            <Text style={s.orientacao}>{w(d.orientacao)}</Text>
+            <Text style={compacto ? [s.orientacao, { fontSize: 8, lineHeight: 1.2 }] : s.orientacao}>{w(d.orientacao)}</Text>
           </View>
         ) : null}
       </View>

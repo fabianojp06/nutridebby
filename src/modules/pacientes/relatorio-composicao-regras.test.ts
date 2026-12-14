@@ -13,7 +13,7 @@ describe('montarRelatorio: método e fase', () => {
     const r = montarRelatorio({ linhas: [a2, gest, dobras, a1], nascimento: '1990-01-01', avaliacaoId: a2.id, incluirGordura: false });
     expect(r.ok && r.relatorio.avaliacoes).toBe(2);
     if (!r.ok) throw new Error();
-    expect(r.relatorio.cartoes.find((c) => c.id === 'peso')).toMatchObject({ valor: '77', variacao: '−3,0 kg desde 10/01/2026', serie: [80, 77] });
+    expect(r.relatorio.cartoes.find((c) => c.id === 'peso')).toMatchObject({ valor: '77,0', variacao: '−3,0 kg desde 10/01/2026', serie: [80, 77] });
     expect(r.relatorio.evolucaoMassas?.datas).toEqual(['2026-01-10', '2026-04-10']);
     expect(r.relatorio.metodo).toBe('bioimpedancia');
   });
@@ -35,6 +35,26 @@ describe('montarRelatorio: método e fase', () => {
     if (!r.ok) throw new Error();
     expect(r.relatorio.avaliacoes).toBe(2);
     expect(r.relatorio.dataAtual).toBe('10/02/2026');
+  });
+});
+
+describe('montarRelatorio: muitas avaliações', () => {
+  it('gráficos e sparklines só com as últimas 12; a "primeira" das diferenças e das variações continua a real', () => {
+    const l = Array.from({ length: 30 }, (_, i) => linha({ data: `2026-${String(Math.floor(i / 28) + 1).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`, pesoKg: 100 - i, bioimpedancia: bia(50 + i / 10, 40 - i / 2) }));
+    const r = montarRelatorio({ linhas: l, nascimento: null, avaliacaoId: l[29].id, incluirGordura: false });
+    if (!r.ok) throw new Error();
+    expect(r.relatorio.avaliacoes).toBe(30);
+    expect(r.relatorio.ultimas).toBe(12);
+    expect(r.relatorio.evolucaoMassas?.datas).toHaveLength(12);
+    expect(r.relatorio.evolucaoMassas?.datas[11]).toBe(l[29].data);
+    expect(r.relatorio.cartoes[0].serie).toHaveLength(12);
+    expect(r.relatorio.diferencas[0]).toMatchObject({ primeira: '100,0', atual: '71,0', difPrimeira: '−29,0' });
+    expect(r.relatorio.cartoes[0].variacao).toBe('−29,0 kg desde 01/01/2026');
+  });
+  it('até 12: sem corte', () => {
+    const l = Array.from({ length: 12 }, (_, i) => linha({ data: `2026-01-${String(i + 1).padStart(2, '0')}`, bioimpedancia: bia(50, 20) }));
+    const r = montarRelatorio({ linhas: l, nascimento: null, avaliacaoId: l[11].id, incluirGordura: false });
+    expect(r.ok && r.relatorio.ultimas).toBeNull();
   });
 });
 
@@ -111,7 +131,7 @@ describe('montarRelatorio: diferenças e medidas', () => {
     const a3 = linha({ data: '2026-03-10', pesoKg: 67.1, bioimpedancia: bia(47.5, 19.6) });
     const r = montarRelatorio({ linhas: [a1, a2, a3], nascimento: null, avaliacaoId: a3.id, incluirGordura: false });
     if (!r.ok) throw new Error();
-    expect(r.relatorio.diferencas[0]).toEqual({ rotulo: 'Peso (kg)', primeira: '70', anterior: '67,5', atual: '67,1', difPrimeira: '−2,9', difAnterior: '−0,4' });
+    expect(r.relatorio.diferencas[0]).toEqual({ rotulo: 'Peso (kg)', primeira: '70,0', anterior: '67,5', atual: '67,1', difPrimeira: '−2,9', difAnterior: '−0,4' });
     expect(r.relatorio.diferencas.find((d) => d.rotulo === 'Massa magra (kg)')).toMatchObject({ difPrimeira: '+1,5', difAnterior: '+0,4' });
   });
 

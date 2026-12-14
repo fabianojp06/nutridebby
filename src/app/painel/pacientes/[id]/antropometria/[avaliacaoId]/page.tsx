@@ -16,7 +16,7 @@ import { alturaNaTela, decimalOuTraco, mbNaTela, metodoNaTela, pesoNaTela } from
 import { FocoNoTitulo } from '../foco-no-titulo';
 import { ArquivosDaAvaliacao, type LinhaDeArquivo } from './arquivos';
 import { excluirArquivoAction } from './actions';
-import { RelatorioDeComposicao } from './relatorio-composicao';
+import { BlocoDoRelatorio, lerEstadoDoRelatorio } from './relatorio-composicao';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,6 +115,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
     return { id: f.id, foto: false, texto: M.linhaAnexo(FORMATO[f.formato], tamanho, quando), abrir: { href: abrir, rotulo: M.arquivos.abrirAnexo(n) }, excluir: { rotulo: M.arquivos.excluirAnexo(n), confirmar: M.confirmarExcluirAnexo } };
   });
   const fotos = r.arquivos.filter((f) => f.tipo === 'foto');
+  const estadoDoRelatorio = await lerEstadoDoRelatorio(ctx, paciente.id, a.id);
 
   return (
     <section aria-labelledby="avaliacao-titulo" className="max-w-3xl space-y-6">
@@ -328,7 +329,7 @@ export default async function AvaliacaoPage({ params, searchParams }: PageProps<
         verFotos={fotos.length ? `${base}/${a.id}/fotos` : null}
       />
 
-      <RelatorioDeComposicao ctx={ctx} patientId={paciente.id} avaliacaoId={a.id} opcaoDeGordura={tenant.mostrarPercGorduraPaciente} bloqueado={bloqueado} />
+      <BlocoDoRelatorio patientId={paciente.id} avaliacaoId={a.id} estado={estadoDoRelatorio} opcaoDeGordura={tenant.mostrarPercGorduraPaciente} bloqueado={bloqueado} />
 
       {a.observacao && (
         <section aria-labelledby="avaliacao-observacao" className="space-y-2">

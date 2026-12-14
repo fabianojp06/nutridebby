@@ -18,6 +18,8 @@ import { faseDaAvaliacao, metodoDaAvaliacao } from './ferramentas-avaliacao';
 export const ORIENTACAO_MAX = 1500;
 /** E de linhas (quebras de linha digitadas): a orientação tem de caber na terceira folha (A4 fixo, 3 folhas). */
 export const ORIENTACAO_LINHAS_MAX = 20;
+/** Pontos dos gráficos: acima disso os rótulos se sobrepõem. */
+export const AVALIACOES_NOS_GRAFICOS = 12;
 
 export const MSG_RELATORIO = {
   titulo: 'Relatório de composição corporal',
@@ -31,6 +33,7 @@ export const MSG_RELATORIO = {
   orientacaoLinhas: (max: number) => `A orientação deve ter no máximo ${max} linhas.`,
   gerar: 'Gerar relatório em PDF',
   gerando: 'Gerando o relatório…',
+  demorando: 'Está demorando; atualize a página.',
   baixar: 'Baixar PDF',
   falhou: 'Não foi possível gerar o relatório. Tente de novo.',
   pedido: 'Pedido recebido. O relatório está sendo gerado.',
@@ -74,6 +77,8 @@ export type RelatorioMontado = {
   metodoRotulo: string;
   equipamento: string | null;
   avaliacoes: number;
+  /** Quando o grupo passa de 12, os gráficos mostram só as últimas 12 (a "primeira" das diferenças continua a real). */
+  ultimas: number | null;
   primeiraData: string;
   cartoes: Cartao[];
   composicao: { gordaKg: number; magraKg: number; gorda: string; magra: string; fracaoGorda: number } | null;
@@ -101,6 +106,8 @@ export type ResultadoDoRelatorio = { ok: true; relatorio: RelatorioMontado } | {
 const ehNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const casasDe = (...v: number[]) => Math.max(...v.map(casasDecimais));
 const texto = (v: number, casas = casasDecimais(v)) => formatarDecimal(v, casas);
+/** Peso, massas e %: no mínimo uma casa ("70,0"), como o modelo; mais, só se foi digitado. */
+const t1 = (v: number) => texto(v, Math.max(1, casasDecimais(v)));
 
 /** "−2,9 kg"; sem diferença (depois do arredondamento), "0,0 kg" (a regra de formatarDiferenca). */
 function dif(de: number, para: number, unidade: string, casasMin = 1): string {
@@ -176,20 +183,20 @@ export function montarRelatorio(e: EntradaDoRelatorio): ResultadoDoRelatorio {
 
   const desde = (s: P[], unidade: string, casasMin = 1): string | null => (s.length >= 2 ? `${dif(s[0].valor, s[s.length - 1].valor, unidade, casasMin)} desde ${formatarData(s[0].data)}` : null);
   const cartoes: Cartao[] = [
-    { id: 'peso', rotulo: atual.pesoEstimado ? 'Peso (estimado)' : 'Peso', valor: texto(atual.pesoKg), unidade: 'kg', variacao: desde(sPeso, 'kg'), serie: sPeso.map((p) => p.valor) },
+    { id: 'peso', rotulo: atual.pesoEstimado ? 'Peso (estimado)' : 'Peso', valor: t1(atual.pesoKg), unidade: 'kg', variacao: desde(sPeso, 'kg'), serie: sPeso.slice(-AVALIACOES_NOS_GRAFICOS).map((p) => p.valor) },
   ];
-  if (magraAtual !== null) cartoes.push({ id: 'massa_magra', rotulo: 'Massa magra', valor: texto(magraAtual), unidade: 'kg', variacao: desde(sMagra, 'kg'), serie: sMagra.map((p) => p.valor) });
-  if (gordaAtual !== null) cartoes.push({ id: 'massa_gorda', rotulo: 'Massa gorda', valor: texto(gordaAtual), unidade: 'kg', variacao: desde(sGorda, 'kg'), serie: sGorda.map((p) => p.valor) });
-  if (percAtual !== null) cartoes.push({ id: 'perc_gordura', rotulo: '% de gordura', valor: texto(percAtual), unidade: '%', variacao: desde(sPerc, 'p.p.'), serie: sPerc.map((p) => p.valor) });
+  if (magraAtual !== null) cartoes.push({ id: 'massa_magra', rotulo: 'Massa magra', valor: t1(magraAtual), unidade: 'kg', variacao: desde(sMagra, 'kg'), serie: sMagra.slice(-AVALIACOES_NOS_GRAFICOS).map((p) => p.valor) });
+  if (gordaAtual !== null) cartoes.push({ id: 'massa_gorda', rotulo: 'Massa gorda', valor: t1(gordaAtual), unidade: 'kg', variacao: desde(sGorda, 'kg'), serie: sGorda.slice(-AVALIACOES_NOS_GRAFICOS).map((p) => p.valor) });
+  if (percAtual !== null) cartoes.push({ id: 'perc_gordura', rotulo: '% de gordura', valor: t1(percAtual), unidade: '%', variacao: desde(sPerc, 'p.p.'), serie: sPerc.slice(-AVALIACOES_NOS_GRAFICOS).map((p) => p.valor) });
 
   const composicao =
     magraAtual !== null && gordaAtual !== null && magraAtual + gordaAtual > 0
-      ? { gordaKg: gordaAtual, magraKg: magraAtual, gorda: `${texto(gordaAtual)} kg`, magra: `${texto(magraAtual)} kg`, fracaoGorda: gordaAtual / (gordaAtual + magraAtual) }
+      ? { gordaKg: gordaAtual, magraKg: magraAtual, gorda: `${t1(gordaAtual)} kg`, magra: `${t1(magraAtual)} kg`, fracaoGorda: gordaAtual / (gordaAtual + magraAtual) }
       : null;
 
   const outros: { rotulo: string; valor: string }[] = [];
-  if (ehNumero(bia.agua_kg)) outros.push({ rotulo: 'Água corporal', valor: `${texto(bia.agua_kg)} kg` });
-  if (ehNumero(bia.peso_muscular_kg)) outros.push({ rotulo: 'Peso muscular', valor: `${texto(bia.peso_muscular_kg)} kg` });
+  if (ehNumero(bia.agua_kg)) outros.push({ rotulo: 'Água corporal', valor: `${t1(bia.agua_kg)} kg` });
+  if (ehNumero(bia.peso_muscular_kg)) outros.push({ rotulo: 'Peso muscular', valor: `${t1(bia.peso_muscular_kg)} kg` });
   if (ehNumero(bia.gordura_visceral_nivel)) outros.push({ rotulo: 'Gordura visceral', valor: `nível ${texto(bia.gordura_visceral_nivel)}` });
   if (ehNumero(bia.idade_metabolica)) outros.push({ rotulo: 'Idade metabólica', valor: `${texto(bia.idade_metabolica)} anos` });
 
@@ -199,7 +206,7 @@ export function montarRelatorio(e: EntradaDoRelatorio): ResultadoDoRelatorio {
     const primeiro = s[0].valor;
     const anterior = s[s.length - 2].valor;
     const at = s[s.length - 1].valor;
-    return { rotulo, primeira: texto(primeiro), anterior: texto(anterior), atual: texto(at), difPrimeira: dif(primeiro, at, unidade, casasMin), difAnterior: dif(anterior, at, unidade, casasMin) };
+    return { rotulo, primeira: t1(primeiro), anterior: t1(anterior), atual: t1(at), difPrimeira: dif(primeiro, at, unidade, casasMin), difAnterior: dif(anterior, at, unidade, casasMin) };
   };
   const unidadeDe = (u: string) => (u === 'p.p.' ? 'p.p.' : '');
   const diferencas = [
@@ -228,11 +235,12 @@ export function montarRelatorio(e: EntradaDoRelatorio): ResultadoDoRelatorio {
   });
 
   // gráficos: só as avaliações do grupo em que o dado existe (massas: as duas juntas)
-  const ambas = grupo.filter((l) => doEquip(l, 'massa_magra_kg') !== null && doEquip(l, 'massa_gorda_kg') !== null);
+  const ambas = grupo.slice(-AVALIACOES_NOS_GRAFICOS).filter((l) => doEquip(l, 'massa_magra_kg') !== null && doEquip(l, 'massa_gorda_kg') !== null);
   const evolucaoMassas = ambas.length
     ? { datas: ambas.map((l) => l.data), magra: ambas.map((l) => doEquip(l, 'massa_magra_kg')!), gorda: ambas.map((l) => doEquip(l, 'massa_gorda_kg')!) }
     : null;
-  const evolucaoGordura = sPerc.length ? { datas: sPerc.map((p) => p.data), valores: sPerc.map((p) => p.valor) } : null;
+  const pGrafico = sPerc.slice(-AVALIACOES_NOS_GRAFICOS);
+  const evolucaoGordura = pGrafico.length ? { datas: pGrafico.map((p) => p.data), valores: pGrafico.map((p) => p.valor) } : null;
 
   return {
     ok: true,
@@ -244,6 +252,7 @@ export function montarRelatorio(e: EntradaDoRelatorio): ResultadoDoRelatorio {
       metodoRotulo: MSG_ANTROPO.metodos[metodo],
       equipamento: typeof bia.equipamento === 'string' && bia.equipamento.trim() ? bia.equipamento.trim() : null,
       avaliacoes: grupo.length,
+      ultimas: grupo.length > AVALIACOES_NOS_GRAFICOS ? AVALIACOES_NOS_GRAFICOS : null,
       primeiraData: formatarData(grupo[0].data),
       cartoes,
       composicao,

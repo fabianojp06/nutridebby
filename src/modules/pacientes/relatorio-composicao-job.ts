@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { anthropometry, patients } from '@/db/schema';
+import { anthropometry, patients, storedFiles } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger } from '@/lib/logger';
-import { CotaEsgotadaError, motivoDoErro, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
+import { apagarArquivo, CotaEsgotadaError, motivoDoErro, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { buscarTenant, tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { hojeNoFuso, formatarData } from './datas';
 import { renderizarRelatorioComposicao } from './relatorio-composicao-pdf';
+import { lerOrientacaoEmpacotada } from './relatorio-composicao-orientacao';
 import { montarRelatorio, type LinhaParaRelatorio } from './relatorio-composicao-regras';
 import type { DadosDoJobRelatorio, ResultadoDoJobRelatorio } from './relatorio-composicao-pedido';
 
@@ -24,7 +25,32 @@ export type DepsJobRelatorio = { db: Db; dataDir: string; now?: Date; ultimaTent
 
 class TitularComExclusaoError extends Error {}
 
+/**
+ * Roda o job e, quando ele termina (qualquer desfecho, menos o erro que o pg-boss vai repetir), apaga a orientação
+ * guardada para ele (texto de saúde fora do payload). A rede `apagarLaudosSemDono` e a anonimização cobrem o que sobrar.
+ */
 export async function gerarRelatorioComposicao(data: DadosDoJobRelatorio, deps: DepsJobRelatorio): Promise<ResultadoDoJobRelatorio> {
+  const soltar = async () => {
+    if (!data.orientacaoArquivoId) return;
+    const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
+    try {
+      const [f] = await withTenant(ctx, (tx) => tx.select({ caminho: storedFiles.caminho }).from(storedFiles).where(and(eq(storedFiles.id, data.orientacaoArquivoId!), eq(storedFiles.patientId, data.patientId))), deps.db);
+      if (f) await apagarArquivo(ctx, { caminho: f.caminho }, { db: deps.db, dataDir: deps.dataDir });
+    } catch (err) {
+      logger.warn({ tenantId: data.tenantId, motivo: motivoDoErro(err) }, 'orientação do relatório não apagada (fica para a rede de limpeza)');
+    }
+  };
+  try {
+    const r = await gerarSemLimpar(data, deps);
+    await soltar();
+    return r;
+  } catch (e) {
+    if (deps.ultimaTentativa) await soltar();
+    throw e;
+  }
+}
+
+async function gerarSemLimpar(data: DadosDoJobRelatorio, deps: DepsJobRelatorio): Promise<ResultadoDoJobRelatorio> {
   const { db } = deps;
   const now = deps.now ?? new Date();
   const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
@@ -54,6 +80,13 @@ export async function gerarRelatorioComposicao(data: DadosDoJobRelatorio, deps: 
     incluirGordura: data.incluirGordura && tenant.mostrarPercGorduraPaciente,
   });
   if (!montado.ok) return { estado: 'falhou' };
+  let orientacao: string | null = null;
+  if (data.orientacaoArquivoId) {
+    const [f] = await withTenant(ctx, (tx) => tx.select({ caminho: storedFiles.caminho }).from(storedFiles).where(and(eq(storedFiles.id, data.orientacaoArquivoId!), eq(storedFiles.patientId, data.patientId))), db);
+    const bruto = f ? await readFile(resolverCaminho(deps.dataDir, f.caminho)).catch(() => null) : null;
+    orientacao = bruto ? lerOrientacaoEmpacotada(bruto) : null;
+    if (orientacao === null) return { estado: 'falhou' }; // a orientação pedida sumiu: não gera sem ela em silêncio
+  }
   try {
     const logo = tenant.logoPath ? await readFile(resolverCaminho(deps.dataDir, tenant.logoPath)).catch(() => null) : null;
     const pdf = await (deps.renderizar ?? renderizarRelatorioComposicao)({
@@ -61,7 +94,7 @@ export async function gerarRelatorioComposicao(data: DadosDoJobRelatorio, deps: 
       marca: { nome: tenant.nomeExibicao, nutricionista: tenant.nomeProfissional ?? null, crn: tenant.crn, logo },
       paciente: lido.pac.nome,
       geradoEm: formatarData(hojeNoFuso(tenant.fuso, now)),
-      orientacao: data.orientacao,
+      orientacao,
     });
     const arq = await salvarArquivo(
       ctx,
