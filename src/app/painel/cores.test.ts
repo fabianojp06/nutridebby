@@ -83,9 +83,10 @@ describe('sem cor fixa nas telas da nutricionista (D24)', () => {
 });
 
 describe('marca do consultório no portal (US-005, RN-207)', () => {
-  it('o cabeçalho de detalhe usa a cor da faixa (bg-faixa = corDaFaixa, posta pelo layout em --nd-faixa), nunca a cor original em style; o logo das seções vai sobre branco', () => {
-    const detalhe = readFileSync('src/components/portal/cabecalho-detalhe.tsx', 'utf8');
-    expect(detalhe).toMatch(/(?<![\w-])bg-faixa(?![\w-])/);
+  it('o cabeçalho de detalhe é claro (sem bg-faixa nem data-sobre-marca no JSX, Plano 26) e nunca usa a cor original em style; o logo das seções vai sobre branco', () => {
+    const detalhe = readFileSync('src/components/portal/cabecalho-detalhe.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(detalhe).not.toMatch(/(?<![\w-])bg-faixa(?![\w-])/);
+    expect(detalhe).not.toContain('data-sobre-marca');
     expect(detalhe).not.toMatch(/backgroundColor/);
     const secao = readFileSync('src/components/portal/cabecalho-secao.tsx', 'utf8');
     expect(secao).toMatch(/<img [^>]*className="[^"]*\bbg-white\b/);

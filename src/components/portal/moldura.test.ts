@@ -60,6 +60,7 @@ describe('moldura do portal (Plano 16, §4.2)', () => {
     const cabecalho = /<header class="([^"]*)"/.exec(html)?.[1].split(' ') ?? [];
     for (const c of ['sticky', 'top-0', 'z-10', 'border-b', 'border-borda', 'bg-fundo', 'text-texto']) expect(cabecalho).toContain(c);
     expect(html).not.toContain('bg-faixa');
+    expect(html).toContain('data-cabecalho-fixo=""'); // o globals.css dá scroll-padding-top por ele (WCAG 2.4.11)
     expect(html).not.toContain('data-sobre-marca');
     expect(html).not.toContain('text-white');
     expect(html).not.toMatch(/<h1[^>]*sr-only/);

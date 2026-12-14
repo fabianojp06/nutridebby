@@ -733,7 +733,7 @@ Seções de origem: [cap. 1](01-visao-geral-e-arquitetura.md#divergências-encon
 | 80 | Spec G RN-196 / §4.3 | Resumo da refeição legível | Nomes da TACO com vírgulas, até 4 (Desvio 8, R6) | Pend. | 5 #13 |
 | 81 | Spec G (textos) | Textos da spec | Textos novos fora da spec em constantes, em rascunho até a Debby (Desvio 10, G-D10) | Pend. | 5 #15 |
 | 82 | Spec G §4.5 | Gráfico com tracejado até a próxima consulta | `GraficoLinha` sem o traço (Desvio 11) | Pend. | 5 #16 |
-| 83 | Spec G RN-207 | Anel branco de 2 px em volta do foco | `:focus-visible` global e foco branco sobre a faixa (Desvio 15) | Pend. | 5 #18 |
+| 83 | Spec G RN-207 | Anel branco de 2 px em volta do foco | `:focus-visible` global (foco branco só sobre a cor do cartão de Hoje; os cabeçalhos do portal são claros desde o Plano 26) (Desvio 15) | Pend. | 5 #18 |
 | 84 | Plano 16, Desvio 16 | Receita no `summary` da refeição | Receita dentro da refeição, como a spec G (3 toques fora da próxima, G-D14 = a) | Doc | 5 #19 |
 
 ### Autorização de IA e provedor na UE (Plano 14A)
