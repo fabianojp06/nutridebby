@@ -22,9 +22,9 @@ export default async function MeusQuestionarios() {
   return (
     <>
       <CabecalhoDetalhe titulo={M.meus} voltar={{ href: '/p/jornada', secao: 'Jornada' }} />
-      <main className="space-y-4 p-4">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {lista.length === 0 ? (
-          <p>{M.vazio}</p>
+          <p className="rounded-2xl border border-borda bg-cartao p-4">{M.vazio}</p>
         ) : (
           <ul className="space-y-3">
             {lista.map((q) => (

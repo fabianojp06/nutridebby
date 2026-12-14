@@ -457,10 +457,10 @@ test('agenda no PWA: a consulta marcada pela nutricionista aparece; confirmar pr
   await p.page.context().close();
 });
 
-// Plano 08, T18 (D18) e Plano 16 (RN-207): o portal usa a cor do consultório na faixa (`bg-faixa` = corDaFaixa, posta pelo
-// (portal)/layout em --nd-faixa) e na pílula da seção atual (`text-faixa` sobre branco), iguais no claro e com o aparelho
-// escuro (G-D7: só a faixa escurece a cor). Sem o --nd-faixa do layout, os dois dariam o verde padrão. IP deste teste: 10.9.13.86.
-test('cor do consultório no portal: o cartão de Hoje e a faixa das telas de detalhe, no claro e com o aparelho escuro (D18, RN-207)', async ({ browser }) => {
+// Plano 08, T18 (D18), Plano 16 e Plano 26 (RN-207): a cor do consultório fica no cartão de progresso de Hoje (a cor original com 15% de
+// preto, nos dois modos); as seções e os detalhes têm cabeçalho claro (`bg-fundo`), e a seção atual na barra de baixo usa o token de link.
+// IP deste teste: 10.9.13.86.
+test('cor do consultório no portal: o cartão de Hoje leva a cor; seções e detalhes têm o cabeçalho claro, no claro e com o aparelho escuro (D18, RN-207)', async ({ browser }) => {
   const COR = '#2E7D32';
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
   await nutri.goto('/painel/configuracoes/perfil');
@@ -487,7 +487,9 @@ test('cor do consultório no portal: o cartão de Hoje e a faixa das telas de de
         recebido.forEach((v, i) => expect(Math.abs(v - esperado[i]), `Hoje: ${colorScheme}, canal ${i}`).toBeLessThan(1.5));
       }
       // PR 3 da Proposta B: as outras seções também perderam a faixa e a pílula branca; a seção atual é marcada na barra de baixo com o
-      // token de link (--nd-link, contraste fixo), não com a cor do consultório. A cor da faixa (RN-207) segue nas telas de detalhe.
+      // token de link (--nd-link, contraste fixo), não com a cor do consultório. Plano 26: os detalhes também têm o cabeçalho claro.
+      // a sonda entra DENTRO do cabeçalho: o tema escuro vive num ancestral do conteúdo (não no body), e só assim o --nd-fundo resolve como o do cabeçalho
+      const fundoDaPagina = () => p.page.getByRole('banner').evaluate((el) => { const sonda = document.createElement('div'); sonda.style.backgroundColor = 'var(--nd-fundo)'; el.append(sonda); const cor = getComputedStyle(sonda).backgroundColor; sonda.remove(); return cor; });
       await p.page.goto('/p/jornada');
       const item = p.page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Jornada' });
       await expect(item).toHaveAttribute('aria-current', 'page');
@@ -499,7 +501,9 @@ test('cor do consultório no portal: o cartão de Hoje e a faixa das telas de de
       await p.page.goto('/p/agenda');
       for (const colorScheme of ['light', 'dark'] as const) {
         await p.page.emulateMedia({ colorScheme });
-        expect(await fundoDoTopo(), `detalhe ${colorScheme}`).toBe(rgb(corDaFaixa(COR)));
+        const fundo = await fundoDoTopo();
+        expect(fundo, `detalhe ${colorScheme}`).not.toBe(rgb(corDaFaixa(COR)));
+        expect(fundo, `detalhe ${colorScheme}: o fundo da página`).toBe(await fundoDaPagina());
       }
     } finally {
       await p.page.context().close();

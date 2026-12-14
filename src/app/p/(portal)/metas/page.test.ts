@@ -41,7 +41,8 @@ describe('/p/metas — Minhas metas (US-529, RN-548)', () => {
   it('sem meta ativa: "Nenhuma meta ativa no momento.", sem a dica; "Voltar para Hoje"; <title> fixo', async () => {
     const html = await pagina();
     expect(html).toMatch(/<h1[^>]*>Minhas metas<\/h1>/);
-    expect(html).toContain(`<p>${M.vazio}</p>`);
+    expect(html).toContain(`>${M.vazio}</p>`);
+    expect(html).toMatch(/<p class="[^"]*\bbg-cartao\b[^"]*">Nenhuma meta/);
     expect(html).not.toContain(M.dica);
     expect(html).toContain('<a aria-label="Voltar para Hoje" class="inline-flex size-11 shrink-0 items-center justify-center rounded-full" href="/p/inicio">');
     expect(metadata).toEqual({ title: 'Minhas metas' });
@@ -62,7 +63,7 @@ describe('/p/metas — Minhas metas (US-529, RN-548)', () => {
       ],
     };
     const html = await pagina();
-    expect(html).toContain(`<p>${M.dica}</p>`);
+    expect(html).toMatch(new RegExp(`<p class="[^"]*">${M.dica}</p>`));
     expect(html).toMatch(/<h2 id="meta-m1"[^>]*>Beber 2 L de água<\/h2>/);
     expect(html).toContain('Uma garrafa\nna mesa');
     expect(html).toContain('<div role="group" aria-labelledby="meta-m1 meta-m1-hoje"');

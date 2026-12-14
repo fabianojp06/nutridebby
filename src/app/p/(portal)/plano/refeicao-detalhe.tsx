@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ComiAssim } from '@/components/portal/comi-assim';
+import { classeDoBotao } from '@/components/ui/botao';
 import { LinkDeResposta } from '@/components/portal/link-de-resposta';
 import { ROTULO_RESPOSTA } from '@/modules/portal/diario-constantes';
 import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
@@ -7,7 +8,7 @@ import type { RefeicaoDoPaciente } from '@/modules/portal/plano';
 import { MSG_PLANO_DIAS } from '@/modules/portal/plano-regras';
 
 const minuscula = (s: string) => s.charAt(0).toLocaleLowerCase('pt-BR') + s.slice(1);
-const BOTAO = 'inline-flex min-h-11 items-center rounded-full border-2 border-marca bg-cartao px-4 font-semibold text-texto';
+const BOTAO = classeDoBotao('secundario');
 
 /**
  * Plano 16 (US-193, RN-213, molde GV-Almoço): o que planoDoPaciente já devolve — itens com a quantidade à direita, as trocas
@@ -24,7 +25,7 @@ export function RefeicaoDetalhe({ refeicao, respondida, perguntarSobre, valeHoje
     <div className="space-y-3">
       {refeicao.kcal && <p className="text-sm text-suave">{`Cerca de ${refeicao.kcal}`}</p>}
       {refeicao.descricaoLivre && (
-        <div className="rounded-2xl bg-p-clara p-3">
+        <div className="rounded-2xl border border-borda bg-p-clara p-3">
           <p className="text-sm font-semibold">{MSG_PLANO_DIAS.suaNutricionista}</p>
           <p className="whitespace-pre-line wrap-break-word">{refeicao.descricaoLivre}</p>
         </div>
@@ -43,7 +44,7 @@ export function RefeicaoDetalhe({ refeicao, respondida, perguntarSobre, valeHoje
         </ul>
       )}
       {refeicao.observacao && (
-        <div className="rounded-2xl bg-p-clara p-3">
+        <div className="rounded-2xl border border-borda bg-p-clara p-3">
           <p className="text-sm font-semibold">Observação da sua nutricionista</p>
           <p className="whitespace-pre-line wrap-break-word">{refeicao.observacao}</p>
         </div>
@@ -58,7 +59,7 @@ export function RefeicaoDetalhe({ refeicao, respondida, perguntarSobre, valeHoje
       {valeHoje ? (
         <div className="flex flex-wrap items-start gap-2">
           <LinkDeResposta href={`/p/diario?refeicao=${refeicao.id}&foto=1#registrar`} className={BOTAO}>Mandar foto do prato</LinkDeResposta>
-          {respondida ? <p className="inline-flex min-h-11 items-center text-sm">No diário</p> : <ComiAssim refeicaoId={refeicao.id} />}
+          {respondida ? <p className="inline-flex min-h-11 items-center text-sm">No diário</p> : <ComiAssim refeicaoId={refeicao.id} primario />}
           <LinkDeResposta href={`/p/diario?refeicao=${refeicao.id}&resposta=outra_coisa#registrar`} className={BOTAO}>{ROTULO_RESPOSTA.outra_coisa}</LinkDeResposta>
         </div>
       ) : (

@@ -5,6 +5,7 @@ import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { ehTipoConteudo, FILTROS_DO_FEED, ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { feedDeConteudos, mensagemDoFeedVazio } from '@/modules/portal/conteudos';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { Botao } from '@/components/ui/botao';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export default async function Conteudos({ searchParams }: PageProps<'/p/conteudo
       key={href}
       href={href}
       aria-current={atual ? 'page' : undefined}
-      className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-3 aria-[current=page]:bg-destaque aria-[current=page]:font-semibold aria-[current=page]:text-white aria-[current=page]:underline"
+      className="inline-flex min-h-11 items-center rounded-full border border-borda bg-cartao px-4 aria-[current=page]:bg-destaque aria-[current=page]:font-semibold aria-[current=page]:text-white aria-[current=page]:underline"
     >
       {rotulo}
     </Link>
@@ -34,7 +35,7 @@ export default async function Conteudos({ searchParams }: PageProps<'/p/conteudo
   return (
     <>
       <CabecalhoDetalhe titulo="Conteúdos" voltar={{ href: '/p/plano', secao: 'Plano' }} />
-      <main className="space-y-4 p-6">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         <nav aria-label="Filtrar conteúdos" className="flex flex-wrap gap-2">
           {aba('/p/conteudos', 'Todos', !tipo && !favoritos)}
           {FILTROS_DO_FEED.map((f) => aba(`/p/conteudos?tipo=${f.tipo}`, f.rotulo, tipo === f.tipo && !favoritos))}
@@ -64,21 +65,21 @@ export default async function Conteudos({ searchParams }: PageProps<'/p/conteudo
               </select>
             </div>
           )}
-          <button className="min-h-11 rounded-xl border border-borda bg-cartao px-4">Buscar</button>
+          <Botao variante="secundario">Buscar</Botao>
         </form>
         {itens.length === 0 ? (
-          <p role="status">{vazio}</p>
+          <p role="status" className="rounded-2xl border border-borda bg-cartao p-4">{vazio}</p>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
             {itens.map((c) => (
               <li key={c.id}>
-                <Link href={`/p/conteudos/${c.id}`} className="block space-y-2 rounded-xl border border-borda bg-cartao p-3">
+                <Link href={`/p/conteudos/${c.id}`} className="block space-y-2 rounded-2xl border border-borda bg-cartao p-3">
                   <CapaDoConteudo tipo={c.tipo} capaUrl={c.capaUrl} />
                   <p className="text-sm text-suave">
                     {ROTULO_TIPO_CONTEUDO[c.tipo]}
                     {c.novo && <span className="ml-2 rounded bg-aviso-fundo px-2 font-semibold text-aviso">Novo</span>}
                   </p>
-                  <h2 className="font-semibold">{c.titulo}</h2>
+                  <h2 className="font-portal-titulo text-lg font-bold">{c.titulo}</h2>
                   {c.resumo && <p className="text-sm">{c.resumo}</p>}
                 </Link>
               </li>

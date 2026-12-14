@@ -27,7 +27,7 @@ export function ListaDeMetas({ metas, hoje }: { metas: MinhaMeta[]; hoje: string
     <ul className="space-y-4">
       {metas.map((m) => (
         <li key={m.id} className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">
-          <h2 id={`meta-${m.id}`} className={`font-portal-titulo text-lg font-bold ${TEXTO_LIVRE}`}>{m.titulo}</h2>
+          <h2 id={`meta-${m.id}`} className={`font-portal-titulo text-lg font-extrabold ${TEXTO_LIVRE}`}>{m.titulo}</h2>
           {m.comoFazer && <p className={`text-sm ${TEXTO_LIVRE}`}>{m.comoFazer}</p>}
           {dia(m, 'hoje')}
           {m.ontemAntesDoInicio ? (
@@ -41,7 +41,7 @@ export function ListaDeMetas({ metas, hoje }: { metas: MinhaMeta[]; hoje: string
           <AvisosDoRegistro aviso={aviso(m.id)} />
           <ol aria-label={M.anteriores} className="flex flex-wrap gap-2">
             {m.anteriores.map((d) => (
-              <li key={d.dia} className="rounded-xl border border-borda px-2 py-1 text-sm">
+              <li key={d.dia} className="rounded-full border border-borda px-3 py-1 text-sm">
                 <IconeDoDia estado={d.estado} />
                 {`${formatarData(d.dia).slice(0, 5)}: ${ROTULO_DIA[d.estado]}`}
               </li>

@@ -1,6 +1,6 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
+import { BotaoLink } from '@/components/ui/botao';
 import type { TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { requirePaciente } from '@/lib/paciente-session';
@@ -63,11 +63,11 @@ export default async function IaNutri({ searchParams }: PageProps<'/p/plano/ia'>
   return (
     <>
       <CabecalhoDetalhe titulo={NOME_IA_NUTRI} voltar={ler ? ORIGENS_IA_NUTRI.eu : ORIGENS_IA_NUTRI.plano} />
-      <main className="space-y-4 p-4">
-        <p className="text-sm">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
+        <p className="rounded-2xl border border-borda bg-cartao p-3 text-sm">
           <ComTelefones texto={MSG_IA_NUTRI.emergencia} />
         </p>
-        <details open={mensagens.length === 0} className="rounded-2xl border border-borda px-3">
+        <details open={mensagens.length === 0} className="rounded-2xl border border-borda bg-cartao px-3">
           {/* o summary com 44 px (min-h no próprio list-item; nunca block/flex/grid: some o marcador ▶/▼, molde do Plano) */}
           <summary className="min-h-11 cursor-pointer py-2 font-semibold">{MSG_IA_NUTRI.comoFunciona}</summary>
           <div className="space-y-2 pb-3">
@@ -78,14 +78,14 @@ export default async function IaNutri({ searchParams }: PageProps<'/p/plano/ia'>
             ))}
           </div>
         </details>
-        {entrada === 'sem_plano' && <p role="status">{MSG_IA_NUTRI.semPlano}</p>}
-        {(entrada === 'indisponivel' || entrada === 'nenhuma') && <p role="status">{MSG_IA_NUTRI.naoDisponivel}</p>}
+        {entrada === 'sem_plano' && <p role="status" className="rounded-2xl border border-borda bg-cartao p-4">{MSG_IA_NUTRI.semPlano}</p>}
+        {(entrada === 'indisponivel' || entrada === 'nenhuma') && <p role="status" className="rounded-2xl border border-borda bg-cartao p-4">{MSG_IA_NUTRI.naoDisponivel}</p>}
         {aDecidir && (
           <div className="space-y-2">
             {entrada === 'texto_mudou' && <p role="status" className="font-semibold">{MSG_IA_NUTRI.textoMudou}</p>}
-            <Link href="/p/plano/ia/autorizar?de=eu" className="inline-flex min-h-11 items-center rounded-xl border border-borda bg-cartao px-4 font-semibold">
+            <BotaoLink href="/p/plano/ia/autorizar?de=eu" variante="secundario">
               {MSG_IA_NUTRI.lerEDecidir}
-            </Link>
+            </BotaoLink>
           </div>
         )}
         <Conversa tenantId={tenant.id} mensagens={mensagens} podePerguntar={podePerguntar} sessaoNova={sessaoNova} textoInicial={textoInicial} />

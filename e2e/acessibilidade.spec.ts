@@ -244,29 +244,28 @@ test('axe na refeição aberta (claro e escuro) e no tour do portal (passo a pas
   await expect(dialogo).toBeHidden();
 });
 
-test('foco visível sobre a faixa do portal: contorno branco ≥ 3:1 contra a cor da faixa, no claro e no escuro (RN-207)', async () => {
+test('foco visível no cabeçalho de detalhe do portal: contorno ≥ 3:1 contra o fundo claro do cabeçalho (bg-fundo), no claro e no escuro (RN-207)', async () => {
   const hex = (cor: string) => `#${/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cor)!.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
   for (const modo of ['light', 'dark'] as const) {
     await paciente.page.emulateMedia({ colorScheme: modo });
     try {
-      // Proposta B (PR 3): nenhuma das cinco seções tem mais a faixa colorida; ela ficou no cabeçalho das telas de detalhe (o "Voltar")
-      await paciente.page.goto('/p/agenda');
-      const alvos = paciente.page.locator('header[data-sobre-marca] a[href]');
-      expect(await alvos.count()).toBeGreaterThanOrEqual(1);
-      // e as seções não têm mais a faixa: o cabeçalho delas é claro, sem [data-sobre-marca]
+      // Plano 26: nenhuma tela do portal tem mais a faixa colorida nem o foco branco; o cabeçalho de detalhe é claro (bg-fundo) e o foco usa o token do tema
       await paciente.page.goto('/p/jornada');
       expect(await paciente.page.locator('header[data-sobre-marca]').count()).toBe(0);
       await paciente.page.goto('/p/agenda');
+      expect(await paciente.page.locator('header[data-sobre-marca]').count()).toBe(0);
+      const alvos = paciente.page.locator('header a[href]');
+      expect(await alvos.count(), `${modo}: o "Voltar" do cabeçalho`).toBeGreaterThanOrEqual(1);
       await paciente.page.keyboard.press('Tab'); // modalidade de teclado: o focus() programático acende o :focus-visible
       for (let k = 0; k < (await alvos.count()); k++) {
         const r = await alvos.nth(k).evaluate((el) => {
           (el as HTMLElement).focus();
           const s = getComputedStyle(el);
-          return { visivel: el.matches(':focus-visible'), cor: s.outlineColor, largura: parseFloat(s.outlineWidth), faixa: getComputedStyle(el.closest('header')!).backgroundColor };
+          return { visivel: el.matches(':focus-visible'), cor: s.outlineColor, largura: parseFloat(s.outlineWidth), fundo: getComputedStyle(el.closest('header')!).backgroundColor };
         });
         expect(r.visivel, `${modo} ${k}`).toBe(true);
         expect(r.largura).toBeGreaterThanOrEqual(2);
-        expect(contraste(hex(r.cor), hex(r.faixa)), `${modo} ${k}`).toBeGreaterThanOrEqual(3);
+        expect(contraste(hex(r.cor), hex(r.fundo)), `${modo} ${k}: ${r.cor} sobre ${r.fundo}`).toBeGreaterThanOrEqual(3);
       }
     } finally {
       await paciente.page.emulateMedia({ colorScheme: 'light' });

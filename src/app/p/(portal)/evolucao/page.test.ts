@@ -34,7 +34,7 @@ describe('/p/evolucao — "Todas as medidas" (US-194, F-Medidas)', () => {
     estado.evolucao = { avaliacoes: 2, series: [], diferencas: [] };
     const html = await pagina();
     expect(MSG_JORNADA.semMedidas).toBeTruthy();
-    expect(html).toContain(`<p>${MSG_JORNADA.semMedidas}</p>`);
+    expect(html).toMatch(new RegExp(`<p class="[^"]*\\bbg-cartao\\b[^"]*">${MSG_JORNADA.semMedidas}</p>`));
     expect(html).not.toContain(MSG_POUCOS_DADOS);
     expect(html).not.toMatch(/peso|avalia/i);
     expect(html).not.toContain('<table');
