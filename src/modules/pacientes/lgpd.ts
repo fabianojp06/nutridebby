@@ -1,3 +1,4 @@
+import { apagarRelatoriosDeComposicao } from './relatorio-composicao-limpeza';
 import { and, asc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
 import { getDb, type Db, type Tx } from '@/db/client';
@@ -642,6 +643,8 @@ export async function anonimizarVencidos(
         await apagarArquivosDasAvaliacoes(ctx, id, { db, dataDir: deps.dataDir });
         // Plano 21B (RN-660): o relatório da balança pendente (ponteiro de tarefa de IA), no mesmo molde — antes do DELETE das tarefas
         await apagarRelatoriosPendentes(ctx, id, { db, dataDir: deps.dataDir });
+        // Entrega 2 (relatório de composição): os PDFs gerados (com o nome do titular) e as orientações guardadas, sem dono, na mesma etapa
+        await apagarRelatoriosDeComposicao(ctx, id, { db, dataDir: deps.dataDir });
         for (const caminho of await withTenant(ctx, (tx) => anexosDoPaciente(tx, id), db)) {
           await apagarArquivo(
             ctx,
