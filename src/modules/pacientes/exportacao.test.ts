@@ -1322,6 +1322,8 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/mensagens/varredura.ts',
       // Plano 29 (RN-639): o PDF do formulário em branco, só no worker
       'src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts',
+      // Entrega 2 do relatório de composição corporal: o PDF só da nutricionista, só no worker
+      'src/modules/pacientes/relatorio-composicao-pdf.tsx', 'src/modules/pacientes/relatorio-composicao-job.ts',
       // Plano 29 (RN-639, T9 e T10a): a varredura e a desconexão do Google Agenda só no worker (desconectar-job nasce na T10a)
       'src/modules/google-agenda/sincronizar.ts', 'src/modules/google-agenda/desconectar-job.ts',
     ]) {
