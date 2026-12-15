@@ -1,8 +1,10 @@
 import { formatarDecimal } from '@/lib/numero';
+import { MSG_NPS } from '@/modules/nps/constantes';
+import { formatarData } from '@/modules/pacientes/datas';
 import { celulaTexto } from '@/modules/financeiro/csv';
 import { MSG_RELATORIOS, type RankingPor, type Secao } from './constantes';
 import { mesNumerico, type Periodo } from './periodo';
-import type { DadosDaSecao, LinhaContagem, RelAgenda, RelAtendimentos, RelFinanceiro, RelPacientes, RelPlanos, RelRanking } from './tipos';
+import type { DadosDaSecao, LinhaContagem, RelAgenda, RelAtendimentos, RelFinanceiro, RelNps, RelPacientes, RelPlanos, RelRanking } from './tipos';
 
 /**
  * RN-494: o CSV dos Relatórios — separador ";", UTF-8 com BOM, CRLF, meses mm/aaaa, valores com vírgula decimal e sem
@@ -134,7 +136,39 @@ function ranking(d: RelRanking): string[][] {
   ];
 }
 
-const POR_SECAO: { [S in Secao]: (d: DadosDaSecao[S]) => string[][] } = { pacientes, atendimentos, planos, agenda, financeiro, ranking };
+/**
+ * PD-135 (RN-NPS-10, RN-NPS-12): a nota do período (com os percentuais), o NPS por mês e as respostas — o nome de registro
+ * (nunca o exibido, como o Ranking), a data (dd/mm/aaaa), a nota e o motivo, que é texto do paciente e passa pelo escape de
+ * célula (`celulaTexto`: fórmula neutralizada, aspas). O NPS negativo sai com "-", como número.
+ */
+function nps(d: RelNps): string[][] {
+  const R = MSG_NPS.relatorio;
+  const C = R.colunas;
+  const L = R.linhas;
+  const r = d.resumo;
+  const valorNps = (v: number | null) => (v === null ? '' : n(v));
+  return [
+    [t(R.blocos.nota), t(C.quantidade), t(C.percentual)],
+    [t(C.nps), valorNps(r.nps), ''],
+    [t(L.respostas), n(r.respostas), ''],
+    [t(L.promotores), n(r.promotores), percentual(r.promotores, r.respostas)],
+    [t(L.neutros), n(r.neutros), percentual(r.neutros, r.respostas)],
+    [t(L.detratores), n(r.detratores), percentual(r.detratores, r.respostas)],
+    [t(L.enviadas), n(r.enviadas), ''],
+    [t(L.dispensadas), n(r.dispensadas), ''],
+    [t(L.expiradas), n(r.expiradas), ''],
+    [],
+    [t(R.blocos.porMes)],
+    [C.mes, C.respostas, C.promotores, C.neutros, C.detratores, C.nps].map(t),
+    ...d.meses.map((m) => [mes(m.mes), n(m.respostas), n(m.promotores), n(m.neutros), n(m.detratores), valorNps(m.nps)]),
+    [],
+    [t(R.blocos.respostas)],
+    [C.pacienteRegistro, C.data, C.nota, C.motivo].map(t),
+    ...d.respostas.map((l) => [t(l.nomeRegistro), formatarData(l.dia), n(l.nota), l.motivo ? t(l.motivo) : '']),
+  ];
+}
+
+const POR_SECAO: { [S in Secao]: (d: DadosDaSecao[S]) => string[][] } = { pacientes, atendimentos, planos, agenda, financeiro, ranking, nps };
 
 /** As linhas (células já escapadas) do CSV de uma seção; `montarCsv` faz o arquivo. */
 export function linhasCsv<S extends Secao>(secao: S, dados: DadosDaSecao[S]): string[][] {

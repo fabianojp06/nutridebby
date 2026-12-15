@@ -458,6 +458,20 @@ describe('Plano 23 (T10, RN-432, RN-434, §6.2): mensagem de aniversário', () =
   });
 });
 
+describe('nps_pesquisa (PD-135, RN-NPS-09)', () => {
+  it('assunto e corpo neutros (sem nota, consulta nem dado de saúde), o botão para o app e a validade; o nome escapado', () => {
+    const link = 'https://app.test/p/pesquisa?v=t1';
+    const r = renderEmail({ tipo: 'nps_pesquisa', para: 'ana@x.dev', nome: 'Ana', consultorio: 'Consultório Debby', link });
+    expect(r.subject).toBe('Como foi o seu atendimento?');
+    expect(r.text).toBe(
+      `Olá, Ana! Consultório Debby quer saber como foi o seu atendimento. É uma pergunta só, no app, e a resposta é vista pela sua nutricionista.\n\nResponder no app: ${link}\n\nA pesquisa fica aberta por 14 dias. Se preferir não responder, é só ignorar este e-mail.`,
+    );
+    expect(r.html).toContain(`href="${link}"`);
+    expect(r.text).not.toMatch(/nota|consulta/i);
+    expect(renderEmail({ tipo: 'nps_pesquisa', para: 'a@x.dev', nome: '<b>Ana</b>', consultorio: 'C <i>D</i>', link }).html).not.toContain('<b>Ana</b>');
+  });
+});
+
 describe('questionario_link (Plano 27, RN-526, §6.2)', () => {
   const base = { tipo: 'questionario_link', para: 'ana@ex.com', nome: 'Ana', consultorio: 'Consultório Debby', link: 'https://x.dev/questionario/tok', validoAte: { data: '20/11/2026', hora: '14:00' } } as const;
 

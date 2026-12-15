@@ -2,7 +2,11 @@ import type { Tx } from '@/db/client';
 import { recordAudit } from '@/modules/plataforma/audit';
 import type { Secao } from './constantes';
 import type { Periodo } from './periodo';
-import type { DadosDaSecao, RelRanking } from './tipos';
+import type { DadosDaSecao, RelNps, RelRanking } from './tipos';
+
+/** As seções com lista nominal (RN-493; PD-135, RN-NPS-12): a exportação registra um `exportar` por paciente da lista. */
+export const SECOES_NOMINAIS: readonly Secao[] = ['ranking', 'nps'];
+const nominal = (s: Secao) => SECOES_NOMINAIS.includes(s);
 
 /**
  * RN-493 (RE-D4): o rastro do CSV e da impressão, gravado **na transação da leitura** (se algo falhar depois, o registro
@@ -16,8 +20,8 @@ export async function registrarExportacao(
   o: { secao: Secao; periodo: Periodo; localId: string | null; pacientes?: string[] },
 ): Promise<void> {
   // erro de programação (quem chama decide pela seção): sem a lista o Ranking ficaria sem rastro por paciente
-  if (o.secao === 'ranking' && o.pacientes === undefined) throw new RangeError('O Ranking registra a exportação por paciente.');
-  if (o.secao !== 'ranking' && o.pacientes !== undefined) throw new RangeError('Só o Ranking registra a exportação por paciente.');
+  if (nominal(o.secao) && o.pacientes === undefined) throw new RangeError('O Ranking registra a exportação por paciente.');
+  if (!nominal(o.secao) && o.pacientes !== undefined) throw new RangeError('Só o Ranking registra a exportação por paciente.');
   const entidadeId = `${o.secao}|${o.periodo.de}..${o.periodo.ate}|${o.localId ?? 'todos'}`;
   const pacientes = [...new Set(o.pacientes ?? [])];
   await recordAudit(
@@ -40,5 +44,7 @@ export function exportacaoNaLeitura<S extends Secao>(secao: S, periodo: Periodo,
       periodo,
       localId,
       ...(secao === 'ranking' ? { pacientes: (dados as RelRanking).linhas.map((l) => l.patientId) } : {}),
+      // PD-135 (RN-NPS-12): na pesquisa de satisfação, um por paciente da lista devolvida (o anonimizado também: o id fica)
+      ...(secao === 'nps' ? { pacientes: (dados as RelNps).respostas.map((l) => l.patientId) } : {}),
     });
 }

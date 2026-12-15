@@ -80,6 +80,24 @@ const PATIENT_CADASTRO: Record<string, Decisao> = {
   updated_at: { exportacao: 'fora', anonimizacao: 'apaga a linha', ia: 'nunca' },
 };
 
+// PD-135 (RN-NPS-11, RN-NPS-13, RN-NPS-14): a pesquisa de satisfação — o titular leva tudo o que é dele no dados.json (sem ids
+// nem a consulta); na anonimização só o motivo (texto livre) vai a nulo e a linha fica; nada vai à IA (fora-da-ia.test.ts).
+const NPS_ENVIOS: Record<string, Decisao> = {
+  id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+  tenant_id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+  patient_id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+  appointment_id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+  status: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  enviado_em: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  expira_em: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  nota: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  motivo: { exportacao: 'dados.json', anonimizacao: 'anula', ia: 'nunca' },
+  respondido_em: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  dispensado_em: { exportacao: 'dados.json', anonimizacao: 'fica', ia: 'nunca' },
+  created_at: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+  updated_at: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
+};
+
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(() => app.pool.end());
 
@@ -94,6 +112,7 @@ describe('Plano 18 (§10): toda coluna do paciente tem o destino decidido (expor
   for (const [tabela, mapa] of [
     ['patients', PATIENTS],
     ['patient_cadastro', PATIENT_CADASTRO],
+    ['nps_envios', NPS_ENVIOS],
   ] as const) {
     it(`${tabela}: as colunas do banco são as do mapa`, async () => {
       const colunas = await colunasDe(tabela);
@@ -108,6 +127,11 @@ describe('Plano 18 (§10): toda coluna do paciente tem o destino decidido (expor
       ).toEqual([]);
     });
   }
+
+  it('PD-135: da pesquisa de satisfação nada vai à IA, e só o motivo é anulado na anonimização', () => {
+    expect(Object.values(NPS_ENVIOS).every((d) => d.ia === 'nunca')).toBe(true);
+    expect(Object.entries(NPS_ENVIOS).filter(([, d]) => d.anonimizacao !== 'fica').map(([c]) => c)).toEqual(['motivo']);
+  });
 
   it('as decisões que a spec fixa: CPF e observação fora do PDF; só o nome social à IA; a linha do cadastro sai inteira', () => {
     expect(PATIENT_CADASTRO.cpf.exportacao).toBe('dados.json');

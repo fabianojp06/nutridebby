@@ -78,6 +78,8 @@ export function motivoParaIgnorar(c: ContextoEnvio): Resultado | null {
   if (!c.paciente || c.paciente.status !== 'ativo' || c.paciente.anonimizadoEm) return ignorar('paciente_inativo'); // RN-08, US-018
   // US-010 (rodada 1 da T14): o convite por WhatsApp que ainda estava na fila quando o paciente aceitou pelo e-mail não sai
   if (c.n.tipo === 'convite_paciente' && c.paciente.userId) return ignorar('convite_aceito');
+  // PD-135 (RN-NPS-05): a pesquisa de satisfação é só do app — o titular que perdeu a conta antes do envio não recebe o aviso
+  if (c.n.tipo === 'nps_pesquisa' && !c.paciente.userId) return ignorar('paciente_inativo');
   // Plano 25 (RN-456, CH-D62): o paciente já leu tudo o que a equipe mandou — compara com as mensagens não lidas, não com a
   // data do aviso (a mensagem que chegou depois da leitura, com o e-mail agrupado ainda pendente, mantém o e-mail)
   if (ehAvisoDoChat(c.n.tipo) && c.chatNaoLido === false) return ignorar('mensagem_lida');

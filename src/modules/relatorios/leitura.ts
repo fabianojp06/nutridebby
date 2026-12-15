@@ -1,4 +1,5 @@
 import type { TenantContext } from '@/db/tenant';
+import { relatorioNps } from '@/modules/nps/relatorio';
 import { relatorioAgenda } from './agenda';
 import { relatorioAtendimentos } from './atendimentos';
 import type { DepsRel, OpcoesRel, TenantRel } from './comum';
@@ -24,6 +25,7 @@ const LEITORES: { [S in Secao]: Leitor<S> } = {
   agenda: relatorioAgenda,
   financeiro: relatorioFinanceiro,
   ranking: relatorioRanking,
+  nps: relatorioNps,
 };
 
 export function lerSecao<S extends Secao>(

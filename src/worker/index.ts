@@ -58,6 +58,7 @@ import { enderecosGoogle } from '@/modules/google-agenda/constantes';
 import { desconectarTenant } from '@/modules/google-agenda/desconectar-job';
 import { sincronizarTenant, sincronizarTodos } from '@/modules/google-agenda/sincronizar';
 import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
+import { processarPesquisasNps } from '@/modules/nps/envio-job';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
@@ -352,6 +353,12 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await boss.schedule('questionarios-automaticos', '*/30 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('questionarios-automaticos', async () => {
     await processarQuestionariosAutomaticos(getDb(), new Date(), { appUrl: env.APP_URL });
+  });
+  // PD-135 (RN-NPS-02 a RN-NPS-04): a pesquisa de satisfação (NPS) — cria as do dia (das 9h às 20h no fuso de cada consultório,
+  // com a pesquisa ligada) e expira as abertas vencidas, em duas transações por consultório. Um job por vez, de hora em hora
+  await boss.schedule('nps-pesquisas', '7 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('nps-pesquisas', async () => {
+    await processarPesquisasNps(getDb(), new Date());
   });
   // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (o job nasce na transação do pedido); a cada 15 min, pendente há
   // mais de 30 min → falhou, depois a limpeza (linha de modelo arquivado há 30 dias e PDF sem linha há 1 h, RN-627)

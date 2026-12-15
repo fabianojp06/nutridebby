@@ -47,6 +47,7 @@ export function dadosDeExportacao(extra: Partial<DadosExportacao> = {}): DadosEx
     recordatorios: [],
     metas: [],
     opinioes: [],
+    pesquisasDeSatisfacao: [],
     ...extra,
   };
 }

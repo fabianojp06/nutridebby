@@ -124,6 +124,9 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   // Plano 28 (RN-598, SP-D63): as escritas da opinião (gatilho de auditoria) e os quatro eventos do gatilho opinioes_eventos
   // (autorização e moderação, `criar` com o titular): a ação diz o que houve (rotuloDaAcao), molde ia_nutri_revogacao
   opinioes: 'Opiniões sobre o atendimento',
+  // PD-135 (RN-NPS-12): a pesquisa de satisfação (gatilho de nps_envios: o envio, a resposta, a dispensa, o vencimento e a
+  // anonimização do motivo; só ids) e a leitura da lista em Relatórios › Satisfação (NPS)
+  nps: 'Pesquisa de satisfação (NPS)',
   opiniao_autorizou: 'Opiniões sobre o atendimento',
   opiniao_retirou: 'Opiniões sobre o atendimento',
   opiniao_publicou: 'Opiniões sobre o atendimento',
@@ -210,6 +213,8 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   // Plano 27 (QP-D36): o `criar` do gatilho de questionario_envios é o envio (ator nulo = automático); a resposta é o `criar`
   // de questionario_resposta, gravado pelo módulo; o registro diário da meta, criado ou trocado, é sempre "Registrou meta"
   if (i.entidade === 'questionario' && i.acao === 'criar') return 'Enviou questionário';
+  // PD-135 (RN-NPS-12): o `criar` do gatilho de nps_envios é o envio automático (ator nulo = Sistema)
+  if (i.entidade === 'nps' && i.acao === 'criar') return 'Enviou pesquisa de satisfação';
   if (i.entidade === 'questionario_resposta' && i.acao === 'criar') return 'Respondeu questionário';
   if (i.entidade === 'metas_registro' && (i.acao === 'criar' || i.acao === 'alterar')) return 'Registrou meta';
   // Plano 22 (T6, RN-385, EP-D45): liberar e retirar o exame do app (recordAudit do módulo, ao lado do "Alterou" do gatilho)
