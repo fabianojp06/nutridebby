@@ -1,6 +1,6 @@
 import { PDFiumLibrary } from '@hyzyla/pdfium';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 
@@ -41,7 +41,7 @@ const NASCIMENTO_LIA = `${QUARTA.slice(5) === '02-29' ? '1992' : '1990'}-${QUART
 
 test.beforeAll(async ({ browser }) => {
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.23.1');
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
 });
 test.afterAll(async () => {
   await nutri?.context().close();
@@ -54,7 +54,8 @@ async function marcar(p: { nome: string; email: string }, data: string, hora: st
   await nutri.getByLabel('Duração').selectOption(duracao);
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: local });
   await nutri.getByRole('button', { name: 'Marcar consulta' }).click();
-  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible();
+  // a action grava a consulta e enfileira os avisos: sob carga do runner passa dos 5 s padrão (flake recorrente no CI)
+  await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
 }
 
 test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "Ir para data", aniversário e legenda (US-404, US-405)', async () => {
@@ -303,7 +304,7 @@ test.describe('Plano 23 (T8): Solicitações — chave, portal, fila, pessoa nov
 
   test.beforeAll(async ({ browser }) => {
     painel = await entrarComo(browser, PEDIDOS.email, PEDIDOS.senha, '10.9.23.10');
-    await expect(painel).toHaveURL(/\/painel$/);
+    await expect(painel).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
     paula = await entrarComo(browser, PAULA.email, PAULA.senha, '10.9.23.11');
     await expect(paula).toHaveURL(/\/p\/inicio$/);
   });
@@ -523,7 +524,7 @@ test.describe('Plano 23 (T10): Aniversariantes — autorização no portal, envi
 
   test.beforeAll(async ({ browser }) => {
     painel = await entrarComo(browser, ANIV.email, ANIV.senha, '10.9.23.30');
-    await expect(painel).toHaveURL(/\/painel$/);
+    await expect(painel).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
     ana = await entrarComo(browser, ANA.email, ANA.senha, '10.9.23.31');
     await expect(ana).toHaveURL(/\/p\/inicio$/);
   });

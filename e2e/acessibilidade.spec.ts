@@ -3,7 +3,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { contraste } from '@/lib/tema/contraste';
 import { MSG_OPINIAO_PACIENTE } from '@/modules/site/constantes';
 import { emitirReceita, entrarComoDocs } from './documentos';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { avaliar, entradasDoPlano, marcarParaPaciente, pacienteNoPortal, publicarPlanoDoDia } from './portal';
@@ -31,7 +31,7 @@ const LINK_LONGO = 'https://exemplo.com.br/receitas/lanche-integral-com-frutas-v
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000); // a receita passa pelo worker duas vezes (o PDF preparado e o PDF digitalizado); a IA Nutri, uma
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.10.21', devices['Desktop Chrome']); // o painel, em tela de computador
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   paciente = await pacienteNoPortal(browser, nutri, '10.9.10.22');
   // Plano 16 (revisão do plano, achado 21): o "Almoço" daqui a 30 min — o mural de Hoje tem a refeição (e o "Comi assim")
   // qualquer que seja a hora do CI (com 12:00, só entre 10:30 e 23:59)
@@ -141,9 +141,10 @@ async function semViolacoes(page: Page, url: string) {
 // (/p/plano/ia/autorizar) só abre sem o consentimento — teste próprio, com outra paciente, abaixo
 // Plano 28 (T7, SP-D72): /p/opiniao com a paciente do `e2e-consultorio`, sem site — o estado "opiniões não abertas"; os
 // outros estados da §7.4 entram com os pacientes do `e2e-site`, no teste próprio abaixo
+// PD-135: /p/pesquisa sem pesquisa aberta (o aviso); o formulário tem a prova de marcação em pesquisa/page.test.ts
 // Plano 25 (T7): /p/mensagens entra no laço (sem conversa: o texto de "só recados", sem campo); o axe com mensagens, risco
 // e recado na tela fica em e2e/mensagens.spec.ts
-const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda', '/p/mensagens', '/p/opiniao'];
+const ROTAS = ['/p/inicio', '/p/jornada', '/p/plano', '/p/plano/ia', '/p/diario', '/p/conteudos', '/p/conteudos?favoritos=1', '/p/evolucao', '/p/compras?dias=7', '/p/agenda', '/p/agenda/nova', '/p/perfil', '/p/perfil/ia', '/p/perfil/lembretes', '/p/documentos', '/p/exames', '/p/ajuda', '/p/mensagens', '/p/opiniao', '/p/pesquisa'];
 for (const url of ROTAS) {
   test(`axe sem violações (WCAG 2.1 AA) em ${url}`, async () => {
     await semViolacoes(paciente.page, url);

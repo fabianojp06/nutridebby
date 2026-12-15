@@ -115,6 +115,9 @@ export const QUEUES = {
   // Plano 27 (RN-533 a RN-535, QP-D52): de 30 em 30 min, cria os envios automáticos do questionário pré-consulta e expira,
   // cancela, remarca e realinha os abertos. Uma nova tentativa só; a rodada seguinte retoma o que faltou
   'questionarios-automaticos': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // PD-135 (RN-NPS-02 a RN-NPS-04): de hora em hora, cria as pesquisas de satisfação (das 9h às 20h no fuso de cada
+  // consultório) e expira as abertas vencidas. Uma nova tentativa só; a rodada seguinte retoma o que faltou
+  'nps-pesquisas': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
   // Entrega 2 do relatório de composição corporal (14/12/2026): PDF só da nutricionista, gerado no worker. Payload
   // { tenantId, patientId, avaliacaoId, incluirGordura, orientacao }. O estado da tela é o do job (sem tabela, sem migration): os
   // concluídos ficam 3 dias (o `output` leva o id do arquivo; a rede `apagarLaudosSemDono` apaga o PDF com mais de 7 dias)

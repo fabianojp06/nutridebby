@@ -614,7 +614,7 @@ test('Plano 29: Tarefas e Notas — erro de formulário, 10 fixadas, ?ok=, Exclu
 test('Plano 26: Relatórios (seções, erro do período e impressão) a 1280 e 360 px, claro e escuro', async () => {
   test.setTimeout(240_000);
   const doRelatorio = rotas.filter((u) => u.startsWith('/painel/relatorios'));
-  expect(doRelatorio, 'as telas dos Relatórios em ROTAS_DO_PAINEL').toHaveLength(7);
+  expect(doRelatorio, 'as telas dos Relatórios em ROTAS_DO_PAINEL').toHaveLength(8);
   const telas = [...doRelatorio, '/painel/relatorios/agenda?de=2026-06&ate=2026-01'];
   const falhas: string[] = [];
   try {

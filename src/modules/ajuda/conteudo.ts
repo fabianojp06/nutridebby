@@ -82,7 +82,7 @@ export const GUIAS: readonly Guia[] = [
   {
     id: 'plano-alimentar',
     // Plano 14B-2: item da IA sem subir a versão (depende da liberação, como no Plano 11)
-    versao: 3, // Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana
+    versao: 4, // Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana; 4 = PD-134: "Avisar por WhatsApp"
     // Plano 27 (T7b): o padrão já cobre a seção Metas e o registro da meta (`plano-alimentar/metas/{id}`); o passo da seção
     // Metas e a versão + 1 entram na Tarefa 10
     padrao: new RegExp(`^/painel/pacientes/${ID}/plano-alimentar(/.*)?$`),
@@ -98,6 +98,8 @@ export const GUIAS: readonly Guia[] = [
             'O PDF do plano fica pronto em alguns segundos depois de publicar.',
             '"Gerar rascunho com IA": informe a meta, os macronutrientes e as refeições; a IA escolhe alimentos da TACO e da sua tabela, e todas as contas são do sistema. O plano publicado leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
             'Lembretes no app: cada paciente recebe no máximo 24 lembretes por dia, sempre entre 6h e 22h no fuso do consultório. A tela não deixa salvar acima disso; se um plano novo passar do limite, os lembretes de menor prioridade (a água primeiro) ficam de fora naquele dia.',
+            // PD-134 (Opção A, decisão do dono de 15/12/2026): o aviso do plano por WhatsApp
+            '"Avisar por WhatsApp" (no plano publicado): o paciente recebe só um aviso com o link do app, sem o plano e sem nenhum dado de saúde; ele entra com a senha para ver. Precisa de telefone, autorização de WhatsApp, acesso ao app e o WhatsApp do consultório conectado; conta na cota do mês. Cada plano pode ser avisado no máximo uma vez a cada 6 horas, e das 21h às 8h o aviso sai às 8h.',
           ],
         },
       ],
@@ -641,12 +643,12 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'conteudos',
-    versao: 1,
+    versao: 2, // PD-137: o item "Arte feita no Canva" (a 1 era o guia original)
     padrao: /^\/painel\/conteudos(\/.*)?$/,
     titulo: 'Conteúdos',
     ajuda: {
       resumo: 'Vídeos, receitas e orientações para os pacientes, com quem vê cada um e quantos já abriram.',
-      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }],
+      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }, { titulo: 'Arte feita no Canva', itens: ['Feito no Canva? Baixe como PDF (para orientação) ou PNG/JPG (para a capa) e anexe em Arquivos, na tela do conteúdo.'] }],
     },
     passos: [{ alvo: 'novo-conteudo', titulo: 'Novo conteúdo', texto: 'Vídeo (link do YouTube ou Vimeo), receita com o valor por porção ou orientação em texto e PDF.' }],
   },
@@ -861,7 +863,8 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 18,
+    // 19 = PD-135: "Enviar pesquisa de satisfação (NPS)" (item novo em "Perguntas comuns" e passo novo)
+    versao: 19,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
@@ -875,6 +878,8 @@ export const GUIAS: readonly Guia[] = [
             'O tema (claro, escuro ou igual ao aparelho) fica salvo na sua conta.',
             // Plano 23 (AG-D7): o Perfil guarda só o endereço dos documentos; o link da videoconferência foi para os locais
             'O "Endereço profissional (documentos)" do Perfil vai no cabeçalho dos documentos assinados. O endereço e a sala de videoconferência de cada local ficam em "Locais de atendimento".',
+            // PD-135 (RN-NPS-01): opt-in, desligado por padrão
+            '"Enviar pesquisa de satisfação (NPS)" vem desligado. Ligado, um dia depois de cada consulta realizada o paciente com conta no app recebe uma pergunta de 0 a 10 (no máximo uma a cada 90 dias). As respostas ficam em Relatórios › Satisfação (NPS), só para você: a recepção não vê, nada é publicado no site e a IA não lê.',
           ],
         },
         {
@@ -904,6 +909,8 @@ export const GUIAS: readonly Guia[] = [
       // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
       { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte. "Exames": catálogo e modelos. "Locais de atendimento": onde atende. "Atendimento por mensagens": horário. "Equipe": a recepção. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco. "Google Agenda": horários.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
+      // PD-135 (RN-NPS-01): a pesquisa de satisfação, opt-in
+      { alvo: 'nps-config', titulo: 'Pesquisa de satisfação (NPS)', texto: 'Ligue para o paciente com app receber, um dia depois da consulta, uma pergunta de 0 a 10 sobre o atendimento. As respostas ficam em Relatórios › Satisfação (NPS).' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)
       { alvo: 'modelos-ia', titulo: 'Modelos sugeridos pela IA', texto: 'Com a IA ativa, escolha a área e clique em "Gerar modelos": a IA prepara 2 modelos de plano e 1 de anamnese, sem nenhum dado de paciente. Revise e aprove cada um antes de usar com pacientes.' },
@@ -1067,9 +1074,9 @@ export const GUIAS: readonly Guia[] = [
     // Plano 26 (PR 1, spec §6.2): só da nutricionista na v1; a v2 (PR 3, T11a) traz a recepção e a frase do local. Antes
     // do Financeiro, que continua o último da lista (as rotas não se cruzam). A impressão fica em SEM_AJUDA.
     id: 'relatorios',
-    versao: 2, // Plano 26 (T11a, T11b): o filtro de local e a recepção; 1 = PR 1, só a nutricionista
+    versao: 3, // 3 = PD-135: a aba "Satisfação (NPS)", só da nutricionista; 2 = Plano 26 (T11a, T11b): o filtro de local e a recepção; 1 = PR 1, só a nutricionista
     papeis: ['nutri', 'recepcao'],
-    padrao: /^\/painel\/relatorios(\/(atendimentos|planos|agenda|financeiro|ranking))?$/,
+    padrao: /^\/painel\/relatorios(\/(atendimentos|planos|agenda|financeiro|ranking|nps))?$/,
     titulo: 'Relatórios',
     ajuda: {
       resumo: 'Os números do consultório por período: pacientes, atendimentos, planos alimentares, agenda, financeiro e o ranking de pacientes. Nenhum prontuário é aberto para montar os relatórios.',
@@ -1091,6 +1098,8 @@ export const GUIAS: readonly Guia[] = [
             'A taxa de faltas usa a mesma conta do Início.',
             'O Financeiro conta só os lançamentos recebidos ou pagos no mês, pela data do pagamento.',
             'O Ranking mostra nomes de pacientes: ao baixar o CSV ou imprimir o Ranking, cada paciente da lista registra "Exportou — Relatórios" no Histórico de acessos.',
+            // PD-135 (RN-NPS-10 a RN-NPS-12): só da nutricionista; a recepção não vê a aba
+            'A aba "Satisfação (NPS)" é só da nutricionista: mostra o NPS do período (promotores, notas 9 e 10, menos detratores, notas 0 a 6), a evolução por mês e cada resposta com o nome do paciente, a nota e o motivo. Cada abertura da lista fica registrada; baixar o CSV ou imprimir registra "Exportou — Relatórios" no Histórico de acessos de cada paciente da lista.',
           ],
         },
       ],

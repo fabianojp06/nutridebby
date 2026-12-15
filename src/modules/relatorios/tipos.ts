@@ -64,6 +64,21 @@ export type RelFinanceiro =
 export type LinhaRanking = { patientId: string; nomeExibido: string; nomeRegistro: string; valor: number };
 export type RelRanking = { por: RankingPor; linhas: LinhaRanking[] };
 
+/**
+ * PD-135 (RN-NPS-10): a pesquisa de satisfação do período. `resumo`: as respostas (pelo mês da resposta) e as categorias, o NPS
+ * (nulo sem resposta), as enviadas (pelo mês do envio), as dispensadas e as vencidas. `respostas`: as mais recentes primeiro, até
+ * `LISTA_LIMITE` (`limitada` diz se havia mais) — o id do paciente, os dois nomes (o exibido na tela; o de registro no CSV e
+ * na impressão), o dia no fuso do consultório ('AAAA-MM-DD'), a nota e o motivo. Do titular anonimizado, sem nome nem motivo.
+ */
+export type ContagemNps = { respostas: number; promotores: number; neutros: number; detratores: number; nps: number | null };
+export type LinhaRespostaNps = { id: string; patientId: string; nomeExibido: string; nomeRegistro: string; anonimizado: boolean; dia: string; nota: number; motivo: string | null };
+export type RelNps = {
+  resumo: ContagemNps & { enviadas: number; dispensadas: number; expiradas: number };
+  meses: ({ mes: string } & ContagemNps)[];
+  respostas: LinhaRespostaNps[];
+  limitada: boolean;
+};
+
 type Mapa = {
   pacientes: RelPacientes;
   atendimentos: RelAtendimentos;
@@ -71,6 +86,7 @@ type Mapa = {
   agenda: RelAgenda;
   financeiro: RelFinanceiro;
   ranking: RelRanking;
+  nps: RelNps;
 };
 /** Os dados de cada seção (seção nova sem entrada em `Mapa` quebra o typecheck aqui). */
 export type DadosDaSecao = { [S in Secao]: Mapa[S] };

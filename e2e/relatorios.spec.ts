@@ -32,7 +32,7 @@ const DE = mesAntes(2);
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150_000);
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.36.1');
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   // Antes de todos os testes (não só do Ranking): a Agenda, a impressão e o Ranking precisam de ao menos uma consulta no
   // período; "ontem" cai sempre entre DE e ATUAL.
   // uma consulta realizada ontem, num horário sorteado de madrugada (o consultório é compartilhado: sem colisão com as
@@ -68,7 +68,7 @@ test('menu "Relatórios" → Pacientes; o período escolhido continua ao trocar 
   await irPeloMenu(nutri, 'Relatórios');
   await expect(nutri.getByRole('heading', { level: 1, name: 'Relatórios' })).toBeVisible();
   const abas = nutri.getByRole('navigation', { name: 'Seções dos relatórios' });
-  await expect(abas.getByRole('link')).toHaveText(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking']);
+  await expect(abas.getByRole('link')).toHaveText(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking', 'Satisfação (NPS)']); // PD-135
   await expect(abas.getByRole('link', { name: 'Pacientes' })).toHaveAttribute('aria-current', 'page');
   await expect(nutri.getByRole('heading', { level: 2, name: 'Pacientes' })).toBeVisible();
 
@@ -147,4 +147,15 @@ test('Ranking: o aviso, "Maior receita" e cada nome com link para a ficha (US-48
   await expect(nutri).toHaveURL(/\/painel\/relatorios\/ranking\?por=receita$/);
   await expect(nutri.getByRole('heading', { level: 3, name: 'Pacientes com maior receita recebida' })).toBeVisible();
   await expect(criterio.getByRole('link', { name: 'Maior receita' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('PD-135: Satisfação (NPS) — a última aba, só da nutricionista: o h2, o aviso da lista nominal e o período, sem filtro de local', async () => {
+  await nutri.goto(`/painel/relatorios?de=${DE}&ate=${ATUAL}`);
+  const abas = nutri.getByRole('navigation', { name: 'Seções dos relatórios' });
+  await abas.getByRole('link', { name: 'Satisfação (NPS)' }).click();
+  await expect(nutri).toHaveURL(new RegExp(`/painel/relatorios/nps\\?de=${DE}&ate=${ATUAL}$`));
+  await expect(abas.getByRole('link', { name: 'Satisfação (NPS)' })).toHaveAttribute('aria-current', 'page');
+  await expect(nutri.getByRole('heading', { level: 2, name: 'Satisfação dos pacientes (NPS)' })).toBeVisible();
+  await expect(nutri.getByText(/^Lista com nomes de pacientes e o que escreveram\./)).toBeVisible();
+  await expect(nutri.getByRole('link', { name: 'Baixar CSV' })).toHaveAttribute('href', `/api/painel/relatorios/csv?secao=nps&de=${DE}&ate=${ATUAL}`);
 });

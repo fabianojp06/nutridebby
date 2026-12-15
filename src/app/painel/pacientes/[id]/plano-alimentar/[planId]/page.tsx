@@ -16,6 +16,7 @@ import { listarMinhasRefeicoes } from '@/modules/plano-alimentar/refeicoes-model
 import { carregarProntuario } from '../../prontuario';
 import { descartarRascunhoAction, editarPublicadoAction, publicarAction } from '../actions';
 import { BotaoAcao } from '../botao-acao';
+import { SecaoAvisoWhatsapp } from '../aviso-whatsapp';
 import { BotaoPublicar } from '../botao-publicar';
 import { PdfDoPlano } from './pdf-do-plano';
 import { Aviso } from '@/components/ui/aviso';
@@ -57,6 +58,8 @@ export default async function PlanoPage({ params, searchParams }: PageProps<'/pa
         </Aviso>
       )}
       {bloqueado && <p role="status">{MSG_BLOQUEADO}</p>}
+      {/* PD-134 (Opção A): o aviso por WhatsApp só do plano publicado, com o paciente não bloqueado */}
+      {plano.status === 'publicado' && !bloqueado && <SecaoAvisoWhatsapp ctx={ctx} tenant={tenant} paciente={paciente} planId={plano.id} />}
       <EditorPlano
         plano={paraCliente(plano)}
         contexto={contexto}

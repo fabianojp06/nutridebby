@@ -19,9 +19,10 @@ describe('situação do lembrete em texto', () => {
 
 describe('ROTULO_TIPO (W-1)', () => {
   it('tem rótulo para todo tipo do CHECK de notifications', () => {
-    for (const t of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada', 'consulta_cancelada', 'convite_paciente', 'resposta_confirmacao', 'resposta_remarcar', 'push_teste', 'comentario_diario', 'plano_novo', 'conteudo_novo', 'documento_novo', 'documento_atualizado', 'exame_revisado', 'exame_expirado', 'duvida_vista', 'chat_mensagem', 'recado', 'aniversario', 'pedido_nao_confirmado', 'questionario_novo'])
+    for (const t of ['lembrete_24h', 'lembrete_2h', 'consulta_marcada', 'consulta_cancelada', 'convite_paciente', 'resposta_confirmacao', 'resposta_remarcar', 'push_teste', 'comentario_diario', 'plano_novo', 'conteudo_novo', 'documento_novo', 'documento_atualizado', 'exame_revisado', 'exame_expirado', 'duvida_vista', 'chat_mensagem', 'recado', 'aniversario', 'pedido_nao_confirmado', 'questionario_novo', 'nps_pesquisa'])
       expect(ROTULO_TIPO[t as keyof typeof ROTULO_TIPO], t).toBeTruthy();
     expect(ROTULO_TIPO.questionario_novo).toBe('Questionário'); // Plano 27 (§9.5)
+    expect(ROTULO_TIPO.nps_pesquisa).toBe('Pesquisa de satisfação'); // PD-135
   });
 });
 
@@ -50,6 +51,7 @@ describe('tipos da agenda × política × CHECK (Plano 26, RN-507)', () => {
     for (const t of TIPOS_DA_AGENDA) expect(doCheck, t).toContain(t);
     expect([...TIPOS_DA_AGENDA, ...TIPOS_FORA_DA_RECEPCAO].sort()).toEqual(doCheck);
     expect(TIPOS_FORA_DA_RECEPCAO).toContain('convite_paciente'); // a recepção não envia convite (RE-D37)
+    expect(TIPOS_FORA_DA_RECEPCAO).toContain('nps_pesquisa'); // PD-135 (RN-NPS-11): a recepção não vê nada da pesquisa
   });
 });
 

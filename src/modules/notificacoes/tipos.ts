@@ -11,7 +11,9 @@ export type TipoNotificacao =
   | 'chat_mensagem' | 'recado'
   // Plano 23 (§9.8): a mensagem de aniversário (T10) e o aviso do pedido não confirmado (recusa e vencimento, RN-428)
   | 'aniversario' | 'pedido_nao_confirmado'
-  | 'questionario_novo';
+  | 'questionario_novo'
+  // PD-135 (RN-NPS-09): o aviso da pesquisa de satisfação (e-mail e push neutros)
+  | 'nps_pesquisa';
 export type StatusNotificacao = 'pendente' | 'enviando' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'ignorada';
 export type MotivoIgnorada =
   | 'prazo_passado' | 'horario_silencioso' | 'consulta_cancelada' | 'consulta_remarcada' | 'consulta_encerrada' | 'paciente_inativo' | 'tenant_suspenso'
@@ -19,7 +21,9 @@ export type MotivoIgnorada =
   | 'convite_aceito'
   | 'mensagem_lida'
   // Plano 23: sem autorização de aniversário (T10); aviso de consulta que ainda é pedido (`solicitada`, §4.3)
-  | 'sem_autorizacao' | 'consulta_nao_aceita';
+  | 'sem_autorizacao' | 'consulta_nao_aceita'
+  // PD-134 (aviso do plano por WhatsApp, 15/12/2026): o paciente sem conta no app — o aviso só leva o link do app
+  | 'sem_acesso_app';
 
 export const ehLembrete = (t: string): t is TipoLembrete => t === 'lembrete_24h' || t === 'lembrete_2h';
 
@@ -46,6 +50,7 @@ export const ROTULO_TIPO: Record<TipoNotificacao, string> = {
   aniversario: 'Mensagem de aniversário',
   pedido_nao_confirmado: 'Pedido de consulta não confirmado',
   questionario_novo: 'Questionário',
+  nps_pesquisa: 'Pesquisa de satisfação',
 };
 export const ROTULO_CANAL: Record<Canal, string> = { email: 'E-mail', whatsapp: 'WhatsApp', push: 'Notificação no app' };
 export const ROTULO_MOTIVO: Record<MotivoIgnorada, string> = {
@@ -67,6 +72,7 @@ export const ROTULO_MOTIVO: Record<MotivoIgnorada, string> = {
   mensagem_lida: 'mensagem já lida',
   sem_autorizacao: 'sem autorização de mensagem de aniversário',
   consulta_nao_aceita: 'pedido de consulta ainda não aceito',
+  sem_acesso_app: 'paciente sem acesso ao app',
 };
 
 /** O motivo de não envio em texto ("consulta cancelada"…); motivo que o código não conhece não quebra a tela. */
@@ -127,6 +133,8 @@ export const TIPOS_DA_AGENDA = [
  * negada à recepção; não é aviso da consulta).
  * Plano 27 (0136): `questionario_novo` (aviso do questionário pré-consulta ao paciente) fica fora: aviso do portal.
  * Plano 25 (0132): `chat_mensagem` e `recado` ficam fora (spec do 25, §13 e CH-D33: a recepção não vê conversa nem recado).
+ * PD-135 (0167, RN-NPS-11): `nps_pesquisa` (aviso da pesquisa de satisfação ao paciente) fica fora: a recepção não lê nem grava
+ * nada da pesquisa, nem o aviso.
  */
 export const TIPOS_FORA_DA_RECEPCAO = [
   'convite_paciente',
@@ -143,4 +151,5 @@ export const TIPOS_FORA_DA_RECEPCAO = [
   'chat_mensagem',
   'recado',
   'questionario_novo',
+  'nps_pesquisa',
 ] as const satisfies readonly TipoDoCheck[];

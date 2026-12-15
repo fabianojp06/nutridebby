@@ -155,6 +155,7 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/relatorios/agenda': () => '/painel/relatorios/agenda',
   '/painel/relatorios/financeiro': () => '/painel/relatorios/financeiro',
   '/painel/relatorios/ranking': () => '/painel/relatorios/ranking',
+  '/painel/relatorios/nps': () => '/painel/relatorios/nps', // PD-135: Satisfação (NPS), só da nutricionista
   '/painel/relatorios/imprimir': () => '/painel/relatorios/imprimir?secao=agenda',
   // Plano 26 (T6, RE-D47, RN-501): telas de aviso da recepção; com a nutricionista, vão ao Início (o axe com a conta da
   // recepção é o da T8)

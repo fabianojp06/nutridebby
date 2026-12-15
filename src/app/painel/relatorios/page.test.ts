@@ -3,7 +3,9 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { consultaDireta, em } from '../../../../test/agenda';
 import { makeDb } from '../../../../test/db';
+import { ligarNps, respostaDireta } from '../../../../test/nps';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/pacientes';
+import { pacienteComConta } from '../../../../test/portal';
 
 /**
  * Plano 26, T3 (US-480 a US-487, RN-480/RN-481/RN-493): as telas dos Relatórios com o banco de verdade — abas, filtros,
@@ -12,7 +14,8 @@ import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/p
  */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })) }));
+// PD-135: a Satisfação (NPS) chama requireNutri (só da nutricionista, fora de ROTAS_DA_RECEPCAO)
+vi.mock('@/lib/tenant-session', () => ({ requireEquipe: vi.fn(async () => ({ ...(sessao.atual as object), papel: 'nutri', financeiro: true })), requireNutri: vi.fn(async () => sessao.atual) }));
 vi.mock('next/navigation', async (orig) => ({
   ...(await orig<typeof import('next/navigation')>()),
   redirect: (url: string) => {
@@ -29,15 +32,18 @@ const { default: PaginaPlanos } = await import('./planos/page');
 const { default: PaginaAgenda } = await import('./agenda/page');
 const { default: PaginaFinanceiro } = await import('./financeiro/page');
 const { default: PaginaRanking } = await import('./ranking/page');
+const { default: PaginaNps } = await import('./nps/page');
 const { closeDb } = await import('@/db/client');
 const { auditLog, patientCadastro } = await import('@/db/schema');
 const { withTenant } = await import('@/db/tenant');
 const { registrarExportacao } = await import('@/modules/relatorios/registro');
 
 const app = makeDb(inject('appDatabaseUrl'));
+const owner = makeDb(inject('ownerDatabaseUrl'));
 afterAll(async () => {
   await closeDb();
   await app.pool.end();
+  await owner.pool.end();
 });
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -52,6 +58,7 @@ const PAGINAS = [
   ['agenda', PaginaAgenda, '/painel/relatorios/agenda', 'Agenda'],
   ['financeiro', PaginaFinanceiro, '/painel/relatorios/financeiro', 'Financeiro'],
   ['ranking', PaginaRanking, '/painel/relatorios/ranking', 'Ranking'],
+  ['nps', PaginaNps, '/painel/relatorios/nps', 'Satisfação (NPS)'],
 ] as const;
 type Pagina = (typeof PAGINAS)[number][1];
 
@@ -72,13 +79,13 @@ const links = (bloco: string) => [...bloco.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].m
 const trilha = (T: TenantDeTeste) => withTenant(T.ctx, (tx) => tx.select({ acao: auditLog.acao, entidade: auditLog.entidade }).from(auditLog).where(eq(auditLog.tenantId, T.tenantId)), app.db);
 
 describe('Relatórios — abas e filtros (§4.1, RN-480, RN-481)', () => {
-  it('seis abas na ordem, a atual com aria-current; h1 "Relatórios" e o h2 da seção', async () => {
+  it('sete abas na ordem (PD-135: a Satisfação (NPS) por último), a atual com aria-current; h1 "Relatórios" e o h2 da seção', async () => {
     await tenant();
     for (const [, Pagina, rota, aba] of PAGINAS) {
       const html = await render(Pagina);
       expect(html).toMatch(/<h1[^>]*>Relatórios<\/h1>/);
       const abas = links(nav(html, 'Seções dos relatórios'));
-      expect(abas.map((l) => l.rotulo), rota).toEqual(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking']);
+      expect(abas.map((l) => l.rotulo), rota).toEqual(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking', 'Satisfação (NPS)']);
       expect(abas.filter((l) => l.attrs.includes('aria-current="page"')).map((l) => l.rotulo), rota).toEqual([aba]);
       expect(abas.find((l) => l.rotulo === aba)?.attrs, rota).toContain(`href="${rota}"`);
       expect(html, rota).toContain('data-guia="abas-relatorios"');
@@ -239,5 +246,41 @@ describe('Relatórios — o conteúdo das seções (US-480 a US-485)', () => {
     const depois = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.tenantId, T.tenantId), eq(auditLog.entidade, 'relatorios'))), app.db);
     expect(depois).toHaveLength(1);
     expect((await trilha(T)).filter((l) => l.acao === 'ler')).toEqual([]);
+  });
+});
+
+describe('Relatórios › Satisfação (NPS) (PD-135, RN-NPS-10 a RN-NPS-12)', () => {
+  it('a nota NPS com as contagens, o NPS por mês (barras só de desenho, cor por token), a lista com o nome exibido e link para a ficha, o aviso da lista nominal, a ressalva das poucas respostas e um "ler" por visualização', async () => {
+    const T = await tenant();
+    await ligarNps(owner.db, T.tenantId);
+    const { paciente: ana } = await pacienteComConta(app.db, T, { nome: 'Ana Souza' });
+    const { paciente: bia } = await pacienteComConta(app.db, T, { nome: 'Bia Lima' });
+    await respostaDireta(owner.db, T, ana.id, { nota: 10, motivo: 'Muito atenciosa', respondidoEm: em('2026-10-05', '10:00') });
+    await respostaDireta(owner.db, T, bia.id, { nota: 5, motivo: null, respondidoEm: em('2026-11-02', '10:00') });
+    const antes = (await trilha(T)).filter((l) => l.acao === 'ler').length;
+    const html = await render(PaginaNps, { de: '2026-10', ate: '2026-11' });
+    const t = texto(html);
+    expect(html).toMatch(/<h2[^>]*>Satisfação dos pacientes \(NPS\)<\/h2>/);
+    expect(t).toContain("Lista com nomes de pacientes e o que escreveram.");
+    expect(t).toContain('NPS 0'); // 1 promotor, 1 detrator
+    expect(html).toMatch(/<th scope="row"[^>]*>Promotores \(9 e 10\)<\/th><td[^>]*>1<\/td><td[^>]*>50,0%<\/td>/);
+    expect(html).toMatch(/<th scope="row"[^>]*>Detratores \(0 a 6\)<\/th><td[^>]*>1<\/td><td[^>]*>50,0%<\/td>/);
+    expect(t).toContain('outubro de 2026 1 1 0 0 +100');
+    expect(t).toContain('novembro de 2026 1 0 0 1 -100');
+    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(html).not.toMatch(/fill="#/);
+    expect(html).toContain('fill-aviso');
+    expect(html).toMatch(new RegExp(`<a [^>]*href="/painel/pacientes/${ana.id}"[^>]*>Ana Souza</a>`));
+    expect(t).toContain('05/10/2026 10 Muito atenciosa');
+    expect(t).toContain('02/11/2026 5 —');
+    for (const col of ['Paciente', 'Data', 'Nota', 'Motivo']) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*>${col}</th>`));
+    // o filtro de local não se aplica e as exportações levam o período
+    expect(html).toContain('href="/api/painel/relatorios/csv?secao=nps&amp;de=2026-10&amp;ate=2026-11"');
+    expect(html).toContain('href="/painel/relatorios/imprimir?secao=nps&amp;de=2026-10&amp;ate=2026-11"');
+    // regra 8: o motivo é devolvido — um "ler" (entidade nps) por visualização da lista
+    const lidas = (await trilha(T)).filter((l) => l.acao === 'ler');
+    expect(lidas.length - antes).toBe(1);
+    expect(lidas.every((l) => l.entidade === 'nps')).toBe(true);
+    expect(t).toContain('Poucas respostas (2 respostas)');
   });
 });

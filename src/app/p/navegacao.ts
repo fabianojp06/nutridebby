@@ -7,7 +7,8 @@ export type SecaoPortal = { href: string; rotulo: string; /** Outras telas que m
  */
 export const SECOES_DO_PORTAL: readonly SecaoPortal[] = [
   // Plano 25 (CH-D15, CH-D48): a conversa (/p/mensagens) é tela de detalhe de Hoje, o destino do "Voltar"
-  { href: '/p/inicio', rotulo: 'Hoje', tambem: ['/p/diario', '/p/mensagens'] },
+  // PD-135: a pesquisa de satisfação (/p/pesquisa) também é tela de detalhe de Hoje
+  { href: '/p/inicio', rotulo: 'Hoje', tambem: ['/p/diario', '/p/mensagens', '/p/pesquisa'] },
   { href: '/p/jornada', rotulo: 'Jornada', tambem: ['/p/evolucao', '/p/agenda', '/p/questionarios'] },
   { href: '/p/plano', rotulo: 'Plano', tambem: ['/p/compras', '/p/conteudos', '/p/metas'] },
   { href: '/p/exames', rotulo: 'Exames', tambem: [] },

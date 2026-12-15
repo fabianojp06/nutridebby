@@ -1,6 +1,7 @@
 import { Botao } from '@/components/ui/botao';
 import type { OpcoesDeLocal } from '@/modules/agenda/locais';
-import { MSG_RELATORIOS, type RankingPor, type Secao } from '@/modules/relatorios/constantes';
+import { MSG_NPS } from '@/modules/nps/constantes';
+import { MSG_RELATORIOS, secaoTemLocal, type RankingPor, type Secao } from '@/modules/relatorios/constantes';
 import { mesPorExtenso, textoMostrando, type ErroDoPeriodo, type Periodo } from '@/modules/relatorios/periodo';
 import { FocoNoAviso } from './foco';
 import { ROTA_DA_SECAO } from './url';
@@ -88,8 +89,8 @@ export function FiltrosDoPeriodo({
             <label htmlFor="local" className="block font-medium">
               {F.local}
             </label>
-            {/* Planos alimentares não têm local (RN-482): o campo fica desligado, com a nota */}
-            <select id="local" name="local" defaultValue={secao === 'planos' ? '' : (local ?? '')} disabled={secao === 'planos'} aria-describedby={secao === 'planos' ? 'local-nota' : undefined} className={CAMPO}>
+            {/* Planos alimentares (e, PD-135, a pesquisa de satisfação) não têm local (RN-482): o campo fica desligado, com a nota */}
+            <select id="local" name="local" defaultValue={secaoTemLocal(secao) ? (local ?? '') : ''} disabled={!secaoTemLocal(secao)} aria-describedby={secaoTemLocal(secao) ? undefined : 'local-nota'} className={CAMPO}>
               <option value="">{F.todosOsLocais}</option>
               {locais.ativos.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -100,9 +101,9 @@ export function FiltrosDoPeriodo({
                 <option key={l.id} value={l.id}>{`${l.nome} (arquivado)`}</option>
               ))}
             </select>
-            {secao === 'planos' && (
+            {!secaoTemLocal(secao) && (
               <p id="local-nota" className="text-sm text-suave">
-                {MSG_RELATORIOS.planos.notas.semLocal}
+                {secao === 'nps' ? MSG_NPS.relatorio.notas.semLocal : MSG_RELATORIOS.planos.notas.semLocal}
               </p>
             )}
           </div>

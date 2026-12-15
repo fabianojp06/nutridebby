@@ -124,6 +124,9 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   // Plano 28 (RN-598, SP-D63): as escritas da opinião (gatilho de auditoria) e os quatro eventos do gatilho opinioes_eventos
   // (autorização e moderação, `criar` com o titular): a ação diz o que houve (rotuloDaAcao), molde ia_nutri_revogacao
   opinioes: 'Opiniões sobre o atendimento',
+  // PD-135 (RN-NPS-12): a pesquisa de satisfação (gatilho de nps_envios: o envio, a resposta, a dispensa, o vencimento e a
+  // anonimização do motivo; só ids) e a leitura da lista em Relatórios › Satisfação (NPS)
+  nps: 'Pesquisa de satisfação (NPS)',
   opiniao_autorizou: 'Opiniões sobre o atendimento',
   opiniao_retirou: 'Opiniões sobre o atendimento',
   opiniao_publicou: 'Opiniões sobre o atendimento',
@@ -136,6 +139,8 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   antropometria_versoes: 'Versões da avaliação física',
   // Plano 29 (T8b, §6.2): o nome no evento (alterar) e, na T9, o horário enviado com o primeiro nome (exportar)
   google_agenda: 'Google Agenda',
+  // PD-134 (15/12/2026): "Avisar por WhatsApp" do plano publicado (recordAudit do módulo; entidade_id = o plano)
+  plano_aviso_whatsapp: 'Plano alimentar',
 };
 
 export type AccessHistoryItem = {
@@ -210,12 +215,16 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   // Plano 27 (QP-D36): o `criar` do gatilho de questionario_envios é o envio (ator nulo = automático); a resposta é o `criar`
   // de questionario_resposta, gravado pelo módulo; o registro diário da meta, criado ou trocado, é sempre "Registrou meta"
   if (i.entidade === 'questionario' && i.acao === 'criar') return 'Enviou questionário';
+  // PD-135 (RN-NPS-12): o `criar` do gatilho de nps_envios é o envio automático (ator nulo = Sistema)
+  if (i.entidade === 'nps' && i.acao === 'criar') return 'Enviou pesquisa de satisfação';
   if (i.entidade === 'questionario_resposta' && i.acao === 'criar') return 'Respondeu questionário';
   if (i.entidade === 'metas_registro' && (i.acao === 'criar' || i.acao === 'alterar')) return 'Registrou meta';
   // Plano 22 (T6, RN-385, EP-D45): liberar e retirar o exame do app (recordAudit do módulo, ao lado do "Alterou" do gatilho)
   if (i.entidade === 'exame_no_app_liberado' && i.acao === 'alterar') return 'Liberou exame no app';
   if (i.entidade === 'exame_no_app_retirado' && i.acao === 'alterar') return 'Retirou exame do app';
   // Plano 29 (RN-632, T9): o horário enviado ao Google com o primeiro nome (o `exportar` do worker, ator nulo = Sistema)
+  // PD-134: quem avisou o paciente do plano por WhatsApp, e quando (recordAudit de src/modules/plano-alimentar/aviso-whatsapp.ts)
+  if (i.entidade === 'plano_aviso_whatsapp' && i.acao === 'criar') return 'Avisou o plano por WhatsApp';
   if (i.entidade === 'google_agenda' && i.acao === 'exportar') return 'Horário enviado ao Google Agenda (com o primeiro nome)';
   // Plano 25 (RN-441, RN-442, CH-D39): os atos sobre a conversa (recordAudit de src/modules/mensagens/conversa.ts)
   if (i.entidade === 'chat_liberacao' && i.acao === 'criar') return 'Liberou a conversa por mensagens';

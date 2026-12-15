@@ -3,9 +3,14 @@
  * CSV e a impressão leem daqui; nada de banco.
  */
 
-/** RN-480: as seções, na ordem das abas. */
-export const SECOES = ['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking'] as const;
+import { MSG_NPS } from '@/modules/nps/constantes';
+
+/** RN-480: as seções, na ordem das abas. PD-135: "Satisfação (NPS)", a última (só da nutricionista, RN-NPS-11). */
+export const SECOES = ['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking', 'nps'] as const;
 export type Secao = (typeof SECOES)[number];
+/** RN-482: as seções sem filtro de local (os planos alimentares; PD-135: a pesquisa de satisfação). */
+export const SECOES_SEM_LOCAL: readonly Secao[] = ['planos', 'nps'];
+export const secaoTemLocal = (s: Secao): boolean => !SECOES_SEM_LOCAL.includes(s);
 
 /** RN-492: o Ranking mostra até 20 pacientes. */
 export const RANKING_LIMITE = 20;
@@ -41,6 +46,7 @@ export const MSG_RELATORIOS = {
     agenda: 'Agenda',
     financeiro: 'Financeiro',
     ranking: 'Ranking',
+    nps: MSG_NPS.relatorio.aba,
   } satisfies Record<Secao, string>,
   titulosDaSecao: {
     pacientes: 'Pacientes',
@@ -49,6 +55,7 @@ export const MSG_RELATORIOS = {
     agenda: 'Agenda',
     financeiro: 'Financeiro',
     ranking: 'Ranking de pacientes',
+    nps: MSG_NPS.relatorio.titulo,
   } satisfies Record<Secao, string>,
   navAbas: 'Seções dos relatórios',
 

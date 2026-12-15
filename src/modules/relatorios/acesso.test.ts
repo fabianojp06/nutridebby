@@ -18,10 +18,12 @@ const ESPERADO: Record<Secao, { nutri: boolean; recepcao: boolean; recepcaoFinan
   agenda: { nutri: true, recepcao: true, recepcaoFinanceiro: true },
   financeiro: { nutri: true, recepcao: false, recepcaoFinanceiro: true },
   ranking: { nutri: true, recepcao: false, recepcaoFinanceiro: false },
+  // PD-135 (RN-NPS-11): a pesquisa de satisfação é só da nutricionista — a recepção não vê nem com o Financeiro
+  nps: { nutri: true, recepcao: false, recepcaoFinanceiro: false },
 };
 
 describe('acesso às seções dos Relatórios (RN-480)', () => {
-  it('a tabela cobre as seis seções, na ordem das abas', () => {
+  it('a tabela cobre as sete seções, na ordem das abas', () => {
     expect(Object.keys(ESPERADO)).toEqual([...SECOES]);
   });
 
@@ -35,15 +37,15 @@ describe('acesso às seções dos Relatórios (RN-480)', () => {
   }
 
   it('secoesPermitidas devolve as abas na ordem, só as que o papel vê', () => {
-    expect(secoesPermitidas(NUTRI)).toEqual(['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking']);
-    expect(secoesPermitidas(NUTRI_SEM_FLAG)).toEqual(['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking']);
+    expect(secoesPermitidas(NUTRI)).toEqual(['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking', 'nps']);
+    expect(secoesPermitidas(NUTRI_SEM_FLAG)).toEqual(['pacientes', 'atendimentos', 'planos', 'agenda', 'financeiro', 'ranking', 'nps']);
     expect(secoesPermitidas(RECEPCAO)).toEqual(['pacientes', 'agenda']);
     expect(secoesPermitidas(RECEPCAO_FIN)).toEqual(['pacientes', 'agenda', 'financeiro']);
   });
 
   it('a recepção nunca tem Ranking, Atendimentos nem Planos alimentares, com ou sem a permissão (RE-D36)', () => {
     for (const a of [RECEPCAO, RECEPCAO_FIN]) {
-      for (const s of ['ranking', 'atendimentos', 'planos'] as const) expect(secoesPermitidas(a)).not.toContain(s);
+      for (const s of ['ranking', 'atendimentos', 'planos', 'nps'] as const) expect(secoesPermitidas(a)).not.toContain(s);
     }
   });
 

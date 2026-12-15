@@ -6,7 +6,8 @@ describe('MSG_RELATORIOS', () => {
   const M = MSG_RELATORIOS;
 
   it('seções na ordem das abas, com os rótulos e o h2 do Ranking', () => {
-    expect(SECOES.map((s) => M.abas[s])).toEqual(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking']);
+    expect(SECOES.map((s) => M.abas[s])).toEqual(['Pacientes', 'Atendimentos', 'Planos alimentares', 'Agenda', 'Financeiro', 'Ranking', 'Satisfação (NPS)']);
+    expect(M.titulosDaSecao.nps).toBe('Satisfação dos pacientes (NPS)'); // PD-135
     expect(M.titulosDaSecao.ranking).toBe('Ranking de pacientes');
     expect(M.menu).toBe('Relatórios');
   });

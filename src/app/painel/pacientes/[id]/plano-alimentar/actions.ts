@@ -3,7 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
+import { formatarQuando } from '@/modules/agenda/fuso';
+import { MSG_AVISO_PLANO_WHATSAPP } from '@/modules/notificacoes/aviso-plano';
+import { provedorDoApp } from '@/modules/notificacoes/whatsapp/conexao';
 import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
+import { avisarPlanoPorWhatsapp } from '@/modules/plano-alimentar/aviso-whatsapp';
 import { PdfEmPreparoError, PlanoError, PlanoNaoEditavelError, PlanoNaoEncontradoError } from '@/modules/plano-alimentar/erros';
 import { editarPublicado, pedirNovoPdf, publicarPlano } from '@/modules/plano-alimentar/publicacao';
 import { criarRascunho, descartarRascunho } from '@/modules/plano-alimentar/rascunho';
@@ -112,4 +116,28 @@ export async function pedirNovoPdfAction(patientId: string, planId: string): Pro
   }
   revalidatePath(pagina);
   return {};
+}
+
+/** O resultado do "Avisar por WhatsApp": o erro (motivo ou limite de 6 h) ou a confirmação em texto. */
+export type AvisoWhatsappState = { erro?: string; ok?: string };
+
+/**
+ * PD-134 (Opção A): "Avisar por WhatsApp" do plano publicado — só a nutricionista (`requireNutri`: a recepção não chega
+ * aqui). O motivo de não poder avisar, o limite de 6 h por plano e o plano que não é do paciente da URL voltam como erro,
+ * sem gravar nada; o envio segue pelo motor de notificações.
+ */
+export async function avisarPorWhatsappAction(patientId: string, planId: string): Promise<AvisoWhatsappState> {
+  const pagina = `/painel/pacientes/${patientId}/plano-alimentar/${planId}`;
+  const { ctx, tenant } = await requireNutri(pagina);
+  let r;
+  try {
+    r = await avisarPlanoPorWhatsapp(ctx, tenant, patientId, planId, { ligado: provedorDoApp() !== null });
+  } catch (e) {
+    if (e instanceof PlanoNaoEncontradoError || e instanceof PacienteBloqueadoError) return { erro: e.message };
+    if (e instanceof PacienteNaoEncontradoError) notFound();
+    throw e;
+  }
+  if (!r.ok) return { erro: r.erro };
+  revalidatePath(pagina);
+  return { ok: r.agendadoPara ? MSG_AVISO_PLANO_WHATSAPP.agendado(formatarQuando(r.agendadoPara, tenant.fuso)) : MSG_AVISO_PLANO_WHATSAPP.naFila };
 }

@@ -148,7 +148,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(itens('plano-alimentar')).toContain(
       '"Gerar rascunho com IA": informe a meta, os macronutrientes e as refeições; a IA escolhe alimentos da TACO e da sua tabela, e todas as contas são do sistema. O plano publicado leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
     );
-    expect(GUIAS.find((x) => x.id === 'plano-alimentar')!.versao).toBe(3); // 2 = Plano 17 (a seção Lembretes no app, abaixo); 3 = Plano 19 (passos do modo e dos dias, abaixo)
+    expect(GUIAS.find((x) => x.id === 'plano-alimentar')!.versao).toBe(4); // 2 = Plano 17 (a seção Lembretes no app, abaixo); 3 = Plano 19 (passos do modo e dos dias, abaixo); 4 = PD-134 (abaixo)
     // as telas novas ficam no guia do prontuário e no do plano alimentar
     expect(guiaDaRota(`/painel/pacientes/${UUID}/resumo-ia`)?.id).toBe('prontuario');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/plano-alimentar/rascunho-ia`)?.id).toBe('plano-alimentar');
@@ -183,7 +183,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 17: a seção "Lembretes no app" no guia do plano alimentar (versão 2, 3 com o Plano 19; passo depois de Publicar e o limite nas perguntas comuns)', () => {
     const g = GUIAS.find((x) => x.id === 'plano-alimentar')!;
-    expect(g.versao).toBe(3);
+    expect(g.versao).toBe(4); // 4 = PD-134 ("Avisar por WhatsApp", abaixo)
     expect(g.passos.map((p) => p.alvo)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano', 'lembretes-app']);
     expect(g.passos.find((p) => p.alvo === 'lembretes-app')).toEqual({
       alvo: 'lembretes-app',
@@ -204,6 +204,11 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.versao).toBeGreaterThanOrEqual(7);
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
     expect(g.passos).toHaveLength(8); // e2e/manual.spec.ts conta 7 cliques em "Próximo" (Plano 28, T3: o passo "Buscar")
+  });
+  it('PD-137: o guia de Conteúdos ensina a anexar a arte do Canva (PDF na orientação, PNG/JPG na capa) e subiu para a versão 2', () => {
+    const g = GUIAS.find((x) => x.id === 'conteudos')!;
+    expect(g.versao).toBe(2);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('Baixe como PDF (para orientação) ou PNG/JPG (para a capa)');
   });
   it('Plano 29 (T3): Tarefas tem guia próprio (versão 1), antes de "configuracoes", para a lista, a nova e a tela da tarefa', () => {
     const g = GUIAS.find((x) => x.id === 'tarefas')!;
@@ -527,10 +532,10 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 26 (PR 1 e T11): os Relatórios têm guia próprio (versão 2, com o local e a recepção) nas seis seções, com os passos da spec §6.2; a impressão fica em SEM_AJUDA', () => {
     const g = GUIAS.find((x) => x.id === 'relatorios')!;
-    expect(g.versao).toBe(2);
+    expect(g.versao).toBe(3); // 3 = PD-135 (a aba Satisfação (NPS))
     expect(g.papeis).toEqual(['nutri', 'recepcao']);
     expect(g.titulo).toBe('Relatórios');
-    for (const rota of ['/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda', '/painel/relatorios/financeiro', '/painel/relatorios/ranking'])
+    for (const rota of ['/painel/relatorios', '/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/agenda', '/painel/relatorios/financeiro', '/painel/relatorios/ranking', '/painel/relatorios/nps'])
       expect(guiaDaRota(rota)?.id, rota).toBe('relatorios');
     for (const rota of ['/painel/relatorios/imprimir', '/painel/relatorios/outra', '/painel/relatoriosx']) expect(guiaDaRota(rota), rota).toBeNull();
     expect(g.passos).toEqual([
@@ -540,6 +545,13 @@ describe('conteúdo do manual (P08-10)', () => {
       { alvo: 'exportar', titulo: 'Baixar ou imprimir', texto: 'Baixe em CSV para planilha ou imprima e salve em PDF.' },
     ]);
     expect([g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => s.itens)].join(' ')).toMatch(/Local/);
+  });
+  it('PD-135: a aba "Satisfação (NPS)" no guia dos Relatórios (só da nutricionista) e a pesquisa nas Configurações (item e passo)', () => {
+    const rel = GUIAS.find((x) => x.id === 'relatorios')!;
+    expect(rel.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Satisfação (NPS)" é só da nutricionista');
+    const config = GUIAS.find((x) => x.id === 'configuracoes')!;
+    expect(config.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('"Enviar pesquisa de satisfação (NPS)" vem desligado');
+    expect(config.passos.find((p) => p.alvo === 'nps-config')?.titulo).toBe('Pesquisa de satisfação (NPS)');
   });
   it('precisaDoGuia: versão nova volta a pedir; concluído/dispensado na versão atual, não', () => {
     const g = GUIAS[0];
@@ -553,7 +565,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const alvos = g.passos.map((p) => p.alvo);
     const editor = alvos.indexOf('editor-plano');
     expect(alvos.slice(editor, editor + 4)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano']);
-    expect(g.versao).toBe(3); // 2 = Plano 17 (Lembretes no app); 3 = Plano 19
+    expect(g.versao).toBe(4); // 2 = Plano 17 (Lembretes no app); 3 = Plano 19; 4 = PD-134 ("Avisar por WhatsApp")
   });
 
   it('Plano 19 (Tarefa 5): guia novo "biblioteca-do-plano" (versão 1) nas telas da biblioteca; o passo dos perfis diz que a plataforma não traz valores prontos', () => {
@@ -576,7 +588,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(textos).toContain('"Incluir a observação"');
     expect(textos).toContain('"Sugerir equivalentes"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(18); // 18 = fechamento do Plano 26 (o cartão "Equipe"); 17 = Plano 19 T12 (USDA no resumo; +1 sobre a 16 do Google Agenda, Plano 29 PR 3)
+    expect(config.versao).toBe(19); // 19 = PD-135 (a pesquisa de satisfação); 18 = fechamento do Plano 26 (o cartão "Equipe"); 17 = Plano 19 T12 (USDA no resumo; +1 sobre a 16 do Google Agenda, Plano 29 PR 3)
     expect(config.ajuda.resumo).toContain('a biblioteca do plano (minhas refeições, listas de substituição e perfis de referência)');
     expect(config.ajuda.resumo).toContain('alimentos (TACO, USDA e os seus)');
   });
@@ -657,12 +669,12 @@ describe('conteúdo do manual (P08-10)', () => {
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
       agenda: 4,
       horarios: 3,
-      configuracoes: 18, // 18 no fechamento do Plano 26 (o cartão "Equipe"); 17 com 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
+      configuracoes: 19, // 19 = PD-135 (a pesquisa de satisfação); 18 no fechamento do Plano 26 (o cartão "Equipe"); 17 com 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 3, // 3 no fechamento do Plano 26 (a permissão do Financeiro da recepção); 2 no Plano 23
       pacientes: 4, // 3 no Plano 23; 4 na T9 do Plano 26 (o convite enviado pela nutricionista, com o e-mail conferido)
       prontuario: 5,
       boasVindas: 8, // 7 no Plano 29 ("Tarefas"); 5 no Plano 26 ("Relatórios" no menu); 6 no Plano 25 ("Mensagens" no menu, no lugar de "Dúvidas dos pacientes")
-      relatorios: 2, // 1 no PR 1; 2 na T11 (o filtro de local e a recepção)
+      relatorios: 3, // 1 no PR 1; 2 na T11 (o filtro de local e a recepção); 3 = PD-135 (a aba Satisfação (NPS))
     });
   });
   it('Plano 23: o guia da Agenda — local na Nova consulta, filtros, legenda, abas, Solicitações com a ressalva da chave, Aniversariantes e Locais', () => {
@@ -828,7 +840,7 @@ describe('Plano 26 (T8, RE-D42): manual guiado por papel', () => {
     expect(modelos.versao).toBe(3); // +1 sobre a main
     expect(modelos.passos.find((p) => p.alvo === 'imprimir-em-branco')?.texto).toContain('"Imprimir em branco"');
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
-    expect(config.versao).toBe(18); // 18 = fechamento do Plano 26 (o cartão "Equipe"); +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
+    expect(config.versao).toBe(19); // 19 = PD-135 (a pesquisa de satisfação); 18 = fechamento do Plano 26 (o cartão "Equipe"); +1 sobre a main (17 USDA, Plano 19 seed; Plano 28 fechou em 13; 14 "Formulários"; 15 Plano 19; 16 com o "Google Agenda")
     expect(config.passos.find((p) => p.alvo === 'cartoes-configuracoes')?.texto).toContain('"Formulários para imprimir"');
   });
 
@@ -889,3 +901,17 @@ describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatór
   });
 });
 
+
+describe('PD-134 (Opção A, 15/12/2026): "Avisar por WhatsApp" no guia do plano alimentar', () => {
+  it('versão 4, item novo em "Perguntas comuns" que cita o botão da tela, o limite de 6 h e a ausência de dado de saúde; sem passo novo', async () => {
+    const { MSG_AVISO_PLANO_WHATSAPP } = await import('@/modules/notificacoes/aviso-plano');
+    const g = GUIAS.find((x) => x.id === 'plano-alimentar')!;
+    expect(g.versao).toBe(4);
+    const item = g.ajuda.secoes.find((s) => s.titulo === 'Perguntas comuns')!.itens.find((i) => i.startsWith('"Avisar por WhatsApp"'))!;
+    expect(item).toBeTruthy();
+    expect(item).toContain(`"${MSG_AVISO_PLANO_WHATSAPP.botao}"`);
+    expect(item).toContain('6 horas');
+    expect(item).toContain('sem nenhum dado de saúde');
+    expect(g.passos.map((p) => p.alvo)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano', 'lembretes-app']);
+  });
+});

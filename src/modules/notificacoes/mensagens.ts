@@ -8,7 +8,9 @@ import { partesNoFuso, quandoComFuso, rotuloDoFuso } from '@/modules/agenda/fuso
 import { assinarLinkConsulta, urlDaConsulta } from '@/modules/agenda/link-consulta';
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
 import { linkDeOutroHorario } from '@/modules/agenda/link-outro-horario';
+import { MSG_NPS, TELA_DA_PESQUISA } from '@/modules/nps/constantes';
 import { telaDoPortal } from '@/modules/portal/link-portal';
+import { textoAvisoPlano } from './aviso-plano';
 import type { ContextoEnvio, LocalDoEnvio } from './enviar';
 
 export const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome;
@@ -58,6 +60,8 @@ export function linkDaConsulta(c: { consulta: AppointmentRow; tenant: TenantRow;
 export function emailDaNotificacao(c: ContextoEnvio, deps: { appUrl: string; chaveLinks: Buffer }): EmailMessage | null {
   const evento = c.n.tipo;
   // Plano 25 (RN-457, CS-440): sem consulta e sem conteúdo — nem o texto, nem o anexo; o nome profissional do carimbo (RN-475)
+  // PD-135 (RN-NPS-09): neutro — nem nota, nem consulta, nem dado de saúde; o link abre a pesquisa no app do consultório
+  if (evento === 'nps_pesquisa') return { tipo: 'nps_pesquisa', para: c.paciente.email, nome: primeiroNome(c.paciente.nome), consultorio: c.tenant.nomeExibicao, link: urlDoApp(deps.appUrl, telaDoPortal(TELA_DA_PESQUISA, c.tenant.id)) };
   if (evento === 'chat_mensagem') return { tipo: 'chat_mensagem', para: c.paciente.email, nome: primeiroNome(c.paciente.nome), nutri: c.tenant.nomeProfissional ?? c.tenant.nomeExibicao, link: urlDoApp(deps.appUrl, telaDoPortal('/p/mensagens', c.tenant.id)) };
   // Plano 23 (RN-432, RN-434, AG-D35): a mensagem de aniversário — o primeiro nome social (ou o de registro), o nome
   // profissional (ou o de exibição) e o link de saída: a página (corpo) e a rota de um clique (List-Unsubscribe)
@@ -123,11 +127,14 @@ export function textoConviteWhatsapp(o: { nome: string; nutri: string; email: st
  * assinado da consulta (confirmar, cancelar, remarcar) nem o link da chamada online: os dois vão só no e-mail, e o texto
  * diz para qual e-mail (mascarado, como no convite). O endereço do consultório fica (não dá acesso a nada).
  */
-export function textoWhatsapp(c: ContextoEnvio): string | null {
+export function textoWhatsapp(c: ContextoEnvio, deps?: { appUrl: string }): string | null {
   if (c.n.tipo === 'chat_mensagem' || c.n.tipo === 'recado') return null; // Plano 25: nada do chat por WhatsApp (CS-440)
   if (c.n.conteudoSelado) return openSecret(c.n.conteudoSelado, FINALIDADE_CONTEUDO);
   if (c.n.tipo === 'resposta_confirmacao') return 'Presença confirmada. Até lá!';
   if (c.n.tipo === 'convite_paciente') return textoConviteWhatsapp({ nome: c.paciente.nome, nutri: c.tenant.nomeExibicao, email: c.paciente.email });
+  // PD-134 (Opção A, decisão do dono de 15/12/2026): o aviso do plano é a exceção ao "nada de endereço de acesso" acima — leva
+  // o link do app (/p/plano, que pede login: não é credencial, sem token), nunca o plano. Montado no envio, com os nomes atuais
+  if (c.n.tipo === 'plano_novo') return deps ? textoAvisoPlano({ primeiroNome: primeiroNome(c.paciente.nome), consultorio: c.tenant.nomeExibicao, appUrl: deps.appUrl, tenantId: c.tenant.id }) : null;
   if (!c.consulta) return null;
   const d = dadosDaConsulta({ consulta: c.consulta, tenant: c.tenant, local: c.local }); // o endereço do local, nunca o nome nem a sala
   const nome = primeiroNome(c.paciente.nome);
@@ -169,6 +176,8 @@ const AVISOS_DO_PORTAL: Record<string, { corpo: string; tela: string }> = {
   recado: { corpo: TEXTOS_AVISO.push.recado, tela: '/p/mensagens' },
   // Plano 27 (RN-526, CS-521): neutro — nem o nome do questionário nem as perguntas; o toque abre Hoje, com o card
   questionario_novo: { corpo: 'Sua nutricionista enviou um questionário para você responder.', tela: '/p/inicio' },
+  // PD-135 (RN-NPS-09): neutro — nem nota, nem consulta; o toque abre a pesquisa
+  nps_pesquisa: { corpo: MSG_NPS.push, tela: TELA_DA_PESQUISA },
 };
 
 /**

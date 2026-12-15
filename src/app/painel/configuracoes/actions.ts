@@ -9,6 +9,7 @@ import { pedirModelos } from '@/modules/ia/modelos-sugeridos';
 import { configIA } from '@/modules/ia/modo';
 import { ativarIaNutri, desativarIaNutri, IaNutriError } from '@/modules/ia/nutri-paciente/participacao';
 import { PedidoIaError } from '@/modules/ia/tarefas';
+import { definirPesquisaNps } from '@/modules/nps/configuracao';
 import { definirRecebimentoDeExames } from '@/modules/plataforma/recebimento-exames';
 
 export type AtivarIaState = { erro?: string };
@@ -62,6 +63,17 @@ export async function definirRecebimentoAction(fd: FormData): Promise<void> {
   await definirRecebimentoDeExames(ctx, fd.get('receberExames') === 'on');
   revalidatePath('/painel', 'layout'); // o menu ("Exames recebidos") depende do recebimento ligado
   redirect('/painel/configuracoes?exames=salvo');
+}
+
+/**
+ * PD-135 (RN-NPS-01): liga/desliga "Enviar pesquisa de satisfação (NPS)". O consultório vem da sessão, nunca do formulário; o
+ * retorno vai pela URL (`?nps=salva`) e aparece na seção, em `role="status"` (a âncora leva a ela).
+ */
+export async function definirNpsAction(fd: FormData): Promise<void> {
+  const { ctx } = await requireNutri('/painel/configuracoes');
+  await definirPesquisaNps(ctx, fd.get('enviarNps') === 'on');
+  revalidatePath('/painel/configuracoes');
+  redirect('/painel/configuracoes?nps=salva#nps-titulo');
 }
 
 /**
