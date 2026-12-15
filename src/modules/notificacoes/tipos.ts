@@ -11,7 +11,9 @@ export type TipoNotificacao =
   | 'chat_mensagem' | 'recado'
   // Plano 23 (§9.8): a mensagem de aniversário (T10) e o aviso do pedido não confirmado (recusa e vencimento, RN-428)
   | 'aniversario' | 'pedido_nao_confirmado'
-  | 'questionario_novo';
+  | 'questionario_novo'
+  // PD-135 (RN-NPS-09): o aviso da pesquisa de satisfação (e-mail e push neutros)
+  | 'nps_pesquisa';
 export type StatusNotificacao = 'pendente' | 'enviando' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'ignorada';
 export type MotivoIgnorada =
   | 'prazo_passado' | 'horario_silencioso' | 'consulta_cancelada' | 'consulta_remarcada' | 'consulta_encerrada' | 'paciente_inativo' | 'tenant_suspenso'
@@ -46,6 +48,7 @@ export const ROTULO_TIPO: Record<TipoNotificacao, string> = {
   aniversario: 'Mensagem de aniversário',
   pedido_nao_confirmado: 'Pedido de consulta não confirmado',
   questionario_novo: 'Questionário',
+  nps_pesquisa: 'Pesquisa de satisfação',
 };
 export const ROTULO_CANAL: Record<Canal, string> = { email: 'E-mail', whatsapp: 'WhatsApp', push: 'Notificação no app' };
 export const ROTULO_MOTIVO: Record<MotivoIgnorada, string> = {
@@ -127,6 +130,8 @@ export const TIPOS_DA_AGENDA = [
  * negada à recepção; não é aviso da consulta).
  * Plano 27 (0136): `questionario_novo` (aviso do questionário pré-consulta ao paciente) fica fora: aviso do portal.
  * Plano 25 (0132): `chat_mensagem` e `recado` ficam fora (spec do 25, §13 e CH-D33: a recepção não vê conversa nem recado).
+ * PD-135 (0167, RN-NPS-11): `nps_pesquisa` (aviso da pesquisa de satisfação ao paciente) fica fora: a recepção não lê nem grava
+ * nada da pesquisa, nem o aviso.
  */
 export const TIPOS_FORA_DA_RECEPCAO = [
   'convite_paciente',
@@ -143,4 +148,5 @@ export const TIPOS_FORA_DA_RECEPCAO = [
   'chat_mensagem',
   'recado',
   'questionario_novo',
+  'nps_pesquisa',
 ] as const satisfies readonly TipoDoCheck[];

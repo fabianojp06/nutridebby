@@ -239,6 +239,7 @@ export const PACIENTE_ESCREVE: Record<string, { comandos: readonly ComandoEscrit
   chat_mensagens: { comandos: ['insert'], motivo: 'Plano 25 (US-443, RN-443): o paciente envia na própria conversa liberada e não pausada — política paciente_chat_envio e gatilho chat_mensagens_regras; UPDATE, DELETE e TRUNCATE revogados' },
   chat_leituras: { comandos: ['insert', 'update'], motivo: 'Plano 25 (RN-448): o paciente avança o próprio marcador de leitura — políticas paciente_leitura_propria_insert/_update' },
   opinioes: { comandos: ['insert', 'update', 'delete'], motivo: 'Plano 28 (RN-574, RN-580): o paciente cria, altera e apaga a própria opinião (gatilho opinioes_regras)' },
+  nps_envios: { comandos: ['update'], motivo: 'PD-135 (RN-NPS-05): o paciente com conta responde ou dispensa a própria pesquisa de satisfação aberta, antes de expira_em — só enviada → respondida/dispensada, nota e motivo conferidos (gatilho nps_envios_regras, política paciente_nps_com_conta); INSERT só pelo worker; DELETE e TRUNCATE revogados' },
 };
 
 /** B-5 (P06-12): o texto que o Postgres guarda da negação de app_deny_paciente_escrita, sem espaços e parênteses. */
@@ -637,6 +638,8 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_opinioes_resumo: { decisao: 'recusa', motivo: 'Plano 28 (spec §9.6): devolve vazio ou falso fora de `paciente`/`publico`' },
   // Spec 25 v0.5 (CH-D85, 0165): a auditoria da foto no balão por janela; a conversa é negada à recepção (CH-D71)
   app_audit_ler_na_janela: { decisao: 'recusa', motivo: 'Plano 25 v0.5 (CH-D85): só a sessão nutri e a de paciente com conta, do próprio paciente; a recepção recebe 42501' },
+  // PD-135 (NPS, RN-NPS-11): nps_envios é negada à recepção; o gatilho devolve NEW para ela e a recepcao_negada recusa
+  app_nps_envios_regras: { decisao: 'não se aplica', motivo: 'PD-135 (RN-NPS-11): nps_envios negada à recepção (o gatilho devolve NEW e a recepcao_negada recusa)' },
 };
 
 /** Regex do Postgres (ARE) do que conta como "olhar o papel" (RN-511). */

@@ -310,6 +310,9 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
   // Plano 28 (spec §9.2, SP-D51): semeada pelo dono (PAPEL_DA_FABRICA); nos testes negativos a recusa vem da política da
   // própria tabela (fora de COM_MAE)
   opinioes: (t, p) => sql`insert into opinioes (tenant_id, patient_id, nota, nome_no_site) values (${t}, ${p}, 5, 'Paciente')`,
+  // PD-135 (NPS): semeada pelo dono (PAPEL_DA_FABRICA 'dono'): o gatilho nps_envios_regras só deixa o worker inserir, com o
+  // titular com conta e a consulta realizada; a pesquisa aberta, sem consulta, para a P2 responder (UPDATE_DO_PACIENTE)
+  nps_envios: (t, p) => sql`insert into nps_envios (tenant_id, patient_id, expira_em) values (${t}, ${p}, now() + interval '14 days')`,
   // Plano 19: biblioteca do consultório (staff_only). Nome único por tenant e a fábrica roda duas vezes por tenant: nome aleatório.
   // As filhas criam a mãe no mesmo comando (COM_MAE); os itens usam o alimento 3 da TACO (FK RESTRICT para foods).
   referencias_nutrientes: (t) =>
@@ -342,7 +345,7 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
  * Papel do beforeAll quando a equipe não pode semear a tabela (as fábricas rodam como `nutri` por padrão). `'dono'`: o laço
  * roda a fábrica pelo `owner.pool`, no contexto vazio (Plano 27: metas_registros_regras recusa nutri e worker).
  */
-const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina_envios: 'worker', metas_registros: 'dono', chat_leituras: 'paciente', google_agenda_eventos: 'worker', opinioes: 'dono' };
+const PAPEL_DA_FABRICA: Record<string, TenantRole | 'dono'> = { lembretes_rotina_envios: 'worker', metas_registros: 'dono', chat_leituras: 'paciente', google_agenda_eventos: 'worker', opinioes: 'dono', nps_envios: 'dono' };
 // Plano 28 (SP-D51): `opinioes` é semeada pelo dono ('dono'): o gatilho opinioes_regras recusa a equipe e a sessão de paciente
 // exigiria site ligado, idade e atendimento de cada paciente.
 /** Tabelas append-only: UPDATE/DELETE já são negados por permissão. */
@@ -371,7 +374,8 @@ const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autoriza
 // (CH-D70) — DELETE revogado (a linha do consultório)
 // Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros — DELETE revogado (prontuário: nada se apaga)
 // Plano 26: equipe_membros — a recepção é desativada, nunca apagada (RE-D28): DELETE e TRUNCATE revogados
-const SEM_DELETE = new Set(['opinioes', 'equipe_membros', 'google_agenda_conexoes', 'google_agenda_eventos', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
+// PD-135: nps_envios — DELETE e TRUNCATE revogados (a pesquisa expira ou é anonimizada, nunca se apaga)
+const SEM_DELETE = new Set(['nps_envios', 'opinioes', 'equipe_membros', 'google_agenda_conexoes', 'google_agenda_eventos', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * R4 do pre-flight (Plano 11): em ia_uso o DELETE é negado por permissão (REVOKE) antes da RLS, para qualquer contexto —
  * inclusive o publico, que não vê linha nenhuma. Em ia_tarefas o publico não vê linha: o gatilho (por linha) nem dispara.
@@ -381,7 +385,7 @@ const SEM_DELETE = new Set(['opinioes', 'equipe_membros', 'google_agenda_conexoe
 // Plano 25: chat_conversas, chat_leituras e chat_avisos_nutri também (0133).
 // Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros também.
 // Plano 26: equipe_membros também (rls_recepcao).
-const DELETE_REVOGADO = new Set(['equipe_membros', 'ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
+const DELETE_REVOGADO = new Set(['nps_envios', 'equipe_membros', 'ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * D19 (Plano 10A): os gatilhos de imutabilidade (0091, T2) — app_documento_imutavel, o das notas e app_codigo_acesso_regras
  * (colunas do código do link, R1 do pre-flight) — recusam mudar tenant_id/patient_id com 42501 ANTES do WITH CHECK da RLS
@@ -427,6 +431,9 @@ const IMUTAVEIS = new Set([
   'anthropometry',
   // Plano 21: energy_calcs_imutavel (0157) recusa qualquer mudança com 42501 antes da RLS (RN-366)
   'energy_calcs',
+  // PD-135: nps_envios_regras recusa colunas fixas com 42501; mover o tenant ou o titular para fora da sessão cai na RLS
+  // (RETURN NEW antecipado), e o `negado` aceita as duas
+  'nps_envios',
   // Plano 28 (SP-D51): `opinioes` fica FORA desta lista — mover para outro tenant ou paciente cai na RLS ("row-level
   // security") pelo RETURN NEW antecipado do opinioes_regras; o 42501 do próprio gatilho (a nutri movendo patient_id, id ou
   // created_at dentro do tenant, o caso que a RLS não barra) está em src/modules/site/banco.test.ts
@@ -456,7 +463,8 @@ const SO_APAGA: Record<string, SQL> = {
                 and not exists (select 1 from recordatorios r where r.tenant_id = patients.tenant_id and r.patient_id = patients.id)
                 and not exists (select 1 from metas_paciente m where m.tenant_id = patients.tenant_id and m.patient_id = patients.id)
                 and not exists (select 1 from metas_registros m where m.tenant_id = patients.tenant_id and m.patient_id = patients.id)
-                and not exists (select 1 from opinioes o where o.tenant_id = patients.tenant_id and o.patient_id = patients.id)`,
+                and not exists (select 1 from opinioes o where o.tenant_id = patients.tenant_id and o.patient_id = patients.id)
+                and not exists (select 1 from nps_envios n where n.tenant_id = patients.tenant_id and n.patient_id = patients.id)`,
   // Plano 20: a categoria com lançamento não se apaga (FK NO ACTION de fin_lancamentos, que está em SEM_DELETE) e "Consultas"
   // (chave preenchida) nunca (gatilho fin_categorias_fixas)
   fin_categorias: sql`chave is null and not exists (select 1 from fin_lancamentos f where f.tenant_id = fin_categorias.tenant_id and f.categoria_id = fin_categorias.id)`,
@@ -562,7 +570,7 @@ const COLUNA_TITULAR: Record<string, string> = { patients: 'id' };
  * Plano 25 (CH-D58): o mesmo em chat_conversas e chat_leituras (DELETE revogado, 42501 antes da RLS);
  * a prova está em src/modules/mensagens/banco.test.ts
  */
-const SEM_DELETE_DO_PACIENTE = new Set(['patients', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros', 'chat_conversas', 'chat_leituras']);
+const SEM_DELETE_DO_PACIENTE = new Set(['nps_envios', 'patients', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros', 'chat_conversas', 'chat_leituras']);
 
 const colunaTitular = async (t: string): Promise<string | null> => {
   if (COLUNA_TITULAR[t]) return COLUNA_TITULAR[t];
@@ -661,6 +669,8 @@ const UPDATE_DO_PACIENTE: Record<string, SQL> = {
   chat_leituras: sql`lida_ate = lida_ate`,
   // Plano 28: o paciente altera a própria opinião (gatilho opinioes_regras, T4b)
   opinioes: sql`comentario = 'alterado'`,
+  // PD-135: o paciente com conta responde a própria pesquisa aberta (gatilho nps_envios_regras)
+  nps_envios: sql`status = 'respondida', nota = 10`,
 };
 
 const contarPaciente = async (t: string, col: string, tenantId: string, patientId: string) =>
