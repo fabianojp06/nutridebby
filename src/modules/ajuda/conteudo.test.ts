@@ -205,6 +205,11 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(g.passos.find((p) => p.alvo === 'menu')?.texto).toContain('Agenda, Tarefas,');
     expect(g.passos).toHaveLength(8); // e2e/manual.spec.ts conta 7 cliques em "Próximo" (Plano 28, T3: o passo "Buscar")
   });
+  it('PD-137: o guia de Conteúdos ensina a anexar a arte do Canva (PDF na orientação, PNG/JPG na capa) e subiu para a versão 2', () => {
+    const g = GUIAS.find((x) => x.id === 'conteudos')!;
+    expect(g.versao).toBe(2);
+    expect(g.ajuda.secoes.flatMap((s) => s.itens).join(' ')).toContain('Baixe como PDF (para orientação) ou PNG/JPG (para a capa)');
+  });
   it('Plano 29 (T3): Tarefas tem guia próprio (versão 1), antes de "configuracoes", para a lista, a nova e a tela da tarefa', () => {
     const g = GUIAS.find((x) => x.id === 'tarefas')!;
     expect(g.versao).toBe(1);
