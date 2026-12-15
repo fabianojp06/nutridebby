@@ -3,7 +3,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { contraste } from '@/lib/tema/contraste';
 import { MSG_OPINIAO_PACIENTE } from '@/modules/site/constantes';
 import { emitirReceita, entrarComoDocs } from './documentos';
-import { entrarComo } from './helpers';
+import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { avaliar, entradasDoPlano, marcarParaPaciente, pacienteNoPortal, publicarPlanoDoDia } from './portal';
@@ -31,7 +31,7 @@ const LINK_LONGO = 'https://exemplo.com.br/receitas/lanche-integral-com-frutas-v
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000); // a receita passa pelo worker duas vezes (o PDF preparado e o PDF digitalizado); a IA Nutri, uma
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.10.21', devices['Desktop Chrome']); // o painel, em tela de computador
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   paciente = await pacienteNoPortal(browser, nutri, '10.9.10.22');
   // Plano 16 (revisão do plano, achado 21): o "Almoço" daqui a 30 min — o mural de Hoje tem a refeição (e o "Comi assim")
   // qualquer que seja a hora do CI (com 12:00, só entre 10:30 e 23:59)

@@ -1167,12 +1167,19 @@
     {
       "idx": 166,
       "version": "7",
+      "when": 1797295583778,
+      "tag": "0166_aviso_plano_whatsapp_cota",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
       "when": 1797296056556,
       "tag": "0167_nps_envios",
       "breakpoints": true
     },
     {
-      "idx": 167,
+      "idx": 168,
       "version": "7",
       "when": 1797296065874,
       "tag": "0168_rls_nps_envios",

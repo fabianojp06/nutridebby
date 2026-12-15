@@ -32,7 +32,7 @@ const DE = mesAntes(2);
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150_000);
   nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.36.1');
-  await expect(nutri).toHaveURL(/\/painel$/);
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
   // Antes de todos os testes (não só do Ranking): a Agenda, a impressão e o Ranking precisam de ao menos uma consulta no
   // período; "ontem" cai sempre entre DE e ATUAL.
   // uma consulta realizada ontem, num horário sorteado de madrugada (o consultório é compartilhado: sem colisão com as

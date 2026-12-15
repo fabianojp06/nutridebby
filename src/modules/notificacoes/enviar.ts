@@ -83,6 +83,8 @@ export function motivoParaIgnorar(c: ContextoEnvio): Resultado | null {
   // Plano 25 (RN-456, CH-D62): o paciente já leu tudo o que a equipe mandou — compara com as mensagens não lidas, não com a
   // data do aviso (a mensagem que chegou depois da leitura, com o e-mail agrupado ainda pendente, mantém o e-mail)
   if (ehAvisoDoChat(c.n.tipo) && c.chatNaoLido === false) return ignorar('mensagem_lida');
+  // PD-134: o aviso do plano por WhatsApp só leva o link do app — o paciente que ainda não tem conta (ou a perdeu) não recebe
+  if (c.n.tipo === 'plano_novo' && c.n.canal === 'whatsapp' && !c.paciente.userId) return ignorar('sem_acesso_app');
   // Plano 23 (§4.3, RN-428): o "pedido não confirmado" só sai com a consulta cancelada (recusa ou vencimento); AG-D81: e só
   // antes do horário pedido — "escolha outro horário" para um horário que já passou (o aviso esperou o fim do silêncio, ou o
   // worker parou) confunde
@@ -154,7 +156,7 @@ async function enviarWhatsapp(c: ContextoEnvio, deps: DepsEnvio): Promise<Result
   if (!conexao || conexao.estado !== 'conectada') return ignorar('whatsapp_desconectado');
   if (!c.paciente.whatsappOptinEm || c.paciente.whatsappOptoutEm) return ignorar('sem_optin'); // INT-01: opt-in antes de qualquer mensagem
   if (!c.paciente.telefoneE164) return ignorar('sem_telefone');
-  const texto = textoWhatsapp(c);
+  const texto = textoWhatsapp(c, deps);
   if (!texto) return { status: 'falhou', erro: 'sem_modelo' };
   let r: ResultadoEnvio;
   try {
