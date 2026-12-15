@@ -450,7 +450,8 @@ Tabela `notifications` (migrations `0052`, `0053`, `0054`, `0062`, `0068`, `0069
 | `resposta_confirmacao`, `resposta_remarcar` | WhatsApp (e e-mail no "2") | webhook (5.4.2) | não |
 | `push_teste` | push | `inscreverAparelho` (P06 D7) | — |
 | `comentario_diario` | push | `avisarComentario` (P06 D13) | — |
-| `plano_novo` | push (+ e-mail pela fila `email`) | `avisarPlanoNovo` (P06 D24) | — |
+| `plano_novo` | push (+ e-mail pela fila `email`) | `avisarPlanoNovo` (P06 D24), automático na publicação | — |
+| `plano_novo` | WhatsApp | `avisarPlanoPorWhatsapp` (PD-134, manual, botão "Avisar por WhatsApp"; 5.3.10) | sim |
 | `conteudo_novo` | push | `avisarConteudoNovo` (P07 D5) | — |
 
 Chave única: índice parcial `notifications_versao_unique` em (`appointment_id`, `canal`, `tipo`, `inicio_consulta`)
@@ -560,8 +561,10 @@ parado, conta reativada à noite). `segurarAtrasados`, na 1ª tentativa:
 Arquivo `src/modules/notificacoes/whatsapp/cota.ts`.
 
 - É **limite de uso** (protege o número contra bloqueio), não de custo. Padrão `tenants.wa_cota_mensal = 500`.
-- Conta `CONTA_COTA` = `lembrete_24h`, `lembrete_2h`, `convite_paciente` aceitos pela Evolution (`enviada_em`) no mês
-  civil do fuso do tenant (`usoDoMes`). As respostas "1"/"2" (`FORA_DA_COTA`) seguem o ritmo, mas não a cota.
+- Conta `CONTA_COTA` = `lembrete_24h`, `lembrete_2h`, `convite_paciente` e (PD-134, migration `0166`) `plano_novo` —
+  só no canal `whatsapp` — aceitos pela Evolution (`enviada_em`) no mês civil do fuso do tenant (`usoDoMes`). A métrica
+  `mensagens_whatsapp_mes` do admin (`admin_tenant_metrics()`, refeita na `0166`) conta a mesma lista
+  (`src/modules/plataforma/metricas.test.ts`). As respostas "1"/"2" (`FORA_DA_COTA`) seguem o ritmo, mas não a cota.
 - Na reserva (`escolherWhatsapp`), o uso conta também as `enviando`. Com saldo, a volta reserva no máximo o saldo; o
   resto fica `pendente` e é recontado na volta seguinte. Só vira `cota_esgotada` quando o uso já chegou a 100%.
 - 80% → `avisarSeChegou80`: um e-mail "Você usou 80% dos WhatsApps do mês" por mês (`whatsapp_conexoes.aviso_cota_mes`),
@@ -817,6 +820,40 @@ refeições de cada dia (seg–sex e sáb–dom não se somam). Os **avisos de h
 aviso numa segunda (divergência #28).
 
 ---
+
+### 5.3.10 Aviso do plano alimentar por WhatsApp (PD-134, proposta 1, Opção A)
+
+Decisão do dono de 15/12/2026 (backlog PD-134): a nutricionista pode avisar o paciente, por WhatsApp, de que o plano
+publicado mudou. **Só o aviso com o link do app** — a Opção B (o PDF anexado, canal não oficial Evolution/Baileys) não entrou.
+
+- **Tipo reaproveitado.** `plano_novo` já existia (push + e-mail automáticos na publicação, `avisarPlanoNovo`,
+  `src/modules/portal/avisos.ts`). O aviso por WhatsApp é a mesma `plano_novo` no canal `whatsapp`, **manual**: sem tipo
+  novo no CHECK `notifications_tipo_valido` e sem mudança na política da recepção (`plano_novo` já está em
+  `TIPOS_FORA_DA_RECEPCAO`: a recepção não lê nem grava o aviso, e a tela do plano é `requireNutri`).
+- **Fluxo.** Botão "Avisar por WhatsApp" na tela do plano publicado (`SecaoAvisoWhatsapp`,
+  `src/app/painel/pacientes/[id]/plano-alimentar/aviso-whatsapp.tsx`; só com `plano.status = 'publicado'` e o paciente não
+  bloqueado) → `avisarPorWhatsappAction` (`actions.ts`, `requireNutri`) → `avisarPlanoPorWhatsapp`
+  (`src/modules/plano-alimentar/aviso-whatsapp.ts`, só a sessão `nutri`): trava o paciente (`carregarPacienteParaEscrita`),
+  confere o plano publicado do paciente da URL (só colunas de controle, sem `auditRead`), os motivos e o limite, grava a
+  linha (`agendada_para` = agora, ou as 08:00 no horário silencioso — não é resposta a uma ação do paciente) e o
+  `recordAudit` (`criar`, entidade `plano_aviso_whatsapp`, `entidade_id` = o plano; "Avisou o plano por WhatsApp" no
+  Histórico) e chama `dispararEnvio`. O envio é do motor (5.3.5): conexão, opt-in, telefone, cota e ritmo conferidos de novo
+  na hora; nada fora do módulo de notificações chama a Evolution.
+- **Texto** (`MSG_AVISO_PLANO_WHATSAPP.texto`, `src/modules/notificacoes/aviso-plano.ts`, arquivo puro): "{nome de exibição}:
+  olá, {primeiro nome}! Seu plano alimentar foi atualizado. Abra no app: {APP_URL}/p/plano?v={tenant}". Montado no envio
+  (`textoWhatsapp(c, deps)`, sem `conteudo_selado`) e igual à prévia da tela. Nenhum dado de saúde (alimento, quantidade,
+  peso, meta). É a exceção, decidida pelo dono, ao "nada de endereço de acesso no WhatsApp" (convite e lembretes): o link
+  só abre o portal, que pede login — não é credencial, não leva token.
+- **Motivos** (`motivoParaNaoAvisar`, na ordem do motor): `whatsapp_desligado`, `whatsapp_desconectado`, `paciente_inativo`,
+  `sem_acesso_app` (novo, paciente sem conta: o link não serve; também no motor, `motivoParaIgnorar`, para a conta perdida
+  depois do clique), `sem_optin`, `sem_telefone`, `cota_esgotada` (uso do mês com as `enviando`). A tela desabilita o botão
+  com o texto (`aria-describedby`); a ação recusa com o mesmo texto e não grava nada.
+- **Limite.** No máximo 1 aviso por plano a cada 6 h (`JANELA_AVISO_PLANO_WHATSAPP_MS`): conta o último `plano_novo`/`whatsapp`
+  do paciente criado depois do `publicado_em` da versão e que não ficou `ignorada`. Versão nova publicada pode ser avisada já.
+- **Testes.** `src/modules/notificacoes/aviso-plano.test.ts` (texto, motivos, limite, cota), `src/modules/plano-alimentar/aviso-whatsapp.test.ts`
+  (banco: linha, registro, limite por plano, motivos, cota, silêncio, papéis, RLS da recepção, envio pelo provedor falso),
+  `src/app/painel/pacientes/[id]/plano-alimentar/aviso-whatsapp-action.test.ts` (sessão, recepção, outro paciente/consultório)
+  e `aviso-whatsapp.test.ts` (a seção, renderToStaticMarkup). Sem E2E: o envio imediato depende da hora (silêncio 21h–8h).
 
 ## 5.4 Canais
 

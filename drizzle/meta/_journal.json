@@ -1163,6 +1163,13 @@
       "when": 1797224609509,
       "tag": "0165_audit_ler_na_janela",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1797295583778,
+      "tag": "0166_aviso_plano_whatsapp_cota",
+      "breakpoints": true
     }
   ]
 }

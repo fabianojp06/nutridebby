@@ -82,7 +82,7 @@ export const GUIAS: readonly Guia[] = [
   {
     id: 'plano-alimentar',
     // Plano 14B-2: item da IA sem subir a versão (depende da liberação, como no Plano 11)
-    versao: 3, // Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana
+    versao: 4, // Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana; 4 = PD-134: "Avisar por WhatsApp"
     // Plano 27 (T7b): o padrão já cobre a seção Metas e o registro da meta (`plano-alimentar/metas/{id}`); o passo da seção
     // Metas e a versão + 1 entram na Tarefa 10
     padrao: new RegExp(`^/painel/pacientes/${ID}/plano-alimentar(/.*)?$`),
@@ -98,6 +98,8 @@ export const GUIAS: readonly Guia[] = [
             'O PDF do plano fica pronto em alguns segundos depois de publicar.',
             '"Gerar rascunho com IA": informe a meta, os macronutrientes e as refeições; a IA escolhe alimentos da TACO e da sua tabela, e todas as contas são do sistema. O plano publicado leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
             'Lembretes no app: cada paciente recebe no máximo 24 lembretes por dia, sempre entre 6h e 22h no fuso do consultório. A tela não deixa salvar acima disso; se um plano novo passar do limite, os lembretes de menor prioridade (a água primeiro) ficam de fora naquele dia.',
+            // PD-134 (Opção A, decisão do dono de 15/12/2026): o aviso do plano por WhatsApp
+            '"Avisar por WhatsApp" (no plano publicado): o paciente recebe só um aviso com o link do app, sem o plano e sem nenhum dado de saúde; ele entra com a senha para ver. Precisa de telefone, autorização de WhatsApp, acesso ao app e o WhatsApp do consultório conectado; conta na cota do mês. Cada plano pode ser avisado no máximo uma vez a cada 6 horas, e das 21h às 8h o aviso sai às 8h.',
           ],
         },
       ],

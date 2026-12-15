@@ -19,7 +19,9 @@ export type MotivoIgnorada =
   | 'convite_aceito'
   | 'mensagem_lida'
   // Plano 23: sem autorização de aniversário (T10); aviso de consulta que ainda é pedido (`solicitada`, §4.3)
-  | 'sem_autorizacao' | 'consulta_nao_aceita';
+  | 'sem_autorizacao' | 'consulta_nao_aceita'
+  // PD-134 (aviso do plano por WhatsApp, 15/12/2026): o paciente sem conta no app — o aviso só leva o link do app
+  | 'sem_acesso_app';
 
 export const ehLembrete = (t: string): t is TipoLembrete => t === 'lembrete_24h' || t === 'lembrete_2h';
 
@@ -67,6 +69,7 @@ export const ROTULO_MOTIVO: Record<MotivoIgnorada, string> = {
   mensagem_lida: 'mensagem já lida',
   sem_autorizacao: 'sem autorização de mensagem de aniversário',
   consulta_nao_aceita: 'pedido de consulta ainda não aceito',
+  sem_acesso_app: 'paciente sem acesso ao app',
 };
 
 /** O motivo de não envio em texto ("consulta cancelada"…); motivo que o código não conhece não quebra a tela. */

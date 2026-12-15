@@ -9,6 +9,7 @@ import { assinarLinkConsulta, urlDaConsulta } from '@/modules/agenda/link-consul
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
 import { linkDeOutroHorario } from '@/modules/agenda/link-outro-horario';
 import { telaDoPortal } from '@/modules/portal/link-portal';
+import { textoAvisoPlano } from './aviso-plano';
 import type { ContextoEnvio, LocalDoEnvio } from './enviar';
 
 export const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome;
@@ -123,11 +124,14 @@ export function textoConviteWhatsapp(o: { nome: string; nutri: string; email: st
  * assinado da consulta (confirmar, cancelar, remarcar) nem o link da chamada online: os dois vão só no e-mail, e o texto
  * diz para qual e-mail (mascarado, como no convite). O endereço do consultório fica (não dá acesso a nada).
  */
-export function textoWhatsapp(c: ContextoEnvio): string | null {
+export function textoWhatsapp(c: ContextoEnvio, deps?: { appUrl: string }): string | null {
   if (c.n.tipo === 'chat_mensagem' || c.n.tipo === 'recado') return null; // Plano 25: nada do chat por WhatsApp (CS-440)
   if (c.n.conteudoSelado) return openSecret(c.n.conteudoSelado, FINALIDADE_CONTEUDO);
   if (c.n.tipo === 'resposta_confirmacao') return 'Presença confirmada. Até lá!';
   if (c.n.tipo === 'convite_paciente') return textoConviteWhatsapp({ nome: c.paciente.nome, nutri: c.tenant.nomeExibicao, email: c.paciente.email });
+  // PD-134 (Opção A, decisão do dono de 15/12/2026): o aviso do plano é a exceção ao "nada de endereço de acesso" acima — leva
+  // o link do app (/p/plano, que pede login: não é credencial, sem token), nunca o plano. Montado no envio, com os nomes atuais
+  if (c.n.tipo === 'plano_novo') return deps ? textoAvisoPlano({ primeiroNome: primeiroNome(c.paciente.nome), consultorio: c.tenant.nomeExibicao, appUrl: deps.appUrl, tenantId: c.tenant.id }) : null;
   if (!c.consulta) return null;
   const d = dadosDaConsulta({ consulta: c.consulta, tenant: c.tenant, local: c.local }); // o endereço do local, nunca o nome nem a sala
   const nome = primeiroNome(c.paciente.nome);
