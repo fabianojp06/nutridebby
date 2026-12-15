@@ -498,7 +498,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 21 (AF-D54): o guia "avaliacao-fisica" v2 vale para Antropometria, Gasto energético e Evolução (e subrotas), antes do prontuário, que fica na versão 3', () => {
     const g = GUIAS.find((x) => x.id === 'avaliacao-fisica')!;
-    expect(g.versao).toBe(5); // 5 = aba Composição (14/12/2026; +1 sobre a main); 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
+    expect(g.versao).toBe(6); // 6 = relatório de composição corporal em PDF (Entrega 2, 14/12/2026; a Entrega 1 usa a 5); 4 = ligação da P-08 (13/12/2026: fórmulas de gasto, atividades e teto; +1 sobre a main); 3 = fechamento (T12); 2 = T11 (o gasto energético; só acrescenta)
     expect(GUIAS.findIndex((x) => x.id === 'avaliacao-fisica')).toBe(GUIAS.findIndex((x) => x.id === 'prontuario') - 1);
     for (const sub of ['antropometria', `antropometria/${UUID}`, `antropometria/${UUID}/editar`, `antropometria/${UUID}/versoes`, 'gasto-energetico', 'evolucao', 'composicao']) {
       expect(guiaDaRota(`/painel/pacientes/${UUID}/${sub}`)?.id, sub).toBe('avaliacao-fisica');
@@ -889,7 +889,7 @@ describe('Plano 21B (T11, US-648, RN-666, LB-D31): o item da leitura do relatór
   it('ligada a função, o item entra em "Perguntas comuns" sem subir a versão por si (a 4 vem da ligação do gasto) e sem passo de tour para o painel', () => {
     expect(LEITURA_BIOIMPEDANCIA.liberada).toBe(true); // PR 4: ligada, e o guia diz o que a tela mostra
     expect(perguntas()).toContain(ITEM_GUIA_LEITURA_BIA);
-    expect(guia().versao).toBe(5); // 3 do Plano 21 + 1 da ligação das fórmulas de gasto (13/12/2026) + 1 da aba Composição (14/12/2026); o item da BIA não subiu a versão
+    expect(guia().versao).toBe(6); // 3 do Plano 21 + 1 da ligação das fórmulas de gasto (13/12/2026) + a Entrega 1 (5) + o relatório de composição em PDF (6); o item da BIA não subiu a versão
     expect(guia().passos.map((p) => p.alvo)).not.toContain('leitura-bia');
   });
 });

@@ -65,6 +65,8 @@ import { esperarVersaoDoSchema, versaoAplicada, versaoEsperada } from './versao-
 import { urlDoApp } from '@/lib/url-do-app';
 import { converterAnexo, type DadosChatAnexo } from '@/modules/mensagens/anexo-job';
 import { varrerAnexosDoChat } from '@/modules/mensagens/varredura';
+import { gerarRelatorioComposicao } from '@/modules/pacientes/relatorio-composicao-job';
+import type { DadosDoJobRelatorio } from '@/modules/pacientes/relatorio-composicao-pedido';
 import { expirarFormulariosPendentes, gerarFormularioPdf, limparFormulariosOrfaos, type DadosJobFormulario } from '@/modules/formularios/formulario-pdf-job';
 
 export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<() => Promise<void>> {
@@ -352,6 +354,11 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await boss.schedule('questionarios-automaticos', '*/30 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('questionarios-automaticos', async () => {
     await processarQuestionariosAutomaticos(getDb(), new Date(), { appUrl: env.APP_URL });
+  });
+  // Entrega 2 (relatório de composição corporal): o PDF só da nutricionista. O resultado do job (estado e id do arquivo) é o
+  // `output` que a tela lê; nada de dado de saúde nele
+  await work('relatorio-composicao-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosDoJobRelatorio>[]) => {
+    return gerarRelatorioComposicao(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
   });
   // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (o job nasce na transação do pedido); a cada 15 min, pendente há
   // mais de 30 min → falhou, depois a limpeza (linha de modelo arquivado há 30 dias e PDF sem linha há 1 h, RN-627)

@@ -115,6 +115,10 @@ export const QUEUES = {
   // Plano 27 (RN-533 a RN-535, QP-D52): de 30 em 30 min, cria os envios automáticos do questionário pré-consulta e expira,
   // cancela, remarca e realinha os abertos. Uma nova tentativa só; a rodada seguinte retoma o que faltou
   'questionarios-automaticos': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
+  // Entrega 2 do relatório de composição corporal (14/12/2026): PDF só da nutricionista, gerado no worker. Payload
+  // { tenantId, patientId, avaliacaoId, incluirGordura, orientacao }. O estado da tela é o do job (sem tabela, sem migration): os
+  // concluídos ficam 3 dias (o `output` leva o id do arquivo; a rede `apagarLaudosSemDono` apaga o PDF com mais de 7 dias)
+  'relatorio-composicao-pdf': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 259_200 },
   // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (anamnese, avaliação física). Payload { tenantId, formularioId }
   'formulario-pdf': { retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // RN-623/RN-627: pendente há mais de 30 min → falhou; linha de modelo arquivado há 30 dias e PDF sem linha há 1 h → apagados (15 em 15 min)
@@ -150,3 +154,6 @@ export async function ensureQueues(boss: PgBoss): Promise<void> {
     await boss.updateQueue(name, options);
   }
 }
+
+/** Entrega 2 do relatório de composição: onde "Gerar relatório em PDF" enfileira. */
+export const FILA_DO_RELATORIO_DE_COMPOSICAO = 'relatorio-composicao-pdf' satisfies QueueName;
