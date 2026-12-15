@@ -17,7 +17,9 @@ vi.mock('@/modules/ia/modelos-sugeridos', async (orig) => ({ ...(await orig<type
 const ativarNutri = vi.fn();
 const desativarNutri = vi.fn();
 vi.mock('@/modules/ia/nutri-paciente/participacao', async (orig) => ({ ...(await orig<typeof import('@/modules/ia/nutri-paciente/participacao')>()), ativarIaNutri: ativarNutri, desativarIaNutri: desativarNutri }));
-const { ativarIaAction, ativarIaNutriAction, desativarIaNutriAction, pedirModelosAction } = await import('./actions');
+const definirNps = vi.fn();
+vi.mock('@/modules/nps/configuracao', () => ({ definirPesquisaNps: definirNps }));
+const { ativarIaAction, ativarIaNutriAction, definirNpsAction, desativarIaNutriAction, pedirModelosAction } = await import('./actions');
 const { IaNutriError } = await import('@/modules/ia/nutri-paciente/participacao');
 const { MSG_IA_NUTRI } = await import('@/modules/ia/nutri-paciente/constantes');
 const { revalidatePath } = await import('next/cache');
@@ -40,6 +42,18 @@ describe('Configurações > Inteligência artificial (US-101)', () => {
   it('erro de ativação volta como mensagem da tela', async () => {
     ativar.mockRejectedValueOnce(new AtivacaoIaError('A IA ainda não foi liberada para o seu consultório.'));
     expect(await ativarIaAction({}, new FormData())).toEqual({ erro: 'A IA ainda não foi liberada para o seu consultório.' });
+  });
+});
+
+describe('Configurações > Pesquisa de satisfação (PD-135, RN-NPS-01)', () => {
+  it('liga e desliga com o consultório da SESSÃO (nunca do formulário); o retorno vai pela URL, com a âncora da seção', async () => {
+    const fd = new FormData();
+    fd.set('enviarNps', 'on');
+    fd.set('tenantId', 'outro'); // ignorado
+    await expect(definirNpsAction(fd)).rejects.toThrow('redirect /painel/configuracoes?nps=salva#nps-titulo');
+    expect(definirNps).toHaveBeenCalledWith(sessao.ctx, true);
+    await expect(definirNpsAction(new FormData())).rejects.toThrow('redirect /painel/configuracoes?nps=salva#nps-titulo');
+    expect(definirNps).toHaveBeenLastCalledWith(sessao.ctx, false);
   });
 });
 

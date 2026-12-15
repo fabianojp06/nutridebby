@@ -51,6 +51,9 @@ vi.mock('./convite-ia-nutri', () => ({ ConviteIaNutri: ({ dono }: { dono: string
 const lembretes = vi.hoisted(() => ({ tem: false }));
 vi.mock('@/modules/lembretes/paciente', () => ({ temLembretes: async () => lembretes.tem }));
 vi.mock('./cartoes-do-aparelho', () => ({ CartoesDoAparelho: ({ dono, comLembretes }: { dono: string; comLembretes: boolean }) => `[cartões do aparelho de ${dono}, comLembretes=${comLembretes}]` }));
+// PD-135 (RN-NPS-07): o cartão da pesquisa de satisfação lê só id e prazo (pesquisaAberta)
+const nps = vi.hoisted(() => ({ aberta: null as { id: string; expiraEm: Date } | null }));
+vi.mock('@/modules/nps/paciente', () => ({ pesquisaAberta: async () => nps.aberta }));
 const { default: Hoje } = await import('./page');
 const { CardMetas } = await import('./card-metas');
 const { AtualizarAoVoltar } = await import('./atualizar-ao-voltar');
@@ -69,6 +72,7 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     moldura.mensagens = null;
     estado.questionarios = [];
     estado.metas = [];
+    nps.aberta = null;
   });
   it('cabeçalho com "Bom dia, Marina", a mini-jornada (link para Jornada, nome acessível que contém o texto visível), o rodapé fixo, "Ver todo o diário" e a barra de ações', async () => {
     const html = await pagina();
@@ -96,6 +100,16 @@ describe('/p/inicio — Hoje (US-191, RN-193, RN-202)', () => {
     expect(iLink).toBeLessThan(html.indexOf(MSG_MURAL.vazio)); // o mural (aqui, o texto de vazio) vem depois
     expect(iLink).toBeLessThan(html.indexOf(MSG_MURAL.rodape));
     for (const f of ['convite-ia-nutri.tsx', 'cartoes-do-aparelho.tsx', 'convite-opiniao.tsx']) expect(readFileSync(path.join('src/app/p/(portal)/inicio', f), 'utf8'), f).toContain("getElementById('ver-todo-diario')");
+  });
+
+  it('PD-135 (RN-NPS-07): com a pesquisa de satisfação aberta, o cartão com o prazo e "Responder" (sem prefetch); sem ela, nada', async () => {
+    expect(await pagina()).not.toContain('Pesquisa de satisfação');
+    nps.aberta = { id: 'e1', expiraEm: new Date('2026-12-29T15:00:00Z') };
+    const html = await pagina();
+    expect(html).toMatch(/<section aria-labelledby="card-pesquisa"[^>]*><h2 id="card-pesquisa"[^>]*>Pesquisa de satisfação<\/h2>/);
+    expect(html).toContain('Conte como foi o seu atendimento. Responde em um minuto, até 29/12/2026.');
+    expect(html).toMatch(/<a [^>]*href="\/p\/pesquisa"[^>]*>Responder<\/a>/);
+    expect(html).not.toContain('e1'); // o id não vai à URL (a tela abre a pesquisa aberta do titular)
   });
 
   it('P08-13: a seção "Exames" da moldura é a que a faixa decidiu (faixaDeHoje, RN-192)', async () => {

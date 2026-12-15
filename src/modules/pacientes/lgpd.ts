@@ -37,6 +37,7 @@ import { anonimizarDocumentosDoPaciente, pdfsDeDocumentosRestantes } from '@/mod
 import { apagarUsoDeConteudo } from '@/modules/conteudo/titular';
 import { anexosDeChatRestantes, apagarConversaDoTitular, apagarConversasDosAnonimizados } from '@/modules/mensagens/lgpd';
 import { temLancamentos } from '@/modules/financeiro/titular';
+import { apagarMotivosDosBloqueadosEAnonimizados, apagarMotivosDoTitular } from '@/modules/nps/titular';
 import { apagarAcessosDoTitular } from '@/modules/portal/acesso';
 import { carregarPacienteParaEscrita } from './base';
 import { apagarArquivosDasAvaliacoes, apagarArquivosDosAnonimizados, apagarLaudosSemDono, arquivosDeAvaliacaoRestantes } from './avaliacao-arquivos';
@@ -241,6 +242,10 @@ export async function atenderPedidoExclusao(
       // opinioes_sem_apagar só deixa a sessão `nutri` apagar com o titular `bloqueado` —; o `excluir` do gatilho de auditoria
       // fica no Histórico (com o `patient_id`); a opinião sai do site e da média na hora (as projeções só contam titular ativo).
       await tx.delete(opinioes).where(eq(opinioes.patientId, p.id));
+      // PD-135 (RN-NPS-13): o motivo da pesquisa de satisfação (texto livre, não é prontuário) também sai logo, pelo mesmo
+      // fundamento da opinião; a nota e as datas ficam. Depois do UPDATE que leva a `bloqueado` (o gatilho nps_envios_regras só
+      // deixa a sessão `nutri` anular o motivo com o titular bloqueado); o `alterar` do gatilho de auditoria fica no Histórico.
+      await apagarMotivosDoTitular(tx, p.id);
       await recordAudit(tx, {
         acao: 'bloquear',
         entidade: 'patients',
@@ -592,6 +597,8 @@ export async function anonimizarVencidos(
     await redeDasTarefas(ctx, db);
     // Plano 28 (RN-580, US-574): a rede das opiniões de titular bloqueado ou anonimizado (imagem antiga no deploy, INSERT concorrente)
     await redeDasOpinioes(ctx, db);
+    // PD-135 (RN-NPS-13): a rede do motivo da pesquisa de satisfação de titular bloqueado ou anonimizado
+    await redeDasPesquisasNps(ctx, db);
     // Plano 25 (RN-466, §9.9): a rede da conversa por mensagens de quem a imagem antiga anonimizou sem conhecer o chat
     await apagarConversasDosAnonimizados(ctx, { db, dataDir: deps.dataDir });
     await apagarFotosDosBloqueados(ctx, db, deps);
@@ -713,6 +720,9 @@ export async function anonimizarVencidos(
             // Plano 28 (RN-580): a opinião que sobrou também sai (mesma classificação do lembrete) — depois do UPDATE que grava
             // `anonimizado_em` (o gatilho opinioes_sem_apagar deixa o `worker` apagar com o titular anonimizado)
             if (r.length) await tx.delete(opinioes).where(eq(opinioes.patientId, id));
+            // PD-135 (RN-NPS-13): a pesquisa de satisfação fica (o NPS do período não muda), sem o motivo (texto livre) — depois
+            // do UPDATE que grava `anonimizado_em` (o gatilho nps_envios_regras só deixa o `worker` anular com o titular anonimizado)
+            if (r.length) await apagarMotivosDoTitular(tx, id);
             // D15: alvo, visualização ou favorito de conteúdo gravados depois do bloqueio também saem (idempotente)
             if (r.length) await apagarUsoDeConteudo(tx, id);
             // D13: acessos ao portal gravados depois do bloqueio também saem
@@ -825,6 +835,15 @@ export async function apagarOpinioesDosBloqueadosEAnonimizados(tx: Tx): Promise<
     )
     .returning({ id: opinioes.id });
   return apagadas.length;
+}
+
+/** PD-135 (RN-NPS-13): a rede do motivo da pesquisa de satisfação; erro só no log, como o resto da varredura. */
+async function redeDasPesquisasNps(ctx: TenantContext, db: Db): Promise<void> {
+  try {
+    await withTenant(ctx, (tx) => apagarMotivosDosBloqueadosEAnonimizados(tx), db);
+  } catch (err) {
+    logger.error({ motivo: motivoDoErro(err), tenantId: ctx.tenantId }, 'falha ao apagar o motivo das pesquisas de satisfação de titular bloqueado ou anonimizado');
+  }
 }
 
 async function redeDasOpinioes(ctx: TenantContext, db: Db): Promise<void> {

@@ -133,7 +133,12 @@ export type EmailMessage =
    * Plano 29 (RN-619, §6.2): o Google recusou o acesso ou a agenda foi apagada — às nutricionistas do consultório, no máximo um
    * a cada 24 h; `link` = /painel/configuracoes/google-agenda. Genérico: sem e-mail Google, sem nome de paciente, sem motivo.
    */
-  | { tipo: 'google_agenda_reconectar'; para: string; link: string };
+  | { tipo: 'google_agenda_reconectar'; para: string; link: string }
+  /**
+   * PD-135 (RN-NPS-09): a pesquisa de satisfação no app — `nome` = primeiro nome; `consultorio` = nome de exibição; `link` =
+   * /p/pesquisa do consultório (`?v=`). Neutro: nem nota, nem consulta, nem dado de saúde.
+   */
+  | { tipo: 'nps_pesquisa'; para: string; nome: string; consultorio: string; link: string };
 
 /** Payload do job `email` no pg-boss: nada legível além do tenant (RN-15). */
 export type EmailJobData = { tenantId: string | null; selado: string };

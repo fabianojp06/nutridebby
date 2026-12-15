@@ -28,10 +28,12 @@ import type { Guia } from './conteudo';
  * Versão 11 (Proposta B, PR 3; +1 sobre a 10 da main): a barra de seções embaixo também em Jornada, Plano, Exames e Eu, que perdem a faixa
  * colorida (cabeçalho com o nome da parte e do consultório); o ícone de mensagens fica no canto do cabeçalho de cada parte. O passo
  * "Seu acompanhamento" diz isso; os alvos do tour não mudam.
+ * Versão 12 (PD-135, +1 sobre a 11 da main): a pesquisa de satisfação em "Perguntas comuns" (com a ressalva "se o consultório
+ * usa": o guia é o mesmo para todos), dizendo que a resposta é vista pela nutricionista; o tour não muda.
  */
 export const GUIA_PORTAL: Guia = {
   id: 'portal-novidades',
-  versao: 11,
+  versao: 12,
   padrao: /^\/p\/inicio$/,
   titulo: 'Como usar o app',
   ajuda: {
@@ -73,6 +75,8 @@ export const GUIA_PORTAL: Guia = {
           // Plano 23 (US-414)
           'Em Eu, você autoriza ou retira a mensagem de aniversário da sua nutricionista quando quiser.',
           // Plano 22 (T11, US-380): o paciente compartilha pelo aparelho, com quem ele escolher (a plataforma não envia)
+          // PD-135 (RN-NPS-05 a RN-NPS-08): depende do consultório ligar a pesquisa (o guia é o mesmo para todos os pacientes)
+          'Se o seu consultório usa a pesquisa de satisfação, um dia depois da consulta aparece em Hoje o cartão "Pesquisa de satisfação": uma nota de 0 a 10 e, se quiser, o motivo. A resposta é vista pela sua nutricionista, com o seu nome, e não é publicada. Se preferir, toque em "Agora não".',
           'Quando a sua nutricionista emitir um documento assinado, ele fica em Eu › Meus documentos. Para mandá-lo à farmácia, ao laboratório ou a quem você escolher, toque em "Preparar para compartilhar" e depois em "Compartilhar". O PDF tem dados da sua saúde: envie só a quem você quiser que veja.',
         ],
       },

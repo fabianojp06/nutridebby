@@ -4,6 +4,7 @@ import { logger, nomeDoErro } from '@/lib/logger';
 import { DPA_PATH, requireApiEquipe } from '@/lib/tenant-session';
 import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
 import { podeVerSecao } from '@/modules/relatorios/acesso';
+import { secaoTemLocal } from '@/modules/relatorios/constantes';
 import { linhasCsv, montarCsv, nomeDoArquivo } from '@/modules/relatorios/csv';
 import { lerSecao } from '@/modules/relatorios/leitura';
 import { exportacaoNaLeitura } from '@/modules/relatorios/registro';
@@ -40,7 +41,7 @@ export async function GET(req: Request) {
   if (!filtro.porValido) return irPara(voltaDaSecao);
   const { periodo, por } = filtro;
   // RN-482 (T11a): o local só vale se for uma das opções (e nunca nos Planos)
-  const localId = secao === 'planos' ? null : (localDasOpcoes(await locaisParaFiltro(sessao.ctx, 'pacientes'), filtro.local ?? undefined)?.id ?? null);
+  const localId = !secaoTemLocal(secao) ? null : (localDasOpcoes(await locaisParaFiltro(sessao.ctx, 'pacientes'), filtro.local ?? undefined)?.id ?? null);
   const registrar = exportacaoNaLeitura(secao, periodo, localId);
   let arquivo = '';
   try {

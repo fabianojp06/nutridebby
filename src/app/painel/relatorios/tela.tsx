@@ -6,7 +6,8 @@ import type { TenantContext } from '@/db/tenant';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
 import { podeVerSecao, secoesPermitidas } from '@/modules/relatorios/acesso';
-import { MSG_RELATORIOS, type Secao } from '@/modules/relatorios/constantes';
+import { MSG_NPS } from '@/modules/nps/constantes';
+import { MSG_RELATORIOS, secaoTemLocal, type Secao } from '@/modules/relatorios/constantes';
 import { lerSecao } from '@/modules/relatorios/leitura';
 import { opcoesDeMes } from '@/modules/relatorios/periodo';
 import { AbasDosRelatorios, CriterioDoRanking } from './abas';
@@ -46,7 +47,7 @@ export async function telaDosRelatorios(secao: Secao, s: SessaoDosRelatorios, pa
   // das opções é descartado, nunca vira o consultório inteiro com o nome de um local
   const opcoesDeLocal = await locaisParaFiltro(s.ctx, 'pacientes');
   const comFiltroDeLocal = opcoesDeLocal.ativos.length + opcoesDeLocal.arquivados.length > 1;
-  const local = comFiltroDeLocal && secao !== 'planos' ? (localDasOpcoes(opcoesDeLocal, filtro.local ?? undefined)?.id ?? null) : null;
+  const local = comFiltroDeLocal && secaoTemLocal(secao) ? (localDasOpcoes(opcoesDeLocal, filtro.local ?? undefined)?.id ?? null) : null;
   const dados = await lerSecao(secao, s.ctx, s.tenant, periodo, { acesso, localId: local, por });
   const primeiroCadastro = s.tenant.createdAt instanceof Date ? partesNoFuso(s.tenant.createdAt, s.tenant.fuso).data : null;
   const opcoes = opcoesDeMes(primeiroCadastro, partesNoFuso(agora, s.tenant.fuso).data);
@@ -73,6 +74,8 @@ export async function telaDosRelatorios(secao: Secao, s: SessaoDosRelatorios, pa
             </Link>
           </div>
         </div>
+        {/* PD-135 (RN-NPS-12): a lista nominal com o motivo grava a leitura (auditRead, em relatorioNps) */}
+        {secao === 'nps' && <p className="max-w-3xl text-sm text-suave">{MSG_NPS.relatorio.aviso}</p>}
         {secao === 'ranking' && (
           <>
             <p className="max-w-3xl text-sm text-suave">{M.ranking.aviso}</p>

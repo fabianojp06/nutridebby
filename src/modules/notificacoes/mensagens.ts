@@ -8,6 +8,7 @@ import { partesNoFuso, quandoComFuso, rotuloDoFuso } from '@/modules/agenda/fuso
 import { assinarLinkConsulta, urlDaConsulta } from '@/modules/agenda/link-consulta';
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
 import { linkDeOutroHorario } from '@/modules/agenda/link-outro-horario';
+import { MSG_NPS, TELA_DA_PESQUISA } from '@/modules/nps/constantes';
 import { telaDoPortal } from '@/modules/portal/link-portal';
 import { textoAvisoPlano } from './aviso-plano';
 import type { ContextoEnvio, LocalDoEnvio } from './enviar';
@@ -59,6 +60,8 @@ export function linkDaConsulta(c: { consulta: AppointmentRow; tenant: TenantRow;
 export function emailDaNotificacao(c: ContextoEnvio, deps: { appUrl: string; chaveLinks: Buffer }): EmailMessage | null {
   const evento = c.n.tipo;
   // Plano 25 (RN-457, CS-440): sem consulta e sem conteúdo — nem o texto, nem o anexo; o nome profissional do carimbo (RN-475)
+  // PD-135 (RN-NPS-09): neutro — nem nota, nem consulta, nem dado de saúde; o link abre a pesquisa no app do consultório
+  if (evento === 'nps_pesquisa') return { tipo: 'nps_pesquisa', para: c.paciente.email, nome: primeiroNome(c.paciente.nome), consultorio: c.tenant.nomeExibicao, link: urlDoApp(deps.appUrl, telaDoPortal(TELA_DA_PESQUISA, c.tenant.id)) };
   if (evento === 'chat_mensagem') return { tipo: 'chat_mensagem', para: c.paciente.email, nome: primeiroNome(c.paciente.nome), nutri: c.tenant.nomeProfissional ?? c.tenant.nomeExibicao, link: urlDoApp(deps.appUrl, telaDoPortal('/p/mensagens', c.tenant.id)) };
   // Plano 23 (RN-432, RN-434, AG-D35): a mensagem de aniversário — o primeiro nome social (ou o de registro), o nome
   // profissional (ou o de exibição) e o link de saída: a página (corpo) e a rota de um clique (List-Unsubscribe)
@@ -173,6 +176,8 @@ const AVISOS_DO_PORTAL: Record<string, { corpo: string; tela: string }> = {
   recado: { corpo: TEXTOS_AVISO.push.recado, tela: '/p/mensagens' },
   // Plano 27 (RN-526, CS-521): neutro — nem o nome do questionário nem as perguntas; o toque abre Hoje, com o card
   questionario_novo: { corpo: 'Sua nutricionista enviou um questionário para você responder.', tela: '/p/inicio' },
+  // PD-135 (RN-NPS-09): neutro — nem nota, nem consulta; o toque abre a pesquisa
+  nps_pesquisa: { corpo: MSG_NPS.push, tela: TELA_DA_PESQUISA },
 };
 
 /**

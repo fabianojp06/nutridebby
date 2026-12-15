@@ -267,6 +267,7 @@ Legenda da coluna "Proteção":
 | `fin_categorias` (Plano 20) | T, S; gatilho `fin_categorias_fixas` (`tipo` e `chave` fixos; "Consultas" nunca apagada) | 0123 |
 | `fin_lancamentos` (Plano 20) | T, P, S, A `financeiro`; `REVOKE DELETE, TRUNCATE`; gatilho `fin_lancamentos_regras` (contexto vazio e `worker` recusados — o `worker` só no ramo da anonimização —, os outros papéis caem na RLS sem ler `patients`; na sessão `nutri`, autoria e cancelamento pelo banco, colunas fixas, paciente `FOR KEY SHARE`, bloqueado só receber/desfazer/reduzir/cancelar, cancelado e anonimizado imutáveis); índice único parcial de uma cobrança ativa por consulta | 0123 |
 | `questionario_envios` (Plano 27) | T, P, PE `update` (só `enviado` → `respondido`, com e sem login), A `questionario`; `REVOKE DELETE, TRUNCATE`; gatilho `questionario_envios_regras` (transições e colunas de cada papel, §2.5.13) | 0137 |
+| `nps_envios` (PD-135) | T, P, PE `update` (só o paciente **com conta**: `enviada` → `respondida`/`dispensada`, antes de `expira_em`), A `nps`, RESTRICTIVE `paciente_nps_com_conta`; `REVOKE DELETE, TRUNCATE`; negada à recepção; gatilho `nps_envios_regras` ([§2.z](#2z-pesquisa-de-satisfação-nps-pd-135-migrations-0167-e-0168)) | 0167, 0168 |
 | `recordatorios` (Plano 27) | T, P, A `recordatorio`, X `paciente_recordatorio_com_conta` (RESTRICTIVE, `FOR SELECT`: a sessão de paciente sem login não lê, nem a própria linha); `REVOKE DELETE, TRUNCATE`; gatilho `recordatorios_regras` (autoria pelo banco, colunas fixas, `worker` recusado, titular bloqueado ou anonimizado recusado na sessão `nutri`) | 0137 |
 | `recordatorio_itens` (Plano 27) | T, P, A `recordatorio_item` (fora do Histórico), X `paciente_recordatorio_com_conta` (como na mãe); DELETE da equipe liberado (a edição apaga os itens que saíram); gatilhos `recordatorio_itens_colunas_fixas` (`id`, `tenant_id`, `patient_id`, `recordatorio_id` fixos), `recordatorio_itens_sem_worker` (o `worker` não grava nem apaga item) e `recordatorio_itens_titular_ativo` (titular bloqueado ou anonimizado: a sessão `nutri` não grava, não altera nem apaga item, como na mãe) | 0137 |
 | `metas_modelos` (Plano 27) | T, S (sem `patient_id`, sem gatilho: biblioteca do consultório) | 0137 |
@@ -2063,3 +2064,47 @@ Nenhuma tabela nova (nada em `STAFF_ONLY`, `PUBLICO_LIBERADO`, `PACIENTE_ESCREVE
 - **`0162_rls_fecha_revisao_leitura_bia` (custom):** `app_anthropometry_origem_ia` refeita por cópia da 0159, acrescentando no INSERT com origem: o
   `resultado` da tarefa `pronta` (lida `FOR KEY SHARE`) tem de trazer, para cada id da lista, a linha `ok` com o mesmo valor gravado (ou o mesmo
   equipamento). Ids fora dos 14 ficam com o CHECK `anthropometry_bia_ia_campos`. O UPDATE não muda.
+
+## 2.z Pesquisa de satisfação (NPS) (PD-135, migrations `0167` e `0168`)
+
+Spec: `docs/superpowers/specs/2026-12-15-nutridebby-nps-design.md` (RN-NPS-01 a RN-NPS-14). Só expand. Números: a 0166 ficou
+para o PR do WhatsApp em andamento; a orquestradora renumera no merge se preciso (o `idx` do journal é a posição, a `tag` é o
+nome do arquivo).
+
+- **`0167_nps_envios`** (gerada): a tabela `nps_envios`, a coluna `tenants.nps_ativado_em` (nula = desligada; sem default, só
+  metadado no PG 16) e o CHECK `notifications_tipo_valido` refeito (DROP/ADD, aditivo: o tipo `nps_pesquisa` entra; nenhum sai; o ADD `NOT VALID` e depois `VALIDATE CONSTRAINT`, edição
+  à mão da gerada).
+- **`0168_rls_nps_envios`** (custom): `app_enable_tenant_rls`, `app_enable_patient_rls`, `app_enable_audit('nps_envios', 'nps')`,
+  `app_allow_paciente_escrita('nps_envios', 'update')`, a RESTRICTIVE `paciente_nps_com_conta` (FOR ALL, USING e WITH CHECK:
+  a sessão de paciente sem login não lê nem grava), `REVOKE DELETE, TRUNCATE` de `nutri_app_role`, a função
+  `app_nps_envios_regras()` (`SECURITY INVOKER`, `search_path` fixo) e o gatilho `nps_envios_regras` (BEFORE INSERT OR UPDATE).
+  Nenhuma função `SECURITY DEFINER` (nada a provar em `migrate-owner.test.ts`).
+
+**Colunas** de `nps_envios`: `id`, `tenant_id`, `patient_id`, `appointment_id` (a consulta `realizada`; FK composta
+`nps_envios_consulta_fk`), `status` (`enviada`, `respondida`, `dispensada`, `expirada`), `enviado_em`, `expira_em`, `nota`
+(smallint 0–10), `motivo` (text, 1–500 caracteres), `respondido_em`, `dispensado_em`, `created_at`, `updated_at`. CHECKs
+`nps_envios_status_valido`, `_prazo`, `_nota_faixa`, `_motivo_tamanho`, `_resposta_coerente` (respondida ⇔ nota e
+`respondido_em`), `_motivo_so_respondida`, `_dispensa_coerente`. Índices: `nps_envios_uma_por_consulta` (único, parcial),
+`nps_envios_uma_aberta` (único por paciente com `status = 'enviada'`), `nps_envios_paciente_idx` (tenant, paciente,
+`enviado_em desc`), `nps_envios_abertas_idx` e `nps_envios_respondidas_idx`.
+
+**Gatilho `nps_envios_regras`**, na ordem: UPDATE sem mudança passa; tenant ou titular de fora da sessão, `publico`, `conta`,
+`recepcao` e o INSERT do paciente → `RETURN NEW` (a RLS recusa com "row-level security"); **INSERT** só `worker` e contexto
+vazio, nascendo `enviada` sem resposta; no `worker`, a trava `pg_advisory_xact_lock(hashtext('nps_envios'),
+hashtext(tenant_id || ':' || patient_id))` **antes** de ler, o titular `FOR KEY SHARE` (ativo, não anonimizado, com conta), o
+consultório com `nps_ativado_em`, a consulta `realizada` do mesmo titular e nenhuma pesquisa com `enviado_em` nos 90 dias
+anteriores (o EXISTS roda depois da trava: snapshot novo por comando na função VOLATILE), e `enviado_em`/`created_at`/
+`updated_at` := `clock_timestamp()`, `expira_em` := +14 dias; **UPDATE** com colunas fixas (`id`, `tenant_id`, `patient_id`,
+`appointment_id`, `enviado_em`, `expira_em`, `created_at`); o **paciente** só da `enviada`, antes de `expira_em`, titular ativo
+(`FOR KEY SHARE`): `respondida` (lista branca `status`, `nota`, `motivo`, `respondido_em`, `updated_at`; nota 0–10 e motivo
+1–500 conferidos com 42501 antes do CHECK; `respondido_em` do relógio) ou `dispensada` (`dispensado_em` do relógio); o
+**`worker`**/contexto vazio: `enviada` → `expirada` (só o status) com o prazo vencido ou o titular fora, e `motivo` → nulo (só
+ele) com o titular bloqueado ou anonimizado; a **nutricionista** só anula o motivo (só ele) com o titular já `bloqueado` (a
+exclusão atendida, na mesma transação); o resto, 42501.
+
+**Listas das guardas**: `PACIENTE_ESCREVE` (`nps_envios`: `update`) e `FUNCOES_COM_PAPEL` (`app_nps_envios_regras`: "não se
+aplica"). Fora de `STAFF_ONLY`, `PUBLICO_LIBERADO` e `RECEPCAO_LIBERADO`. `TIPOS_FORA_DA_RECEPCAO` ganha `nps_pesquisa`. Em
+`test/isolamento.test.ts`: fábrica (semeada pelo dono, `PAPEL_DA_FABRICA` `'dono'`), `SEM_DELETE`, `DELETE_REVOGADO`,
+`SEM_DELETE_DO_PACIENTE`, `IMUTAVEIS`, `UPDATE_DO_PACIENTE` e o filtro de `SO_APAGA.patients`. Em
+`src/modules/pacientes/colunas-decididas.test.ts`: o mapa `NPS_ENVIOS` (exportação, anonimização e IA de cada coluna).
+

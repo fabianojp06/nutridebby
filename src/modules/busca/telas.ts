@@ -98,6 +98,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Relatório da agenda', '/painel/relatorios/agenda', 'Relatórios › Agenda', ['taxa de faltas', 'faltas e cancelamentos', 'ocupação da agenda', 'consultas por período']),
   tela('Relatório de receitas', '/painel/relatorios/financeiro', 'Relatórios › Financeiro', ['receita por período', 'faturamento por mês', 'recebimentos no período']),
   tela('Ranking de pacientes', '/painel/relatorios/ranking', 'Relatórios › Ranking', ['mais consultas', 'maior receita', 'pacientes que mais consultam']),
+  // PD-135 (RN-NPS-11): a pesquisa de satisfação, só da nutricionista (fora de TELAS_DA_RECEPCAO)
+  tela('Satisfação dos pacientes (NPS)', '/painel/relatorios/nps', 'Relatórios › Satisfação (NPS)', ['NPS', 'pesquisa de satisfação', 'satisfação dos pacientes', 'nota de recomendação', 'promotores e detratores']),
   // Plano 19 (§4.6, US-232, US-237, US-238): a biblioteca do plano alimentar, cartões do hub Configurações (só a nutricionista)
   tela('Perfis de referência', '/painel/planos/referencias', `${HUB} › Perfis de referência`, ['metas de nutrientes', 'valores de referência', 'DRI', 'ingestão recomendada', 'micronutrientes']),
   tela('Minhas refeições', '/painel/planos/refeicoes', `${HUB} › Minhas refeições`, ['refeições prontas', 'refeição salva', 'carregar refeição', 'modelo de refeição']),

@@ -17,7 +17,7 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     expect(GUIA_PORTAL.id).toBe('portal-novidades');
     expect(GUIA_PORTAL.id).toMatch(ID_GUIA);
     expect(GUIAS.map((g) => g.id)).not.toContain(GUIA_PORTAL.id);
-    expect(GUIA_PORTAL.versao).toBe(11); // 11 = Proposta B, PR 3 (barra de seções em Jornada, Plano, Exames e Eu; +1 sobre a 10 da main); 10 = 10 = Proposta B (tela Hoje: cabeçalho, progresso, barra embaixo; +1 sobre a 9 da main); 9 = Plano 19 (Plano com os dias, +1 sobre a main, no rebase); 8 = Plano 25, PR 3: "Enviar foto" e os recados (CH-D55: a do PR 2 + 1); 7 = Plano 22 (Compartilhar); 6 = Plano 25 (Mensagens)
+    expect(GUIA_PORTAL.versao).toBe(12); // 12 = PD-135 (a pesquisa de satisfação em "Perguntas comuns"); 11 = Proposta B, PR 3 (barra de seções em Jornada, Plano, Exames e Eu; +1 sobre a 10 da main); 10 = 10 = Proposta B (tela Hoje: cabeçalho, progresso, barra embaixo; +1 sobre a 9 da main); 9 = Plano 19 (Plano com os dias, +1 sobre a main, no rebase); 8 = Plano 25, PR 3: "Enviar foto" e os recados (CH-D55: a do PR 2 + 1); 7 = Plano 22 (Compartilhar); 6 = Plano 25 (Mensagens)
     expect(GUIA_PORTAL.passos).toHaveLength(5);
   });
   it('todo alvo do tour existe numa tela do portal (data-guia); a faixa, o mural, as respostas, as ações e a seção Eu', () => {
@@ -67,8 +67,16 @@ describe('manual guiado do portal (Plano 16, RN-212, US-199)', () => {
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 8, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Plano 19: a versão 8 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 9, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Proposta B: a versão 9 já é anterior
     expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 10, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // Proposta B, PR 3: a versão 10 já é anterior
-    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 11, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 11, estado: 'visto' } }, true)).toBe(AVISO_PORTAL.atualizado); // PD-135: a versão 11 já é anterior
+    expect(avisoDoGuia({ [GUIA_PORTAL.id]: { v: 12, estado: 'visto' } }, true)).not.toBe(AVISO_PORTAL.atualizado);
     expect(avisoDoGuia({ outro: { v: 1, estado: 'visto' } }, false)).toBe(AVISO_PORTAL.boasVindas); // o progresso de outro guia não conta
+  });
+
+  it('PD-135 (versão 12): a pesquisa de satisfação em "Perguntas comuns", com a ressalva do consultório e a identificação; o tour não muda', () => {
+    const itens = GUIA_PORTAL.ajuda.secoes.find((x) => x.titulo === 'Perguntas comuns')!.itens.join(' ');
+    expect(itens).toContain('Se o seu consultório usa a pesquisa de satisfação');
+    expect(itens).toContain('A resposta é vista pela sua nutricionista, com o seu nome, e não é publicada.');
+    expect(GUIA_PORTAL.passos).toHaveLength(5);
   });
 
   it('Plano 17 (Tarefa 6): os lembretes em "Perguntas comuns", com a ressalva de que dependem da nutricionista; o tour não muda', () => {

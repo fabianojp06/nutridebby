@@ -8,6 +8,7 @@ import { DESCRICAO_DO_USO } from '@/modules/ia/textos-legais';
 import { MSG_REVISAO } from '@/modules/pacientes/exames-enviados-constantes';
 import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
+import { MSG_NPS } from '@/modules/nps/constantes';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import type { EmailMessage, RenderedEmail } from './types';
 
@@ -534,6 +535,11 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         { href: msg.link, rotulo: E.botao },
         [E.validade(msg.validoAte.data, msg.validoAte.hora)],
       );
+    }
+    case 'nps_pesquisa': {
+      // PD-135 (RN-NPS-09): neutro — nem nota, nem consulta, nem dado de saúde; diz que a resposta é vista pela nutricionista
+      const E = MSG_NPS.email;
+      return simples(E.assunto, [E.corpo(msg.nome, msg.consultorio)], { href: msg.link, rotulo: E.botao }, [E.validade]);
     }
     case 'google_agenda_reconectar':
       // Plano 29 (RN-619, §6.2): sem dado nenhum além do link da tela

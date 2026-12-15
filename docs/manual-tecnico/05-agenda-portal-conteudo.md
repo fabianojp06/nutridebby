@@ -4504,3 +4504,63 @@ com linha apagada, apaga os eventos. A última tentativa apaga assim mesmo; roda
 | 5 | Spec, RN-616: "diferenças ordenadas pela proximidade de hoje" | Os **apagamentos** vêm primeiro (a origem sumiu, não há data para ordenar) e saem do Google antes de qualquer envio | O que deixa de existir (cancelada, titular bloqueado) sai primeiro |
 | 6 | Plano, T8a: `agendaExiste` devolve `boolean \| { erro }` | 403 que não é de limite também é `false` (a agenda não é da conta conectada); só o 403 de limite vira erro | Reconexão com **outra** conta Google cria uma agenda nova (TN-D70, TN-D82) em vez de falhar |
 | 7 | `CLAUDE.md`, regra 1 | A `main` tem as regras 1 e 2 repetidas no arquivo; a frase do Plano 29 entra na última linha da regra 1 | Não consertei a duplicação (fora do escopo do PR 3) |
+
+## 5.18 Pesquisa de satisfação (NPS) (PD-135)
+
+Spec: `docs/superpowers/specs/2026-12-15-nutridebby-nps-design.md` (RN-NPS-01 a RN-NPS-14). Banco em
+[§2.z](02-banco-de-dados.md#2z-pesquisa-de-satisfação-nps-pd-135-migrations-0167-e-0168).
+
+**Módulo** `src/modules/nps/`: `constantes.ts` (limites e `MSG_NPS`; puro, sem banco: o formulário cliente, o e-mail e o push
+leem daqui), `regras.ts` (puras: `categoria`, `contar`, `calcularNps`, `validarResposta`, `dentroDos90Dias`, `consultaNaJanela`,
+`noHorarioDoEnvio`), `envio-job.ts` (`processarPesquisasNps`), `paciente.ts` (`pesquisaAberta`, `pesquisaParaResponder`,
+`responderPesquisa`, `dispensarPesquisa`; só `sessaoDePacienteComConta`), `configuracao.ts` (`definirPesquisaNps`, só `nutri`),
+`relatorio.ts` (`relatorioNps`, a seção `nps` dos Relatórios) e `titular.ts` (exportação e anonimização; o único arquivo do
+módulo que a LGPD importa).
+
+**Worker**: fila `nps-pesquisas` (`src/jobs/queues.ts`: `retryLimit` 1, 300 s), agendada às `7 * * * *` (de hora em hora, fuso de
+São Paulo) em `src/worker/index.ts`. Por consultório, duas transações: **criar** (só `ativa`, com `nps_ativado_em`, das 9h às 20h no
+fuso dele; consultas `realizada` com fim entre 24 h e 72 h atrás e depois de `nps_ativado_em`; titular `ativo`, não anonimizado e
+com `user_id`; sem pesquisa da consulta nem nos 90 dias; uma por paciente, a consulta mais recente; lote de 200; cada uma num
+SAVEPOINT com a trava consultiva do titular, o titular `FOR KEY SHARE SKIP LOCKED`, os 90 dias relidos depois da trava e o INSERT
+`ON CONFLICT DO NOTHING`; com a linha devolvida, `notifications` `push` e, com e-mail, `email`, tipo `nps_pesquisa`, e
+`dispararEnvio`; a comparação `eq(appointments.status, 'realizada')` está em `EXCECOES` de `status-guarda.test.ts`) e **manter** (a `enviada` vencida ou de titular que saiu vai a `expirada`, com a pesquisa `FOR UPDATE SKIP LOCKED`
+e o titular `FOR KEY SHARE SKIP LOCKED`). Nunca trava `tenants`; nunca espera linha alheia. Log só com contagens, ids, etapa e
+SQLSTATE.
+
+**Avisos** (`src/modules/notificacoes/`): `nps_pesquisa` em `TipoNotificacao`, `ROTULO_TIPO` ("Pesquisa de satisfação") e
+`TIPOS_FORA_DA_RECEPCAO`; `emailDaNotificacao` monta o e-mail `nps_pesquisa` (`src/email/templates.tsx`: "Como foi o seu
+atendimento?", botão "Responder no app" para `/p/pesquisa?v={tenant}`); `pushDaNotificacao` usa `AVISOS_DO_PORTAL.nps_pesquisa`
+(texto neutro, abre `/p/pesquisa`); `motivoParaIgnorar` ignora o aviso do titular sem conta (`paciente_inativo`); nada por WhatsApp.
+
+**Portal**: `/p/pesquisa` (`src/app/p/(portal)/pesquisa/`: `page.tsx`, `pesquisa-form.tsx` cliente, `actions.ts`), tela de detalhe
+de Hoje (`SECOES_DO_PORTAL`: `tambem` de Hoje). O formulário: `fieldset` com a pergunta na `legend`, 11 rádios (`sr-only`) dentro de
+rótulos de 44 px com o número à vista e `aria-label` "Nota n de 10", a escala em `aria-describedby`, textarea com o contador "{n}
+de 500" (sem `maxLength`), o aviso de identificação, "Enviar" e, noutro formulário, "Agora não" (os dois com
+`semResetAutomatico`). A nota escolhida: borda dupla `border-marca`, negrito sublinhado e "✓" (nunca só cor); grade de 6 colunas
+`minmax(2.75rem,1fr)` com vão de 6 px a 360 px. Busca do painel: a tela no catálogo (`src/modules/busca/telas.ts`), só da
+nutricionista. O retorno vem de `?ok=respondida|dispensada` (lista fechada). Cartão `CardPesquisa` em Hoje
+(`inicio/card-pesquisa.tsx`), logo depois do questionário, lido por `pesquisaAberta` (só id e prazo; sem `auditRead`).
+
+**Painel**: Relatórios › "Satisfação (NPS)" — seção `nps` em `SECOES` (última; `SECOES_SEM_LOCAL` com `planos`, `secaoTemLocal`),
+página `src/app/painel/relatorios/nps/page.tsx` com **`requireNutri`** (fora de `ROTAS_DA_RECEPCAO`), conteúdo em
+`secao-nps.tsx` (bloco da nota com as contagens e os percentuais, NPS por mês com `BarrasPorMes` — promotores `fill-ok`, neutros
+`fill-aviso`, detratores `fill-erro` — e a tabela; a lista com o nome exibido e link para a ficha na tela e o nome de registro na
+impressão; o anonimizado sem nome nem motivo), CSV em `relatorios/csv.ts` (`nps`), exportação por paciente em
+`relatorios/registro.ts` (`SECOES_NOMINAIS`). `relatorioNps` grava **um** `auditRead` por visualização da lista (entidade `nps`,
+`entidade_id` = `lista|{de}..{ate}`, sem paciente; só com resposta). Com 1 a 4 respostas, a nota vem com a ressalva "Poucas
+respostas" (tela e CSV); o NPS arredonda o meio para longe do zero nos dois lados.
+Configurações: `configuracoes/nps-secao.tsx` + `definirNpsAction` (`?nps=salva#nps-titulo`).
+
+**LGPD**: `atenderPedidoExclusao` chama `apagarMotivosDoTitular` (sessão `nutri`) depois do UPDATE que leva a `bloqueado` — o
+motivo sai na hora, como a opinião —; `anonimizarVencidos` chama de novo depois do UPDATE que grava `anonimizado_em`, e a rede
+`redeDasPesquisasNps` (`apagarMotivosDosBloqueadosEAnonimizados`) roda no início de cada consultório; o `dados.json` ganhou `pesquisasDeSatisfacao` (depois de `opinioes`).
+Auditoria: entidade `nps` em `ENTIDADE_ROTULO` ("Pesquisa de satisfação (NPS)"); o `criar` do gatilho aparece como "Enviou
+pesquisa de satisfação".
+
+**Guias**: Relatórios v3 (a aba e o registro da lista), Configurações v19 (item e passo `nps-config`), portal v12 (item em "Perguntas
+comuns").
+
+**Guardas e testes**: `src/modules/nps/{regras,banco,envio-job,relatorio,titular,configuracao,fora-da-ia}.test.ts`, as telas
+(`p/(portal)/pesquisa/*.test.ts`, `inicio/page.test.ts`, `painel/relatorios/page.test.ts`, `configuracoes/nps-secao.test.ts`), o
+isolamento, `tipos.test.ts`, `colunas-decididas.test.ts`, `rls-guard.test.ts` e `audit-guard.test.ts`.
+

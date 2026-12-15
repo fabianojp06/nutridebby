@@ -8,6 +8,7 @@ import { MSG_METAS } from '@/modules/metas/constantes';
 import { MSG_QUESTIONARIO } from '@/modules/questionarios/constantes';
 import { ExamesSecao } from './exames-secao';
 import { IaSecao } from './ia-secao';
+import { NpsSecao } from './nps-secao';
 import { RETORNOS_IA_NUTRI } from './ia-nutri-secao';
 import { TemaForm } from './tema-form';
 
@@ -48,7 +49,7 @@ const CARTOES = [
 export default async function ConfiguracoesPage({ searchParams }: PageProps<'/painel/configuracoes'>) {
   const { data, tenant, ctx } = await requireNutri('/painel/configuracoes');
   const busca = await searchParams;
-  const { ia, exames, modelos } = busca;
+  const { ia, exames, modelos, nps } = busca;
   // Plano 15 (US-170): o retorno das actions da IA Nutri — lista fechada; outro valor (inclusive o antigo `revisao`) → nada
   const iaNutri = busca['ia-nutri'];
   const iaNutriRetorno = RETORNOS_IA_NUTRI.find((r) => r === iaNutri) ?? null;
@@ -70,6 +71,8 @@ export default async function ConfiguracoesPage({ searchParams }: PageProps<'/pa
         <TemaForm tema={ehTema(data.user.tema) ? data.user.tema : 'sistema'} />
       </section>
       <ExamesSecao ligado={!!tenant.examesPacienteAtivadoEm} salvo={exames === 'salvo'} />
+      {/* PD-135 (RN-NPS-01): a pesquisa de satisfação, opt-in */}
+      <NpsSecao ligado={!!tenant.npsAtivadoEm} salva={nps === 'salva'} />
       <IaSecao tenant={tenant} ctx={ctx} ativada={ia === 'ativada'} modelosPedido={modelos === 'pedido'} iaNutriRetorno={iaNutriRetorno} />
     </main>
   );

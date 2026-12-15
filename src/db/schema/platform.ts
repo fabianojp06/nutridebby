@@ -60,6 +60,13 @@ export const tenants = pgTable(
     iaNutriRiscoAvisoEm: timestamp('ia_nutri_risco_aviso_em', { withTimezone: true }),
     /** Plano 23 (RN-420): pedidos do paciente e da página pública nascem `solicitada`. Só a sessão `nutri` muda (tenants_agenda_da_equipe). */
     agendaConfirmarPedidos: boolean('agenda_confirmar_pedidos').notNull().default(false),
+    /**
+     * PD-135 (NPS, RN-NPS-01): a nutricionista ligou "Enviar pesquisa de satisfação (NPS)". Nulo = desligado (nasce nulo para
+     * todos: recurso opt-in). Ligar grava o relógio do banco; desligar volta a nulo e um novo ligar grava a data nova — só as
+     * consultas encerradas depois dela recebem a pesquisa. A recepção não muda (tenants_so_nutri); paciente, público e conta
+     * também não (tenants_por_sessao).
+     */
+    npsAtivadoEm: timestamp('nps_ativado_em', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

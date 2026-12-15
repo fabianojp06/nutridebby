@@ -84,6 +84,7 @@ import { DESTINO_ROTULO, ROTULO_DESTINO_LEGADO, type DestinoIA } from '@/modules
 import { iaNutriParaExportacao, type IaNutriExportado } from '@/modules/ia/nutri-paciente/lgpd';
 import { documentosParaExportacao, type DocumentoExportado } from '@/modules/documentos/lgpd-documentos';
 import { financeiroParaExportacao, type FinanceiroExportado } from '@/modules/financeiro/titular';
+import { pesquisasParaExportacao, type PesquisaExportada } from '@/modules/nps/titular';
 import { compartilhamentosDoTitular, type Compartilhamento } from '@/modules/google-agenda/compartilhamentos';
 import { tarefasParaExportacao, type TarefaExportada } from '@/modules/tarefas/titular';
 import { mensagensParaExportacao, type ConversaExportada, type MensagemExportada } from '@/modules/mensagens/lgpd';
@@ -570,6 +571,11 @@ export type DadosExportacao = {
    * datas. Nunca quem moderou nem quem respondeu. `opinioes` tem `patient_id` e sai por inclusão explícita aqui.
    */
   opinioes: OpiniaoExportada[];
+  /**
+   * PD-135 (RN-NPS-14): as pesquisas de satisfação (NPS) do titular — nos dois escopos, todas as situações: a situação, as datas
+   * (ISO), a nota e o motivo que ele escreveu (nulo depois da anonimização). Nenhum id interno nem a consulta. Só no dados.json.
+   */
+  pesquisasDeSatisfacao: PesquisaExportada[];
   /**
    * Plano 23 (RN-438): a autorização de mensagens de aniversário — cada evento (autorizou, retirou), a origem (nutri, app,
    * link), a forma (só na da nutricionista) e a data; nunca quem registrou. Nos dois escopos. No JSON, logo antes de
@@ -1133,6 +1139,8 @@ export async function montarDados(
     .from(opinioes)
     .where(eq(opinioes.patientId, patientId))
     .orderBy(asc(opinioes.createdAt), asc(opinioes.id));
+  // PD-135 (RN-NPS-14): as pesquisas de satisfação do titular (os dois escopos)
+  const pesquisasDoTitular = await pesquisasParaExportacao(tx, patientId);
   // Plano 23 (RN-438): os eventos da autorização de aniversário, do mais antigo ao mais novo (sem `registrado_por`)
   const aniv = await tx
     .select({ evento: aniversarioAutorizacoes.evento, origem: aniversarioAutorizacoes.origem, forma: aniversarioAutorizacoes.forma, em: aniversarioAutorizacoes.registradoEm })
@@ -1361,6 +1369,7 @@ export async function montarDados(
       criadaEm: o.criadaEm.toISOString(),
       atualizadaEm: o.atualizadaEm.toISOString(),
     })),
+    pesquisasDeSatisfacao: pesquisasDoTitular,
   };
   // Plano 10A: o PDF assinado (nunca o preparado) em documentos/, no mesmo teto dos laudos
   const pdfsDeDocumentos: AnexoParaZip[] = docs.anexos.map((a) => ({ tipo: 'documento', ...a }));

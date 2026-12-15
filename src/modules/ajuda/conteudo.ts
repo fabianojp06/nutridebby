@@ -863,7 +863,8 @@ export const GUIAS: readonly Guia[] = [
     // 10 = Plano 23 (T12, AG-D55): o cartão "Locais de atendimento" (resumo, passo dos cartões e o endereço do Perfil);
     // 9 = Plano 22: o cartão "Exames"; 8 = Plano 15: o aditivo 1.2 e a IA Nutri (texto e passo novos); 7 = o aditivo 1.1 (Plano 14B-2);
     // 6 = os modelos sugeridos pela IA (Plano 14B-1)
-    versao: 18,
+    // 19 = PD-135: "Enviar pesquisa de satisfação (NPS)" (item novo em "Perguntas comuns" e passo novo)
+    versao: 19,
     padrao: /^\/painel\/configuracoes(\/.*)?$/,
     titulo: 'Configurações',
     ajuda: {
@@ -877,6 +878,8 @@ export const GUIAS: readonly Guia[] = [
             'O tema (claro, escuro ou igual ao aparelho) fica salvo na sua conta.',
             // Plano 23 (AG-D7): o Perfil guarda só o endereço dos documentos; o link da videoconferência foi para os locais
             'O "Endereço profissional (documentos)" do Perfil vai no cabeçalho dos documentos assinados. O endereço e a sala de videoconferência de cada local ficam em "Locais de atendimento".',
+            // PD-135 (RN-NPS-01): opt-in, desligado por padrão
+            '"Enviar pesquisa de satisfação (NPS)" vem desligado. Ligado, um dia depois de cada consulta realizada o paciente com conta no app recebe uma pergunta de 0 a 10 (no máximo uma a cada 90 dias). As respostas ficam em Relatórios › Satisfação (NPS), só para você: a recepção não vê, nada é publicado no site e a IA não lê.',
           ],
         },
         {
@@ -906,6 +909,8 @@ export const GUIAS: readonly Guia[] = [
       // Plano 29: o cartão "Formulários para imprimir"; Plano 22: o cartão "Exames" (catálogo e modelos de solicitação); Plano 22 (T10b): o cartão "Prescrição" (só com os documentos liberados); Plano 23: o cartão "Locais de atendimento"; Plano 25: o cartão "Atendimento por mensagens"
       { alvo: 'cartoes-configuracoes', titulo: 'Tudo num lugar', texto: 'Cada cartão abre uma parte. "Exames": catálogo e modelos. "Locais de atendimento": onde atende. "Atendimento por mensagens": horário. "Equipe": a recepção. "Prescrição" (com os documentos liberados): itens e modelos. "Formulários para imprimir": fichas em branco. "Google Agenda": horários.' },
       { alvo: 'tema-form', titulo: 'Tema', texto: 'Claro, escuro ou igual ao aparelho.' },
+      // PD-135 (RN-NPS-01): a pesquisa de satisfação, opt-in
+      { alvo: 'nps-config', titulo: 'Pesquisa de satisfação (NPS)', texto: 'Ligue para o paciente com app receber, um dia depois da consulta, uma pergunta de 0 a 10 sobre o atendimento. As respostas ficam em Relatórios › Satisfação (NPS).' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)
       { alvo: 'modelos-ia', titulo: 'Modelos sugeridos pela IA', texto: 'Com a IA ativa, escolha a área e clique em "Gerar modelos": a IA prepara 2 modelos de plano e 1 de anamnese, sem nenhum dado de paciente. Revise e aprove cada um antes de usar com pacientes.' },
@@ -1069,9 +1074,9 @@ export const GUIAS: readonly Guia[] = [
     // Plano 26 (PR 1, spec §6.2): só da nutricionista na v1; a v2 (PR 3, T11a) traz a recepção e a frase do local. Antes
     // do Financeiro, que continua o último da lista (as rotas não se cruzam). A impressão fica em SEM_AJUDA.
     id: 'relatorios',
-    versao: 2, // Plano 26 (T11a, T11b): o filtro de local e a recepção; 1 = PR 1, só a nutricionista
+    versao: 3, // 3 = PD-135: a aba "Satisfação (NPS)", só da nutricionista; 2 = Plano 26 (T11a, T11b): o filtro de local e a recepção; 1 = PR 1, só a nutricionista
     papeis: ['nutri', 'recepcao'],
-    padrao: /^\/painel\/relatorios(\/(atendimentos|planos|agenda|financeiro|ranking))?$/,
+    padrao: /^\/painel\/relatorios(\/(atendimentos|planos|agenda|financeiro|ranking|nps))?$/,
     titulo: 'Relatórios',
     ajuda: {
       resumo: 'Os números do consultório por período: pacientes, atendimentos, planos alimentares, agenda, financeiro e o ranking de pacientes. Nenhum prontuário é aberto para montar os relatórios.',
@@ -1093,6 +1098,8 @@ export const GUIAS: readonly Guia[] = [
             'A taxa de faltas usa a mesma conta do Início.',
             'O Financeiro conta só os lançamentos recebidos ou pagos no mês, pela data do pagamento.',
             'O Ranking mostra nomes de pacientes: ao baixar o CSV ou imprimir o Ranking, cada paciente da lista registra "Exportou — Relatórios" no Histórico de acessos.',
+            // PD-135 (RN-NPS-10 a RN-NPS-12): só da nutricionista; a recepção não vê a aba
+            'A aba "Satisfação (NPS)" é só da nutricionista: mostra o NPS do período (promotores, notas 9 e 10, menos detratores, notas 0 a 6), a evolução por mês e cada resposta com o nome do paciente, a nota e o motivo. Cada abertura da lista fica registrada; baixar o CSV ou imprimir registra "Exportou — Relatórios" no Histórico de acessos de cada paciente da lista.',
           ],
         },
       ],
