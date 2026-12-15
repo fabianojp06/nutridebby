@@ -7,8 +7,12 @@ import { avisarNutri } from '@/modules/agenda/aviso-nutri';
 import { inicioDoMes, inicioDoMesSeguinte, partesNoFuso } from '@/modules/agenda/fuso';
 import type { TipoNotificacao } from '../tipos';
 
-/** D15: o que conta na cota — lembretes e convite. Respostas automáticas a "1"/"2" (dentro da conversa) não contam. */
-export const CONTA_COTA = ['lembrete_24h', 'lembrete_2h', 'convite_paciente'] as const satisfies readonly TipoNotificacao[];
+/**
+ * D15: o que conta na cota — lembretes e convite. Respostas automáticas a "1"/"2" (dentro da conversa) não contam.
+ * PD-134 (15/12/2026): o aviso do plano por WhatsApp (`plano_novo` no canal `whatsapp`, mensagem que a nutricionista
+ * manda) também conta; o `plano_novo` do push não entra aqui (a cota só conta o canal `whatsapp`).
+ */
+export const CONTA_COTA = ['lembrete_24h', 'lembrete_2h', 'convite_paciente', 'plano_novo'] as const satisfies readonly TipoNotificacao[];
 /** Os outros tipos que saem por WhatsApp (as respostas): seguem o ritmo, mas não a cota. */
 export const FORA_DA_COTA = ['resposta_confirmacao', 'resposta_remarcar'] as const satisfies readonly TipoNotificacao[];
 export const contaCota = (tipo: string) => (CONTA_COTA as readonly string[]).includes(tipo);

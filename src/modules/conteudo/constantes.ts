@@ -48,6 +48,8 @@ export const MSG_CONTEUDO = {
   videoAviso: 'Vídeos não listados podem ser vistos por quem tiver o link.',
   capa: 'Envie uma imagem JPEG ou PNG de até 5 MB.',
   pdf: 'Envie um PDF de até 10 MB.',
+  /** PD-137: a arte feita no Canva entra como arquivo comum (sem integração). */
+  ajudaCanva: 'Feito no Canva? Baixe como PDF (para orientação) ou PNG/JPG (para a capa) e anexe aqui.',
   ocupado: 'Outro envio está em andamento. Tente de novo em instantes.',
   /** Envio de capa/PDF que caiu no meio (rede, corpo que não chegou no prazo — 408). */
   falhou: 'Não foi possível enviar. Tente de novo.',

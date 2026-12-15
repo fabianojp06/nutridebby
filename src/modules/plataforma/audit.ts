@@ -136,6 +136,8 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   antropometria_versoes: 'Versões da avaliação física',
   // Plano 29 (T8b, §6.2): o nome no evento (alterar) e, na T9, o horário enviado com o primeiro nome (exportar)
   google_agenda: 'Google Agenda',
+  // PD-134 (15/12/2026): "Avisar por WhatsApp" do plano publicado (recordAudit do módulo; entidade_id = o plano)
+  plano_aviso_whatsapp: 'Plano alimentar',
 };
 
 export type AccessHistoryItem = {
@@ -216,6 +218,8 @@ export function rotuloDaAcao(i: Pick<AccessHistoryItem, 'acao' | 'entidade' | 't
   if (i.entidade === 'exame_no_app_liberado' && i.acao === 'alterar') return 'Liberou exame no app';
   if (i.entidade === 'exame_no_app_retirado' && i.acao === 'alterar') return 'Retirou exame do app';
   // Plano 29 (RN-632, T9): o horário enviado ao Google com o primeiro nome (o `exportar` do worker, ator nulo = Sistema)
+  // PD-134: quem avisou o paciente do plano por WhatsApp, e quando (recordAudit de src/modules/plano-alimentar/aviso-whatsapp.ts)
+  if (i.entidade === 'plano_aviso_whatsapp' && i.acao === 'criar') return 'Avisou o plano por WhatsApp';
   if (i.entidade === 'google_agenda' && i.acao === 'exportar') return 'Horário enviado ao Google Agenda (com o primeiro nome)';
   // Plano 25 (RN-441, RN-442, CH-D39): os atos sobre a conversa (recordAudit de src/modules/mensagens/conversa.ts)
   if (i.entidade === 'chat_liberacao' && i.acao === 'criar') return 'Liberou a conversa por mensagens';
