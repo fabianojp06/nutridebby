@@ -8,7 +8,7 @@ import { partesNoFuso } from '@/modules/agenda/fuso';
 import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
 import { formatarData } from '@/modules/pacientes/datas';
 import { podeVerSecao } from '@/modules/relatorios/acesso';
-import { MSG_RELATORIOS } from '@/modules/relatorios/constantes';
+import { MSG_RELATORIOS, secaoTemLocal } from '@/modules/relatorios/constantes';
 import { lerSecao } from '@/modules/relatorios/leitura';
 import { mesNumerico } from '@/modules/relatorios/periodo';
 import { exportacaoNaLeitura } from '@/modules/relatorios/registro';
@@ -54,7 +54,7 @@ export default async function ImprimirRelatorio({ searchParams }: PageProps<'/pa
   const { periodo, por } = filtro;
   // RN-482 (T11a): o local só vale se for uma das opções (e nunca nos Planos); a impressão leva o nome dele
   const opcoesDeLocal = await locaisParaFiltro(ctx, 'pacientes');
-  const escolhido = secao === 'planos' ? null : localDasOpcoes(opcoesDeLocal, filtro.local ?? undefined);
+  const escolhido = !secaoTemLocal(secao) ? null : localDasOpcoes(opcoesDeLocal, filtro.local ?? undefined);
   const localId = escolhido?.id ?? null;
   const dados = await lerSecao(secao, ctx, tenant, periodo, { acesso, localId, por }, { naMesmaTransacao: exportacaoNaLeitura(secao, periodo, localId) });
   const gerado = partesNoFuso(agora, tenant.fuso);

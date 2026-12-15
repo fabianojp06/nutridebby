@@ -1,7 +1,7 @@
 import { semPermissaoPath } from '@/lib/session-rules';
 import { idValido } from '@/modules/pacientes/base';
 import type { Acesso } from '@/modules/relatorios/acesso';
-import { RANKING_POR, SECOES, type RankingPor, type Secao } from '@/modules/relatorios/constantes';
+import { RANKING_POR, SECOES, secaoTemLocal, type RankingPor, type Secao } from '@/modules/relatorios/constantes';
 import { periodoDaUrl, type ErroDoPeriodo, type Periodo } from '@/modules/relatorios/periodo';
 
 /**
@@ -16,6 +16,8 @@ export const ROTA_DA_SECAO: Record<Secao, string> = {
   agenda: `${BASE}/agenda`,
   financeiro: `${BASE}/financeiro`,
   ranking: `${BASE}/ranking`,
+  // PD-135: só da nutricionista (a página chama requireNutri; fora de ROTAS_DA_RECEPCAO)
+  nps: `${BASE}/nps`,
 };
 export const ROTA_DA_IMPRESSAO = `${BASE}/imprimir`;
 export const ROTA_DO_CSV = '/api/painel/relatorios/csv';
@@ -93,7 +95,7 @@ export function urlDaSecao(secao: Secao, o: { de?: string; ate?: string; por?: R
     ['de', o.de],
     ['ate', o.ate],
     ['por', secao === 'ranking' ? o.por : null],
-    ['local', secao === 'planos' ? null : o.local], // Planos não têm local (RN-482)
+    ['local', secaoTemLocal(secao) ? o.local : null], // Planos (e a pesquisa de satisfação, PD-135) não têm local (RN-482)
     ['erro', o.erro],
   ]);
 }

@@ -51,6 +51,7 @@ describe('seções do portal (Plano 16, RN-190, §4.1)', () => {
       // Plano 27 (T8, §4.1): "Minhas metas" marca Plano
       ['/p/metas', '/p/plano'],
       ['/p/opiniao', '/p/perfil'], // Plano 28 (§4.1): a opinião marca "Eu"
+      ['/p/pesquisa', '/p/inicio'], // PD-135: a pesquisa de satisfação é tela de detalhe de Hoje
     ];
     for (const [rota, secao] of casos) expect(itemAtual(rota), rota).toBe(secao);
     expect(itemAtual('/p/iniciozinho')).toBeNull();

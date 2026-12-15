@@ -14,9 +14,11 @@ import type {
   RelFinanceiro,
   RelPacientes,
   RelPlanos,
+  RelNps,
   RelRanking,
 } from '@/modules/relatorios/tipos';
 import { BarrasPorMes } from './barras';
+import { npsSemDados, SecaoNps } from './secao-nps';
 import { Bloco, Notas, Tabela, type LinhaDaTabela } from './tabela';
 
 /**
@@ -64,6 +66,8 @@ export function semDados<S extends Secao>(secao: S, dados: DadosDaSecao[S]): boo
     case 'ranking':
       // o Ranking diz "vazio" dentro do próprio bloco, abaixo do título do critério escolhido
       return false;
+    case 'nps':
+      return npsSemDados(dados as RelNps);
   }
   return false;
 }
@@ -437,6 +441,8 @@ export function ConteudoDaSecao<S extends Secao>({
       return <Financeiro d={dados as RelFinanceiro} impressao={impressao} papel={papel} />;
     case 'ranking':
       return <Ranking d={dados as RelRanking} impressao={impressao} />;
+    case 'nps':
+      return <SecaoNps d={dados as RelNps} impressao={impressao} />;
   }
   return null;
 }

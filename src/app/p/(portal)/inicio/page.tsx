@@ -13,6 +13,7 @@ import { temLembretes } from '@/modules/lembretes/paciente';
 import { chaveDoRegistro } from '@/modules/metas/constantes';
 import { partesNoFuso } from '@/modules/agenda/fuso';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
+import { pesquisaAberta } from '@/modules/nps/paciente';
 import { lerGuia } from '@/modules/plataforma/preferencias';
 import { dataCompletaDaFaixa } from '@/modules/portal/datas-portal';
 import { faixaDeHoje } from '@/modules/portal/hoje';
@@ -22,6 +23,7 @@ import { baseDoProgresso } from '@/modules/portal/progresso-dia-regras';
 import { mensagensDaFaixa, molduraComExames } from '../../moldura';
 import { AtualizarAoVoltar } from './atualizar-ao-voltar';
 import { CardMetas } from './card-metas';
+import { CardPesquisa } from './card-pesquisa';
 import { CardQuestionario } from './card-questionario';
 import { CartoesDoAparelho } from './cartoes-do-aparelho';
 import { ConviteIaNutri } from './convite-ia-nutri';
@@ -53,7 +55,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
   const { ctx, tenant, vinculo, data } = acesso;
   const agora = new Date();
   const hoje = hojeNoFuso(tenant.fuso, agora);
-  const [mural, { mini, jaUsava, exames, questionarios, metas, diasComRegistro }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }] = await Promise.all([
+  const [mural, { mini, jaUsava, exames, questionarios, metas, diasComRegistro }, progresso, entradaIaNutri, comLembretes, mensagens, { tour }, pesquisa] = await Promise.all([
     muralDoPaciente(ctx, tenant, agora),
     faixaDeHoje(ctx, tenant, agora, hoje),
     lerGuia(data.user.id),
@@ -61,6 +63,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
     temLembretes(ctx),
     mensagensDaFaixa(ctx), // Plano 25: o atalho para a conversa
     searchParams,
+    pesquisaAberta(ctx), // PD-135 (RN-NPS-07): só id e prazo, sem auditRead
   ]);
   const moldura = molduraComExames(tenant, exames, mensagens);
   const titulo = MSG_G.titulos.hoje(saudacao(partesNoFuso(agora, tenant.fuso).minutos), mural.primeiroNome);
@@ -72,6 +75,7 @@ export default async function Hoje({ searchParams }: PageProps<'/p/inicio'>) {
         <PainelDoDia base={base} metasIniciais={metas}>
           <CartaoDeProgresso />
           <CardQuestionario abertos={questionarios} fuso={tenant.fuso} />
+          <CardPesquisa pesquisa={pesquisa} fuso={tenant.fuso} />
           <GuiaDoPortal progresso={progresso} abrir={tour === GUIA_PORTAL.id} jaUsava={jaUsava} />
           {entradaIaNutri === 'decidir' && <ConviteIaNutri dono={vinculo.patientId} />}
           <CartoesDoAparelho conta={data.user.id} dono={vinculo.patientId} chavePublica={getEnv().VAPID_PUBLIC_KEY ?? null} comLembretes={comLembretes} />
