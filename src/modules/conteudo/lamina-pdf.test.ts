@@ -4,8 +4,23 @@ import { paginasDoPdf, textoDoPdf, textosPorPagina } from '../../../test/pdf';
 import { frase, laminaDe, larga, marcaDeTeste, valoresNoLimite } from '../../../test/laminas';
 import { contraste } from '@/lib/tema/contraste';
 import { MODELOS_DE_LAMINA, modeloPorId, RESSALVA_LAMINA, valoresPadrao } from './lamina-modelos';
-import { coresDaLamina, desenharLamina, ESCALAS, paginasDoPdfGerado, renderizarLamina } from './lamina-pdf';
+import { inflateSync } from 'node:zlib';
+import { coresDaLamina, desenharLamina, ESCALAS, iniciais, LETRA_MINIMA, paginasDoPdfGerado, renderizarLamina } from './lamina-pdf';
 
+/** Os tamanhos de letra (operador `Tf`) de todos os content streams do PDF. */
+function tamanhosDeLetra(pdf: Buffer): number[] {
+  const out: number[] = [];
+  for (const m of pdf.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
+    let c: string;
+    try {
+      c = inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1');
+    } catch {
+      continue;
+    }
+    for (const t of c.matchAll(/([\d.]+)\s+Tf\b/g)) out.push(Number(t[1]));
+  }
+  return out;
+}
 const textos = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(textos) : v && typeof v === 'object' ? Object.values(v).flatMap(textos) : []);
 /** O texto extraído do PDF sem quebras (o @react-pdf parte as linhas e hifeniza: comparar pedaços curtos). */
 const plano = (pdf: Buffer) => textoDoPdf(pdf).replace(/\s+/g, ' ');
@@ -48,7 +63,28 @@ describe('PDF da lâmina com a marca (PD-136)', () => {
       expect(rodape.length, m.id).toBeGreaterThanOrEqual(3);
       // a linha mais baixa do corpo fica acima da primeira do rodapé, com folga (a altura da letra do rodapé e o filete)
       expect(Math.min(...corpo.map((x) => x.y)) - Math.max(...rodape.map((x) => x.y)), m.id).toBeGreaterThan(14);
+      // piso de legibilidade: nenhuma letra abaixo de 7 pt, nem na escala mínima (tabela e grade inclusive)
+      expect(Math.min(...tamanhosDeLetra(r!.pdf)), m.id).toBeGreaterThanOrEqual(LETRA_MINIMA);
     }
+  });
+
+  it('piso de legibilidade também no pior caso de letras largas da grade (a escala desce, a letra não passa de 7 pt)', async () => {
+    const m = modeloPorId('rotina-da-semana')!;
+    for (const e of ESCALAS) {
+      const pdf = await desenharLamina({ lamina: laminaDe(m, valoresNoLimite(m, larga)), marca: marcaDeTeste() }, e);
+      expect(Math.min(...tamanhosDeLetra(pdf)), String(e)).toBeGreaterThanOrEqual(LETRA_MINIMA);
+    }
+  });
+
+  it('cabeçalho: nome de consultório com 80 caracteres quebra a linha na coluna dele (não passa por baixo do ícone); sigla sem a pontuação da frente', async () => {
+    const nome = 'Clínica Integrada de Nutrição Clínica, Esportiva e Funcional Dra. Débora Cristina'.slice(0, 80);
+    const r = await renderizarLamina({ lamina: laminaDe(modeloPorId('hidratacao')!), marca: marcaDeTeste({ nome }) });
+    const [pagina] = textosPorPagina(r!.pdf);
+    const doNome = pagina.filter((x) => x.y > 780 && /Clínica|Integrada|Funcional|Débora|Cristin|Esportiva/.test(x.texto) && !x.texto.includes('CRN'));
+    expect(doNome.length).toBeGreaterThanOrEqual(2); // quebrou em duas linhas
+    expect(iniciais('“Clínica Bem Viver”')).toBe('CB');
+    expect(iniciais('Nutri 360')).toBe('N3');
+    expect(iniciais('  ')).toBe('N');
   });
 
   it('nunca uma 2ª folha: texto que não cabe nem na letra mínima → null (o job recusa com "não coube")', async () => {

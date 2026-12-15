@@ -15,7 +15,7 @@ import { COTA_BYTES, resolverCaminho } from '@/modules/plataforma/armazenamento'
 import { trocarPdf } from './arquivos';
 import { gerarLamina } from './lamina-job';
 import { modeloPorId, MSG_LAMINA, valoresPadrao } from './lamina-modelos';
-import { estadoDaLamina, pedirLamina, type DadosDoJobLamina } from './lamina-pedido';
+import { estadoDaLamina, lerLamina, pedirLamina, type DadosDoJobLamina } from './lamina-pedido';
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(async () => {
@@ -208,6 +208,10 @@ describe('pedido e estado (app)', () => {
     expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('pronto');
     const T2 = await novoTenant(app.db);
     expect(await estadoDaLamina(T2.ctx, r.contentId, d)).toBe('nenhum');
+    // sem o PDF (a nutricionista o removeu): o desfecho do job decide
+    const { removerPdf } = await import('./arquivos');
+    await removerPdf(T.ctx, r.contentId, { db: app.db, dataDir });
+    expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('nenhum'); // "pronto" sem o PDF
     jobs[0].output = { estado: 'cota' };
     expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('cota');
     jobs[0].output = { estado: 'ignorado' };
@@ -215,12 +219,26 @@ describe('pedido e estado (app)', () => {
     jobs[0].state = 'failed';
     expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('falhou');
     expect(await estadoDaLamina(T.ctx, 'x', d)).toBe('nenhum');
-    // pronto, mas o PDF saiu (a nutricionista removeu): nenhum
-    const { removerPdf } = await import('./arquivos');
-    jobs[0].state = 'completed';
-    jobs[0].output = { estado: 'pronto' };
-    await removerPdf(T.ctx, r.contentId, { db: app.db, dataDir });
-    expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('nenhum');
     expect(existsSync(dataDir)).toBe(true);
+  });
+
+  it('com o PDF no conteúdo, "pronto" antes do desfecho do job (o 2º envio do mesmo rascunho termina ignorado); o modelo vem do payload', async () => {
+    const T = await novoTenant(app.db);
+    const { boss, jobs } = bossFalso();
+    const d = { db: app.db, boss };
+    const r = (await pedirLamina(T.ctx, 'trocas', blocosDe(), {}, d)) as { contentId: string };
+    expect(await lerLamina(T.ctx, r.contentId, d)).toEqual({ estado: 'gerando', modelo: 'trocas' });
+    expect(await job(T, r.contentId)).toEqual({ estado: 'pronto' });
+    expect(await job(T, r.contentId)).toEqual({ estado: 'ignorado' }); // o 2º job: o PDF já entrou
+    jobs[0].state = 'completed';
+    jobs[0].output = { estado: 'ignorado' };
+    expect(await lerLamina(T.ctx, r.contentId, d)).toEqual({ estado: 'pronto', modelo: 'trocas' });
+    jobs[0].state = 'failed';
+    expect(await estadoDaLamina(T.ctx, r.contentId, d)).toBe('pronto');
+    // sem PDF e recusado: a recusa com o modelo (a página do conteúdo oferece voltar a ele)
+    const r2 = (await pedirLamina(T.ctx, 'hidratacao', { blocos: valoresPadrao(modeloPorId('hidratacao')!) }, {}, d)) as { contentId: string };
+    jobs[1].state = 'completed';
+    jobs[1].output = { estado: 'nao_coube' };
+    expect(await lerLamina(T.ctx, r2.contentId, d)).toEqual({ estado: 'nao_coube', modelo: 'hidratacao' });
   });
 });

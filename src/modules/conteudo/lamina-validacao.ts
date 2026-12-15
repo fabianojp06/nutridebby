@@ -47,16 +47,18 @@ export function limparTexto(v: unknown, multilinha = false): string {
 const temForaDoWinAnsi = (t: string) => FORA_DO_WINANSI.test(t);
 /** Palavra sem espaço maior que isto não quebra na folha (sairia da página): recusada. */
 export const PALAVRA_MAX = 40;
-const temPalavraLonga = (t: string) => t.split(/[\s\-/]+/).some((p) => caracteres(p) > PALAVRA_MAX);
+/** Na célula da grade (coluna de um dia, ~57 pt a 7 pt de letra), a palavra sem espaço tem de caber na largura. */
+export const PALAVRA_MAX_GRADE = 14;
+const temPalavraLonga = (t: string, max = PALAVRA_MAX) => t.split(/[\s\-/]+/).some((p) => caracteres(p) > max);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Confere um texto: tamanho e caracteres; devolve o texto limpo e grava o erro na chave. */
-function texto(erros: Record<string, string>, chave: string, v: unknown, limite: number, multilinha = false): string {
+function texto(erros: Record<string, string>, chave: string, v: unknown, limite: number, multilinha = false, palavraMax = PALAVRA_MAX): string {
   const t = limparTexto(v, multilinha);
   if (caracteres(t) > limite) erros[chave] = MSG_LAMINA.tamanho(limite);
   else if (temForaDoWinAnsi(t)) erros[chave] = MSG_LAMINA.caracteres;
-  else if (temPalavraLonga(t)) erros[chave] = MSG_LAMINA.palavraLonga(PALAVRA_MAX);
+  else if (temPalavraLonga(t, palavraMax)) erros[chave] = MSG_LAMINA.palavraLonga(palavraMax);
   return t;
 }
 
@@ -112,11 +114,21 @@ function validarBloco(b: BlocoDoModelo, bruto: unknown, erros: Record<string, st
         const o = obj(l);
         const rotulo = texto(erros, `${b.id}.linhas.${i}.rotulo`, o.rotulo, LIMITES_LAMINA.rotuloGrade);
         const cel = lista(o.celulas);
-        const celulas = Array.from({ length: n }, (_, j) => texto(erros, `${b.id}.linhas.${i}.${j}`, cel[j], LIMITES_LAMINA.celulaGrade));
+        const celulas = Array.from({ length: n }, (_, j) => texto(erros, `${b.id}.linhas.${i}.${j}`, cel[j], LIMITES_LAMINA.celulaGrade, false, PALAVRA_MAX_GRADE));
         if (rotulo || celulas.some(Boolean)) linhas.push({ rotulo, celulas });
       });
       if (linhas.length > maxLinhasDe(b) || brutas.length > LIMITES_LAMINA.linhasGrade * 4) erros[`${b.id}.linhas`] = MSG_LAMINA.linhasDaTabela(maxLinhasDe(b));
       return linhas.length ? { id: b.id, tipo: 'grade', valor: { colunas: [...b.padrao.colunas], linhas } } : null;
+    }
+    case 'quadro': {
+      // em branco: só os títulos das colunas (número de colunas e de linhas do modelo; o que vier no formulário é ignorado)
+      const cab = lista(v.cabecalho);
+      const cabecalho = b.padrao.cabecalho.map((_, j) => texto(erros, `${b.id}.cabecalho.${j}`, cab[j], LIMITES_LAMINA.cabecalho));
+      return cabecalho.some(Boolean) ? { id: b.id, tipo: 'quadro', valor: { cabecalho, linhas: Math.min(b.padrao.linhas, LIMITES_LAMINA.linhasEmBranco) } } : null;
+    }
+    case 'anotacoes': {
+      const titulo = texto(erros, `${b.id}.titulo`, v.titulo, LIMITES_LAMINA.listaTitulo);
+      return { id: b.id, tipo: 'anotacoes', valor: { titulo, linhas: Math.min(b.padrao.linhas, LIMITES_LAMINA.linhasEmBranco) } };
     }
   }
 }

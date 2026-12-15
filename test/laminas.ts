@@ -22,6 +22,8 @@ export function valoresNoLimite(m: ModeloDeLamina, t: (n: number) => string = fr
     else if (b.tipo === 'tabela')
       v[b.id] = { cabecalho: b.padrao.cabecalho.map(() => t(LIMITES_LAMINA.cabecalho)), linhas: Array.from({ length: maxLinhasDe(b) }, () => b.padrao.cabecalho.map(() => t(LIMITES_LAMINA.celula))) };
     else if (b.tipo === 'grade') v[b.id] = { colunas: b.padrao.colunas, linhas: Array.from({ length: maxLinhasDe(b) }, () => ({ rotulo: t(LIMITES_LAMINA.rotuloGrade), celulas: b.padrao.colunas.map(() => t(LIMITES_LAMINA.celulaGrade)) })) };
+    else if (b.tipo === 'quadro') v[b.id] = { cabecalho: b.padrao.cabecalho.map(() => t(LIMITES_LAMINA.cabecalho)), linhas: b.padrao.linhas };
+    else if (b.tipo === 'anotacoes') v[b.id] = { titulo: t(LIMITES_LAMINA.listaTitulo), linhas: b.padrao.linhas };
   }
   return v;
 }

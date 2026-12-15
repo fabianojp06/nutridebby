@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { frase, laminaDe, valoresNoLimite } from '../../../test/laminas';
 import { IDS_DOS_MODELOS, LIMITES_LAMINA, MARCADOR, MODELOS_DE_LAMINA, modeloPorId, RESSALVA_LAMINA, valoresPadrao } from './lamina-modelos';
-import { contarMarcadores, limparTexto, PALAVRA_MAX, validarLamina } from './lamina-validacao';
+import { contarMarcadores, limparTexto, PALAVRA_MAX, PALAVRA_MAX_GRADE, validarLamina } from './lamina-validacao';
 
 /** Todos os textos de um valor de bloco, achatados. */
 const textos = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(textos) : v && typeof v === 'object' ? Object.values(v).flatMap(textos) : []);
@@ -49,8 +49,35 @@ describe('modelos de lâmina (PD-136)', () => {
     expect(sup).toContain('não indica suplemento nem quantidade');
     const exame = textos(modeloPorId('exame-de-sangue')!.blocos.map((b) => b.padrao)).join(' ');
     expect(exame).toContain('Não pare nem mude remédios por conta própria');
-    for (const id of ['trocas', 'exame-de-sangue', 'hidratacao', 'suplementos', 'pos-consulta'] as const) expect(contarMarcadores(valoresPadrao(modeloPorId(id)!)), id).toBeGreaterThan(0);
+    for (const id of ['trocas', 'exame-de-sangue', 'hidratacao'] as const) expect(contarMarcadores(valoresPadrao(modeloPorId(id)!)), id).toBeGreaterThan(0);
     expect(textos(valoresPadrao(modeloPorId('hidratacao')!)).join(' ')).toContain(MARCADOR);
+    // o jejum é do laboratório (a introdução manda seguir o laboratório), não da nutricionista
+    expect(exame).toContain('Tempo de jejum para o seu exame: [confirme com o laboratório]');
+    expect(exame).not.toContain(MARCADOR);
+    expect(textos(valoresPadrao(modeloPorId('hidratacao')!)).join(' ')).toContain('Se você tem orientação para limitar líquidos, siga-a.');
+    expect(textos(valoresPadrao(modeloPorId('rotina-da-semana')!)).join(' ')).toContain('o que entra em cada refeição é o que você combinou com a sua nutricionista');
+  });
+
+  it('revisão: o que é individual (suplemento e horário, condutas e data do retorno) não se digita — sai em branco para preencher à mão', () => {
+    const sup = modeloPorId('suplementos')!;
+    expect(sup.blocos.find((b) => b.id === 'quadro')).toMatchObject({ tipo: 'quadro', padrao: { cabecalho: ['Suplemento', 'Quando', 'Observação'], linhas: 4 } });
+    expect(sup.blocos.some((b) => b.tipo === 'tabela')).toBe(false);
+    expect(modeloPorId('pos-consulta' as never)).toBeNull();
+    const depois = modeloPorId('depois-da-consulta')!;
+    expect(depois.nome).toBe('Depois da consulta');
+    expect(depois.blocos.map((b) => b.tipo)).toEqual(['titulo', 'subtitulo', 'lista', 'destaque', 'anotacoes', 'rodape']);
+    const t = textos(valoresPadrao(depois)).join(' ');
+    expect(t).toContain('Data do retorno: ____/____/______');
+    expect(contarMarcadores(valoresPadrao(depois))).toBe(0); // nenhum convite a escrever conduta ou meta do paciente
+    expect(t).not.toMatch(/conduta|meta /i);
+    // o número de linhas em branco é do modelo: o que vier do formulário é ignorado
+    const r = validarLamina(sup, { blocos: { ...valoresPadrao(sup), quadro: { cabecalho: ['A', 'B', 'C', 'D'], linhas: 99 } } });
+    expect(r.ok && r.lamina.blocos.find((b) => b.id === 'quadro')?.valor).toEqual({ cabecalho: ['A', 'B', 'C'], linhas: 4 });
+    const a = validarLamina(depois, { blocos: { ...valoresPadrao(depois), anotacoes: { titulo: 'Minhas notas', linhas: 50 } } });
+    expect(a.ok && a.lamina.blocos.find((b) => b.id === 'anotacoes')?.valor).toEqual({ titulo: 'Minhas notas', linhas: 7 });
+    const v = valoresPadrao(sup) as Record<string, { cabecalho: string[] }>;
+    v.quadro.cabecalho = ['x'.repeat(31), 'Quando', 'Obs'];
+    expect(validarLamina(sup, { blocos: v })).toEqual({ ok: false, erros: { 'quadro.cabecalho.0': 'Use no máximo 30 caracteres.' } });
   });
 
   it('a ressalva fixa é a do pedido do dono', () => {
@@ -138,6 +165,11 @@ describe('validação da lâmina (servidor)', () => {
     expect(erros(v)).toEqual({ subtitulo: expect.stringContaining('40 letras') });
     v.subtitulo.texto = `Veja ${'a'.repeat(PALAVRA_MAX)}`;
     expect(erros(v)).toEqual({});
+    // na célula da grade (coluna de um dia), o limite da palavra é menor
+    const g = modeloPorId('rotina-da-semana')!;
+    const lg = (cel: string) => validarLamina(g, { blocos: { titulo: { texto: 'T' }, grade: { linhas: [{ rotulo: 'Almoço', celulas: [cel] }] } } });
+    expect(lg(`Arroz ${'a'.repeat(PALAVRA_MAX_GRADE + 1)}`)).toEqual({ ok: false, erros: { 'grade.linhas.0.0': expect.stringContaining(`${PALAVRA_MAX_GRADE} letras`) } });
+    expect(lg('Arroz, feijão e requeijão').ok).toBe(true);
   });
 
   it('título obrigatório; só título e rodapé não bastam; bloco vazio sai da folha; bloco desconhecido e lixo são ignorados', () => {

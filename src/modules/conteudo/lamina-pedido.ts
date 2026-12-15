@@ -7,13 +7,13 @@ import { getBoss } from '@/jobs/boss';
 import { FILA_DA_LAMINA } from '@/jobs/queues';
 import { idValido } from '@/modules/pacientes/base';
 import { criarConteudo, excluirConteudo } from './conteudos';
-import { MSG_LAMINA, modeloPorId, type LaminaValidada } from './lamina-modelos';
+import { ehIdDoModelo, MSG_LAMINA, modeloPorId, type IdDoModelo, type LaminaValidada } from './lamina-modelos';
 import { validarLamina } from './lamina-validacao';
 
 /**
  * Lâminas com a marca (PD-136, fase 1): o lado do app. Valida o que a nutricionista digitou, cria a ORIENTAÇÃO em rascunho
  * (com o título da lâmina) e enfileira o PDF; diz o estado para a tela. NÃO importa o documento nem o job (@react-pdf só
- * no worker; guardas em exportacao.test.ts e lamina-guardas.test.ts). Só a sessão `nutri` (a recepção é negada nos
+ * no worker; guardas em exportacao.test.ts: lista de proibidos e "só a partir de src/worker/**"). Só a sessão `nutri` (a recepção é negada nos
  * Conteúdos: requireNutri na tela e `assertNutri` aqui).
  *
  * Sem tabela nova (sem migration): a lâmina não fica guardada estruturada — a biblioteca guarda o PDF, anexado pelo worker
@@ -97,20 +97,27 @@ export async function pedirLamina(ctx: TenantContext, modeloId: unknown, bruto: 
   return { ok: true, contentId, jaGerando: !id };
 }
 
-/** Estado para a tela e para o polling (sem auditoria). "pronto" só vale se a orientação ainda tem o PDF. */
-export async function estadoDaLamina(ctx: TenantContext, contentId: string, deps: Deps = {}): Promise<EstadoDaLamina> {
+/**
+ * Estado e modelo da lâmina deste conteúdo, para a tela e para o polling (sem auditoria). Com o PDF no conteúdo, "pronto"
+ * ANTES de olhar o desfecho do job (um segundo envio do mesmo rascunho termina `ignorado` — o PDF já entrou — e não pode
+ * virar "Não foi possível gerar"). O modelo vem do payload (o link "Gerar de novo a partir do modelo").
+ */
+export async function lerLamina(ctx: TenantContext, contentId: string, deps: Deps = {}): Promise<{ estado: EstadoDaLamina; modelo: IdDoModelo | null }> {
   assertNutri(ctx);
-  if (!idValido(contentId)) return 'nenhum';
+  if (!idValido(contentId)) return { estado: 'nenhum', modelo: null };
   const boss = deps.boss ?? (await getBoss());
   const job = await ultimoJob(boss, { tenantId: ctx.tenantId, contentId });
-  if (!job) return 'nenhum';
-  if (VIVO.has(job.state)) return 'gerando';
-  if (job.state !== 'completed') return 'falhou';
+  if (!job) return { estado: 'nenhum', modelo: null };
+  const modelo = ehIdDoModelo(job.data?.lamina?.modelo) ? job.data.lamina.modelo : null;
+  if (VIVO.has(job.state)) return { estado: 'gerando', modelo };
+  const [c] = await withTenant(ctx, (tx) => tx.select({ pdfPath: contents.pdfPath }).from(contents).where(eq(contents.id, contentId)), deps.db ?? getDb());
+  if (!c) return { estado: 'nenhum', modelo };
+  if (c.pdfPath) return { estado: 'pronto', modelo };
+  if (job.state !== 'completed') return { estado: 'falhou', modelo };
   const estado = (job.output as Partial<ResultadoDoJobLamina> | null)?.estado;
-  if (estado === 'pronto') {
-    const [c] = await withTenant(ctx, (tx) => tx.select({ pdfPath: contents.pdfPath }).from(contents).where(eq(contents.id, contentId)), deps.db ?? getDb());
-    return c?.pdfPath ? 'pronto' : 'nenhum';
-  }
-  if (estado === 'nao_coube' || estado === 'cota' || estado === 'falhou') return estado;
-  return 'nenhum'; // ignorado (conteúdo apagado, PDF enviado pela nutricionista, consultório suspenso)
+  if (estado === 'nao_coube' || estado === 'cota' || estado === 'falhou') return { estado, modelo };
+  return { estado: 'nenhum', modelo }; // pronto sem o PDF (a nutricionista o removeu) ou ignorado (conteúdo de outro tipo, consultório suspenso)
 }
+
+/** Só o estado (a rota do polling). */
+export const estadoDaLamina = async (ctx: TenantContext, contentId: string, deps: Deps = {}): Promise<EstadoDaLamina> => (await lerLamina(ctx, contentId, deps)).estado;

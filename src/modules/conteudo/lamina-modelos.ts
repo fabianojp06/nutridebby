@@ -3,12 +3,13 @@
  * Módulo PURO, sem imports: o formulário `'use client'`, a página, o pedido (app) e o PDF (worker) importam daqui.
  *
  * Uma lâmina é uma folha A4 só, montada a partir de um modelo de estrutura FIXA (a ordem e o tipo dos blocos não mudam; a
- * nutricionista edita os textos e os itens das listas, das tabelas e da grade). Os textos padrão são conservadores:
+ * nutricionista edita os textos e os itens das listas, das tabelas e da grade; o quadro e as anotações saem em branco, para
+ * preencher à mão depois de imprimir). Os textos padrão são conservadores:
  * orientações gerais, sem promessa, sem número de saúde, sem dose e sem alegação clínica; onde um número depende da
  * pessoa, um marcador visível entre colchetes (`[defina com sua nutricionista]`).
  */
 
-export type TipoDeBloco = 'titulo' | 'subtitulo' | 'paragrafo' | 'lista' | 'destaque' | 'tabela' | 'grade' | 'rodape';
+export type TipoDeBloco = 'titulo' | 'subtitulo' | 'paragrafo' | 'lista' | 'destaque' | 'tabela' | 'grade' | 'quadro' | 'anotacoes' | 'rodape';
 
 /** O conteúdo de cada tipo de bloco (o que o formulário edita, o que o job leva e o que o PDF desenha). */
 export type ValorDeTexto = { texto: string };
@@ -17,20 +18,31 @@ export type ValorDeDestaque = { titulo: string; texto: string };
 export type ValorDeTabela = { cabecalho: string[]; linhas: string[][] };
 export type LinhaDaGrade = { rotulo: string; celulas: string[] };
 export type ValorDeGrade = { colunas: string[]; linhas: LinhaDaGrade[] };
+/**
+ * Quadro EM BRANCO, para preencher à mão depois de imprimir (revisão independente): só os títulos das colunas são editáveis;
+ * o número de linhas é do modelo. Nada do que é individual (nome de suplemento, horário) é digitado no sistema.
+ */
+export type ValorDeQuadro = { cabecalho: string[]; linhas: number };
+/** Linhas em branco para anotar à mão, com um título editável; o número de linhas é do modelo. */
+export type ValorDeAnotacoes = { titulo: string; linhas: number };
 
 export type BlocoDoModelo =
   | { id: string; tipo: 'titulo' | 'subtitulo' | 'paragrafo' | 'rodape'; rotulo: string; padrao: ValorDeTexto }
   | { id: string; tipo: 'lista'; rotulo: string; padrao: ValorDeLista; maxItens?: number }
   | { id: string; tipo: 'destaque'; rotulo: string; padrao: ValorDeDestaque }
   | { id: string; tipo: 'tabela'; rotulo: string; padrao: ValorDeTabela; maxLinhas?: number }
-  | { id: string; tipo: 'grade'; rotulo: string; padrao: ValorDeGrade; maxLinhas?: number };
+  | { id: string; tipo: 'grade'; rotulo: string; padrao: ValorDeGrade; maxLinhas?: number }
+  | { id: string; tipo: 'quadro'; rotulo: string; padrao: ValorDeQuadro }
+  | { id: string; tipo: 'anotacoes'; rotulo: string; padrao: ValorDeAnotacoes };
 
 export type BlocoPreenchido =
   | { id: string; tipo: 'titulo' | 'subtitulo' | 'paragrafo' | 'rodape'; valor: ValorDeTexto }
   | { id: string; tipo: 'lista'; valor: ValorDeLista }
   | { id: string; tipo: 'destaque'; valor: ValorDeDestaque }
   | { id: string; tipo: 'tabela'; valor: ValorDeTabela }
-  | { id: string; tipo: 'grade'; valor: ValorDeGrade };
+  | { id: string; tipo: 'grade'; valor: ValorDeGrade }
+  | { id: string; tipo: 'quadro'; valor: ValorDeQuadro }
+  | { id: string; tipo: 'anotacoes'; valor: ValorDeAnotacoes };
 
 /** A lâmina validada: o que o job leva e o PDF desenha (blocos na ordem do modelo; os vazios já saíram). */
 export type LaminaValidada = { modelo: IdDoModelo; titulo: string; blocos: BlocoPreenchido[] };
@@ -59,6 +71,8 @@ export const LIMITES_LAMINA = {
   celulaGrade: 40,
   linhasGrade: 6,
   rodape: 200,
+  /** Linhas em branco do quadro e das anotações (fixas no modelo). */
+  linhasEmBranco: 10,
 } as const;
 
 /** O limite de caracteres de cada bloco de texto simples. */
@@ -100,13 +114,16 @@ export const MSG_LAMINA = {
   palavraLonga: (n: number) => `Há uma palavra com mais de ${n} letras sem espaço; separe-a para caber na folha.`,
   caracteres: 'Use só letras, números e sinais comuns: emoji e alguns símbolos não saem no PDF.',
   marcadores: (n: number) => (n === 1 ? 'Há 1 trecho entre colchetes para completar.' : `Há ${n} trechos entre colchetes para completar.`),
+  emBranco: (n: number) => `Sai com ${n} linhas em branco, para preencher à mão depois de imprimir. Só os títulos se editam aqui.`,
+  rascunhoSemPdf: 'Este rascunho ficou sem o PDF da lâmina.',
+  voltarAoModelo: 'Gerar de novo a partir do modelo',
   adicionarItem: 'Adicionar item',
   adicionarLinha: 'Adicionar linha',
 } as const;
 
 const RODAPE_PADRAO: ValorDeTexto = { texto: 'Em caso de dúvida, fale com a sua nutricionista.' };
 
-export const IDS_DOS_MODELOS = ['orientacao-geral', 'trocas', 'exame-de-sangue', 'hidratacao', 'suplementos', 'pos-consulta', 'rotina-da-semana'] as const;
+export const IDS_DOS_MODELOS = ['orientacao-geral', 'trocas', 'exame-de-sangue', 'hidratacao', 'suplementos', 'depois-da-consulta', 'rotina-da-semana'] as const;
 export type IdDoModelo = (typeof IDS_DOS_MODELOS)[number];
 export const ehIdDoModelo = (v: unknown): v is IdDoModelo => typeof v === 'string' && (IDS_DOS_MODELOS as readonly string[]).includes(v);
 
@@ -221,7 +238,7 @@ export const MODELOS_DE_LAMINA: readonly ModeloDeLamina[] = [
         id: 'jejum',
         tipo: 'destaque',
         rotulo: 'Caixa de destaque',
-        padrao: { titulo: 'Jejum', texto: `Tempo de jejum para o seu exame: ${MARCADOR}. Confirme com o laboratório se, durante o jejum, a água é permitida.` },
+        padrao: { titulo: 'Jejum', texto: 'Tempo de jejum para o seu exame: [confirme com o laboratório]. Confirme também se, durante o jejum, a água é permitida.' },
       },
       {
         id: 'vespera',
@@ -268,7 +285,7 @@ export const MODELOS_DE_LAMINA: readonly ModeloDeLamina[] = [
         id: 'introducao',
         tipo: 'paragrafo',
         rotulo: 'Introdução',
-        padrao: { texto: `A quantidade de água de cada pessoa depende da rotina, da atividade física, do clima e da saúde. A sua meta diária: ${MARCADOR}.` },
+        padrao: { texto: `A quantidade de água de cada pessoa depende da rotina, da atividade física, do clima e da saúde. A sua meta diária: ${MARCADOR}. Se você tem orientação para limitar líquidos, siga-a.` },
       },
       {
         id: 'dicas',
@@ -324,22 +341,12 @@ export const MODELOS_DE_LAMINA: readonly ModeloDeLamina[] = [
         rotulo: 'Introdução',
         padrao: {
           texto:
-            'Use somente os suplementos combinados com a sua nutricionista ou com outro profissional de saúde, do jeito e no horário que eles indicaram. Este material não indica suplemento nem quantidade.',
+            'Use somente os suplementos combinados com a sua nutricionista ou com outro profissional de saúde, do jeito e no horário que eles indicaram. Este material não indica suplemento nem quantidade: preencha o quadro à mão com o que foi combinado na sua consulta.',
         },
       },
-      {
-        id: 'quadro',
-        tipo: 'tabela',
-        rotulo: 'Quadro dos suplementos',
-        maxLinhas: 4,
-        padrao: {
-          cabecalho: ['Suplemento', 'Quando', 'Observação'],
-          linhas: [
-            ['[combinado com sua nutricionista]', MARCADOR, ''],
-            ['[combinado com sua nutricionista]', MARCADOR, ''],
-          ],
-        },
-      },
+      // revisão independente (Res. CFN 599/2018: prescrição é individual): o quadro sai EM BRANCO, para preencher à mão depois de
+      // imprimir — o sistema não convida a digitar nome de suplemento nem horário numa lâmina da biblioteca
+      { id: 'quadro', tipo: 'quadro', rotulo: 'Quadro em branco (preenchido à mão)', padrao: { cabecalho: ['Suplemento', 'Quando', 'Observação'], linhas: 4 } },
       {
         id: 'lembrar',
         tipo: 'lista',
@@ -374,33 +381,38 @@ export const MODELOS_DE_LAMINA: readonly ModeloDeLamina[] = [
     ],
   },
   {
-    id: 'pos-consulta',
-    nome: 'Resumo pós-consulta',
-    descricao: 'Campos para as condutas combinadas, as metas até o retorno e o próximo passo.',
+    // revisão independente: o antigo "Resumo pós-consulta" convidava a digitar dado de saúde de um titular (condutas, metas) numa
+    // biblioteca que nasce "para todos"; virou um roteiro GERAL, com a data e as anotações em branco, preenchidas à mão
+    id: 'depois-da-consulta',
+    nome: 'Depois da consulta',
+    descricao: 'Roteiro geral para as semanas depois da consulta, com a data do retorno e linhas em branco para anotar à mão.',
     icone: ['M9 3h6v3H9z', 'M7 4.5H5v16h14v-16h-2', 'M9 13l2 2 4-4'],
     blocos: [
-      { id: 'titulo', tipo: 'titulo', rotulo: 'Título', padrao: { texto: 'Resumo da consulta' } },
-      { id: 'subtitulo', tipo: 'subtitulo', rotulo: 'Subtítulo', padrao: { texto: 'O que combinamos para as próximas semanas.' } },
+      { id: 'titulo', tipo: 'titulo', rotulo: 'Título', padrao: { texto: 'Depois da consulta' } },
+      { id: 'subtitulo', tipo: 'subtitulo', rotulo: 'Subtítulo', padrao: { texto: 'Um roteiro simples para as próximas semanas.' } },
       {
-        id: 'condutas',
+        id: 'roteiro',
         tipo: 'lista',
-        rotulo: 'Lista: condutas combinadas',
-        padrao: { titulo: 'Condutas combinadas', itens: ['[escreva a primeira conduta combinada]', '[escreva a segunda conduta combinada]', '[escreva a terceira conduta combinada]'] },
-      },
-      {
-        id: 'metas',
-        tipo: 'lista',
-        rotulo: 'Lista: metas até o retorno',
+        rotulo: 'Lista: para fazer até o retorno',
         maxItens: 6,
-        padrao: { titulo: 'Metas até o retorno', itens: ['[escreva uma meta simples e possível]', '[escreva outra meta]'] },
+        padrao: {
+          titulo: 'Até o retorno',
+          itens: [
+            'Siga o que foi combinado com a sua nutricionista na consulta.',
+            'Anote as dúvidas que surgirem, para levar no retorno.',
+            'Registre as refeições no diário do app, se isso foi combinado.',
+            'Traga o diário e as anotações na próxima consulta.',
+            'Avise a sua nutricionista se houver mudança na rotina, na saúde ou nos remédios.',
+          ],
+        },
       },
       {
         id: 'retorno',
         tipo: 'destaque',
         rotulo: 'Caixa de destaque',
-        padrao: { titulo: 'Próximo retorno', texto: `Data do retorno: ${MARCADOR}. Traga as suas dúvidas e as anotações destas semanas.` },
+        padrao: { titulo: 'Próximo retorno', texto: 'Data do retorno: ____/____/______    Horário: ______' },
       },
-      { id: 'observacoes', tipo: 'paragrafo', rotulo: 'Observações', padrao: { texto: 'Se surgir alguma dúvida antes do retorno, fale com a sua nutricionista pelo app.' } },
+      { id: 'anotacoes', tipo: 'anotacoes', rotulo: 'Linhas em branco (preenchidas à mão)', padrao: { titulo: 'Anotações', linhas: 7 } },
       { id: 'rodape', tipo: 'rodape', rotulo: 'Rodapé', padrao: RODAPE_PADRAO },
     ],
   },
@@ -432,6 +444,7 @@ export const MODELOS_DE_LAMINA: readonly ModeloDeLamina[] = [
             'Escolha um dia da semana para planejar o cardápio e fazer as compras.',
             'Deixe alguns alimentos prontos com antecedência, como legumes cortados e feijão cozido.',
             'Guarde as sobras na geladeira, em potes fechados, e use nos dias seguintes.',
+            'A grade organiza a rotina; o que entra em cada refeição é o que você combinou com a sua nutricionista.',
           ],
         },
       },

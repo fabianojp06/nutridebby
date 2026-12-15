@@ -16,7 +16,9 @@ import {
   type IdDoModelo,
   type ValorDeDestaque,
   type ValorDeGrade,
+  type ValorDeAnotacoes,
   type ValorDeLista,
+  type ValorDeQuadro,
   type ValorDeTabela,
   type ValorDeTexto,
 } from '@/modules/conteudo/lamina-modelos';
@@ -218,6 +220,30 @@ function EditorDoBloco({ b, valor, erros, aoMudar }: { b: BlocoDoModelo; valor: 
           <button type="button" className={PEQUENO} disabled={v.linhas.length >= max} onClick={() => aoMudar({ ...v, linhas: [...v.linhas, { rotulo: '', celulas: v.colunas.map(() => '') }] })}>
             {MSG_LAMINA.adicionarLinha}
           </button>
+        </fieldset>
+      );
+    }
+    case 'quadro': {
+      const v = valor as ValorDeQuadro;
+      return (
+        <fieldset className="space-y-3 rounded-2xl border border-borda p-4">
+          <legend className="px-1 font-semibold">{b.rotulo}</legend>
+          <p className="text-sm text-suave">{MSG_LAMINA.emBranco(v.linhas)}</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {v.cabecalho.map((c, j) => (
+              <CampoTexto key={j} id={`${pre}-cab-${j}`} rotulo={`Título da coluna ${j + 1}`} valor={c} limite={LIMITES_LAMINA.cabecalho} erro={erros[`${b.id}.cabecalho.${j}`]} aoMudar={(t) => aoMudar({ ...v, cabecalho: v.cabecalho.map((x, k) => (k === j ? t : x)) })} />
+            ))}
+          </div>
+        </fieldset>
+      );
+    }
+    case 'anotacoes': {
+      const v = valor as ValorDeAnotacoes;
+      return (
+        <fieldset className="space-y-3 rounded-2xl border border-borda p-4">
+          <legend className="px-1 font-semibold">{b.rotulo}</legend>
+          <p className="text-sm text-suave">{MSG_LAMINA.emBranco(v.linhas)}</p>
+          <CampoTexto id={`${pre}-titulo`} rotulo="Título das anotações" valor={v.titulo} limite={LIMITES_LAMINA.listaTitulo} erro={erros[`${b.id}.titulo`]} aoMudar={(t) => aoMudar({ ...v, titulo: t })} />
         </fieldset>
       );
     }

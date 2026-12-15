@@ -35,6 +35,7 @@ const { gerarLaminaAction } = await import('./actions');
 const { Galeria } = await import('./galeria');
 const { LaminaForm } = await import('./[modelo]/lamina-form');
 const { FaixaDaMarca } = await import('./faixa-da-marca');
+const { AvisoDaLamina } = await import('./aviso-da-lamina');
 
 const db = getDb();
 afterAll(() => closeDb());
@@ -119,7 +120,7 @@ describe('telas', () => {
       expect(html, m.id).toContain('role="status"');
       expect(html, m.id).toContain('role="alert"');
       expect(html, m.id).toContain((m.blocos[0].padrao as { texto: string }).texto);
-      for (const b of m.blocos) if (['lista', 'destaque', 'tabela', 'grade'].includes(b.tipo)) expect(html, `${m.id}/${b.id}`).toContain(`<legend class="px-1 font-semibold">${b.rotulo}</legend>`);
+      for (const b of m.blocos) if (['lista', 'destaque', 'tabela', 'grade', 'quadro', 'anotacoes'].includes(b.tipo)) expect(html, `${m.id}/${b.id}`).toContain(`<legend class="px-1 font-semibold">${b.rotulo}</legend>`);
     }
     const lista = renderToStaticMarkup(createElement(LaminaForm, { modeloId: 'orientacao-geral', acao: async () => ({}) }));
     expect(lista).toContain('aria-label="Subir o item 1"');
@@ -148,7 +149,35 @@ describe('telas', () => {
     expect(lista).toContain('MSG_LAMINA.criar');
     expect(MSG_LAMINA.criar).toBe('Criar lâmina com a marca');
     const pagina = readFileSync('src/app/painel/conteudos/[id]/page.tsx', 'utf8');
-    expect(pagina).toContain('<AtualizarLamina contentId={c.id} />');
-    expect(pagina).toContain('MSG_LAMINA.pronta');
+    expect(pagina).toContain('<AvisoDaLamina contentId={c.id} estado={lamina.estado} modelo={lamina.modelo}');
+  });
+
+  it('aviso na página do conteúdo: gerando (status), não coube/cota/falhou (alerta + volta ao modelo), pronta só vindo da tela da lâmina', () => {
+    const id = randomUUID();
+    const html = (estado: Parameters<typeof AvisoDaLamina>[0]['estado'], modelo: 'trocas' | null = 'trocas', pronta = false) =>
+      renderToStaticMarkup(createElement(AvisoDaLamina, { contentId: id, estado, modelo, pronta }));
+    expect(html('gerando')).toContain(`role="status"`);
+    expect(html('gerando')).toContain(MSG_LAMINA.gerando);
+    for (const [estado, msg] of [['nao_coube', MSG_LAMINA.naoCoube], ['cota', MSG_LAMINA.cota], ['falhou', MSG_LAMINA.falhou]] as const) {
+      const h = html(estado);
+      expect(h, estado).toContain(`<p role="alert" class="text-erro">${MSG_LAMINA.rascunhoSemPdf} ${msg}</p>`);
+      expect(h, estado).toContain('href="/painel/conteudos/laminas/trocas"');
+      expect(h, estado).toContain(MSG_LAMINA.voltarAoModelo);
+      expect(h, estado).toMatch(/min-h-11/);
+    }
+    expect(html('falhou', null)).not.toContain('href=');
+    expect(html('pronto', 'trocas', true)).toContain(MSG_LAMINA.pronta);
+    expect(html('pronto')).toBe('');
+    expect(html('nenhum')).toBe('');
+  });
+
+  it('quadro e anotações: só os títulos se editam, com a explicação das linhas em branco', () => {
+    const sup = renderToStaticMarkup(createElement(LaminaForm, { modeloId: 'suplementos', acao: async () => ({}) }));
+    expect(sup).toContain(MSG_LAMINA.emBranco(4));
+    expect(sup).toContain('Título da coluna 1');
+    expect(sup).not.toContain('(linha 1)');
+    const depois = renderToStaticMarkup(createElement(LaminaForm, { modeloId: 'depois-da-consulta', acao: async () => ({}) }));
+    expect(depois).toContain(MSG_LAMINA.emBranco(7));
+    expect(depois).toContain('Título das anotações');
   });
 });
