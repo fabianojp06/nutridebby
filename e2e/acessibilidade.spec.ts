@@ -1049,6 +1049,45 @@ test('axe sem violações em /termos/sigilo-equipe (sem login), claro e escuro, 
   }
 });
 
+// Textos legais públicos (/privacidade e /termos), sem login: o endereço da política que o Google pede na tela de permissão
+// do app (Google Agenda). Axe no claro e no escuro, a 360 px sem rolagem lateral, o link no rodapé do login e a seção do Google.
+test('axe sem violações em /privacidade e /termos (sem login), claro e escuro, sem rolagem horizontal no celular', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const anonimo = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.42' } })).newPage();
+  try {
+    const paginas = [
+      { url: '/privacidade', titulo: 'Política de Privacidade do NutriDebby' },
+      { url: '/termos', titulo: 'Termos de Uso do NutriDebby' },
+    ];
+    for (const { url, titulo } of paginas) {
+      for (const modo of ['light', 'dark'] as const) {
+        await anonimo.emulateMedia({ colorScheme: modo });
+        await semViolacoes(anonimo, url);
+        await expect(anonimo.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+        expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${url} ${modo}`).toBe(true);
+      }
+    }
+    await semViolacoes(anonimo, '/privacidade');
+    await expect(anonimo.getByRole('heading', { level: 2, name: /Integração com o Google Agenda/ })).toBeVisible();
+    await expect(anonimo.getByText('Limited Use', { exact: false }).first()).toBeVisible();
+    // o menor Android da R16
+    await anonimo.setViewportSize({ width: 360, height: 800 });
+    for (const { url } of paginas) {
+      for (const modo of ['light', 'dark'] as const) {
+        await anonimo.emulateMedia({ colorScheme: modo });
+        await semViolacoes(anonimo, url);
+        expect(await anonimo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `360 px ${url} ${modo}`).toBe(true);
+      }
+    }
+    // o login leva às duas páginas
+    await anonimo.goto('/entrar');
+    await expect(anonimo.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute('href', '/privacidade');
+    await expect(anonimo.getByRole('link', { name: 'Termos de Uso' })).toHaveAttribute('href', '/termos');
+  } finally {
+    await anonimo.context().close();
+  }
+});
+
 // Plano 23 (US-403, RNF-403): com mais de um local com agendamento (a semente tem três, AG-D59), o agendamento do portal e a
 // página pública mostram "Onde você quer ser atendido?" — rádios de bloco com alvo ≥ 44 px; axe no claro e com o aparelho
 // escuro, a 360 px, sem rolagem lateral. IP da página pública: 10.9.23.5 (bloco do Plano 23, AG-D56).

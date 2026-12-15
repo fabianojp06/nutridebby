@@ -62,6 +62,10 @@ export default function EntrarPage() {
     <main className="mx-auto max-w-sm p-6 space-y-4">
       <h1 className="text-2xl font-semibold">Entrar</h1>
       <Suspense><Form /></Suspense>
+      <nav aria-label="Textos legais" className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-sm">
+        <a href="/privacidade" className="inline-flex min-h-11 items-center underline">Política de Privacidade</a>
+        <a href="/termos" className="inline-flex min-h-11 items-center underline">Termos de Uso</a>
+      </nav>
     </main>
   );
 }
