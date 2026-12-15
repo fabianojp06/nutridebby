@@ -69,7 +69,7 @@ describe('avisarPorWhatsappAction (PD-134, Opção A)', () => {
     const { N, p, planId } = await cenario();
     const r = await avisarPorWhatsappAction(p.id, planId);
     expect(r.erro).toBeUndefined();
-    expect(r.ok === M.naFila || /^Fora do horário de envio \(21h às 8h\): o aviso sai às .+ às 08:00\.$/.test(r.ok ?? '')).toBe(true);
+    expect(r.ok === M.naFila || /^Fora do horário de envio \(21h às 8h\): o aviso sai em .+ às 08:00\.$/.test(r.ok ?? '')).toBe(true);
     expect(await avisos(N, p.id)).toHaveLength(1);
     const reg = await withTenant(N.ctx, (tx) => tx.select({ ator: auditLog.actorUserId }).from(auditLog).where(and(eq(auditLog.patientId, p.id), eq(auditLog.entidade, 'plano_aviso_whatsapp'))), db);
     expect(reg).toEqual([{ ator: N.ctx.actorUserId }]);

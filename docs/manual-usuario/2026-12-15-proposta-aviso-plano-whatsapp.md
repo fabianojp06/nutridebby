@@ -13,7 +13,7 @@ Depois de publicar (ou de publicar a versão nova), a tela do plano mostra a cai
   "{nome do consultório}: olá, {primeiro nome}! Seu plano alimentar foi atualizado. Abra no app: {link}". O plano **não**
   vai na mensagem — nem alimentos, nem quantidades, nem peso. O link abre o plano no app, e o paciente entra com a senha dele.
 - Clique em **"Avisar por WhatsApp"**. A resposta é "Aviso enviado para a fila do WhatsApp. A situação aparece aqui em
-  alguns instantes." Das 21h às 8h o aviso espera: "Fora do horário de envio (21h às 8h): o aviso sai às {data} às 08:00."
+  alguns instantes." Das 21h às 8h o aviso espera: "Fora do horário de envio (21h às 8h): o aviso sai em {data} às 08:00."
 - Embaixo aparece "Último aviso por WhatsApp deste plano: {situação}" (agendado, enviado, entregue, lido, falhou ou "Não
   enviado: {motivo}").
 - **Uma vez a cada 6 horas por plano.** Antes disso o botão fica desabilitado com "Este plano já foi avisado por WhatsApp há

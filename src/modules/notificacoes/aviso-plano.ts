@@ -32,7 +32,7 @@ export const MSG_AVISO_PLANO_WHATSAPP = {
   texto: (o: { consultorio: string; nome: string; link: string }) =>
     `${o.consultorio}: olá, ${o.nome}! Seu plano alimentar foi atualizado. Abra no app: ${o.link}`,
   naFila: 'Aviso enviado para a fila do WhatsApp. A situação aparece aqui em alguns instantes.',
-  agendado: (hora: string) => `Fora do horário de envio (21h às 8h): o aviso sai às ${hora}.`,
+  agendado: (hora: string) => `Fora do horário de envio (21h às 8h): o aviso sai em ${hora}.`,
   ultimo: (situacao: string) => `Último aviso por WhatsApp deste plano: ${situacao}.`,
   limite: (quando: string) => `Este plano já foi avisado por WhatsApp há menos de 6 horas. Você pode avisar de novo a partir de ${quando}.`,
   semPlano: 'Só dá para avisar sobre o plano publicado.',
