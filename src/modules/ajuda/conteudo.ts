@@ -643,12 +643,12 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'conteudos',
-    versao: 2, // PD-137: o item "Arte feita no Canva" (a 1 era o guia original)
+    versao: 3, // PD-136: o item "Lâminas com a marca" (a 2 trouxe o item "Arte feita no Canva"; a 1 era o guia original)
     padrao: /^\/painel\/conteudos(\/.*)?$/,
     titulo: 'Conteúdos',
     ajuda: {
       resumo: 'Vídeos, receitas e orientações para os pacientes, com quem vê cada um e quantos já abriram.',
-      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }, { titulo: 'Arte feita no Canva', itens: ['Feito no Canva? Baixe como PDF (para orientação) ou PNG/JPG (para a capa) e anexe em Arquivos, na tela do conteúdo.'] }],
+      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }, { titulo: 'Arte feita no Canva', itens: ['Feito no Canva? Baixe como PDF (para orientação) ou PNG/JPG (para a capa) e anexe em Arquivos, na tela do conteúdo.'] }, { titulo: 'Lâminas com a marca', itens: ['Em Conteúdos, "Criar lâmina com a marca" monta uma página em PDF com a marca do consultório a partir de modelos prontos. Escolha o modelo, edite os textos e gere: a lâmina vira um conteúdo em rascunho, para você escolher quem vê e publicar.', 'Use só orientações gerais: não escreva nome nem dados de um paciente na lâmina.'] }],
     },
     passos: [{ alvo: 'novo-conteudo', titulo: 'Novo conteúdo', texto: 'Vídeo (link do YouTube ou Vimeo), receita com o valor por porção ou orientação em texto e PDF.' }],
   },
