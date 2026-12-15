@@ -30,6 +30,7 @@ export function ArquivosDoConteudo({ id, tipo, capaUrl, pdfUrl }: { id: string; 
     <section aria-labelledby="arquivos-titulo" className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">
       <h2 id="arquivos-titulo" className="font-semibold">Arquivos</h2>
       <CapaDoConteudo tipo={tipo} capaUrl={capaUrl} className="max-w-xs" />
+      <p className="text-sm text-suave">{MSG_CONTEUDO.ajudaCanva}</p>
       <div className="space-y-1">
         <label htmlFor="capa" className="block font-medium">Capa (JPEG ou PNG, até 5 MB)</label>
         <input id="capa" type="file" accept="image/jpeg,image/png" disabled={estado.enviando} onChange={(e) => void enviar('capa', e.target, MSG_CONTEUDO.capaSalva)} />

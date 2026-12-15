@@ -639,12 +639,12 @@ export const GUIAS: readonly Guia[] = [
   },
   {
     id: 'conteudos',
-    versao: 1,
+    versao: 2, // PD-137: o item "Arte feita no Canva" (a 1 era o guia original)
     padrao: /^\/painel\/conteudos(\/.*)?$/,
     titulo: 'Conteúdos',
     ajuda: {
       resumo: 'Vídeos, receitas e orientações para os pacientes, com quem vê cada um e quantos já abriram.',
-      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }],
+      secoes: [{ titulo: 'Passo a passo', itens: ['Escolha o tipo, preencha e salve como rascunho.', 'Em "Quem vê", escolha todos os pacientes, uma etiqueta ou pacientes específicos.', 'Clique em "Publicar"; marque "Avisar pacientes" para mandar a notificação.'] }, { titulo: 'Arte feita no Canva', itens: ['Feito no Canva? Baixe como PDF (para orientação) ou PNG/JPG (para a capa) e anexe em Arquivos, na tela do conteúdo.'] }],
     },
     passos: [{ alvo: 'novo-conteudo', titulo: 'Novo conteúdo', texto: 'Vídeo (link do YouTube ou Vimeo), receita com o valor por porção ou orientação em texto e PDF.' }],
   },

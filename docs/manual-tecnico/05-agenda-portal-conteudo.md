@@ -1632,6 +1632,11 @@ Capa (P07 D8): `processarCapa` (`src/modules/conteudo/capa.ts`) aceita JPEG/PNG 
 pelo conteúdo, até 40 MP, converte para JPEG ≤ 1280 px, qualidade 80, sem EXIF, transparência sobre branco. Capa até
 5 MB, PDF até 10 MB (`CAPA_MAX_BYTES`, `PDF_MAX_BYTES` em `constantes.ts`).
 
+Arte feita no Canva (PD-137, opção B, sem integração): a nutricionista baixa do Canva e anexa como arquivo comum, PDF
+na orientação e PNG/JPG na capa (o PNG já entrava pelo pipeline da capa). A tela diz isso em `MSG_CONTEUDO.ajudaCanva`
+e o guia de Conteúdos (versão 2) tem o item "Arte feita no Canva". PNG/JPG como orientação (imagem → PDF de uma página)
+ficou de fora: exigiria `pdf-lib` no grafo do Next, que a guarda de `src/modules/ia/guardas.test.ts` proíbe (RNF-103/105).
+
 Arquivos só por `trocarCapa`, `trocarPdf`, `removerCapa`, `removerPdf` (`arquivos.ts`) e `excluirConteudo`, que gravam e
 limpam o ponteiro em `contents` na transação do arquivo (regra 9 do `CLAUDE.md`). O PDF de uma orientação publicada sem
 texto não sai (ela ficaria publicada vazia, P07 D17).
