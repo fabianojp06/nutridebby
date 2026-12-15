@@ -1324,12 +1324,26 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/formularios/formulario-pdf.tsx', 'src/modules/formularios/formulario-pdf-job.ts',
       // Entrega 2 do relatório de composição corporal: o PDF só da nutricionista, só no worker
       'src/modules/pacientes/relatorio-composicao-pdf.tsx', 'src/modules/pacientes/relatorio-composicao-job.ts',
+      // PD-136 (lâminas com a marca): a folha A4 e o job que a anexa à orientação, só no worker
+      'src/modules/conteudo/lamina-pdf.tsx', 'src/modules/conteudo/lamina-job.ts',
       // Plano 29 (RN-639, T9 e T10a): a varredura e a desconexão do Google Agenda só no worker (desconectar-job nasce na T10a)
       'src/modules/google-agenda/sincronizar.ts', 'src/modules/google-agenda/desconectar-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }
     for (const pacote of ['@react-pdf/renderer', 'fflate']) expect(g.pacotes.get(pacote), `${pacote} importado (no grafo do Next) por`).toBeUndefined();
+  });
+
+  it('PD-136: lamina-pdf.tsx e lamina-job.ts só são alcançados a partir de src/worker/** (o pedido, a tela e a rota não)', () => {
+    const SO_WORKER = ['src/modules/conteudo/lamina-pdf.tsx', 'src/modules/conteudo/lamina-job.ts'];
+    const raizes = fontesDe('src')
+      .map((f) => path.relative(process.cwd(), f).split(path.sep).join('/'))
+      .filter((f) => !f.startsWith('src/worker/') && !SO_WORKER.includes(f));
+    const g = grafoDeImports(raizes);
+    expect(g.arquivos.has('src/modules/conteudo/lamina-pedido.ts'), 'o grafo anda de verdade').toBe(true);
+    for (const f of SO_WORKER) expect(g.arquivos.has(f), `${f} alcançado por: ${caminhoAte(g, f).join(' → ')}`).toBe(false);
+    const doWorker = grafoDeImports(fontesDe('src/worker').map((f) => path.relative(process.cwd(), f).split(path.sep).join('/')));
+    for (const f of SO_WORKER) expect(doWorker.arquivos.has(f), `${f} registrado no worker`).toBe(true);
   });
 
   it('Plano 29 (RN-639): formulario-pdf.tsx e formulario-pdf-job.ts só são alcançados a partir de src/worker/**', () => {

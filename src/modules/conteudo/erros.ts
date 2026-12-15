@@ -19,3 +19,8 @@ export class ConteudoNaoEncontradoError extends Error {
 export class VideoTrocadoError extends Error {
   override name = 'VideoTrocadoError';
 }
+
+/** Lâmina com a marca (PD-136): a orientação já tem um PDF (enviado pela nutricionista depois do pedido) — o do worker não entra. */
+export class ArquivoJaPresenteError extends Error {
+  override name = 'ArquivoJaPresenteError';
+}

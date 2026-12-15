@@ -139,3 +139,31 @@ test('receita na refeição (US-054): a Bia vê a "Sugestão de receita" no plan
   expect((await bia.page.goto(doCartao))?.status()).toBe(404);
   await expect(bia.page.getByText(RECEITA)).toHaveCount(0);
 });
+
+test('lâmina com a marca (PD-136): modelo pronto → "Gerando…" → orientação em rascunho com o PDF de 1 folha; galeria e formulário sem violações', async () => {
+  test.setTimeout(90_000);
+  const LAMINA = `Trocas da semana ${sufixo}`;
+  await nutri.goto('/painel/conteudos');
+  await nutri.getByRole('link', { name: 'Criar lâmina com a marca' }).click();
+  await expect(nutri.getByRole('heading', { level: 1, name: 'Lâminas com a marca' })).toBeVisible();
+  await semViolacoes(nutri);
+  await nutri.getByRole('link', { name: /Trocas e substituições alimentares/ }).click();
+  await expect(nutri).toHaveURL(/\/painel\/conteudos\/laminas\/trocas$/);
+  await semViolacoes(nutri);
+  await nutri.getByLabel('Título', { exact: true }).fill(LAMINA);
+  await nutri.getByRole('button', { name: 'Gerar lâmina em PDF' }).click();
+  // o worker do E2E gera a folha; a tela leva ao conteúdo quando fica pronta (consulta a cada 3 s)
+  await expect(nutri).toHaveURL(/\/painel\/conteudos\/[0-9a-f-]{36}\?lamina=pronta$/, { timeout: 60_000 });
+  await expect(nutri.getByRole('heading', { level: 1, name: LAMINA })).toBeVisible();
+  await expect(nutri.getByText('Orientação · Rascunho')).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Lâmina gerada.' })).toBeVisible();
+  const pdf = await nutri.request.get((await nutri.getByRole('link', { name: 'Ver PDF' }).getAttribute('href'))!);
+  expect(pdf.status()).toBe(200);
+  const corpo = (await pdf.body()).toString('latin1');
+  expect(corpo.startsWith('%PDF-')).toBe(true);
+  expect(corpo.match(/\/Type\s*\/Page(?![A-Za-z])/g)).toHaveLength(1);
+  // a biblioteca não guarda lâmina de teste: o conteúdo sai pelo fluxo de sempre
+  nutri.once('dialog', (d) => void d.accept());
+  await nutri.getByRole('button', { name: 'Excluir conteúdo' }).click();
+  await expect(nutri).toHaveURL(/\/painel\/conteudos\?excluido=1$/);
+});
