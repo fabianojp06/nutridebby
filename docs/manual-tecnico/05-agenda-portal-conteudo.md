@@ -4481,7 +4481,7 @@ fuso dele; consultas `realizada` com fim entre 24 h e 72 h atrás e depois de `n
 com `user_id`; sem pesquisa da consulta nem nos 90 dias; uma por paciente, a consulta mais recente; lote de 200; cada uma num
 SAVEPOINT com a trava consultiva do titular, o titular `FOR KEY SHARE SKIP LOCKED`, os 90 dias relidos depois da trava e o INSERT
 `ON CONFLICT DO NOTHING`; com a linha devolvida, `notifications` `push` e, com e-mail, `email`, tipo `nps_pesquisa`, e
-`dispararEnvio`) e **manter** (a `enviada` vencida ou de titular que saiu vai a `expirada`, com a pesquisa `FOR UPDATE SKIP LOCKED`
+`dispararEnvio`; a comparação `eq(appointments.status, 'realizada')` está em `EXCECOES` de `status-guarda.test.ts`) e **manter** (a `enviada` vencida ou de titular que saiu vai a `expirada`, com a pesquisa `FOR UPDATE SKIP LOCKED`
 e o titular `FOR KEY SHARE SKIP LOCKED`). Nunca trava `tenants`; nunca espera linha alheia. Log só com contagens, ids, etapa e
 SQLSTATE.
 
@@ -4494,7 +4494,9 @@ atendimento?", botão "Responder no app" para `/p/pesquisa?v={tenant}`); `pushDa
 de Hoje (`SECOES_DO_PORTAL`: `tambem` de Hoje). O formulário: `fieldset` com a pergunta na `legend`, 11 rádios (`sr-only`) dentro de
 rótulos de 44 px com o número à vista e `aria-label` "Nota n de 10", a escala em `aria-describedby`, textarea com o contador "{n}
 de 500" (sem `maxLength`), o aviso de identificação, "Enviar" e, noutro formulário, "Agora não" (os dois com
-`semResetAutomatico`). O retorno vem de `?ok=respondida|dispensada` (lista fechada). Cartão `CardPesquisa` em Hoje
+`semResetAutomatico`). A nota escolhida: borda dupla `border-marca`, negrito sublinhado e "✓" (nunca só cor); grade de 6 colunas
+`minmax(2.75rem,1fr)` com vão de 6 px a 360 px. Busca do painel: a tela no catálogo (`src/modules/busca/telas.ts`), só da
+nutricionista. O retorno vem de `?ok=respondida|dispensada` (lista fechada). Cartão `CardPesquisa` em Hoje
 (`inicio/card-pesquisa.tsx`), logo depois do questionário, lido por `pesquisaAberta` (só id e prazo; sem `auditRead`).
 
 **Painel**: Relatórios › "Satisfação (NPS)" — seção `nps` em `SECOES` (última; `SECOES_SEM_LOCAL` com `planos`, `secaoTemLocal`),
@@ -4502,15 +4504,18 @@ página `src/app/painel/relatorios/nps/page.tsx` com **`requireNutri`** (fora de
 `secao-nps.tsx` (bloco da nota com as contagens e os percentuais, NPS por mês com `BarrasPorMes` — promotores `fill-ok`, neutros
 `fill-aviso`, detratores `fill-erro` — e a tabela; a lista com o nome exibido e link para a ficha na tela e o nome de registro na
 impressão; o anonimizado sem nome nem motivo), CSV em `relatorios/csv.ts` (`nps`), exportação por paciente em
-`relatorios/registro.ts` (`SECOES_NOMINAIS`). `relatorioNps` grava um `auditRead` (entidade `nps`) por resposta listada.
+`relatorios/registro.ts` (`SECOES_NOMINAIS`). `relatorioNps` grava **um** `auditRead` por visualização da lista (entidade `nps`,
+`entidade_id` = `lista|{de}..{ate}`, sem paciente; só com resposta). Com 1 a 4 respostas, a nota vem com a ressalva "Poucas
+respostas" (tela e CSV); o NPS arredonda o meio para longe do zero nos dois lados.
 Configurações: `configuracoes/nps-secao.tsx` + `definirNpsAction` (`?nps=salva#nps-titulo`).
 
-**LGPD**: `anonimizarVencidos` chama `anonimizarPesquisasDoTitular` depois do UPDATE que grava `anonimizado_em` e a rede
-`redeDasPesquisasNps` no início de cada consultório; o `dados.json` ganhou `pesquisasDeSatisfacao` (depois de `opinioes`).
+**LGPD**: `atenderPedidoExclusao` chama `apagarMotivosDoTitular` (sessão `nutri`) depois do UPDATE que leva a `bloqueado` — o
+motivo sai na hora, como a opinião —; `anonimizarVencidos` chama de novo depois do UPDATE que grava `anonimizado_em`, e a rede
+`redeDasPesquisasNps` (`apagarMotivosDosBloqueadosEAnonimizados`) roda no início de cada consultório; o `dados.json` ganhou `pesquisasDeSatisfacao` (depois de `opinioes`).
 Auditoria: entidade `nps` em `ENTIDADE_ROTULO` ("Pesquisa de satisfação (NPS)"); o `criar` do gatilho aparece como "Enviou
 pesquisa de satisfação".
 
-**Guias**: Relatórios v3 (a aba e o "Visualizou"), Configurações v19 (item e passo `nps-config`), portal v12 (item em "Perguntas
+**Guias**: Relatórios v3 (a aba e o registro da lista), Configurações v19 (item e passo `nps-config`), portal v12 (item em "Perguntas
 comuns").
 
 **Guardas e testes**: `src/modules/nps/{regras,banco,envio-job,relatorio,titular,configuracao,fora-da-ia}.test.ts`, as telas

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAS_DE_PRAZO, DIAS_ENTRE_PESQUISAS, MOTIVO_MAX, MSG_NPS, NOTAS } from './constantes';
-import { calcularNps, categoria, consultaNaJanela, contar, dentroDos90Dias, limitesDaJanela, noHorarioDoEnvio, percentual, tamanhoDoMotivo, validarResposta } from './regras';
+import { calcularNps, categoria, consultaNaJanela, contar, dentroDos90Dias, limitesDaJanela, noHorarioDoEnvio, percentual, poucasRespostas, tamanhoDoMotivo, validarResposta } from './regras';
 
 /** PD-135: as regras puras da pesquisa de satisfação (RN-NPS-02, RN-NPS-03, RN-NPS-06, RN-NPS-10). */
 const H = 3_600_000;
@@ -22,6 +22,17 @@ describe('categoria e NPS (RN-NPS-10)', () => {
     expect(calcularNps(contar([10, 0, 0]))).toBe(-33);
     expect(calcularNps(contar([]))).toBeNull();
     expect(Object.is(calcularNps({ respostas: 3, promotores: 1, detratores: 1 }), 0)).toBe(true); // nunca −0
+    // o meio arredonda para longe do zero nos dois lados (simétrico)
+    expect(calcularNps({ respostas: 8, promotores: 1, detratores: 0 })).toBe(13); // +12,5
+    expect(calcularNps({ respostas: 8, promotores: 0, detratores: 1 })).toBe(-13); // −12,5
+    expect(calcularNps({ respostas: 8, promotores: 3, detratores: 0 })).toBe(38); // +37,5
+    expect(calcularNps({ respostas: 8, promotores: 0, detratores: 3 })).toBe(-38);
+  });
+
+  it('poucas respostas: de 1 a 4 no período, com a ressalva; 0 (sem nota) e 5 ou mais, sem', () => {
+    expect([0, 1, 4, 5, 20].map(poucasRespostas)).toEqual([false, true, true, false, false]);
+    expect(MSG_NPS.relatorio.poucas(1)).toBe('Poucas respostas (1 resposta): cada uma muda muito a nota. Leia junto com as respostas abaixo.');
+    expect(MSG_NPS.relatorio.poucas(3)).toContain('(3 respostas)');
   });
 
   it('contagens e percentual com uma casa', () => {

@@ -8,8 +8,14 @@ import { dispensarPesquisaAction, responderPesquisaAction, type PesquisaState } 
 
 const M = MSG_NPS.paciente;
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
-/** RN-NPS-06 (acessibilidade): cada nota é um rádio com alvo de 44 px (WCAG 2.5.8), o número à vista e o nome "Nota n de 10". */
-const NOTA = 'flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border border-campo bg-cartao font-semibold tabular-nums has-[:checked]:border-destaque has-[:checked]:bg-destaque has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2';
+/**
+ * RN-NPS-06 (acessibilidade): cada nota é um rádio nativo (`sr-only`, foco e seta do teclado de sempre) dentro de um rótulo de
+ * 44 px (WCAG 2.5.8) com o número à vista e o nome "Nota n de 10". A nota escolhida não é marcada só pela cor (WCAG 1.4.1 e
+ * 1.4.11): borda dupla na cor da marca do modo (`border-marca`, nunca a original: no escuro ficaria abaixo de 3:1), número em
+ * negrito sublinhado e o "✓" à vista; o foco fica no contorno do rótulo.
+ */
+const NOTA =
+  'group flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-xl border border-campo bg-cartao font-semibold tabular-nums has-[:checked]:border-2 has-[:checked]:border-marca has-[:checked]:font-extrabold has-[:checked]:underline has-[:checked]:decoration-2 has-[:checked]:underline-offset-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2';
 
 /**
  * PD-135 (RN-NPS-05 a RN-NPS-08, §7.1 da spec): a pergunta com o grupo de 11 notas (rádios num `fieldset` com `legend` = a
@@ -49,7 +55,8 @@ export function PesquisaForm({ envioId, pergunta }: { envioId: string; pergunta:
         <input type="hidden" name="envioId" value={envioId} />
         <fieldset ref={refNota} tabIndex={-1} className="space-y-2" aria-describedby={`nps-escala${erros.nota ? ' nps-nota-erro' : ''}`} aria-invalid={erros.nota ? true : undefined}>
           <legend className="font-portal-titulo mb-2 text-lg font-bold">{pergunta}</legend>
-          <div className="grid grid-cols-6 gap-2 sm:grid-cols-11">
+          {/* a 360 px: 6 colunas de no mínimo 44 px com 6 px de vão cabem nos 296 px do cartão, sem rolagem lateral */}
+          <div className="grid grid-cols-[repeat(6,minmax(2.75rem,1fr))] gap-1.5 sm:grid-cols-[repeat(11,minmax(2.75rem,1fr))]">
             {NOTAS.map((k) => (
               <label key={k} className={NOTA}>
                 <input
@@ -61,6 +68,9 @@ export function PesquisaForm({ envioId, pergunta }: { envioId: string; pergunta:
                   aria-label={M.nomeDaNota(k)}
                   className="sr-only"
                 />
+                <span aria-hidden="true" className="hidden group-has-[:checked]:inline">
+                  ✓
+                </span>
                 <span aria-hidden="true">{k}</span>
               </label>
             ))}

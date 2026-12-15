@@ -1097,7 +1097,7 @@ export const GUIAS: readonly Guia[] = [
             'O Financeiro conta só os lançamentos recebidos ou pagos no mês, pela data do pagamento.',
             'O Ranking mostra nomes de pacientes: ao baixar o CSV ou imprimir o Ranking, cada paciente da lista registra "Exportou — Relatórios" no Histórico de acessos.',
             // PD-135 (RN-NPS-10 a RN-NPS-12): só da nutricionista; a recepção não vê a aba
-            'A aba "Satisfação (NPS)" é só da nutricionista: mostra o NPS do período (promotores, notas 9 e 10, menos detratores, notas 0 a 6), a evolução por mês e cada resposta com o nome do paciente, a nota e o motivo. Abrir a aba registra "Visualizou" no Histórico de acessos de cada paciente da lista.',
+            'A aba "Satisfação (NPS)" é só da nutricionista: mostra o NPS do período (promotores, notas 9 e 10, menos detratores, notas 0 a 6), a evolução por mês e cada resposta com o nome do paciente, a nota e o motivo. Cada abertura da lista fica registrada; baixar o CSV ou imprimir registra "Exportou — Relatórios" no Histórico de acessos de cada paciente da lista.',
           ],
         },
       ],

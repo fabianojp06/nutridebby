@@ -15,8 +15,8 @@ import { relatorioNps } from './relatorio';
 
 /**
  * PD-135 (RN-NPS-10 a RN-NPS-12): Relatórios › Satisfação (NPS) — o NPS e as contagens do período (pelo mês da resposta, no
- * fuso do consultório), o NPS por mês, a lista com nome, data, nota e motivo, a leitura auditada (um `ler` por resposta
- * listada), o `exportar` por paciente no CSV e na impressão, o titular anonimizado sem nome nem motivo e a recusa da recepção.
+ * fuso do consultório), o NPS por mês, a lista com nome, data, nota e motivo, a leitura auditada (um `ler` por visualização
+ * da lista), o `exportar` por paciente no CSV e na impressão, o titular anonimizado sem nome nem motivo e a recusa da recepção.
  */
 const app = makeDb(inject('appDatabaseUrl'));
 const owner = makeDb(inject('ownerDatabaseUrl'));
@@ -97,12 +97,12 @@ describe('Relatórios › Satisfação (NPS): números do período (RN-NPS-10)',
 });
 
 describe('Relatórios › Satisfação (NPS): auditoria e acesso (RN-NPS-11, RN-NPS-12)', () => {
-  it('a tela grava um "ler" (entidade nps) por resposta listada, com o titular; nada se a lista está vazia', async () => {
+  it('a tela grava UM "ler" (entidade nps) por visualização da lista, com o período e sem paciente; nada se a lista está vazia', async () => {
     const C = await cenario();
     await relatorioNps(C.T.ctx, { fuso: SP }, P, opcoes, { db: app.db });
-    const lidas = await leiturasDe(C.T.tenantId, 'ler');
-    expect(lidas).toHaveLength(4);
-    expect(new Set(lidas.map((l) => l.patient_id))).toEqual(new Set([C.ana, C.bia, C.cris, C.davi].map((x) => x.paciente.id)));
+    expect(await leiturasDe(C.T.tenantId, 'ler')).toEqual([{ patient_id: null, entidade_id: 'lista|2026-01..2026-03' }]);
+    await relatorioNps(C.T.ctx, { fuso: SP }, P, opcoes, { db: app.db });
+    expect(await leiturasDe(C.T.tenantId, 'ler')).toHaveLength(2); // uma por visualização
     const vazio = await novoTenant(app.db);
     await relatorioNps(vazio.ctx, { fuso: SP }, P, opcoes, { db: app.db });
     expect(await leiturasDe(vazio.tenantId, 'ler')).toEqual([]);
@@ -124,6 +124,7 @@ describe('Relatórios › Satisfação (NPS): auditoria e acesso (RN-NPS-11, RN-
     expect(arquivo).toContain('Davi Melo;20/02/2026;8;Bom\r\n');
     expect(arquivo).toContain(`Cris Rocha;15/02/2026;9;"'=HYPERLINK(""x"")"\r\n`); // fórmula neutralizada
     expect(arquivo).toContain('NPS;25;\r\n');
+    expect(arquivo).toContain('Poucas respostas (4 respostas): cada uma muda muito a nota. Leia junto com as respostas abaixo.\r\n');
     expect(nomeDoArquivo('nps', P)).toBe('relatorio-nps-2026-01-a-2026-03.csv');
   });
 

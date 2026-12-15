@@ -192,9 +192,12 @@ describe('guarda de página do catálogo (T10d)', () => {
     expect(rec('faltas')).toContain('/painel/relatorios/agenda');
     expect(rec('receita por período')).toEqual([]);
     expect(rec('receita por período', true)).toContain('/painel/relatorios/financeiro');
-    for (const q of ['atendimentos', 'planos alimentares', 'ranking']) expect(rec(q, true), q).not.toEqual(expect.arrayContaining(['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']));
-    for (const href of ['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking']) expect(TELAS_DO_PAINEL.find((t) => t.href === href)?.papeis, href).toEqual(['nutri']);
+    for (const q of ['atendimentos', 'planos alimentares', 'ranking', 'nps', 'pesquisa de satisfação']) expect(rec(q, true), q).not.toEqual(expect.arrayContaining(['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking', '/painel/relatorios/nps']));
+    for (const href of ['/painel/relatorios/atendimentos', '/painel/relatorios/planos', '/painel/relatorios/ranking', '/painel/relatorios/nps']) expect(TELAS_DO_PAINEL.find((t) => t.href === href)?.papeis, href).toEqual(['nutri']);
     expect(achar('ranking').map((i) => i.href)).toContain('/painel/relatorios/ranking');
+    // PD-135: a nutricionista acha a Satisfação (NPS); a recepção, nunca (nem com o Financeiro)
+    expect(achar('pesquisa de satisfação').map((i) => i.href)).toContain('/painel/relatorios/nps');
+    expect(rec('nps', true)).not.toContain('/painel/relatorios/nps');
     expect(rec('imprimir')).toContain('/painel/agenda/imprimir');
   });
   it('revisão da Fase B: os sinônimos de prontuário, ficha, convite do app, cobrança e ranking não levam a recepção a tela nenhuma; a nutricionista os acha', () => {

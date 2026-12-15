@@ -250,7 +250,7 @@ describe('Relatórios — o conteúdo das seções (US-480 a US-485)', () => {
 });
 
 describe('Relatórios › Satisfação (NPS) (PD-135, RN-NPS-10 a RN-NPS-12)', () => {
-  it('a nota NPS com as contagens, o NPS por mês (barras só de desenho, cor por token), a lista com o nome exibido e link para a ficha, o aviso da lista nominal e um "ler" por resposta', async () => {
+  it('a nota NPS com as contagens, o NPS por mês (barras só de desenho, cor por token), a lista com o nome exibido e link para a ficha, o aviso da lista nominal, a ressalva das poucas respostas e um "ler" por visualização', async () => {
     const T = await tenant();
     await ligarNps(owner.db, T.tenantId);
     const { paciente: ana } = await pacienteComConta(app.db, T, { nome: 'Ana Souza' });
@@ -277,9 +277,10 @@ describe('Relatórios › Satisfação (NPS) (PD-135, RN-NPS-10 a RN-NPS-12)', (
     // o filtro de local não se aplica e as exportações levam o período
     expect(html).toContain('href="/api/painel/relatorios/csv?secao=nps&amp;de=2026-10&amp;ate=2026-11"');
     expect(html).toContain('href="/painel/relatorios/imprimir?secao=nps&amp;de=2026-10&amp;ate=2026-11"');
-    // regra 8: o motivo é devolvido — um "ler" (entidade nps) por resposta listada
+    // regra 8: o motivo é devolvido — um "ler" (entidade nps) por visualização da lista
     const lidas = (await trilha(T)).filter((l) => l.acao === 'ler');
-    expect(lidas.length - antes).toBe(2);
+    expect(lidas.length - antes).toBe(1);
     expect(lidas.every((l) => l.entidade === 'nps')).toBe(true);
+    expect(t).toContain('Poucas respostas (2 respostas)');
   });
 });

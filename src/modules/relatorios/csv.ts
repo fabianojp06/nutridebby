@@ -1,5 +1,6 @@
 import { formatarDecimal } from '@/lib/numero';
 import { MSG_NPS } from '@/modules/nps/constantes';
+import { poucasRespostas } from '@/modules/nps/regras';
 import { formatarData } from '@/modules/pacientes/datas';
 import { celulaTexto } from '@/modules/financeiro/csv';
 import { MSG_RELATORIOS, type RankingPor, type Secao } from './constantes';
@@ -150,6 +151,8 @@ function nps(d: RelNps): string[][] {
   return [
     [t(R.blocos.nota), t(C.quantidade), t(C.percentual)],
     [t(C.nps), valorNps(r.nps), ''],
+    // RN-NPS-10: a ressalva das poucas respostas também no arquivo
+    ...(poucasRespostas(r.respostas) ? [[t(R.poucas(r.respostas))]] : []),
     [t(L.respostas), n(r.respostas), ''],
     [t(L.promotores), n(r.promotores), percentual(r.promotores, r.respostas)],
     [t(L.neutros), n(r.neutros), percentual(r.neutros, r.respostas)],

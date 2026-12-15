@@ -41,7 +41,14 @@ describe('/p/pesquisa (PD-135)', () => {
     expect(h).toMatch(/<fieldset[^>]*aria-describedby="nps-escala"[^>]*><legend[^>]*>De 0 a 10, quanto você recomendaria o atendimento de Débora Silva a um amigo\?<\/legend>/);
     const radios = [...h.matchAll(/<input type="radio" aria-label="([^"]+)"[^>]*name="nota" value="(\d+)"/g)].map((m) => [m[2], m[1]]);
     expect(radios).toEqual(Array.from({ length: 11 }, (_, n) => [String(n), `Nota ${n} de 10`]));
-    expect(h.match(/<label class="[^"]*min-h-11 min-w-11[^"]*"/g)).toHaveLength(11);
+    expect(h.match(/<label class="[^"]*min-h-11[^"]*"/g)).toHaveLength(11);
+    // revisão: a escolhida não é marcada só pela cor — borda dupla na marca do modo (nunca a original), negrito sublinhado e o ✓
+    const rotulo = h.match(/<label class="([^"]*)"/)![1];
+    for (const c of ['has-[:checked]:border-2', 'has-[:checked]:border-marca', 'has-[:checked]:underline', 'has-[:focus-visible]:outline']) expect(rotulo).toContain(c);
+    expect(rotulo).not.toMatch(/destaque/);
+    expect(h.match(/<span aria-hidden="true" class="hidden group-has-\[:checked\]:inline">✓<\/span>/g)).toHaveLength(11);
+    // a 360 px: colunas de no mínimo 44 px (2,75rem) com vão de 6 px, sem rolagem lateral
+    expect(h).toContain('grid-cols-[repeat(6,minmax(2.75rem,1fr))] gap-1.5');
     expect(texto(h)).toContain('0 = nada provável 10 = com certeza');
   });
 

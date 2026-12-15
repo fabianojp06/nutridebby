@@ -40,8 +40,12 @@ REVOKE DELETE, TRUNCATE ON nps_envios FROM nutri_app_role;
 --           CHECK: o 23514 levaria a linha, com o motivo, ao log do Postgres; respondido_em := clock_timestamp()) ou
 --           `enviada` → `dispensada` (só status, dispensado_em e updated_at; dispensado_em := clock_timestamp()).
 --   'worker'/'': `enviada` → `expirada` (só o status), com expira_em vencido ou o titular fora (não ativo, anonimizado ou sem
---           conta); motivo → nulo (só ele), com o titular já anonimizado (RN-NPS-13).
---   'nutri' e qualquer outro caso: 42501 (a nutricionista só lê; a pesquisa é do paciente).
+--           conta); motivo → nulo (só ele), com o titular `bloqueado` ou anonimizado (RN-NPS-13: a rede da varredura).
+--   'nutri': só motivo → nulo (só ele, e o updated_at), com o titular já `bloqueado` — a exclusão atendida
+--           (atenderPedidoExclusao), na mesma transação do UPDATE que leva a `bloqueado`: o motivo é texto livre e não é
+--           prontuário (LGPD, art. 18, VI), como a opinião do Plano 28 (molde opinioes_sem_apagar). Fora disso, 42501: a
+--           nutricionista só lê; a pesquisa é do paciente.
+--   qualquer outro caso: 42501.
 CREATE OR REPLACE FUNCTION app_nps_envios_regras() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER
 SET search_path = public, pg_temp AS $$
@@ -169,16 +173,28 @@ BEGIN
       END IF;
       RAISE EXCEPTION 'a pesquisa de satisfação ainda não venceu' USING ERRCODE = '42501';
     END IF;
-    -- RN-NPS-13: na anonimização, só o motivo (texto livre) vai a nulo
+    -- RN-NPS-13: na rede da varredura (titular bloqueado ou anonimizado), só o motivo (texto livre) vai a nulo
     IF OLD.motivo IS NOT NULL AND NEW.motivo IS NULL
        AND (to_jsonb(NEW) - 'motivo' - 'updated_at') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'motivo' - 'updated_at') THEN
-      SELECT p.anonimizado_em INTO v_anonimizado
+      SELECT p.status, p.anonimizado_em INTO v_status, v_anonimizado
         FROM public.patients p WHERE p.tenant_id = OLD.tenant_id AND p.id = OLD.patient_id;
-      IF FOUND AND v_anonimizado IS NOT NULL THEN
+      IF FOUND AND (v_status = 'bloqueado' OR v_anonimizado IS NOT NULL) THEN
         RETURN NEW;
       END IF;
-      RAISE EXCEPTION 'o motivo da pesquisa só sai na anonimização do titular' USING ERRCODE = '42501';
+      RAISE EXCEPTION 'o motivo da pesquisa só sai com o titular bloqueado ou anonimizado' USING ERRCODE = '42501';
     END IF;
+  END IF;
+
+  -- RN-NPS-13: a exclusão atendida apaga o motivo (só ele) na hora, com o titular já `bloqueado` na mesma transação
+  IF r = 'nutri' AND OLD.motivo IS NOT NULL AND NEW.motivo IS NULL
+     AND (to_jsonb(NEW) - 'motivo' - 'updated_at') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'motivo' - 'updated_at') THEN
+    SELECT p.status INTO v_status
+      FROM public.patients p WHERE p.tenant_id = OLD.tenant_id AND p.id = OLD.patient_id
+      FOR KEY SHARE;
+    IF FOUND AND v_status = 'bloqueado' THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'o motivo da pesquisa só sai na exclusão atendida (titular bloqueado)' USING ERRCODE = '42501';
   END IF;
 
   RAISE EXCEPTION 'transição não permitida na pesquisa de satisfação' USING ERRCODE = '42501';

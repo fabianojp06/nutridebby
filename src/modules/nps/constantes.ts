@@ -20,6 +20,8 @@ export const LOTE_POR_TENANT = 200;
 export const MOTIVO_MAX = 500;
 /** As notas de 0 a 10, na ordem dos botões. */
 export const NOTAS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+/** RN-NPS-10: abaixo de 5 respostas no período, a nota NPS aparece com a ressalva "poucas respostas". */
+export const POUCAS_RESPOSTAS = 5;
 /** RN-NPS-10: a lista de respostas do relatório mostra até 500 (as mais recentes); o resumo conta todas. */
 export const LISTA_LIMITE = 500;
 
@@ -70,6 +72,7 @@ export const MSG_NPS = {
     titulo: 'Satisfação dos pacientes (NPS)',
     blocos: { nota: 'Nota NPS do período', porMes: 'NPS por mês', respostas: 'Respostas' },
     nps: (n: number | null) => (n === null ? 'NPS: sem respostas no período' : `NPS ${n > 0 ? `+${n}` : n}`),
+    poucas: (n: number) => `Poucas respostas (${n} ${n === 1 ? 'resposta' : 'respostas'}): cada uma muda muito a nota. Leia junto com as respostas abaixo.`,
     explicacao: 'NPS = promotores (notas 9 e 10) menos detratores (0 a 6), em porcentagem das respostas. Vai de −100 a +100.',
     linhas: {
       respostas: 'Respostas',
@@ -99,7 +102,7 @@ export const MSG_NPS = {
     semRespostas: 'Nenhuma resposta neste período.',
     anonimizado: 'Paciente anonimizado',
     aviso:
-      "Lista com nomes de pacientes e o que escreveram. Abrir esta tela registra 'Visualizou' no Histórico de acessos de cada paciente da lista; baixar o CSV ou imprimir registra 'Exportou — Relatórios'. A recepção não vê esta aba.",
+      "Lista com nomes de pacientes e o que escreveram. Cada abertura desta lista fica registrada no consultório; baixar o CSV ou imprimir registra 'Exportou — Relatórios' no Histórico de acessos de cada paciente da lista. A recepção não vê esta aba.",
     limitada: (n: number) => `Mostrando as ${n} respostas mais recentes do período. O resumo e o NPS por mês contam todas.`,
     notas: {
       periodo: 'As respostas contam no mês em que o paciente respondeu; as enviadas, no mês do envio.',

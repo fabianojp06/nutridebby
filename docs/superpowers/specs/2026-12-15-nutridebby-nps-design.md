@@ -31,10 +31,10 @@ pesquisa é publicado.
 | RN-NPS-07 | O app mostra o cartão "Pesquisa de satisfação" em Hoje, com o prazo e "Responder", enquanto a pesquisa está aberta; a tela `/p/pesquisa` (detalhe de Hoje) traz a pergunta, as notas, o motivo, o aviso de identificação, "Enviar" e "Agora não". |
 | RN-NPS-08 | "Agora não" dispensa a pesquisa (`dispensada`, `dispensado_em` do relógio do banco): ela some do app e a próxima só vem depois dos 90 dias. |
 | RN-NPS-09 | Avisos pelo motor de notificações, tipo novo `nps_pesquisa`: e-mail (com endereço) e push, **neutros** — sem nota, consulta, data ou dado de saúde — que abrem `/p/pesquisa` do consultório. A resposta é **identificada** e a tela diz isso: "Sua resposta é vista pela sua nutricionista, com o seu nome. Ela não é publicada em lugar nenhum." |
-| RN-NPS-10 | Relatórios › "Satisfação (NPS)": a nota NPS do período (= % de promotores, notas 9–10, − % de detratores, notas 0–6, arredondada; sem resposta, "sem respostas", nunca 0), as contagens (respostas, promotores, neutros, detratores, enviadas, dispensadas, vencidas), o NPS por mês (barras + tabela) e a lista de respostas (nome com link para a ficha, data, nota, motivo; até 500, as mais recentes). Filtro de período como os demais Relatórios; sem filtro de local. CSV e impressão no padrão dos Relatórios. |
+| RN-NPS-10 | Relatórios › "Satisfação (NPS)": a nota NPS do período (= % de promotores, notas 9–10, − % de detratores, notas 0–6, arredondada ao inteiro com o meio para longe do zero nos dois lados: +12,5 → +13, −12,5 → −13; sem resposta, "sem respostas", nunca 0; com 1 a 4 respostas, a nota vem com a ressalva "Poucas respostas", também no CSV), as contagens (respostas, promotores, neutros, detratores, enviadas, dispensadas, vencidas), o NPS por mês (barras + tabela) e a lista de respostas (nome com link para a ficha, data, nota, motivo; até 500, as mais recentes). Filtro de período como os demais Relatórios; sem filtro de local. CSV e impressão no padrão dos Relatórios. |
 | RN-NPS-11 | **A recepção não vê nada** da pesquisa (nem a nota): a página chama `requireNutri` (fora de `ROTAS_DA_RECEPCAO`), a seção fica fora de `secoesPermitidas` dela (CSV e impressão recusam), `nps_envios` é negada pela `recepcao_negada` e `nps_pesquisa` está em `TIPOS_FORA_DA_RECEPCAO`. **A IA não lê**: guarda de grafo e de texto e prova no banco (`src/modules/nps/fora-da-ia.test.ts`). |
-| RN-NPS-12 | Auditoria: escritas pelo gatilho (entidade `nps`, "Pesquisa de satisfação (NPS)", só ids; o envio aparece como "Enviou pesquisa de satisfação"); a tela do relatório devolve o motivo e grava **um `auditRead` por resposta listada**, com o titular; o CSV e a impressão gravam um `exportar` (Relatórios) por paciente da lista, na transação da leitura. |
-| RN-NPS-13 | Nunca se apaga (`REVOKE DELETE, TRUNCATE`). Na anonimização do titular, o **motivo vai a nulo** (texto livre de saúde) e a linha fica (a nota não identifica sem o titular); a rede de cada varredura cobre quem já foi anonimizado. |
+| RN-NPS-12 | Auditoria: escritas pelo gatilho (entidade `nps`, "Pesquisa de satisfação (NPS)", só ids; o envio aparece como "Enviou pesquisa de satisfação"); a tela do relatório devolve o motivo e grava **um `auditRead` por visualização da lista** (entidade `nps`, `entidade_id` = `lista\|{de}..{ate}`, sem paciente; revisão: um por resposta, até 500 a cada filtro, pesaria no audit_log), só com resposta na lista; o CSV e a impressão gravam um `exportar` (Relatórios) por paciente da lista, na transação da leitura (este aparece no Histórico de acessos de cada um). |
+| RN-NPS-13 | Nunca se apaga (`REVOKE DELETE, TRUNCATE`). O **motivo** (texto livre, não é prontuário; LGPD, art. 18, VI) **vai a nulo já na exclusão atendida** (sessão `nutri`, na transação do bloqueio, como a opinião do Plano 28), de novo na anonimização e pela rede de cada varredura (titular bloqueado ou anonimizado); a linha fica (a nota não identifica sem o titular). |
 | RN-NPS-14 | Exportação do titular (`dados.json`, os dois escopos): `pesquisasDeSatisfacao` com situação, datas, nota e motivo — sem id interno nem a consulta. Fora do `prontuario.pdf` (não é prontuário). |
 
 ## 4. Decisões
@@ -49,11 +49,11 @@ pesquisa é publicado.
   Janela de 24 h a 72 h para o worker parado não mandar pesquisa velha.
 - **NPS-D5 — Avisos pelo motor de notificações** (linhas `email` e `push` de `notifications`, tipo `nps_pesquisa`), não pela
   fila `email` direta: o motor reconfere o titular na hora (sem conta, `paciente_inativo`) e a situação do consultório.
-- **NPS-D6 — Anonimização anula só o motivo**; a nota e as datas ficam (o NPS de um período passado não muda depois).
+- **NPS-D6 — O motivo sai na exclusão atendida, a nota fica**: o gatilho deixa a sessão `nutri` anular só o motivo com o titular já `bloqueado` (molde `opinioes_sem_apagar`) e o `worker` com o titular bloqueado ou anonimizado; o NPS de um período passado não muda depois.
 - **NPS-D7 — Seção nova `nps` no módulo dos Relatórios** (abas, CSV, impressão e registro), sem filtro de local
   (`SECOES_SEM_LOCAL`), com a lista nominal tratada como o Ranking (exportação por paciente) e, diferente dele, com
   `auditRead`, porque devolve o motivo (texto livre do paciente).
-- **NPS-D8 — Migrations 0167 (gerada: tabela, coluna em `tenants`, CHECK `notifications_tipo_valido` com DROP/ADD aditivo) e
+- **NPS-D8 — Migrations 0167 (gerada: tabela, coluna em `tenants`, CHECK `notifications_tipo_valido` com DROP/ADD aditivo, o ADD `NOT VALID` seguido de `VALIDATE CONSTRAINT`) e
   0168 (custom `rls_nps_envios`)**. Expand-only. A 0166 fica para o PR do WhatsApp em andamento; a orquestradora renumera
   no merge se preciso.
 
@@ -69,7 +69,7 @@ RLS: `app_enable_tenant_rls` + `app_enable_patient_rls` + `app_enable_audit('nps
 `app_allow_paciente_escrita('nps_envios', 'update')` + `paciente_nps_com_conta` (RESTRICTIVE, FOR ALL). Sem `staff_only`,
 sem `publico`, sem recepção. Gatilho `nps_envios_regras` (BEFORE INSERT OR UPDATE): UPDATE sem mudança passa; tenant ou
 titular de fora, `publico`, `conta`, `recepcao` e o INSERT do paciente → `RETURN NEW` (a RLS recusa); colunas fixas; as
-transições de cada papel (§3); 42501 antes de qualquer CHECK.
+transições de cada papel (§3), inclusive o motivo a nulo pela `nutri` com o titular bloqueado; 42501 antes de qualquer CHECK.
 
 ## 6. Textos
 
@@ -84,7 +84,8 @@ Hoje, a seção de Configurações, a aba e os blocos do relatório, o e-mail e 
 
 `/p/pesquisa` (detalhe de Hoje, "Voltar para Hoje"): grupo de 11 rádios (0 a 10) num `fieldset` com a pergunta na
 `legend`, alvo ≥ 44 px, a escala em `aria-describedby`; textarea com contador (sem `maxLength`); erros junto do campo e foco
-no primeiro com erro; "Enviar" e "Agora não". Cartão em Hoje, logo depois do questionário.
+no primeiro com erro; "Enviar" e "Agora não". A nota escolhida não é marcada só pela cor: borda dupla `border-marca`, número em
+negrito sublinhado e "✓"; a 360 px, 6 colunas de no mínimo 44 px sem rolagem lateral. Cartão em Hoje, logo depois do questionário.
 
 ### 7.2 Painel
 

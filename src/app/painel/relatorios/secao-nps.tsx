@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { formatarDecimal } from '@/lib/numero';
 import { MSG_NPS } from '@/modules/nps/constantes';
-import { percentual } from '@/modules/nps/regras';
+import { percentual, poucasRespostas } from '@/modules/nps/regras';
 import { formatarData } from '@/modules/pacientes/datas';
 import { mesPorExtenso } from '@/modules/relatorios/periodo';
 import type { RelNps } from '@/modules/relatorios/tipos';
@@ -38,6 +38,7 @@ export function SecaoNps({ d, impressao }: { d: RelNps; impressao: boolean }) {
     <>
       <Bloco id="rel-nps-nota" titulo={R.blocos.nota}>
         <p className="font-titulo text-3xl font-semibold tabular-nums">{R.nps(r.nps)}</p>
+        {poucasRespostas(r.respostas) && <p className="font-semibold">{R.poucas(r.respostas)}</p>}
         <Tabela
           id="rel-nps-resumo"
           titulo={R.blocos.nota}

@@ -20,15 +20,15 @@ A pesquisa vem **desligada**. Para ligar, marque "Enviar pesquisa de satisfaçã
 ## Aba da nutricionista: Relatórios › "Satisfação (NPS)"
 
 - **Nota NPS do período**: promotores (notas 9 e 10) menos detratores (0 a 6), em porcentagem das respostas — vai de −100 a +100.
-  Sem respostas, aparece "NPS: sem respostas no período".
+  Sem respostas, aparece "NPS: sem respostas no período"; com menos de 5 respostas, a nota vem com o aviso "Poucas respostas".
 - As contagens: respostas, promotores, neutros (7 e 8), detratores, pesquisas enviadas, dispensadas ("Agora não") e vencidas sem
   resposta.
 - **NPS por mês**: o gráfico de barras e a tabela.
 - **Respostas**: o nome do paciente (toque para abrir a ficha), a data, a nota e o motivo, das mais recentes para as mais antigas.
 - Escolha os meses em "De" e "Até" e toque em "Aplicar". "Baixar CSV" e "Ver versão para imprimir" funcionam como nos outros
   relatórios.
-- Abrir esta aba registra "Visualizou" no "Histórico de acessos" de cada paciente da lista; baixar o CSV ou imprimir registra
-  "Exportou — Relatórios".
+- Cada abertura da lista fica registrada no consultório; baixar o CSV ou imprimir registra "Exportou — Relatórios" no
+  "Histórico de acessos" de cada paciente da lista.
 - A recepção não vê esta aba.
 
 ## App do paciente: Hoje › "Pesquisa de satisfação"
@@ -48,5 +48,5 @@ toque em "Agora não": a pesquisa some e só volta depois de 90 dias.
 - **A resposta é anônima?** Não. A nutricionista vê o nome de quem respondeu.
 - **A resposta aparece no site?** Não. A pesquisa é separada das opiniões do site.
 - **Posso mudar a nota depois?** Não: a resposta enviada não muda.
-- **O que acontece com a resposta se eu pedir a exclusão dos meus dados?** Depois do prazo legal, o motivo que você escreveu é
-  apagado; a nota fica, sem o seu nome. A cópia dos seus dados ("Meus dados") traz as suas respostas.
+- **O que acontece com a resposta se eu pedir a exclusão dos meus dados?** O motivo que você escreveu é apagado quando o pedido é
+  atendido; a nota fica e, depois do prazo legal, sem o seu nome. A cópia dos seus dados ("Meus dados") traz as suas respostas.

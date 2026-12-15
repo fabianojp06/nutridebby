@@ -2072,7 +2072,8 @@ para o PR do WhatsApp em andamento; a orquestradora renumera no merge se preciso
 nome do arquivo).
 
 - **`0167_nps_envios`** (gerada): a tabela `nps_envios`, a coluna `tenants.nps_ativado_em` (nula = desligada; sem default, só
-  metadado no PG 16) e o CHECK `notifications_tipo_valido` refeito (DROP/ADD, aditivo: o tipo `nps_pesquisa` entra; nenhum sai).
+  metadado no PG 16) e o CHECK `notifications_tipo_valido` refeito (DROP/ADD, aditivo: o tipo `nps_pesquisa` entra; nenhum sai; o ADD `NOT VALID` e depois `VALIDATE CONSTRAINT`, edição
+  à mão da gerada).
 - **`0168_rls_nps_envios`** (custom): `app_enable_tenant_rls`, `app_enable_patient_rls`, `app_enable_audit('nps_envios', 'nps')`,
   `app_allow_paciente_escrita('nps_envios', 'update')`, a RESTRICTIVE `paciente_nps_com_conta` (FOR ALL, USING e WITH CHECK:
   a sessão de paciente sem login não lê nem grava), `REVOKE DELETE, TRUNCATE` de `nutri_app_role`, a função
@@ -2098,7 +2099,8 @@ anteriores (o EXISTS roda depois da trava: snapshot novo por comando na função
 (`FOR KEY SHARE`): `respondida` (lista branca `status`, `nota`, `motivo`, `respondido_em`, `updated_at`; nota 0–10 e motivo
 1–500 conferidos com 42501 antes do CHECK; `respondido_em` do relógio) ou `dispensada` (`dispensado_em` do relógio); o
 **`worker`**/contexto vazio: `enviada` → `expirada` (só o status) com o prazo vencido ou o titular fora, e `motivo` → nulo (só
-ele) com o titular anonimizado; a **nutricionista** e o resto, 42501.
+ele) com o titular bloqueado ou anonimizado; a **nutricionista** só anula o motivo (só ele) com o titular já `bloqueado` (a
+exclusão atendida, na mesma transação); o resto, 42501.
 
 **Listas das guardas**: `PACIENTE_ESCREVE` (`nps_envios`: `update`) e `FUNCOES_COM_PAPEL` (`app_nps_envios_regras`: "não se
 aplica"). Fora de `STAFF_ONLY`, `PUBLICO_LIBERADO` e `RECEPCAO_LIBERADO`. `TIPOS_FORA_DA_RECEPCAO` ganha `nps_pesquisa`. Em

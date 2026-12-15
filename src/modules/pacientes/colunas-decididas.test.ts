@@ -81,7 +81,8 @@ const PATIENT_CADASTRO: Record<string, Decisao> = {
 };
 
 // PD-135 (RN-NPS-11, RN-NPS-13, RN-NPS-14): a pesquisa de satisfação — o titular leva tudo o que é dele no dados.json (sem ids
-// nem a consulta); na anonimização só o motivo (texto livre) vai a nulo e a linha fica; nada vai à IA (fora-da-ia.test.ts).
+// nem a consulta); só o motivo (texto livre, não é prontuário) vai a nulo — já na exclusão atendida, e de novo na anonimização
+// e na rede — e a linha fica; nada vai à IA (fora-da-ia.test.ts).
 const NPS_ENVIOS: Record<string, Decisao> = {
   id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },
   tenant_id: { exportacao: 'fora', anonimizacao: 'fica', ia: 'nunca' },

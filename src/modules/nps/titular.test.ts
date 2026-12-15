@@ -11,7 +11,7 @@ import { closeDb } from '@/db/client';
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { montarDados } from '@/modules/pacientes/exportacao-job';
-import { anonimizarVencidos } from '@/modules/pacientes/lgpd';
+import { anonimizarVencidos, atenderPedidoExclusao } from '@/modules/pacientes/lgpd';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { responderPesquisa } from './paciente';
 
@@ -61,6 +61,29 @@ describe('PD-135 (RN-NPS-14): o dados.json do titular leva as pesquisas de satis
       expect(JSON.stringify(dados)).not.toContain('DE-OUTRO');
       expect(JSON.stringify(dados.pesquisasDeSatisfacao)).not.toContain(id);
     }
+  });
+});
+
+describe('PD-135 (RN-NPS-13): a exclusão atendida apaga o motivo na hora (não é prontuário)', () => {
+  it('na transação do bloqueio, o motivo das pesquisas do titular vai a nulo; a nota fica; outro titular não muda', async () => {
+    const T = await novoTenant(app.db);
+    await ligarNps(owner.db, T.tenantId);
+    const { paciente: p } = await pacienteComConta(app.db, T);
+    const { paciente: outro } = await pacienteComConta(app.db, T);
+    const a = await respostaDireta(owner.db, T, p.id, { nota: 3, motivo: 'texto de saúde', respondidoEm: new Date('2026-06-01T12:00:00Z') });
+    const b = await respostaDireta(owner.db, T, outro.id, { nota: 9, motivo: 'fica', respondidoEm: new Date('2026-06-01T12:00:00Z') });
+    await atenderPedidoExclusao(T.ctx, T.tenant, p.id, p.nome, { db: app.db, now });
+    expect(await lerPesquisa(owner.db, a)).toMatchObject({ status: 'respondida', nota: 3, motivo: null });
+    expect(await lerPesquisa(owner.db, b)).toMatchObject({ motivo: 'fica' });
+  });
+
+  it('a rede da varredura anula o motivo de titular bloqueado que sobrou (resposta gravada concorrente com o bloqueio)', async () => {
+    const T = await novoTenant(app.db);
+    const { paciente: p } = await pacienteComConta(app.db, T);
+    await owner.db.execute(sql`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2046-01-01' where id = ${p.id}`);
+    const a = await respostaDireta(owner.db, T, p.id, { nota: 5, motivo: 'concorrente', respondidoEm: new Date('2026-06-01T12:00:00Z') });
+    await anonimizarSo(T);
+    expect(await lerPesquisa(owner.db, a)).toMatchObject({ nota: 5, motivo: null });
   });
 });
 

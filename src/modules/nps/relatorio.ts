@@ -16,9 +16,11 @@ import { calcularNps } from './regras';
  *   dispensadas pelo de `dispensado_em`; as vencidas pelo de `expira_em`. NPS = % promotores − % detratores (`calcularNps`).
  * - Respostas: as mais recentes primeiro (até `LISTA_LIMITE`), com o nome exibido (social, se houver) e o de registro; do
  *   titular anonimizado, "Paciente anonimizado" e sem motivo (o motivo já foi a nulo na anonimização; aqui, falha fechada).
- * - Regra 8: a lista devolve o motivo (texto livre do paciente) — grava **um** `auditRead` (entidade `nps`) por resposta
- *   listada, com o titular, na transação da leitura (o "Visualizou" aparece no Histórico de acessos de cada um). O CSV e a
- *   impressão gravam também o `exportar` por paciente (`exportacaoNaLeitura`, `relatorios/registro.ts`).
+ * - Regra 8: a lista devolve o motivo (texto livre do paciente) — grava **um** `auditRead` por visualização da lista (entidade
+ *   `nps`, `entidade_id` = `lista|{de}..{ate}`, sem paciente: lista de vários titulares, molde do "um de lista" do
+ *   questionário e das metas; revisão independente do PD-135: um `ler` por resposta, até 500 a cada filtro, pesaria no
+ *   audit_log), na transação da leitura e só com resposta na lista. O CSV e a impressão gravam também o `exportar` por paciente
+ *   da lista (`exportacaoNaLeitura`, `relatorios/registro.ts`), que aparece no Histórico de acessos de cada um.
  * - Sem filtro de local (a pesquisa não tem local): `o.localId` é ignorado. Nenhum dado daqui vai a log.
  */
 export async function relatorioNps(ctx: TenantContext, tenant: TenantRel, p: Periodo, o: OpcoesRel, deps: DepsRel<RelNps> = {}): Promise<RelNps> {
@@ -56,8 +58,8 @@ export async function relatorioNps(ctx: TenantContext, tenant: TenantRel, p: Per
       const respostas: LinhaRespostaNps[] = lidas.slice(0, LISTA_LIMITE).map((r) =>
         r.anonimizado ? { ...r, nomeExibido: MSG_NPS.relatorio.anonimizado, nomeRegistro: MSG_NPS.relatorio.anonimizado, motivo: null } : r,
       );
-      // regra 8: a lista devolve o motivo (texto livre do paciente) — um `ler` por resposta mostrada, com o titular
-      if (respostas.length) await auditRead(tx, respostas.map((r) => ({ entidade: 'nps', entidadeId: r.id, patientId: r.patientId })));
+      // regra 8: a lista devolve o motivo (texto livre do paciente) — um `ler` por visualização da lista, com o período
+      if (respostas.length) await auditRead(tx, { entidade: 'nps', entidadeId: `lista|${p.de}..${p.ate}`, patientId: null });
       const conta = (r: { respostas: number; promotores: number; neutros: number; detratores: number }) => ({ ...r, nps: calcularNps(r) });
       const porMesDoPeriodo = porMes(p.meses, meses, (mes, r) => ({ mes, ...conta({ respostas: r?.respostas ?? 0, promotores: r?.promotores ?? 0, neutros: r?.neutros ?? 0, detratores: r?.detratores ?? 0 }) }));
       const soma = (k: 'respostas' | 'promotores' | 'neutros' | 'detratores') => porMesDoPeriodo.reduce((a, m) => a + m[k], 0);

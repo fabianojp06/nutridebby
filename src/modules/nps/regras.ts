@@ -1,5 +1,5 @@
 import { semInvalidosNoBanco } from '@/lib/texto-seguro';
-import { DIAS_ENTRE_PESQUISAS, HORARIO_DO_ENVIO, HORAS_DEPOIS_DA_CONSULTA, HORAS_JANELA_DA_CONSULTA, MOTIVO_MAX, MSG_NPS } from './constantes';
+import { DIAS_ENTRE_PESQUISAS, HORARIO_DO_ENVIO, HORAS_DEPOIS_DA_CONSULTA, HORAS_JANELA_DA_CONSULTA, MOTIVO_MAX, MSG_NPS, POUCAS_RESPOSTAS } from './constantes';
 
 /**
  * PD-135: as regras puras da pesquisa de satisfação — a resposta do paciente (RN-NPS-06), a categoria de cada nota e o
@@ -39,9 +39,14 @@ export function contar(notas: readonly number[]): Contagem {
  */
 export function calcularNps(c: Pick<Contagem, 'respostas' | 'promotores' | 'detratores'>): number | null {
   if (c.respostas <= 0) return null;
-  const v = Math.round(((c.promotores - c.detratores) * 100) / c.respostas);
+  // o meio arredonda para longe do zero nos dois lados (−12,5 → −13; +12,5 → +13): `Math.round` puxaria o negativo para cima
+  const x = ((c.promotores - c.detratores) * 100) / c.respostas;
+  const v = Math.sign(x) * Math.round(Math.abs(x));
   return Object.is(v, -0) ? 0 : v;
 }
+
+/** RN-NPS-10: com menos de `POUCAS_RESPOSTAS` respostas no período, a nota vem com a ressalva (cada resposta pesa muito). */
+export const poucasRespostas = (respostas: number): boolean => respostas > 0 && respostas < POUCAS_RESPOSTAS;
 
 /** Percentual com uma casa (vírgula) sobre a base; sem base, null. */
 export function percentual(n: number, base: number): number | null {

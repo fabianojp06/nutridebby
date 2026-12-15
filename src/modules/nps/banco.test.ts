@@ -274,14 +274,25 @@ describe('nps_envios: a manutenção do worker (RN-NPS-04) e a anonimização (R
     await expect(como(worker(C.T), sql`update nps_envios set status = 'enviada' where id = ${vencida}`)).rejects.toSatisfy(peloGatilho);
   });
 
-  it('o motivo só vai a nulo com o titular anonimizado, e só ele muda', async () => {
+  it('o motivo só vai a nulo com o titular bloqueado (nutri, na exclusão atendida; worker, na rede) ou anonimizado, e só ele muda', async () => {
     const C = await cenario();
     await responderPesquisa(C.ctxAna, C.id, { nota: '4', motivo: 'texto livre de saúde' }, { db: app.db });
-    await expect(como(worker(C.T), sql`update nps_envios set motivo = null where id = ${C.id}`)).rejects.toSatisfy(recusa(/anonimização/));
-    await owner.db.execute(sql`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2020-01-01', anonimizado_em = now() where id = ${C.ana.paciente.id}`);
-    await expect(como(worker(C.T), sql`update nps_envios set motivo = null, nota = 10 where id = ${C.id}`)).rejects.toSatisfy(peloGatilho);
-    await como(worker(C.T), sql`update nps_envios set motivo = null where id = ${C.id}`);
+    // titular ativo: nem a nutricionista nem o worker anulam
+    await expect(como(worker(C.T), sql`update nps_envios set motivo = null where id = ${C.id}`)).rejects.toSatisfy(recusa(/bloqueado ou anonimizado/));
+    await expect(como(C.T.ctx, sql`update nps_envios set motivo = null where id = ${C.id}`)).rejects.toSatisfy(recusa(/exclusão atendida/));
+    await bloquear(C.ana.paciente.id);
+    // com o titular bloqueado: só o motivo (a nota não muda junto), pela nutricionista
+    await expect(como(C.T.ctx, sql`update nps_envios set motivo = null, nota = 10 where id = ${C.id}`)).rejects.toSatisfy(peloGatilho);
+    await expect(como(C.T.ctx, sql`update nps_envios set motivo = 'outro' where id = ${C.id}`)).rejects.toSatisfy(peloGatilho);
+    await como(C.T.ctx, sql`update nps_envios set motivo = null where id = ${C.id}`);
     expect(await lerPesquisa(owner.db, C.id)).toMatchObject({ status: 'respondida', nota: 4, motivo: null });
+    // o worker, com o titular anonimizado (a rede)
+    const outra = await cenario();
+    await responderPesquisa(outra.ctxAna, outra.id, { nota: 7, motivo: 'sobrou' }, { db: app.db });
+    await owner.db.execute(sql`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2020-01-01', anonimizado_em = now() where id = ${outra.ana.paciente.id}`);
+    await expect(como(worker(outra.T), sql`update nps_envios set motivo = null, nota = 10 where id = ${outra.id}`)).rejects.toSatisfy(peloGatilho);
+    await como(worker(outra.T), sql`update nps_envios set motivo = null where id = ${outra.id}`);
+    expect(await lerPesquisa(owner.db, outra.id)).toMatchObject({ nota: 7, motivo: null });
   });
 
   it('a auditoria grava só ids: nenhuma linha do audit_log leva a nota nem o motivo', async () => {
