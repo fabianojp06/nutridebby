@@ -369,7 +369,7 @@ export const GUIAS: readonly Guia[] = [
     // ligou as fórmulas de gasto, as atividades e o teto; o item diz o que há e o que segue desligado (+1 sobre a main). Versão 5
     // (14/12/2026): a aba Composição (entrega 1 do relatório de composição corporal; +1 sobre a main).
     id: 'avaliacao-fisica',
-    versao: 5,
+    versao: 6, // 6 = relatório de composição corporal em PDF (Entrega 2, 14/12/2026; +1 sobre a 5 da Entrega 1, que sobe a main de 4 para 5)
     padrao: new RegExp(`^/painel/pacientes/${ID}/(antropometria|gasto-energetico|evolucao|composicao)(/.*)?$`),
     titulo: 'Avaliação física',
     ajuda: {
@@ -399,6 +399,8 @@ export const GUIAS: readonly Guia[] = [
             'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDebby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
             // Versão 5 (14/12/2026): a aba Composição
             'A aba Composição mostra os valores da última avaliação com bioimpedância como foram digitados, sem classificação, e a diferença para a avaliação anterior e para a primeira, só entre avaliações do mesmo método e da mesma fase da vida. Os gráficos mostram a massa magra e a massa gorda ao longo do tempo. Sem avaliação com bioimpedância, a aba traz o link para registrar uma.',
+            // Versão 6 (Entrega 2, 14/12/2026): o PDF de composição corporal, só para a nutricionista
+            'Na avaliação, "Relatório de composição corporal" gera um PDF só para você (não vai ao app do paciente) com o resumo, o mapa de medidas e a evolução. "Incluir % de gordura" só existe com a opção "Mostrar % de gordura ao paciente" ligada no Perfil e marca. As variações só comparam avaliações do mesmo método e da mesma fase da vida, e os valores saem como digitados, sem classificação.',
             // Plano 21B (PR 4): a leitura do relatório da balança, sem subir a versão (LB-D31)
             ITEM_GUIA_LEITURA_BIA,
           ],
