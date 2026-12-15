@@ -1750,6 +1750,59 @@ pelo cartão do plano, fora da audiência, não conta. Texto "18 de 40 pacientes
 vistos e favoritos (`conteudosDoTitular`), com o título só de conteúdo publicado; o despublicado vai como "Conteúdo
 indisponível".
 
+### 5.6.11 Lâminas educativas com a marca (PD-136, fase 1)
+
+Material educativo de **uma folha A4** com a marca do consultório, montado a partir de 7 modelos prontos e entregue
+como o PDF de uma **orientação em rascunho** da biblioteca (o paciente recebe pelo fluxo de Conteúdos de sempre). Sem
+tabela nova e **sem migration**: a lâmina não fica guardada estruturada (editar depois = gerar de novo a partir do
+modelo); a biblioteca guarda o PDF. Fase 2 (editor livre de arrastar e soltar) fora.
+
+- **Modelos** (`src/modules/conteudo/lamina-modelos.ts`, puro, sem imports): `orientacao-geral`, `trocas`,
+  `exame-de-sangue`, `hidratacao`, `suplementos`, `pos-consulta`, `rotina-da-semana`. Cada um é uma lista FIXA de blocos
+  tipados (`titulo`, `subtitulo`, `paragrafo`, `lista`, `destaque`, `tabela` de 2 ou 3 colunas, `grade` de dias × refeições,
+  `rodape`); a nutricionista edita os textos e os itens/linhas (adicionar, remover, Subir/Descer — sem arrastar), nunca a
+  estrutura. Textos padrão conservadores (sem número de saúde, dose, unidade, promessa nem nome de produto — teste em
+  `lamina-modelos.test.ts`); o que depende da pessoa leva o marcador `[defina com sua nutricionista]` (a tela conta os que
+  sobraram; não impede). A ressalva fixa `RESSALVA_LAMINA` sai em toda folha.
+- **Limites** (`LIMITES_LAMINA`): título 80, subtítulo 120, parágrafo 600 (6 linhas), item 160, até 8 itens (menos em
+  alguns blocos, `maxItens`), caixa 80/400, cabeçalho de coluna 30, célula 100, até 8 linhas de tabela (`maxLinhas`), grade
+  até 6 linhas com células de 40, rodapé 200. Calibrados para o pior caso de cada modelo caber na folha (teste
+  `lamina-pdf.test.ts`).
+- **Validação** (`lamina-validacao.ts`, puro; o servidor decide, o cliente só mostra a dica): `limparTexto` tira o NUL, o
+  surrogate sem par (regra 3) e os controles; troca `≥ ≤ − →` pelos equivalentes; recusa caractere fora do WinAnsi da
+  Helvetica (emoji, ▲▼…) e palavra sem espaço acima de 40 letras (não quebraria na folha). Erro por campo, com a chave do
+  formulário (`<bloco>`, `<bloco>.itens.<i>`, `<bloco>.linhas.<i>.<j>`…). Título obrigatório e mais um bloco de conteúdo.
+- **Pedido** (`lamina-pedido.ts`, app; só a sessão `nutri`): valida, cria a orientação em **rascunho** (`criarConteudo`:
+  título da lâmina, resumo = subtítulo, visibilidade `todos` até a nutricionista escolher) e enfileira `lamina-pdf`
+  (`FILA_DA_LAMINA`) com `{ tenantId, contentId, lamina }`. O payload leva o texto da lâmina (material genérico, sem dado de
+  paciente); nada dele vai a log. Fila caiu → o rascunho recém-criado sai. "Gerar de novo" depois de "não coube" reaproveita
+  o rascunho (`reaproveitar`: só orientação em rascunho sem PDF, do consultório da sessão). Sem `singletonSeconds` (o slot
+  barraria o novo pedido logo depois de um job concluído); o job vivo do rascunho reaproveitado é conferido antes.
+- **Estado** (`estadoDaLamina`): o do job no pg-boss, achado pelo payload; `pronto` só se o conteúdo ainda tem o PDF.
+  Polling pela rota leve `GET /api/painel/conteudos/[id]/lamina` (`requireApiNutri` com `renovar: false`, P12-14) a cada 3 s
+  por até 2 min (`AtualizarLamina`).
+- **Job** (`lamina-job.ts`, só o worker; `lamina-pdf.tsx` desenha): valida o payload de novo; consultório suspenso,
+  conteúdo apagado/de outro tipo ou que já ganhou um PDF da nutricionista → `ignorado`; desenha e grava pelo `trocarPdf`
+  (regra 9, tipo `orientacao_pdf`, ≤ 10 MB) com a opção nova `soSemArquivo` — com a linha de `contents` travada, desiste
+  (`ArquivoJaPresenteError`) se o PDF dela chegou no meio; cota → `cota`; erro na última tentativa → `falhou` (log só com
+  ids e o código).
+- **Uma folha garantida** (`renderizarLamina`): desenha com a letra cheia e, se passar de uma página, de novo com a letra
+  menor (`ESCALAS` 1 → 0,74; corpo de 10,5 → 7,8 pt); nem assim → `null` e o job devolve `nao_coube` (a tela pede para
+  encurtar). Nunca sai a 2ª folha. O rodapé é absoluto e o `paddingBottom` da página reserva a altura estimada dele.
+- **Visual**: faixa do cabeçalho na cor do consultório com o logo (fundo branco) ou a sigla, nome, nutricionista e CRN e o
+  ícone do modelo (`<Svg>`, o mesmo desenho da galeria); título grande com filete; caixa de destaque com o fundo na cor
+  clareada; tabela com cabeçalho na cor; rodapé com o texto editável, consultório · nutricionista · CRN e a ressalva.
+  Helvetica do PDF do plano (`paraWinAnsi`); marcador de lista em `<Svg>` (nada fora do WinAnsi). `coresDaLamina`: texto
+  sobre a faixa branco ou escuro pela luminância (contraste WCAG), título escurecido até 4,5:1 sobre o branco quando a cor é
+  clara, detalhes (marcador, filete, borda) ≥ 3:1. Sem cor de classificação.
+- **Telas**: botão "Criar lâmina com a marca" na lista de Conteúdos → `/painel/conteudos/laminas` (galeria) →
+  `/painel/conteudos/laminas/[modelo]` (formulário `'use client'` com estado controlado; o JSON vai no campo oculto
+  `lamina`, ≤ 64 KB; action `gerarLaminaAction` com o modelo do `bind`). Pronto → `/painel/conteudos/<id>?lamina=pronta`
+  ("Lâmina gerada. Confira o PDF, escolha quem vê e publique."); a página do conteúdo também mostra "Gerando…" se o job
+  estiver vivo (`lerEstadoDaLamina`, 1,5 s no máximo). Recepção negada (`requireNutri`/`requireApiNutri`), como nos Conteúdos.
+- **Guardas**: `lamina-pdf.tsx` e `lamina-job.ts` na lista de proibidos do grafo do Next e no teste "só a partir de
+  `src/worker/**`" (`exportacao.test.ts`); as rotas novas em `e2e/painel-rotas.ts` (axe).
+
 ---
 
 ## 5.7 Interface do painel (Plano 08)
