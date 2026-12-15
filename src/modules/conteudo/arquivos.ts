@@ -6,12 +6,14 @@ import { idValido } from '@/modules/pacientes/base';
 import { apagarArquivo, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { processarCapa } from './capa';
 import { MSG_CONTEUDO, TIPOS_CONTEUDO, type TipoConteudo } from './constantes';
-import { ConteudoError, ConteudoNaoEncontradoError, VideoTrocadoError } from './erros';
+import { ArquivoJaPresenteError, ConteudoError, ConteudoNaoEncontradoError, VideoTrocadoError } from './erros';
 import type { VideoDoLink } from './video';
 
 type DepsArquivo = { db?: Db; dataDir?: string };
 /** D9: a capa do oEmbed só vale enquanto o conteúdo aponta para este vídeo (conferido com a linha travada). */
 type DoVideo = { doVideo?: VideoDoLink };
+/** Lâmina com a marca (PD-136): o worker só grava o PDF se o conteúdo ainda não tem um (a nutricionista pode ter enviado o dela). */
+type SoSemArquivo = { soSemArquivo?: boolean };
 type Campo = 'capaPath' | 'pdfPath';
 /** O `set` do ponteiro com a coluna nomeada (chave computada não tipa no Drizzle). */
 const apontar = (campo: Campo, caminho: string | null) =>
@@ -30,7 +32,7 @@ async function trocar(
   campo: Campo,
   arquivo: { tipo: 'capa' | 'orientacao_pdf'; conteudo: Buffer; permitidos: readonly ('jpg' | 'pdf')[] },
   tipos: readonly TipoConteudo[],
-  o: DepsArquivo & DoVideo,
+  o: DepsArquivo & DoVideo & SoSemArquivo,
 ): Promise<string> {
   if (!idValido(contentId)) throw new ConteudoNaoEncontradoError();
   let antigo: string | null = null;
@@ -49,6 +51,8 @@ async function trocar(
         if (!c || !tipos.includes(c.tipo as TipoConteudo)) throw new ConteudoNaoEncontradoError();
         // D9: outro salvamento trocou o link depois do oEmbed deste — desiste (rollback: nada gravado, cota intacta)
         if (outroVideo(c, o.doVideo)) throw new VideoTrocadoError();
+        // com a linha travada: outro envio gravou um arquivo entre o pedido e agora — desiste (nada gravado, cota intacta)
+        if (o.soSemArquivo && c.atual) throw new ArquivoJaPresenteError();
         antigo = c.atual;
       },
       registrar: async (tx, a) => {
@@ -86,8 +90,11 @@ export async function trocarCapa(
   return trocar(ctx, contentId, 'capaPath', { tipo: 'capa', conteudo: jpeg, permitidos: ['jpg'] }, o.tipos ?? TIPOS_CONTEUDO, o);
 }
 
-/** US-052: o PDF da orientação (tipo pelo conteúdo; D20: ≤ 10 MB, conferido na rota). */
-export async function trocarPdf(ctx: TenantContext, contentId: string, conteudo: Buffer, o: DepsArquivo = {}): Promise<string> {
+/**
+ * US-052: o PDF da orientação (tipo pelo conteúdo; D20: ≤ 10 MB, conferido na rota). `soSemArquivo` (lâmina com a marca,
+ * no worker): só grava se a orientação ainda não tem PDF; senão, `ArquivoJaPresenteError`.
+ */
+export async function trocarPdf(ctx: TenantContext, contentId: string, conteudo: Buffer, o: DepsArquivo & SoSemArquivo = {}): Promise<string> {
   return trocar(ctx, contentId, 'pdfPath', { tipo: 'orientacao_pdf', conteudo, permitidos: ['pdf'] }, ['orientacao'], o);
 }
 

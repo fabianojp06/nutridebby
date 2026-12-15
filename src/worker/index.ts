@@ -68,6 +68,8 @@ import { converterAnexo, type DadosChatAnexo } from '@/modules/mensagens/anexo-j
 import { varrerAnexosDoChat } from '@/modules/mensagens/varredura';
 import { gerarRelatorioComposicao } from '@/modules/pacientes/relatorio-composicao-job';
 import type { DadosDoJobRelatorio } from '@/modules/pacientes/relatorio-composicao-pedido';
+import { gerarLamina } from '@/modules/conteudo/lamina-job';
+import type { DadosDoJobLamina } from '@/modules/conteudo/lamina-pedido';
 import { expirarFormulariosPendentes, gerarFormularioPdf, limparFormulariosOrfaos, type DadosJobFormulario } from '@/modules/formularios/formulario-pdf-job';
 
 export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<() => Promise<void>> {
@@ -366,6 +368,11 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   // `output` que a tela lê; nada de dado de saúde nele
   await work('relatorio-composicao-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosDoJobRelatorio>[]) => {
     return gerarRelatorioComposicao(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
+  });
+  // Lâminas com a marca (PD-136, fase 1): a folha A4 anexada à orientação em rascunho. O resultado do job (só o estado) é o
+  // `output` que a tela lê; o texto da lâmina não vai para log
+  await work('lamina-pdf', { includeMetadata: true }, async ([job]: JobWithMetadata<DadosDoJobLamina>[]) => {
+    return gerarLamina(job.data, { db: getDb(), dataDir: env.DATA_DIR, ultimaTentativa: job.retryCount >= job.retryLimit });
   });
   // Plano 29 (RN-623, TN-D40): PDF do formulário em branco (o job nasce na transação do pedido); a cada 15 min, pendente há
   // mais de 30 min → falhou, depois a limpeza (linha de modelo arquivado há 30 dias e PDF sem linha há 1 h, RN-627)

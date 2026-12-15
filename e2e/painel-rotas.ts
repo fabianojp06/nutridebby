@@ -68,6 +68,9 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/conteudos/novo': () => '/painel/conteudos/novo?tipo=video',
   '/painel/conteudos/[id]': (i) => `/painel/conteudos/${i.conteudo}`,
   '/painel/conteudos/[id]/visualizacoes': (i) => `/painel/conteudos/${i.conteudo}/visualizacoes`,
+  // PD-136: a galeria das lâminas com a marca e a edição de um modelo (o modelo é da lista fixa, não do banco)
+  '/painel/conteudos/laminas': () => '/painel/conteudos/laminas',
+  '/painel/conteudos/laminas/[modelo]': () => '/painel/conteudos/laminas/trocas',
   '/painel/diarios': () => '/painel/diarios',
   '/painel/diarios/[id]': (i) => `/painel/diarios/${i.diario}`,
   '/painel/dpa': () => '/painel/dpa',

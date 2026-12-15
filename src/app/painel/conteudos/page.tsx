@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
 import { ehTipoConteudo, FILTROS_DO_FEED, MSG_CONTEUDO, ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { listarConteudosDoPainel } from '@/modules/conteudo/conteudos';
+import { MSG_LAMINA } from '@/modules/conteudo/lamina-modelos';
 import { metricasDosConteudos, textoDaMetrica } from '@/modules/conteudo/metricas';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 
@@ -22,6 +23,7 @@ export default async function Conteudos({ searchParams }: PageProps<'/painel/con
           <Link href="/painel/conteudos/novo?tipo=video" className="rounded-full border border-campo bg-cartao px-3 py-1 text-texto">Novo vídeo</Link>
           <Link href="/painel/conteudos/novo?tipo=receita" className="rounded-full border border-campo bg-cartao px-3 py-1 text-texto">Nova receita</Link>
           <Link href="/painel/conteudos/novo?tipo=orientacao" className="rounded-full border border-campo bg-cartao px-3 py-1 text-texto">Nova orientação</Link>
+          <Link href="/painel/conteudos/laminas" className="rounded-full border border-campo bg-cartao px-3 py-1 text-texto">{MSG_LAMINA.criar}</Link>
         </div>
         <nav aria-label="Filtrar conteúdos" className="flex gap-3 text-sm">
           <Link href="/painel/conteudos" aria-current={!filtro ? 'page' : undefined} className="aria-[current=page]:font-semibold">Todos</Link>
