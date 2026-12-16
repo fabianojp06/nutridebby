@@ -504,6 +504,7 @@ Camadas, de dentro para fora:
 | Health | Só o SQLSTATE/código e qual leitura falhou | `src/app/api/health/route.ts:21-27` |
 | Sentry | Filtro de lista branca + SDK sem coleta (seção 6.4.4) | `src/lib/sentry-filtro.ts`, `src/lib/sentry.ts` |
 | Backup | `stderr` do `pg_dump`, `rclone` e `pg_restore` descartado; só mensagens fixas | `scripts/backup/*.sh` |
+| Fora das camadas: o stderr do Next | O próprio Next imprime no stderr do contêiner o erro não tratado **com a mensagem**, por fora do pino e do filtro do Sentry. Seguro enquanto nenhuma mensagem de erro do código citar dado de pessoa: as montadas com variáveis levam só códigos, ids e textos fixos (47 conferidas em 16/12/2026), e o erro do banco sai limpo na origem (`src/db/client.ts`). Mensagem de erro nova: só código, id ou texto fixo | `next start` (`docker-entrypoint.sh`) |
 | Texto digitado (SUS-109) | `semInvalidosNoBanco` tira o NUL e o surrogate UTF-16 sem par antes de gravar ou de usar como parâmetro de busca: o Postgres recusaria (22021, 22P05, 22P02) com um trecho do conteúdo na mensagem do erro. Nas Mensagens, via `textoDoFormulario` (texto, recado) e `nomeDoAnexo`; também nos documentos e nos exames | `src/lib/texto-seguro.ts:12`; `src/modules/mensagens/texto.ts:9` |
 
 ---

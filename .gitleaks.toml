@@ -1,0 +1,23 @@
+# gitleaks (job `segredos` do ci.yml): as regras padrão, menos os arquivos que só guardam valores FICTÍCIOS de teste —
+# senhas e segredos TOTP das contas do E2E, chaves de build e do CI (o Dockerfile e o ci.yml usam valores `build-only`
+# e de teste; os de produção vêm do Easypanel e são outros, conferido em 16/12/2026) e os planos, que copiam esses trechos.
+# Segredo de verdade nunca vai para estes arquivos: se for preciso, vai para o Easypanel ou para o .env.local (fora do git).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "valores fictícios de teste, build e CI"
+paths = [
+  '''^scripts/e2e-seed\.ts$''',
+  '''^e2e/''',
+  '''^test/''',
+  '''\.test\.tsx?$''',
+  '''^docs/superpowers/plans/''',
+  '''^Dockerfile$''',
+  '''^\.github/workflows/ci\.yml$''',
+]
+
+[[allowlists]]
+description = "nome de coluna citado no manual (não é segredo)"
+regexTarget = "line"
+regexes = ['''`users\.totp_secret_enc`''']

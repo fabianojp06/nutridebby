@@ -28,11 +28,12 @@ A qualidade do NutriDebby se apoia em quatro camadas. Cada uma pega um tipo de e
 
 ```mermaid
 flowchart LR
-  PR[Pull request] --> Q[quality<br/>lint + typecheck]
+  PR[Pull request] --> Q[quality<br/>lint + typecheck<br/>+ pnpm audit --prod]
+  PR --> S[segredos<br/>gitleaks nos commits do PR]
   PR --> MU[mudancas<br/>só documentação?]
   MU -->|tem código| T[test<br/>Vitest + Testcontainers<br/>guardas de RLS/auditoria/isolamento]
   MU -->|tem código| E[e2e<br/>migrate, seed, build,<br/>Playwright + axe]
-  MU -->|tem código| I[image<br/>docker build + orçamento 300 MB]
+  MU -->|tem código| I[image<br/>docker build + orçamento 300 MB<br/>+ trivy nos pacotes do sistema]
   Q & T & E & I --> V{CI verde}
   V -->|revisões + OK do dono| M[merge na main]
   M --> D[deploy.yml<br/>decidir: CI já passou no PR?<br/>senão, CI de novo → GHCR → webhooks do Easypanel]
@@ -40,6 +41,19 @@ flowchart LR
 
 Desde 12/10/2026, os jobs do `ci.yml` rodam no runner próprio da VPS, **um por vez** (não em paralelo, como o
 diagrama sugere); o `decidir` e o `publish` do deploy ficam no GitHub ([§7.7](#77-pipeline-do-ci-e-deploy)).
+
+**Segurança no CI (16/12/2026, branch `seg/ci-seguranca`):** três barreiras, todas sem token nem segredo (as guardas de
+`test/runner-proprio.test.ts` valem para elas):
+
+| Barreira | Onde | Falha quando |
+|---|---|---|
+| `pnpm audit --prod --audit-level high` | último passo do `quality` | dependência de produção com aviso alto ou crítico. A correção é a versão nova ou um override em `pnpm-workspace.yaml` com o GHSA no comentário |
+| gitleaks v8.30.1 (imagem fixada pelo digest, `--network none`) | job `segredos`, só em PR, também nos de documentação | segredo nos commits do PR (`base..head`). Os valores fictícios de teste ficam liberados em `.gitleaks.toml` |
+| trivy v0.77.0 (imagem fixada pelo digest) | passo do `image`, depois do orçamento | pacote do Debian da imagem com falha alta ou crítica **já corrigida** (`--pkg-types os --ignore-unfixed`). O `Dockerfile` aplica o `apt-get upgrade` e tira o npm do estágio final |
+
+O `segredos` não entra na lista de jobs que o `ci-ja-passou.sh` exige: o deploy não roda o gitleaks de novo.
+Atualizações: `.github/dependabot.yml` (npm, Actions e Docker, toda segunda às 06h de Brasília). Os PRs de segurança
+dependem de os alertas do Dependabot estarem ligados no GitHub.
 
 ---
 

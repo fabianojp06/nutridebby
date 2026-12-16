@@ -710,7 +710,7 @@ flowchart LR
   HK --> EP[Easypanel puxa :latest<br/>nutri_app migra e sobe<br/>nutri_worker sobe]
 ```
 
-Resumo: o CI (`.github/workflows/ci.yml`) tem os jobs `mudancas`, `quality`, `test`, `e2e` e `image`. Desde 12/10/2026,
+Resumo: o CI (`.github/workflows/ci.yml`) tem os jobs `mudancas`, `quality`, `segredos`, `test`, `e2e` e `image` (`segredos`, o `pnpm audit` do `quality` e o trivy do `image` desde 16/12/2026, [§7.1](07-testes-qualidade-e-processo.md)). Desde 12/10/2026,
 eles rodam no runner próprio da VPS, um por vez, e o CI de PR não gasta minutos do Actions. O deploy
 (`.github/workflows/deploy.yml`) reusa o CI — ou o pula, quando o PR já passou o CI na mesma árvore (job `decidir`,
 desde 09/10/2026) —, publica `:<sha>` e `:latest` no GHCR, poda para 2 versões e chama os webhooks do Easypanel do app e
