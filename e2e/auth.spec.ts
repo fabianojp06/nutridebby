@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { TOTP } from 'otpauth';
+import { passarPeloDesafio } from './helpers';
 
 const ADMIN = { email: 'admin-e2e@nutridebby.test', password: 'Nutri2026segura' };
 const NUTRI = { email: 'nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -94,6 +95,7 @@ test('?volta externo não redireciona para fora (Review Focus 3)', async ({ brow
   await page.getByLabel('E-mail').fill(NUTRI.email);
   await page.getByLabel('Senha').fill(NUTRI.password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await passarPeloDesafio(page);
   await expect(page).toHaveURL(/\/painel$/); // nunca sai do domínio, mesmo com ?volta=//evil.com
   await expect(page.getByRole('heading', { name: /^Seu dia, / })).toBeVisible();
   await ctx.close();
@@ -106,6 +108,7 @@ test('?volta que a normalização vira //host (/.//evil.com) também não sai do
   await page.getByLabel('E-mail').fill(NUTRI.email);
   await page.getByLabel('Senha').fill(NUTRI.password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await passarPeloDesafio(page);
   await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/painel$/);
   await ctx.close();
 });

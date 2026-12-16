@@ -21,14 +21,14 @@ export const MSG_2FA = {
 } as const;
 
 /**
- * A confirmação do reinício (P09-02): o admin e a recepção (Plano 26, RE-D20) têm a configuração obrigatória no próximo
- * login; a nutricionista e o paciente ativam de novo quando quiserem.
+ * A confirmação do reinício (P09-02): o admin, a recepção (Plano 26, RE-D20) e, desde 16/12/2026, a nutricionista têm a
+ * configuração obrigatória no próximo login; o paciente (sem 2FA no portal) não.
  */
 export function mensagemDoReinicio(papel: AppRole): string {
   return doisFatoresObrigatorio(papel) ? MSG_2FA.okAdmin : MSG_2FA.ok;
 }
 
-const doisFatoresObrigatorio = (papel: AppRole) => papel === 'admin' || papel === 'recepcao';
+const doisFatoresObrigatorio = (papel: AppRole) => papel === 'admin' || papel === 'recepcao' || papel === 'nutri';
 
 /** A segunda linha do comando no servidor (`pnpm admin:reiniciar-2fa`), pela mesma regra de `mensagemDoReinicio`. */
 export function mensagemDoComando(papel: AppRole): string {

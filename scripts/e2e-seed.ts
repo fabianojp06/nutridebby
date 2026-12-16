@@ -1725,6 +1725,27 @@ for (const [paciente, versao, usos] of [
   );
 }
 
+// Segurança (16/12/2026, decisão do dono): o 2FA é obrigatório para a nutricionista (session-rules.ts). Toda conta `nutri`
+// do E2E sai daqui com o 2FA ativo e o segredo fictício da E2E_DOCS (o mesmo das recepções); o `entrarComo` de
+// e2e/helpers.ts digita o código das contas de NUTRIS_COM_2FA. A conta que o próprio teste cria (o convite do admin, em
+// plataforma.spec) ativa o 2FA pela tela, como o admin. O Better Auth não recusa o mesmo código em dois logins (sem
+// anti-repetição no verify-totp do login): as specs em paralelo podem usar o mesmo segredo.
+const nutrisSem2fa = await db
+  .select({ id: user.id })
+  .from(user)
+  .where(and(eq(user.appRole, 'nutri'), like(user.email, '%e2e%@nutridebby.test'), sql`coalesce(${user.twoFactorEnabled}, false) = false`));
+for (const { id } of nutrisSem2fa) {
+  await db.delete(twoFactor).where(eq(twoFactor.userId, id));
+  await db.insert(twoFactor).values({
+    id: randomUUID(),
+    userId: id,
+    verified: true,
+    secret: await symmetricEncrypt({ key: chave, data: E2E_DOCS.totp }),
+    backupCodes: await symmetricEncrypt({ key: chave, data: JSON.stringify([]) }),
+  });
+  await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, id));
+}
+
 await stopBoss(); // a publicação do plano enfileira o PDF
 await closeDb();
 console.log('Seed E2E pronto.');

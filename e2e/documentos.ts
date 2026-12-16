@@ -28,10 +28,8 @@ async function codigoParaAssinar(): Promise<string> {
 
 /** Login da E2E_DOCS: senha e o desafio do 2FA. O painel em tela de computador. */
 export async function entrarComoDocs(browser: Browser, ip: string, opcoes: BrowserContextOptions = {}): Promise<Page> {
+  // o entrarComo passa pelo desafio do 2FA (a E2E_DOCS tem o segredo da semente)
   const page = await entrarComo(browser, DOCS.email, DOCS.senha, ip, { viewport: { width: 1280, height: 900 }, ...opcoes });
-  await expect(page).toHaveURL(/\/entrar\/2fa/);
-  await page.getByLabel('Código do app autenticador').fill(totp.generate());
-  await page.getByRole('button', { name: 'Verificar' }).click();
   await expect(page).toHaveURL(/\/painel$/);
   return page;
 }

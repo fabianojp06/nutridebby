@@ -10,6 +10,7 @@ import { Aviso } from '@/components/ui/aviso';
 export const dynamic = 'force-dynamic';
 
 /**
+ * Segurança (16/12/2026): a nutricionista também tem o 2FA obrigatório (session-rules.ts), com o aviso.
  * Plano 26 (RE-D45, RN-500): a recepção também — o 2FA é obrigatório para ela (RE-D20), com o aviso como o do admin; a
  * conta desativada não chega aqui (a sessão a leva a /conta/acesso-desativado).
  */
@@ -34,6 +35,11 @@ export default async function SegurancaPage() {
             {user.appRole === 'admin' && (
               <Aviso tipo="aviso" papel="alert">
                 Para usar a administração, ative a verificação em duas etapas.
+              </Aviso>
+            )}
+            {user.appRole === 'nutri' && (
+              <Aviso tipo="aviso" papel="alert">
+                Para proteger os prontuários, a verificação em duas etapas é obrigatória. Configure agora para continuar.
               </Aviso>
             )}
             {user.appRole === 'recepcao' && (

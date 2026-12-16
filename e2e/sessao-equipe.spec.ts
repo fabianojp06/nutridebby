@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 import { contraste } from '@/lib/tema/contraste';
+import { passarPeloDesafio } from './helpers';
 
 // P12-14 (RNF-06, decisão do dono 07/10/2026): sessão da equipe — aviso 2 min antes do fim por falta de uso, "Continuar
 // conectada", saída automática para /entrar?motivo=inatividade. Com os prazos encurtados do servidor do E2E
@@ -79,6 +80,7 @@ async function entrarComPrazosCurtos(browser: Browser, ip: string, baseURL: stri
   await page.getByLabel('E-mail').fill(NUTRI.email);
   await page.getByLabel('Senha').fill(NUTRI.senha);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await passarPeloDesafio(page);
   await expect(page).toHaveURL(/\/painel$/);
   // o servidor do E2E está com os prazos curtos? (o GET só pergunta: não conta como uso)
   const { estado } = await perguntar(page);
