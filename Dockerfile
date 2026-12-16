@@ -67,4 +67,7 @@ COPY --from=build --chown=node:node /app/docker-entrypoint.sh ./docker-entrypoin
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
+# Deploy sem queda (16/12/2026): o Swarm (start-first) espera o contêiner novo ficar "healthy" antes de parar o antigo.
+# start-period cobre as migrations do boot; start-interval faz o primeiro "healthy" sair em segundos. Ver scripts/healthcheck.mjs.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --start-interval=2s --retries=3 CMD ["node", "scripts/healthcheck.mjs"]
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
