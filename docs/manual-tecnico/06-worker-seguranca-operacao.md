@@ -68,6 +68,7 @@ Princípios que atravessam o capítulo:
 |---|---|---|
 | Imagem | A mesma do app. O `ENTRYPOINT` escolhe o modo pelo 1º argumento ou por `APP_ROLE` | `Dockerfile:43`, `docker-entrypoint.sh:3` |
 | Comando | `node --import tsx src/worker/index.ts`, **sem** `DATABASE_URL_MIGRATOR` no ambiente (`env -u`) | `docker-entrypoint.sh:12-13` |
+| Healthcheck da imagem (16/12/2026) | Teste de "está vivo" para o deploy sem queda: o Swarm (start-first) só para o contêiner antigo quando o novo fica `healthy`. No app, chama `/api/health` e aceita 200 **e** 503 (banco fora ou worker parado não se resolvem reiniciando o app); só falha se o app não responder. No worker (e em todo modo que não seja `next start`, lido do processo 1), sai 0 | `Dockerfile` (`HEALTHCHECK`), `scripts/healthcheck.mjs` |
 | Dev | `pnpm worker` (`tsx --env-file-if-exists=.env.local src/worker/index.ts`) | `package.json:21` |
 | Variáveis | Validadas por `getWorkerEnv()` (Zod, `workerSchema`); falha rápido se faltar algo | `src/env.ts:229` e seguintes, `src/worker/index.ts:350` |
 | Role do banco | O mesmo da aplicação (`DATABASE_URL`, sem `BYPASSRLS`) | spec §4.1, linha 127 |
