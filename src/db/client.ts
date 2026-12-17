@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PgPreparedQuery } from 'drizzle-orm/pg-core';
+import { protegerPool } from './conexao-caida';
 import { sanitizarErroDeBanco } from './errors';
 import * as schema from './schema';
 import { getServerEnv } from '@/env';
@@ -36,7 +37,7 @@ let pool: Pool | undefined;
 let db: Db | undefined;
 
 export function getPool(): Pool {
-  return (pool ??= new Pool({ connectionString: getServerEnv().DATABASE_URL, max: 10 }));
+  return (pool ??= protegerPool(new Pool({ connectionString: getServerEnv().DATABASE_URL, max: 10 }), 'app'));
 }
 
 export function getDb(): Db {
