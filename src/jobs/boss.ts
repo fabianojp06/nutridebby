@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { PgBoss } from 'pg-boss';
+import { protegerPool } from '@/db/conexao-caida';
 import { getServerEnv } from '@/env';
 import { camposDoErro, logger } from '@/lib/logger';
 import { ensureQueues } from './queues';
@@ -17,7 +18,7 @@ const g = globalThis as unknown as { __ndBoss?: Promise<PgBoss>; __ndBossPool?: 
  */
 export function getBoss(): Promise<PgBoss> {
   return (g.__ndBoss ??= (async () => {
-    const pool = (g.__ndBossPool ??= new Pool({ connectionString: getServerEnv().DATABASE_URL, max: 2 }));
+    const pool = (g.__ndBossPool ??= protegerPool(new Pool({ connectionString: getServerEnv().DATABASE_URL, max: 2 }), 'pg-boss produtor'));
     const boss = new PgBoss({
       db: { executeSql: (text, values) => pool.query(text, values as unknown[]) },
       schema: 'pgboss',

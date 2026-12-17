@@ -16,7 +16,8 @@ afterAll(() => closeDb());
 
 /** Conta com 2FA "ativo" no banco (a linha de two_factor com segredo qualquer: o que importa aqui é ela sumir). */
 async function comDoisFatores(appRole: 'admin' | 'nutri' | 'paciente') {
-  const c = await criarEEntrar(db, auth, { appRole });
+  // sem o 2FA no login (a segunda sessão sai sem o desafio); ligado logo abaixo, com a linha de two_factor
+  const c = await criarEEntrar(db, auth, { appRole, twoFactorEnabled: false });
   await entrar(auth, c.email); // segunda sessão
   await db.insert(twoFactor).values({ userId: c.id, secret: 'cifrado-qualquer', backupCodes: 'cifrado-qualquer' });
   await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, c.id));
@@ -42,7 +43,7 @@ describe('reiniciarDoisFatores (P09-02 b, manual técnico §6.9.1)', () => {
 
   it('Review Focus 3: conta inexistente, a própria conta, conta sem 2FA e e-mail vazio → erro com a mensagem e nada muda', async () => {
     const admin = await comDoisFatores('admin');
-    const sem = await criarEEntrar(db, auth, { appRole: 'nutri' });
+    const sem = await criarEEntrar(db, auth, { appRole: 'nutri', twoFactorEnabled: false });
     const autor = { origem: 'admin' as const, adminId: admin.id };
     const avisar = avisos();
     const casos: [string, Codigo2fa, string][] = [
@@ -63,7 +64,7 @@ describe('reiniciarDoisFatores (P09-02 b, manual técnico §6.9.1)', () => {
 
   it('code review do PR #22, item 3: configuração pela metade (linha de two_factor sem two_factor_enabled) → sem_2fa e nada muda', async () => {
     const admin = await criarEEntrar(db, auth, { appRole: 'admin', twoFactorEnabled: true });
-    const metade = await criarEEntrar(db, auth, { appRole: 'nutri' });
+    const metade = await criarEEntrar(db, auth, { appRole: 'nutri', twoFactorEnabled: false });
     await db.insert(twoFactor).values({ userId: metade.id, secret: 'cifrado-qualquer', backupCodes: 'cifrado-qualquer' });
     const avisar = avisos();
     const erro = await reiniciarDoisFatores(metade.email, { origem: 'admin', adminId: admin.id }, { db, avisar }).catch((e: unknown) => e);
@@ -194,11 +195,11 @@ describe('Plano 26 (§3, RE-D20): reiniciar o 2FA de uma conta da recepção', (
     const agora = new Date();
     expect(evaluateSession({ now: agora, path: '/painel', allowed: ['nutri', 'recepcao'], session: { updatedAt: agora, createdAt: agora }, user: u, equipe: { ativo: true, termoAceito: true } })).toBe('setup-2fa');
   });
-  it('a mensagem do reinício: admin e recepção têm a configuração obrigatória no próximo login; nutricionista e paciente, não', () => {
-    expect([mensagemDoReinicio('admin'), mensagemDoReinicio('recepcao')]).toEqual([MSG_2FA.okAdmin, MSG_2FA.okAdmin]);
-    expect([mensagemDoReinicio('nutri'), mensagemDoReinicio('paciente')]).toEqual([MSG_2FA.ok, MSG_2FA.ok]);
+  it('a mensagem do reinício: admin, recepção e nutricionista (16/12/2026) têm a configuração obrigatória no próximo login; paciente, não', () => {
+    expect([mensagemDoReinicio('admin'), mensagemDoReinicio('recepcao'), mensagemDoReinicio('nutri')]).toEqual([MSG_2FA.okAdmin, MSG_2FA.okAdmin, MSG_2FA.okAdmin]);
+    expect(mensagemDoReinicio('paciente')).toBe(MSG_2FA.ok);
     // o comando no servidor segue a mesma regra
-    expect([mensagemDoComando('admin'), mensagemDoComando('recepcao')]).toEqual(['No próximo login, a configuração será obrigatória.', 'No próximo login, a configuração será obrigatória.']);
-    expect([mensagemDoComando('nutri'), mensagemDoComando('paciente')]).toEqual(['A pessoa pode ativar de novo em Conta > Segurança.', 'A pessoa pode ativar de novo em Conta > Segurança.']);
+    expect([mensagemDoComando('admin'), mensagemDoComando('recepcao'), mensagemDoComando('nutri')]).toEqual(Array(3).fill('No próximo login, a configuração será obrigatória.'));
+    expect(mensagemDoComando('paciente')).toBe('A pessoa pode ativar de novo em Conta > Segurança.');
   });
 });

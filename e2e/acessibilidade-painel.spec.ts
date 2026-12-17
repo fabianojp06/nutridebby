@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { Secret, TOTP } from 'otpauth';
 import sharp from 'sharp';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
@@ -648,16 +647,14 @@ test('Plano 26: Relatórios (seções, erro do período e impressão) a 1280 e 3
  * tela) e "Contrato do consultório pendente" com `E2E_RECEPCAO_CONTRATO` (consultório com o DPA antigo a cada execução), a
  * 1280 e a 360 px, claro e escuro. A recepção não tem Configurações: o tema muda pelo botão do cabeçalho (`alternarTemaAction`),
  * que só alterna entre claro e escuro — a conta fica no claro no fim. Contas copiadas da semente (importar o seed roda o
- * seed); 2FA de teste com o segredo da E2E_DOCS (`Secret.fromUTF8`). IPs 10.9.36.15 e .16 (RE-D50).
+ * seed); 2FA de teste com o segredo da E2E_DOCS, digitado pelo `entrarComo`. IPs 10.9.36.15 e .16 (RE-D50).
  */
 const RECEPCAO_AXE = { email: 'recepcao-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
 const RECEPCAO_CONTRATO_AXE = { email: 'recepcao-contrato-e2e@nutridebby.test', senha: 'Nutri2026segura', totp: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
 
 async function entrarComoRecepcao(browser: Browser, cred: typeof RECEPCAO_AXE, ip: string, destino: RegExp): Promise<Page> {
+  // o entrarComo passa pelo desafio do 2FA (o segredo da semente)
   const page = await entrarComo(browser, cred.email, cred.senha, ip, { viewport: { width: 1280, height: 720 } });
-  await expect(page).toHaveURL(/\/entrar\/2fa/);
-  await page.getByLabel('Código do app autenticador').fill(new TOTP({ secret: Secret.fromUTF8(cred.totp), digits: 6, period: 30 }).generate());
-  await page.getByRole('button', { name: 'Verificar' }).click();
   await expect(page).toHaveURL(destino);
   return page;
 }
