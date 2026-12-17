@@ -680,6 +680,12 @@ recusa a variável em produção (`emProducao`, o mesmo critério do `SESSAO_TES
 - recria as contas de teste (`E2E_ADMIN`, `E2E_NUTRI`, `E2E_RECUPERA`, `E2E_MULTI`, `E2E_MANUAL`,
   `E2E_ADMIN_PLATAFORMA` e, desde o Plano 10A, `E2E_DOCS` — a nutricionista dos documentos, com o 2FA já ativo e o
   consultório com os documentos liberados) com o progresso do manual marcado como visto, menos a conta do `manual.spec`;
+- desde 16/12/2026 (2FA obrigatório para a nutricionista), deixa **toda** conta `nutri` da semente com o 2FA ativo e o
+  segredo fictício da `E2E_DOCS` (o mesmo das recepções); o `entrarComo` de `e2e/helpers.ts` passa pelo desafio sozinho
+  (`passarPeloDesafio`), e os logins feitos à mão nos specs chamam o mesmo helper. A conta que o `plataforma.spec` cria
+  pelo convite do admin ativa o 2FA pela tela no primeiro acesso (`ativar2faPelaTela`). No Vitest, `criarEEntrar`
+  (`test/sessao.ts`) liga o 2FA da nutricionista depois do login; o teste que precisa de um segundo login pela senha ou da
+  conta sem 2FA passa `twoFactorEnabled: false`;
 - desde o Plano 20, deixa o consultório do E2E com o **Financeiro configurado** (saldo de R$ 1.000,00 no dia 1º do mês, consulta
   a R$ 250,00, categorias iniciais; `ON CONFLICT DO NOTHING`, contexto `worker`); na limpeza da agenda, apaga só as consultas
   **sem** lançamento e leva as outras a `cancelada` pelo "sistema" (a cobrança aponta para a consulta com FK `NO ACTION` e

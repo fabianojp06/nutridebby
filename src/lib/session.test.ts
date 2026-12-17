@@ -65,6 +65,8 @@ async function entrar(appRole: 'nutri' | 'paciente') {
   );
   expect(res.status).toBe(200);
   const cookie = res.headers.get('set-cookie')!.match(/nd\.session_token=[^;]+/)![0];
+  // a nutricionista só passa em evaluateSession com o 2FA (16/12/2026); ligado depois do login, como em test/sessao.ts
+  if (appRole === 'nutri') await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, id));
   return { id, cookie };
 }
 

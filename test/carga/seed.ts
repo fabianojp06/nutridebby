@@ -72,6 +72,17 @@ const PACIENTES = Number(process.env.CARGA_PACIENTES ?? 300);
 const SESSOES_POR_TENANT = 6; // 300 pacientes com sessão no total (+ 50 com o plano de 50 refeições, Plano 19): os VUs do k6 se revezam entre eles
 const pool = new Pool({ connectionString: URL_DB, max: 8 });
 const db = drizzle({ client: pool, schema });
+/**
+ * Segurança (16/12/2026): a nutricionista só passa em evaluateSession com o 2FA. Entra pela senha com o 2FA desligado
+ * (ligado, o Better Auth pediria o código e não abriria a sessão; a nutricionista da busca é reaproveitada entre as
+ * rodadas) e liga depois, como em test/sessao.ts.
+ */
+async function entrarNutri(email: string, userId: string): Promise<string> {
+  await db.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, userId));
+  const cookie = await entrar(auth, email);
+  await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, userId));
+  return cookie;
+}
 // trustedProxies vazio: o `entrar` sorteia o IP em x-forwarded-for (limite de 5 logins por IP em 15 min)
 const auth = createAuth(db, { baseURL: 'http://localhost:3000', trustedProxies: [], verificarTurnstile: async () => 'ok' });
 const boss = await getBoss();
@@ -493,7 +504,7 @@ async function semearBusca(): Promise<{ cookie: string; termos: string[] }> {
   const comCadastro = await semearCadastro(ctx, TENANTS, pacientes); // nome social em 1 de 10 (upsert, mesmos valores na segunda rodada)
   console.log(`${SLUG_BUSCA}: ${pacientes.length} pacientes (${comCadastro} com cadastro) para o cenário busca (Plano 28)`);
   // termos que o k6 digita: prefixo comum (casa quase todos, o pior caso do `limit`), parte do nome, nome social, sem resultado
-  return { cookie: await entrar(auth, emailNutri), termos: ['pac', 'paciente 29', 'paciente 2999', 'social 1', 'carga-busca', 'zzzz'] };
+  return { cookie: await entrarNutri(emailNutri, nutriId), termos: ['pac', 'paciente 29', 'paciente 2999', 'social 1', 'carga-busca', 'zzzz'] };
 }
 
 // Plano 28 (T11): o `.sessoes.json` da segunda rodada ganha `busca` e `site` (os cookies antigos ficam como estão)
@@ -661,7 +672,7 @@ for (let t = 0; t < TENANTS; t++) {
     await withTenant(ctxPaciente, (tx) => tx.insert(pushSubscriptions).values({ tenantId: tn.id, patientId: x.id, endpoint: inscricao.endpoint, p256dh: inscricao.keys.p256dh, auth: inscricao.keys.auth, userAgent: 'k6' }), db);
     sessoes.pacientes.push({ cookie: await entrar(auth, x.email), conteudo: conteudos[sessoes.pacientes.length % conteudos.length], inscricao, metas: [] });
   }
-  sessoes.nutris.push({ cookie: await entrar(auth, emailNutri), pacientes: ids.slice(0, 50).map((x) => x.id), planos });
+  sessoes.nutris.push({ cookie: await entrarNutri(emailNutri, nutriId), pacientes: ids.slice(0, 50).map((x) => x.id), planos });
   sessoes.slugs.push(slug);
   console.log(`${slug}: ${PACIENTES} pacientes (${comCadastro} com cadastro), ${registros} registros clínicos, ${acessos.length} acessos, 100 conteúdos`);
   console.log(`${slug}: ${await semearTarefas(ctx, ids.map((x) => x.id))} tarefas e ${NOTAS_POR_TENANT} notas (Plano 29)`);

@@ -1502,6 +1502,8 @@ const D9 = {
   enviadaComRisco: 'Resposta enviada. Com o sinal de risco, a dúvida continua na fila até você tocar em "Marcar como vista".',
   tratada: 'Esta dúvida já foi tratada.',
 };
+/** A dúvida com o selo "Sinal de risco" da semente (scripts/e2e-seed.ts, rodada da T9). */
+const DUVIDA_COM_RISCO = 'Tenho vomitado depois de comer.';
 const regiaoDaConversa = (page: Page) => page.locator('#rodape-da-conversa p[role="status"][tabindex="-1"]');
 
 /** Abre a primeira dúvida aberta da paciente da dúvida (a mais antiga; com `risco`, a do selo "Sinal de risco") e devolve o id. */
@@ -1678,9 +1680,14 @@ test('rodada da T9 (CH-D82): dúvida com "Sinal de risco" — "Responder na conv
   // no app: nunca "respondeu em Mensagens" enquanto a dúvida estiver aberta
   const paciente = await entrarComo(browser, CHAT_DUVIDA.email, CHAT_DUVIDA.senha, '10.9.25.52');
   try {
+    // 16/12/2026: espera o login antes de abrir a conversa (como o teste da T9 acima). Sem a espera, o `goto` corria com o
+    // login e caía em /entrar, e o "0" passava sem olhar a conversa. Na conversa de verdade, as dúvidas que os testes da T9
+    // acima responderam mostram "respondeu" (é o certo): o que não pode ter o aviso é a dúvida com o sinal de risco.
+    await expect(paciente).toHaveURL(/\/p\//, { timeout: ESPERA_DO_SERVIDOR });
     await paciente.goto('/p/plano/ia?ler=1');
-    await expect(paciente.getByRole('main')).toBeVisible();
-    await expect(paciente.getByText(D9.noApp)).toHaveCount(0);
+    const comRiscoNoApp = paciente.getByRole('main').locator('li').filter({ hasText: DUVIDA_COM_RISCO });
+    await expect(comRiscoNoApp).toHaveCount(1);
+    await expect(comRiscoNoApp.getByText(D9.noApp)).toHaveCount(0);
   } finally {
     await paciente.context().close();
   }

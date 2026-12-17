@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { codigoDoAdmin, entrarComoAdmin, fecharTourDeBoasVindas } from './helpers';
+import { TOTP } from 'otpauth';
+import { ativar2faPelaTela, codigoDoAdmin, entrarComoAdmin, fecharTourDeBoasVindas } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 
 const ADMIN = { email: 'admin-plataforma-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -9,6 +10,13 @@ test.describe.configure({ mode: 'serial' });
 const sufixo = Date.now().toString(36);
 const NUTRI = { nome: 'Debby Silva', email: `debby-${sufixo}@nutridebby.test`, slug: `debby-${sufixo}`, senha: `Debby${sufixo}2026` };
 let admin: Page;
+/** Segurança (16/12/2026): o 2FA é obrigatório para a nutricionista; a conta nova o ativa no primeiro acesso. */
+let segredoDaNutri = '';
+async function desafioDaNutri(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/entrar\/2fa/);
+  await page.getByLabel('Código do app autenticador').fill(new TOTP({ secret: segredoDaNutri }).generate());
+  await page.getByRole('button', { name: 'Verificar' }).click();
+}
 
 const EIXOS_AXE = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 async function semViolacoes(rotulo: string) {
@@ -96,6 +104,8 @@ test('a nutricionista define a senha, aceita o DPA e chega ao painel; o link nã
   await page.getByLabel('Repita a senha').fill(NUTRI.senha);
   await page.getByLabel('Li e aceito o contrato de tratamento de dados (DPA)').check();
   await page.getByRole('button', { name: 'Criar senha e entrar' }).click();
+  // 2FA obrigatório (16/12/2026): a conta nova cai na tela de segurança antes do painel
+  segredoDaNutri = await ativar2faPelaTela(page, NUTRI.senha);
   await expect(page).toHaveURL(/\/painel$/);
   await fecharTourDeBoasVindas(page);
   await expect(page.getByRole('heading', { name: /^Seu dia, / })).toBeVisible();
@@ -116,6 +126,7 @@ test('suspender derruba a sessão aberta e bloqueia o login; reativar devolve o 
     await nutri.getByRole('button', { name: 'Entrar' }).click();
   };
   await login();
+  await desafioDaNutri(nutri);
   await expect(nutri).toHaveURL(/\/painel$/);
 
   await abrirConta(NUTRI.slug, NUTRI.nome);
@@ -138,6 +149,7 @@ test('suspender derruba a sessão aberta e bloqueia o login; reativar devolve o 
   await expect(admin.getByRole('status')).toHaveText('Conta reativada.');
   expect(admin.url()).toBe(`${pagina}?aviso=reativada`);
   await login();
+  await desafioDaNutri(nutri);
   await expect(nutri).toHaveURL(/\/painel$/);
   await ctx.close();
 });
@@ -188,6 +200,7 @@ test('perfil e marca: contraste recusado, cor e logo aplicados ao painel (US-005
   await page.getByLabel('E-mail').fill(NUTRI.email);
   await page.getByLabel('Senha').fill(NUTRI.senha);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await desafioDaNutri(page);
   await expect(page).toHaveURL(/\/painel$/);
   // D20: "Perfil e marca" é um cartão do hub "Configurações"
   await page.getByRole('navigation', { name: 'Menu do painel' }).getByRole('link', { name: 'Configurações', exact: true }).click();
@@ -252,7 +265,9 @@ test('reiniciar o 2FA de outra conta pede o código da própria admin: errado é
   await expect(codigo).toHaveAttribute('aria-invalid', 'true');
   await expect(email).toHaveValue(NUTRI.email); // a recusa devolve o e-mail; o código nunca volta
   await expect(codigo).toHaveValue('');
-  // o código certo passa; a conta da nutricionista não tem 2FA ativo → a recusa seguinte é a da conta, não a do código
+  // o código certo passa; a conta sem 2FA ativo → a recusa seguinte é a da conta, não a do código. Desde 16/12/2026 a
+  // nutricionista ativa o 2FA no primeiro acesso: a conta sem 2FA é a do teste da corrida (T7-R2a), que nunca entrou
+  await email.fill(`debby-corrida-${sufixo}@nutridebby.test`);
   await codigo.fill(codigoDoAdmin(ADMIN.email));
   await botao.click();
   await expect(admin.getByRole('alert').filter({ hasText: 'duas etapas' })).toHaveText('Esta conta não tem a verificação em duas etapas ativa.');

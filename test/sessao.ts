@@ -20,7 +20,7 @@ export async function entrar(auth: Auth, email: string, senha = SENHA_TESTE, ip 
   return res.headers.get('set-cookie')!.match(/nd\.session_token=[^;]+/)![0];
 }
 
-/** Cria usuário com senha e entra. `twoFactorEnabled` é ligado depois do login (o admin passa em evaluateSession). */
+/** Cria usuário com senha e entra. `twoFactorEnabled` é ligado depois do login (o admin e a recepção passam em evaluateSession; a nutricionista já nasce com ele). */
 export async function criarEEntrar(
   db: Db,
   auth: Auth,
@@ -31,6 +31,8 @@ export async function criarEEntrar(
   await db.insert(user).values({ id, name: `Teste ${opts.appRole}`, email, emailVerified: true, appRole: opts.appRole, tenantId: opts.tenantId ?? null });
   await db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(SENHA_TESTE) });
   const cookie = await entrar(auth, email);
-  if (opts.twoFactorEnabled) await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, id));
+  // a nutricionista, como o admin e a recepção, só passa em evaluateSession com o 2FA (16/12/2026): nasce com ele, salvo
+  // `twoFactorEnabled: false` explícito (os testes do próprio setup-2fa e da assinatura sem 2FA)
+  if (opts.twoFactorEnabled ?? opts.appRole === 'nutri') await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, id));
   return { id, email, cookie };
 }

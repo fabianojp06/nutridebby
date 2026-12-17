@@ -18,7 +18,8 @@ afterAll(async () => {
 
 async function contaComNutri() {
   const [t] = await db.insert(tenants).values({ slug: `sus-${randomUUID().slice(0, 8)}`, nomeExibicao: 'Sus' }).returning();
-  const n = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id });
+  // o login pela senha sem o desafio do 2FA (o assunto aqui é a suspensão, não o 2FA obrigatório da nutricionista)
+  const n = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id, twoFactorEnabled: false });
   return { t, n };
 }
 
