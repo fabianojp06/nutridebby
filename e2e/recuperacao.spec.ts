@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passarPeloDesafio } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 
 const USUARIA = 'recupera-e2e@nutridebby.test';
@@ -31,6 +32,7 @@ test('esqueci minha senha: o e-mail chega e o link define a nova senha uma únic
   await page.getByLabel('E-mail').fill(USUARIA);
   await page.getByLabel('Senha').fill(nova);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await passarPeloDesafio(page);
   await expect(page).toHaveURL(/\/painel$/);
   await ctx.close();
 });

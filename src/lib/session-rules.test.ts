@@ -39,7 +39,7 @@ const idle = antes(STAFF_IDLE_MS + 1);
 const base = { now, path: '/admin', allowed: ['admin'] as const };
 const ativa = { updatedAt: recent, createdAt: logada };
 const nutri = (session: { updatedAt: Date; createdAt: Date }) =>
-  evaluateSession({ now, path: '/painel', allowed: ['nutri'], session, user: { appRole: 'nutri', twoFactorEnabled: false } });
+  evaluateSession({ now, path: '/painel', allowed: ['nutri'], session, user: { appRole: 'nutri', twoFactorEnabled: true } });
 
 describe('prazos da equipe (RNF-06, P12-14 — decisão do dono 07/10/2026)', () => {
   it('30 min sem uso, aviso 2 min antes, 8 h de limite, renovação a cada 5 min; o paciente segue com 30 dias e 15 min', () => {
@@ -92,13 +92,20 @@ describe('evaluateSession (RNF-06, US-002, US-003)', () => {
   it('prazos de teste valem quando passados (E2E)', () => {
     const prazos = prazosDeTeste(30_000);
     const s = { updatedAt: antes(31_000), createdAt: antes(40_000) };
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: s, user: { appRole: 'nutri' }, prazos })).toBe('expired');
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: s, user: { appRole: 'nutri' } })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: s, user: { appRole: 'nutri', twoFactorEnabled: true }, prazos })).toBe('expired');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: s, user: { appRole: 'nutri', twoFactorEnabled: true } })).toBe('ok');
   });
   it('admin sem 2FA → setup-2fa, exceto na própria tela de segurança', () => {
     const user = { appRole: 'admin', twoFactorEnabled: false };
     expect(evaluateSession({ ...base, session: ativa, user })).toBe('setup-2fa');
     expect(evaluateSession({ now, path: '/conta/seguranca', allowed: ['admin', 'nutri'], session: ativa, user })).toBe('ok');
+  });
+  it('nutricionista sem 2FA → setup-2fa, exceto na própria tela de segurança (16/12/2026)', () => {
+    const user = { appRole: 'nutri', twoFactorEnabled: false };
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user })).toBe('setup-2fa');
+    expect(evaluateSession({ now, path: '/conta/seguranca', allowed: ['admin', 'nutri'], session: ativa, user })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' } })).toBe('setup-2fa');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { ...user, twoFactorEnabled: true } })).toBe('ok');
   });
   it('admin com 2FA → ok', () => {
     expect(evaluateSession({ ...base, session: ativa, user: { appRole: 'admin', twoFactorEnabled: true } })).toBe('ok');
@@ -107,14 +114,14 @@ describe('evaluateSession (RNF-06, US-002, US-003)', () => {
     expect([homeFor('admin'), homeFor('nutri'), homeFor('paciente')]).toEqual(['/admin', '/painel', '/p/inicio']);
   });
   it('conta suspensa → suspended, mesmo com sessão válida (RN-15)', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, tenantStatus: 'suspensa' })).toBe('suspended');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'suspensa' })).toBe('suspended');
   });
   it('conta ativa ou usuário sem tenant seguem a regra normal', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, tenantStatus: 'ativa' })).toBe('ok');
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, tenantStatus: null })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'ativa' })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: null })).toBe('ok');
   });
   it('sessão ociosa de conta suspensa continua "expired" (a ociosidade vem antes)', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: { updatedAt: idle, createdAt: logada }, user: { appRole: 'nutri' }, tenantStatus: 'suspensa' })).toBe('expired');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: { updatedAt: idle, createdAt: logada }, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'suspensa' })).toBe('expired');
   });
 });
 
@@ -248,7 +255,7 @@ describe('Plano 26: papel recepcao (RN-498, RN-500, RN-501, RN-503)', () => {
     expect(recepcao({ allowed: ['admin'], path: '/admin' })).toBe('forbidden');
   });
   it('a linha da equipe não vale para os outros papéis', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, equipe: { ativo: false, termoAceito: false } })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, equipe: { ativo: false, termoAceito: false } })).toBe('ok');
   });
   it('Sem permissão: os dois motivos (RE-D47)', () => {
     expect(semPermissaoPath('nutri')).toBe('/painel/sem-permissao?motivo=nutri');

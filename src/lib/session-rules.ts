@@ -185,7 +185,8 @@ export function evaluateSession(input: {
   // RN-503 (RE-D45): só a própria página do aviso abre (sem pedir o 2FA: não há o que proteger nela)
   if (desativada) return path === ACESSO_DESATIVADO_PATH && allowed.includes(role) ? 'ok' : 'desativada';
   if (tenantStatus === 'suspensa') return 'suspended';
-  // RE-D20 (Plano 26): a recepção tem o 2FA obrigatório, como o admin
-  if ((role === 'admin' || role === 'recepcao') && !user.twoFactorEnabled && path !== SECURITY_PATH) return 'setup-2fa';
+  // RE-D20 (Plano 26): a recepção tem o 2FA obrigatório, como o admin. Segurança (16/12/2026, decisão do dono): a
+  // nutricionista também — é a conta que lê todos os prontuários do consultório, e o limite de login é só por IP
+  if ((role === 'admin' || role === 'recepcao' || role === 'nutri') && !user.twoFactorEnabled && path !== SECURITY_PATH) return 'setup-2fa';
   return 'ok';
 }
