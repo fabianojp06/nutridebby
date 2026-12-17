@@ -21,3 +21,7 @@ overrides:
   # Segurança (16/12/2026): zod até 4.6.5 esgota a memória validando coleções grandes com limite (GHSA-mrhx-c7xc-m3w5,
   # alta). O @better-auth/core 1.7.7 trava a 4.6.5 (valida os corpos de /api/auth/* em produção) e o @serwist/build, a 4.4.3.
   'zod@<4.6.6': '4.6.6'
+  # Segurança (17/12/2026): vite 8.3.0 a 8.3.6 deixa o servidor de desenvolvimento exposto na rede executar código
+  # (GHSA-p4f5-76q4-ffq7, crítica). Chega pelo vitest, que o better-auth 1.7.7 lista como dependência de produção;
+  # em produção ninguém sobe o servidor do vite, mas o pnpm audit do CI barra. 8.3.8 é a última da linha 8.3.
+  'vite@>=8.3.0 <8.3.7': '8.3.8'
