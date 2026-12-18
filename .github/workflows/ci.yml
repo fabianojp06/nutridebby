@@ -90,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: pnpm install --frozen-lockfile --store-dir /pnpm-store
       - run: pnpm lint
@@ -162,7 +162,7 @@ jobs:
           chmod 755 /usr/local/bin/jq && jq --version
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: pnpm install --frozen-lockfile --store-dir /pnpm-store
       - run: pnpm test   # inclui a guarda de RLS (Testcontainers usa o Docker do runner)
@@ -216,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: pnpm install --frozen-lockfile --store-dir /pnpm-store
       - run: pnpm exec playwright install chromium   # a imagem já traz as dependências do sistema
@@ -281,7 +281,7 @@ jobs:
       - run: echo "ENCRYPTION_KEY=$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))')" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: pnpm install --frozen-lockfile --store-dir /pnpm-store
       - run: pnpm exec playwright install webkit   # a imagem já traz as dependências do sistema
