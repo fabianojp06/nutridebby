@@ -95,6 +95,34 @@ jobs:
       - run: pnpm install --frozen-lockfile --store-dir /pnpm-store
       - run: pnpm lint
       - run: pnpm typecheck
+      # Segurança (16/12/2026): falha alta ou crítica conhecida numa dependência que vai para a imagem quebra o CI. Só as
+      # de produção (--prod): as de dev (testcontainers, drizzle-kit) não rodam no app nem no worker. Aviso novo publicado
+      # trava todo PR até a dependência subir — é o objetivo; a correção é a versão nova ou um override no
+      # pnpm-workspace.yaml, com o GHSA no comentário.
+      - run: pnpm audit --prod --audit-level high
+
+  # Segurança (16/12/2026): segredo commitado no PR (chave de API, token, senha) quebra o CI, inclusive em PR só de
+  # documentação. Olha só os commits do PR (base..head): o histórico tem apenas valores fictícios de teste, liberados em
+  # .gitleaks.toml (conferido em 16/12/2026: nenhum é igual a um segredo de produção). Imagem oficial fixada pelo digest
+  # (v8.30.1, revisão 83d9cd68 = a tag), sem rede. Não usar o gitleaks-action: ele pede o token do GitHub, que job do runner
+  # próprio não recebe (test/runner-proprio.test.ts). No host do runner, como o image (DOCKER_HOST do .env do runner).
+  segredos:
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, nutri-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Nenhum segredo nos commits do PR (gitleaks)
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GITLEAKS: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD":/repo:ro "$GITLEAKS" \
+            git /repo --config /repo/.gitleaks.toml --log-opts="${BASE}..${HEAD}" --redact --no-banner --verbose
 
   test:
     needs: mudancas
@@ -307,6 +335,21 @@ jobs:
           mb=$(( (bytes + 1024 * 1024 - 1) / 1024 / 1024 ))
           echo "Imagem comprimida: ${mb} MB (limite 300 MB)"
           test "$mb" -le 300 || { echo "::error::Imagem com ${mb} MB passa do orçamento de 300 MB"; exit 1; }
+      - name: Nenhuma falha alta ou crítica com correção nos pacotes do sistema da imagem (trivy)
+        # Segurança (16/12/2026): só os pacotes do Debian (--pkg-types os); as bibliotecas Node ficam com o pnpm audit do
+        # quality, e os binários Go do esbuild só dariam ruído (a biblioteca padrão do Go velha, em partes que o esbuild
+        # não usa). --ignore-unfixed: só o que já tem correção — o Dockerfile aplica o apt-get upgrade no runner. Imagem
+        # oficial fixada pelo digest (v0.77.0, revisão 4443afac = a tag); a base de avisos fica no volume nutri-ci-trivy.
+        shell: bash
+        env:
+          TRIVY: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/trivy"; rm -rf "$d"; mkdir -p "$d"
+          docker save nutridebby:ci -o "$d/imagem.tar"
+          docker run --rm -v "$d":/w:ro -v nutri-ci-trivy:/cache "$TRIVY" image --cache-dir /cache --input /w/imagem.tar \
+            --scanners vuln --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress
+          rm -rf "$d"
       - name: O worker carrega o pdf-lib e o SDK da IA na imagem podada (Plano 11)
         # O Dockerfile apaga partes do pdf-lib e do @anthropic-ai/sdk que não rodam; aqui, o preparo do PDF (thread com o
         # DecodeStream do pdf-lib) e o cliente do SDK sobem como no worker. Nenhuma chamada sai (sem rede para o provedor).

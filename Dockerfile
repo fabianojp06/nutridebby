@@ -51,6 +51,11 @@ RUN set -eu; \
 
 FROM base AS runner
 ENV NODE_ENV=production PORT=3000
+# Segurança (16/12/2026, trivy no job image): a node:24-bookworm-slim sai atrás das correções do Debian (glibc, PAM,
+# util-linux: 16 altas com correção em 09/12/2026) — o upgrade as aplica a cada build. O npm (e o tar 7.5.22 dele, alta)
+# não roda no app nem no worker (o entrypoint chama o node direto); sai da imagem final. O pnpm do corepack fica.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Cópia explícita do que cada modo (app/worker/admin:criar) precisa em runtime —
 # em vez de copiar /app inteiro — para não levar fontes de build/dev para a imagem.
 COPY --from=build --chown=node:node /app/package.json ./package.json

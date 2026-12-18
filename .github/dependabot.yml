@@ -1,0 +1,35 @@
+# Segurança (16/12/2026): PRs de atualização. Os de segurança dependem de o dono ligar os alertas do Dependabot em
+# Settings › Code security (não é deste arquivo). Os PRs rodam o CI no runner próprio, como qualquer PR do repositório
+# (sem segredos: o Dependabot não recebe os do Actions); o limite de PRs abertos segura a fila do runner.
+# As versões ficam fixas no package.json: o Dependabot propõe a versão exata nova, e o merge segue o caminho de sempre.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    groups:
+      correcoes:
+        update-types: [patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 2
