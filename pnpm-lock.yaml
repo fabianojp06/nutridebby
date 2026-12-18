@@ -236,8 +236,8 @@ importers:
         specifier: ^0.0.1
         version: 0.0.1
       serwist:
-        specifier: 9.5.12
-        version: 9.5.12(browserslist@4.28.9)(typescript@5.9.3)
+        specifier: 9.6.0
+        version: 9.6.0(browserslist@4.28.9)(typescript@5.9.3)
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@20.19.43)
@@ -1792,6 +1792,14 @@ packages:
 
   '@serwist/utils@9.5.12':
     resolution: {integrity: sha512-BHDwiGL7H7JS7wFvVlAWTFHGt0ffHuPgKtdkaYP0lEWJFl6fKJRCnTDZhwhusFvBhicf37XP8Y6PouTZbcLmgg==}
+    peerDependencies:
+      browserslist: 4.28.9
+    peerDependenciesMeta:
+      browserslist:
+        optional: true
+
+  '@serwist/utils@9.6.0':
+    resolution: {integrity: sha512-e4HdJE4tEeaaBh2ODOLIvqvb1aep2CZxJloah4puLAgx7l4jMwJutdr6zk3RmWbP12mJKjPMsGC28nWxHUtRAw==}
     peerDependencies:
       browserslist: 4.28.9
     peerDependenciesMeta:
@@ -4448,6 +4456,14 @@ packages:
       typescript:
         optional: true
 
+  serwist@9.6.0:
+    resolution: {integrity: sha512-uCKap2fCpZ+y30dcO1b3Z9BpStPjFaehWgH32msBy0rOvjBuGzDbb9mydH/oasd+B9LcFuEaGGcdhlDhZPIoYA==}
+    peerDependencies:
+      typescript: '>=5.0.0'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   set-blocking@2.0.0:
     resolution: {integrity: sha512-KiKBS8AnWGEyLzofFfmvKwpdPzqiy16LvQfK3yv/fVH7Bj13/wl3JSR1J+rfgRE9q7xUJK4qvgS8raSOeLUehw==}
 
@@ -6318,6 +6334,10 @@ snapshots:
       - '@swc/helpers'
 
   '@serwist/utils@9.5.12(browserslist@4.28.9)':
+    optionalDependencies:
+      browserslist: 4.28.9
+
+  '@serwist/utils@9.6.0(browserslist@4.28.9)':
     optionalDependencies:
       browserslist: 4.28.9
 
@@ -9084,6 +9104,15 @@ snapshots:
   serwist@9.5.12(browserslist@4.28.9)(typescript@5.9.3):
     dependencies:
       '@serwist/utils': 9.5.12(browserslist@4.28.9)
+      idb: 8.0.3
+    optionalDependencies:
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - browserslist
+
+  serwist@9.6.0(browserslist@4.28.9)(typescript@5.9.3):
+    dependencies:
+      '@serwist/utils': 9.6.0(browserslist@4.28.9)
       idb: 8.0.3
     optionalDependencies:
       typescript: 5.9.3
