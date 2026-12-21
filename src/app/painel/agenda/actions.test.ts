@@ -82,7 +82,8 @@ describe('presencaAction (US-303, RN-310): ?ok=presenca&cobranca=<resultado>, se
     const C = await cenario();
     const url = await destino(presencaAction(C.c, 'realizada'));
     expect(url).toBe(`/painel/agenda/consultas/${C.c}?ok=presenca&cobranca=criada`);
-    expect(url).not.toMatch(/valor|250/);
+    // só a query: o id da consulta é um UUID aleatório e pode conter "250" (aconteceu no CI da main em 18/12/2026)
+    expect(new URL(url, 'http://x').search).not.toMatch(/valor|250/);
     const html = await pagina(C, { ok: 'presenca', cobranca: 'criada' });
     expect(texto(html)).toContain(M.presenca.criada(formatarReais(25000)));
     expect(html).toContain('<h2 id="cobranca" tabindex="-1" class="text-lg font-semibold">Cobrança</h2>');
