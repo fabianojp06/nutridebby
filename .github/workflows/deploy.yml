@@ -84,7 +84,8 @@ jobs:
       ) }}
     # Fica hospedado: os webhooks do Easypanel e o packages:write nunca vão para a VPS
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Build e push (~3 min) + até 15 min de tentativas em cada webhook (passo abaixo)
+    timeout-minutes: 40
     permissions:
       contents: read
       packages: write
@@ -129,11 +130,13 @@ jobs:
         run: |
           test -n "$HOOK_APP" && test -n "$HOOK_WORKER" || { echo "Webhooks do Easypanel não configurados"; exit 1; }
           # O runner hospedado às vezes não consegue abrir a conexão com a VPS (17/12 e 18/12/2026: "Failed to
-          # connect" depois de 133 s, com o servidor recebendo outros acessos no mesmo minuto). Tempo curto para
-          # conectar e novas tentativas; repetir o webhook só faz o Easypanel puxar a mesma imagem :latest de novo.
+          # connect" depois de 133 s; 21/12/2026: 7 tentativas sem conectar em 4 min), com o servidor recebendo
+          # outros acessos no mesmo minuto. Tempo curto para conectar e tentativas por até 15 min por webhook;
+          # repetir o webhook só faz o Easypanel puxar a mesma imagem :latest de novo. Não dá para disparar pelo
+          # runner próprio: ele não alcança os IPs do host e os webhooks nunca vão para a VPS (runner-proprio.md).
           disparar() {
             curl -fsS -X POST --connect-timeout 20 --max-time 60 \
-              --retry 6 --retry-delay 20 --retry-all-errors "$1" > /dev/null
+              --retry 30 --retry-delay 30 --retry-max-time 900 --retry-all-errors "$1" > /dev/null
           }
           disparar "$HOOK_APP" || { echo "::error::O webhook do app não respondeu: faça o Deploy do app e do worker pelo Easypanel"; exit 1; }
           disparar "$HOOK_WORKER" || { echo "::error::O webhook do worker não respondeu: faça o Deploy do worker pelo Easypanel"; exit 1; }
