@@ -1,11 +1,13 @@
 import { AREA_ROTULO, type AreaModelosIA } from '../constantes';
+import { TIPOS_PERGUNTA } from '@/modules/pacientes/anamnese-tipos';
 import { SCHEMA_PLANO_IA } from '../plano-ia';
 
 /**
  * Plano 14B (US-123, RN-123, RN-124): instruções fixas do pacote de modelos sugeridos. Sem dado de paciente (não há
- * paciente). Mudar o texto = nova PROMPT_VERSAO_MODELOS (gravada na geração e em ia_uso) e nova avaliação (RN-127).
+ * paciente). 2026-12-22: `tipo` da pergunta virou lista fechada (antes era string livre e um tipo fora da lista fazia o
+ * validarModelo recusar o pacote inteiro). Mudar o texto = nova PROMPT_VERSAO_MODELOS (gravada na geração e em ia_uso) e nova avaliação (RN-127).
  */
-export const PROMPT_VERSAO_MODELOS = 'modelos-2026-10-09';
+export const PROMPT_VERSAO_MODELOS = 'modelos-2026-12-22';
 export const ESFORCO_MODELOS = 'medium' as const;
 
 export const SISTEMA_MODELOS = [
@@ -38,7 +40,7 @@ export const SCHEMA_MODELOS = {
             type: 'object',
             additionalProperties: false,
             required: ['tipo', 'rotulo', 'obrigatoria'],
-            properties: { tipo: { type: 'string' }, rotulo: { type: 'string' }, obrigatoria: { type: 'boolean' }, unidade: { type: 'string' }, opcoes: { type: 'array', items: { type: 'string' } } },
+            properties: { tipo: { type: 'string', enum: TIPOS_PERGUNTA.map((t) => t.id) }, rotulo: { type: 'string' }, obrigatoria: { type: 'boolean' }, unidade: { type: 'string' }, opcoes: { type: 'array', items: { type: 'string' } } },
           },
         },
       },
