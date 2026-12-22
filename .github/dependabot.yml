@@ -2,6 +2,13 @@
 # Settings › Code security (não é deste arquivo). Os PRs rodam o CI no runner próprio, como qualquer PR do repositório
 # (sem segredos: o Dependabot não recebe os do Actions); o limite de PRs abertos segura a fila do runner.
 # As versões ficam fixas no package.json: o Dependabot propõe a versão exata nova, e o merge segue o caminho de sempre.
+#
+# Ajuste (18/12/2026): na primeira rodada, logo depois do merge do #144, o Dependabot abriu 11 PRs em 3 minutos e
+# cada um disparou o CI completo (~1h30) no runner único: cerca de 19 h de fila. Agora:
+#   - cada ecossistema abre UM PR por semana, com tudo agrupado (no CI, 3 PRs por semana no máximo);
+#   - troca de versão principal (major) não vem como PR automático: pede leitura do guia de migração e é feita à mão.
+#     Inclui a imagem do Node (24 → 25 não é LTS). Os alertas de segurança continuam aparecendo em Security ›
+#     Dependabot alerts, e o pnpm audit do CI segue barrando falha alta ou crítica; correção que exija major é feita à mão.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -11,10 +18,13 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Sao_Paulo
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     groups:
-      correcoes:
-        update-types: [patch]
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
@@ -23,7 +33,13 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Sao_Paulo
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
     directory: /
@@ -32,4 +48,7 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Sao_Paulo
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
