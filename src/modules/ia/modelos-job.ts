@@ -14,7 +14,7 @@ import { ESFORCO_MODELOS, instrucaoModelos, SCHEMA_MODELOS, SISTEMA_MODELOS } fr
 import { ErroNoLaco, rodarLaco, type FimDoLaco } from './laco-ferramentas';
 import { RepetirIaError, type DepsJobIA, type FimDoJob } from './leitura-job';
 import { estadoIaDoTenant } from './modo';
-import { limparLinha, validarPlanoIa, type PlanoIa } from './plano-ia';
+import { limparLinha, lerPlanoIa, type PlanoIa } from './plano-ia';
 import { MAX_TOKENS_VOLTA } from './precos';
 import type { TipoErroProvedor } from './provedor';
 
@@ -32,7 +32,7 @@ const NA_FILA_MAX_MS = 30 * 60_000;
 /** O que fazer com a reserva ao falhar: estornar (nada saiu), manter (incerto) ou acertar pelo que as voltas custaram. */
 type Reserva = 'estornar' | 'manter' | { acertar: FimDoLaco | ErroNoLaco };
 
-async function encerrar(deps: DepsJobAssistente, ctx: TenantContext, id: string, motivo: MotivoFalha, reserva: Reserva): Promise<FimDoJob> {
+async function encerrar(deps: DepsJobAssistente, ctx: TenantContext, id: string, motivo: MotivoFalha, reserva: Reserva, detalhe: string | null = null): Promise<FimDoJob> {
   const agora = (deps.agora ?? (() => new Date()))();
   const contas = typeof reserva === 'object' ? reserva.acertar : null;
   await withTenant(
@@ -56,7 +56,7 @@ async function encerrar(deps: DepsJobAssistente, ctx: TenantContext, id: string,
     deps.db,
   );
   logger.warn(
-    { geracaoId: id, tenantId: ctx.tenantId, finalidade: 'modelos', motivo, voltas: contas?.voltas ?? 0, custoMicroUsd: contas?.custoMicroUsd ?? null },
+    { geracaoId: id, tenantId: ctx.tenantId, finalidade: 'modelos', motivo, detalhe, voltas: contas?.voltas ?? 0, tokensSaida: contas?.uso.saida ?? null, custoMicroUsd: contas?.custoMicroUsd ?? null },
     'modelos sugeridos pela IA não gerados',
   );
   const alertas = deps.alertas ?? { credencial: (a: Date) => avisarCredencialInvalida(deps.db, a, deps.appUrl), teto: (a: Date) => avisarTetoGlobal(deps.db, a, deps.appUrl) };
@@ -78,7 +78,7 @@ export function motivoDoErro(e: ErroNoLaco): { motivo: MotivoFalha; reserva: Res
 export async function processarGeracaoModelos(d: { tenantId: string; geracaoId: string }, deps: DepsJobAssistente): Promise<FimDoJob> {
   const agora = deps.agora ?? (() => new Date());
   const ctx: TenantContext = { tenantId: d.tenantId, role: 'worker' };
-  const falhar = (m: MotivoFalha, r: Reserva = 'estornar') => encerrar(deps, ctx, d.geracaoId, m, r);
+  const falhar = (m: MotivoFalha, r: Reserva = 'estornar', detalhe: string | null = null) => encerrar(deps, ctx, d.geracaoId, m, r, detalhe);
 
   // (1) pega a geração: "na_fila", ou "processando" sem envio (nova tentativa de antes do envio)
   const g = await withTenant(
@@ -162,11 +162,13 @@ export async function processarGeracaoModelos(d: { tenantId: string; geracaoId: 
   }
   const numeros = { geracaoId: d.geracaoId, tenantId: d.tenantId, finalidade: 'modelos', voltas: fim.voltas, tokensEntrada: fim.uso.entrada, tokensSaida: fim.uso.saida, custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, requestId: fim.requestId };
   // parou antes de passar do limite (voltas, prazo, custo), recusa ou resposta cortada; sem nenhuma volta, nada saiu
-  if (fim.tipo === 'parou') return falhar(fim.motivo, fim.voltas === 0 ? 'estornar' : { acertar: fim });
+  if (fim.tipo === 'parou') return falhar(fim.motivo, fim.voltas === 0 ? 'estornar' : { acertar: fim }, fim.detalhe ?? null);
 
-  // (5) valida os três modelos; qualquer um fora do formato → nenhum é gravado
-  const pacote = lerPacote(fim.texto, cat);
-  if (!pacote) return falhar('resposta_invalida', { acertar: fim });
+  // (5) valida os três modelos; qualquer um fora do formato → nenhum é gravado. O motivo da recusa (só um código, nunca o
+  // conteúdo) vai para o log: sem ele, "resposta inválida" não diz se foi formato, tamanho ou conteúdo.
+  const leitura = lerPacoteComRecusa(fim.texto, cat);
+  if (!leitura.ok) return falhar('resposta_invalida', { acertar: fim }, leitura.recusa);
+  const pacote = leitura.pacote;
 
   // (6) grava juntos, numa transação, com a IA ainda ativa e a geração ainda "processando". Travas: tenant FOR SHARE
   // (serializa com desativarIa, a admin e a suspensão) → geração FOR UPDATE (com a varredura) → ia_uso → plataforma.
@@ -214,27 +216,31 @@ type PacoteValido = { planos: PlanoIa[]; anamnese: { nome: string; perguntas: Pe
 // antes da validação do editor; o que fica vazio é recusado por ela (opção vazia sai; nome ou pergunta vazios, pacote inválido)
 const limpo = (v: unknown): unknown => (typeof v === 'string' ? limparLinha(v) : v);
 
+export type LeituraDoPacote = { ok: true; pacote: PacoteValido } | { ok: false; recusa: string };
+
 /**
- * Os três modelos do pacote, revalidados (planos por validarPlanoIa; anamnese por validarModelo, a do editor). Fora do
- * formato, sem os 2 planos, plano sem refeição válida ou anamnese inválida → `null` (nenhum é gravado). Da pergunta só
- * passam os campos do editor (o id é sempre novo), com o texto limpo pela §5.8. Exportada para a avaliação dos pacotes (RN-127, `avaliar-assistente.ts`)
- * decidir "pacote válido" com o mesmo código do worker.
+ * `lerPacote` com o motivo da recusa (diagnóstico, RNF-104): só códigos, nunca o conteúdo da resposta. `json_invalido`,
+ * `planos_ausentes`, `planos_<n>` (devia ter 2), `anamnese_ausente`, `plano_<i>:<recusa do plano>`, `plano_<i>:sem_refeicoes`
+ * e `anamnese:<campos com erro>`.
  */
-export function lerPacote(texto: string, cat: CatalogoDaTarefa): PacoteValido | null {
+export function lerPacoteComRecusa(texto: string, cat: CatalogoDaTarefa): LeituraDoPacote {
   let obj: unknown;
   try {
     obj = JSON.parse(texto);
   } catch {
-    return null;
+    return { ok: false, recusa: 'json_invalido' };
   }
-  if (!obj || typeof obj !== 'object') return null;
+  if (!obj || typeof obj !== 'object') return { ok: false, recusa: 'json_invalido' };
   const o = obj as { planos?: unknown; anamnese?: unknown };
-  if (!Array.isArray(o.planos) || o.planos.length !== 2 || !o.anamnese || typeof o.anamnese !== 'object') return null;
+  if (!Array.isArray(o.planos)) return { ok: false, recusa: 'planos_ausentes' };
+  if (o.planos.length !== 2) return { ok: false, recusa: `planos_${o.planos.length}` };
+  if (!o.anamnese || typeof o.anamnese !== 'object') return { ok: false, recusa: 'anamnese_ausente' };
   const planos: PlanoIa[] = [];
-  for (const bruto of o.planos) {
-    const p = validarPlanoIa(bruto, cat);
-    if (!p || !p.refeicoes.length) return null;
-    planos.push(p);
+  for (const [i, bruto] of o.planos.entries()) {
+    const l = lerPlanoIa(bruto, cat);
+    if (!l.ok) return { ok: false, recusa: `plano_${i + 1}:${l.recusa}` };
+    if (!l.plano.refeicoes.length) return { ok: false, recusa: `plano_${i + 1}:sem_refeicoes` };
+    planos.push(l.plano);
   }
   const an = o.anamnese as { nome?: unknown; perguntas?: unknown };
   const perguntas = Array.isArray(an.perguntas)
@@ -245,8 +251,19 @@ export function lerPacote(texto: string, cat: CatalogoDaTarefa): PacoteValido | 
       })
     : an.perguntas;
   const a = validarModelo({ nome: limpo(an.nome), perguntas }, 'anamnese');
-  if (!a.ok) return null;
-  return { planos, anamnese: { nome: a.nome, perguntas: a.perguntas }, descartados: planos.reduce((n, p) => n + p.descartados, 0) };
+  if (!a.ok) return { ok: false, recusa: `anamnese:${Object.keys(a.erros).join(',') || 'invalida'}` };
+  return { ok: true, pacote: { planos, anamnese: { nome: a.nome, perguntas: a.perguntas }, descartados: planos.reduce((n, p) => n + p.descartados, 0) } };
+}
+
+/**
+ * Os três modelos do pacote, revalidados (planos por validarPlanoIa; anamnese por validarModelo, a do editor). Fora do
+ * formato, sem os 2 planos, plano sem refeição válida ou anamnese inválida → `null` (nenhum é gravado). Da pergunta só
+ * passam os campos do editor (o id é sempre novo), com o texto limpo pela §5.8. Exportada para a avaliação dos pacotes (RN-127, `avaliar-assistente.ts`)
+ * decidir "pacote válido" com o mesmo código do worker.
+ */
+export function lerPacote(texto: string, cat: CatalogoDaTarefa): PacoteValido | null {
+  const l = lerPacoteComRecusa(texto, cat);
+  return l.ok ? l.pacote : null;
 }
 
 /**

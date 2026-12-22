@@ -10,7 +10,7 @@ import { ErroProvedor, type BlocoDoUsuario, type ChamadaFerramenta, type PedidoG
  */
 export type LimitesDoLaco = { voltas: number; tetoMicroUsd: number; prazoMs: number };
 type Base = { voltas: number; custoMicroUsd: number; uso: UsoTokens; requestId: string | null };
-export type FimDoLaco = ({ tipo: 'final'; texto: string } | { tipo: 'parou'; motivo: MotivoFalha | 'recusa' | 'resposta_invalida'; recusaCategoria: string | null }) & Base;
+export type FimDoLaco = ({ tipo: 'final'; texto: string } | { tipo: 'parou'; motivo: MotivoFalha | 'recusa' | 'resposta_invalida'; recusaCategoria: string | null; detalhe?: string | null }) & Base;
 
 /** O provedor falhou numa volta: leva o erro classificado, as voltas já feitas e o que elas custaram (o acerto é de quem chama). */
 export class ErroNoLaco extends Error {
@@ -63,10 +63,11 @@ export async function rodarLaco(o: {
   let custo = 0;
   let uso = ZERO;
   let requestId: string | null = null;
-  const parou = (motivo: MotivoFalha | 'recusa' | 'resposta_invalida', voltas: number, recusaCategoria: string | null = null): FimDoLaco => ({
+  const parou = (motivo: MotivoFalha | 'recusa' | 'resposta_invalida', voltas: number, recusaCategoria: string | null = null, detalhe: string | null = null): FimDoLaco => ({
     tipo: 'parou',
     motivo,
     recusaCategoria,
+    detalhe, // só um código (diagnóstico, RNF-104): nunca conteúdo
     voltas,
     custoMicroUsd: custo,
     uso,
@@ -90,7 +91,7 @@ export async function rodarLaco(o: {
     requestId = r.requestId;
     if (r.tipo === 'final') return { tipo: 'final', texto: r.texto, voltas: volta, custoMicroUsd: custo, uso, requestId };
     if (r.tipo === 'recusa') return parou('recusa', volta, r.categoria);
-    if (r.tipo === 'cortada') return parou('resposta_invalida', volta);
+    if (r.tipo === 'cortada') return parou('resposta_invalida', volta, null, 'cortada_no_limite_de_tokens');
     turnos.push({ papel: 'assistente', bruto: r.bruto });
     const resultados: Extract<BlocoDoUsuario, { tipo: 'resultado' }>[] = [];
     for (const c of r.chamadas) {

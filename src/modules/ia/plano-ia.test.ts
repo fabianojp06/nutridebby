@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { novoCatalogo } from './ferramentas-alimentos';
-import { limparTexto, validarPlanoIa } from './plano-ia';
+import { lerPlanoIa, limparTexto, validarPlanoIa } from './plano-ia';
 
 const alimento = (n: number, extra: Partial<AlimentoEncontrado> = {}): AlimentoEncontrado => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, nome: `Alimento ${n}`, nomeOriginal: null, grupo: 'G', fonte: 'taco', origem: 'TACO', micros: {},
@@ -74,3 +74,34 @@ describe('validarPlanoIa (RN-121, RN-124, D14): nada do modelo passa sem revalid
     expect(p).toMatchObject({ titulo: 'Plano novo', orientacoes: 'a\nb', refeicoes: [{ nome: 'Al moço' }] });
   });
 });
+
+describe('lerPlanoIa (diagnóstico, RNF-104): o motivo da recusa é só um código, nunca o conteúdo do modelo', () => {
+  const cat = catalogo(alimento(1));
+  const plano = (extra: object = {}) => ({ titulo: 'T', meta_kcal: null, orientacoes: '', refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [item('A1', 100)] }], ...extra });
+
+  it('plano bom: ok, e validarPlanoIa devolve o mesmo plano', () => {
+    const l = lerPlanoIa(plano(), cat);
+    expect(l.ok).toBe(true);
+    expect(validarPlanoIa(plano(), cat)).toEqual(l.ok ? l.plano : null);
+  });
+
+  it('texto que não é JSON → json_invalido', () => {
+    expect(lerPlanoIa('```json {', cat)).toEqual({ ok: false, recusa: 'json_invalido' });
+  });
+
+  it('erro de formato: o caminho do campo e o tipo do erro, sem o valor enviado', () => {
+    const l = lerPlanoIa(plano({ refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [{ alimento: 'A1', gramas: 'SEGREDO-DO-MODELO', medida: null, substitui: null }] }] }), cat);
+    expect(l).toEqual({ ok: false, recusa: 'formato:refeicoes.0.itens.0.gramas:invalid_type' });
+    expect(JSON.stringify(l)).not.toContain('SEGREDO');
+    expect(lerPlanoIa({ titulo: 'T' }, cat)).toMatchObject({ ok: false, recusa: expect.stringMatching(/^formato:meta_kcal:/) });
+  });
+
+  it('título vazio ou longo, orientações longas e itens demais têm cada um o seu código', () => {
+    expect(lerPlanoIa(plano({ titulo: '   ' }), cat)).toEqual({ ok: false, recusa: 'titulo_vazio' });
+    expect(lerPlanoIa(plano({ titulo: 'x'.repeat(121) }), cat)).toEqual({ ok: false, recusa: 'titulo_longo' });
+    expect(lerPlanoIa(plano({ orientacoes: 'x'.repeat(2001) }), cat)).toEqual({ ok: false, recusa: 'orientacoes_longas' });
+    const demais = plano({ refeicoes: [{ nome: 'A', horario: '12:00', itens: Array.from({ length: 201 }, () => item('A1', 10)) }] });
+    expect(lerPlanoIa(demais, cat)).toEqual({ ok: false, recusa: 'itens_demais:201' });
+  });
+});
+
