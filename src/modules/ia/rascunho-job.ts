@@ -14,7 +14,7 @@ import { custoMaximoDaPrimeiraVolta, ErroNoLaco, rodarLaco, type FimDoLaco } fro
 import { RepetirIaError, type FimDoJob } from './leitura-job';
 import { motivoDoErro, type DepsJobAssistente } from './modelos-job';
 import { estadoIaComPaciente } from './modo';
-import { SCHEMA_PLANO_IA, validarPlanoIa } from './plano-ia';
+import { lerPlanoIa, SCHEMA_PLANO_IA } from './plano-ia';
 import { MAX_TOKENS_VOLTA } from './precos';
 import { montarPedidoDoRascunho, validarMetas, type MetasDoRascunho } from './rascunho-dados';
 import type { ResultadoRascunho } from './tipos';
@@ -42,7 +42,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
     avisarSeChegou80Ia(deps.db, d.tenantId, agora(), deps.appUrl).catch((err: unknown) =>
       logger.error({ tenantId: d.tenantId, err: err instanceof Error ? err.name : 'erro' }, 'falha no aviso de 80% da IA'),
     );
-  const falhar = async (motivo: MotivoFalha, reserva: Reserva = 'estornar'): Promise<FimDoJob> => {
+  const falhar = async (motivo: MotivoFalha, reserva: Reserva = 'estornar', detalhe: string | null = null): Promise<FimDoJob> => {
     const contas = typeof reserva === 'object' ? reserva.acertar : null;
     await withTenant(
       ctx,
@@ -65,7 +65,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
       deps.db,
     );
     logger.warn(
-      { tarefaId: d.tarefaId, tenantId: d.tenantId, finalidade: 'rascunho', motivo, voltas: contas?.voltas ?? 0, custoMicroUsd: contas?.custoMicroUsd ?? null },
+      { tarefaId: d.tarefaId, tenantId: d.tenantId, finalidade: 'rascunho', motivo, detalhe, voltas: contas?.voltas ?? 0, tokensSaida: contas?.uso.saida ?? null, custoMicroUsd: contas?.custoMicroUsd ?? null },
       'rascunho de plano pela IA não concluído',
     );
     if (motivo === 'credencial_invalida') await alertas.credencial(agora()).catch(() => undefined);
@@ -193,12 +193,15 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
   }
   // parou antes de passar do limite (voltas, prazo, custo), pela conferência da volta, recusa ou resposta cortada; sem
   // nenhuma volta, nada saiu
-  if (fim.tipo === 'parou') return falhar(fim.motivo, fim.voltas === 0 ? 'estornar' : { acertar: fim });
+  if (fim.tipo === 'parou') return falhar(fim.motivo, fim.voltas === 0 ? 'estornar' : { acertar: fim }, fim.detalhe ?? null);
 
   // (5) revalida contra o catálogo da tarefa (D14): só ids reais, gramas do sistema, itens inválidos descartados e contados.
   // A meta é a da nutricionista (RN-02, RN-116): o número do modelo nunca é gravado
-  const valido = validarPlanoIa(fim.texto, cat);
+  // O motivo da recusa (só um código, nunca o conteúdo) vai para o log: sem ele, "resposta inválida" não diz o porquê.
+  const lido = lerPlanoIa(fim.texto, cat);
+  const valido = lido.ok ? lido.plano : null;
   const plano = valido && valido.refeicoes.length ? { ...valido, metaKcal: metas.metaKcal } : null;
+  const recusa = lido.ok ? (valido && valido.refeicoes.length ? null : 'plano_sem_refeicoes') : lido.recusa;
   const ultimo = fim;
 
   // (6) grava com o acerto, com as MESMAS travas do portão (paciente FOR SHARE → tenant FOR SHARE → tarefa FOR UPDATE →
@@ -234,7 +237,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
   logger.info(
     {
       tarefaId: t.id, tenantId: d.tenantId, finalidade: 'rascunho', modelo, promptVersao: t.promptVersao, voltas: fim.voltas, tokensEntrada: fim.uso.entrada, tokensSaida: fim.uso.saida,
-      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, motivo, requestId: fim.requestId,
+      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, motivo, recusa, requestId: fim.requestId,
     },
     'rascunho de plano pela IA',
   );

@@ -107,26 +107,33 @@ const brutoSchema = z.object({
 type ItemBruto = z.infer<typeof brutoSchema>['refeicoes'][number]['itens'][number];
 
 /**
- * Revalida o plano devolvido pelo modelo (JSON em texto ou já lido). Fora do formato ou acima dos limites do plano inteiro
- * (refeições, itens, título, orientações) → `null`. Item inválido (alimento não buscado, gramas fora de 0,1–5000, medida
- * inexistente, substituição sem principal válido) sai e é contado em `descartados`; refeição com nome ou horário inválido
- * ou sem item principal válido sai inteira (os itens dela contam).
+ * Diagnóstico (RNF-104): por que o plano foi recusado. Só um código e, no erro de formato, o CAMINHO do campo e o tipo do
+ * erro do zod (nunca o valor que o modelo mandou): `json_invalido`, `formato:<caminho>:<erro>`, `itens_demais:<n>`,
+ * `titulo_vazio`, `titulo_longo` e `orientacoes_longas`.
  */
-export function validarPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): PlanoIa | null {
+export type LeituraDoPlano = { ok: true; plano: PlanoIa } | { ok: false; recusa: string };
+
+export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlano {
   let obj = bruto;
   if (typeof bruto === 'string') {
     try {
       obj = JSON.parse(bruto);
     } catch {
-      return null;
+      return { ok: false, recusa: 'json_invalido' };
     }
   }
   const p = brutoSchema.safeParse(obj);
-  if (!p.success) return null;
-  if (p.data.refeicoes.reduce((n, r) => n + r.itens.length, 0) > MAX_ITENS_RASCUNHO_IA) return null;
+  if (!p.success) {
+    const i = p.error.issues[0];
+    return { ok: false, recusa: `formato:${i.path.map(String).join('.') || 'raiz'}:${i.code}` };
+  }
+  const itensNoTotal = p.data.refeicoes.reduce((n, r) => n + r.itens.length, 0);
+  if (itensNoTotal > MAX_ITENS_RASCUNHO_IA) return { ok: false, recusa: `itens_demais:${itensNoTotal}` };
   const titulo = limparLinha(p.data.titulo);
   const orientacoes = limparTexto(p.data.orientacoes ?? '');
-  if (!titulo || caracteres(titulo) > MAX_TITULO || caracteres(orientacoes) > MAX_TEXTO) return null;
+  if (!titulo) return { ok: false, recusa: 'titulo_vazio' };
+  if (caracteres(titulo) > MAX_TITULO) return { ok: false, recusa: 'titulo_longo' };
+  if (caracteres(orientacoes) > MAX_TEXTO) return { ok: false, recusa: 'orientacoes_longas' };
   const meta = p.data.meta_kcal;
   let descartados = 0;
   const refeicoes: RefeicaoIa[] = [];
@@ -159,8 +166,21 @@ export function validarPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): PlanoIa |
     }
     refeicoes.push({ nome, horario: r.horario, itens });
   }
-  return { titulo, metaKcal: meta !== null && meta >= META_MIN && meta <= META_MAX ? Math.round(meta) : null, orientacoes, refeicoes, descartados };
+  return { ok: true, plano: { titulo, metaKcal: meta !== null && meta >= META_MIN && meta <= META_MAX ? Math.round(meta) : null, orientacoes, refeicoes, descartados } };
 }
+
+/**
+ * Revalida o plano devolvido pelo modelo (JSON em texto ou já lido). Fora do formato ou acima dos limites do plano inteiro
+ * (refeições, itens, título, orientações) → `null` (o motivo, para log e diagnóstico, está em `lerPlanoIa`). Item inválido (alimento não buscado, gramas fora de 0,1–5000, medida
+ * inexistente, substituição sem principal válido) sai e é contado em `descartados`; refeição com nome ou horário inválido
+ * ou sem item principal válido sai inteira (os itens dela contam).
+ */
+export function validarPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): PlanoIa | null {
+  const l = lerPlanoIa(bruto, cat);
+  return l.ok ? l.plano : null;
+}
+
+
 
 /** Com medida, os gramas são do sistema (quantidade × gramas da medida); os do modelo são ignorados. */
 function itemValido(it: ItemBruto, cat: CatalogoDaTarefa): ItemIa | null {
