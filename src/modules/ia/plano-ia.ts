@@ -54,6 +54,22 @@ export const SCHEMA_PLANO_IA = {
 } as const satisfies Record<string, unknown>;
 
 const HORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** `7:30`, `07h30`, `07.30`, `7h30` e `07:30:00` viram `HH:MM`; o que não for um horário do dia → `null`. */
+const HORARIO_SOLTO = /^(\d{1,2})\s*[:hH.]\s*(\d{2})(?:\s*:\s*\d{2})?$/;
+export function normalizarHorario(bruto: string): string | null {
+  const m = HORARIO_SOLTO.exec(bruto.trim());
+  if (!m) return null;
+  const h = `${m[1].padStart(2, '0')}:${m[2]}`;
+  return HORARIO.test(h) ? h : null;
+}
+
+/** Por que itens e refeições saíram (só contagens por motivo, nunca o conteúdo): vai para o log de diagnóstico (RNF-104). */
+export type Descartes = Record<string, number>;
+const contar = (d: Descartes, k: string, n = 1): void => void (d[k] = (d[k] ?? 0) + n);
+export const resumoDescartes = (d: Descartes): string => {
+  const e = Object.entries(d);
+  return e.length ? e.map(([k, v]) => `${k}=${v}`).join(',') : 'vazio';
+};
 
 // §5.8 (camada 3), no molde de `resposta-leitura.ts`: link de qualquer esquema ou www. tira a palavra inteira que o contém
 // (só literais, custo linear); controle C0/C1 vira espaço; formatação invisível e surrogate solto somem ANTES da busca de
@@ -111,7 +127,7 @@ type ItemBruto = z.infer<typeof brutoSchema>['refeicoes'][number]['itens'][numbe
  * erro do zod (nunca o valor que o modelo mandou): `json_invalido`, `formato:<caminho>:<erro>`, `itens_demais:<n>`,
  * `titulo_vazio`, `titulo_longo` e `orientacoes_longas`.
  */
-export type LeituraDoPlano = { ok: true; plano: PlanoIa } | { ok: false; recusa: string };
+export type LeituraDoPlano = { ok: true; plano: PlanoIa; descartes: Descartes } | { ok: false; recusa: string };
 
 export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlano {
   let obj = bruto;
@@ -136,11 +152,14 @@ export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlan
   if (caracteres(orientacoes) > MAX_TEXTO) return { ok: false, recusa: 'orientacoes_longas' };
   const meta = p.data.meta_kcal;
   let descartados = 0;
+  const descartes: Descartes = {};
   const refeicoes: RefeicaoIa[] = [];
   for (const r of p.data.refeicoes) {
     const nome = limparLinha(r.nome);
-    if (!nome || caracteres(nome) > MAX_NOME_REFEICAO || !HORARIO.test(r.horario)) {
+    const horario = normalizarHorario(r.horario);
+    if (!nome || caracteres(nome) > MAX_NOME_REFEICAO || !horario) {
       descartados += r.itens.length;
+      contar(descartes, !horario ? 'refeicao_horario' : 'refeicao_nome');
       continue;
     }
     // principais primeiro: `substitui` é a posição (1…n) do principal na lista que o modelo mandou
@@ -148,25 +167,34 @@ export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlan
     const itens: ItemIa[] = [];
     r.itens.forEach((it, pos) => {
       if (it.substitui !== null) return;
-      const v = itemValido(it, cat);
-      if (!v) return void descartados++;
+      const v = lerItem(it, cat);
+      if (!v.ok) {
+        descartados++;
+        contar(descartes, `item_${v.motivo}`);
+        return;
+      }
       novoIndice.set(pos + 1, itens.length);
-      itens.push(v);
+      itens.push(v.item);
     });
     r.itens.forEach((it) => {
       if (it.substitui === null) return;
       const principal = novoIndice.get(it.substitui);
-      const v = itemValido(it, cat);
-      if (principal === undefined || !v) return void descartados++;
-      itens.push({ ...v, substitui: principal });
+      const v = lerItem(it, cat);
+      if (principal === undefined || !v.ok) {
+        descartados++;
+        contar(descartes, principal === undefined ? 'item_substitui' : `item_${v.ok ? 'x' : v.motivo}`);
+        return;
+      }
+      itens.push({ ...v.item, substitui: principal });
     });
     if (!itens.some((i) => i.substitui === null)) {
       descartados += itens.length;
+      contar(descartes, 'refeicao_sem_principal');
       continue;
     }
-    refeicoes.push({ nome, horario: r.horario, itens });
+    refeicoes.push({ nome, horario, itens });
   }
-  return { ok: true, plano: { titulo, metaKcal: meta !== null && meta >= META_MIN && meta <= META_MAX ? Math.round(meta) : null, orientacoes, refeicoes, descartados } };
+  return { ok: true, plano: { titulo, metaKcal: meta !== null && meta >= META_MIN && meta <= META_MAX ? Math.round(meta) : null, orientacoes, refeicoes, descartados }, descartes };
 }
 
 /**
@@ -183,15 +211,15 @@ export function validarPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): PlanoIa |
 
 
 /** Com medida, os gramas são do sistema (quantidade × gramas da medida); os do modelo são ignorados. */
-function itemValido(it: ItemBruto, cat: CatalogoDaTarefa): ItemIa | null {
+function lerItem(it: ItemBruto, cat: CatalogoDaTarefa): { ok: true; item: ItemIa } | { ok: false; motivo: 'alimento' | 'medida' | 'gramas' } {
   const a = cat.porLocal.get(it.alimento);
-  if (!a) return null;
+  if (!a) return { ok: false, motivo: 'alimento' };
   if (it.medida) {
     const m = a.medidas[it.medida.indice - 1];
-    if (!m || !(it.medida.quantidade > 0) || it.medida.quantidade > QTD_MEDIDA_MAX) return null;
+    if (!m || !(it.medida.quantidade > 0) || it.medida.quantidade > QTD_MEDIDA_MAX) return { ok: false, motivo: 'medida' };
     const g = lerQuantidade(gramasDaMedida(it.medida.quantidade, m.gramas));
-    return g === null ? null : { foodId: a.id, quantidadeG: g, medida: { nome: m.nome, plural: m.plural, gramas: m.gramas, qtd: it.medida.quantidade }, substitui: null };
+    return g === null ? { ok: false, motivo: 'gramas' } : { ok: true, item: { foodId: a.id, quantidadeG: g, medida: { nome: m.nome, plural: m.plural, gramas: m.gramas, qtd: it.medida.quantidade }, substitui: null } };
   }
   const g = lerQuantidade(it.gramas);
-  return g === null ? null : { foodId: a.id, quantidadeG: Math.round(g * 100) / 100, medida: null, substitui: null };
+  return g === null ? { ok: false, motivo: 'gramas' } : { ok: true, item: { foodId: a.id, quantidadeG: Math.round(g * 100) / 100, medida: null, substitui: null } };
 }

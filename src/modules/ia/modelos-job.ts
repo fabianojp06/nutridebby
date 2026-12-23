@@ -14,7 +14,7 @@ import { ESFORCO_MODELOS, instrucaoModelos, SCHEMA_MODELOS, SISTEMA_MODELOS } fr
 import { ErroNoLaco, rodarLaco, type FimDoLaco } from './laco-ferramentas';
 import { RepetirIaError, type DepsJobIA, type FimDoJob } from './leitura-job';
 import { estadoIaDoTenant } from './modo';
-import { limparLinha, lerPlanoIa, type PlanoIa } from './plano-ia';
+import { limparLinha, lerPlanoIa, resumoDescartes, type PlanoIa } from './plano-ia';
 import { MAX_TOKENS_VOLTA } from './precos';
 import type { TipoErroProvedor } from './provedor';
 
@@ -239,7 +239,7 @@ export function lerPacoteComRecusa(texto: string, cat: CatalogoDaTarefa): Leitur
   for (const [i, bruto] of o.planos.entries()) {
     const l = lerPlanoIa(bruto, cat);
     if (!l.ok) return { ok: false, recusa: `plano_${i + 1}:${l.recusa}` };
-    if (!l.plano.refeicoes.length) return { ok: false, recusa: `plano_${i + 1}:sem_refeicoes` };
+    if (!l.plano.refeicoes.length) return { ok: false, recusa: `plano_${i + 1}:sem_refeicoes:${resumoDescartes(l.descartes)}` };
     planos.push(l.plano);
   }
   const an = o.anamnese as { nome?: unknown; perguntas?: unknown };
