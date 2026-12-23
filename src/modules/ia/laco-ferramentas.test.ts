@@ -54,6 +54,9 @@ describe('rodarLaco (RN-121, D2, D4, D5): só de inclusão, para antes de passar
   it('recusa e saída cortada param com o motivo; erro do provedor sai como ErroNoLaco com o que já foi gasto', async () => {
     const recusa = { tipo: 'recusa' as const, categoria: 'bio', bruto: [], uso, requestId: 'r' };
     expect(await rodarLaco({ provedor: provedorFake({ gerar: [recusa] }), pedido, inicio: 'M', executar, limites })).toMatchObject({ tipo: 'parou', motivo: 'recusa', recusaCategoria: 'bio' });
+    // a resposta cortada no limite de tokens sai como `resposta_invalida`, mas com o detalhe que a separa de uma recusa de formato
+    const cortada = { tipo: 'cortada' as const, bruto: [], uso, requestId: 'r' };
+    expect(await rodarLaco({ provedor: provedorFake({ gerar: [cortada] }), pedido, inicio: 'M', executar, limites })).toMatchObject({ tipo: 'parou', motivo: 'resposta_invalida', detalhe: 'cortada_no_limite_de_tokens', voltas: 1 });
     const f = provedorFake({ gerar: [pedeFerramenta('buscar_alimentos', {}, 'c1', uso), new ErroProvedor('repetir', 529, null)] });
     await expect(rodarLaco({ provedor: f, pedido, inicio: 'M', executar, limites })).rejects.toMatchObject({ name: 'ErroNoLaco', voltas: 1, erro: { tipo: 'repetir' } });
   });
