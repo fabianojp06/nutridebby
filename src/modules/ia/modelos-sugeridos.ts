@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { getDb, type Db } from '@/db/client';
 import { uniqueViolation } from '@/db/errors';
-import { iaGeracoesModelos, tenants, type TenantRow } from '@/db/schema';
+import { anamnesisTemplates, iaGeracoesModelos, mealPlans, tenants, type TenantRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { getBoss } from '@/jobs/boss';
@@ -75,35 +75,73 @@ export async function pedirModelos(ctx: TenantContext, tenant: TenantRow, area: 
   }
 }
 
-export type SituacaoDasAreas = Record<AreaModelosIA, { geradoEm: Date | null; emAndamento: { id: string } | null; falhou: MotivoFalha | null }>;
+/** Os modelos do último pacote pronto da área: quantos há e quantos já foram aprovados (planos e anamnese, separados). */
+export type PacoteDaArea = { geracaoId: string; planos: { total: number; aprovados: number }; anamneses: { total: number; aprovadas: number } };
+export type SituacaoDaArea = {
+  geradoEm: Date | null;
+  emAndamento: { id: string } | null;
+  falhou: MotivoFalha | null;
+  /** Quando o último pedido da área falhou (só preenchido com `falhou`). */
+  falhouEm: Date | null;
+  /** O último pacote pronto da área, com a contagem de modelos aprovados; `null` se a área nunca ficou pronta. */
+  pacote: PacoteDaArea | null;
+};
+export type SituacaoDasAreas = Record<AreaModelosIA, SituacaoDaArea>;
 
 /**
- * US-123 "Gerado em {data}" (a última pronta de cada área), o pacote em andamento e a falha do último pedido da área — só
- * situação, sem conteúdo (não há dado de saúde, nem auditoria).
+ * US-123 "Gerado em {data}" (a última pronta de cada área), o pacote em andamento, a falha do último pedido da área (com a
+ * data) e quantos modelos do último pacote pronto já foram aprovados — só situação e contagens, sem conteúdo (não há dado
+ * de saúde, nem auditoria).
  */
 export async function situacaoDasAreas(ctx: TenantContext, db: Db = getDb()): Promise<SituacaoDasAreas> {
-  const { ultimas, prontas } = await withTenant(
+  const { ultimas, prontas, planos, anamneses } = await withTenant(
     ctx,
-    async (tx) => ({
-      ultimas: await tx
-        .selectDistinctOn([iaGeracoesModelos.area], { id: iaGeracoesModelos.id, area: iaGeracoesModelos.area, status: iaGeracoesModelos.status, erro: iaGeracoesModelos.erro })
+    async (tx) => {
+      const ultimas = await tx
+        .selectDistinctOn([iaGeracoesModelos.area], { id: iaGeracoesModelos.id, area: iaGeracoesModelos.area, status: iaGeracoesModelos.status, erro: iaGeracoesModelos.erro, criadoEm: iaGeracoesModelos.criadoEm, concluidoEm: iaGeracoesModelos.concluidoEm })
         .from(iaGeracoesModelos)
-        .orderBy(iaGeracoesModelos.area, desc(iaGeracoesModelos.criadoEm)),
-      prontas: await tx
-        .selectDistinctOn([iaGeracoesModelos.area], { area: iaGeracoesModelos.area, concluidoEm: iaGeracoesModelos.concluidoEm })
+        .orderBy(iaGeracoesModelos.area, desc(iaGeracoesModelos.criadoEm));
+      const prontas = await tx
+        .selectDistinctOn([iaGeracoesModelos.area], { id: iaGeracoesModelos.id, area: iaGeracoesModelos.area, concluidoEm: iaGeracoesModelos.concluidoEm })
         .from(iaGeracoesModelos)
         .where(eq(iaGeracoesModelos.status, 'pronta'))
-        .orderBy(iaGeracoesModelos.area, desc(iaGeracoesModelos.concluidoEm)),
-    }),
+        .orderBy(iaGeracoesModelos.area, desc(iaGeracoesModelos.concluidoEm));
+      const ids = prontas.map((p) => p.id);
+      const planos = ids.length
+        ? await tx
+            .select({ geracao: mealPlans.iaGeracaoId, total: count(), aprovados: count(mealPlans.aprovadoEm) })
+            .from(mealPlans)
+            .where(and(eq(mealPlans.isTemplate, true), inArray(mealPlans.iaGeracaoId, ids)))
+            .groupBy(mealPlans.iaGeracaoId)
+        : [];
+      const anamneses = ids.length
+        ? await tx
+            .select({ geracao: anamnesisTemplates.iaGeracaoId, total: count(), aprovadas: count(anamnesisTemplates.aprovadoEm) })
+            .from(anamnesisTemplates)
+            .where(and(inArray(anamnesisTemplates.iaGeracaoId, ids), isNull(anamnesisTemplates.arquivadoEm)))
+            .groupBy(anamnesisTemplates.iaGeracaoId)
+        : [];
+      return { ultimas, prontas, planos, anamneses };
+    },
     db,
   );
-  const s = Object.fromEntries(AREAS_MODELOS_IA.map((a) => [a, { geradoEm: null, emAndamento: null, falhou: null }])) as SituacaoDasAreas;
-  for (const p of prontas) if (p.area in s) s[p.area as AreaModelosIA].geradoEm = p.concluidoEm;
+  const s = Object.fromEntries(AREAS_MODELOS_IA.map((a) => [a, { geradoEm: null, emAndamento: null, falhou: null, falhouEm: null, pacote: null }])) as SituacaoDasAreas;
+  for (const p of prontas) {
+    if (!(p.area in s)) continue;
+    const a = s[p.area as AreaModelosIA];
+    a.geradoEm = p.concluidoEm;
+    const pl = planos.find((x) => x.geracao === p.id);
+    const an = anamneses.find((x) => x.geracao === p.id);
+    a.pacote = { geracaoId: p.id, planos: { total: pl?.total ?? 0, aprovados: pl?.aprovados ?? 0 }, anamneses: { total: an?.total ?? 0, aprovadas: an?.aprovadas ?? 0 } };
+  }
   for (const l of ultimas) {
     if (!(l.area in s)) continue;
     const a = s[l.area as AreaModelosIA];
     if (l.status === 'na_fila' || l.status === 'processando') a.emAndamento = { id: l.id };
-    else if (l.status === 'falhou') a.falhou = (l.erro as MotivoFalha | null) ?? null;
+    else if (l.status === 'falhou') {
+      a.falhou = (l.erro as MotivoFalha | null) ?? null;
+      a.falhouEm = l.concluidoEm ?? l.criadoEm;
+    }
   }
   return s;
 }

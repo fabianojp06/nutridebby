@@ -1,36 +1,31 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Aviso } from '@/components/ui/aviso';
 import { Botao } from '@/components/ui/botao';
-import { AREA_ROTULO, AREAS_MODELOS_IA, MSG_MODELOS_IA } from '@/modules/ia/constantes';
 import { pedirModelosAction, type PedirModelosState } from './actions';
 
 /**
- * US-123 "Gerar": a área (lista fechada) e o botão. `falhou`: o texto da US-123 "Falha", quando a última geração de
- * alguma área falhou e nada está em andamento.
+ * US-123 "Gerar", um por área (24/12/2026): o botão do cartão da área. A área vai escondida (lista fechada no servidor,
+ * `pedirModelos` valida) o texto visível é curto (`rotulo`: "Gerar modelos") e o nome acessível (`nome`, que o contém: WCAG 2.5.3) diz de que área é ("Gerar modelos de Diabetes"). `desligado`: outro pacote
+ * está em preparo (um por consultório, RN-103); o motivo fica escrito logo abaixo, não só no botão apagado.
  */
-export function ModelosIaForm({ falhou }: { falhou: string | null }) {
+export function GerarAreaForm({ area, rotulo, nome, principal, desligado }: { area: string; rotulo: string; nome: string; principal: boolean; desligado: string | null }) {
   const [state, action, pendente] = useActionState<PedirModelosState, FormData>(pedirModelosAction, {});
+  const idErro = `modelos-ia-erro-${area}`;
+  const idMotivo = `modelos-ia-motivo-${area}`;
   return (
-    <form action={action} className="space-y-2">
-      {falhou && !state.erro && <Aviso tipo="aviso">{falhou}</Aviso>}
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="space-y-1">
-          <label htmlFor="area-modelos" className="block text-sm">{MSG_MODELOS_IA.area}</label>
-          <select
-            id="area-modelos"
-            name="area"
-            className="min-h-11 rounded-xl border border-campo bg-cartao p-2 text-texto"
-            aria-invalid={state.erro ? true : undefined}
-            aria-describedby={state.erro ? 'modelos-ia-erro' : undefined}
-          >
-            {AREAS_MODELOS_IA.map((a) => <option key={a} value={a}>{AREA_ROTULO[a]}</option>)}
-          </select>
-        </div>
-        <Botao disabled={pendente}>{MSG_MODELOS_IA.gerar}</Botao>
-      </div>
-      {state.erro && <p id="modelos-ia-erro" role="alert" className="text-erro">{state.erro}</p>}
+    <form action={action} className="space-y-1">
+      <input type="hidden" name="area" value={area} />
+      <Botao
+        variante={principal ? 'primario' : 'secundario'}
+        aria-label={nome}
+        disabled={pendente || desligado !== null}
+        aria-describedby={state.erro ? idErro : desligado ? idMotivo : undefined}
+      >
+        {rotulo}
+      </Botao>
+      {desligado && !state.erro && <p id={idMotivo} className="text-sm text-suave">{desligado}</p>}
+      {state.erro && <p id={idErro} role="alert" className="text-erro">{state.erro}</p>}
     </form>
   );
 }

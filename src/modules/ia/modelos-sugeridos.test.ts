@@ -4,7 +4,7 @@ import { makeDb } from '../../../test/db';
 import { geracaoNoBanco, IA_TESTE, iaPronta } from '../../../test/ia';
 import { novoTenant } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
-import { iaGeracoesModelos, iaUso, tenants, type TenantRow } from '@/db/schema';
+import { anamnesisTemplates, iaGeracoesModelos, iaUso, mealPlans, tenants, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { getBoss, stopBoss } from '@/jobs/boss';
 import { desativarIa } from './ativacao';
@@ -77,7 +77,39 @@ describe('pedirModelos (US-123, RN-124, D19)', () => {
     const s = await situacaoDasAreas(T.ctx, app.db);
     expect(s.diabetes.geradoEm?.toISOString()).toBe('2026-10-05T12:00:00.000Z');
     expect(s.gestacao.emAndamento).toEqual({ id: andamento });
-    expect(s.idosos).toEqual({ geradoEm: null, emAndamento: null, falhou: null });
+    expect(s.idosos).toEqual({ geradoEm: null, emAndamento: null, falhou: null, falhouEm: null, pacote: null });
+  });
+
+  it('situacaoDasAreas: a falha do último pedido vem com a data, e a contagem de aprovados é do ÚLTIMO pacote pronto da área', async () => {
+    const { T } = await consultorio();
+    const falhou = new Date('2026-12-22T18:37:00Z');
+    await geracaoNoBanco(app.db, T.ctx, { area: 'hipertensao', status: 'falhou', erro: 'credencial_invalida', concluidoEm: falhou });
+    const velha = await geracaoNoBanco(app.db, T.ctx, { area: 'gestacao', status: 'pronta', concluidoEm: new Date('2026-12-10T12:00:00Z') });
+    const nova = await geracaoNoBanco(app.db, T.ctx, { area: 'gestacao', status: 'pronta', concluidoEm: new Date('2026-12-24T14:03:00Z') });
+    const aprovado = { aprovadoEm: new Date('2026-12-24T15:00:00Z'), aprovadoPor: T.nutriId };
+    await withTenant(
+      { tenantId: T.tenantId, role: 'worker' }, // a origem IA só nasce pelo worker (gatilho)
+      async (tx) => {
+        await tx.insert(mealPlans).values([
+          { tenantId: T.tenantId, isTemplate: true, titulo: 'Gestação: Plano 1', iaGeracaoId: nova },
+          { tenantId: T.tenantId, isTemplate: true, titulo: 'Gestação: Plano 2', iaGeracaoId: nova },
+          { tenantId: T.tenantId, isTemplate: true, titulo: 'Gestação: Plano antigo', iaGeracaoId: velha },
+          { tenantId: T.tenantId, isTemplate: true, titulo: 'Meu modelo (sem IA)' },
+        ]);
+        await tx.insert(anamnesisTemplates).values([
+          { tenantId: T.tenantId, nome: 'Gestação: Anamnese', schema: { perguntas: [] }, iaGeracaoId: nova },
+          { tenantId: T.tenantId, nome: 'Gestação: Anamnese arquivada', schema: { perguntas: [] }, iaGeracaoId: nova, arquivadoEm: new Date() },
+        ]);
+      },
+      app.db,
+    );
+    // a aprovação é da nutricionista, depois (o modelo da IA nasce sem ela)
+    await withTenant(T.ctx, (tx) => tx.update(mealPlans).set(aprovado).where(eq(mealPlans.titulo, 'Gestação: Plano 1')), app.db);
+    const s = await situacaoDasAreas(T.ctx, app.db);
+    expect(s.hipertensao).toMatchObject({ falhou: 'credencial_invalida', geradoEm: null, pacote: null });
+    expect(s.hipertensao.falhouEm?.toISOString()).toBe(falhou.toISOString());
+    expect(s.gestacao.geradoEm?.toISOString()).toBe('2026-12-24T14:03:00.000Z');
+    expect(s.gestacao.pacote).toEqual({ geracaoId: nova, planos: { total: 2, aprovados: 1 }, anamneses: { total: 1, aprovadas: 0 } }); // o pacote antigo, o modelo sem IA e a anamnese arquivada não entram
   });
 
   it('estadoDaGeracao: só situação; id inválido ou de outro consultório → nulo', async () => {

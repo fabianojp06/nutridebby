@@ -134,7 +134,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
     expect(config.versao).toBeGreaterThanOrEqual(6); // 7 desde a 14B-2 (o aditivo 1.1, abaixo)
     expect(config.ajuda.secoes.find((s) => s.titulo === 'Inteligência artificial (IA)')?.itens).toContain(
-      'Modelos sugeridos pela IA: escolha a área e a IA prepara 2 modelos de plano e 1 de anamnese com os alimentos da sua tabela, sem nenhum dado de paciente.',
+      'Modelos sugeridos pela IA: cada área tem o seu cartão; ao gerar, a IA prepara 2 modelos de plano e 1 de anamnese com os alimentos da sua tabela, sem nenhum dado de paciente.',
     );
     // o alvo da seção (data-guia="modelos-ia", em ModelosIa) entra na lista conferida pelo teste dos alvos acima
     expect(config.passos.map((p) => p.alvo)).toContain('modelos-ia');
