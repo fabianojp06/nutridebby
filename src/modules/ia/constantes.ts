@@ -359,7 +359,8 @@ export const MSG_MODELOS_IA = {
   explicacaoCurta: 'A IA monta 2 planos alimentares e 1 anamnese por área, com os alimentos da sua tabela. Nenhum dado de paciente é enviado e nada é usado com pacientes até você aprovar.',
   continuarUsando: 'Pode continuar usando o sistema e voltar depois.',
   aguarde: (area: string) => `Aguarde o pacote de ${area} terminar.`,
-  situacao: { paraRevisar: 'Para revisar', tudoAprovado: 'Tudo aprovado', naoGerou: 'Não gerou', nuncaGerado: 'Ainda não gerado' },
+  situacao: { paraRevisar: 'Para revisar', tudoAprovado: 'Tudo aprovado', naoGerou: 'Não gerou', nuncaGerado: 'Ainda não gerado', semModelos: 'Sem modelos' },
+  semModelos: 'Os modelos deste pacote foram excluídos ou arquivados. Gere de novo para ter modelos desta área.',
   nenhumDestaArea: 'Nenhum modelo desta área.',
   geradoEmCom: (data: string) => `Gerado em ${data}.`,
   esperamRevisao: (n: number, planos: number, anamneses: number) => {
@@ -371,7 +372,7 @@ export const MSG_MODELOS_IA = {
   jaNaLista: 'Os modelos aprovados aparecem ao criar um plano a partir de modelo.',
   revisarPlanos: (area: string) => `Revisar os planos de ${area}`,
   verAnamnese: (area: string) => `Ver a anamnese de ${area}`,
-  verModelos: (area: string) => `Ver os modelos de ${area}`,
+  verPlanos: (area: string) => `Ver os planos de ${area}`,
   gerarArea: (area: string) => `Gerar modelos de ${area}`,
   gerarDeNovo: (area: string) => `Gerar de novo os modelos de ${area}`,
   tentarDeNovo: (area: string) => `Tentar de novo os modelos de ${area}`,

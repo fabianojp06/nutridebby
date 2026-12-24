@@ -9,7 +9,7 @@ import { GerarAreaForm } from './modelos-ia-form';
 
 const LINK = 'inline-flex min-h-11 items-center rounded-full border border-campo bg-cartao px-5 font-semibold text-texto hover:bg-linha';
 
-type Situacao = 'para_revisar' | 'tudo_aprovado' | 'nao_gerou' | 'nunca';
+type Situacao = 'para_revisar' | 'tudo_aprovado' | 'nao_gerou' | 'nunca' | 'sem_modelos';
 type Cartao = { situacao: Situacao; pendentes: number; planosPendentes: number; anamnesesPendentes: number };
 
 /** A situação de uma área, para o selo e para as ações do cartão (a falha mais nova que o último pacote pronto vale mais). */
@@ -21,6 +21,8 @@ export function cartaoDaArea(s: SituacaoDaArea): Cartao {
   const falhouDepois = s.falhou !== null && (s.geradoEm === null || (s.falhouEm !== null && s.falhouEm > s.geradoEm));
   if (falhouDepois) return { situacao: 'nao_gerou', pendentes, planosPendentes, anamnesesPendentes };
   if (!p) return { situacao: 'nunca', pendentes: 0, planosPendentes: 0, anamnesesPendentes: 0 };
+  // o pacote ficou pronto, mas a nutricionista excluiu os planos e arquivou a anamnese: nada a revisar, nada a usar
+  if (p.planos.total + p.anamneses.total === 0) return { situacao: 'sem_modelos', pendentes: 0, planosPendentes: 0, anamnesesPendentes: 0 };
   return { situacao: pendentes > 0 ? 'para_revisar' : 'tudo_aprovado', pendentes, planosPendentes, anamnesesPendentes };
 }
 
@@ -29,6 +31,7 @@ const SELO: Record<Situacao, { texto: string; classe: string }> = {
   tudo_aprovado: { texto: MSG_MODELOS_IA.situacao.tudoAprovado, classe: 'border-ok bg-ok-fundo text-ok' },
   nao_gerou: { texto: MSG_MODELOS_IA.situacao.naoGerou, classe: 'border-erro bg-erro-fundo text-erro' },
   nunca: { texto: MSG_MODELOS_IA.situacao.nuncaGerado, classe: 'border-borda bg-linha text-suave' },
+  sem_modelos: { texto: MSG_MODELOS_IA.situacao.semModelos, classe: 'border-borda bg-linha text-suave' },
 };
 
 function AreaCartao({ area, s, fuso, bloqueio }: { area: AreaModelosIA; s: SituacaoDaArea; fuso: string; bloqueio: string | null }) {
@@ -36,6 +39,10 @@ function AreaCartao({ area, s, fuso, bloqueio }: { area: AreaModelosIA; s: Situa
   const c = cartaoDaArea(s);
   const p = s.pacote;
   const total = p ? p.planos.total + p.anamneses.total : 0;
+  const temPlanos = (p?.planos.total ?? 0) > 0;
+  const temAnamneses = (p?.anamneses.total ?? 0) > 0;
+  // os modelos que esperam revisão aparecem também depois de uma falha: são do pacote anterior, e continuam esperando
+  const mostraPendentes = c.pendentes > 0 && (c.situacao === 'para_revisar' || c.situacao === 'nao_gerou');
   const idTitulo = `modelos-ia-area-${area}`;
   return (
     <li>
@@ -51,27 +58,34 @@ function AreaCartao({ area, s, fuso, bloqueio }: { area: AreaModelosIA; s: Situa
         )}
         {p && s.geradoEm && c.situacao !== 'nao_gerou' && <p>{MSG_MODELOS_IA.geradoEmCom(formatarDataNoFuso(s.geradoEm, fuso))}</p>}
         {p && s.geradoEm && c.situacao === 'nao_gerou' && <p className="text-suave">{`Último pacote pronto: ${formatarDataNoFuso(s.geradoEm, fuso)}.`}</p>}
-        {c.situacao === 'para_revisar' && (
+        {mostraPendentes && (
           <p>
             <strong>{MSG_MODELOS_IA.esperamRevisao(c.pendentes, c.planosPendentes, c.anamnesesPendentes)}</strong>{' '}
             {total > c.pendentes && MSG_MODELOS_IA.aprovadosDe(total - c.pendentes, total)}
           </p>
         )}
         {c.situacao === 'tudo_aprovado' && <p>{MSG_MODELOS_IA.jaNaLista}</p>}
+        {c.situacao === 'sem_modelos' && <p>{MSG_MODELOS_IA.semModelos}</p>}
         {c.situacao === 'nunca' && <p className="text-suave">{MSG_MODELOS_IA.nenhumDestaArea}</p>}
         <div className="mt-auto flex flex-wrap items-start gap-2 pt-1">
-          {c.situacao === 'para_revisar' && (
+          {mostraPendentes ? (
             <>
               {c.planosPendentes > 0 && <Link className={LINK} href="/painel/planos/modelos" aria-label={MSG_MODELOS_IA.revisarPlanos(rotulo)}>Revisar os planos</Link>}
               {c.anamnesesPendentes > 0 && <Link className={LINK} href="/painel/anamnese/modelos" aria-label={MSG_MODELOS_IA.verAnamnese(rotulo)}>Ver a anamnese</Link>}
             </>
+          ) : (
+            (c.situacao === 'tudo_aprovado' || c.situacao === 'nao_gerou') && (
+              <>
+                {temPlanos && <Link className={LINK} href="/painel/planos/modelos" aria-label={MSG_MODELOS_IA.verPlanos(rotulo)}>Ver os planos</Link>}
+                {temAnamneses && <Link className={LINK} href="/painel/anamnese/modelos" aria-label={MSG_MODELOS_IA.verAnamnese(rotulo)}>Ver a anamnese</Link>}
+              </>
+            )
           )}
-          {c.situacao === 'tudo_aprovado' && <Link className={LINK} href="/painel/planos/modelos" aria-label={MSG_MODELOS_IA.verModelos(rotulo)}>Ver os modelos</Link>}
           <GerarAreaForm
             area={area}
             rotulo={c.situacao === 'nunca' ? 'Gerar modelos' : c.situacao === 'nao_gerou' ? 'Tentar de novo' : 'Gerar de novo'}
             nome={c.situacao === 'nunca' ? MSG_MODELOS_IA.gerarArea(rotulo) : c.situacao === 'nao_gerou' ? MSG_MODELOS_IA.tentarDeNovo(rotulo) : MSG_MODELOS_IA.gerarDeNovo(rotulo)}
-            principal={c.situacao === 'nunca' || c.situacao === 'nao_gerou'}
+            principal={c.situacao === 'nunca' || c.situacao === 'nao_gerou' || c.situacao === 'sem_modelos'}
             desligado={bloqueio}
           />
         </div>

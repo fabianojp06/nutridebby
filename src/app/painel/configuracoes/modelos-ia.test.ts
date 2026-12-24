@@ -101,6 +101,43 @@ describe('os cartões: cada área mostra só a sua situação', () => {
     expect(c).toContain('[Gerar gestacao|Gerar de novo|Gerar de novo os modelos de Gestação|]');
   });
 
+  it('achado da revisão: pacote pronto sem nenhum modelo (apagados/arquivados) não é "Tudo aprovado"', async () => {
+    expect(cartaoDaArea(area({ geradoEm: new Date('2026-12-22T15:00:00Z'), pacote: pacote(0, 0, 0, 0) })).situacao).toBe('sem_modelos');
+    const s = vazia();
+    s.esportiva = area({ geradoEm: new Date('2026-10-16T14:00:00Z'), pacote: pacote(0, 0, 0, 0) });
+    situacao.mockResolvedValue(s);
+    const c = cartao(await html(), 'esportiva');
+    expect(c).toContain('Sem modelos');
+    expect(c).toContain(MSG_MODELOS_IA.semModelos);
+    expect(c).not.toContain('Tudo aprovado');
+    expect(c).not.toContain('href="/painel/');
+    expect(c).toContain('[Gerar esportiva|Gerar de novo|Gerar de novo os modelos de Nutrição esportiva|]');
+  });
+
+  it('achado da revisão: depois de uma falha, os modelos do pacote anterior que esperam revisão continuam com contagem e atalho', async () => {
+    const s = vazia();
+    s.diabetes = area({ geradoEm: new Date('2026-12-22T15:00:00Z'), pacote: pacote(0, 2, 1, 1), falhou: 'resposta_invalida', falhouEm: new Date('2026-12-24T14:00:00Z') });
+    situacao.mockResolvedValue(s);
+    const c = cartao(await html(), 'diabetes');
+    expect(c).toContain('Não gerou');
+    expect(c).toContain('2 modelos esperam a sua revisão: 2 planos.');
+    expect(c).toContain('href="/painel/planos/modelos"');
+    expect(c).not.toContain('href="/painel/anamnese/modelos"');
+    expect(c).toContain('[Gerar diabetes|Tentar de novo|');
+  });
+
+  it('achado da revisão: "Tudo aprovado" só leva ao que existe (só anamnese → só o atalho da anamnese)', async () => {
+    const s = vazia();
+    s.idosos = area({ geradoEm: new Date('2026-12-22T15:00:00Z'), pacote: pacote(0, 0, 1, 1) });
+    s.vegetariana = area({ geradoEm: new Date('2026-12-22T15:00:00Z'), pacote: pacote(2, 2, 0, 0) });
+    situacao.mockResolvedValue(s);
+    const h = await html();
+    expect(cartao(h, 'idosos')).toContain('href="/painel/anamnese/modelos"');
+    expect(cartao(h, 'idosos')).not.toContain('href="/painel/planos/modelos"');
+    expect(cartao(h, 'vegetariana')).toContain('href="/painel/planos/modelos"');
+    expect(cartao(h, 'vegetariana')).not.toContain('href="/painel/anamnese/modelos"');
+  });
+
   it('esperamRevisao: singular e plural', () => {
     expect(MSG_MODELOS_IA.esperamRevisao(3, 2, 1)).toBe('3 modelos esperam a sua revisão: 2 planos e 1 anamnese.');
     expect(MSG_MODELOS_IA.esperamRevisao(1, 0, 1)).toBe('1 modelo espera a sua revisão: 1 anamnese.');
