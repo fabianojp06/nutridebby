@@ -14,7 +14,7 @@ import { custoMaximoDaPrimeiraVolta, ErroNoLaco, rodarLaco, type FimDoLaco } fro
 import { RepetirIaError, type FimDoJob } from './leitura-job';
 import { motivoDoErro, type DepsJobAssistente } from './modelos-job';
 import { estadoIaComPaciente } from './modo';
-import { lerPlanoIa, SCHEMA_PLANO_IA } from './plano-ia';
+import { lerPlanoIa, resumoDescartes, SCHEMA_PLANO_IA } from './plano-ia';
 import { MAX_TOKENS_VOLTA } from './precos';
 import { montarPedidoDoRascunho, validarMetas, type MetasDoRascunho } from './rascunho-dados';
 import type { ResultadoRascunho } from './tipos';
@@ -201,7 +201,8 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
   const lido = lerPlanoIa(fim.texto, cat);
   const valido = lido.ok ? lido.plano : null;
   const plano = valido && valido.refeicoes.length ? { ...valido, metaKcal: metas.metaKcal } : null;
-  const recusa = lido.ok ? (valido && valido.refeicoes.length ? null : 'plano_sem_refeicoes') : lido.recusa;
+  const recusa = lido.ok ? (valido && valido.refeicoes.length ? null : `plano_sem_refeicoes:${resumoDescartes(lido.descartes)}`) : lido.recusa;
+  const descartes = lido.ok ? resumoDescartes(lido.descartes) : null;
   const ultimo = fim;
 
   // (6) grava com o acerto, com as MESMAS travas do portão (paciente FOR SHARE → tenant FOR SHARE → tarefa FOR UPDATE →
@@ -237,7 +238,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
   logger.info(
     {
       tarefaId: t.id, tenantId: d.tenantId, finalidade: 'rascunho', modelo, promptVersao: t.promptVersao, voltas: fim.voltas, tokensEntrada: fim.uso.entrada, tokensSaida: fim.uso.saida,
-      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, motivo, recusa, requestId: fim.requestId,
+      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, descartes, motivo, recusa, requestId: fim.requestId,
     },
     'rascunho de plano pela IA',
   );

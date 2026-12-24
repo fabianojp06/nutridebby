@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { novoCatalogo } from './ferramentas-alimentos';
-import { lerPlanoIa, limparTexto, validarPlanoIa } from './plano-ia';
+import { lerPlanoIa, limparTexto, normalizarHorario, resumoDescartes, validarPlanoIa } from './plano-ia';
 
 const alimento = (n: number, extra: Partial<AlimentoEncontrado> = {}): AlimentoEncontrado => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, nome: `Alimento ${n}`, nomeOriginal: null, grupo: 'G', fonte: 'taco', origem: 'TACO', micros: {},
@@ -102,6 +102,42 @@ describe('lerPlanoIa (diagnóstico, RNF-104): o motivo da recusa é só um códi
     expect(lerPlanoIa(plano({ orientacoes: 'x'.repeat(2001) }), cat)).toEqual({ ok: false, recusa: 'orientacoes_longas' });
     const demais = plano({ refeicoes: [{ nome: 'A', horario: '12:00', itens: Array.from({ length: 201 }, () => item('A1', 10)) }] });
     expect(lerPlanoIa(demais, cat)).toEqual({ ok: false, recusa: 'itens_demais:201' });
+  });
+});
+
+describe('horário e descartes (diagnóstico, RNF-104): variações óbvias de horário passam; o que sai é contado por motivo', () => {
+  const cat = catalogo(alimento(1));
+  const plano = (refeicoes: object[]) => ({ titulo: 'T', meta_kcal: null, orientacoes: '', refeicoes });
+  const ref = (horario: string, itens: object[] = [item('A1', 100)], nome = 'Almoço') => ({ nome, horario, itens });
+
+  it('normalizarHorario: 7:30, 07h30, 07.30, 7h30 e 07:30:00 viram HH:MM; o resto não é horário', () => {
+    for (const h of ['7:30', '07h30', '07.30', '7h30', ' 07:30:00 ', '07 : 30']) expect(normalizarHorario(h), h).toBe('07:30');
+    for (const h of ['25:00', '7:60', 'manhã', '', '07:30–08:00', '730']) expect(normalizarHorario(h), h).toBeNull();
+  });
+
+  it('o plano com horários soltos é aceito e gravado em HH:MM', () => {
+    const l = lerPlanoIa(plano([ref('7:30'), ref('12h00', [item('A1', 100)], 'Almoço'), ref('19.45', [item('A1', 100)], 'Jantar')]), cat);
+    expect(l.ok && l.plano.refeicoes.map((r) => r.horario)).toEqual(['07:30', '12:00', '19:45']);
+    expect(l.ok && l.descartes).toEqual({});
+  });
+
+  it('conta, por motivo, o que saiu: horário, nome, alimento, gramas, medida, substituição e refeição sem principal', () => {
+    const l = lerPlanoIa(
+      plano([
+        ref('manhã'),
+        ref('08:00', [item('A1', 100)], 'x'.repeat(61)),
+        ref('09:00', [item('A99', 100), item('A1', 6000), item('A1', 10, { medida: { indice: 9, quantidade: 1 } })], 'Lanche'),
+        ref('12:00', [item('A1', 100), item('A1', 50, { substitui: 7 })], 'Almoço'),
+      ]),
+      cat,
+    );
+    expect(l.ok && l.descartes).toEqual({ refeicao_horario: 1, refeicao_nome: 1, item_alimento: 1, item_gramas: 1, item_medida: 1, refeicao_sem_principal: 1, item_substitui: 1 });
+    expect(l.ok && l.plano.refeicoes).toHaveLength(1);
+  });
+
+  it('resumoDescartes: chave=contagem, ou "vazio"; nunca texto do modelo', () => {
+    expect(resumoDescartes({ item_alimento: 3, refeicao_horario: 1 })).toBe('item_alimento=3,refeicao_horario=1');
+    expect(resumoDescartes({})).toBe('vazio');
   });
 });
 
