@@ -118,7 +118,7 @@ export async function situacaoDasAreas(ctx: TenantContext, db: Db = getDb()): Pr
         ? await tx
             .select({ geracao: anamnesisTemplates.iaGeracaoId, total: count(), aprovadas: count(anamnesisTemplates.aprovadoEm) })
             .from(anamnesisTemplates)
-            .where(and(inArray(anamnesisTemplates.iaGeracaoId, ids), isNull(anamnesisTemplates.arquivadoEm)))
+            .where(and(eq(anamnesisTemplates.finalidade, 'anamnese'), inArray(anamnesisTemplates.iaGeracaoId, ids), isNull(anamnesisTemplates.arquivadoEm))) // RN-520: o pacote só grava modelo de anamnese
             .groupBy(anamnesisTemplates.iaGeracaoId)
         : [];
       return { ultimas, prontas, planos, anamneses };

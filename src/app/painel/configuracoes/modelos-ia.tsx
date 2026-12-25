@@ -27,11 +27,11 @@ export function cartaoDaArea(s: SituacaoDaArea): Cartao {
 }
 
 const SELO: Record<Situacao, { texto: string; classe: string }> = {
-  para_revisar: { texto: MSG_MODELOS_IA.situacao.paraRevisar, classe: 'border-aviso bg-aviso-fundo text-aviso' },
-  tudo_aprovado: { texto: MSG_MODELOS_IA.situacao.tudoAprovado, classe: 'border-ok bg-ok-fundo text-ok' },
-  nao_gerou: { texto: MSG_MODELOS_IA.situacao.naoGerou, classe: 'border-erro bg-erro-fundo text-erro' },
-  nunca: { texto: MSG_MODELOS_IA.situacao.nuncaGerado, classe: 'border-borda bg-linha text-suave' },
-  sem_modelos: { texto: MSG_MODELOS_IA.situacao.semModelos, classe: 'border-borda bg-linha text-suave' },
+  para_revisar: { texto: MSG_MODELOS_IA.situacao.paraRevisar, classe: 'border border-aviso bg-aviso-fundo text-aviso' },
+  tudo_aprovado: { texto: MSG_MODELOS_IA.situacao.tudoAprovado, classe: 'border border-ok bg-ok-fundo text-ok' },
+  nao_gerou: { texto: MSG_MODELOS_IA.situacao.naoGerou, classe: 'border border-erro bg-erro-fundo text-erro' },
+  nunca: { texto: MSG_MODELOS_IA.situacao.nuncaGerado, classe: 'border border-borda bg-linha text-suave' },
+  sem_modelos: { texto: MSG_MODELOS_IA.situacao.semModelos, classe: 'border border-borda bg-linha text-suave' },
 };
 
 function AreaCartao({ area, s, fuso, bloqueio }: { area: AreaModelosIA; s: SituacaoDaArea; fuso: string; bloqueio: string | null }) {
@@ -49,7 +49,7 @@ function AreaCartao({ area, s, fuso, bloqueio }: { area: AreaModelosIA; s: Situa
       <article aria-labelledby={idTitulo} className="flex h-full flex-col gap-2 rounded-2xl border border-borda bg-cartao p-3">
         <header className="flex flex-wrap items-start justify-between gap-2">
           <h4 id={idTitulo} className="font-titulo text-base font-semibold">{rotulo}</h4>
-          <span className={`rounded-full border px-2 text-sm font-semibold ${SELO[c.situacao].classe}`}>{SELO[c.situacao].texto}</span>
+          <span className={`rounded-full px-2 text-sm font-semibold ${SELO[c.situacao].classe}`}>{SELO[c.situacao].texto}</span>
         </header>
         {c.situacao === 'nao_gerou' && (
           <p>
