@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { caracteres } from '@/lib/text';
+import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { gramasDaMedida, QTD_MEDIDA_MAX } from '@/modules/alimentos/medidas-constantes';
 import { lerQuantidade } from '@/modules/plano-alimentar/calculo';
 import { MAX_ITENS_RASCUNHO_IA, MAX_REFEICOES_RASCUNHO_IA, MAX_TEXTO, META_MAX, META_MIN } from '@/modules/plano-alimentar/constantes';
@@ -171,6 +172,7 @@ export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlan
       if (!v.ok) {
         descartados++;
         contar(descartes, `item_${v.motivo}`);
+        if (v.motivo === 'alimento') contar(descartes, `id_${formaDoCodigo(it.alimento)}`);
         return;
       }
       novoIndice.set(pos + 1, itens.length);
@@ -182,6 +184,7 @@ export function lerPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): LeituraDoPlan
       const v = lerItem(it, cat);
       if (principal === undefined || !v.ok) {
         descartados++;
+        if (!v.ok && v.motivo === 'alimento') contar(descartes, `id_${formaDoCodigo(it.alimento)}`);
         contar(descartes, principal === undefined ? 'item_substitui' : `item_${v.ok ? 'x' : v.motivo}`);
         return;
       }
@@ -210,9 +213,22 @@ export function validarPlanoIa(bruto: unknown, cat: CatalogoDaTarefa): PlanoIa |
 
 
 
+/**
+ * O alimento pelo código local ("A7"). Aceita as variações óbvias do mesmo código ("a7", " A 7 ", "A07", "7"): só vale se o
+ * resultado existir no catálogo da tarefa (nunca inventa alimento).
+ */
+export function alimentoDoCodigo(cat: CatalogoDaTarefa, bruto: string): AlimentoEncontrado | undefined {
+  const exato = cat.porLocal.get(bruto);
+  if (exato) return exato;
+  const m = /^A?0*(\d+)$/.exec(bruto.trim().toUpperCase().replace(/\s+/g, ''));
+  return m ? cat.porLocal.get(`A${m[1]}`) : undefined;
+}
+/** A FORMA de um código recusado, sem o conteúdo: letras viram "a", dígitos "9", o resto "_" ("A12" → "a9"; um uuid → "9a9a9"). */
+export const formaDoCodigo = (s: string): string => s.slice(0, 40).replace(/[A-Za-z]+/g, 'a').replace(/\d+/g, '9').replace(/[^a9]+/g, '_').slice(0, 10) || 'vazio';
+
 /** Com medida, os gramas são do sistema (quantidade × gramas da medida); os do modelo são ignorados. */
 function lerItem(it: ItemBruto, cat: CatalogoDaTarefa): { ok: true; item: ItemIa } | { ok: false; motivo: 'alimento' | 'medida' | 'gramas' } {
-  const a = cat.porLocal.get(it.alimento);
+  const a = alimentoDoCodigo(cat, it.alimento);
   if (!a) return { ok: false, motivo: 'alimento' };
   if (it.medida) {
     const m = a.medidas[it.medida.indice - 1];

@@ -34,7 +34,7 @@ describe('lerPacoteComRecusa (diagnóstico, RNF-104): o motivo é um código, nu
     const ruim = JSON.stringify({ planos: [plano(), plano({ titulo: '' })], anamnese });
     expect(lerPacoteComRecusa(ruim, cat)).toEqual({ ok: false, recusa: 'plano_2:titulo_vazio' });
     const vazio = JSON.stringify({ planos: [plano({ refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [{ alimento: 'A99', gramas: 100, medida: null, substitui: null }] }] }), plano()], anamnese });
-    expect(lerPacoteComRecusa(vazio, cat)).toEqual({ ok: false, recusa: 'plano_1:sem_refeicoes:item_alimento=1,refeicao_sem_principal=1' });
+    expect(lerPacoteComRecusa(vazio, cat)).toEqual({ ok: false, recusa: 'plano_1:sem_refeicoes:item_alimento=1,id_a9=1,refeicao_sem_principal=1' });
   });
 
   it('anamnese inválida: só os nomes dos campos com erro', () => {

@@ -28,6 +28,12 @@ export const buscaDoTenant =
 
 const MEDIDAS_POR_ALIMENTO = 5;
 
+/** Diagnóstico (RNF-104): quantas vezes a IA usou cada ferramenta, só números (nada do que ela buscou ou calculou). */
+export type UsoDasFerramentas = { buscas: number; vazias: number; calculos: number; erros: number };
+export const novoUso = (): UsoDasFerramentas => ({ buscas: 0, vazias: 0, calculos: 0, erros: 0 });
+/** "b6/v1/c4/e2": 6 buscas (1 sem resultado), 4 cálculos e 2 erros devolvidos à IA. */
+export const resumoDoUso = (u: UsoDasFerramentas): string => `b${u.buscas}/v${u.vazias}/c${u.calculos}/e${u.erros}`;
+
 export const FERRAMENTAS_ALIMENTOS: readonly FerramentaIA[] = [
   {
     nome: 'buscar_alimentos',
@@ -149,4 +155,15 @@ export async function executarFerramenta(c: ChamadaFerramenta, cat: CatalogoDaTa
     };
   }
   return { conteudo: 'ferramenta desconhecida', erro: true };
+}
+
+/** `executarFerramenta` contando o uso (só números), para o log de diagnóstico de uma resposta recusada. */
+export async function executarContando(c: ChamadaFerramenta, cat: CatalogoDaTarefa, buscar: BuscaAlimentos, uso: UsoDasFerramentas): Promise<{ conteudo: string; erro?: true }> {
+  const r = await executarFerramenta(c, cat, buscar);
+  if (c.nome === 'buscar_alimentos') {
+    uso.buscas++;
+    if (!r.erro && r.conteudo === '[]') uso.vazias++;
+  } else if (c.nome === 'calcular_plano') uso.calculos++;
+  if (r.erro) uso.erros++;
+  return r;
 }

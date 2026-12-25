@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { novoCatalogo } from './ferramentas-alimentos';
-import { lerPlanoIa, limparTexto, normalizarHorario, resumoDescartes, validarPlanoIa } from './plano-ia';
+import { alimentoDoCodigo, formaDoCodigo, lerPlanoIa, limparTexto, normalizarHorario, resumoDescartes, validarPlanoIa } from './plano-ia';
 
 const alimento = (n: number, extra: Partial<AlimentoEncontrado> = {}): AlimentoEncontrado => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, nome: `Alimento ${n}`, nomeOriginal: null, grupo: 'G', fonte: 'taco', origem: 'TACO', micros: {},
@@ -131,13 +131,38 @@ describe('horário e descartes (diagnóstico, RNF-104): variações óbvias de h
       ]),
       cat,
     );
-    expect(l.ok && l.descartes).toEqual({ refeicao_horario: 1, refeicao_nome: 1, item_alimento: 1, item_gramas: 1, item_medida: 1, refeicao_sem_principal: 1, item_substitui: 1 });
+    expect(l.ok && l.descartes).toEqual({ refeicao_horario: 1, refeicao_nome: 1, item_alimento: 1, id_a9: 1, item_gramas: 1, item_medida: 1, refeicao_sem_principal: 1, item_substitui: 1 });
     expect(l.ok && l.plano.refeicoes).toHaveLength(1);
   });
 
   it('resumoDescartes: chave=contagem, ou "vazio"; nunca texto do modelo', () => {
     expect(resumoDescartes({ item_alimento: 3, refeicao_horario: 1 })).toBe('item_alimento=3,refeicao_horario=1');
     expect(resumoDescartes({})).toBe('vazio');
+  });
+});
+
+describe('código do alimento (A1, A2…): variações óbvias valem; o que não existe no catálogo continua recusado', () => {
+  const cat = catalogo(alimento(1), alimento(2), alimento(3));
+  it('alimentoDoCodigo: a7, " A 7 ", A07 e 7 são o A7; nada inventa alimento', () => {
+    for (const c of ['A2', 'a2', ' A 2 ', 'A02', '2', '02']) expect(alimentoDoCodigo(cat, c)?.id, c).toBe(alimento(2).id);
+    for (const c of ['A9', '9', 'A0', '', 'arroz', 'A2x', alimento(2).id]) expect(alimentoDoCodigo(cat, c), c).toBeUndefined();
+  });
+  it('um plano com os códigos em outro formato é aceito, e os itens apontam para o alimento certo', () => {
+    const p = validarPlanoIa({ titulo: 'T', meta_kcal: null, orientacoes: '', refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [item('a1', 100), item('3', 50), item('A 02', 20)] }] }, cat);
+    expect(p?.refeicoes[0].itens.map((i) => i.foodId)).toEqual([alimento(1).id, alimento(3).id, alimento(2).id]);
+    expect(p?.descartados).toBe(0);
+  });
+  it('formaDoCodigo: só a forma (letras → a, dígitos → 9), nunca o conteúdo', () => {
+    expect(formaDoCodigo('A12')).toBe('a9');
+    expect(formaDoCodigo('Arroz integral cozido')).toBe('a_a_a');
+    expect(formaDoCodigo(alimento(2).id)).toMatch(/^[a9_]+$/);
+    expect(formaDoCodigo('')).toBe('vazio');
+    expect(formaDoCodigo('7')).toBe('9');
+  });
+  it('recusa por alimento fora do catálogo: a contagem traz a forma do código, não o código', () => {
+    const l = lerPlanoIa({ titulo: 'T', meta_kcal: null, orientacoes: '', refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [item('Arroz branco', 100), item('Feijão', 50), item('A44', 20)] }] }, cat);
+    expect(l.ok && resumoDescartes(l.descartes)).toBe('item_alimento=3,id_a_a=2,id_a9=1,refeicao_sem_principal=1');
+    expect(JSON.stringify(l)).not.toContain('Arroz');
   });
 });
 
