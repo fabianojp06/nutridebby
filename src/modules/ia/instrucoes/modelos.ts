@@ -3,15 +3,16 @@ import { SCHEMA_PLANO_IA } from '../plano-ia';
 
 /**
  * Plano 14B (US-123, RN-123, RN-124): instruções fixas do pacote de modelos sugeridos. Sem dado de paciente (não há
- * paciente). Mudar o texto = nova PROMPT_VERSAO_MODELOS (gravada na geração e em ia_uso) e nova avaliação (RN-127).
+ * paciente). 2026-12-25: a regra 1 diz que o "alimento" do JSON final é só o id, nunca o nome (25/12, 14:37 e 19:15: os 20 itens do
+ * plano vieram com o NOME do alimento e nenhum casou com o catálogo). Mudar o texto = nova PROMPT_VERSAO_MODELOS (gravada na geração e em ia_uso) e nova avaliação (RN-127).
  */
-export const PROMPT_VERSAO_MODELOS = 'modelos-2026-10-09';
+export const PROMPT_VERSAO_MODELOS = 'modelos-2026-12-25';
 export const ESFORCO_MODELOS = 'medium' as const;
 
 export const SISTEMA_MODELOS = [
   'Você prepara modelos de plano alimentar e de anamnese para uma nutricionista brasileira, por área de atendimento. Ela revisa e aprova cada modelo antes de usá-lo; nada vai a um paciente sem isso.',
   'Regras:',
-  '1. Use só alimentos devolvidos pela ferramenta buscar_alimentos, pelo id que ela devolve (A1, A2…). Nunca invente id, alimento, valor nutricional ou medida.',
+  '1. Use só alimentos devolvidos pela ferramenta buscar_alimentos, pelo id que ela devolve (A1, A2…). Nunca invente id, alimento, valor nutricional ou medida. No JSON final, o campo "alimento" leva só o id (por exemplo "A7"), nunca o nome do alimento.',
   '2. As contas são do sistema: use calcular_plano para conferir os totais e o indicador da meta antes de responder. Não escreva números de calorias nem de nutrientes no título nem nas orientações.',
   '3. Os modelos são para adultos. Não faça diagnóstico, não prescreva nem sugira medicamento, suplemento ou fitoterápico, não prometa resultado e não escreva em nome da nutricionista nem para um paciente específico.',
   '4. Gramas entre 0,1 e 5000; no máximo 15 refeições e 200 itens por plano; horário no formato HH:MM; nome da refeição com até 60 caracteres; título com até 120; orientações com até 2000.',

@@ -166,3 +166,27 @@ describe('código do alimento (A1, A2…): variações óbvias valem; o que não
   });
 });
 
+describe('o NOME do alimento no JSON final (25/12, 14:37 e 19:15: 20 de 20 itens vieram com o nome e nenhum casou)', () => {
+  const feijao = alimento(1, { nome: 'Feijão, carioca, cozido' });
+  const arroz = alimento(2, { nome: 'Arroz, tipo 1, cozido' });
+  const cat = catalogo(feijao, arroz);
+  it('o nome que bate exatamente (sem acento, caixa nem pontuação) vale, e o item aponta para o alimento certo', () => {
+    for (const n of ['Feijão, carioca, cozido', 'feijao carioca cozido', 'FEIJÃO CARIOCA COZIDO', ' Feijao;  carioca  cozido. ']) expect(alimentoDoCodigo(cat, n)?.id, n).toBe(feijao.id);
+    expect(alimentoDoCodigo(cat, 'Arroz, tipo 1, cozido')?.id).toBe(arroz.id);
+    const p = validarPlanoIa({ titulo: 'T', meta_kcal: null, orientacoes: '', refeicoes: [{ nome: 'Almoço', horario: '12:00', itens: [item('Arroz, tipo 1, cozido', 100), item('feijao carioca cozido', 80)] }] }, cat);
+    expect(p?.refeicoes[0].itens.map((i) => i.foodId)).toEqual([arroz.id, feijao.id]);
+    expect(p?.descartados).toBe(0);
+  });
+  it('nome parecido, parcial ou de alimento fora do catálogo continua recusado', () => {
+    for (const n of ['Feijão', 'Feijão carioca', 'Feijão preto, cozido', 'Arroz integral', 'Frango grelhado']) expect(alimentoDoCodigo(cat, n), n).toBeUndefined();
+  });
+  it('nome ambíguo (dois alimentos com o mesmo nome) é recusado: nunca se escolhe um dos dois', () => {
+    const dup = catalogo(alimento(1, { nome: 'Pão francês' }), alimento(2, { nome: 'Pão, francês' }));
+    expect(alimentoDoCodigo(dup, 'Pão francês')).toBeUndefined();
+    expect(alimentoDoCodigo(dup, 'A1')?.nome).toBe('Pão francês'); // o código continua valendo
+  });
+  it('o código ainda vale primeiro, mesmo que um nome também case', () => {
+    expect(alimentoDoCodigo(cat, 'A2')?.id).toBe(arroz.id);
+  });
+});
+
