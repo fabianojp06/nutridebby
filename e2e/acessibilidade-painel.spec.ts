@@ -268,11 +268,9 @@ async function modeloSugeridoSemAprovacao(page: Page): Promise<string> {
   const id = await achar();
   if (id) return id;
   await page.goto('/painel/configuracoes');
-  const area = page.getByLabel('Área');
-  if (await area.isVisible()) {
-    await area.selectOption('idosos');
-    await page.getByRole('button', { name: 'Gerar modelos' }).click();
-  }
+  // (24/12/2026: um botão por área; desligado enquanto outro pacote está em preparo, caso em que só se espera)
+  const gerar = page.getByRole('button', { name: /^(Gerar modelos|Gerar de novo os modelos|Tentar de novo os modelos) de Pessoas idosas$/ });
+  if (await gerar.isEnabled()) await gerar.click();
   let achado: string | null = null;
   await expect.poll(async () => (achado = await achar()), { timeout: 120_000, intervals: [3_000] }).not.toBeNull();
   return achado!;

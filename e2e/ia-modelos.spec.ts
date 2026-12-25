@@ -15,9 +15,10 @@ test('US-123: pacote de Diabetes → marca → aprovar → aparece em "Criar a p
   await expect(nutri.getByRole('heading', { name: 'Modelos sugeridos pela IA' })).toBeVisible();
   // um pacote por consultório (RN-103): se outro (o axe do painel, outra execução) estiver em preparo, o formulário volta
   // sozinho quando ele terminar (EstadoTarefa)
-  await expect(nutri.getByLabel('Área')).toBeVisible({ timeout: 90_000 });
-  await nutri.getByLabel('Área').selectOption('diabetes');
-  await nutri.getByRole('button', { name: 'Gerar modelos' }).click();
+  // (24/12/2026: um botão por área, nos cartões; enquanto outro pacote está em preparo, todos ficam desligados)
+  const gerar = nutri.getByRole('button', { name: /^(Gerar modelos|Gerar de novo os modelos|Tentar de novo os modelos) de Diabetes$/ });
+  await expect(gerar).toBeEnabled({ timeout: 90_000 });
+  await gerar.click();
   // correção da revisão da T5 (Important): a seção é a última da página; a âncora e o foco levam a confirmação à tela.
   // Checar logo depois do clique: o sandbox termina em segundos e a primeira consulta da situação é em 3 s.
   await expect(nutri).toHaveURL(/\/painel\/configuracoes\?modelos=pedido#modelos-ia$/);
@@ -27,7 +28,7 @@ test('US-123: pacote de Diabetes → marca → aprovar → aparece em "Criar a p
   // o andamento acompanha sozinho (EstadoTarefa) e a página recarrega quando o pacote fica pronto. O banco do E2E é
   // reaproveitado: a linha "Diabetes — Gerado em" pode vir de uma execução anterior, então espera o fim DESTE pacote
   await expect(gerando).toBeHidden({ timeout: 90_000 });
-  await expect(nutri.getByText(/Diabetes — Gerado em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
+  await expect(nutri.getByRole('article', { name: 'Diabetes' }).getByText(/Gerado em \d{2}\/\d{2}\/\d{4}\./)).toBeVisible();
   await nutri.goto('/painel/planos/modelos');
   // exato: o guia de Modelos, desenhado na página (escondido), cita a marca no meio de uma frase
   await expect(nutri.getByText('Sugestão da IA — revise', { exact: true }).first()).toBeVisible();

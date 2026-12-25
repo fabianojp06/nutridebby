@@ -350,6 +350,40 @@ export const MSG_MODELOS_IA = {
   gerando: (area: string) => `Gerando os modelos de ${area}… isso leva alguns minutos.`,
   umPorVez: 'Já há um pacote de modelos em preparo. Aguarde terminar.',
   falha: 'Não foi possível gerar os modelos agora. Tente de novo em alguns minutos.',
+  /** Tela por área (24/12/2026): os três passos, o cartão de cada área e a falha na área a que ela pertence. */
+  passos: [
+    { titulo: 'Gerar', texto: 'Escolha a área. Leva alguns minutos.' },
+    { titulo: 'Revisar', texto: 'Confira alimentos, quantidades e textos.' },
+    { titulo: 'Aprovar', texto: 'Aprovado, o modelo é seu e vira opção ao criar um plano.' },
+  ],
+  explicacaoCurta: 'A IA monta 2 planos alimentares e 1 anamnese por área, com os alimentos da sua tabela. Nenhum dado de paciente é enviado e nada é usado com pacientes até você aprovar.',
+  continuarUsando: 'Pode continuar usando o sistema e voltar depois.',
+  aguarde: (area: string) => `Aguarde o pacote de ${area} terminar.`,
+  situacao: { paraRevisar: 'Para revisar', tudoAprovado: 'Tudo aprovado', naoGerou: 'Não gerou', nuncaGerado: 'Ainda não gerado', semModelos: 'Sem modelos' },
+  semModelos: 'Os modelos deste pacote foram excluídos ou arquivados. Gere de novo para ter modelos desta área.',
+  nenhumDestaArea: 'Nenhum modelo desta área.',
+  geradoEmCom: (data: string) => `Gerado em ${data}.`,
+  esperamRevisao: (n: number, planos: number, anamneses: number) => {
+    const parte = (q: number, um: string, varios: string) => (q ? `${q} ${q === 1 ? um : varios}` : '');
+    const lista = [parte(planos, 'plano', 'planos'), parte(anamneses, 'anamnese', 'anamneses')].filter(Boolean).join(' e ');
+    return `${n} ${n === 1 ? 'modelo espera' : 'modelos esperam'} a sua revisão: ${lista}.`;
+  },
+  aprovadosDe: (aprovados: number, total: number) => `${aprovados} de ${total} aprovados.`,
+  jaNaLista: 'Os modelos aprovados aparecem ao criar um plano a partir de modelo.',
+  revisarPlanos: (area: string) => `Revisar os planos de ${area}`,
+  verAnamnese: (area: string) => `Ver a anamnese de ${area}`,
+  verPlanos: (area: string) => `Ver os planos de ${area}`,
+  gerarArea: (area: string) => `Gerar modelos de ${area}`,
+  gerarDeNovo: (area: string) => `Gerar de novo os modelos de ${area}`,
+  tentarDeNovo: (area: string) => `Tentar de novo os modelos de ${area}`,
+  gerarDeNovoAviso: 'Gerar de novo cria um pacote novo. O anterior continua na lista.',
+  ultimaTentativa: (quando: string) => `A última tentativa, em ${quando}, não funcionou.`,
+  motivo: (m: MotivoFalha | null): string => {
+    if (m === 'cota') return MSG_IA.cotaAcabou;
+    if (m === 'teto_plataforma' || m === 'ia_desligada') return MSG_IA.indisponivel;
+    if (m === 'resposta_invalida' || m === 'recusa' || m === 'limite_voltas' || m === 'limite_custo') return 'A IA devolveu um pacote fora do formato esperado e nada foi salvo. Pode tentar de novo.';
+    return 'A IA estava fora do ar nesse momento. Pode tentar de novo.';
+  },
   /** novo (desvio 13): área fora da lista (formulário adulterado). */
   areaInvalida: 'Escolha uma das áreas da lista.',
   marca: 'Sugestão da IA — revise',

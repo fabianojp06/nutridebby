@@ -899,7 +899,7 @@ export const GUIAS: readonly Guia[] = [
             'A IA só sugere: você confere cada valor antes de salvar. Nada entra no prontuário sem você marcar e salvar.',
             'Antes de usar a IA com um paciente, peça a autorização dele (aba Privacidade do paciente, "Uso de IA"): pelo app, pelo link do e-mail ou pelo termo em papel. Recusar ou retirar não muda nada no atendimento, e a retirada vale na hora.',
             'O uso do mês aparece em porcentagem do limite do consultório; com 80% você recebe um aviso, e em 100% a IA para até o dia 1º.',
-            'Modelos sugeridos pela IA: escolha a área e a IA prepara 2 modelos de plano e 1 de anamnese com os alimentos da sua tabela, sem nenhum dado de paciente.',
+            'Modelos sugeridos pela IA: cada área tem o seu cartão; ao gerar, a IA prepara 2 modelos de plano e 1 de anamnese com os alimentos da sua tabela, sem nenhum dado de paciente.',
             'IA Nutri para pacientes: ative em Configurações, libere paciente por paciente na ficha e acompanhe a fila "Dúvidas da IA Nutri".',
           ],
         },
@@ -913,7 +913,7 @@ export const GUIAS: readonly Guia[] = [
       { alvo: 'nps-config', titulo: 'Pesquisa de satisfação (NPS)', texto: 'Ligue para o paciente com app receber, um dia depois da consulta, uma pergunta de 0 a 10 sobre o atendimento. As respostas ficam em Relatórios › Satisfação (NPS).' },
       { alvo: 'dados-documentos', titulo: 'Dados para documentos', texto: 'Em "Perfil e marca", a seção "Dados para documentos" guarda o nome completo, o e-mail e o telefone do carimbo das receitas e dos pareceres. Mudar depois não altera documento já preparado.' },
       // Plano 14B: a seção só aparece com a IA ativa no consultório; sem ela, o passo abre no centro, sem destaque (como o de cima)
-      { alvo: 'modelos-ia', titulo: 'Modelos sugeridos pela IA', texto: 'Com a IA ativa, escolha a área e clique em "Gerar modelos": a IA prepara 2 modelos de plano e 1 de anamnese, sem nenhum dado de paciente. Revise e aprove cada um antes de usar com pacientes.' },
+      { alvo: 'modelos-ia', titulo: 'Modelos sugeridos pela IA', texto: 'Com a IA ativa, cada área tem o seu cartão: clique em "Gerar modelos" na área que quer e a IA prepara 2 modelos de plano e 1 de anamnese, sem nenhum dado de paciente. O cartão mostra quantos já foram aprovados e leva direto à revisão. Aprove cada modelo antes de usar com pacientes.' },
       // Plano 15: a subseção só aparece com a IA ativa no consultório (como a dos modelos)
       { alvo: 'ia-nutri-secao', titulo: 'IA Nutri para pacientes', texto: 'Com a IA ativa, a IA Nutri responde dúvidas dos pacientes sobre o plano publicado. Ative aqui, libere paciente por paciente na ficha e acompanhe a fila "Dúvidas da IA Nutri".' },
     ],
