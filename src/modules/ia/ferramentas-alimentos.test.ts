@@ -6,7 +6,7 @@ import { novoTenant } from '../../../test/pacientes';
 import { withTenant } from '@/db/tenant';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { idTaco } from '@/modules/alimentos/taco';
-import { buscaDoTenant, executarFerramenta, FERRAMENTAS_ALIMENTOS, novoCatalogo, type BuscaAlimentos } from './ferramentas-alimentos';
+import { buscaDoTenant, executarContando, executarFerramenta, FERRAMENTAS_ALIMENTOS, novoCatalogo, novoUso, resumoDoUso, type BuscaAlimentos } from './ferramentas-alimentos';
 
 const app = makeDb(inject('appDatabaseUrl'));
 const owner = makeDb(inject('ownerDatabaseUrl'));
@@ -81,3 +81,20 @@ describe('ferramentas do rascunho e dos modelos (RN-116, D7)', () => {
     expect(await executarFerramenta({ id: 'c', nome: 'apagar_tudo', entrada: {} }, cat, busca([]))).toEqual({ conteudo: 'ferramenta desconhecida', erro: true });
   });
 });
+
+describe('executarContando (diagnóstico, RNF-104): só números do uso das ferramentas', () => {
+  const chamada = (nome: string, entrada: unknown) => ({ id: 'c1', nome, entrada });
+  it('conta buscas, buscas vazias, cálculos e erros, sem guardar nada do que foi buscado', async () => {
+    const cat = novoCatalogo();
+    const uso = novoUso();
+    await executarContando(chamada('buscar_alimentos', { termo: 'arroz' }), cat, busca([arroz]), uso);
+    await executarContando(chamada('buscar_alimentos', { termo: 'xyz' }), cat, busca([]), uso);
+    await executarContando(chamada('buscar_alimentos', { termo: '' }), cat, busca([arroz]), uso); // entrada inválida → erro
+    await executarContando(chamada('calcular_plano', { meta_kcal: null, refeicoes: [{ itens: [{ alimento: 'A1', gramas: 100 }] }] }), cat, busca([]), uso);
+    await executarContando(chamada('calcular_plano', { meta_kcal: null, refeicoes: [{ itens: [{ alimento: 'A99', gramas: 100 }] }] }), cat, busca([]), uso); // não buscado → erro
+    expect(uso).toEqual({ buscas: 3, vazias: 1, calculos: 2, erros: 2 });
+    expect(resumoDoUso(uso)).toBe('b3/v1/c2/e2');
+    expect(JSON.stringify(uso)).not.toContain('arroz');
+  });
+});
+

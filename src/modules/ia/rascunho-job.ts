@@ -8,7 +8,7 @@ import { avisarCredencialInvalida, avisarTetoGlobal } from './alertas';
 import { autorizacaoDaTarefa, motivoDoPaciente } from './autorizacao';
 import { MAX_VOLTAS_RASCUNHO, PRAZO_LACO_MS, PRAZO_SUGESTAO_DIAS, USO_DA_TAREFA, type ModeloIA, type MotivoFalha } from './constantes';
 import { acertar, avisarSeChegou80Ia, estornar, marcarIncerto } from './cota';
-import { buscaDoTenant, executarFerramenta, FERRAMENTAS_ALIMENTOS, novoCatalogo } from './ferramentas-alimentos';
+import { buscaDoTenant, executarContando, FERRAMENTAS_ALIMENTOS, novoCatalogo, novoUso, resumoDoUso } from './ferramentas-alimentos';
 import { ESFORCO_RASCUNHO, instrucaoRascunho, SISTEMA_RASCUNHO } from './instrucoes/rascunho';
 import { custoMaximoDaPrimeiraVolta, ErroNoLaco, rodarLaco, type FimDoLaco } from './laco-ferramentas';
 import { RepetirIaError, type FimDoJob } from './leitura-job';
@@ -147,6 +147,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
 
   // (4) o laço (D4, D5): até 12 voltas, 12 min e o teto da tarefa; ferramentas só de alimentos, no tenant da tarefa
   const cat = novoCatalogo();
+  const usoFerramentas = novoUso();
   const buscar = (deps.buscar ?? ((x: string) => buscaDoTenant(x, deps.db)))(d.tenantId);
   const inicio = Date.now();
   let fim: FimDoLaco;
@@ -155,7 +156,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
       provedor,
       pedido: pedidoDoLaco,
       inicio: mensagemInicial,
-      executar: (c) => executarFerramenta(c, cat, buscar),
+      executar: (c) => executarContando(c, cat, buscar, usoFerramentas),
       limites: { voltas: MAX_VOLTAS_RASCUNHO, tetoMicroUsd: t.reservaMicroUsd, prazoMs: PRAZO_LACO_MS },
       // §5.6: "as voltas seguintes conferem de novo a tarefa e a autorização (leitura simples, sem trava) e param com
       // sem_autorizacao se a retirada chegou no meio (o que já saiu, saiu; nada novo sai)"
@@ -238,7 +239,7 @@ export async function processarRascunho(d: { tenantId: string; tarefaId: string 
   logger.info(
     {
       tarefaId: t.id, tenantId: d.tenantId, finalidade: 'rascunho', modelo, promptVersao: t.promptVersao, voltas: fim.voltas, tokensEntrada: fim.uso.entrada, tokensSaida: fim.uso.saida,
-      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, descartes, motivo, recusa, requestId: fim.requestId,
+      custoMicroUsd: fim.custoMicroUsd, duracaoMs: Date.now() - inicio, descartados: plano?.descartados ?? null, descartes, catalogo: cat.porLocal.size, ferramentas: resumoDoUso(usoFerramentas), motivo, recusa, requestId: fim.requestId,
     },
     'rascunho de plano pela IA',
   );

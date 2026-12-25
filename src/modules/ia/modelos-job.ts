@@ -9,7 +9,7 @@ import { buscarTenant, listarTenantsParaVarredura } from '@/modules/plataforma/t
 import { avisarCredencialInvalida, avisarTetoGlobal } from './alertas';
 import { AREA_ROTULO, MAX_VOLTAS_MODELOS, PRAZO_LACO_MS, type AreaModelosIA, type ModeloIA, type MotivoFalha } from './constantes';
 import { acertar, avisarSeChegou80Ia, estornar, marcarIncerto } from './cota';
-import { buscaDoTenant, executarFerramenta, FERRAMENTAS_ALIMENTOS, novoCatalogo, type BuscaAlimentos, type CatalogoDaTarefa } from './ferramentas-alimentos';
+import { buscaDoTenant, executarContando, FERRAMENTAS_ALIMENTOS, novoCatalogo, novoUso, resumoDoUso, type BuscaAlimentos, type CatalogoDaTarefa } from './ferramentas-alimentos';
 import { ESFORCO_MODELOS, instrucaoModelos, SCHEMA_MODELOS, SISTEMA_MODELOS } from './instrucoes/modelos';
 import { ErroNoLaco, rodarLaco, type FimDoLaco } from './laco-ferramentas';
 import { RepetirIaError, type DepsJobIA, type FimDoJob } from './leitura-job';
@@ -128,6 +128,7 @@ export async function processarGeracaoModelos(d: { tenantId: string; geracaoId: 
   // (4) o laço (D5/D6): até 24 voltas, 12 min e o teto da reserva (US$ 1,00) para o pacote inteiro
   const area = g.x.area as AreaModelosIA;
   const cat = novoCatalogo();
+  const usoFerramentas = novoUso();
   const buscar = (deps.buscar ?? ((t: string) => buscaDoTenant(t, deps.db)))(d.tenantId);
   const inicio = Date.now();
   let fim: FimDoLaco;
@@ -136,7 +137,7 @@ export async function processarGeracaoModelos(d: { tenantId: string; geracaoId: 
       provedor: deps.provedor,
       pedido: { finalidade: 'modelos', modelo, geo: deps.geo, sistema: SISTEMA_MODELOS, ferramentas: FERRAMENTAS_ALIMENTOS, schema: SCHEMA_MODELOS, maxTokens: MAX_TOKENS_VOLTA, esforco: ESFORCO_MODELOS },
       inicio: instrucaoModelos(area),
-      executar: (c) => executarFerramenta(c, cat, buscar),
+      executar: (c) => executarContando(c, cat, buscar, usoFerramentas),
       limites: { voltas: MAX_VOLTAS_MODELOS, tetoMicroUsd: g.x.reservaMicroUsd, prazoMs: PRAZO_LACO_MS },
     });
   } catch (e) {
@@ -167,7 +168,8 @@ export async function processarGeracaoModelos(d: { tenantId: string; geracaoId: 
   // (5) valida os três modelos; qualquer um fora do formato → nenhum é gravado. O motivo da recusa (só um código, nunca o
   // conteúdo) vai para o log: sem ele, "resposta inválida" não diz se foi formato, tamanho ou conteúdo.
   const leitura = lerPacoteComRecusa(fim.texto, cat);
-  if (!leitura.ok) return falhar('resposta_invalida', { acertar: fim }, leitura.recusa);
+  // junto do motivo, só números: quantos alimentos a IA chegou a buscar e como usou as ferramentas (busca/vazia/cálculo/erro)
+  if (!leitura.ok) return falhar('resposta_invalida', { acertar: fim }, `${leitura.recusa};catalogo=${cat.porLocal.size};ferr=${resumoDoUso(usoFerramentas)}`);
   const pacote = leitura.pacote;
 
   // (6) grava juntos, numa transação, com a IA ainda ativa e a geração ainda "processando". Travas: tenant FOR SHARE
