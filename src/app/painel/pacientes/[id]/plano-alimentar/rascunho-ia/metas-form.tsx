@@ -154,7 +154,7 @@ export function MetasForm({ acao, inicial }: { acao: Acao; inicial: { metaKcal: 
         <label htmlFor="considerarAnamnese" className="inline-flex min-h-11 items-center">{MSG_RASCUNHO_IA.considerarAnamnese}</label>
       </div>
       <Botao disabled={enviando} data-carga-propria aria-busy={enviando || undefined} aria-describedby={[comErroDeCampo && 'rascunho-campos', s.erro && 'rascunho-erro'].filter(Boolean).join(' ') || undefined}>{enviando ? <><Carregando />{MSG_CRIANDO.rascunhoIa}</> : MSG_RASCUNHO_IA.gerar}</Botao>
-      <span role="status" className="sr-only">{enviando ? MSG_CRIANDO.rascunhoIa : ''}</span>
+      <span aria-live="polite" className="sr-only">{enviando ? MSG_CRIANDO.rascunhoIa : ''}</span>
       {comErroDeCampo && <p id="rascunho-campos" role="alert" className="text-sm text-erro">{MSG_RASCUNHO_IA.corrijaCampos}</p>}
       {s.erro && <p id="rascunho-erro" role="alert" className="text-sm text-erro">{s.erro}</p>}
     </form>

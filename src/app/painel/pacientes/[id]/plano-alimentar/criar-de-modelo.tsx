@@ -16,7 +16,7 @@ export function CriarDeModelo({ acao, modelos }: { acao: (s: ModeloState, fd: Fo
         </select>
       </div>
       <button disabled={pendente} data-carga-propria aria-busy={pendente || undefined} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-60">{pendente ? <><Carregando />{MSG_CRIANDO.daModelo}</> : 'Criar a partir de modelo'}</button>
-      <span role="status" className="sr-only">{pendente ? MSG_CRIANDO.daModelo : ''}</span>
+      <span aria-live="polite" className="sr-only">{pendente ? MSG_CRIANDO.daModelo : ''}</span>
       {state.erro && <p role="alert" className="w-full text-sm text-erro">{state.erro}</p>}
     </form>
   );

@@ -19,7 +19,7 @@ export function BotaoAcao({ acao, rotulo, nome, confirmar, principal = true, exi
   return (
     <form action={action} onSubmit={(e) => { if (confirmar && !window.confirm(confirmar)) e.preventDefault(); }} className="space-y-1">
       <button disabled={pendente || aguardando} data-carga-propria aria-busy={pendente || undefined} aria-label={nome} className={`${principal ? 'inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95' : 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha'} gap-2 disabled:opacity-50`}>{pendente ? <><Carregando />{emAndamento ?? rotulo}</> : rotulo}</button>
-      <span role="status" className="sr-only">{pendente ? (emAndamento ?? rotulo) : ''}</span>
+      <span aria-live="polite" className="sr-only">{pendente ? (emAndamento ?? rotulo) : ''}</span>
       {aguardando && salvamento !== 'salvando' && <p className="text-sm text-suave">Só dá para continuar com as alterações salvas.</p>}
       {state.erro && <p role="alert" className="text-sm text-erro">{state.erro}</p>}
     </form>
