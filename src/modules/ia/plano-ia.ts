@@ -22,7 +22,7 @@ const SCHEMA_ITEM = {
   additionalProperties: false,
   required: ['alimento', 'gramas', 'medida', 'substitui'],
   properties: {
-    alimento: { type: 'string' },
+    alimento: { type: 'string', description: 'Só o id devolvido pela busca (A1, A2…), nunca o nome do alimento.' },
     gramas: { type: 'number' },
     medida: {
       anyOf: [
@@ -221,7 +221,29 @@ export function alimentoDoCodigo(cat: CatalogoDaTarefa, bruto: string): Alimento
   const exato = cat.porLocal.get(bruto);
   if (exato) return exato;
   const m = /^A?0*(\d+)$/.exec(bruto.trim().toUpperCase().replace(/\s+/g, ''));
-  return m ? cat.porLocal.get(`A${m[1]}`) : undefined;
+  if (m) return cat.porLocal.get(`A${m[1]}`);
+  return alimentoDoNome(cat, bruto);
+}
+
+/** O nome sem acento, caixa nem pontuação ("Feijão, carioca, cozido" → "feijao carioca cozido"). */
+const nomeSimples = (s: string): string =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * 25/12/2026 (14:37 e 19:15): a IA buscou e calculou com os ids certos, mas escreveu no JSON final o NOME do alimento. Vale o
+ * nome que bate exatamente (sem acento, caixa nem pontuação) com UM só alimento do catálogo da tarefa; nome ambíguo (dois
+ * alimentos com o mesmo nome) ou fora do catálogo continua recusado.
+ */
+function alimentoDoNome(cat: CatalogoDaTarefa, bruto: string): AlimentoEncontrado | undefined {
+  const alvo = nomeSimples(bruto);
+  if (!alvo) return undefined;
+  let achado: AlimentoEncontrado | undefined;
+  for (const a of cat.porLocal.values()) {
+    if (nomeSimples(a.nome) !== alvo) continue;
+    if (achado && achado.id !== a.id) return undefined; // ambíguo
+    achado = a;
+  }
+  return achado;
 }
 /** A FORMA de um código recusado, sem o conteúdo: letras viram "a", dígitos "9", o resto "_" ("A12" → "a9"; um uuid → "9a9a9"). */
 export const formaDoCodigo = (s: string): string => s.slice(0, 40).replace(/[A-Za-z]+/g, 'a').replace(/\d+/g, '9').replace(/[^a9]+/g, '_').slice(0, 10) || 'vazio';
