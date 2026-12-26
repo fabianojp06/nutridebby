@@ -240,12 +240,46 @@ button[data-enviando="true"]::before {
   }
 }
 
+/* Indicador de navegação (26/12/2026): a barra fina no topo enquanto a próxima tela carrega. Quem marca o <html> com
+   data-navegando é src/components/indicador-de-navegacao; usa a cor do consultório (a original, como o bg-destaque). */
+html[data-navegando="true"]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2147483000;
+  height: 3px;
+  pointer-events: none;
+  background: var(--nd-marca-base, #1d6b5a);
+  transform-origin: left;
+  animation: nd-navega 1.4s ease-in-out infinite;
+}
+html[data-navegando="true"] {
+  cursor: progress;
+}
+@keyframes nd-navega {
+  0% {
+    transform: scaleX(0.05);
+  }
+  60% {
+    transform: scaleX(0.75);
+  }
+  100% {
+    transform: scaleX(0.95);
+    opacity: 0.4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* sem movimento: o arco fica parado e o aviso "Aguarde…" e o botão apagado seguem dizendo que algo está acontecendo */
   button[data-enviando="true"]::before {
     animation: none;
     border-top-color: currentColor;
     opacity: 0.6;
+  }
+  /* a barra de navegação também fica parada, pela metade */
+  html[data-navegando="true"]::before {
+    animation: none;
+    transform: scaleX(0.5);
   }
 }
 

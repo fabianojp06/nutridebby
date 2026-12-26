@@ -3,6 +3,7 @@ import { connection } from 'next/server';
 import localFont from 'next/font/local';
 import './globals.css';
 import { IndicadorDeEnvio } from '@/components/indicador-de-envio/indicador-de-envio';
+import { IndicadorDeNavegacao } from '@/components/indicador-de-navegacao/indicador-de-navegacao';
 
 // D24: servidas pelo próprio app — o navegador não fala com o Google (LGPD, CSP font-src 'self'). SUS-106: os woff2 ficam no
 // repositório (src/fontes/, LEIAME.md), em vez de baixados do Google Fonts no build, que derrubava o CI.
@@ -24,6 +25,7 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
       <body className="min-h-full flex flex-col">
         {children}
         <IndicadorDeEnvio />
+        <IndicadorDeNavegacao />
       </body>
     </html>
   );
