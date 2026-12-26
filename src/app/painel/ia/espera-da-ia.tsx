@@ -1,5 +1,6 @@
 import { EstadoTarefa } from '@/app/painel/ia/estado-tarefa';
 import { Aviso } from '@/components/ui/aviso';
+import { Carregando } from '@/components/ui/carregando';
 
 type Props = {
   /** A tarefa em andamento (na fila ou processando): mostra `textos.andamento` e acompanha a situação. */
@@ -23,7 +24,8 @@ export function EsperaDaIa({ andamento, textos, pronto, falha, indisponivel }: P
   return (
     <div aria-live="polite" className="space-y-2">
       {andamento && (
-        <p>
+        <p className="flex items-center gap-2">
+          <Carregando />
           {textos.andamento}
           <EstadoTarefa url={`/api/painel/ia/tarefas/${andamento.id}`} />
         </p>

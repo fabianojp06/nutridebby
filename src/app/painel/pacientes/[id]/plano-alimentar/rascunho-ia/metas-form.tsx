@@ -2,9 +2,10 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 import { Botao, classeDoBotao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import { MSG_RASCUNHO_IA } from '@/modules/ia/constantes';
-import { MAX_REFEICOES_RASCUNHO_IA, MSG_PLANO } from '@/modules/plano-alimentar/constantes';
+import { MAX_REFEICOES_RASCUNHO_IA, MSG_CRIANDO, MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import type { MetasState } from './actions';
 
 /** = MAX_RESTRICOES de `rascunho-dados.ts` (o servidor confere; aquele arquivo lê o banco e não entra no cliente). */
@@ -152,7 +153,8 @@ export function MetasForm({ acao, inicial }: { acao: Acao; inicial: { metaKcal: 
         <input type="checkbox" id="considerarAnamnese" name="considerarAnamnese" defaultChecked={anamnese} onChange={(e) => setAnamnese(e.target.checked)} className="size-5" />
         <label htmlFor="considerarAnamnese" className="inline-flex min-h-11 items-center">{MSG_RASCUNHO_IA.considerarAnamnese}</label>
       </div>
-      <Botao disabled={enviando} aria-describedby={[comErroDeCampo && 'rascunho-campos', s.erro && 'rascunho-erro'].filter(Boolean).join(' ') || undefined}>{MSG_RASCUNHO_IA.gerar}</Botao>
+      <Botao disabled={enviando} data-carga-propria aria-busy={enviando || undefined} aria-describedby={[comErroDeCampo && 'rascunho-campos', s.erro && 'rascunho-erro'].filter(Boolean).join(' ') || undefined}>{enviando ? <><Carregando />{MSG_CRIANDO.rascunhoIa}</> : MSG_RASCUNHO_IA.gerar}</Botao>
+      <span aria-live="polite" className="sr-only">{enviando ? MSG_CRIANDO.rascunhoIa : ''}</span>
       {comErroDeCampo && <p id="rascunho-campos" role="alert" className="text-sm text-erro">{MSG_RASCUNHO_IA.corrijaCampos}</p>}
       {s.erro && <p id="rascunho-erro" role="alert" className="text-sm text-erro">{s.erro}</p>}
     </form>

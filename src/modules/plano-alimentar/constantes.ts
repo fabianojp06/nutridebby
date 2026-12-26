@@ -67,6 +67,15 @@ export const MSG_TEXTO_LIVRE = {
 } as const;
 
 /** RN-246 (Plano 19, D17): dias da semana da refeição. */
+/** 25/12/2026: o texto do botão enquanto o plano está sendo criado (com o indicador `Carregando`). */
+export const MSG_CRIANDO = {
+  plano: 'Criando o plano…',
+  daModelo: 'Criando o plano a partir do modelo…',
+  abrindo: 'Abrindo o plano para editar…',
+  rascunhoIa: 'Enviando o pedido à IA…',
+  usandoRascunho: 'Criando o plano com a sugestão…',
+} as const;
+
 export const MSG_DIAS = {
   nenhum: 'Escolha ao menos um dia da semana.',
   /** D31: aviso na publicação, na ordem seg…dom ("Domingo não tem refeições.", "Sábado e domingo não têm refeições."). */
