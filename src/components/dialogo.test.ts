@@ -118,7 +118,7 @@ describe('Dialogo e DialogoConfirmar (src/components/dialogo.tsx)', () => {
     const html = renderToStaticMarkup(createElement(DialogoConfirmar, { aberto: true, titulo: 'T', texto: 'x', confirmar: 'Remover', aoConfirmar: nada, aoFechar: nada, perigo: true, ocupado: true }));
     expect(html).toMatch(botao('Cancelar', 'aria-disabled="true"'));
     // ocupado: o indicador girando vem antes do texto do botão que confirma (26/12/2026); o "Cancelar" fica só com o texto
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*><svg aria-hidden="true"[^>]*>.*?<\/svg>Remover<\/button>/s);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*><svg aria-hidden="true"[^>]*>[\s\S]*?<\/svg>Remover<\/button>/);
     expect(renderToStaticMarkup(createElement(DialogoConfirmar, { aberto: true, titulo: 'T', texto: 'x', confirmar: 'Remover', aoConfirmar: nada, aoFechar: nada, perigo: true }))).not.toContain('<svg');
     // os onClick, pelos props do rodapé (sem DOM)
     const rodape = (props: Record<string, unknown>) => {
