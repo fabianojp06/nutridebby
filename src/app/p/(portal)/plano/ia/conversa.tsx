@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import { useOnline } from '@/components/portal/online';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { CONSULTA_AUTOMATICA } from '@/lib/consulta-automatica';
 import { CONSULTA_LENTA_MS, CONSULTA_RAPIDA_MS, MAX_PERGUNTA, MSG_IA_NUTRI, SESSAO_MS } from '@/modules/ia/nutri-paciente/constantes';
 import type { MensagemDoPaciente } from '@/modules/ia/nutri-paciente/conversa';
@@ -119,6 +120,8 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
   const [avaliadas, setAvaliadas] = useState<ReadonlySet<string>>(() => new Set());
   const [encaminhadas, setEncaminhadas] = useState<ReadonlySet<string>>(() => new Set());
   const [enviando, iniciar] = useTransition();
+  /** Qual botão disparou o envio: só ele ganha o arco. */
+  const [quem, setQuem] = useState<'perguntar' | 'direto' | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const ultimaRef = useRef<HTMLLIElement>(null);
   const fixoRef = useRef<HTMLDivElement>(null);
@@ -212,10 +215,17 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
     else status.current?.focus();
   };
   const enviar = (acao: typeof perguntarAction | typeof enviarANutriAction) => {
+    setQuem(acao === perguntarAction ? 'perguntar' : 'direto');
     const fd = new FormData();
     fd.set('texto', texto);
     const depoisDe = mensagens.at(-1)?.id ?? null;
-    iniciar(async () => concluir(await chamar(() => acao(tenantId, fd)), undefined, depoisDe));
+    iniciar(async () => {
+      try {
+        concluir(await chamar(() => acao(tenantId, fd)), undefined, depoisDe);
+      } finally {
+        setQuem(null);
+      }
+    });
   };
   const mostrarAnteriores = () => {
     setTodas(true);
@@ -281,7 +291,10 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
           <TextoFixo codigo={textoFixoSemMensagem} />
         </div>
       )}
-      <p ref={status} tabIndex={-1} role="status" className="text-sm">{textoDoStatus({ online, emAndamento, enviando, aviso })}</p>
+      <p ref={status} tabIndex={-1} role="status" className="flex items-center gap-2 text-sm">
+        {online && (emAndamento || enviando) && <Carregando />}
+        {textoDoStatus({ online, emAndamento, enviando, aviso })}
+      </p>
       {podePerguntar && (
         // method="post": tocado antes da hidratação, o navegador nunca põe a pergunta na URL (formularios-post.test.ts, regra 3)
         <form
@@ -308,11 +321,13 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
           {/* I3 (US-172 "Pergunta longa"): sem maxLength — o navegador cortaria em silêncio (e conta em UTF-16) */}
           {longa && <p id={longaId} className="text-sm text-erro">{MSG_IA_NUTRI.longa}</p>}
           <div className="flex flex-wrap gap-2">
-            <Botao disabled={!online || enviando || emAndamento || vazio || longa}>
+            <Botao disabled={!online || enviando || emAndamento || vazio || longa} aria-busy={(enviando && quem === 'perguntar') || undefined}>
+              {enviando && quem === 'perguntar' && <Carregando />}
               {MSG_IA_NUTRI.enviar}
             </Botao>
             {/* DP-16: direto à fila — também com o limite do dia/mês ou a cota esgotada */}
-            <Botao variante="secundario" type="button" onClick={() => enviar(enviarANutriAction)} disabled={!online || enviando || vazio || longa}>
+            <Botao variante="secundario" type="button" onClick={() => enviar(enviarANutriAction)} disabled={!online || enviando || vazio || longa} aria-busy={(enviando && quem === 'direto') || undefined}>
+              {enviando && quem === 'direto' && <Carregando />}
               {MSG_IA_NUTRI.enviarDireto}
             </Botao>
           </div>
@@ -326,13 +341,19 @@ export function Conversa({ tenantId, mensagens, podePerguntar, sessaoNova, texto
 function Avaliar({ tenantId, mensagemId, aoConcluir }: { tenantId: string; mensagemId: string; aoConcluir: (r: RetornoConversa) => void }) {
   const online = useOnline();
   const [pendente, iniciar] = useTransition();
-  const avaliar = (valor: 'ajudou' | 'nao_ajudou') => iniciar(async () => aoConcluir(await chamar(() => avaliarAction(tenantId, mensagemId, valor))));
+  const [clicado, setClicado] = useState<'ajudou' | 'nao_ajudou' | null>(null);
+  const avaliar = (valor: 'ajudou' | 'nao_ajudou') => {
+    setClicado(valor);
+    iniciar(async () => aoConcluir(await chamar(() => avaliarAction(tenantId, mensagemId, valor))));
+  };
   return (
     <div className="flex flex-wrap gap-2">
-      <Botao variante="secundario" type="button" onClick={() => avaliar('ajudou')} disabled={!online || pendente}>
+      <Botao variante="secundario" type="button" onClick={() => avaliar('ajudou')} disabled={!online || pendente} aria-busy={(pendente && clicado === 'ajudou') || undefined}>
+        {pendente && clicado === 'ajudou' && <Carregando />}
         {MSG_IA_NUTRI.ajudou}
       </Botao>
-      <Botao variante="secundario" type="button" onClick={() => avaliar('nao_ajudou')} disabled={!online || pendente}>
+      <Botao variante="secundario" type="button" onClick={() => avaliar('nao_ajudou')} disabled={!online || pendente} aria-busy={(pendente && clicado === 'nao_ajudou') || undefined}>
+        {pendente && clicado === 'nao_ajudou' && <Carregando />}
         {MSG_IA_NUTRI.naoAjudou}
       </Botao>
     </div>
@@ -344,7 +365,8 @@ function Encaminhar({ tenantId, perguntaId, aoConcluir }: { tenantId: string; pe
   const online = useOnline();
   const [pendente, iniciar] = useTransition();
   return (
-    <Botao variante="secundario" type="button" onClick={() => iniciar(async () => aoConcluir(await chamar(() => encaminharAction(tenantId, perguntaId))))} disabled={!online || pendente}>
+    <Botao variante="secundario" type="button" onClick={() => iniciar(async () => aoConcluir(await chamar(() => encaminharAction(tenantId, perguntaId))))} disabled={!online || pendente} aria-busy={pendente || undefined}>
+      {pendente && <Carregando />}
       {MSG_IA_NUTRI.encaminhar}
     </Botao>
   );

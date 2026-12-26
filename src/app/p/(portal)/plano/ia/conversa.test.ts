@@ -176,7 +176,7 @@ describe('a conversa no app (US-172, RNF-160, RNF-167)', () => {
 
   it('a pergunta em andamento: "Pensando…" na região e "Perguntar" desabilitado; alvos de 44 px', () => {
     const html = renderToStaticMarkup(createElement(Conversa, { tenantId: 't1', mensagens: [msg({ texto: 'a', status: 'processando' })], podePerguntar: true, sessaoNova: false, textoInicial: null }));
-    expect(html).toMatch(/role="status"[^>]*>Pensando…<\/p>/);
+    expect(html).toMatch(/role="status"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Pensando…<\/p>/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Perguntar<\/button>/);
     for (const b of html.match(/<button[^>]*>/g) ?? []) expect(b).toMatch(/\bmin-h-11\b/);
   });

@@ -1,5 +1,6 @@
 'use client';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { esquecerCartoesDoAparelho } from '@/components/portal/cartoes-dispensados';
 import { esquecerPlanoGuardado } from '../sw-regras';
 import { esquecerComprasDoAparelho } from './(portal)/compras/marcacao';
@@ -39,8 +40,11 @@ export async function limparAparelho(): Promise<void> {
 
 /** "Sair" do portal: o mesmo POST /sair do BotaoSair, depois de limpar o aparelho. */
 export function SairPortal() {
+  const [saindo, setSaindo] = useState(false);
   const sair = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saindo) return;
+    setSaindo(true); // sem reset: a página sai
     const form = e.currentTarget;
     try {
       await limparAparelho();
@@ -50,8 +54,8 @@ export function SairPortal() {
   };
   return (
     <form method="post" action="/sair" onSubmit={sair}>
-      <button type="submit" data-sair className="min-h-11 cursor-pointer rounded border border-current px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2">
-        Sair
+      <button type="submit" data-sair data-carga-propria disabled={saindo} aria-busy={saindo} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border border-current px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
+        {saindo ? (<><Carregando />Saindo…</>) : 'Sair'}
       </button>
     </form>
   );

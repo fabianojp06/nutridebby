@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { IconeDoDia } from '@/components/metas/icone-do-dia';
 import { MSG_METAS } from '@/modules/metas/constantes';
 import { linkDaRecusa, recusaDoPortal } from '../../recusa-api';
@@ -63,6 +64,8 @@ export function useRegistroDoDia(iniciais: Record<string, Valor>, volta: string,
   const [valores, setValores] = useState(iniciais);
   const [avisos, setAvisos] = useState<AvisosNaTela>(SEM_AVISOS);
   const pendentes = useRef(new Set<string>());
+  // espelho de `pendentes` em estado, só para a tela redesenhar (o ref sozinho não renderiza)
+  const [emCurso, setEmCurso] = useState<ReadonlySet<string>>(new Set());
   const valor = (metaId: string, quando: Quando): Valor => valores[chave(metaId, quando)] ?? null;
   const aviso = (metaId: string): ResultadoNaTela | null => avisos.porMeta[metaId] ?? null;
   const registrar = async (metaId: string, quando: Quando, cumprida: boolean) => {
@@ -71,6 +74,7 @@ export function useRegistroDoDia(iniciais: Record<string, Valor>, volta: string,
     const anterior = valores[k] ?? null;
     if (anterior === cumprida) return; // já marcado: nada a gravar (não há "desmarcar", RN-547)
     pendentes.current.add(k);
+    setEmCurso(new Set(pendentes.current));
     setValores((v) => ({ ...v, [k]: cumprida }));
     setAvisos(SEM_AVISOS);
     try {
@@ -79,9 +83,11 @@ export function useRegistroDoDia(iniciais: Record<string, Valor>, volta: string,
       setAvisos((a) => comAviso(a, metaId, r));
     } finally {
       pendentes.current.delete(k);
+      setEmCurso(new Set(pendentes.current));
     }
   };
-  return { valor, registrar, aviso, ultimo: avisos.ultimo };
+  const pendente = (metaId: string, quando: Quando) => emCurso.has(chave(metaId, quando));
+  return { valor, registrar, aviso, pendente, ultimo: avisos.ultimo };
 }
 
 /** As chaves do estado inicial (`metaId:hoje`, `metaId:ontem`). */
@@ -96,12 +102,12 @@ const DESMARCADO = 'border border-campo bg-cartao text-texto hover:bg-linha';
  * "Cumpri" e "Não cumpri" de um dia, dentro do `role="group"` de quem chama (que dá o nome: a meta, e o dia em "Minhas
  * metas"). `aria-pressed` diz qual está marcado; o ✓ (só enfeite, em SVG: `IconeDoDia`) e o preenchimento mostram o mesmo a quem vê.
  */
-export function BotoesDoDia({ valor, aoTocar }: { valor: Valor; aoTocar: (cumprida: boolean) => void }) {
+export function BotoesDoDia({ valor, aoTocar, pendente = false }: { valor: Valor; aoTocar: (cumprida: boolean) => void; pendente?: boolean }) {
   return (
     <div className="flex flex-wrap gap-2">
       {([true, false] as const).map((c) => (
-        <button key={String(c)} type="button" aria-pressed={valor === c} onClick={() => aoTocar(c)} className={`${BOTAO} ${valor === c ? MARCADO : DESMARCADO}`}>
-          {valor === c && <IconeDoDia estado="marcado" className="" />}
+        <button key={String(c)} type="button" aria-pressed={valor === c} aria-busy={(pendente && valor === c) || undefined} onClick={() => aoTocar(c)} className={`${BOTAO} ${valor === c ? MARCADO : DESMARCADO}`}>
+          {valor === c && (pendente ? <Carregando /> : <IconeDoDia estado="marcado" className="" />)}
           {c ? M.cumpri : M.naoCumpri}
         </button>
       ))}

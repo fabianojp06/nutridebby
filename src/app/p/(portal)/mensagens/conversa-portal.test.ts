@@ -272,3 +272,13 @@ describe('Revisão da T8b (I9): a tela refaz sozinha enquanto há anexo em proce
     for (const f of [app, painel]) expect(f).toMatch(/emProcessamento\.length > 0 &&/);
   });
 });
+
+describe('"Mostrar novas mensagens": o indicador de espera (26/12/2026)', () => {
+  it('o refresh roda dentro de uma transição, o botão fica ocupado com o arco e a consulta não é zerada (senão o botão sumiria antes do arco)', () => {
+    const fonte = readFileSync('src/app/p/(portal)/mensagens/conversa-portal.tsx', 'utf8');
+    expect(fonte).toMatch(/iniciar\(\(\) => router\.refresh\(\)\)/);
+    expect(fonte).toMatch(/aria-busy=\{pendente \|\| undefined\}/);
+    expect(fonte).toMatch(/\{pendente && <Carregando \/>\}\s*\{P\.mostrarNovas\}/);
+    expect(fonte).not.toMatch(/mostrarNovas = \(\) => \{[\s\S]*?setConsulta\(null\)/);
+  });
+});

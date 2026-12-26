@@ -17,7 +17,7 @@ const M = MSG_METAS.portal;
  * `hoje`: o dia que a página leu (vai em cada pedido, a guarda da virada; a página dá a `key` de `chaveDoRegistro`, T8d).
  */
 export function CardMetas({ metas, hoje }: { metas: MetaDeHoje[]; hoje: string }) {
-  const { valor, registrar, aviso, ultimo } = useRegistroDoDia(valoresIniciais(metas), '/p/inicio', hoje);
+  const { valor, registrar, aviso, pendente, ultimo } = useRegistroDoDia(valoresIniciais(metas), '/p/inicio', hoje);
   // Proposta B: o anel e o atalho "Metas" de Hoje acompanham o toque (só dois números; o foco não sai do botão)
   const avisar = useAvisarMetas();
   const feitas = metas.filter((m) => valor(m.id, 'hoje') === true).length;
@@ -32,7 +32,7 @@ export function CardMetas({ metas, hoje }: { metas: MetaDeHoje[]; hoje: string }
           <li key={m.id}>
             <div role="group" aria-labelledby={`meta-hoje-${m.id}`} className="space-y-2">
               <p id={`meta-hoje-${m.id}`} className="font-semibold whitespace-pre-line wrap-break-word">{m.titulo}</p>
-              <BotoesDoDia valor={valor(m.id, 'hoje')} aoTocar={(c) => void registrar(m.id, 'hoje', c)} />
+              <BotoesDoDia valor={valor(m.id, 'hoje')} pendente={pendente(m.id, 'hoje')} aoTocar={(c) => void registrar(m.id, 'hoje', c)} />
             </div>
             <AlertaDoRegistro aviso={aviso(m.id)} className="mt-2 empty:mt-0" />
           </li>

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { esquecerComprasDoAparelho } from '@/app/p/(portal)/compras/marcacao';
 import { esquecerPlanoGuardado } from '@/app/sw-regras';
 import { esquecerCartoesDoAparelho } from '@/components/portal/cartoes-dispensados';
+import { Carregando } from '@/components/ui/carregando';
 import { authClient } from '@/lib/auth-client';
 import { safeReturnPath } from '@/lib/safe-return';
 import { ehMotivoDoFim, MSG_FIM_DA_SESSAO } from '@/lib/session-rules';
@@ -35,12 +36,13 @@ function Form() {
     setErro('');
     setEnviando(true);
     const { data, error } = await authClient.signIn.email({ email, password });
-    setEnviando(false);
     if (error) {
+      setEnviando(false);
       if (error.code === 'CONTA_SUSPENSA') return router.push('/indisponivel');
       return setErro(error.status === 429 ? 'Muitas tentativas. Tente novamente em 15 minutos.' : 'E-mail ou senha incorretos.');
     }
     if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) return; // onTwoFactorRedirect cuida
+    // sem setEnviando(false): o botão segue ocupado durante a navegação até a página trocar
     router.push(safeReturnPath(params.get('volta')) ?? '/inicio');
   }
 
@@ -51,7 +53,9 @@ function Form() {
       <label htmlFor="password" className="block">Senha</label>
       <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded border p-2" />
       {erro && <p role="alert" className="text-red-700">{erro}</p>}
-      <button disabled={enviando} className="w-full rounded bg-emerald-700 px-4 py-2 text-white">Entrar</button>
+      <button disabled={enviando} aria-busy={enviando} className="inline-flex w-full items-center justify-center gap-2 rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-60">
+        {enviando ? (<><Carregando />Entrando…</>) : 'Entrar'}
+      </button>
       <a href="/esqueci-senha" className="block text-sm underline">Esqueci minha senha</a>
     </form>
   );
