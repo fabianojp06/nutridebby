@@ -21,7 +21,7 @@ const sugestao = () => {
 const nome = 'Ana Souza';
 function hook(estado: IaNaLeituraBia, o: Partial<LeituraBiaHook> = {}): LeituraBiaHook {
   const base = {
-    patientId: 'p1', nomePaciente: nome, estado, pesoAtual: 80 as number | null, pendente: estado.tipo === 'pendente' ? estado.pendente : null, tarefa: null, arquivo: null, previaUrl: null, enviando: false,
+    patientId: 'p1', nomePaciente: nome, estado, pesoAtual: 80 as number | null, pendente: estado.tipo === 'pendente' ? estado.pendente : null, tarefa: null, arquivo: null, previaUrl: null, enviando: false, ocupado: false, acaoEmCurso: '',
     status: '', alerta: '', erroDoArquivo: '', demorando: false, leitura: null, marcadas: {}, iaCampos: [], anexarMesmoAssim: false, mostrarRelatorio: true,
     comando: { n: 0, preencher: {}, limpar: [] }, marcarStatus: () => undefined, marcarTitulo: () => undefined, importacaoId: null,
     escolherArquivo: () => undefined, enviar: async () => undefined, retomar: () => undefined, verValores: () => undefined, alternarMarca: () => undefined, preencher: () => undefined,
@@ -203,5 +203,36 @@ describe('o ponte entre o id da IA e o campo do formulário', () => {
     expect(idDoNome('alturaCm')).toBeNull();
     expect(textoDoValor('perc_gordura', 24.4)).toBe('24,4');
     expect(textoDoValor('gordura_visceral_nivel', 7)).toBe('7');
+  });
+});
+
+describe('indicadores de espera (arco + texto) nos botões do painel', () => {
+  const ARCO = '<svg aria-hidden="true"';
+  it('enviando: o botão Enviar mostra o arco e "Enviando o relatório…", desligado e ocupado', () => {
+    const h = html(hook(ENVIO, { enviando: true }));
+    const b = botoes(h).find((x) => x.includes('aria-busy'));
+    expect(b).toContain('disabled=""');
+    expect(h).toContain(`${ARCO}`);
+    expect(h).toContain(`${esc(MSG_LEITURA_BIA.enviando)}</button>`);
+  });
+  it('parado: sem arco nem aria-busy', () => {
+    const h = html(hook(ENVIO));
+    expect(h).not.toContain('<svg');
+    expect(h).not.toContain('aria-busy');
+  });
+  it('lendo: o texto leva o arco', () => {
+    expect(html(hook(ENVIO, { tarefa: tarefa('processando') }))).toMatch(/<p class="flex items-center gap-2 text-sm"><svg aria-hidden="true"[\s\S]*?<\/svg>Lendo o relatório/);
+  });
+  it('pronta com "Ver valores lidos" em curso: arco e "Abrindo…" no botão que disparou; os outros ficam desligados sem arco', () => {
+    const h = html(hook(ENVIO, { tarefa: tarefa('pronta'), ocupado: true, acaoEmCurso: 'verValores' }));
+    expect(h).toMatch(/aria-busy="true"[^>]*><svg aria-hidden="true"[\s\S]*?<\/svg>Abrindo…<\/button>/);
+    for (const x of botoes(h)) expect(x, x).toContain('disabled=""');
+    expect(h.match(/<svg/g)?.length).toBe(1);
+  });
+  it('pendente com "Retomar" em curso: "Retomando…"; ler de novo: "Lendo de novo…"', () => {
+    const p = { tipo: 'pendente', pendente: { tarefaId: 't1', criadoEm: '20/11/2026', status: 'falhou', motivo: 'recusa' } } as const;
+    expect(html(hook(p, { ocupado: true, acaoEmCurso: 'retomar' }))).toContain('Retomando…</button>');
+    const d = html(hook(ENVIO, { tarefa: tarefa('descartada'), ocupado: true, acaoEmCurso: 'lerDeNovo' }));
+    expect(d).toContain('Lendo de novo…</button>');
   });
 });

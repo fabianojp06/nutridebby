@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { focarPrimeiroErro } from '@/components/focar-primeiro-erro';
+import { Carregando } from '@/components/ui/carregando';
 import type { ItemDoCatalogo } from '@/app/painel/exames/escolher-do-catalogo';
 import { EXAME_MAX_BYTES, MSG_EXAME } from '@/modules/pacientes/exames-constantes';
 import { acrescentarLinhas, linhaParaEnvio, linhaVazia, LinhasDoExame, type LinhaDoForm, type ModeloParaCarregar } from './linhas-do-exame';
@@ -60,10 +61,12 @@ export function ExameForm({
   async function enviar(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     setOk(false);
-    const fd = new FormData(ev.currentTarget);
     const chaves = linhas.map((l) => l.chave);
-    const arquivo = fd.get('arquivo');
-    if (arquivo instanceof File && arquivo.size > EXAME_MAX_BYTES) return comErros({ arquivo: MSG_EXAME.arquivo }, chaves);
+    // confere o tamanho ANTES do FormData: o indicador global liga no "formdata" e só desliga com o botão habilitando
+    const campoArquivo = ev.currentTarget.elements.namedItem('arquivo');
+    const arquivo = campoArquivo instanceof HTMLInputElement ? campoArquivo.files?.[0] : undefined;
+    if (arquivo && arquivo.size > EXAME_MAX_BYTES) return comErros({ arquivo: MSG_EXAME.arquivo }, chaves);
+    const fd = new FormData(ev.currentTarget);
     // no lançamento toda linha é nova: sem origem (e o servidor ignora qualquer iaTarefaId)
     fd.set(
       'valores',
@@ -134,8 +137,15 @@ export function ExameForm({
       <p role="status" className="min-h-6 font-medium">
         {ok ? 'Exame salvo.' : ''}
       </p>
-      <button disabled={enviando} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">
-        Salvar exame
+      <button disabled={enviando} aria-busy={enviando || undefined} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95 disabled:opacity-60">
+        {enviando ? (
+          <>
+            <Carregando />
+            Enviando o exame…
+          </>
+        ) : (
+          'Salvar exame'
+        )}
       </button>
     </form>
   );

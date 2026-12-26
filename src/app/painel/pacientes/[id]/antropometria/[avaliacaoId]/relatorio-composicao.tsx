@@ -2,6 +2,7 @@ import type { TenantContext } from '@/db/tenant';
 import { estadoDoRelatorioDeComposicao, type EstadoDoRelatorio } from '@/modules/pacientes/relatorio-composicao-pedido';
 import { MSG_RELATORIO } from '@/modules/pacientes/relatorio-composicao-regras';
 import { BotaoLink } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { gerarRelatorioAction } from './actions';
 import { AtualizarRelatorio } from './atualizar-relatorio';
 import { FormularioRelatorio } from './formulario-relatorio';
@@ -18,7 +19,8 @@ export function BlocoDoRelatorio({ patientId, avaliacaoId, estado, opcaoDeGordur
       </h3>
       <p className="text-sm text-suave">{MSG_RELATORIO.explicacao}</p>
       {estado === 'gerando' && (
-        <p role="status" className="text-suave">
+        <p role="status" className="inline-flex items-center gap-2 text-suave">
+          <Carregando />
           {MSG_RELATORIO.gerando}
           <AtualizarRelatorio patientId={patientId} avaliacaoId={avaliacaoId} />
         </p>

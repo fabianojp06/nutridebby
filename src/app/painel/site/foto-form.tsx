@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { FOTO_MAX_BYTES, MSG_SITE } from '@/modules/site/constantes';
 import { useAnuncio } from './use-anuncio';
 
@@ -12,19 +13,21 @@ import { useAnuncio } from './use-anuncio';
  * do mesmo erro). Deu certo → `router.refresh()` (a foto nova, sem remontar o editor nem perder o que não foi salvo). Sem
  * foto, o círculo com as iniciais.
  */
+const REMOVENDO = 'Removendo a foto…';
+
 export function FotoDoSite({ url, alt, iniciais }: { url: string | null; alt: string; iniciais: string }) {
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
   // o mesmo erro duas vezes seguidas ("A foto pode ter até 10 MB.") é anunciado de novo: `useAnuncio` esvazia e repõe
   const [erro, setErro] = useAnuncio();
   const [situacao, setSituacao] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, setEnviando] = useState<'POST' | 'DELETE' | null>(null);
 
   async function pedir(metodo: 'POST' | 'DELETE', corpo?: File) {
     const falha = metodo === 'POST' ? MSG_SITE.fotoRede : MSG_SITE.fotoRemoverFalhou;
     setErro('');
-    setSituacao(MSG_SITE.enviando);
-    setEnviando(true);
+    setSituacao(metodo === 'POST' ? MSG_SITE.enviando : REMOVENDO);
+    setEnviando(metodo);
     try {
       const res = await fetch('/api/painel/site/foto', { method: metodo, body: corpo });
       if (!res.ok) {
@@ -39,7 +42,7 @@ export function FotoDoSite({ url, alt, iniciais }: { url: string | null; alt: st
       setSituacao('');
       setErro(falha);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
@@ -72,25 +75,40 @@ export function FotoDoSite({ url, alt, iniciais }: { url: string | null; alt: st
           <label htmlFor="site-foto" className="block font-medium">{url ? MSG_SITE.trocarFoto : MSG_SITE.enviarFoto}</label>
           <input ref={entrada} id="site-foto" name="foto" type="file" accept="image/jpeg,image/png" aria-describedby="site-foto-ajuda site-foto-erro" />
           <div className="flex flex-wrap gap-2">
-            <button disabled={enviando} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95 disabled:opacity-60">
-              {enviando ? MSG_SITE.enviando : url ? MSG_SITE.trocarFoto : MSG_SITE.enviarFoto}
+            <button disabled={enviando !== null} aria-busy={enviando === 'POST'} data-carga-propria className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95 disabled:opacity-60">
+              {enviando === 'POST' ? (
+                <>
+                  <Carregando />
+                  {MSG_SITE.enviando}
+                </>
+              ) : url ? MSG_SITE.trocarFoto : MSG_SITE.enviarFoto}
             </button>
             {url && (
               <button
                 type="button"
-                disabled={enviando}
+                disabled={enviando !== null}
+                aria-busy={enviando === 'DELETE'}
+                data-carga-propria
                 onClick={() => {
                   if (window.confirm(MSG_SITE.confirmarRemoverFoto)) void pedir('DELETE');
                 }}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 font-semibold text-texto hover:bg-linha disabled:opacity-60"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-campo bg-cartao px-5 font-semibold text-texto hover:bg-linha disabled:opacity-60"
               >
-                {MSG_SITE.removerFoto}
+                {enviando === 'DELETE' ? (
+                  <>
+                    <Carregando />
+                    {REMOVENDO}
+                  </>
+                ) : (
+                  MSG_SITE.removerFoto
+                )}
               </button>
             )}
           </div>
         </form>
       </div>
-      <p role="status" className="text-sm font-medium">
+      <p role="status" className="inline-flex items-center gap-2 text-sm font-medium">
+        {enviando ? <Carregando /> : null}
         {situacao}
       </p>
       <p id="site-foto-ajuda" className="text-sm text-suave">{MSG_SITE.fotoAjuda}</p>

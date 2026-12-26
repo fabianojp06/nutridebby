@@ -9,6 +9,15 @@ import type { ModoPlano, RefeicaoPlano } from '@/modules/plano-alimentar/tipos';
 import { carregarMinhaRefeicaoAction, salvarComoMinhaRefeicaoAction } from '../refeicoes/actions';
 import { itemParaEnvio, type RefeicaoEstado } from './estado';
 import { maxLengthPorCaracteres } from '@/lib/text';
+import { Carregando } from '@/components/ui/carregando';
+
+/** Textos de espera dos botões (as constantes de `MSG_MINHAS_REFEICOES` ficam fora desta pasta). */
+export const ESPERA_MINHAS_REFEICOES = { salvando: 'Salvando…', carregando: 'Carregando…' } as const;
+
+/** Conteúdo de um botão que grava ou carrega: com `pendente`, o arco e o texto de espera; senão, o rótulo. */
+export function ConteudoDoBotao({ pendente, espera, children }: { pendente: boolean; espera: string; children: string }) {
+  return pendente ? <><Carregando />{espera}</> : <>{children}</>;
+}
 
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 const BOTAO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-50';
@@ -129,7 +138,9 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
         <p id={`${id}-obs-aviso`} role="status" className="text-sm font-semibold text-aviso">{incluir ? MSG_MINHAS_REFEICOES.avisoObservacao : ''}</p>
         {outros.map((m) => <p key={m} role="alert" className="text-sm text-erro">{m}</p>)}
         <div className="flex flex-wrap gap-3">
-          <button type="button" disabled={pendente} onClick={salvar} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95 disabled:opacity-50">Salvar</button>
+          <button type="button" disabled={pendente} aria-busy={pendente || undefined} onClick={salvar} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95 disabled:opacity-50">
+            <ConteudoDoBotao pendente={pendente} espera={ESPERA_MINHAS_REFEICOES.salvando}>Salvar</ConteudoDoBotao>
+          </button>
           <button type="button" onClick={() => dialogo.current?.close()} className={BOTAO}>Cancelar</button>
         </div>
       </div>
@@ -192,7 +203,9 @@ export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
             ))}
           </select>
         </div>
-        <button type="button" disabled={pendente} onClick={carregar} className={BOTAO}>Carregar</button>
+        <button type="button" disabled={pendente} aria-busy={pendente || undefined} onClick={carregar} className={`${BOTAO} gap-2`}>
+          <ConteudoDoBotao pendente={pendente} espera={ESPERA_MINHAS_REFEICOES.carregando}>Carregar</ConteudoDoBotao>
+        </button>
       </div>
       {erro && <p role="alert" className="text-sm text-erro">{erro}</p>}
       <p role="status" className="text-sm text-ok">{aviso}</p>

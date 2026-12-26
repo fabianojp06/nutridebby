@@ -36,7 +36,9 @@ describe('Configurações > Modelos sugeridos pela IA: confirmação do "Gerar m
     s.diabetes.emAndamento = { id: '00000000-0000-4000-8000-000000000009' };
     situacao.mockResolvedValue(s);
     for (const pedido of [true, false]) {
-      expect(await html(pedido)).toContain(`<p tabindex="-1" role="status">${MSG_MODELOS_IA.gerando('Diabetes')}`);
+      const h = await html(pedido);
+      expect(h).toMatch(/<p tabindex="-1" role="status"><svg aria-hidden="true"[\s\S]*?<\/svg> /);
+      expect(h).toContain(`</svg> ${MSG_MODELOS_IA.gerando('Diabetes')}`);
     }
   });
 

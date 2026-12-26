@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { classeDoBotao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { arquivarDaListaAction, reativarDaListaAction } from './actions';
 import type { PacienteNaLista } from '@/modules/pacientes/pacientes';
 import { ID_DO_TITULO, MSG_LISTA, type CamposDaLista } from './textos';
@@ -92,14 +93,14 @@ export function MenuDaLinha({ id, nome, status, campos, recepcao = false }: { id
     </li>
   );
   // o menu fecha no envio, mas o formulário continua montado (o painel só fica `hidden`); o foco vai ao título da lista
-  const aoEnviar = () => {
+  const aoEnviar = (espera: string) => () => {
     setAberto(false);
-    document.dispatchEvent(new Event(EVENTO_ENVIO));
+    document.dispatchEvent(new CustomEvent<string>(EVENTO_ENVIO, { detail: espera }));
     document.getElementById(ID_DO_TITULO)?.focus();
   };
-  const formulario = (acao: (f: FormData) => Promise<void>, mensagem: string, rotulo: string) => (
+  const formulario = (acao: (f: FormData) => Promise<void>, mensagem: string, rotulo: string, espera: string) => (
     <li>
-      <form action={acao} onSubmit={aoEnviar}>
+      <form action={acao} onSubmit={aoEnviar(espera)}>
         <input type="hidden" name="id" value={id} />
         {(Object.keys(campos) as (keyof CamposDaLista)[]).map((k) => <input key={k} type="hidden" name={k} value={campos[k]} />)}
         <ConfirmarBotao mensagem={mensagem} className={ITEM}>{rotulo}</ConfirmarBotao>
@@ -138,8 +139,8 @@ export function MenuDaLinha({ id, nome, status, campos, recepcao = false }: { id
           {recepcao && status === 'ativo' && link(`/painel/agenda/nova?paciente=${id}`, 'Marcar consulta')}
           {!recepcao && link(base, MSG_LISTA.itens.abrir)}
           {!recepcao && editavel && link(`${base}/perfil`, MSG_LISTA.itens.editar)}
-          {!recepcao && status === 'ativo' && formulario(arquivarDaListaAction, MSG_LISTA.confirmarArquivar(nome), MSG_LISTA.itens.arquivar)}
-          {!recepcao && status === 'arquivado' && formulario(reativarDaListaAction, MSG_LISTA.confirmarReativar(nome), MSG_LISTA.itens.reativar)}
+          {!recepcao && status === 'ativo' && formulario(arquivarDaListaAction, MSG_LISTA.confirmarArquivar(nome), MSG_LISTA.itens.arquivar, MSG_LISTA.esperando.arquivando)}
+          {!recepcao && status === 'arquivado' && formulario(reativarDaListaAction, MSG_LISTA.confirmarReativar(nome), MSG_LISTA.itens.reativar, MSG_LISTA.esperando.reativando)}
           {!recepcao && editavel && link(`${base}/privacidade#exclusao`, MSG_LISTA.itens.exclusao)}
         </ul>
       </div>
@@ -156,16 +157,26 @@ export function MenuDaLinha({ id, nome, status, campos, recepcao = false }: { id
 export function StatusDaLista({ texto, marcador }: { texto: string; marcador: string }) {
   // `pronto` = o marcador cujo texto já pode aparecer; marcador novo → vazio até o efeito liberar
   const [pronto, setPronto] = useState<string | null>(marcador);
+  // texto de espera ("Arquivando…") entre o envio e a volta da action; some quando o marcador muda
+  const [espera, setEspera] = useState('');
   useEffect(() => {
-    const limpar = () => setPronto(null);
+    const limpar = (e: Event) => {
+      setPronto(null);
+      setEspera((e as CustomEvent<string | undefined>).detail ?? '');
+    };
     document.addEventListener(EVENTO_ENVIO, limpar);
     return () => document.removeEventListener(EVENTO_ENVIO, limpar);
   }, []);
   useEffect(() => {
+    setEspera('');
     const t = window.setTimeout(() => setPronto(marcador), 150);
     return () => window.clearTimeout(t);
   }, [marcador, texto]);
-  return <p role="status" className="min-h-6 font-medium">{pronto === marcador ? texto : ''}</p>;
+  return (
+    <p role="status" aria-busy={espera ? true : undefined} className="min-h-6 font-medium">
+      {espera ? <><Carregando /> {espera}</> : pronto === marcador ? texto : ''}
+    </p>
+  );
 }
 
 /**

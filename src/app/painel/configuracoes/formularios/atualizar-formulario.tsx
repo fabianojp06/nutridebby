@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { CONSULTA_AUTOMATICA } from '@/lib/consulta-automatica';
 import { MSG_FORMULARIOS } from '@/modules/formularios/constantes';
 
@@ -53,7 +54,7 @@ export function AtualizarFormulario({ formularioId, linha }: { formularioId: str
   }, [router, formularioId, rodada]);
 
   if (!comJs) return <span>{MSG_FORMULARIOS.estados.semJs}</span>;
-  if (!demora) return <span>{MSG_FORMULARIOS.estados.pendente}</span>;
+  if (!demora) return <span><Carregando /> {MSG_FORMULARIOS.estados.pendente}</span>;
   return (
     <span className="flex flex-wrap items-center gap-2">
       <span>{MSG_FORMULARIOS.estados.demora}</span>

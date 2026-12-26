@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { ROTULO_TIPO_CONTEUDO } from '@/modules/conteudo/constantes';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { MAX_CONTEUDOS_PLANO, MAX_LISTAS_PLANO, MSG_LIGADOS, type ConteudoParaLigar, type ListaDaBiblioteca } from '@/modules/plano-alimentar/biblioteca-constantes';
@@ -11,6 +12,9 @@ import { atualizarDaBibliotecaAction, desligarConteudoAction, ligarConteudoActio
 
 const BOTAO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-50';
 const LINK = 'inline-flex min-h-11 items-center text-sm underline disabled:opacity-50';
+/** Textos de espera (as constantes de `MSG_LIGADOS` ficam fora desta pasta). */
+export const ESPERA_LIGADOS = { gravando: 'Gravando…', ligando: 'Ligando…' } as const;
+
 const ERRO_DE_REDE = 'Não foi possível salvar agora. Tente de novo.';
 
 type Props = {
@@ -86,6 +90,11 @@ export function LigadoAoPlano({ planId, patientId, listas: listasIniciais, conte
     <section aria-labelledby={`${id}-titulo`} className="space-y-4 rounded-2xl border border-borda bg-cartao p-3">
       <h2 id={`${id}-titulo`} ref={titulo} tabIndex={-1} className="font-titulo text-lg font-semibold">{MSG_LIGADOS.titulo}</h2>
       <p role="status" className="sr-only">{aviso}</p>
+      {/* qual botão disparou não se sabe (Atualizar, Remover): a espera vem junto do título, sem role */}
+      <p aria-live="polite" className={pendente ? 'flex items-center gap-2 text-sm text-suave' : 'sr-only'}>
+        {pendente && <Carregando />}
+        {pendente ? ESPERA_LIGADOS.gravando : ''}
+      </p>
       {vazio && <p className="text-suave">{MSG_LIGADOS.vazio}</p>}
 
       {listas.length > 0 && (
@@ -227,7 +236,7 @@ export function LigadoAoPlano({ planId, patientId, listas: listasIniciais, conte
  * No limite, o botão fica desabilitado com o motivo; sem nada a ligar, o botão não aparece. O erro da ação fica logo
  * abaixo, ligado ao seletor por `aria-describedby`.
  */
-function Ligar({ rotulo, campo, opcoes, cheio, pendente, erro, aoLigar }: {
+export function Ligar({ rotulo, campo, opcoes, cheio, pendente, erro, aoLigar }: {
   rotulo: string;
   campo: string;
   opcoes: { id: string; texto: string }[];
@@ -274,14 +283,15 @@ function Ligar({ rotulo, campo, opcoes, cheio, pendente, erro, aoLigar }: {
         <button
           type="button"
           disabled={pendente || !valor}
+          aria-busy={pendente || undefined}
           onClick={async () => {
             // o painel se esconde com o foco aqui (e o seletor some quando era a última opção): quem chama leva o
             // foco ao título do item ligado
             if (await aoLigar(valor)) setAberto(false);
           }}
-          className={BOTAO}
+          className={`${BOTAO} gap-2`}
         >
-          {MSG_LIGADOS.ligar}
+          {pendente ? <><Carregando />{ESPERA_LIGADOS.ligando}</> : MSG_LIGADOS.ligar}
         </button>
       </div>
       {erro && <p id={`${id}-erro`} role="alert" className="text-sm text-erro">{erro}</p>}

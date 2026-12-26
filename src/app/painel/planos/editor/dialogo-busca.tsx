@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { kcalPorCemTexto, NomeDoAlimento, Selo } from '@/app/painel/alimentos/busca-alimento';
+import { Carregando } from '@/components/ui/carregando';
+import { kcalPorCemTexto, MSG_BUSCANDO, NomeDoAlimento, Selo } from '@/app/painel/alimentos/busca-alimento';
 import { formatarDecimal } from '@/lib/numero';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import type { Equivalente, Equivalentes, PorNutriente, RespostaDaBusca } from '@/modules/alimentos/busca-avancada';
@@ -233,7 +234,7 @@ function AbaLista({ id, campo, acao }: { id: string; campo: (el: HTMLInputElemen
   const [fonte, setFonte] = useState('');
   const [grupo, setGrupo] = useState('');
   const url = termo.trim().length >= 2 ? comFiltros('/api/painel/alimentos', [['q', termo], ['fonte', fonte], ['grupo', grupo]]) : null;
-  const { dados, erro } = useConsulta<{ resultados: AlimentoEncontrado[] }>(url);
+  const { dados, erro, carregando } = useConsulta<{ resultados: AlimentoEncontrado[] }>(url);
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -243,7 +244,7 @@ function AbaLista({ id, campo, acao }: { id: string; campo: (el: HTMLInputElemen
         </div>
         <Filtros id={`${id}-lista`} fonte={fonte} setFonte={setFonte} grupo={grupo} setGrupo={setGrupo} />
       </div>
-      <Resultados id={`${id}-lista`} erro={erro} lista={url === null ? null : (dados?.resultados ?? null)} rotulo={(a) => <NomeDoAlimento a={a} />} detalhe={kcalPorCemTexto} acao={acao} />
+      <Resultados id={`${id}-lista`} erro={erro} carregando={carregando} lista={url === null ? null : (dados?.resultados ?? null)} rotulo={(a) => <NomeDoAlimento a={a} />} detalhe={kcalPorCemTexto} acao={acao} />
     </>
   );
 }
@@ -254,7 +255,7 @@ function AbaNutrientes({ id, campo, acao }: { id: string; campo: (el: HTMLSelect
   const [fonte, setFonte] = useState('');
   const [grupo, setGrupo] = useState('');
   const url = chave === '' ? null : comFiltros('/api/painel/alimentos', [['nutriente', chave], ['direcao', direcao], ['fonte', fonte], ['grupo', grupo]]);
-  const { dados, erro } = useConsulta<RespostaDaBusca<PorNutriente>>(url);
+  const { dados, erro, carregando } = useConsulta<RespostaDaBusca<PorNutriente>>(url);
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -296,7 +297,7 @@ function AbaEquivalentes({ id, referencia, campo, acao }: { id: string; referenc
   const [igualarPor, setIgualarPor] = useState<ChaveDoCriterio>('kcal');
   const [fonte, setFonte] = useState('');
   const url = comFiltros('/api/painel/alimentos/equivalentes', [['foodId', referencia.foodId], ['quantidadeG', String(referencia.quantidadeG)], ['igualarPor', igualarPor], ['fonte', fonte]]);
-  const { dados, erro } = useConsulta<Equivalentes>(url);
+  const { dados, erro, carregando } = useConsulta<Equivalentes>(url);
   return (
     <>
       <p><span className="font-medium">Referência: </span>{referencia.texto}</p>
@@ -313,6 +314,7 @@ function AbaEquivalentes({ id, referencia, campo, acao }: { id: string; referenc
       <Resultados
         id={`${id}-eq`}
         erro={erro}
+        carregando={carregando}
         lista={dados?.resultados ?? null}
         vazio={MSG_BUSCA.nenhum}
         rotulo={(a) => <span>{MSG_BUSCA.sugerido(a.nome, formatarDecimal(a.quantidadeG, 0))}{a.nomeOriginal && <span lang="en" className="block text-sm text-suave">{a.nomeOriginal}</span>}{a.fonte === 'usda' && <span className="block text-xs text-suave">{MSG_FONTES.traduzido}</span>}</span>}
@@ -338,9 +340,11 @@ function Criterio({ texto, aviso }: { texto: string; aviso: string | null }) {
   );
 }
 
-function Resultados<T extends AlimentoEncontrado>({ id, erro, lista, vazio, rotulo, detalhe, acao }: {
+export function Resultados<T extends AlimentoEncontrado>({ id, erro, carregando = false, lista, vazio, rotulo, detalhe, acao }: {
   id: string;
   erro: boolean;
+  /** A consulta está em andamento: o status mostra "Buscando…" enquanto a lista não chega. */
+  carregando?: boolean;
   /** null: nada pedido ainda ou carregando. */
   lista: T[] | null;
   vazio?: string;
@@ -352,7 +356,9 @@ function Resultados<T extends AlimentoEncontrado>({ id, erro, lista, vazio, rotu
     <>
       {erro && <p role="alert" className="text-sm text-erro">Não foi possível buscar agora. Tente de novo.</p>}
       {/* RNF-232: contagem anunciada; a região fica na tela para a mudança ser lida */}
-      <p role="status" className="text-sm text-suave">{lista === null ? '' : lista.length === 0 && vazio ? vazio : contagem(lista.length)}</p>
+      <p role="status" className={carregando && lista === null ? 'flex items-center gap-2 text-sm text-suave' : 'text-sm text-suave'}>
+        {carregando && lista === null && <Carregando />}
+        {lista === null ? (carregando ? MSG_BUSCANDO : '') : lista.length === 0 && vazio ? vazio : contagem(lista.length)}</p>
       <ul aria-label="Resultados" className="divide-y divide-linha rounded-2xl border border-borda empty:hidden">
         {(lista ?? []).map((a) => (
           <Resultado key={a.id} id={`${id}-${a.id}`} a={a} rotulo={rotulo(a)} detalhe={detalhe(a)} acao={acao(a)} />

@@ -3,9 +3,23 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { formatarDecimal } from '@/lib/numero';
 import type { AlimentoEncontrado } from '@/modules/alimentos/busca';
 import { MSG_FONTES, seloDaFonte, semValorNa, type Fonte } from '@/modules/alimentos/fontes';
+
+/** Texto de espera da busca de alimentos (aviso sem role: o status de "Nenhum alimento encontrado" fica à parte). */
+export const MSG_BUSCANDO = 'Buscando…';
+
+/** Linha de espera da busca: arco decorativo e texto, em região viva sem role. */
+export function Buscando({ ativo }: { ativo: boolean }) {
+  return (
+    <p aria-live="polite" className={ativo ? 'flex items-center gap-2 text-sm text-suave' : 'sr-only'}>
+      {ativo && <Carregando />}
+      {ativo ? MSG_BUSCANDO : ''}
+    </p>
+  );
+}
 
 const hrefDe = (a: AlimentoEncontrado) => `/painel/alimentos/${a.id}`;
 /** RN-230: "Sem valor na {sigla}" pela fonte do alimento. */
@@ -24,11 +38,16 @@ export function BuscaAlimento({ aoEscolher, rotulo = 'Buscar alimento' }: { aoEs
   const [erro, setErro] = useState<string | null>(null);
   /** Termo cuja busca terminou; qualquer tecla nova (ou Esc) zera, então "sem resultado" nunca aparece enquanto digita ou carrega. */
   const [buscado, setBuscado] = useState<string | null>(null);
+  const [buscando, setBuscando] = useState(false);
   const pedido = useRef(0);
 
   useEffect(() => {
     const n = ++pedido.current; // invalida qualquer pedido ainda em andamento
-    if (termo.trim().length < 2) return;
+    if (termo.trim().length < 2) {
+      setBuscando(false);
+      return;
+    }
+    setBuscando(true);
     const t = setTimeout(async () => {
       try {
         const r = await fetch(`/api/painel/alimentos?q=${encodeURIComponent(termo)}`, { cache: 'no-store' });
@@ -42,6 +61,8 @@ export function BuscaAlimento({ aoEscolher, rotulo = 'Buscar alimento' }: { aoEs
         }
       } catch {
         if (n === pedido.current) setErro('Não foi possível buscar agora. Tente de novo.');
+      } finally {
+        if (n === pedido.current) setBuscando(false);
       }
     }, 250);
     return () => clearTimeout(t);
@@ -91,6 +112,7 @@ export function BuscaAlimento({ aoEscolher, rotulo = 'Buscar alimento' }: { aoEs
         }}
         className="w-full rounded-xl border border-campo bg-cartao p-2 text-texto"
       />
+      <Buscando ativo={buscando} />
       {erro && <p role="alert" className="text-sm text-erro">{erro}</p>}
       {semResultado && <p role="status" className="text-sm text-suave">Nenhum alimento encontrado.</p>}
       <ul id={`${id}-lista`} role="listbox" aria-label="Resultados" className="divide-y divide-linha rounded-2xl border border-borda bg-cartao empty:hidden">

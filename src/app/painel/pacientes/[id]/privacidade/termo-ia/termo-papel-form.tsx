@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { MSG_AUTORIZACAO } from '@/modules/ia/constantes';
 
 type Erros = Partial<Record<'geral' | 'codigo' | 'data' | 'arquivo' | 'confirmacao', string>>;
@@ -103,8 +104,8 @@ export function TermoPapelForm({ patientId, versao, destino }: { patientId: stri
       </div>
       {erro('confirmacao')}
       {erro('geral')}
-      <Botao type="submit" disabled={enviando}>
-        {MSG_AUTORIZACAO.salvar}
+      <Botao type="submit" disabled={enviando} data-carga-propria aria-busy={enviando || undefined}>
+        {enviando ? <><Carregando />{MSG_AUTORIZACAO.enviandoTermo}</> : MSG_AUTORIZACAO.salvar}
       </Botao>
     </form>
   );

@@ -1,3 +1,4 @@
+import { Carregando } from '@/components/ui/carregando';
 import { signFileUrl } from '@/lib/signed-url';
 import type { PlanoCompleto } from '@/modules/plano-alimentar/tipos';
 import { BotaoAcao } from '../botao-acao';
@@ -21,7 +22,8 @@ export function PdfDoPlano({ plano, patientId, bloqueado }: { plano: PlanoComple
     );
   if (plano.pdfStatus === 'pendente')
     return (
-      <p role="status" className="text-suave">
+      <p role="status" className="inline-flex items-center gap-2 text-suave">
+        <Carregando />
         Seu PDF está sendo preparado
         <AtualizarEnquanto planId={plano.id} patientId={patientId} />
       </p>
