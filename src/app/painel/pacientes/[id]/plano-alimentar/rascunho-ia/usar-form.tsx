@@ -32,7 +32,7 @@ export function UsarForm({ acao }: { acao: Acao }) {
           <form action={enviar}>
             <input type="hidden" name="substituir" value="1" />
             <Botao disabled={enviando} data-carga-propria aria-busy={enviando || undefined}>{enviando ? <><Carregando />{MSG_CRIANDO.usandoRascunho}</> : MSG_RASCUNHO_IA.substituir}</Botao>
-            <span role="status" className="sr-only">{enviando ? MSG_CRIANDO.usandoRascunho : ''}</span>
+            <span aria-live="polite" className="sr-only">{enviando ? MSG_CRIANDO.usandoRascunho : ''}</span>
           </form>
           <Botao
             type="button"
@@ -51,7 +51,7 @@ export function UsarForm({ acao }: { acao: Acao }) {
   return (
     <form action={enviar} className="space-y-2">
       <button ref={usar} disabled={enviando} data-carga-propria aria-busy={enviando || undefined} aria-describedby={s.erro ? 'usar-erro' : undefined} className={classeDoBotao()}>{enviando ? <><Carregando />{MSG_CRIANDO.usandoRascunho}</> : MSG_RASCUNHO_IA.usar}</button>
-      <span role="status" className="sr-only">{enviando ? MSG_CRIANDO.usandoRascunho : ''}</span>
+      <span aria-live="polite" className="sr-only">{enviando ? MSG_CRIANDO.usandoRascunho : ''}</span>
       {s.erro && <p id="usar-erro" role="alert" className="text-sm text-erro">{s.erro}</p>}
     </form>
   );

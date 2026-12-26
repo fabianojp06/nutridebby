@@ -19,12 +19,13 @@ const modelo = () => renderToStaticMarkup(createElement(CriarDeModelo, { acao: a
 describe('Criar plano (BotaoAcao): o indicador de criação', () => {
   beforeEach(() => { estado.pendente = false; });
 
-  it('parado: o rótulo de sempre, sem indicador e com a região de status vazia (pronta para anunciar)', () => {
+  it('parado: o rótulo de sempre, sem indicador e com a região viva vazia (pronta para anunciar)', () => {
     const h = botao(MSG_CRIANDO.plano);
     expect(h).toContain('>Criar plano</button>');
     expect(h).not.toContain('<svg');
     expect(h).not.toContain('aria-busy');
-    expect(h).toContain('<span role="status" class="sr-only"></span>');
+    expect(h).toContain('<span aria-live="polite" class="sr-only"></span>');
+    expect(h).not.toContain('role="status"');
   });
 
   it('criando: indicador, texto "Criando o plano…", botão desligado e ocupado, e o aviso para o leitor de tela', () => {
@@ -34,7 +35,7 @@ describe('Criar plano (BotaoAcao): o indicador de criação', () => {
     expect(h).toContain('Criando o plano…</button>');
     expect(h).toMatch(/<button[^>]*disabled=""/);
     expect(h).toContain('aria-busy="true"');
-    expect(h).toContain('<span role="status" class="sr-only">Criando o plano…</span>');
+    expect(h).toContain('<span aria-live="polite" class="sr-only">Criando o plano…</span>');
   });
 
   it('sem texto próprio, o rótulo fica e só o indicador aparece (os outros botões do editor não mudam de texto)', () => {
@@ -57,7 +58,8 @@ describe('Criar a partir de modelo (CriarDeModelo): o indicador de criação', (
     const h = modelo();
     expect(h).toContain('<svg aria-hidden="true"');
     expect(h).toContain(`${MSG_CRIANDO.daModelo}</button>`);
-    expect(h).toContain(`<span role="status" class="sr-only">${MSG_CRIANDO.daModelo}</span>`);
+    expect(h).toContain(`<span aria-live="polite" class="sr-only">${MSG_CRIANDO.daModelo}</span>`);
+    expect(h).not.toContain('role="status"'); // o e2e procura o status da tela (getByRole) em modo estrito: um a mais quebra os testes
     expect(h).toContain('aria-busy="true"');
   });
 });
