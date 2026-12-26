@@ -283,6 +283,7 @@ function AbaNutrientes({ id, campo, acao }: { id: string; campo: (el: HTMLSelect
       <Resultados
         id={`${id}-nut`}
         erro={erro}
+        carregando={carregando}
         lista={url === null ? null : (dados?.resultados ?? null)}
         vazio={MSG_BUSCA.nenhum}
         rotulo={(a) => <NomeDoAlimento a={a} />}

@@ -157,18 +157,20 @@ export function MenuDaLinha({ id, nome, status, campos, recepcao = false }: { id
 export function StatusDaLista({ texto, marcador }: { texto: string; marcador: string }) {
   // `pronto` = o marcador cujo texto já pode aparecer; marcador novo → vazio até o efeito liberar
   const [pronto, setPronto] = useState<string | null>(marcador);
-  // texto de espera ("Arquivando…") entre o envio e a volta da action; some quando o marcador muda
-  const [espera, setEspera] = useState('');
+  // texto de espera ("Arquivando…") entre o envio e a volta da action: vale só enquanto o marcador é o do envio, então some
+  // sozinho quando a volta traz um marcador novo (derivado, sem estado dentro do efeito)
+  const [envio, setEnvio] = useState<{ texto: string; marcador: string } | null>(null);
+  const espera = envio && envio.marcador === marcador ? envio.texto : '';
   useEffect(() => {
     const limpar = (e: Event) => {
       setPronto(null);
-      setEspera((e as CustomEvent<string | undefined>).detail ?? '');
+      const texto = (e as CustomEvent<string | undefined>).detail ?? '';
+      setEnvio(texto ? { texto, marcador } : null);
     };
     document.addEventListener(EVENTO_ENVIO, limpar);
     return () => document.removeEventListener(EVENTO_ENVIO, limpar);
-  }, []);
+  }, [marcador]);
   useEffect(() => {
-    setEspera('');
     const t = window.setTimeout(() => setPronto(marcador), 150);
     return () => window.clearTimeout(t);
   }, [marcador, texto]);

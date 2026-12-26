@@ -15,7 +15,7 @@ import { Carregando } from '@/components/ui/carregando';
 export const ESPERA_MINHAS_REFEICOES = { salvando: 'Salvando…', carregando: 'Carregando…' } as const;
 
 /** Conteúdo de um botão que grava ou carrega: com `pendente`, o arco e o texto de espera; senão, o rótulo. */
-export function ConteudoDoBotao({ pendente, espera, children }: { pendente: boolean; espera: string; children: string }) {
+export function ConteudoDoBotao({ pendente, espera, children }: { pendente: boolean; espera: string; children?: string }) {
   return pendente ? <><Carregando />{espera}</> : <>{children}</>;
 }
 

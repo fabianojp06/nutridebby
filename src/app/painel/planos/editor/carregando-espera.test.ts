@@ -17,12 +17,12 @@ const ligar = (pendente: boolean) =>
 
 describe('esperas do editor de planos', () => {
   it('botões de salvar e carregar refeição: arco e texto só com pendente', () => {
-    const parado = renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: false, espera: ESPERA_MINHAS_REFEICOES.salvando, children: 'Salvar' }));
+    const parado = renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: false, espera: ESPERA_MINHAS_REFEICOES.salvando }, 'Salvar'));
     expect(parado).toBe('Salvar');
-    const salvando = renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: true, espera: ESPERA_MINHAS_REFEICOES.salvando, children: 'Salvar' }));
+    const salvando = renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: true, espera: ESPERA_MINHAS_REFEICOES.salvando }, 'Salvar'));
     expect(salvando).toContain('<svg aria-hidden="true"');
     expect(salvando).toContain('Salvando…');
-    expect(renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: true, espera: ESPERA_MINHAS_REFEICOES.carregando, children: 'Carregar' }))).toContain('Carregando…');
+    expect(renderToStaticMarkup(createElement(ConteudoDoBotao, { pendente: true, espera: ESPERA_MINHAS_REFEICOES.carregando }, 'Carregar'))).toContain('Carregando…');
   });
 
   it('Ligar: com pendente mostra "Ligando…", aria-busy e botão desligado', () => {

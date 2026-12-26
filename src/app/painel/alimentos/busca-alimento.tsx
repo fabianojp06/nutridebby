@@ -38,16 +38,13 @@ export function BuscaAlimento({ aoEscolher, rotulo = 'Buscar alimento' }: { aoEs
   const [erro, setErro] = useState<string | null>(null);
   /** Termo cuja busca terminou; qualquer tecla nova (ou Esc) zera, então "sem resultado" nunca aparece enquanto digita ou carrega. */
   const [buscado, setBuscado] = useState<string | null>(null);
-  const [buscando, setBuscando] = useState(false);
+  // buscando: há termo suficiente e a busca dele ainda não voltou (nem falhou); derivado, sem estado dentro do efeito
+  const buscando = termo.trim().length >= 2 && buscado !== termo && erro === null;
   const pedido = useRef(0);
 
   useEffect(() => {
     const n = ++pedido.current; // invalida qualquer pedido ainda em andamento
-    if (termo.trim().length < 2) {
-      setBuscando(false);
-      return;
-    }
-    setBuscando(true);
+    if (termo.trim().length < 2) return;
     const t = setTimeout(async () => {
       try {
         const r = await fetch(`/api/painel/alimentos?q=${encodeURIComponent(termo)}`, { cache: 'no-store' });
@@ -61,8 +58,6 @@ export function BuscaAlimento({ aoEscolher, rotulo = 'Buscar alimento' }: { aoEs
         }
       } catch {
         if (n === pedido.current) setErro('Não foi possível buscar agora. Tente de novo.');
-      } finally {
-        if (n === pedido.current) setBuscando(false);
       }
     }, 250);
     return () => clearTimeout(t);
