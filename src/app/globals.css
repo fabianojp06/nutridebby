@@ -218,6 +218,37 @@ body {
   }
 }
 
+/* Indicador de envio (26/12/2026): o arco que gira no botão que disparou uma ação de formulário, enquanto ela roda. Quem o
+   marca é src/components/indicador-de-envio (atributo data-enviando); usa currentColor, então segue a cor do texto do botão. */
+button[data-enviando="true"]::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.5em;
+  vertical-align: -0.15em;
+  border: 0.15em solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  animation: nd-gira 0.8s linear infinite;
+}
+@keyframes nd-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* sem movimento: o arco fica parado e o aviso "Aguarde…" e o botão apagado seguem dizendo que algo está acontecendo */
+  button[data-enviando="true"]::before {
+    animation: none;
+    border-top-color: currentColor;
+    opacity: 0.6;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     scroll-behavior: auto !important;

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { alvoDoFocoAoFechar, aoFecharPeloNavegador, devolveFocoAoDesmontar } from './dialogo-fechar';
 
 /** O `[data-foco-inicial]` do próprio diálogo — nunca o de um diálogo aninhado dentro dele. */
@@ -243,6 +244,7 @@ export function DialogoConfirmar({
             className="aria-disabled:opacity-60"
             data-foco-inicial={perigo ? undefined : ''}
           >
+            {ocupado && <Carregando />}
             {confirmar}
           </Botao>
         </>

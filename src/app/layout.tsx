@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import localFont from 'next/font/local';
 import './globals.css';
+import { IndicadorDeEnvio } from '@/components/indicador-de-envio/indicador-de-envio';
 
 // D24: servidas pelo próprio app — o navegador não fala com o Google (LGPD, CSP font-src 'self'). SUS-106: os woff2 ficam no
 // repositório (src/fontes/, LEIAME.md), em vez de baixados do Google Fonts no build, que derrubava o CI.
@@ -20,7 +21,10 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
   await connection(); // D7: CSP com nonce exige render por requisição em todas as páginas
   return (
     <html lang="pt-BR" className={`${figtree.variable} ${bricolage.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <IndicadorDeEnvio />
+      </body>
     </html>
   );
 }
