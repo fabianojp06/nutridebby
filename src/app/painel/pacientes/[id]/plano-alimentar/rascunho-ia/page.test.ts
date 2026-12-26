@@ -48,7 +48,7 @@ describe('/painel/pacientes/[id]/plano-alimentar/rascunho-ia: o fim da espera é
     for (const p of posicoes) expect(p).toEqual(posicoes[0]);
 
     const html = (el: ReactElement) => renderToStaticMarkup(el);
-    expect(html(andamento)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p>${MSG_RASCUNHO_IA.gerando}</p></div>`));
+    expect(html(andamento)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p class="flex items-center gap-2"><svg aria-hidden="true"[^>]*>.*?</svg>${MSG_RASCUNHO_IA.gerando}</p></div>`));
     expect(html(pronto)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p class="sr-only">${MSG_RASCUNHO_IA.pronto}</p></div>`));
     expect(html(falhou)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p class="[^"]*">${MSG_RASCUNHO_IA.falha}</p></div>`));
     for (const el of [andamento, pronto, falhou, nada]) expect(html(el).match(/aria-live/g)).toHaveLength(1);

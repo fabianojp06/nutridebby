@@ -31,7 +31,9 @@ describe('EsperaDaIa (revisão da T11)', () => {
   });
 
   it('em andamento, o texto da espera; pronto, o fim da espera só para leitor de tela; falha e indisponível com o aviso', () => {
-    expect(montar({ andamento: { id: 't1' } })).toContain(`<p>${MSG_RESUMO.preparando}</p>`);
+    // o indicador girando (decorativo, aria-hidden) vem antes do texto; o texto é o que o leitor de tela anuncia
+    const h = montar({ andamento: { id: 't1' } });
+    expect(h).toMatch(new RegExp(`<p class="flex items-center gap-2"><svg aria-hidden="true"[^>]*>.*?</svg>${MSG_RESUMO.preparando}</p>`));
     expect(montar({ andamento: { id: 't1' }, pronto: true })).not.toContain(MSG_RESUMO.pronto);
     expect(montar({ pronto: true })).toContain(`<p class="sr-only">${MSG_RESUMO.pronto}</p>`);
     expect(montar({ falha: MSG_RESUMO.falha })).toMatch(new RegExp(`<p class="[^"]*border-aviso[^"]*">${MSG_RESUMO.falha}</p>`));

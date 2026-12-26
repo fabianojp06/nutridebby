@@ -9,6 +9,7 @@ import { iaDoAssistente } from '../ia-assistente';
 import { carregarProntuario } from '../prontuario';
 import { BotaoAcao } from './botao-acao';
 import { CriarDeModelo } from './criar-de-modelo';
+import { MSG_CRIANDO } from '@/modules/plano-alimentar/constantes';
 import { SecaoLembretes } from './lembretes/secao';
 import { SecaoMetas } from './metas/secao';
 import { criarRascunhoAction, editarPublicadoAction } from './actions';
@@ -36,9 +37,9 @@ export default async function PlanoAlimentarPage({ params }: PageProps<'/painel/
             {rascunho ? (
               <Link href={`/painel/pacientes/${paciente.id}/plano-alimentar/${rascunho.id}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Continuar o rascunho (versão {rascunho.versao})</Link>
             ) : publicado ? (
-              <BotaoAcao acao={editarPublicadoAction.bind(null, paciente.id, publicado.id)} rotulo="Editar o plano publicado" />
+              <BotaoAcao acao={editarPublicadoAction.bind(null, paciente.id, publicado.id)} rotulo="Editar o plano publicado" emAndamento={MSG_CRIANDO.abrindo} />
             ) : (
-              <BotaoAcao acao={criarRascunhoAction.bind(null, paciente.id)} rotulo="Criar plano" />
+              <BotaoAcao acao={criarRascunhoAction.bind(null, paciente.id)} rotulo="Criar plano" emAndamento={MSG_CRIANDO.plano} />
             )}
             {!rascunho && modelos.length > 0 && <CriarDeModelo acao={criarDeModeloAction.bind(null, paciente.id)} modelos={modelos} />}
             {ia?.podePedir && <BotaoLink href={`/painel/pacientes/${paciente.id}/plano-alimentar/rascunho-ia`} variante="secundario">{MSG_RASCUNHO_IA.botao}</BotaoLink>}
