@@ -822,12 +822,12 @@ export const GUIAS: readonly Guia[] = [
     padrao: /^\/painel\/configuracoes\/google-agenda$/,
     titulo: 'Google Agenda',
     ajuda: {
-      resumo: 'Envia os horários das consultas e dos bloqueios para uma agenda "NutriDeby — Consultas" na sua conta Google, em mão única: mudanças feitas no Google não voltam para o NutriDeby.',
+      resumo: 'Envia os horários das consultas e dos bloqueios para uma agenda "NutriDebby — Consultas" na sua conta Google, em mão única: mudanças feitas no Google não voltam para o NutriDeby.',
       secoes: [
         {
           titulo: 'Passo a passo',
           itens: [
-            'Toque em "Conectar com o Google" e autorize. O NutriDeby cria a agenda "NutriDeby — Consultas" e não vê os outros eventos do seu Google.',
+            'Toque em "Conectar com o Google" e autorize. O NutriDeby cria a agenda "NutriDebby — Consultas" e não vê os outros eventos do seu Google.',
             'Os horários dos últimos 30 dias até um ano à frente chegam em poucos minutos. "Enviar agora" pede o envio na hora.',
             'Para marcar, remarcar ou cancelar, use o NutriDeby: o Google só mostra o resultado.',
           ],
