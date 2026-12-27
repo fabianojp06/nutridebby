@@ -14,7 +14,7 @@ export default function AdminLayout({ children }: LayoutProps<'/admin'>) {
     <div className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
       <header className="border-b border-borda bg-cartao">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 md:px-6">
-          <p className="font-titulo text-lg font-semibold">NutriDebby · Administração</p>
+          <p className="font-titulo text-lg font-semibold">NutriDeby · Administração</p>
           <AbasDoAdmin />
           <div className="ml-auto">
             <BotaoSair className="inline-flex min-h-11 items-center rounded-full border border-campo px-4" />

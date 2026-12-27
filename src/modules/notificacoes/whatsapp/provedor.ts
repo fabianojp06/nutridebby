@@ -1,4 +1,4 @@
-/** D1: tudo o que o NutriDebby pede ao WhatsApp, independente do provedor (Evolution, sandbox, falso nos testes). */
+/** D1: tudo o que o NutriDeby pede ao WhatsApp, independente do provedor (Evolution, sandbox, falso nos testes). */
 export type EnvioTexto = { instancia: string; numero: string; texto: string };
 export type CodigoFalha = 'numero_sem_whatsapp' | 'recusado' | 'nao_autorizado' | 'instancia_inexistente' | 'indisponivel' | 'sem_resposta' | 'resposta_invalida';
 /** `definitivo`: não adianta tentar de novo — ou não se sabe se saiu (timeout), e repetir poderia duplicar (D6). */

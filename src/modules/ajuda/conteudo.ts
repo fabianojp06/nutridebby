@@ -51,7 +51,7 @@ export const GUIAS: readonly Guia[] = [
       ],
     },
     passos: [
-      { titulo: 'Boas-vindas ao NutriDebby', texto: 'Um passeio rápido pelo painel. Você pode pular agora e rever depois no menu da sua conta.' },
+      { titulo: 'Boas-vindas ao NutriDeby', texto: 'Um passeio rápido pelo painel. Você pode pular agora e rever depois no menu da sua conta.' },
       { alvo: 'menu', titulo: 'Menu do painel', texto: 'Pacientes, Agenda, Tarefas, Diários, Mensagens, Conteúdos, Financeiro, Relatórios e Configurações ficam no topo. Com o recebimento de exames ligado, "Exames recebidos" aparece também, com o número dos pendentes. Em "Mensagens", o número soma as conversas não lidas e as dúvidas abertas da IA Nutri.' },
       { alvo: 'busca', titulo: 'Buscar', texto: 'Ache pacientes, telas, conteúdos e modelos pelo nome. Com o teclado, Ctrl+K (ou Cmd+K no Mac) leva direto ao campo.' },
       { alvo: 'proxima-consulta', titulo: 'Próxima consulta', texto: 'A consulta mais próxima de hoje, com atalhos para o prontuário e para a chamada online.' },
@@ -396,7 +396,7 @@ export const GUIAS: readonly Guia[] = [
             'Em "Energia para o objetivo", informe o peso desejado e o prazo: o sistema mostra uma estimativa em kcal por dia, calculada a partir do gasto energético. É uma estimativa de cálculo, e a decisão sobre a meta continua sendo sua.',
             // Versão 4 (ligação da P-08, 13/12/2026): o que o gasto energético passou a trazer e o que segue fora da tela
             'Em Gasto energético, a tabela traz as fórmulas já conferidas: Harris-Benedict, Mifflin-St Jeor, FAO/OMS (1985 e 2001), Katch-McArdle, EER (IOM 2005 e NASEM 2023) e, na aba Atleta, Tinsley. O EER pede o "Nível de atividade" e já é o gasto total. Em "Atividades físicas", a lista fechada soma o exercício, e o fator de atividade vai até 1,40.',
-            'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDebby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
+            'Ainda não aparecem, por não terem sido conferidos pela equipe do NutriDeby: o "Fator de injúria", a regra de bolso, a fórmula de Schofield com peso e altura e algumas ferramentas e protocolos de composição.',
             // Versão 5 (14/12/2026): a aba Composição
             'A aba Composição mostra os valores da última avaliação com bioimpedância como foram digitados, sem classificação, e a diferença para a avaliação anterior e para a primeira, só entre avaliações do mesmo método e da mesma fase da vida. Os gráficos mostram a massa magra e a massa gorda ao longo do tempo. Sem avaliação com bioimpedância, a aba traz o link para registrar uma.',
             // Versão 6 (Entrega 2, 14/12/2026): o PDF de composição corporal, só para a nutricionista
@@ -471,7 +471,7 @@ export const GUIAS: readonly Guia[] = [
             'Os lembretes saem 24 h e 2 h antes, por e-mail, notificação no app e WhatsApp (se conectado e autorizado).',
             'Marcar "Faltou" não cria cobrança. Se a consulta já tinha uma, o aviso na tela diz o que fazer no Financeiro.',
             'O pedido sem resposta vence na antecedência mínima da consulta, e a pessoa recebe um e-mail avisando que o horário não foi confirmado. O motivo da recusa fica só com você.',
-            'A mensagem de aniversário é um texto padrão do NutriDebby, enviado em seu nome, uma vez por ano. Só recebe o paciente ativo, maior de idade e com a autorização registrada.',
+            'A mensagem de aniversário é um texto padrão do NutriDeby, enviado em seu nome, uma vez por ano. Só recebe o paciente ativo, maior de idade e com a autorização registrada.',
           ],
         },
       ],
@@ -822,14 +822,14 @@ export const GUIAS: readonly Guia[] = [
     padrao: /^\/painel\/configuracoes\/google-agenda$/,
     titulo: 'Google Agenda',
     ajuda: {
-      resumo: 'Envia os horários das consultas e dos bloqueios para uma agenda "NutriDebby — Consultas" na sua conta Google, em mão única: mudanças feitas no Google não voltam para o NutriDebby.',
+      resumo: 'Envia os horários das consultas e dos bloqueios para uma agenda "NutriDeby — Consultas" na sua conta Google, em mão única: mudanças feitas no Google não voltam para o NutriDeby.',
       secoes: [
         {
           titulo: 'Passo a passo',
           itens: [
-            'Toque em "Conectar com o Google" e autorize. O NutriDebby cria a agenda "NutriDebby — Consultas" e não vê os outros eventos do seu Google.',
+            'Toque em "Conectar com o Google" e autorize. O NutriDeby cria a agenda "NutriDeby — Consultas" e não vê os outros eventos do seu Google.',
             'Os horários dos últimos 30 dias até um ano à frente chegam em poucos minutos. "Enviar agora" pede o envio na hora.',
-            'Para marcar, remarcar ou cancelar, use o NutriDebby: o Google só mostra o resultado.',
+            'Para marcar, remarcar ou cancelar, use o NutriDeby: o Google só mostra o resultado.',
           ],
         },
         {
@@ -1315,7 +1315,7 @@ export const GUIAS: readonly Guia[] = [
         {
           titulo: 'Perguntas comuns',
           itens: [
-            'A cada entrada, depois da senha, o NutriDebby pede o código de 6 dígitos do aplicativo.',
+            'A cada entrada, depois da senha, o NutriDeby pede o código de 6 dígitos do aplicativo.',
             // code review do PR 2: a nutricionista não reinicia o 2FA — quem reinicia é o suporte (o admin, P09-02). RASCUNHO
             'Sem o celular, use um dos códigos de recuperação. Se não tiver mais nenhum, fale com a nutricionista para pedir ao suporte que reinicie a verificação.',
             'Depois de 5 códigos errados, espere 15 minutos para tentar de novo.',
@@ -1369,7 +1369,7 @@ export const GUIAS: readonly Guia[] = [
     titulo: 'Site profissional',
     ajuda: {
       resumo:
-        'Monte a sua página de apresentação no seu endereço do NutriDebby: foto, apresentação, áreas de atuação, formação, contatos e redes. O agendamento continua na mesma página.',
+        'Monte a sua página de apresentação no seu endereço do NutriDeby: foto, apresentação, áreas de atuação, formação, contatos e redes. O agendamento continua na mesma página.',
       secoes: [
         {
           titulo: 'O que dá para fazer aqui',
@@ -1383,7 +1383,7 @@ export const GUIAS: readonly Guia[] = [
           titulo: 'Perguntas comuns',
           itens: [
             'Para publicar, o Perfil precisa ter o CRN e o nome profissional.',
-            'O Código de Ética não permite prometer resultado nem divulgar resultado de pacientes: o NutriDebby recusa textos como "10 kg" ou "garantido".',
+            'O Código de Ética não permite prometer resultado nem divulgar resultado de pacientes: o NutriDeby recusa textos como "10 kg" ou "garantido".',
             'Para se apresentar como "especialista", é preciso ter o título registrado no CRN; pós-graduação vai em "Formação".',
           ],
         },

@@ -10,7 +10,7 @@ const dentro = (url: string, escopo: string) => new URL(url, 'https://x.dev').pa
 describe('manifest do painel da nutricionista (P09-05)', () => {
   it('app próprio: id e ícones diferentes dos do portal; abre no Início do painel numa janela sem barra de endereço', () => {
     const m = manifestoDoPainel();
-    expect(m).toMatchObject({ id: '/painel', start_url: '/painel', display: 'standalone', lang: 'pt-BR', name: 'NutriDebby — Painel', short_name: 'Painel ND' });
+    expect(m).toMatchObject({ id: '/painel', start_url: '/painel', display: 'standalone', lang: 'pt-BR', name: 'NutriDeby — Painel', short_name: 'Painel ND' });
     expect(m.id).not.toBe(manifestDoPortal().id);
     expect(m.icons!.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
     for (const i of m.icons!) {

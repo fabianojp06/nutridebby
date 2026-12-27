@@ -340,7 +340,7 @@ export const MSG_ANIVERSARIO = {
   comoAutorizou: 'Como o paciente autorizou?',
   formas: { escrito: 'Por escrito', mensagem: 'Por mensagem', verbal: 'Verbalmente' },
   confirmacao: 'O paciente autorizou receber mensagens de aniversário. Guarde o comprovante.',
-  textoPadrao: 'Texto padrão do NutriDebby, enviado em seu nome',
+  textoPadrao: 'Texto padrão do NutriDeby, enviado em seu nome',
   vaiPara: (n: number) => `Vai para ${pluralPacientes(n)} por e-mail, às 9h do dia do aniversário.`,
   saemAgora: (n: number) => `${n} de hoje saem agora.`,
   agendadas: (n: number) => `Mensagens agendadas: ${n}.`,
@@ -354,7 +354,7 @@ export const MSG_ANIVERSARIO = {
   assunto: 'Uma mensagem da sua nutricionista',
   /** O texto fixo do e-mail e do WhatsApp (RN-432, RN-435). */
   mensagem: (primeiroNome: string, nutri: string) => `Feliz aniversário, ${primeiroNome}! ${nutri} deseja a você um novo ano com muita saúde.`,
-  rodape: (nutri: string) => `Mensagem enviada pelo NutriDebby a pedido de ${nutri}.`,
+  rodape: (nutri: string) => `Mensagem enviada pelo NutriDeby a pedido de ${nutri}.`,
   naoQueroMais: 'Não quero mais receber mensagens de aniversário',
   portal: {
     titulo: 'Receber mensagem de aniversário da sua nutricionista',

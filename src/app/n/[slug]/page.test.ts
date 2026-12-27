@@ -254,11 +254,11 @@ describe('/n/[slug]: o site (US-563, RN-562, RN-565, RN-573, §7.2)', () => {
     expect(titulos2(await render())).toEqual(['Agendar consulta']);
   });
 
-  it('RN-573 (CFN 599, art. 21): rodapé "{nome profissional} · Nutricionista · {CRN}" e "Página criada com o NutriDebby."', async () => {
+  it('RN-573 (CFN 599, art. 21): rodapé "{nome profissional} · Nutricionista · {CRN}" e "Página criada com o NutriDeby."', async () => {
     site.mockResolvedValue(SITE);
     const rodape = /<footer[^>]*>([\s\S]*?)<\/footer>/.exec(await render())?.[1] ?? '';
     expect(texto(rodape)).toContain('Débora Silva · Nutricionista · CRN-3 12345');
-    expect(texto(rodape)).toContain('Página criada com o NutriDebby.');
+    expect(texto(rodape)).toContain('Página criada com o NutriDeby.');
   });
 
   it('SUS-118: CRN com sufixo de inscrição provisória ou secundária ("CRN-3 12345-P") aparece inteiro no topo e no rodapé', async () => {
@@ -339,7 +339,7 @@ describe('/n/[slug]: o site (US-563, RN-562, RN-565, RN-573, §7.2)', () => {
 
   it('nada de preço, desconto ou resultado: o objeto do site não tem campo para isso (RN-573)', () => {
     expect(Object.keys(SITE).filter((k) => /preco|valor|desconto|pacote|resultado/i.test(k))).toEqual([]);
-    expect(MSG_SITE_PUBLICO.criadoCom).toBe('Página criada com o NutriDebby.');
+    expect(MSG_SITE_PUBLICO.criadoCom).toBe('Página criada com o NutriDeby.');
   });
 });
 

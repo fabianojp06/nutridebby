@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Composição corporal (entrega 1)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda. O guardião não
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda. O guardião não
 edita o documento nem publica a Central; **nada foi publicado**. O guia "Avaliação física" da nutricionista subiu para a versão 5.
 
 ## Aba da nutricionista: Composição

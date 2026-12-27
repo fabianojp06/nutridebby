@@ -125,7 +125,7 @@ describe('convidarRecepcao (RN-499, US-488 "Convidar")', () => {
     const [nutri] = await app.db.select({ email: user.email }).from(user).where(eq(user.id, outro.nutriId));
     for (const email of [paciente, nutri.email, deOutro, deOutro.toUpperCase()]) {
       const e = await erroDe(convidar(t, { email }));
-      expect(e.erros, email).toEqual({ email: 'Este e-mail já tem uma conta no NutriDebby. Use outro e-mail para a recepção.' });
+      expect(e.erros, email).toEqual({ email: 'Este e-mail já tem uma conta no NutriDeby. Use outro e-mail para a recepção.' });
     }
     expect((await listarEquipe(t.ctx, deps)).membros).toEqual([]);
   });

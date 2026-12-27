@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — aviso do plano alimentar por WhatsApp (PD-134, proposta 1, Opção A)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda. **Nada foi
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda. **Nada foi
 publicado.** Os textos entre aspas são os da tela (`MSG_AVISO_PLANO_WHATSAPP`, `src/modules/notificacoes/aviso-plano.ts`).
 O guia "Plano alimentar" da nutricionista subiu para a versão 4 (item novo em "Perguntas comuns"). Decisão do dono de
 15/12/2026: só o aviso com o link (Opção A); o PDF anexado ao WhatsApp (Opção B) não entrou.

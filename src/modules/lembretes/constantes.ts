@@ -35,7 +35,7 @@ export const PRIORIDADE: Record<TipoSlot, number> = { refeicao: 5, suplemento: 4
  * Textos da tela de bloqueio (exatos). Nome do suplemento, texto livre e nome de refeição fora da lista fechada nunca vão
  * ao push: a refeição só leva `refeicaoDoDiario(nome)` quando ≠ 'Outro' (NORMAS-DECISAO-1).
  */
-export const TITULO_PUSH = 'NutriDebby';
+export const TITULO_PUSH = 'NutriDeby';
 export const TEXTOS_PUSH = {
   agua: 'Hora de beber água 💧',
   refeicaoAntes: (rotulo: string) => `Está chegando a hora: ${rotulo}`,

@@ -53,7 +53,7 @@ function FormularioDoEnvio({ ids, enviar, aoCancelar, aoMudarPendente }: { ids: 
  * No mês corrente, cada linha tem a caixa (habilitada só no "Pode receber"; as outras ficam desabilitadas, com a situação
  * em texto ao lado); nos outros meses, só consulta (sem caixa). "Selecionar todos" marca só os "Pode receber" e vira
  * "Limpar seleção"; a região `role="status"` (sempre montada) anuncia "{n} marcados". "Enviar mensagem" abre a prévia no
- * `Dialogo` compartilhado: o texto fixo, "Texto padrão do NutriDebby, enviado em seu nome", "Vai para {n} pacientes…" e,
+ * `Dialogo` compartilhado: o texto fixo, "Texto padrão do NutriDeby, enviado em seu nome", "Vai para {n} pacientes…" e,
  * com aniversariante de hoje entre as 9h e as 21h, "{n} de hoje saem agora.". "Abrir no WhatsApp" é um link `wa.me`
  * montado aqui, no navegador (RN-435): nada é gravado nem enviado pelo sistema. `titulo` vai ao `caption` (sr-only, §7).
  */

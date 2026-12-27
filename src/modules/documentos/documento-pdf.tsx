@@ -181,7 +181,7 @@ function Documento({ d, qr }: { d: DadosPdfDocumento; qr: Buffer }) {
   const retificacao = c.copia!.retificacao;
   const carimbo = [p.nomeCompleto, 'Nutricionista', p.crn, p.email, p.telefone].join(' · ');
   return (
-    <Document title={titulo} author={p.nomeCompleto} creator="NutriDebby" producer="NutriDebby">
+    <Document title={titulo} author={p.nomeCompleto} creator="NutriDeby" producer="NutriDeby">
       <Page size="A4" style={s.pagina}>
         <View style={[s.topo, { borderBottomColor: d.cor }]}>
           <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 12 }}>{w(d.nomeConsultorio)}</Text>

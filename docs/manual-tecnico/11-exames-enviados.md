@@ -273,7 +273,7 @@ página de tamanho zero → `conversao`.
 
 **JPEG e PDF limpo.** Página e foto: `paraJpegSemMetadados(img, 2000, 85)` (D2; o diário e a capa seguem em 80), sem EXIF
 nem GPS, orientação aplicada. `renderizarPdfLimpo`: uma página A4 por JPEG, margem de 24 pt por posição absoluta,
-`objectFit: 'contain'`, metadados `title "Exame"`, `creator`/`producer` "NutriDebby".
+`objectFit: 'contain'`, metadados `title "Exame"`, `creator`/`producer` "NutriDeby".
 
 **Na imagem Docker (D-R2).** O estágio `build` do `Dockerfile` deixa do `@hyzyla/pdfium` só `dist/index.esm.js` e
 `dist/pdfium.wasm` (a poda tira ≈ 2,8 MB comprimidos e sobram ≈ 2,1 MB, quase todo o WASM; `test -f` para o build se a versão

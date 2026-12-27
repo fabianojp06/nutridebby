@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Plano 25 (foto aberta na conversa)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda. O guardião não
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda. O guardião não
 edita o documento nem publica a Central; **nada foi publicado**. Os textos entre aspas são os da tela
 (`MSG_MENSAGENS.foto`). O guia "Mensagens" da nutricionista subiu para a versão 3.
 

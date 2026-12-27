@@ -264,7 +264,7 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
     q.situacao === 'respondido' && q.diaDaResposta && q.respondidoVia ? [{ ...q, diaDaResposta: q.diaDaResposta, respondidoVia: q.respondidoVia }] : [],
   );
   return (
-    <Document title="Prontuário" author={nutri} creator="NutriDebby" producer="NutriDebby">
+    <Document title="Prontuário" author={nutri} creator="NutriDeby" producer="NutriDeby">
       <Page size="A4" style={s.pagina}>
         <Text style={s.titulo}>Prontuário nutricional</Text>
         <Text>{`${d.paciente.nome} · emitido em ${br(d.dataEmissao)} · ${nutri}`}</Text>
@@ -351,7 +351,7 @@ function Prontuario({ d, nutri }: { d: DadosExportacao; nutri: string }) {
         ))}
 
         <View style={s.rodape} fixed>
-          <Text>Dados exportados do NutriDebby (LGPD, art. 18)</Text>
+          <Text>Dados exportados do NutriDeby (LGPD, art. 18)</Text>
           <Text render={({ pageNumber, totalPages }) => `${pageNumber}/${totalPages}`} />
         </View>
       </Page>

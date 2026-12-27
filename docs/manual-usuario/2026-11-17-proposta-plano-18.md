@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Plano 18 (ficha e cadastro do paciente)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" (Claude Docs) e na Central de
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" (Claude Docs) e na Central de
 Ajuda (artefato HTML publicado em 15/10/2026). O guardião não edita o documento nem publica a Central. Conferido contra o
 branch local `plano-18-pr2` em `3799409` (17/11/2026): o PR 1 (abas Início e Perfil, cabeçalho, seções, Adicionar) está
 em produção desde o PR #52; o **PR 2** (cadastro em seções, CPF, nome social, lista nova, "Cadastro incompleto" e "No app

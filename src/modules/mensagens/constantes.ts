@@ -420,7 +420,7 @@ export const MSG_PORTAL_MENSAGENS = {
 
 /** RN-457 e RN-458 (CS-440): corpos fixos, sem nome de paciente (no e-mail à nutricionista), sem texto, sem nome de anexo. */
 export const TEXTOS_AVISO = {
-  push: { titulo: 'NutriDebby', mensagem: 'Você tem uma nova mensagem.', recado: 'Você tem um novo recado.' },
+  push: { titulo: 'NutriDeby', mensagem: 'Você tem uma nova mensagem.', recado: 'Você tem um novo recado.' },
   emailPaciente: {
     assunto: 'Você tem uma nova mensagem',
     corpo: (primeiroNome: string, nutricionista: string, link: string) =>
@@ -428,7 +428,7 @@ export const TEXTOS_AVISO = {
   },
   emailNutri: {
     assunto: 'Mensagens novas de pacientes',
-    corpo: (link: string) => `Você tem mensagens novas de pacientes no NutriDebby. Para ler, entre no painel: ${link}`,
+    corpo: (link: string) => `Você tem mensagens novas de pacientes no NutriDeby. Para ler, entre no painel: ${link}`,
   },
 } as const;
 

@@ -21,7 +21,7 @@ export function depsDeEnvio(agora: Date, overrides: Partial<Omit<DepsEnvio, 'ema
     push: null,
     ...resto,
     // depois do spread: o transporte devolvido é sempre o que o motor usa (revisão da T5)
-    email: { transport, from: 'NutriDebby <nao-responda@nutridebby.test>' },
+    email: { transport, from: 'NutriDeby <nao-responda@nutridebby.test>' },
     transport,
   };
 }

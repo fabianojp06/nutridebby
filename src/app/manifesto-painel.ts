@@ -6,7 +6,7 @@ export const MANIFESTO_DO_PAINEL_URL = '/painel.webmanifest';
 export function manifestoDoPainel(): MetadataRoute.Manifest {
   return {
     id: '/painel',
-    name: 'NutriDebby — Painel',
+    name: 'NutriDeby — Painel',
     short_name: 'Painel ND',
     description: 'Painel da nutricionista',
     lang: 'pt-BR',

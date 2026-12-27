@@ -51,7 +51,7 @@ test('cadastra paciente adulto; menor de 18 e e-mail repetido são recusados (US
 });
 
 test('o paciente recebe o convite, cria a senha, aceita o termo e chega ao portal; o link não vale de novo (US-010, US-011)', async ({ browser }) => {
-  const email = await esperarEmail(ANA.email, { assunto: 'Convite de Consultório E2E no NutriDebby' });
+  const email = await esperarEmail(ANA.email, { assunto: 'Convite de Consultório E2E no NutriDeby' });
   const link = primeiroLink(email.texto, '/convite/paciente/');
   const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.5.2' } });
   const page = await ctx.newPage();

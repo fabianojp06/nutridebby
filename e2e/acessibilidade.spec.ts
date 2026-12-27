@@ -1056,8 +1056,8 @@ test('axe sem violações em /privacidade e /termos (sem login), claro e escuro,
   const anonimo = await (await browser.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.42' } })).newPage();
   try {
     const paginas = [
-      { url: '/privacidade', titulo: 'Política de Privacidade do NutriDebby' },
-      { url: '/termos', titulo: 'Termos de Uso do NutriDebby' },
+      { url: '/privacidade', titulo: 'Política de Privacidade do NutriDeby' },
+      { url: '/termos', titulo: 'Termos de Uso do NutriDeby' },
     ];
     for (const { url, titulo } of paginas) {
       for (const modo of ['light', 'dark'] as const) {

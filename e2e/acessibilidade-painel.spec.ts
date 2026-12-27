@@ -859,7 +859,7 @@ test('Plano 26: Segurança, manual, "outra conta" e "Acesso desativado" com as c
       await p.locator('summary', { hasText: 'Como funciona' }).click(); // o guia próprio da recepção, aberto
       await expect(p.getByText('Na recepção ela é obrigatória: o painel só abre depois de ativá-la.')).toBeVisible();
     } },
-    { page: rec, url: '/painel/ajuda', pronta: h1('Manual do NutriDebby') },
+    { page: rec, url: '/painel/ajuda', pronta: h1('Manual do NutriDeby') },
     { page: rec, url: '/conta/outro-papel?esperado=paciente', pronta: async (p) => {
       await h1('Conectado com outra conta')(p);
       await sair44(p);
@@ -1020,7 +1020,7 @@ test('Plano 23: Aniversariantes com a prévia aberta e o registro da autorizaç�
           await pagina.getByRole('button', { name: 'Selecionar todos' }).click();
           await pagina.getByRole('button', { name: 'Enviar mensagem' }).click();
           const previa = pagina.getByRole('dialog', { name: 'Enviar mensagem' });
-          await expect(previa.getByText('Texto padrão do NutriDebby, enviado em seu nome')).toBeVisible();
+          await expect(previa.getByText('Texto padrão do NutriDeby, enviado em seu nome')).toBeVisible();
           await expect(previa.getByRole('button', { name: 'Enviar mensagem' })).toBeFocused();
           for (const v of await violacoes(pagina)) falhas.push(`${modo} ${largura} px prévia aberta — ${v}`);
           await pagina.keyboard.press('Escape');

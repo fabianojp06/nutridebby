@@ -178,7 +178,7 @@ describe('parseWorkerEnv (worker)', () => {
     DATABASE_URL,
     APP_URL: 'http://localhost:3100',
     ENCRYPTION_KEY: KEY,
-    EMAIL_FROM: 'NutriDebby <nao-responda@exemplo.com>',
+    EMAIL_FROM: 'NutriDeby <nao-responda@exemplo.com>',
     DATA_DIR: './data',
   };
   it('fora de produção usa Mailpit por padrão e exige MAILPIT_URL', () => {
@@ -195,7 +195,7 @@ describe('parseWorkerEnv (worker)', () => {
     );
   });
   it('recusa EMAIL_FROM sem endereço', () => {
-    expect(() => parseWorkerEnv({ ...w, EMAIL_FROM: 'NutriDebby', MAILPIT_URL: 'http://localhost:8025' })).toThrow(/EMAIL_FROM/);
+    expect(() => parseWorkerEnv({ ...w, EMAIL_FROM: 'NutriDeby', MAILPIT_URL: 'http://localhost:8025' })).toThrow(/EMAIL_FROM/);
   });
   it('RESEND_API_KEY em branco (placeholder de .env) conta como ausente: mensagem de negócio, não de tipo', () => {
     expect(() => parseWorkerEnv({ ...w, NODE_ENV: 'production', RESEND_API_KEY: '' })).toThrow(/RESEND_API_KEY é obrigatória/);
@@ -245,7 +245,7 @@ describe('WhatsApp pela Evolution (D1, D4)', () => {
     expect(() => parseEnv({ ...base, WHATSAPP_SANDBOX: '1', EVOLUTION_WEBHOOK_SECRET: 'w'.repeat(32), EVOLUTION_API_KEY: evo.EVOLUTION_API_KEY })).toThrow(/juntas/);
   });
   it('worker: URL e chave juntas ou nenhuma; não exige o segredo do webhook', () => {
-    const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+    const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
     expect(parseWorkerEnv({ ...w, EVOLUTION_API_URL: evo.EVOLUTION_API_URL, EVOLUTION_API_KEY: evo.EVOLUTION_API_KEY }).EVOLUTION_API_KEY).toBe(evo.EVOLUTION_API_KEY);
     expect(() => parseWorkerEnv({ ...w, EVOLUTION_API_KEY: evo.EVOLUTION_API_KEY })).toThrow(/juntas/);
   });
@@ -263,7 +263,7 @@ describe('push (Plano 06, D7): chave pública do VAPID no app', () => {
 });
 
 describe('push (INT-03): VAPID no worker', () => {
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   // par gerado na hora, só para este teste (nunca gravado em arquivo)
   const par = webpush.generateVAPIDKeys();
   const vapid = { VAPID_PUBLIC_KEY: par.publicKey, VAPID_PRIVATE_KEY: par.privateKey, VAPID_SUBJECT: 'mailto:suporte@exemplo.com' };
@@ -292,7 +292,7 @@ describe('push (INT-03): VAPID no worker', () => {
 });
 
 describe('Plano 11 — variáveis da IA (spec v0.3 §12)', () => {
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   const prodApp = { ...base, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: 'chave-real', TURNSTILE_SECRET_KEY: 'segredo-real' };
   const prodWorker = { ...w, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', EMAIL_TRANSPORT: 'mailpit' };
 
@@ -357,7 +357,7 @@ describe('Plano 11 — variáveis da IA (spec v0.3 §12)', () => {
 });
 
 describe('Plano 15 — IA_MODELO_PACIENTE e IA_NUTRI_DESLIGADA (§14, D5, RN-185)', () => {
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   const bedrock = { IA_PROVEDOR: 'bedrock-eu', IA_BEDROCK_REGIAO: 'eu-central-1', IA_MODELO_LEITURA: 'claude-sonnet-5-5' };
   const AWS = { AWS_ACCESS_KEY_ID: 'AKIA' + 'A'.repeat(16), AWS_SECRET_ACCESS_KEY: 'x'.repeat(40) };
 
@@ -399,7 +399,7 @@ describe('Plano 15 — IA_MODELO_PACIENTE e IA_NUTRI_DESLIGADA (§14, D5, RN-185
 });
 
 describe('Plano 14A — bedrock-eu, retenção zero e variáveis que o SDK leria sozinho (spec §12, INT-08, RNF-103)', () => {
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3000', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   const prodWorker = { ...w, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', EMAIL_TRANSPORT: 'mailpit' };
   const bedrock = { IA_PROVEDOR: 'bedrock-eu', IA_BEDROCK_REGIAO: 'eu-central-1', IA_MODELO_LEITURA: 'claude-sonnet-5-5' };
   const AK = 'AKIA' + 'A'.repeat(16);
@@ -480,7 +480,7 @@ describe('P12-14 — SESSAO_TESTE_MS (só teste)', () => {
 
 describe('SUS-119 — E2E_AGORA (só teste), no app e no worker', () => {
   const prodApp = { ...base, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: 'chave-real', TURNSTILE_SECRET_KEY: 'segredo-real' };
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3100', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3100', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   const prodWorker = { ...w, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', RESEND_API_KEY: 're_x' };
 
   it('ausente por padrão; vazia conta como ausente', () => {
@@ -531,7 +531,7 @@ describe('SUS-119 — E2E_AGORA (só teste), no app e no worker', () => {
 });
 
 describe('Plano 29 (RN-629, TN-D54): Google Agenda', () => {
-  const worker = { ...base, EMAIL_FROM: 'NutriDebby <a@b.co>', EMAIL_TRANSPORT: 'mailpit', MAILPIT_URL: 'http://localhost:8025' };
+  const worker = { ...base, EMAIL_FROM: 'NutriDeby <a@b.co>', EMAIL_TRANSPORT: 'mailpit', MAILPIT_URL: 'http://localhost:8025' };
   it('as credenciais vêm juntas ou nenhuma, e a mensagem nunca repete o valor (app e worker)', () => {
     const segredo = 'segredo-que-nao-pode-aparecer-no-erro';
     for (const parse of [parseEnv, parseWorkerEnv]) {
@@ -559,7 +559,7 @@ describe('Plano 29 (RN-629, TN-D54): Google Agenda', () => {
 
 describe('Plano 21B (T8, LB-D39) — E2E_LIBERAR_BIA (só teste), no app e no worker', () => {
   const prodApp = { ...base, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: 'chave-real', TURNSTILE_SECRET_KEY: 'segredo-real' };
-  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3100', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDebby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
+  const w = { NODE_ENV: 'development', DATABASE_URL, APP_URL: 'http://localhost:3100', ENCRYPTION_KEY: KEY, DATA_DIR: './data', EMAIL_FROM: 'NutriDeby <x@y.dev>', MAILPIT_URL: 'http://localhost:8025' };
   const prodWorker = { ...w, NODE_ENV: 'production', APP_URL: 'https://nutri.exemplo.com', RESEND_API_KEY: 're_x' };
 
   it('ausente por padrão; vazia conta como ausente', () => {

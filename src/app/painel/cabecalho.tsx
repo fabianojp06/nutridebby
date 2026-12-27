@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { SimboloNutriDebby } from '@/components/marca/logo-nutridebby';
+import { SimboloNutriDeby } from '@/components/marca/logo-nutridebby';
 import { BotaoSair } from '@/components/botao-sair';
 import type { PapelDoGuia } from '@/modules/ajuda/conteudo';
 import type { MarcaTenant } from '@/modules/plataforma/marca';
@@ -27,7 +27,7 @@ export function CabecalhoPainel({ marca, nome, email, tema, completo, progresso,
   return (
     <header className="border-b border-borda bg-cartao print:hidden">
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-3 px-4 py-3 md:px-6">
-        <SimboloNutriDebby className="size-8 shrink-0" />
+        <SimboloNutriDeby className="size-8 shrink-0" />
         <Link href="/painel" className="flex min-h-11 items-center gap-3 rounded-xl">
           {marca.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL assinada de 5 min, fora do otimizador de imagens

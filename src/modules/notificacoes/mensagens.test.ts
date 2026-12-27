@@ -79,11 +79,11 @@ describe('convite por WhatsApp (US-010; decisão do dono na rodada 1: só aviso,
   });
   it('um texto só (conta nova ou existente), sem link nem token, com o e-mail mascarado', () => {
     const t = textoConviteWhatsapp({ nome: ' Ana Souza Lima', nutri: 'Debby Silva', email: 'ana@ex.com' });
-    expect(t).toBe('Olá, Ana! Debby Silva convidou você para o NutriDebby. Enviamos o convite para o seu e-mail a***@ex.com (vale por 7 dias).');
+    expect(t).toBe('Olá, Ana! Debby Silva convidou você para o NutriDeby. Enviamos o convite para o seu e-mail a***@ex.com (vale por 7 dias).');
     expect(t).not.toMatch(/https?:|\/convite\//);
   });
   it('no envio, o texto sai do paciente e do consultório atuais (sem consulta, sem texto guardado)', () => {
-    const esperado = 'Olá, Ana! Debby Silva convidou você para o NutriDebby. Enviamos o convite para o seu e-mail a***@ex.com (vale por 7 dias).';
+    const esperado = 'Olá, Ana! Debby Silva convidou você para o NutriDeby. Enviamos o convite para o seu e-mail a***@ex.com (vale por 7 dias).';
     expect(textoWhatsapp({ ...ctx('convite_paciente'), consulta: null })).toBe(esperado);
     expect(textoWhatsapp({ ...ctx('convite_paciente'), consulta: null, paciente: { ...paciente, email: 'bia@novo.com' } as PatientRow })).toBe(esperado.replace('a***@ex.com', 'b***@novo.com'));
   });
@@ -106,17 +106,17 @@ describe('texto do push (D19: sem dado de saúde; fechamento: neutro, sem o nome
   });
   it('push sem consulta: teste, comentário e plano novo — textos neutros, toque abre a tela do portal NO consultório do aviso (?v=, D7, D8, US-025)', () => {
     const semConsulta = (tipo: string): ContextoEnvio => ({ ...ctx(tipo), consulta: null });
-    expect(pushDaNotificacao(semConsulta('push_teste'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Notificações ativadas ✅', url: `https://app.exemplo.com/p/inicio?v=${tenant.id}` });
-    expect(pushDaNotificacao(semConsulta('comentario_diario'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Sua nutricionista comentou seu diário', url: `https://app.exemplo.com/p/diario?v=${tenant.id}` });
-    expect(pushDaNotificacao(semConsulta('plano_novo'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Seu novo plano alimentar está disponível', url: `https://app.exemplo.com/p/plano?v=${tenant.id}` });
-    expect(pushDaNotificacao(semConsulta('conteudo_novo'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Sua nutricionista publicou um novo conteúdo', url: `https://app.exemplo.com/p/conteudos?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('push_teste'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Notificações ativadas ✅', url: `https://app.exemplo.com/p/inicio?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('comentario_diario'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Sua nutricionista comentou seu diário', url: `https://app.exemplo.com/p/diario?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('plano_novo'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Seu novo plano alimentar está disponível', url: `https://app.exemplo.com/p/plano?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('conteudo_novo'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Sua nutricionista publicou um novo conteúdo', url: `https://app.exemplo.com/p/conteudos?v=${tenant.id}` });
     // US-145 / RN-152: o documento novo, sem dizer o tipo
-    expect(pushDaNotificacao(semConsulta('documento_novo'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Você tem um novo documento.', url: `https://app.exemplo.com/p/documentos?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('documento_novo'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Você tem um novo documento.', url: `https://app.exemplo.com/p/documentos?v=${tenant.id}` });
     // US-149 / D11: o cancelamento, também sem dizer o tipo nem o motivo
-    expect(pushDaNotificacao(semConsulta('documento_atualizado'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Um documento seu foi atualizado.', url: `https://app.exemplo.com/p/documentos?v=${tenant.id}` });
+    expect(pushDaNotificacao(semConsulta('documento_atualizado'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Um documento seu foi atualizado.', url: `https://app.exemplo.com/p/documentos?v=${tenant.id}` });
     expect(pushDaNotificacao(semConsulta('toString'), deps)).toBeNull();
     for (const tipo of ['push_teste', 'comentario_diario', 'plano_novo', 'conteudo_novo', 'documento_novo', 'documento_atualizado']) {
-      const corpo = pushDaNotificacao(semConsulta(tipo), deps)!.corpo; // o título é o nome do app ("NutriDebby")
+      const corpo = pushDaNotificacao(semConsulta(tipo), deps)!.corpo; // o título é o nome do app ("NutriDeby")
       for (const dado of ['Ana', 'Souza', 'Debby', 'Silva']) expect(corpo, dado).not.toContain(dado);
     }
   });
@@ -124,20 +124,20 @@ describe('texto do push (D19: sem dado de saúde; fechamento: neutro, sem o nome
     const semConsulta = (tipo: string): ContextoEnvio => ({ ...ctx(tipo), consulta: null });
     for (const tipo of ['exame_revisado', 'exame_expirado']) {
       const p = pushDaNotificacao(semConsulta(tipo), deps)!;
-      expect(p).toEqual({ titulo: 'NutriDebby', corpo: 'Há uma atualização para você no app.', url: `https://app.exemplo.com/p/exames?v=${tenant.id}` });
+      expect(p).toEqual({ titulo: 'NutriDeby', corpo: 'Há uma atualização para você no app.', url: `https://app.exemplo.com/p/exames?v=${tenant.id}` });
       expect(p.corpo.toLowerCase()).not.toContain('exame');
       for (const dado of ['Ana', 'Souza', 'Debby', 'Silva']) expect(p.corpo, dado).not.toContain(dado);
     }
   });
   it('Plano 15 (D24 = b, RNF-166): a dúvida vista — o mesmo texto neutro, sem "IA", "dúvida" nem "nutricionista"; o toque abre /p/plano/ia do consultório', () => {
     const p = pushDaNotificacao({ ...ctx('duvida_vista'), consulta: null }, deps)!;
-    expect(p).toEqual({ titulo: 'NutriDebby', corpo: 'Há uma atualização para você no app.', url: `https://app.exemplo.com/p/plano/ia?v=${tenant.id}` });
+    expect(p).toEqual({ titulo: 'NutriDeby', corpo: 'Há uma atualização para você no app.', url: `https://app.exemplo.com/p/plano/ia?v=${tenant.id}` });
     for (const proibido of [/\bIA\b/, /d[úu]vida/i, /nutricionista/i, /nutri\b/i]) expect(JSON.stringify({ titulo: p.titulo, corpo: p.corpo }), String(proibido)).not.toMatch(proibido);
     for (const dado of ['Ana', 'Souza', 'Debby', 'Silva']) expect(p.corpo, dado).not.toContain(dado);
   });
   it('Plano 27 (RN-526, CS-521): questionário novo — texto neutro da §6.2, sem o nome do questionário; o toque abre Hoje do consultório', () => {
     const p = pushDaNotificacao({ ...ctx('questionario_novo'), consulta: null }, deps)!;
-    expect(p).toEqual({ titulo: 'NutriDebby', corpo: 'Sua nutricionista enviou um questionário para você responder.', url: `https://app.exemplo.com/p/inicio?v=${tenant.id}` });
+    expect(p).toEqual({ titulo: 'NutriDeby', corpo: 'Sua nutricionista enviou um questionário para você responder.', url: `https://app.exemplo.com/p/inicio?v=${tenant.id}` });
     for (const dado of ['Ana', 'Souza', 'Debby', 'Silva', 'pré-consulta', 'Questionário pré-consulta']) expect(p.corpo, dado).not.toContain(dado);
     // nenhum e-mail sai pela linha de notifications (o e-mail do questionário vai pela fila `email`, com o link assinado)
     expect(emailDaNotificacao({ ...ctx('questionario_novo'), consulta: null }, deps)).toBeNull();
@@ -146,7 +146,7 @@ describe('texto do push (D19: sem dado de saúde; fechamento: neutro, sem o nome
   it('PD-135 (RN-NPS-09): pesquisa de satisfação — push e e-mail neutros (sem nota, consulta nem dado de saúde); o toque e o link abrem /p/pesquisa do consultório; nada pelo WhatsApp', () => {
     const c = { ...ctx('nps_pesquisa'), consulta: null };
     const p = pushDaNotificacao(c, deps)!;
-    expect(p).toEqual({ titulo: 'NutriDebby', corpo: 'Conte como foi o seu atendimento: uma pergunta rápida no app.', url: `https://app.exemplo.com/p/pesquisa?v=${tenant.id}` });
+    expect(p).toEqual({ titulo: 'NutriDeby', corpo: 'Conte como foi o seu atendimento: uma pergunta rápida no app.', url: `https://app.exemplo.com/p/pesquisa?v=${tenant.id}` });
     const e = emailDaNotificacao(c, deps)!;
     expect(e).toEqual({ tipo: 'nps_pesquisa', para: paciente.email, nome: 'Ana', consultorio: tenant.nomeExibicao, link: `https://app.exemplo.com/p/pesquisa?v=${tenant.id}` });
     expect(textoWhatsapp(c)).toBeNull();
@@ -219,9 +219,9 @@ describe('primeiroNome (R11: um lugar só)', () => {
 describe('Plano 25 — avisos das mensagens (RN-457, CS-440): corpos fixos, nada do chat por WhatsApp', () => {
   const doChat = (tipo: string, extra: Partial<NotificationRow> = {}): ContextoEnvio => ({ ...ctx(tipo, extra), consulta: null, tenant: { ...tenant, nomeProfissional: 'Débora Nutricionista', crn: 'CRN-4 12345' } as TenantRow, chatNaoLido: true });
 
-  it('push: título "NutriDebby", corpo fixo, toque em /p/mensagens do consultório (?v=)', () => {
-    expect(pushDaNotificacao(doChat('chat_mensagem'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Você tem uma nova mensagem.', url: `https://app.exemplo.com/p/mensagens?v=${tenant.id}` });
-    expect(pushDaNotificacao(doChat('recado'), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Você tem um novo recado.', url: `https://app.exemplo.com/p/mensagens?v=${tenant.id}` });
+  it('push: título "NutriDeby", corpo fixo, toque em /p/mensagens do consultório (?v=)', () => {
+    expect(pushDaNotificacao(doChat('chat_mensagem'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Você tem uma nova mensagem.', url: `https://app.exemplo.com/p/mensagens?v=${tenant.id}` });
+    expect(pushDaNotificacao(doChat('recado'), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Você tem um novo recado.', url: `https://app.exemplo.com/p/mensagens?v=${tenant.id}` });
   });
 
   it('e-mail só da mensagem (o recado nunca tem e-mail): primeiro nome, nome profissional e o link — só essas chaves', () => {
@@ -248,12 +248,12 @@ describe('Plano 23 (T6b): o pedido de consulta não confirmado (RN-428, AG-D23, 
     expect(linkDeOutroHorario({ daPagina: true, tenant: comPagina }, deps.appUrl)).toBe('https://app.exemplo.com/n/debby-silva');
     expect(linkDeOutroHorario({ daPagina: true, tenant: { ...comPagina, agendamentoPublicoAtivo: false } as TenantRow }, deps.appUrl)).toBeNull();
   });
-  it('e-mail: o horário e o link; da página pública desligada, sem link; push "NutriDebby" com a agenda do portal; nada por WhatsApp', () => {
+  it('e-mail: o horário e o link; da página pública desligada, sem link; push "NutriDeby" com a agenda do portal; nada por WhatsApp', () => {
     const c = (extra: Partial<ContextoEnvio> = {}): ContextoEnvio => ({ ...ctx('pedido_nao_confirmado'), tenant: comPagina, ...extra });
     expect(emailDaNotificacao(c(), deps)).toEqual({ tipo: 'pedido_nao_confirmado', para: 'ana@ex.com', quando: 'sex., 16/10/2026 às 14:00 (horário de Brasília)', link: `https://app.exemplo.com/p/agenda/nova?v=${tenant.id}` });
     expect(emailDaNotificacao(c({ pedidoDaPagina: true }), deps)).toMatchObject({ link: 'https://app.exemplo.com/n/debby-silva' });
     expect(emailDaNotificacao(c({ pedidoDaPagina: true, tenant: { ...comPagina, agendamentoPublicoAtivo: false } as TenantRow }), deps)).toMatchObject({ link: null });
-    expect(pushDaNotificacao(c(), deps)).toEqual({ titulo: 'NutriDebby', corpo: 'Seu pedido de consulta não foi confirmado.', url: `https://app.exemplo.com/p/agenda?v=${tenant.id}` });
+    expect(pushDaNotificacao(c(), deps)).toEqual({ titulo: 'NutriDeby', corpo: 'Seu pedido de consulta não foi confirmado.', url: `https://app.exemplo.com/p/agenda?v=${tenant.id}` });
     expect(textoWhatsapp(c())).toBeNull();
   });
 });

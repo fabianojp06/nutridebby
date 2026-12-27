@@ -496,7 +496,7 @@ export async function concluirExclusaoAtendida(
       tipo: 'exclusao_atendida',
       para: p.email,
       nome: p.nome,
-      nutri: tenant?.nomeExibicao ?? 'NutriDebby',
+      nutri: tenant?.nomeExibicao ?? 'NutriDeby',
       anonimizarApos: formatarData(p.anonimizarApos),
     },
     { tenantId: data.tenantId, boss: deps.boss },

@@ -264,7 +264,7 @@ export const paginasDoPdfGerado = (pdf: Buffer): number => pdf.toString('latin1'
 /** Desenha a lâmina com uma escala de letra (sem a conferência de 1 folha: para os testes e a revisão visual). */
 export async function desenharLamina(d: DadosDaLamina, escala: number): Promise<Buffer> {
   return renderToBuffer(
-    <Document title={w(d.lamina.titulo)} author={w(d.marca.nome)} creator="NutriDebby" producer="NutriDebby">
+    <Document title={w(d.lamina.titulo)} author={w(d.marca.nome)} creator="NutriDeby" producer="NutriDeby">
       <Folha d={d} e={escala} />
     </Document>,
   );

@@ -88,7 +88,7 @@ test('uma tela do prontuário leva a "Sem permissão" e nada é lido nem registr
 test('DPA do consultório pendente: toda tela leva a "Contrato do consultório pendente", com o "Sair" do cabeçalho (RN-501)', async ({ browser }) => {
   const { page } = await entrarComoRecepcao(browser, '10.9.36.13', RECEPCAO_CONTRATO, /\/painel\/contrato-pendente$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Contrato do consultório pendente' })).toBeVisible();
-  await expect(page.getByText('O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDebby.')).toBeVisible();
+  await expect(page.getByText('O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDeby.')).toBeVisible();
   for (const tela of ['/painel/ajuda', '/painel/sem-permissao?motivo=nutri']) {
     await page.goto(tela);
     await expect(page, tela).toHaveURL(/\/painel\/contrato-pendente$/);
@@ -106,7 +106,7 @@ test('primeiro acesso da recepção: o tour é o dela (nunca o boas-vindas), o m
   await page.waitForLoadState('networkidle'); // o <dialog> só abre depois da hidratação (useLayoutEffect)
   const tour = page.getByRole('dialog', { name: 'Boas-vindas à recepção' });
   await expect(tour).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDeby' })).toHaveCount(0);
   for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo' }).click(); // 8 passos: o "Buscar" entrou na Fase B
   await expect(page.getByText('8 de 8')).toBeVisible();
   await page.getByRole('button', { name: 'Concluir' }).click();

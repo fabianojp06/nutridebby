@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Relatório de composição corporal (Entrega 2)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda; **nada foi publicado**. O guia "Avaliação física" da nutricionista subiu para a versão 6.
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda; **nada foi publicado**. O guia "Avaliação física" da nutricionista subiu para a versão 6.
 
 ## Antropometria > Abrir uma avaliação > "Relatório de composição corporal"
 

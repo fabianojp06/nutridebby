@@ -4,7 +4,7 @@
  * Cores pelos tokens --nd-logo-* (globals.css, que mudam com o tema, D24): casca #1F5F4A, polpa #E3EDB4, semente #D9682B; no escuro, casca branca, sem polpa e semente #F0A35E (public/marca/simbolo-*.svg).
  * Decorativo (aria-hidden): quem precisa do nome lê o texto.
  */
-export function SimboloNutriDebby({ className = 'size-8' }: { className?: string }) {
+export function SimboloNutriDeby({ className = 'size-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 240 240" aria-hidden="true" focusable="false" className={className} data-logo-nutridebby="simbolo">
       <path className="fill-(--nd-logo-polpa)" d="M76 58H106A62 62 0 0 1 106 182H76A8 8 0 0 1 68 174V66A8 8 0 0 1 76 58Z" />
@@ -19,10 +19,10 @@ export function SimboloNutriDebby({ className = 'size-8' }: { className?: string
 }
 
 /** Símbolo + o nome do sistema ("NutriDeby") em texto. `tamanho`: classes do símbolo; `className`: do conjunto. */
-export function MarcaNutriDebby({ className = '', tamanho = 'size-8' }: { className?: string; tamanho?: string }) {
+export function MarcaNutriDeby({ className = '', tamanho = 'size-8' }: { className?: string; tamanho?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`.trim()} data-logo-nutridebby="marca">
-      <SimboloNutriDebby className={tamanho} />
+      <SimboloNutriDeby className={tamanho} />
       <span className="font-titulo font-extrabold tracking-tight">NutriDeby</span>
     </span>
   );

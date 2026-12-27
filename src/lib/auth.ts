@@ -52,7 +52,7 @@ export function createAuth(
         onFalha: registrarFalhaTurnstile,
       }));
   return betterAuth({
-    appName: 'NutriDebby',
+    appName: 'NutriDeby',
     baseURL,
     secret: opts.secret ?? getEnv().AUTH_SECRET,
     trustedOrigins: [baseURL],
@@ -221,7 +221,7 @@ export function createAuth(
         if (err) throw new APIError('BAD_REQUEST', { message: err });
       }),
     },
-    plugins: [twoFactor({ issuer: 'NutriDebby' }), nextCookies()],
+    plugins: [twoFactor({ issuer: 'NutriDeby' }), nextCookies()],
   });
 }
 

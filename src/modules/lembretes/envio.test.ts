@@ -116,7 +116,7 @@ describe('lembretes de rotina: o slot devido sai uma vez (§5.2, §5.5)', () => 
     const l = await lembrete(T, p.id, agua('10:00'));
     const push = pushFalso();
     expect(await rodar(T, as('10:00', 30), push)).toEqual({ enviados: 1, pulados: 0, falhas: 0 });
-    expect(push.enviados).toEqual([{ endpoint: inscricao.endpoint, bruto: expect.any(String), payload: { titulo: 'NutriDebby', corpo: 'Hora de beber água 💧', url: url(T, '/p/inicio') }, ttl: 1800 }]);
+    expect(push.enviados).toEqual([{ endpoint: inscricao.endpoint, bruto: expect.any(String), payload: { titulo: 'NutriDeby', corpo: 'Hora de beber água 💧', url: url(T, '/p/inicio') }, ttl: 1800 }]);
     expect(await marcas(T)).toEqual([expect.objectContaining({ lembreteId: l.id, patientId: p.id, ultimoSlotEm: as('10:00') })]);
     expect(await rodar(T, as('10:01'), push)).toEqual({ enviados: 0, pulados: 0, falhas: 0 });
     expect(push.enviados).toHaveLength(1);
@@ -142,9 +142,9 @@ describe('lembretes de rotina: o slot devido sai uma vez (§5.2, §5.5)', () => 
     ]);
     const push = pushFalso();
     await rodar(T, as('12:01', 30), push);
-    expect(push.enviados.map((e) => e.payload)).toEqual([{ titulo: 'NutriDebby', corpo: 'Hora de: Almoço', url: url(T, '/p/plano') }]);
+    expect(push.enviados.map((e) => e.payload)).toEqual([{ titulo: 'NutriDeby', corpo: 'Hora de: Almoço', url: url(T, '/p/plano') }]);
     await rodar(T, as('12:02'), push);
-    expect(push.enviados.map((e) => e.payload).at(-1)).toEqual({ titulo: 'NutriDebby', corpo: 'Registre sua refeição no diário', url: url(T, '/p/diario') });
+    expect(push.enviados.map((e) => e.payload).at(-1)).toEqual({ titulo: 'NutriDeby', corpo: 'Registre sua refeição no diário', url: url(T, '/p/diario') });
     await rodar(T, as('12:03'), push);
     expect(push.enviados).toHaveLength(2);
   });
@@ -435,7 +435,7 @@ describe('isolamento e minimização', () => {
         throw new Error('Vitamina Secreta caiu');
       });
       await rodar(T, as('10:00', 30), push);
-      expect(push.enviados.map((e) => e.payload)).toEqual(Array(2).fill({ titulo: 'NutriDebby', corpo: 'Hora do seu suplemento', url: url(T, '/p/perfil/lembretes') }));
+      expect(push.enviados.map((e) => e.payload)).toEqual(Array(2).fill({ titulo: 'NutriDeby', corpo: 'Hora do seu suplemento', url: url(T, '/p/perfil/lembretes') }));
       for (const e of push.enviados) expect(e.bruto).not.toContain('Secreta');
       const logado = JSON.stringify(espioes.flatMap((s) => s.mock.calls));
       expect(logado).toContain(T.tenantId);

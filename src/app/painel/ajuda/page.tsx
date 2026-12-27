@@ -13,7 +13,7 @@ export default async function AjudaPage() {
   const guias = guiasDoPapel(papel);
   return (
     <main className="mx-auto w-full max-w-3xl space-y-8 p-4 md:p-6 print:max-w-none">
-      <h1 className="font-titulo text-3xl font-extrabold">Manual do NutriDebby</h1>
+      <h1 className="font-titulo text-3xl font-extrabold">Manual do NutriDeby</h1>
       <nav aria-labelledby="indice" className="rounded-3xl border border-borda bg-cartao p-5 print:hidden">
         <h2 id="indice" className="font-semibold">Nesta página</h2>
         <ul className="mt-2 grid gap-1 sm:grid-cols-2">

@@ -165,7 +165,7 @@ function Campo({ rotulo }: { rotulo: string }) {
 function Formulario({ e }: { e: EntradaDoPdf }) {
   const { marca } = e;
   return (
-    <Document title={e.titulo} author={marca.nome} creator="NutriDebby" producer="NutriDebby">
+    <Document title={e.titulo} author={marca.nome} creator="NutriDeby" producer="NutriDeby">
       <Page size="A4" style={s.pagina}>
         {/* PROVISÓRIO (revisão de normas da T6): toda página leva o "Paciente:" em branco, para a folha solta não perder o dono */}
         <Text style={s.paciente} fixed>{M.cabecalho.paciente}</Text>

@@ -67,7 +67,7 @@ export default async function ConvitePacientePage({ params }: PageProps<'/convit
 
   return (
     <main className="mx-auto max-w-lg space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Bem-vindo(a) ao NutriDebby</h1>
+      <h1 className="text-2xl font-semibold">Bem-vindo(a) ao NutriDeby</h1>
       <p>{`${e.nutri} convidou você. Crie a senha de ${e.email} e leia o termo para continuar.`}</p>
       <Termo />
       <AceiteForm acao={aceitarConvitePacienteAction.bind(null, token)} pedeSenha temTelefone={e.temTelefone} whatsappMarcado={e.whatsappMarcado} />

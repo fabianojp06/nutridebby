@@ -1,6 +1,6 @@
 # 9. Documentos assinados: receita e parecer (Planos 10A e 13)
 
-> **Manual técnico do NutriDebby.** Este capítulo descreve o módulo `src/modules/documentos`: a base de "documento
+> **Manual técnico do NutriDeby.** Este capítulo descreve o módulo `src/modules/documentos`: a base de "documento
 > assinado", a receita de suplementos e fitoterápicos com assinatura **digitalizada** (Plano 10A, PR #19, em produção
 > desde 06/10/2026) e, desde o Plano 13, o **parecer nutricional** sobre os exames e a **retificação** por versão nova
 > (§9.11). A assinatura gov.br e ICP-Brasil (Plano 10B) ainda não existe no código. Desde o Plano 22 (PR 4, §9.12): a

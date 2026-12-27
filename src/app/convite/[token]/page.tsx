@@ -40,7 +40,7 @@ export default async function ConvitePage({ params }: PageProps<'/convite/[token
   }
   return (
     <main className="mx-auto max-w-lg space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Bem-vinda ao NutriDebby</h1>
+      <h1 className="text-2xl font-semibold">Bem-vinda ao NutriDeby</h1>
       <p>{`Defina a senha de ${estado.email} e aceite o contrato para entrar.`}</p>
       <section aria-labelledby="dpa-titulo" className="space-y-2 rounded border p-3 text-sm">
         <h2 id="dpa-titulo" className="font-semibold">{DPA_TITULO}</h2>

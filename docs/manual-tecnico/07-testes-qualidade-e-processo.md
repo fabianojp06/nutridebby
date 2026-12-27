@@ -1,6 +1,6 @@
 # 7. Testes, qualidade e processo de desenvolvimento
 
-Este capítulo explica como o NutriDebby é testado, quais guardas quebram o CI de propósito, como o CI vira deploy,
+Este capítulo explica como o NutriDeby é testado, quais guardas quebram o CI de propósito, como o CI vira deploy,
 como montar o ambiente de desenvolvimento e como uma entrega nova nasce, é revista e chega à produção.
 
 Convenções:
@@ -17,7 +17,7 @@ Convenções:
 
 ## 7.1 Visão geral
 
-A qualidade do NutriDebby se apoia em quatro camadas. Cada uma pega um tipo de erro diferente.
+A qualidade do NutriDeby se apoia em quatro camadas. Cada uma pega um tipo de erro diferente.
 
 | Camada | Ferramenta | Onde | O que pega |
 |---|---|---|---|

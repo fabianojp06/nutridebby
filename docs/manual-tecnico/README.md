@@ -1,4 +1,4 @@
-# Manual técnico do NutriDebby
+# Manual técnico do NutriDeby
 
 Especificação técnica do produto como ele está no código. Explica o que existe, por que foi feito assim, como
 funciona e como operar e estender sem quebrar o isolamento, a LGPD ou a produção.
@@ -1277,7 +1277,7 @@ na `main` pode tomar a faixa, e o rebase renumera (como no Plano 20). Renumerado
 | 217 | §6.2 "Portal: conversa" | O texto de "só recados" no caso de só recados | Também sem nenhum recado (só pela URL: a faixa esconde o link). **Resolvida no /code-review do PR 2**: sem recado, redireciona para `/p/inicio` | Doc | 5 #73 |
 | 218 | §6.2 "`ENTIDADE_ROTULO` e Histórico" | Rótulos dos atos em `acaoDoItem` | Em `rotuloDaAcao` (`audit.ts:137-140`) | Doc | 5 #74 |
 | 219 | `CLAUDE.md`, regra 9 (frase do Plano 25) | Conversão do anexo na fila `chat-anexo` e `app_chat_soltar_anexo` no `naMesmaTransacao` | A fila e o upload só no PR 3; hoje só a anonimização solta ponteiros. **Resolvida no PR 3** | Pend. | 5 #75 |
-| 220 | CH-D45 | Um nome só para a fila ("Dúvidas da IA Nutri") | O e-mail `risco_ia_nutri` ainda diz "Abra as dúvidas dos pacientes no NutriDebby." e "Abrir as dúvidas dos pacientes". **Resolvida na T9 (PR 3)** | Pend. | 5 #76 |
+| 220 | CH-D45 | Um nome só para a fila ("Dúvidas da IA Nutri") | O e-mail `risco_ia_nutri` ainda diz "Abra as dúvidas dos pacientes no NutriDeby." e "Abrir as dúvidas dos pacientes". **Resolvida na T9 (PR 3)** | Pend. | 5 #76 |
 | 234 | §6.2 "Conversa: `?erro=` do upload sem JS" | Códigos fechados sem `vazio` e `longo` | `ERROS_DO_UPLOAD_PAINEL`/`_PORTAL` com `vazio` e `longo` (sem JS, o formulário inteiro vai à rota do arquivo; CH-D78, CH-D80) | Doc | 5 #77 |
 | 235 | Plano, Task 9 (interface) | `responderDuvidaPelaConversa(ctx, id, { texto })` → `{ id } \| ja_tratada \| nao_liberada \| erro` | Exige `patientId`; também `indisponivel` e `{ id, risco }`; `abrirDuvida` com `conversaLiberada` injetada; `duvidaParaResponder` | Doc | 5 #78 |
 | 236 | Plano, Task 9 ("Ordem") | A resposta sempre resolve a dúvida | Com o selo `risco`, a dúvida fica na fila até "Marcar como vista" (CH-D82; spec v0.4 emendada) | Comp. | 5 #79 |

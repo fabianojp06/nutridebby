@@ -52,7 +52,7 @@ describe('montarEvento', () => {
   });
 
   it('descrição só com a URL da consulta; o bloqueio, vazia', () => {
-    expect(montarEvento(consulta(), C).description).toBe(`Abra no NutriDebby: https://app.exemplo.com/painel/agenda/consultas/${ID}`);
+    expect(montarEvento(consulta(), C).description).toBe(`Abra no NutriDeby: https://app.exemplo.com/painel/agenda/consultas/${ID}`);
     expect(montarEvento(consulta(), { ...C, appUrl: 'https://app.exemplo.com/sub' }).description).toContain('https://app.exemplo.com/sub/painel');
   });
 

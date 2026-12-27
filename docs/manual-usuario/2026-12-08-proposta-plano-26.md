@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Plano 26 (Relatórios e recepção)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" (Claude Docs, manual interno por
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" (Claude Docs, manual interno por
 público) e na Central de Ajuda (artefato HTML). O guardião não edita o documento nem publica a Central; **nada foi
 publicado**. Conferido contra a `main` `4b9aa0f5` (PRs #84, #100 e #112), em 08/12/2026. Os textos entre aspas são os da
 tela, copiados do código. A linha "Fonte" de cada bloco serve para conferir e **não vai para o manual**.
@@ -50,7 +50,7 @@ ela abre, fica no Histórico de acessos do paciente, com o nome dela.
 
 1. Em Configurações > Equipe, clique em "Convidar recepcionista". Convide só quem trabalha para você no consultório: a pessoa vai
    aceitar um termo de confidencialidade.
-2. Informe o "Nome" e o "E-mail". Use um e-mail que ainda não tenha conta no NutriDebby.
+2. Informe o "Nome" e o "E-mail". Use um e-mail que ainda não tenha conta no NutriDeby.
 3. Marque "Permitir acesso ao Controle Financeiro" só se a pessoa também cuida do caixa. É opcional e dá para mudar depois.
 4. Clique em "Enviar convite". Aparece "Convite enviado." e a linha mostra "Convite enviado (vale até …)".
 
@@ -64,7 +64,7 @@ A tabela mostra Nome, E-mail, Situação, Financeiro, Último acesso e Ações. 
 
 - **Financeiro:** marque ou desmarque e clique em "Salvar permissão". Vale a partir da próxima tela que a pessoa abrir; sem a
   permissão, as telas do Financeiro dizem "Sem permissão". As configurações do Financeiro continuam só suas.
-- **Desativar:** a pessoa sai do NutriDebby na hora e não entra mais; o que foi feito com a conta continua no Histórico de
+- **Desativar:** a pessoa sai do NutriDeby na hora e não entra mais; o que foi feito com a conta continua no Histórico de
   acessos dos pacientes. "Reativar" devolve o acesso com a mesma senha e a mesma verificação em duas etapas.
 - Pré-condição: o contrato do consultório (DPA) precisa estar aceito por você. Sem ele, a recepção vê "Contrato do consultório
   pendente".
@@ -95,15 +95,15 @@ nomes: ao baixar ou imprimir, cada paciente da lista registra "Exportou — Rela
 
 ### 3.1 Primeiro acesso
 
-1. Abra o e-mail "Convite para a equipe de … no NutriDebby" e clique em "Criar minha senha" (vale 72 horas). Se vencer, peça à
+1. Abra o e-mail "Convite para a equipe de … no NutriDeby" e clique em "Criar minha senha" (vale 72 horas). Se vencer, peça à
    nutricionista para reenviar o convite.
 2. Crie a senha e marque "Li e aceito o Termo de confidencialidade da equipe". Sem o aceite não dá para entrar.
-3. O NutriDebby pede a **verificação em duas etapas**, obrigatória para a recepção: "A recepção precisa da verificação em duas
+3. O NutriDeby pede a **verificação em duas etapas**, obrigatória para a recepção: "A recepção precisa da verificação em duas
    etapas. Configure agora para continuar." Instale um aplicativo autenticador (Google Authenticator, Authy, 1Password), clique em
    "Ativar verificação em duas etapas", confirme a senha, leia o QR Code e digite o código de 6 dígitos.
 4. **Guarde os códigos de recuperação** num lugar seguro: cada um funciona uma vez, se você perder o celular. Sem o celular e sem
    códigos, fale com a nutricionista para pedir ao suporte que reinicie a verificação.
-5. Pronto: abre o Início da recepção. A cada entrada, depois da senha, o NutriDebby pede o código de 6 dígitos.
+5. Pronto: abre o Início da recepção. A cada entrada, depois da senha, o NutriDeby pede o código de 6 dígitos.
 
 Depois de 5 códigos errados, espere 15 minutos. A sessão cai depois de 30 minutos sem uso (com aviso 2 minutos antes e o botão
 "Continuar na sessão").
@@ -157,7 +157,7 @@ nota). O CSV e a impressão funcionam como na aba da nutricionista.
 - "Acesso desativado": a nutricionista desativou a conta. Fale com ela.
 - "Aceite o termo para continuar": o termo mudou de versão; leia, marque "Li e aceito o Termo de confidencialidade da equipe" e
   clique em "Aceitar e continuar".
-- "Contrato do consultório pendente": a nutricionista precisa aceitar o contrato. Peça a ela para entrar no NutriDebby.
+- "Contrato do consultório pendente": a nutricionista precisa aceitar o contrato. Peça a ela para entrar no NutriDeby.
 
 ---
 

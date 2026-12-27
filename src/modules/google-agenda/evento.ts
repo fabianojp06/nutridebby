@@ -107,7 +107,7 @@ export function montarEvento(
   return {
     ...base,
     summary: partes.join(' · '),
-    description: `Abra no NutriDebby: ${urlDoApp(c.appUrl, `/painel/agenda/consultas/${o.id}`)}`,
+    description: `Abra no NutriDeby: ${urlDoApp(c.appUrl, `/painel/agenda/consultas/${o.id}`)}`,
     ...(endereco ? { location: endereco } : {}),
     status: o.status === 'solicitada' ? 'tentative' : 'confirmed',
     extendedProperties: { private: { nd: `c:${o.id}` } },

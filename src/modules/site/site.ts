@@ -138,7 +138,7 @@ function conferirLink(valor: string, campo: CampoDeRede, hostDoApp: string, prob
   const host = new URL(v).hostname.toLowerCase();
   const rede = REDES.find((r) => r.campo === campo)!;
   if (rede.hosts === null) {
-    if (host === hostDoApp || host.endsWith(`.${hostDoApp}`)) problema([campo], MSG_SITE.linkDoNutriDebby);
+    if (host === hostDoApp || host.endsWith(`.${hostDoApp}`)) problema([campo], MSG_SITE.linkDoNutriDeby);
   } else if (!rede.hosts.includes(host)) problema([campo], MSG_SITE.linkDaRede(rede.rotulo, rede.exemplo));
 }
 

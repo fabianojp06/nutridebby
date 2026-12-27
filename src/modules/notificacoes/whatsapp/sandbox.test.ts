@@ -8,7 +8,7 @@ describe('sandbox do WhatsApp (dev, CI, E2E)', () => {
       enviados.push({ url, corpo: JSON.parse(String(init.body)) });
       return new Response('{}', { status: 200 });
     }) as unknown as typeof fetch;
-    const p = sandboxProvedor({ mailpitUrl: 'http://mailpit:8025', from: 'NutriDebby <x@y.dev>', fetchImpl: f });
+    const p = sandboxProvedor({ mailpitUrl: 'http://mailpit:8025', from: 'NutriDeby <x@y.dev>', fetchImpl: f });
     const r = await p.enviarTexto({ instancia: 'nd-t1', numero: '5511912345678', texto: 'Olá <b>Ana</b>' });
     expect(r).toMatchObject({ ok: true, jid: '5511912345678@s.whatsapp.net' });
     expect(enviados[0].corpo.To[0].Email).toBe('5511912345678@whatsapp.sandbox');

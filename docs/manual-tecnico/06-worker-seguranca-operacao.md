@@ -358,7 +358,7 @@ Handler. Uma CSP global sumiria com o `default-src 'none'; sandbox` de `/api/arq
 `src/lib/csp.ts:37-42`). Por isso a CSP de documento sai do `proxy.ts`.
 
 **Por que HSTS sem subdomínios (D8):** outros subdomínios de `wsscloud.tech` (o CRM, o Easypanel) não ficam obrigados
-a HTTPS por causa do NutriDebby; `preload` é difícil de desfazer.
+a HTTPS por causa do NutriDeby; `preload` é difícil de desfazer.
 
 ### 6.3.2 CSP com nonce (D7 do Plano 08)
 
@@ -564,7 +564,7 @@ migration rodada com o role errado (regra 7) (`route.ts:22-24`).
 **Monitor externo (D3; trocado pelo dono em 20/10/2026):** no ar desde 20/10/2026, ~13:56 BRT, no healthchecks.io
 (grátis, conta do dono), no lugar do UptimeRobot que a D3 escolheu. É um *dead man's switch*: o cron do `deploy` roda
 `infra/monitor/nutri-saude.sh` a cada 5 min, consulta este `GET /api/health` pelo endereço público (DNS, Traefik, app,
-banco e heartbeat) e pinga o check "NutriDebby – site no ar" se vier 200, ou manda `/fail` com o código HTTP. Com
+banco e heartbeat) e pinga o check "NutriDeby – site no ar" se vier 200, ou manda `/fail` com o código HTTP. Com
 `/fail` (um 503 acima), o e-mail do dono sai na hora; sem ping nenhum (VPS parada ou congelada, como em 19–20/10/2026),
 sai depois de período + tolerância (5 + 5 min). A URL do check fica em `~/.config/nutri-saude/hc.url` do `deploy` (600)
 e chega ao `curl` pela entrada padrão. Ele não olha de fora da rede da VPS nem testa `/entrar`; o UptimeRobot (ou o
@@ -935,7 +935,7 @@ feita pelo dono no Easypanel (regra 1 do servidor; regra 6 do `CLAUDE.md`) e rei
 6. **Snapshot do hPanel só como último recurso** (banco corrompido, servidor sem subir). O snapshot volta a VPS
    inteira: inclusive o `cursoia_crm` e os outros projetos do servidor, e perde tudo o que foi gravado depois dele
    (consultas, prontuário, aceites e pedidos LGPD). Exige OK do dono e registro do que se perdeu. Para perder menos, a
-   Para voltar só o NutriDebby, sem tocar nos outros projetos, a alternativa é a restauração pelo backup das 03h
+   Para voltar só o NutriDeby, sem tocar nos outros projetos, a alternativa é a restauração pelo backup das 03h
    ([§6.5.9](#659-restauração-de-desastre-resumo)); ela também perde o que foi gravado depois do dump, e o backup
    ainda não está instalado no host (§6.5.10).
 

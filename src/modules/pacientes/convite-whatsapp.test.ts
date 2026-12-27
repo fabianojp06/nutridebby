@@ -40,7 +40,7 @@ const convites = (ctx: Parameters<typeof withTenant>[0], patientId: string) =>
 const varrer = (tenantId: string, whatsapp = whatsappFalso(), agora = now) => processarNotificacoes(depsDeEnvio(agora, { db: app.db, whatsapp }), { tenantId });
 /** Decisão do dono (rodada 1): o WhatsApp só avisa; o link vai só no e-mail. */
 const avisoDoConvite = (emailMascarado: string, nutri = 'Debby Silva') =>
-  `Olá, Ana! ${nutri} convidou você para o NutriDebby. Enviamos o convite para o seu e-mail ${emailMascarado} (vale por 7 dias).`;
+  `Olá, Ana! ${nutri} convidou você para o NutriDeby. Enviamos o convite para o seu e-mail ${emailMascarado} (vale por 7 dias).`;
 const SEM_LINK = /https?:|\/convite\/|[A-Za-z0-9_-]{43}/;
 const tokenDo = (link: string) => link.split('/').pop()!;
 

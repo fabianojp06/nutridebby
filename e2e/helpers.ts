@@ -107,7 +107,7 @@ export function codigoDoAdmin(email: string): string {
  * Não usar `isVisible({ timeout })`: o Playwright ignora o timeout e responde na hora, e o tour abriria depois.
  */
 export async function fecharTourDeBoasVindas(page: Page): Promise<void> {
-  const tour = page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' });
+  const tour = page.getByRole('dialog', { name: 'Boas-vindas ao NutriDeby' });
   await expect(tour).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tour).toBeHidden();

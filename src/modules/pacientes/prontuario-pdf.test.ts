@@ -68,7 +68,7 @@ function dados(atendimentos: number, exames: number): DadosExportacao {
   };
 }
 
-const RODAPE = 'Dados exportados do NutriDebby (LGPD, art. 18)';
+const RODAPE = 'Dados exportados do NutriDeby (LGPD, art. 18)';
 
 /** SUS-99: em toda página, o rodapé e o número "k/n" dentro da margem de baixo do A4 e na mesma linha. */
 function confereRodapes(pdf: Buffer) {

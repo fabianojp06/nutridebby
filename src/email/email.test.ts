@@ -40,7 +40,7 @@ describe('fila de e-mail (INT-02)', () => {
   it('o worker abre, renderiza e envia com a chave de idempotência do job', async () => {
     const id = await enqueueEmail({ tipo: 'redefinir_senha', para: 'a@b.dev', link: 'http://x.dev/r/1' });
     const { t, enviados } = fakeTransport();
-    const r = await processEmailJob(await jobData(id), id, { transport: t, from: 'NutriDebby <n@x.dev>', tenantAtivo: async () => true });
+    const r = await processEmailJob(await jobData(id), id, { transport: t, from: 'NutriDeby <n@x.dev>', tenantAtivo: async () => true });
     expect(r).toBe('enviado');
     expect(enviados).toEqual([expect.objectContaining({ to: 'a@b.dev', subject: 'Redefinição de senha', idempotencyKey: id })]);
   });

@@ -81,7 +81,7 @@ describe('layout do painel na sessão da recepção (RN-514)', () => {
   it('o tour do primeiro acesso é o `recepcao-inicio`, nunca o `boas-vindas` (RE-D42)', async () => {
     const html = await render();
     expect(html).toContain('Boas-vindas à recepção');
-    expect(html).not.toContain('Boas-vindas ao NutriDebby');
+    expect(html).not.toContain('Boas-vindas ao NutriDeby');
   });
   it('controle positivo: na sessão da nutricionista o layout lê os contadores clínicos — e o espião pega', async () => {
     sessao.papel = 'nutri';

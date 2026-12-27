@@ -10,7 +10,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 // banco sempre falharia com outro erro (run 37325291299). Falha de verdade aparece uma vez, com a causa certa.
 test.describe.configure({ mode: 'serial', retries: 0 });
 let page: Page;
-const tour = () => page.getByRole('dialog', { name: /Boas-vindas ao NutriDebby|Menu do painel|Próxima consulta|Atalhos|Claro ou escuro|Ajuda em cada tela|Sua conta/ });
+const tour = () => page.getByRole('dialog', { name: /Boas-vindas ao NutriDeby|Menu do painel|Próxima consulta|Atalhos|Claro ou escuro|Ajuda em cada tela|Sua conta/ });
 const semViolacoes = async () => expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
 /**
  * A gravação do progresso terminou: marcarGuiaAction é chamada sem await no cliente (otimista, guia-do-painel.tsx). O corpo
@@ -32,7 +32,7 @@ test.afterAll(async () => {
 
 test('primeiro acesso: o tour abre sozinho no Início; Esc pula e grava (não volta ao recarregar)', async () => {
   await expect(page).toHaveURL(/\/painel$/);
-  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDeby' })).toBeVisible();
   // P09-04: rede lenta de propósito na gravação do progresso (sem a espera abaixo, o reload cortava o POST: CI 05/10)
   await page.route('**/painel', async (route) => {
     if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
@@ -51,7 +51,7 @@ test('primeiro acesso: o tour abre sozinho no Início; Esc pula e grava (não vo
 test('rever pelo menu da conta: foco preso no diálogo, Próximo até Concluir; outro aparelho não vê de novo', async ({ browser }) => {
   await page.getByLabel(/^Conta de /).click();
   await page.getByRole('link', { name: 'Rever o tour de boas-vindas' }).click();
-  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Boas-vindas ao NutriDeby' })).toBeVisible();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     // o fundo fica inerte: o foco está no diálogo (ou saiu para a interface do navegador), nunca na página por trás
@@ -67,7 +67,7 @@ test('rever pelo menu da conta: foco preso no diálogo, Próximo até Concluir; 
   const outro = await entrarComo(browser, MANUAL.email, MANUAL.senha, '10.9.13.97');
   await expect(outro).toHaveURL(/\/painel$/);
   await outro.waitForLoadState('networkidle'); // o <dialog> só abre depois da hidratação (useLayoutEffect)
-  await expect(outro.getByRole('dialog', { name: 'Boas-vindas ao NutriDebby' })).toBeHidden();
+  await expect(outro.getByRole('dialog', { name: 'Boas-vindas ao NutriDeby' })).toBeHidden();
   await outro.context().close();
 });
 
@@ -151,7 +151,7 @@ test('impressão do manual no modo escuro: texto escuro no papel e sem o cabeça
   await escolherTema(page, 'Escuro');
   await page.goto('/painel/ajuda');
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByRole('heading', { name: 'Manual do NutriDebby', level: 1 })).toHaveCSS('color', 'rgb(20, 33, 29)');
+  await expect(page.getByRole('heading', { name: 'Manual do NutriDeby', level: 1 })).toHaveCSS('color', 'rgb(20, 33, 29)');
   await expect(page.getByRole('banner')).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
   await escolherTema(page, 'Igual ao aparelho');
@@ -177,7 +177,7 @@ test('o manual completo funciona sem JavaScript', async ({ browser }) => {
   const semJs = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), extraHTTPHeaders: { 'x-forwarded-for': '10.9.13.96' } });
   const p = await semJs.newPage();
   await p.goto('/painel/ajuda');
-  await expect(p.getByRole('heading', { name: 'Manual do NutriDebby', level: 1 })).toBeVisible();
+  await expect(p.getByRole('heading', { name: 'Manual do NutriDeby', level: 1 })).toBeVisible();
   for (const t of ['Início', 'Pacientes', 'Prontuário', 'Plano alimentar', 'Agenda', 'Conteúdos', 'WhatsApp']) {
     await expect(p.getByRole('heading', { name: t, level: 2, exact: true })).toBeVisible();
   }

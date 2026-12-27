@@ -3,7 +3,7 @@ import type { Resend } from 'resend';
 import { EmailSendError, mailpitTransport, parseFrom, resendTransport, type OutgoingEmail } from './transport';
 
 const email: OutgoingEmail = {
-  from: 'NutriDebby <nao-responda@exemplo.com>',
+  from: 'NutriDeby <nao-responda@exemplo.com>',
   to: 'debby@exemplo.com',
   subject: 'Assunto',
   html: '<p>oi</p>',
@@ -13,7 +13,7 @@ const email: OutgoingEmail = {
 
 describe('parseFrom', () => {
   it('separa nome e endereço', () => {
-    expect(parseFrom('NutriDebby <nao-responda@exemplo.com>')).toEqual({ name: 'NutriDebby', email: 'nao-responda@exemplo.com' });
+    expect(parseFrom('NutriDeby <nao-responda@exemplo.com>')).toEqual({ name: 'NutriDeby', email: 'nao-responda@exemplo.com' });
     expect(parseFrom('nao-responda@exemplo.com')).toEqual({ email: 'nao-responda@exemplo.com' });
   });
 });
@@ -25,7 +25,7 @@ describe('mailpitTransport (dev/CI)', () => {
     expect(fetchImpl).toHaveBeenCalledWith('http://localhost:8025/api/v1/send', expect.objectContaining({ method: 'POST' }));
     const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body).toEqual({
-      From: { Email: 'nao-responda@exemplo.com', Name: 'NutriDebby' },
+      From: { Email: 'nao-responda@exemplo.com', Name: 'NutriDeby' },
       To: [{ Email: 'debby@exemplo.com' }],
       Subject: 'Assunto',
       HTML: '<p>oi</p>',

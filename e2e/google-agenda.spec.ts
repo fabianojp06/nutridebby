@@ -75,9 +75,9 @@ test('conectar: passa pelo Google falso e volta com "Google Agenda conectado."; 
   // premissa do `Secure` em localhost: o navegador devolveu o cookie ao retorno (sem ele, o retorno daria ?erro=estado)
   expect(cookies.join('\n')).toMatch(/__Host-nd-google=.*Secure/);
   await expect(nutri.getByText(/Conectado como debby-e2e@gmail\.test desde \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-  await expect(nutri.getByText('Agenda no Google: NutriDebby — Consultas')).toBeVisible();
+  await expect(nutri.getByText('Agenda no Google: NutriDeby — Consultas')).toBeVisible();
   const { agendas } = await estadoDoFalso();
-  expect(agendas.map((a) => a.summary)).toEqual(['NutriDebby — Consultas']);
+  expect(agendas.map((a) => a.summary)).toEqual(['NutriDeby — Consultas']);
 });
 
 test('uma consulta marcada vai ao Google sem o nome do paciente, só com horário e local', async () => {
@@ -92,7 +92,7 @@ test('uma consulta marcada vai ao Google sem o nome do paciente, só com horári
   await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual(['Consulta · Consultório']); // o título leva o nome do local (RN-614), nunca o do paciente
   const [e] = await eventos();
   expect(e.location).toBe('Rua do Google E2E, 29');
-  expect(e.description).toMatch(/^Abra no NutriDebby: .*\/painel\/agenda\/consultas\//);
+  expect(e.description).toMatch(/^Abra no NutriDeby: .*\/painel\/agenda\/consultas\//);
   expect(JSON.stringify(e)).not.toContain('Carla');
 });
 
