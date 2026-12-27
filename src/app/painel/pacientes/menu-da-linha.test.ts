@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MSG_LISTA } from './textos';
 import { describe, expect, it, vi } from 'vitest';
 
 // Plano 18 (RN-273, D26): a estrutura do menu por linha (sem DOM; Esc, clique fora e o foco ficam no E2E da Tarefa 12a).
@@ -10,7 +11,7 @@ vi.mock('./actions', () => ({ arquivarDaListaAction: vi.fn(), reativarDaListaAct
 vi.mock('@/components/confirmar-botao', () => ({
   ConfirmarBotao: ({ mensagem, children }: { mensagem: string; children: ReactNode }) => createElement('button', { 'data-mensagem': mensagem }, children),
 }));
-const { MenuDaLinha } = await import('./menu-da-linha');
+const { MenuDaLinha, StatusDaLista } = await import('./menu-da-linha');
 
 const ID = '00000000-0000-4000-8000-0000000000a1';
 const CAMPOS = { aba: 'todos', busca: 'ana', etiqueta: '', ordem: 'recentes', local: '' };
@@ -67,5 +68,16 @@ describe('MenuDaLinha (RN-273)', () => {
     const html = render('arquivado');
     for (const a of html.match(/<a [^>]*>/g)!) expect(a).toContain('min-h-11');
     expect(html.match(/<button[^>]*aria-label="Ações[^>]*>/)![0]).toContain('min-h-11');
+  });
+});
+
+describe('StatusDaLista: texto de espera de Arquivar/Reativar', () => {
+  it('os textos de espera existem e a região parada não mostra indicador', () => {
+    expect(MSG_LISTA.esperando).toEqual({ arquivando: 'Arquivando…', reativando: 'Reativando…' });
+    const h = renderToStaticMarkup(createElement(StatusDaLista, { texto: 'Paciente arquivado.', marcador: 'm1' }));
+    expect(h).toContain('role="status"');
+    expect(h).toContain('Paciente arquivado.');
+    expect(h).not.toContain('<svg');
+    expect(h).not.toContain('aria-busy');
   });
 });

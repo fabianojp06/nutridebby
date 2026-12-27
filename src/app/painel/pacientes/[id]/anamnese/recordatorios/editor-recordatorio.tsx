@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BuscaAlimento, Selo } from '@/app/painel/alimentos/busca-alimento';
 import { ehNavegacaoInterna } from '@/app/painel/planos/editor/navegacao';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { casasDecimais, formatarDecimal } from '@/lib/numero';
 import { formatarNutriente, NUTRIENTES, type ChaveNutriente } from '@/modules/alimentos/nutrientes';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
@@ -17,6 +18,7 @@ import {
   type EstadoEd, type ItemEd, type RefeicaoEd,
 } from './estado';
 
+const SALVANDO = 'Salvando…';
 const CAMPO = 'min-h-11 w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 const BOTAO_PEQUENO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-4 text-texto hover:bg-linha disabled:opacity-50';
 
@@ -268,7 +270,16 @@ export function EditorRecordatorio({ patientId, recordatorioId, inicial, hoje, d
         </fieldset>
 
         {!somenteLeitura && (
-          <Botao type="button" onClick={salvar} disabled={salvando}>{M.salvar}</Botao>
+          <Botao type="button" onClick={salvar} disabled={salvando} aria-busy={salvando || undefined}>
+            {salvando ? (
+              <>
+                <Carregando />
+                {SALVANDO}
+              </>
+            ) : (
+              M.salvar
+            )}
+          </Botao>
         )}
       </div>
 

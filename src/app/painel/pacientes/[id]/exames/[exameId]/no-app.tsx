@@ -3,11 +3,13 @@
 import { useId, useRef, useState, useTransition } from 'react';
 import { DialogoConfirmar } from '@/components/dialogo';
 import { classeDoBotao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { Selo } from '@/components/ui/selo';
 import { MSG_EXAMES } from '@/modules/exames/constantes';
 import { mostrarNoAppAction, retirarDoAppAction, type NoAppState } from './actions';
 
 const A = MSG_EXAMES.app;
+const AGUARDE = 'Aguarde…';
 
 /** A mensagem da região de status depois da action (RN-385): a de liberar ganha a frase do paciente sem app. */
 function mensagemDoNoApp(liberar: boolean, r: NoAppState): string {
@@ -51,8 +53,9 @@ export function NoAppDoExame({ patientId, exameId, noApp }: { patientId: string;
         <button
           ref={botao}
           type="button"
-          className={classeDoBotao('secundario')}
+          className={`${classeDoBotao('secundario')} aria-disabled:opacity-60`}
           aria-disabled={pendente || undefined}
+          aria-busy={pendente || undefined}
           aria-describedby={erro ? idErro : undefined}
           onClick={() => {
             if (pendente) return;
@@ -60,7 +63,16 @@ export function NoAppDoExame({ patientId, exameId, noApp }: { patientId: string;
             else setAberto(true);
           }}
         >
-          {noApp ? A.retirar : A.mostrar}
+          {pendente ? (
+            <>
+              <Carregando />
+              {AGUARDE}
+            </>
+          ) : noApp ? (
+            A.retirar
+          ) : (
+            A.mostrar
+          )}
         </button>
       </div>
       {erro && (

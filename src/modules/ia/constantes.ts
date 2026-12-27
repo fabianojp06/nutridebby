@@ -270,6 +270,8 @@ export const MSG_AUTORIZACAO = {
   /** F5: a linha da via do paciente, no fim do termo, acima da assinatura. */
   recebiVia: 'Recebi uma via deste termo.',
   salvar: 'Salvar',
+  /** Texto de espera do botão Salvar do termo em papel (upload de foto/PDF). */
+  enviandoTermo: 'Enviando o termo…',
   termoRegistrado: 'Termo registrado. Entregue ao paciente uma via do termo assinado.',
   faltouArquivo: 'Envie a foto ou o PDF do termo assinado.',
   faltouConfirmacao: 'Confirme que o paciente assinou o termo.',

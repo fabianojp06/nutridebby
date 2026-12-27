@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { Aviso } from '@/components/ui/aviso';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { CAMPOS_BIA, CAMPOS_LIDOS_PELA_IA, MSG_LEITURA_BIA, type CampoLidoPelaIa } from '@/modules/pacientes/antropometria-constantes';
 import { POLL_IA_MS, MSG_FALHA_BIA, type MotivoFalha, type StatusTarefa } from '@/modules/ia/constantes';
 import { faixaDoCampo, linhasParaATela } from '@/modules/ia/bioimpedancia/resposta';
@@ -37,6 +38,28 @@ type Tarefa = { id: string; status: StatusTarefa; erro: MotivoFalha | null; comR
 
 export type PedidoDePreenchimento = { n: number; preencher: Record<string, string>; limpar: string[] };
 
+/** Ações do painel que rodam em transição: o botão que a disparou mostra o texto de espera. */
+export type AcaoBia = 'retomar' | 'verValores' | 'lerDeNovo' | 'descartar' | 'remover';
+export const MSG_ESPERA_BIA: Record<AcaoBia, string> = {
+  retomar: 'Retomando…',
+  verValores: 'Abrindo…',
+  lerDeNovo: 'Lendo de novo…',
+  descartar: 'Descartando…',
+  remover: 'Removendo…',
+};
+
+/** Rótulo do botão: com a ação em curso, o arco e o texto de espera; senão o rótulo de sempre. */
+function RotuloBia({ b, acao, rotulo }: { b: LeituraBiaHook; acao: AcaoBia; rotulo: string }) {
+  return b.ocupado && b.acaoEmCurso === acao ? (
+    <>
+      <Carregando />
+      {MSG_ESPERA_BIA[acao]}
+    </>
+  ) : (
+    <>{rotulo}</>
+  );
+}
+
 export type LeituraBiaHook = ReturnType<typeof useLeituraBia>;
 
 /** O estado do painel e as ações dele; mora no `AntropometriaForm` para sobreviver à remontagem de `Campos`. */
@@ -55,7 +78,12 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
   const [anexarMesmoAssim, setAnexarMesmoAssim] = useState(false);
   const [mostrarRelatorio, setMostrarRelatorio] = useState(true);
   const [comando, setComando] = useState<PedidoDePreenchimento>({ n: 0, preencher: {}, limpar: [] });
-  const [, iniciar] = useTransition();
+  const [ocupado, iniciar] = useTransition();
+  const [acaoEmCurso, setAcaoEmCurso] = useState<AcaoBia | ''>('');
+  const iniciarAcao = (nome: AcaoBia, f: () => Promise<void>) => {
+    setAcaoEmCurso(nome);
+    iniciar(f);
+  };
   const regiaoStatus = useRef<HTMLParagraphElement | null>(null);
   // refs de callback: o objeto devolvido só tem funções (nenhuma ref lida durante a renderização)
   const marcarStatus = useCallback((el: HTMLParagraphElement | null) => {
@@ -166,7 +194,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
   };
 
   const retomar = () =>
-    iniciar(async () => {
+    iniciarAcao('retomar', async () => {
       const p = (await relatorioPendenteAction(o.patientId)) ?? (o.estado.tipo === 'pendente' ? o.estado.pendente : null);
       if (!p) {
         comecarPorPendente(null);
@@ -181,7 +209,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
     });
 
   const verValores = () =>
-    iniciar(async () => {
+    iniciarAcao('verValores', async () => {
       if (!tarefa) return;
       const r = await abrirLeituraBiaAction(o.patientId, tarefa.id);
       if (!r.ok) {
@@ -224,7 +252,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
   };
 
   const descartar = () =>
-    iniciar(async () => {
+    iniciarAcao('descartar', async () => {
       if (!tarefa) return;
       const r = await descartarLeituraBiaAction(o.patientId, tarefa.id);
       if (!r.ok) {
@@ -240,7 +268,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
     });
 
   const remover = () =>
-    iniciar(async () => {
+    iniciarAcao('remover', async () => {
       const id = tarefa?.id ?? pendente?.tarefaId;
       if (!id) return;
       const r = await removerRelatorioAction(o.patientId, id);
@@ -259,7 +287,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
     });
 
   const lerDeNovo = () =>
-    iniciar(async () => {
+    iniciarAcao('lerDeNovo', async () => {
       const id = tarefa?.id;
       if (!id) return;
       const r = await lerDeNovoBiaAction(o.patientId, id);
@@ -313,7 +341,7 @@ export function useLeituraBia(o: { patientId: string; nomePaciente: string; esta
 
   const importacaoId = tarefa && tarefa.comRelatorio ? tarefa.id : null;
   return {
-    ...o, pendente, tarefa, arquivo, previaUrl, enviando, status, alerta, erroDoArquivo, demorando, leitura, marcadas, iaCampos, anexarMesmoAssim, mostrarRelatorio, comando,
+    ...o, ocupado, acaoEmCurso, pendente, tarefa, arquivo, previaUrl, enviando, status, alerta, erroDoArquivo, demorando, leitura, marcadas, iaCampos, anexarMesmoAssim, mostrarRelatorio, comando,
     marcarStatus, marcarTitulo, importacaoId,
     escolherArquivo, enviar, retomar, verValores, alternarMarca, preencher, descartar, remover, lerDeNovo, editado, zerarTudo, aposRecusaDoSalvar, aoSairDaBioimpedancia,
     setAnexarMesmoAssim, setMostrarRelatorio,
@@ -375,8 +403,8 @@ function Corpo({ b, avisoDaCota }: { b: LeituraBiaHook; avisoDaCota: string | nu
         <div className="space-y-2">
           <p>{MSG_LEITURA_BIA.pendente(b.pendente.criadoEm, rotuloDaSituacaoDoPendente(b.pendente))}</p>
           <div className="flex flex-wrap gap-3">
-            <Botao type="button" variante="secundario" onClick={b.retomar}>
-              {MSG_LEITURA_BIA.retomar}
+            <Botao type="button" variante="secundario" onClick={b.retomar} disabled={b.ocupado} aria-busy={(b.ocupado && b.acaoEmCurso === 'retomar') || undefined} className="gap-2">
+              <RotuloBia b={b} acao="retomar" rotulo={MSG_LEITURA_BIA.retomar} />
             </Botao>
             <BotaoRemover b={b} />
           </div>
@@ -387,11 +415,16 @@ function Corpo({ b, avisoDaCota }: { b: LeituraBiaHook; avisoDaCota: string | nu
 
       {t && (
         <div className="space-y-2">
-          {emAndamento && <p className="text-sm">{MSG_LEITURA_BIA.lendo}</p>}
+          {emAndamento && (
+            <p className="flex items-center gap-2 text-sm">
+              <Carregando />
+              {MSG_LEITURA_BIA.lendo}
+            </p>
+          )}
           {t.status === 'pronta' && !aberta && (
             <div className="flex flex-wrap gap-3">
-              <Botao type="button" onClick={b.verValores}>
-                {MSG_LEITURA_BIA.verValores}
+              <Botao type="button" onClick={b.verValores} disabled={b.ocupado} aria-busy={(b.ocupado && b.acaoEmCurso === 'verValores') || undefined} className="gap-2">
+                <RotuloBia b={b} acao="verValores" rotulo={MSG_LEITURA_BIA.verValores} />
               </Botao>
               <BotaoRemover b={b} />
             </div>
@@ -402,8 +435,8 @@ function Corpo({ b, avisoDaCota }: { b: LeituraBiaHook; avisoDaCota: string | nu
               <p className="text-sm">{t.status === 'expirada' ? MSG_LEITURA_BIA.expirada : MSG_LEITURA_BIA.situacaoPendente.descartada}</p>
               <p className="text-sm">{MSG_LEITURA_BIA.anexoAoSalvar}</p>
               <div className="flex flex-wrap gap-3">
-                <Botao type="button" variante="secundario" onClick={b.lerDeNovo}>
-                  {MSG_LEITURA_BIA.lerDeNovo}
+                <Botao type="button" variante="secundario" onClick={b.lerDeNovo} disabled={b.ocupado} aria-busy={(b.ocupado && b.acaoEmCurso === 'lerDeNovo') || undefined} className="gap-2">
+                  <RotuloBia b={b} acao="lerDeNovo" rotulo={MSG_LEITURA_BIA.lerDeNovo} />
                 </Botao>
                 <BotaoRemover b={b} />
               </div>
@@ -432,11 +465,14 @@ function BotaoRemover({ b }: { b: LeituraBiaHook }) {
     <Botao
       type="button"
       variante="secundario"
+      disabled={b.ocupado}
+      aria-busy={(b.ocupado && b.acaoEmCurso === 'remover') || undefined}
+      className="gap-2"
       onClick={() => {
         if (window.confirm(MSG_LEITURA_BIA.confirmarRemover)) b.remover();
       }}
     >
-      {MSG_LEITURA_BIA.remover}
+      <RotuloBia b={b} acao="remover" rotulo={MSG_LEITURA_BIA.remover} />
     </Botao>
   );
 }
@@ -457,8 +493,8 @@ function FalhaComRelatorio({ b, t }: { b: LeituraBiaHook; t: Tarefa }) {
       )}
       <div className="flex flex-wrap gap-3">
         {repetivel && (
-          <Botao type="button" variante="secundario" onClick={b.lerDeNovo}>
-            {MSG_LEITURA_BIA.tentarDeNovo}
+          <Botao type="button" variante="secundario" onClick={b.lerDeNovo} disabled={b.ocupado} aria-busy={(b.ocupado && b.acaoEmCurso === 'lerDeNovo') || undefined} className="gap-2">
+            <RotuloBia b={b} acao="lerDeNovo" rotulo={MSG_LEITURA_BIA.tentarDeNovo} />
           </Botao>
         )}
         <BotaoRemover b={b} />
@@ -506,8 +542,15 @@ function Envio({ b, avisoDaCota }: { b: LeituraBiaHook; avisoDaCota: string | nu
       )}
       <p className="text-sm">{MSG_LEITURA_BIA.avisoEnvio}</p>
       {avisoDaCota && <Aviso tipo="aviso" papel="nenhum">{avisoDaCota}</Aviso>}
-      <Botao type="button" onClick={b.enviar} disabled={b.enviando}>
-        {MSG_LEITURA_BIA.enviar}
+      <Botao type="button" onClick={b.enviar} disabled={b.enviando} aria-busy={b.enviando || undefined} className="gap-2">
+        {b.enviando ? (
+          <>
+            <Carregando />
+            {MSG_LEITURA_BIA.enviando}
+          </>
+        ) : (
+          MSG_LEITURA_BIA.enviar
+        )}
       </Botao>
     </div>
   );
@@ -626,12 +669,14 @@ function Conferencia({ b, leitura }: { b: LeituraBiaHook; leitura: LeituraBiaAbe
           </Botao>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center text-link underline"
+            className="inline-flex min-h-11 items-center gap-2 text-link underline disabled:opacity-60"
+            disabled={b.ocupado}
+            aria-busy={(b.ocupado && b.acaoEmCurso === 'descartar') || undefined}
             onClick={() => {
               if (window.confirm(MSG_LEITURA_BIA.confirmarDescartar)) b.descartar();
             }}
           >
-            {MSG_LEITURA_BIA.descartar}
+            <RotuloBia b={b} acao="descartar" rotulo={MSG_LEITURA_BIA.descartar} />
           </button>
           <BotaoRemover b={b} />
         </div>

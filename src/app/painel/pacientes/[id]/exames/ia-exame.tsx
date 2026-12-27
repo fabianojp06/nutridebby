@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Carregando } from '@/components/ui/carregando';
 import { MSG_FALHA, MSG_IA } from '@/modules/ia/constantes';
 import type { IaNoExame } from '@/modules/ia/estado-na-tela';
 import type { SituacaoDoExame } from '@/modules/ia/tarefas';
@@ -27,7 +28,8 @@ export function IaDoExame(p: Props) {
 function ConteudoDaIa({ patientId, exame, situacao, ia, agora }: Props) {
   if (situacao && (situacao.status === 'na_fila' || situacao.status === 'processando')) {
     return (
-      <p className="text-sm">
+      <p className="inline-flex items-center gap-2 text-sm">
+        <Carregando />
         {MSG_IA.lendo}
         <EstadoIa tarefaId={situacao.id} />
       </p>

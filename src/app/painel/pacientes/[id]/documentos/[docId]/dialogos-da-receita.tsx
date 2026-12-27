@@ -7,6 +7,7 @@ import { Campo } from '@/components/campo';
 import { Dialogo, DialogoConfirmar } from '@/components/dialogo';
 import { Aviso } from '@/components/ui/aviso';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { MSG_MODELOS, NOME_DO_ITEM_MAX, TIPOS_DO_GRUPO, type GrupoDeItens } from '@/modules/documentos/modelos-textos';
 import { exigeHabilitacao, MSG_PRESCRICAO, TIPOS_ITEM, type ConteudoReceita, type ItemPrescricao } from '@/modules/documentos/prescricao';
 import type { EstadoBiblioteca, EstadoForm } from '../actions';
@@ -227,6 +228,16 @@ export function AdicionarItemSalvo({ itens, habilitada, aoAdicionar, focoAoFecha
   );
 }
 
+/** Arco + texto de espera dentro do botão que disparou o carregamento do modelo. */
+function Espera() {
+  return (
+    <>
+      <Carregando />
+      Carregando…
+    </>
+  );
+}
+
 /**
  * RN-394, EP-D30 "Carregar modelo": a lista dos modelos, cada um com "Acrescentar aos itens" e "Substituir os itens" (com
  * a confirmação "Substituir os {n} itens da receita pelos do modelo?" quando a receita já tem itens, num diálogo por cima
@@ -251,6 +262,7 @@ export function CarregarModelo({
   const [substituir, setSubstituir] = useState<ModeloDaReceita | null>(null);
   const [erros, setErros] = useState<string[]>([]);
   const [pendente, iniciar] = useTransition();
+  const [rodando, setRodando] = useState<{ id: string; modo: 'acrescentar' | 'substituir' } | null>(null);
   const fechar = () => {
     setDestino(null);
     setSubstituir(null);
@@ -259,9 +271,14 @@ export function CarregarModelo({
   const executar = (m: ModeloDaReceita, modo: 'acrescentar' | 'substituir') =>
     iniciar(async () => {
       setErros([]);
-      const r = await carregar(m.id, modo);
-      if (r.conteudo) aoCarregado(r.conteudo);
-      else setErros(mensagens(r.erros));
+      setRodando({ id: m.id, modo });
+      try {
+        const r = await carregar(m.id, modo);
+        if (r.conteudo) aoCarregado(r.conteudo);
+        else setErros(mensagens(r.erros));
+      } finally {
+        setRodando(null);
+      }
     });
   const desligado = pendente || undefined;
   return (
@@ -296,14 +313,15 @@ export function CarregarModelo({
                         <span className="text-suave">{` · ${M.itensN(m.itens)}`}</span>
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        <Botao type="button" variante="secundario" aria-label={M.acrescentarRotulo(m.nome)} aria-disabled={desligado} className="aria-disabled:opacity-60" onClick={() => !pendente && executar(m, 'acrescentar')}>
-                          {M.acrescentar}
+                        <Botao type="button" variante="secundario" aria-label={M.acrescentarRotulo(m.nome)} aria-disabled={desligado} aria-busy={(pendente && rodando?.id === m.id && rodando.modo === 'acrescentar') || undefined} className="aria-disabled:opacity-60" onClick={() => !pendente && executar(m, 'acrescentar')}>
+                          {pendente && rodando?.id === m.id && rodando.modo === 'acrescentar' ? <Espera /> : M.acrescentar}
                         </Botao>
                         <Botao
                           type="button"
                           variante="secundario"
                           aria-label={M.substituirRotulo(m.nome)}
                           aria-disabled={desligado}
+                          aria-busy={(pendente && rodando?.id === m.id && rodando.modo === 'substituir') || undefined}
                           className="aria-disabled:opacity-60"
                           onClick={() => {
                             if (pendente) return;
@@ -312,7 +330,7 @@ export function CarregarModelo({
                             else setSubstituir(m);
                           }}
                         >
-                          {M.substituir}
+                          {pendente && rodando?.id === m.id && rodando.modo === 'substituir' ? <Espera /> : M.substituir}
                         </Botao>
                       </div>
                     </li>

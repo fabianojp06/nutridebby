@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { acompanharEstadoPdf } from './acompanhar-estado-pdf';
 
 /**
@@ -13,5 +14,10 @@ import { acompanharEstadoPdf } from './acompanhar-estado-pdf';
 export function EstadoPdf({ docId, esperando = 'pdf' }: { docId: string; esperando?: 'pdf' | 'digitalizacao' }) {
   const router = useRouter();
   useEffect(() => acompanharEstadoPdf(docId, esperando, () => router.refresh()), [docId, esperando, router]);
-  return <p role="status" aria-live="polite">{esperando === 'pdf' ? 'Preparando o PDF…' : 'Montando o PDF digitalizado…'}</p>;
+  return (
+    <p role="status" aria-live="polite" className="inline-flex items-center gap-2">
+      <Carregando />
+      {esperando === 'pdf' ? 'Preparando o PDF…' : 'Montando o PDF digitalizado…'}
+    </p>
+  );
 }

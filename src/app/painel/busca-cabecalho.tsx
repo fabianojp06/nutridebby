@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ResultadoDaBusca } from '@/modules/busca/busca';
+import { Carregando } from '@/components/ui/carregando';
 import { MSG_BUSCA } from '@/modules/busca/textos';
 import { ehAtalhoDaBusca, organizar, proximoAtivo, termoDigitado, textoDoStatus } from './busca-logica';
 
@@ -172,6 +173,12 @@ export function BuscaCabecalho({ papel = 'nutri' }: { papel?: 'nutri' | 'recepca
         />
         <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-suave lg:block">{q ? '' : MSG_BUSCA.dicaAtalho}</span>
         <div id={statusId} aria-live="polite" aria-atomic="true" data-busca-status="" className="sr-only">{textoDoStatus(estado, termo ?? '', total)}</div>
+        {estado === 'buscando' && !aberta && (
+          <p aria-hidden="true" className="absolute left-0 right-0 top-full z-20 mt-1 flex items-center gap-2 rounded-2xl border border-campo bg-cartao px-4 py-2 text-sm text-suave shadow-lg">
+            <Carregando />
+            {MSG_BUSCA.buscando}
+          </p>
+        )}
         <ul id={listaId} role="listbox" aria-label={MSG_BUSCA.rotulo} hidden={!aberta || !opcoes.length} className="absolute left-0 right-0 top-full z-20 mt-1 max-h-96 overflow-auto rounded-2xl border border-campo bg-cartao p-2 shadow-lg">
           {grupos.map((g) => (
             <li key={g.chave} role="presentation">

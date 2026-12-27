@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useActionState, useCallback, useState } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { Botao } from '@/components/ui/botao';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import {
@@ -293,9 +294,10 @@ export function LaminaForm({ modeloId, acao }: { modeloId: IdDoModelo; acao: (pr
         <EditorDoBloco key={b.id} b={b} valor={valores[b.id]} erros={erros} aoMudar={(v) => setValores((atual) => ({ ...atual, [b.id]: v }))} />
       ))}
       <p className="text-sm text-suave">{marcadores ? MSG_LAMINA.marcadores(marcadores) : ''}</p>
-      <p role="status">
+      <p role="status" className="inline-flex items-center gap-2">
         {gerando ? (
           <>
+            <Carregando />
             {MSG_LAMINA.gerando}
             <AtualizarLamina contentId={estado.gerando!} aoTerminar={terminou} />
           </>
@@ -307,7 +309,8 @@ export function LaminaForm({ modeloId, acao }: { modeloId: IdDoModelo; acao: (pr
         {alerta}
       </p>
       <div className="flex flex-wrap gap-3">
-        <Botao type="submit" disabled={pendente || gerando}>
+        <Botao type="submit" disabled={pendente || gerando} aria-busy={pendente || gerando} data-carga-propria className="gap-2">
+          {pendente || gerando ? <Carregando /> : null}
           {falha ? MSG_LAMINA.gerarDeNovo : MSG_LAMINA.gerar}
         </Botao>
         <Botao type="button" variante="secundario" onClick={restaurar} disabled={pendente || gerando}>

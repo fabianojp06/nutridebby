@@ -117,7 +117,7 @@ describe('bloco "Relatório de composição corporal" da página', () => {
 
   it('gerando: "Gerando o relatório…" em role="status", botão desabilitado', () => {
     const t = html({ estado: 'gerando' });
-    expect(t).toMatch(/role="status"[^>]*>Gerando o relatório…/);
+    expect(t).toMatch(/role="status"[^>]*><svg aria-hidden="true"[\s\S]*?<\/svg>Gerando o relatório…/);
     expect(t).toMatch(/<button[^>]*disabled/);
   });
 
