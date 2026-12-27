@@ -64,6 +64,9 @@ function Form() {
 export default function EntrarPage() {
   return (
     <main className="mx-auto max-w-sm p-6 space-y-4">
+      {/* logo do sistema (modelo 5): arquivo estático, sem otimização do Next (SVG); o nome vem no alt */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/marca/logo-cor.svg" alt="NutriDeby" width={640} height={120} className="h-auto w-56 max-w-full" data-logo-nutridebby="completa" />
       <h1 className="text-2xl font-semibold">Entrar</h1>
       <Suspense><Form /></Suspense>
       <nav aria-label="Textos legais" className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-sm">

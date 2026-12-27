@@ -26,6 +26,10 @@
   --nd-ok-fundo: #e4f2ea;
   --nd-botao: #14211d;
   --nd-botao-texto: #ffffff;
+  /* logo do sistema (modelo 5): casca, polpa e semente; no escuro, casca branca, sem polpa e semente clara */
+  --nd-logo-casca: #1f5f4a;
+  --nd-logo-polpa: #e3edb4;
+  --nd-logo-semente: #d9682b;
   --nd-marca: #1d6b5a;
   --nd-foco: var(--nd-marca);
 }
@@ -56,6 +60,9 @@
   --nd-ok-fundo: #15302a;
   --nd-botao: #e6eeea;
   --nd-botao-texto: #0f1613;
+  --nd-logo-casca: #ffffff;
+  --nd-logo-polpa: transparent;
+  --nd-logo-semente: #f0a35e;
   --nd-marca: var(--nd-marca-clara, #6fcfb2);
   --nd-foco: var(--nd-marca);
 }
@@ -78,6 +85,9 @@
     --nd-ok-fundo: #15302a;
     --nd-botao: #e6eeea;
     --nd-botao-texto: #0f1613;
+    --nd-logo-casca: #ffffff;
+    --nd-logo-polpa: transparent;
+    --nd-logo-semente: #f0a35e;
     --nd-marca: var(--nd-marca-clara, #6fcfb2);
     --nd-foco: var(--nd-marca);
   }
@@ -140,6 +150,9 @@ html:has([data-cabecalho-fixo]) {
     --nd-ok-fundo: #e4f2ea;
     --nd-botao: #14211d;
     --nd-botao-texto: #ffffff;
+    --nd-logo-casca: #1f5f4a;
+    --nd-logo-polpa: #e3edb4;
+    --nd-logo-semente: #d9682b;
     --nd-marca: var(--nd-marca-base, #1d6b5a);
     --nd-foco: var(--nd-marca);
   }

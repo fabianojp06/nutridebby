@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1d6b5a"/>
-  <path fill="#ffffff" d="M256 132c-74 42-114 104-114 166 0 54 40 90 96 96v-88c-26-14-42-40-46-70 32 8 54 28 64 54 10-26 32-46 64-54-4 30-20 56-46 70v88c56-6 96-42 96-96 0-62-40-124-114-166z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="NutriDeby"><rect width="240" height="240" fill="#1F5F4A"/><g transform="translate(42 42) scale(0.65)"><path fill="#FFFFFF" fill-rule="evenodd" d="M52 24H106A96 96 0 0 1 106 216H52A20 20 0 0 1 32 196V44A20 20 0 0 1 52 24ZM76 58A8 8 0 0 0 68 66V174A8 8 0 0 0 76 182H106A62 62 0 0 0 106 58Z"/><circle cx="111" cy="128" r="32" fill="#F0A35E"/></g></svg>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MarcaNutriDebby } from '@/components/marca/logo-nutridebby';
 import { CabecalhoSecao } from '@/components/portal/cabecalho-secao';
 import { NavInferior } from '@/components/portal/nav-inferior';
 import { CARTAO } from '@/components/portal/estilos';
@@ -149,6 +150,9 @@ export default async function Eu({ searchParams }: PageProps<'/p/perfil'>) {
         <div>
           <SairPortal />
         </div>
+        <p className="flex justify-center pt-4 text-sm text-suave">
+          <MarcaNutriDebby tamanho="size-6" />
+        </p>
       </main>
       <NavInferior secoes={moldura.secoes} atual="/p/perfil" />
     </>

@@ -18,7 +18,7 @@ export function manifestoDoPainel(): MetadataRoute.Manifest {
     // sem `orientation` (WCAG 2.1 AA 1.3.4) e sem service worker (D8: nada do painel guardado no aparelho)
     background_color: '#ffffff',
     theme_color: '#1d6b5a',
-    // arte provisória (o dono define o layout depois): `pnpm icones` gera os PNG a partir de public/icones/painel.svg
+    // logo do sistema (modelo 5): `pnpm icones` gera os PNG a partir de public/icones/painel.svg
     icons: [
       { src: '/icones/painel-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icones/painel-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
