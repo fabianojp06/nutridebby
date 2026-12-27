@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Carregando } from '@/components/ui/carregando';
 import { MSG_LAMINA, type IdDoModelo } from '@/modules/conteudo/lamina-modelos';
 import type { EstadoDaLamina } from '@/modules/conteudo/lamina-pedido';
 import { AtualizarLamina } from './atualizar-lamina';
@@ -13,7 +14,8 @@ const RECUSA: Partial<Record<EstadoDaLamina, string>> = { nao_coube: MSG_LAMINA.
 export function AvisoDaLamina({ contentId, estado, modelo, pronta }: { contentId: string; estado: EstadoDaLamina; modelo: IdDoModelo | null; pronta: boolean }) {
   if (estado === 'gerando')
     return (
-      <p role="status" className="text-suave">
+      <p role="status" className="inline-flex items-center gap-2 text-suave">
+        <Carregando />
         {MSG_LAMINA.gerando}
         <AtualizarLamina contentId={contentId} />
       </p>

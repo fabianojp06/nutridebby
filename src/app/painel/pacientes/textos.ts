@@ -22,6 +22,7 @@ export const MSG_LISTA = {
     `Arquivar ${nome}? O paciente perde o acesso ao app e deixa de receber notificações. Convites ainda não aceitos são cancelados. O prontuário continua guardado e você pode reativar quando quiser.`,
   confirmarReativar: (nome: string) =>
     `Reativar ${nome}? O paciente volta para os ativos e recupera o acesso ao app. Se ele ainda não entrou no app, reenvie o convite em Perfil.`,
+  esperando: { arquivando: 'Arquivando…', reativando: 'Reativando…' },
   ok: { arquivado: 'Paciente arquivado.', reativado: 'Paciente reativado.' },
 } as const;
 

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Carregando } from '@/components/ui/carregando';
 import { EstadoTarefa } from '@/app/painel/ia/estado-tarefa';
 import type { TenantContext } from '@/db/tenant';
 import { AREA_ROTULO, AREAS_MODELOS_IA, MSG_MODELOS_IA, type AreaModelosIA } from '@/modules/ia/constantes';
@@ -118,7 +119,7 @@ export async function ModelosIa({ ctx, fuso, pedido = false }: { ctx: TenantCont
       </ol>
       {andamento && (
         <GerandoModelos focar={pedido}>
-          {MSG_MODELOS_IA.gerando(AREA_ROTULO[andamento])}
+          <Carregando /> {MSG_MODELOS_IA.gerando(AREA_ROTULO[andamento])}
           <EstadoTarefa url={`/api/painel/ia/geracoes/${s[andamento].emAndamento!.id}`} />
           <span className="block text-sm text-suave">{MSG_MODELOS_IA.continuarUsando}</span>
         </GerandoModelos>
