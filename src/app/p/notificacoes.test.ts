@@ -31,6 +31,19 @@ describe('"Ativar notificações" (US-040, RNF-191): a região do resultado est�
   });
 });
 
+describe('"Ativar notificações" em andamento: o botão mostra o indicador', () => {
+  it('ativando: arco, "Ativando…", botão desligado e ocupado; parado, sem nada disso', () => {
+    const h = renderToStaticMarkup(createElement(PainelDeNotificacoes, { estado: 'pode', recusa: null, aoAtivar: () => {}, ativando: true }));
+    expect(h).toContain('<svg aria-hidden="true"');
+    expect(h).toContain('Ativando…</button>');
+    expect(h).toMatch(/<button[^>]*disabled=""/);
+    expect(h).toContain('aria-busy="true"');
+    const parado = painel('pode');
+    expect(parado).not.toContain('<svg');
+    expect(parado).not.toContain('disabled=""');
+  });
+});
+
 describe('estadoDoAparelho: a detecção de "negado" ao abrir a tela (TRI-17-20 #47)', () => {
   const aparelho = (permission: NotificationPermission, inscricao: object | null = null) => {
     vi.stubGlobal('navigator', {

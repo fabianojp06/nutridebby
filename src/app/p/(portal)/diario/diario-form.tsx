@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import { FOTO_DIARIO_MAX_BYTES, MSG_DIARIO, REFEICOES_DO_DIARIO, ROTULO_RESPOSTA, TEXTO_DIARIO_MAX } from '@/modules/portal/diario-constantes';
 import { linkDaRecusa, recusaDoPortal } from '../../recusa-api';
@@ -13,6 +14,22 @@ const semInscricao = () => () => {};
 
 type Props = { refeicaoDoPlano?: { id: string; rotulo: string } | null; resposta?: 'outra_coisa' | null; foto?: boolean };
 
+/** O botão de enviar: com o envio real em curso mostra o arco e o texto de espera (data-carga-propria tira o arco global, que não sabe das validações locais). */
+export function BotaoRegistrar({ enviando, comFoto, hidratado }: { enviando: boolean; comFoto: boolean; hidratado: boolean }) {
+  return (
+    <Botao disabled={enviando || !hidratado} data-carga-propria aria-busy={enviando || undefined}>
+      {enviando ? (
+        <>
+          <Carregando />
+          {comFoto ? 'Enviando a foto…' : 'Enviando…'}
+        </>
+      ) : (
+        'Registrar'
+      )}
+    </Botao>
+  );
+}
+
 /**
  * US-042: envia por fetch (multipart) e mostra a miniatura local na hora, antes de o worker converter a foto.
  * Plano 16 (US-192): com a refeição do plano, a refeição já vem escolhida e "Como foi?" grava a resposta.
@@ -23,6 +40,7 @@ export function DiarioForm({ refeicaoDoPlano = null, resposta = null, foto: comC
   const [ok, setOk] = useState<string | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [comFoto, setComFoto] = useState(false);
   /**
    * P09-04: antes da hidratação, "Registrar" faria o envio nativo do formulário (GET com o texto do diário na URL — dado
    * de saúde no log de acesso e no Referer). O botão nasce desabilitado e habilita quando o onSubmit já está ligado.
@@ -53,6 +71,7 @@ export function DiarioForm({ refeicaoDoPlano = null, resposta = null, foto: comC
       setOk(null);
       return setErros({ geral: MSG_DIARIO.vazio });
     }
+    setComFoto(foto instanceof File && foto.size > 0);
     setEnviando(true);
     setErros({});
     setOk(null);
@@ -145,7 +164,7 @@ export function DiarioForm({ refeicaoDoPlano = null, resposta = null, foto: comC
         </p>
       )}
       {ok && <p role="status" className="rounded-2xl border border-ok bg-ok-fundo p-3">{ok}</p>}
-      <Botao disabled={enviando || !hidratado}>Registrar</Botao>
+      <BotaoRegistrar enviando={enviando} comFoto={comFoto} hidratado={hidratado} />
     </form>
   );
 }

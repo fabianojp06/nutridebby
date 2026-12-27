@@ -2,6 +2,7 @@
 import { unstable_rethrow } from 'next/navigation';
 import { startTransition, useOptimistic, useState, useTransition } from 'react';
 import { classeDoBotao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { CARTAO } from '@/components/portal/estilos';
 import { MSG_LEMBRETES } from '@/modules/lembretes/constantes';
 import type { LembreteDoPaciente } from '@/modules/lembretes/paciente';
@@ -45,6 +46,7 @@ function Interruptor({ l, anunciar }: { l: LembreteDoPaciente; anunciar: (texto:
           aria-describedby={erro ? `lembrete-${l.id}-erro` : undefined}
           // aria-disabled, não disabled: o botão desabilitado perde o foco (que cairia no <body>)
           aria-disabled={pendente || undefined}
+          aria-busy={pendente || undefined}
           onClick={() =>
             !pendente &&
             iniciar(async () => {
@@ -62,7 +64,10 @@ function Interruptor({ l, anunciar }: { l: LembreteDoPaciente; anunciar: (texto:
             <span className={`size-5 rounded-full motion-safe:transition-transform ${ligado ? 'translate-x-5 bg-cartao' : 'bg-campo'}`} />
           </span>
         </button>
-        <span>{ligado ? 'Ligado' : 'Desligado'}</span>
+        <span className="inline-flex items-center gap-2">
+          {pendente && <Carregando />}
+          {ligado ? 'Ligado' : 'Desligado'}
+        </span>
       </div>
       {erro && (
         <p id={`lembrete-${l.id}-erro`} role="alert" className="text-sm text-erro">
@@ -92,6 +97,7 @@ export function LembretesDoPaciente({ lembretes, pausado: pausadoSalvo }: { lemb
         <button
           type="button"
           aria-disabled={pendente || undefined}
+          aria-busy={pendente || undefined}
           aria-describedby={erro ? 'lembretes-pausa-erro' : undefined}
           onClick={() =>
             !pendente &&
@@ -106,6 +112,7 @@ export function LembretesDoPaciente({ lembretes, pausado: pausadoSalvo }: { lemb
           }
           className={`${classeDoBotao('secundario')} aria-disabled:opacity-60`}
         >
+          {pendente && <Carregando />}
           {pausado ? 'Retomar os lembretes' : 'Pausar todos os lembretes'}
         </button>
         {erro && (

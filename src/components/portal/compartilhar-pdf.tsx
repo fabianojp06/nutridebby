@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { linkDaRecusa, recusaDoPortal, type RecusaDoPortal } from '@/app/p/recusa-api';
+import { Carregando } from '@/components/ui/carregando';
 import type { TipoDocumento } from '@/modules/documentos/constantes';
 import { erroDoCompartilhar, faseDaResposta, jeitoDeEntregar, paginaDoLink, type FaseCompartilhar } from './compartilhar-pdf-estado';
 
@@ -143,11 +144,15 @@ export function CompartilharPdf({ url, tipo, data, nomeDoArquivo }: { url: strin
           type="button"
           onClick={preparar}
           disabled={fase === 'preparando'}
+          aria-busy={fase === 'preparando' || undefined}
           aria-describedby={idTexto}
-          className="inline-flex min-h-11 items-center justify-center rounded-full border border-current px-5 font-semibold disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-current px-5 font-semibold disabled:opacity-60"
         >
           {fase === 'preparando' ? (
-            MSG_COMPARTILHAR.preparando
+            <>
+              <Carregando />
+              {MSG_COMPARTILHAR.preparando}
+            </>
           ) : (
             <>
               {MSG_COMPARTILHAR.preparar}

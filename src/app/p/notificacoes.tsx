@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { ehIos } from './instalacao';
 import { standalone } from './instalar';
 import { linkDaRecusa, recusaDoPortal, type RecusaDoPortal } from './recusa-api';
@@ -71,6 +72,8 @@ export function AtivarNotificacoes({ chavePublica, dono, cartao, negado }: { cha
   const [estado, setEstado] = useState<Estado>('carregando');
   /** A pessoa tocou em "Ativar notificações" nesta tela: o cartão fica com o resultado até a próxima abertura. */
   const [agiu, setAgiu] = useState(false);
+  /** A ativação está em andamento (permissão, service worker, inscrição e envio): o botão fica ocupado e não aceita outro toque. */
+  const [ativando, setAtivando] = useState(false);
   /** Recusa da sessão ao ativar (401/403 `{ erro }`): a mensagem do servidor (e o link do login ou da escolha) no lugar do "Tente de novo" genérico. */
   const [recusa, setRecusa] = useState<RecusaDoPortal | null>(null);
   /** O resultado depois de agir: o botão sai do DOM e o foco viria ao <body>; vai para a frase que diz o que aconteceu. */
@@ -88,7 +91,9 @@ export function AtivarNotificacoes({ chavePublica, dono, cartao, negado }: { cha
     };
   }, [chavePublica, dono]);
   const ativar = async () => {
+    if (ativando) return;
     setAgiu(true);
+    setAtivando(true);
     try {
       if ((await Notification.requestPermission()) !== 'granted') return setEstado('negado');
       const reg = await navigator.serviceWorker.ready;
@@ -99,9 +104,11 @@ export function AtivarNotificacoes({ chavePublica, dono, cartao, negado }: { cha
       setEstado(r.ok ? 'ativo' : 'falhou');
     } catch {
       setEstado('falhou');
+    } finally {
+      setAtivando(false);
     }
   };
-  return <NotificacoesNoEstado estado={estado} agiu={agiu} recusa={recusa} aoAtivar={ativar} aviso={aviso} cartao={cartao} negado={negado} />;
+  return <NotificacoesNoEstado estado={estado} agiu={agiu} recusa={recusa} aoAtivar={ativar} ativando={ativando} aviso={aviso} cartao={cartao} negado={negado} />;
 }
 
 /** O que AtivarNotificacoes mostra depois da detecção (exportado para o teste: o efeito não roda na renderização do servidor). */
@@ -110,17 +117,18 @@ export function NotificacoesNoEstado({
   agiu,
   recusa,
   aoAtivar,
+  ativando,
   aviso,
   cartao,
   negado,
-}: { estado: Estado; agiu: boolean; recusa: RecusaDoPortal | null; aoAtivar: () => void; aviso?: RefObject<HTMLParagraphElement | null> } & Moldura) {
+}: { estado: Estado; agiu: boolean; recusa: RecusaDoPortal | null; aoAtivar: () => void; ativando?: boolean; aviso?: RefObject<HTMLParagraphElement | null> } & Moldura) {
   if (estado === 'carregando' || estado === 'instale') return null;
   // bloqueadas antes de agir: a explicação da tela, se ela tiver uma (depois de agir, o "negado" da região viva de sempre)
   if (cartao && !agiu && estado === 'negado' && negado) return negado;
   // Plano 16 (RN-201): no mural, o cartão só aparece quando dá para ativar (ou a tentativa falhou); depois de agir nesta
   // tela, fica até a próxima abertura, com o resultado (ativo/negado) anunciado pela região viva de sempre
   if (cartao && !agiu && estado !== 'pode' && estado !== 'falhou') return null;
-  const conteudo = <PainelDeNotificacoes estado={estado} recusa={recusa} aoAtivar={aoAtivar} aviso={aviso} />;
+  const conteudo = <PainelDeNotificacoes estado={estado} recusa={recusa} aoAtivar={aoAtivar} ativando={ativando} aviso={aviso} />;
   return cartao ? cartao(conteudo) : conteudo;
 }
 
@@ -133,19 +141,21 @@ export function PainelDeNotificacoes({
   estado,
   recusa,
   aoAtivar,
+  ativando = false,
   aviso,
 }: {
   estado: Exclude<Estado, 'carregando' | 'instale'>;
   recusa: RecusaDoPortal | null;
   aoAtivar: () => void;
+  ativando?: boolean;
   aviso?: RefObject<HTMLParagraphElement | null>;
 }) {
   const link = linkDaRecusa(recusa);
   return (
     <div className="space-y-2">
       {(estado === 'pode' || estado === 'falhou') && (
-        <button type="button" onClick={aoAtivar} className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">
-          Ativar notificações
+        <button type="button" onClick={aoAtivar} disabled={ativando} aria-busy={ativando} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-destaque px-4 font-semibold text-white disabled:opacity-60">
+          {ativando ? (<><Carregando />Ativando…</>) : 'Ativar notificações'}
         </button>
       )}
       {estado === 'falhou' && (

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from 'react';
 import { ContextoDaLeitura } from '@/components/mensagens/leitura';
 import { seguraFalhaDeRede } from '@/components/mensagens/rede';
@@ -25,6 +26,7 @@ import {
   primeiraNovaDepois,
 } from '@/components/mensagens/situacao';
 import { useOnline } from '@/components/portal/online';
+import { Carregando } from '@/components/ui/carregando';
 import { detectarRisco } from '@/modules/ia/nutri-paciente/sinais-risco';
 import {
   ERROS_DO_UPLOAD_PORTAL,
@@ -378,6 +380,7 @@ export function SituacaoDoPortal({
   const [avisoVisto, setAvisoVisto] = useState<string | null>(null);
   /** O id da última mensagem que estava na tela no toque: depois do refresh, o foco vai à seguinte. */
   const focarDepoisDe = useRef<string | null | undefined>(undefined);
+  const [pendente, iniciar] = useTransition();
   const novas = novasNaTela(consulta, depois);
 
   // re-revisão da T7: rola até o fim só ao abrir no fim — a visão `?antes=` (as anteriores) fica no lugar
@@ -408,9 +411,10 @@ export function SituacaoDoPortal({
 
   const mostrarNovas = () => {
     focarDepoisDe.current = depois;
-    setConsulta(null);
+    // a consulta não é zerada aqui: o botão fica na tela (com o arco) até a página refeita trazer `depois` novo, e então
+    // `novasNaTela` já devolve 0 sozinha
     setAvisoVisto(aviso);
-    router.refresh();
+    iniciar(() => router.refresh());
   };
 
   return (
@@ -428,8 +432,11 @@ export function SituacaoDoPortal({
         <button
           type="button"
           onClick={mostrarNovas}
-          className="inline-flex min-h-11 items-center rounded-full bg-destaque px-5 font-semibold text-white"
+          disabled={pendente}
+          aria-busy={pendente || undefined}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-destaque px-5 font-semibold text-white disabled:opacity-60"
         >
+          {pendente && <Carregando />}
           {P.mostrarNovas}
         </button>
       )}

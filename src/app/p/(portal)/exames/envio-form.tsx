@@ -1,11 +1,15 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Carregando } from '@/components/ui/carregando';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import {
   ENVIO_FOTO_MAX_BYTES, ENVIO_MAX_FOTOS, ENVIO_PDF_MAX_BYTES, ENVIO_TOTAL_MAX_BYTES, MSG_ENVIO, NOME_ENVIO_MAX, OBSERVACAO_ENVIO_MAX,
 } from '@/modules/pacientes/exames-enviados-constantes';
 import { linkDaRecusa, recusaDoPortal } from '../../recusa-api';
+
+/** Texto de espera do botão durante o envio (o arco é do próprio botão: data-carga-propria). */
+export const MSG_ENVIANDO = 'Enviando o exame…';
 
 type Campo = 'dataColeta' | 'nome' | 'observacao' | 'arquivos' | 'geral';
 type Erros = Partial<Record<Campo, string>>;
@@ -105,7 +109,21 @@ export function EnvioForm({ hoje }: { hoje: string }) {
         </p>
       )}
       {ok && <p role="status" className="rounded bg-ok-fundo p-3">{ok}</p>}
-      <button disabled={enviando || !hidratado} className="min-h-11 rounded-xl bg-destaque px-4 font-semibold text-white">Enviar</button>
+      <button
+        disabled={enviando || !hidratado}
+        aria-busy={enviando}
+        data-carga-propria=""
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-destaque px-4 font-semibold text-white"
+      >
+        {enviando ? (
+          <>
+            <Carregando />
+            {MSG_ENVIANDO}
+          </>
+        ) : (
+          'Enviar'
+        )}
+      </button>
     </form>
   );
 }

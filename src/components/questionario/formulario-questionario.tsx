@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { linkDaRecusa, recusaDoPortal } from '@/app/p/recusa-api';
 import { ehNavegacaoInterna } from '@/app/painel/planos/editor/navegacao';
 import { Botao } from '@/components/ui/botao';
+import { Carregando } from '@/components/ui/carregando';
 import { validarRespostas, type Pergunta } from '@/modules/pacientes/anamnese-tipos';
 import { MSG_RESPOSTA as M } from '@/modules/questionarios/constantes';
 
@@ -200,7 +201,16 @@ export function FormularioQuestionario({ perguntas, endpoint, volta }: Props) {
               </p>
             )}
           </div>
-          <Botao type="submit" disabled={enviando || !hidratado}>{M.enviar}</Botao>
+          <Botao type="submit" disabled={enviando || !hidratado} aria-busy={enviando || undefined} className="gap-2">
+            {enviando ? (
+              <>
+                <Carregando />
+                Enviando…
+              </>
+            ) : (
+              M.enviar
+            )}
+          </Botao>
         </form>
       )}
       <dialog

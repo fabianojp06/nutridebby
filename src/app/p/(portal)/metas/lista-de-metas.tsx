@@ -16,11 +16,11 @@ const TEXTO_LIVRE = 'whitespace-pre-line wrap-break-word';
  * `hoje` é o dia que o servidor leu (a página dá a `key` de `chaveDoRegistro`, T8d).
  */
 export function ListaDeMetas({ metas, hoje }: { metas: MinhaMeta[]; hoje: string }) {
-  const { valor, registrar, aviso } = useRegistroDoDia(valoresIniciais(metas), '/p/metas', hoje);
+  const { valor, registrar, aviso, pendente } = useRegistroDoDia(valoresIniciais(metas), '/p/metas', hoje);
   const dia = (m: MinhaMeta, quando: Quando) => (
     <div role="group" aria-labelledby={`meta-${m.id} meta-${m.id}-${quando}`} className="space-y-2">
       <p id={`meta-${m.id}-${quando}`} className="font-medium">{quando === 'hoje' ? M.hoje : M.ontem}</p>
-      <BotoesDoDia valor={valor(m.id, quando)} aoTocar={(c) => void registrar(m.id, quando, c)} />
+      <BotoesDoDia valor={valor(m.id, quando)} pendente={pendente(m.id, quando)} aoTocar={(c) => void registrar(m.id, quando, c)} />
     </div>
   );
   return (

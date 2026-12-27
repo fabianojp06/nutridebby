@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 // saúde) na URL, que vai para o log de acesso e o Referer. No HTML do servidor o botão nasce desabilitado.
 // (Os testes do projeto são `.ts`, sem JSX: createElement.)
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-const { DiarioForm } = await import('./diario-form');
+const { DiarioForm, BotaoRegistrar } = await import('./diario-form');
 
 describe('DiarioForm antes da hidratação (P09-04)', () => {
   it('"Registrar" desabilitado no HTML do servidor', () => {
@@ -31,5 +31,27 @@ describe('DiarioForm com a refeição do plano (Plano 16, US-192)', () => {
   it('"Foto da refeição": o campo da foto pede a câmera traseira (RNF-195)', () => {
     expect(renderToStaticMarkup(createElement(DiarioForm, { foto: true }))).toMatch(/<input[^>]*capture="environment"/);
     expect(renderToStaticMarkup(createElement(DiarioForm))).not.toContain('capture=');
+  });
+});
+
+describe('BotaoRegistrar: o indicador de envio', () => {
+  const botao = (p: { enviando: boolean; comFoto: boolean; hidratado: boolean }) => renderToStaticMarkup(createElement(BotaoRegistrar, p));
+  it('parado: só o rótulo, sem arco nem aria-busy', () => {
+    const h = botao({ enviando: false, comFoto: false, hidratado: true });
+    expect(h).toContain('>Registrar</button>');
+    expect(h).not.toContain('<svg');
+    expect(h).not.toContain('aria-busy');
+    expect(h).toContain('data-carga-propria');
+  });
+  it('enviando: arco, "Enviando…", desligado e ocupado, sem role=status', () => {
+    const h = botao({ enviando: true, comFoto: false, hidratado: true });
+    expect(h).toContain('<svg aria-hidden="true"');
+    expect(h).toContain('Enviando…</button>');
+    expect(h).toMatch(/<button[^>]*disabled=""/);
+    expect(h).toContain('aria-busy="true"');
+    expect(h).not.toContain('role=');
+  });
+  it('enviando com foto: "Enviando a foto…"', () => {
+    expect(botao({ enviando: true, comFoto: true, hidratado: true })).toContain('Enviando a foto…</button>');
   });
 });
