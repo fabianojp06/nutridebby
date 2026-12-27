@@ -75,9 +75,9 @@ test('conectar: passa pelo Google falso e volta com "Google Agenda conectado."; 
   // premissa do `Secure` em localhost: o navegador devolveu o cookie ao retorno (sem ele, o retorno daria ?erro=estado)
   expect(cookies.join('\n')).toMatch(/__Host-nd-google=.*Secure/);
   await expect(nutri.getByText(/Conectado como debby-e2e@gmail\.test desde \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-  await expect(nutri.getByText('Agenda no Google: NutriDeby — Consultas')).toBeVisible();
+  await expect(nutri.getByText('Agenda no Google: NutriDebby — Consultas')).toBeVisible();
   const { agendas } = await estadoDoFalso();
-  expect(agendas.map((a) => a.summary)).toEqual(['NutriDeby — Consultas']);
+  expect(agendas.map((a) => a.summary)).toEqual(['NutriDebby — Consultas']);
 });
 
 test('uma consulta marcada vai ao Google sem o nome do paciente, só com horário e local', async () => {
