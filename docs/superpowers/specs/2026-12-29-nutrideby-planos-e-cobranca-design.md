@@ -99,6 +99,19 @@ Em Configurações, para a nutricionista: plano atual e o que inclui; uso de pac
 **Entrega 2 — Motor de estados, só avisando.** Tarefa diária, estados, avisos por e-mail e faixa, resumo diário, estado "só exportar" e exportação completa, tudo **sem bloquear ninguém** (modo "só avisa"). **Aceite:** simulação de uma conta passando por todos os estados em teste automatizado e num consultório de teste; avisos saem nos dias certos.
 **Entrega 3 — Asaas e bloqueio real.** Integração (primeiro **sandbox**, depois produção), webhooks, parcelas no anual, nota fiscal, troca de plano com proporcional, e então o bloqueio automático liga (depois da semana só avisando). **Aceite:** ciclo completo no sandbox (teste → pago → atraso → só exportar → pago de novo); webhook repetido não cobra nem libera duas vezes.
 
+## 11-B. Cronograma (metas; horários de Brasília; contado a partir da aprovação deste documento)
+Início em **29/12/2026, 20:00**. Cerca de **106 horas** de trabalho somadas, concentradas em 8 dias porque as trilhas rodam em paralelo (workflow). Quadro vivo, por etapa, em: https://claude.ai/artifact/BXP1ETtv6BycHSr76mu5n3
+| Marco | Meta | O que entrega |
+|---|---|---|
+| M1 | 29/12, 20:00 | Início |
+| M2 | 31/12, 15:00 | PR-1 no ar: planos e limites (a migração roda no deploy, com a confirmação do dono) |
+| M3 | 03/01, 12:00 | PR-2 no ar: motor de estados, só avisando |
+| M4 | 05/01, 14:00 | PR-3 no ar: Asaas e pagamentos, ainda sem bloquear |
+| M5 | 06/01, 11:00 | Cobrança ligada em lote; semana só avisando |
+| M6 | 13/01, 11:00 | Bloqueio automático liga |
+Folga provável: **+2 dias** por fila do CI, OKs e conta do Asaas. Riscos: Easypanel sem puxar a imagem (403 do ghcr.io, do dono); fila única do CI; conta Asaas em testes até 01/01 12:00; OK do dono nos marcos; contador e Termos até 05/01; conflitos e lint dos agentes.
+**Acompanhamento:** o quadro é atualizado a cada marco (status e datas reais); a etapa que passa do prazo aparece como atrasada; o painel lateral e o e-mail ao Fabiano acompanham cada entrega em produção.
+
 ## 12. Decisões do assistente (o dono pode corrigir)
 Decididas depois da revisão independente do documento; cada uma é uma proposta, não algo que o dono disse.
 1. **Anual = mensal na troca de plano:** subir na hora com proporcional; descer só na renovação.
