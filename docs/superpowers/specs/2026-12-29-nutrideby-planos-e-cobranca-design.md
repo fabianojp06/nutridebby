@@ -1,6 +1,6 @@
 # NutriDeby — Planos, teste de 30 dias e cobrança — Design
 
-Data: 29/12/2026 (horário de Brasília). Origem: conversa com o dono (WS Sistemas). Situação: **aguardando aprovação do dono; nada foi construído.**
+Data: 29/12/2026 (horário de Brasília). Origem: conversa com o dono (WS Sistemas). Situação: **respostas do dono incorporadas; aguardando a aprovação final do documento; nada foi construído.**
 Tabela de preços de partida: documento "Planos e preços — NutriDeby", de 23/12 (fora do repositório; os valores foram repetidos pelo dono na conversa).
 
 ## 1. Intenção e por quê
@@ -62,7 +62,7 @@ teste ──paga──▶ ativa ──vence sem pagar──▶ em_atraso ──7
 isenta   = nunca bloqueia, sem cobrança (a Debby, parcerias, testes internos)
 pausada  = o dono congela o ciclo; nada avança nem bloqueia
 ```
-- **teste:** 30 dias corridos desde o início; tudo do Completo liberado. Para a conta nova, começa quando a nutricionista aceita o convite. Para as contas atuais, começa no dia em que o dono liga a cobrança (e nunca antes).
+- **teste:** 30 dias corridos desde o início; tudo do Completo liberado. Para a conta nova, começa quando a nutricionista aceita o convite. Para as contas atuais, começa no dia em que o dono liga a cobrança (e nunca antes). **Como liga (decisão do dono, 29/12): em lote.** Antes, o dono marca como `isenta` a Debby e quem mais quiser deixar de fora; depois, **um único comando** de "ligar a cobrança" põe todas as outras em teste no mesmo dia.
 - **ativa:** pagamento em dia, com o plano e o ciclo (mensal ou anual) escolhidos.
 - **em_atraso:** vencimento sem pagamento. **7 dias de tolerância**: tudo funciona, com avisos (e-mail nos dias 1, 3 e 6; faixa no painel).
 - **so_exportar:** o uso fecha para todos (nutricionista, recepção, app do paciente). Só a nutricionista entra, numa única tela de exportação dos dados de **todos** os pacientes, por **30 dias**. O bloqueio é automático, **sem OK humano**.
@@ -82,6 +82,7 @@ O bloqueio automático **não pede OK**. A eliminação definitiva **pede OK**.
 ## 8. Regras do plano
 - **Limite do Essencial:** 30 pacientes **ativos** (`patients.status = 'ativo'`; arquivado e bloqueado não contam). O 31º cadastro é **impedido**, com aviso e o caminho para subir de plano. Quem já está cadastrado continua; arquivar libera vaga.
 - **Trocar de plano:** **subir vale na hora**, com a **diferença proporcional** ao tempo que falta do período; **descer só na renovação** e só se a conta já couber (por exemplo: até 30 pacientes ativos para o Essencial; contas da recepção desativadas ao sair do Completo). O sistema mostra a lista do que precisa ser ajustado antes de confirmar. **No anual vale a mesma regra** (decisão do builder/assistente, não do dono; ver seção 12).
+- **Cancelamento e reembolso (decisão do dono, 29/12):** a nutricionista **cancela a renovação** pela tela "Plano e cobrança"; o plano continua valendo até o fim do período já pago e depois a conta vai para `so_exportar`. **Reembolso integral nos 7 primeiros dias depois do primeiro pagamento** (arrependimento, CDC art. 49), feito pelo dono no painel do Asaas a pedido da nutricionista; depois desse prazo, sem reembolso do período já pago. O estado `ativa` ganha a marca "renovação cancelada" (não é um estado novo): ao fim do período pago a conta passa a `so_exportar`, e o Asaas não cobra de novo.
 - **Pagamento:** cartão (recorrente), PIX e boleto. No **anual em cartão, até 3x sem acréscimo** para a cliente. Nota fiscal de serviço emitida pelo Asaas a cada pagamento.
 - **Recursos por plano** conforme a tabela da seção 2, por um **ponto único** ("o que este consultório pode usar"), que substitui, aos poucos, as conferências espalhadas (cerca de 70 usos de chaves como `iaLiberada` e `documentosLiberados` hoje).
 
@@ -121,5 +122,5 @@ Modelagem das tabelas e migrations (padrão "expandir" do projeto); inventário 
 ## 14. Pendências do dono (fora do código)
 1. **Criar a conta do Asaas da empresa** (começar pelo sandbox) e guardar as chaves só no Easypanel.
 2. **Confirmar com o contador** que a prefeitura da empresa é atendida pela nota fiscal do Asaas.
-3. **Textos legais:** os Termos de Uso precisarão tratar de cobrança, renovação automática, cancelamento e **arrependimento de 7 dias (CDC, art. 49)**; a política de reembolso do anual precisa ser definida. O DPA (cláusula 13) diz "pedido de exportação completa à operadora"; com a exportação pelo painel isso pode precisar de nova versão. Mudar texto de versão aceita exige versão nova e novo aceite.
+3. **Textos legais:** os Termos de Uso precisarão tratar de cobrança, renovação automática, **cancelamento e a política de reembolso já decidida** (integral nos 7 primeiros dias depois do primeiro pagamento, sem reembolso do período pago depois disso). O DPA (cláusula 13) diz "pedido de exportação completa à operadora"; com a exportação pelo painel isso pode precisar de nova versão. Mudar texto de versão aceita exige versão nova e novo aceite.
 4. Definir quando ligar a cobrança para as contas atuais (o teste de 30 dias delas começa nesse dia).
