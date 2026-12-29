@@ -55,7 +55,7 @@ describe('criarApi', () => {
   });
 
   it('criarAgenda devolve o id; agendaExiste: 200 true, 404 e 403 de permissão false, limite devolve o erro; apagarAgenda trata 404 como feito', async () => {
-    expect(await api(() => Response.json({ id: 'cal-novo' })).g.criarAgenda('NutriDebby — Consultas')).toEqual({ id: 'cal-novo' });
+    expect(await api(() => Response.json({ id: 'cal-novo' })).g.criarAgenda('NutriDeby — Consultas')).toEqual({ id: 'cal-novo' });
     expect(await api(() => Response.json({})).g.criarAgenda('x')).toEqual({ erro: 'erro_google' });
     expect(await api(() => Response.json({ id: 'a' })).g.agendaExiste('a')).toBe(true);
     expect(await api(() => new Response(null, { status: 404 })).g.agendaExiste('a')).toBe(false);

@@ -88,7 +88,7 @@ test('P09-07: a busca acha o consultório pelo endereço e pelo e-mail; sem resu
 });
 
 test('a nutricionista define a senha, aceita o DPA e chega ao painel; o link não vale de novo (US-002)', async ({ browser }) => {
-  const email = await esperarEmail(NUTRI.email, { assunto: 'Seu acesso ao NutriDebby' });
+  const email = await esperarEmail(NUTRI.email, { assunto: 'Seu acesso ao NutriDeby' });
   const link = primeiroLink(email.texto, '/convite/');
   const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.3.2' } });
   const page = await ctx.newPage();
@@ -168,7 +168,7 @@ test('conta suspensa entre o aceite do convite e o login automático leva a /ind
   await admin.getByRole('button', { name: 'Criar conta' }).click();
   await expect(admin.getByRole('status')).toHaveText('Conta criada. O convite foi enviado para o e-mail da nutricionista.');
 
-  const msg = await esperarEmail(email, { assunto: 'Seu acesso ao NutriDebby' });
+  const msg = await esperarEmail(email, { assunto: 'Seu acesso ao NutriDeby' });
   const link = primeiroLink(msg.texto, '/convite/');
 
   // Corrida: o admin suspende a conta depois do convite enviado, mas antes do primeiro acesso.

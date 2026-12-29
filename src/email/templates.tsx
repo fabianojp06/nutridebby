@@ -32,7 +32,7 @@ function Layout({ titulo, children }: { titulo: string; children: ReactNode }) {
                 <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ maxWidth: 560, backgroundColor: '#ffffff', borderRadius: 8 }}>
                   <tbody>
                     <tr>
-                      <td style={{ padding: '24px 28px 0', fontSize: 20, fontWeight: 700, color: COR }}>NutriDebby</td>
+                      <td style={{ padding: '24px 28px 0', fontSize: 20, fontWeight: 700, color: COR }}>NutriDeby</td>
                     </tr>
                     <tr>
                       <td style={{ padding: '16px 28px 28px', fontSize: 15, lineHeight: '22px' }}>{children}</td>
@@ -92,13 +92,13 @@ function simples(subject: string, linhas: string[], botao?: { href: string; rotu
 export function renderEmail(msg: EmailMessage): RenderedEmail {
   switch (msg.tipo) {
     case 'convite_nutri': {
-      const subject = 'Seu acesso ao NutriDebby';
+      const subject = 'Seu acesso ao NutriDeby';
       return {
         subject,
         html: html(
           <Layout titulo={subject}>
             <P>{`Olá, ${msg.nome}!`}</P>
-            <P>Sua conta de nutricionista no NutriDebby foi criada. Para entrar, defina sua senha e aceite o contrato de tratamento de dados (DPA).</P>
+            <P>Sua conta de nutricionista no NutriDeby foi criada. Para entrar, defina sua senha e aceite o contrato de tratamento de dados (DPA).</P>
             <Botao href={msg.link}>Definir minha senha</Botao>
             <P>O link vale por 72 horas e só pode ser usado uma vez. Se ele expirar, peça um novo ao suporte.</P>
             <LinkReserva href={msg.link} />
@@ -106,7 +106,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         ),
         text: [
           `Olá, ${msg.nome}!`,
-          'Sua conta de nutricionista no NutriDebby foi criada. Para entrar, defina sua senha e aceite o contrato de tratamento de dados (DPA):',
+          'Sua conta de nutricionista no NutriDeby foi criada. Para entrar, defina sua senha e aceite o contrato de tratamento de dados (DPA):',
           msg.link,
           'O link vale por 72 horas e só pode ser usado uma vez. Se ele expirar, peça um novo ao suporte.',
         ].join('\n\n'),
@@ -118,14 +118,14 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         subject,
         html: html(
           <Layout titulo={subject}>
-            <P>Recebemos um pedido para redefinir a senha da sua conta no NutriDebby.</P>
+            <P>Recebemos um pedido para redefinir a senha da sua conta no NutriDeby.</P>
             <Botao href={msg.link}>Criar nova senha</Botao>
             <P>O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu a redefinição, ignore este e-mail: sua senha continua a mesma.</P>
             <LinkReserva href={msg.link} />
           </Layout>,
         ),
         text: [
-          'Recebemos um pedido para redefinir a senha da sua conta no NutriDebby. Para criar uma nova senha, acesse:',
+          'Recebemos um pedido para redefinir a senha da sua conta no NutriDeby. Para criar uma nova senha, acesse:',
           msg.link,
           'O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu a redefinição, ignore este e-mail: sua senha continua a mesma.',
         ].join('\n\n'),
@@ -153,7 +153,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     case 'alerta_backup': {
       const subject = 'Alerta: backup diário não concluído';
       const linhas = [
-        'O backup diário do NutriDebby não foi concluído nas últimas 26 horas.',
+        'O backup diário do NutriDeby não foi concluído nas últimas 26 horas.',
         `Detalhe: ${msg.detalhe}`,
         'Confira o serviço nutri-backup no servidor (journalctl -u nutri-backup) e rode o backup manualmente, se preciso.',
       ];
@@ -171,14 +171,14 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       };
     }
     case 'convite_paciente': {
-      const subject = `Convite de ${msg.nutri} no NutriDebby`;
+      const subject = `Convite de ${msg.nutri} no NutriDeby`;
       const linhas = msg.contaExistente
         ? [
             `Olá, ${msg.nome}!`,
             `Entre com sua conta existente para ver os dados da nutricionista ${msg.nutri}.`,
             'Depois de entrar, confirme o termo de uso e privacidade para liberar o acompanhamento.',
           ]
-        : [`Olá, ${msg.nome}!`, `${msg.nutri} convidou você para acompanhar seu tratamento pelo NutriDebby.`, 'Para começar, crie sua senha e leia o termo de uso e privacidade.'];
+        : [`Olá, ${msg.nome}!`, `${msg.nutri} convidou você para acompanhar seu tratamento pelo NutriDeby.`, 'Para começar, crie sua senha e leia o termo de uso e privacidade.'];
       const validade = 'O link vale por 7 dias e só pode ser usado uma vez. Se ele expirar, peça um novo à sua nutricionista.';
       return {
         subject,
@@ -199,7 +199,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       const subject = 'Seu pedido de exclusão de dados foi atendido';
       const linhas = [
         `Olá, ${msg.nome}!`,
-        `${msg.nutri} atendeu o seu pedido de exclusão de dados no NutriDebby.`,
+        `${msg.nutri} atendeu o seu pedido de exclusão de dados no NutriDeby.`,
         `Foram apagados agora: as fotos do diário alimentar, os exames enviados pelo app que ainda não tinham sido aceitos, as autorizações de mensagens por WhatsApp, as notificações no aparelho, os convites de acesso e as conversas com a ${NOME_IA_NUTRI}. Suas consultas futuras foram canceladas e você não tem mais acesso ao portal deste acompanhamento. Você não recebe mais lembretes nem mensagens deste acompanhamento.`,
         // D22 (LGPD art. 18, § 4º, II: a razão da retenção): no molde da frase do consentimento da IA Nutri
         `Se houver uma mensagem com sinal de risco enviada à ${NOME_IA_NUTRI} que sua nutricionista ainda não leu, ela fica guardada até ser lida, por no máximo ${RISCO_REVOGADO_MAX_DIAS} dias, para a sua proteção. Depois disso, o texto é apagado e fica só o registro de que houve o aviso, até ${RETENCAO_DIAS} dias da mensagem.`,
@@ -226,7 +226,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     case 'exportacao_pronta': {
       const subject = 'Exportação de dados pronta';
       const linhas = [
-        'A exportação de dados que você pediu no NutriDebby está pronta.',
+        'A exportação de dados que você pediu no NutriDeby está pronta.',
         msg.titular ? 'O link vale por 24 horas e pede que você entre no portal.' : 'O link vale por 24 horas e pede que você entre no painel.',
       ];
       return {
@@ -264,7 +264,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     }
     case 'plano_novo': {
       const subject = 'Seu novo plano alimentar está disponível';
-      const linhas = ['Sua nutricionista publicou um novo plano alimentar para você no NutriDebby.', 'Entre no portal para ver as refeições e baixar o PDF.'];
+      const linhas = ['Sua nutricionista publicou um novo plano alimentar para você no NutriDeby.', 'Entre no portal para ver as refeições e baixar o PDF.'];
       return {
         subject,
         html: html(
@@ -386,7 +386,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       ]);
     case 'whatsapp_desconectado':
       return simples(
-        'Seu WhatsApp foi desconectado do NutriDebby',
+        'Seu WhatsApp foi desconectado do NutriDeby',
         ['O WhatsApp do consultório foi desconectado (o celular saiu de "Aparelhos conectados" ou ficou muito tempo sem internet).', 'Os lembretes estão saindo só por e-mail e notificação no app.'],
         { href: msg.link, rotulo: 'Conectar o WhatsApp de novo' },
       );
@@ -401,7 +401,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       );
     case 'aviso_2fa_reiniciado':
       return simples('A verificação em duas etapas da sua conta foi desativada', [
-        'A verificação em duas etapas da sua conta no NutriDebby foi desativada pelo suporte, e as sessões abertas foram encerradas.',
+        'A verificação em duas etapas da sua conta no NutriDeby foi desativada pelo suporte, e as sessões abertas foram encerradas.',
         'Na próxima entrada, ative de novo em Conta > Segurança (para a administração e para a recepção, a ativação é obrigatória).',
         'Se você não pediu isso, fale com o suporte agora.',
       ]);
@@ -426,7 +426,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       );
     case 'alerta_ia':
       return simples(
-        'IA do NutriDebby: atenção',
+        'IA do NutriDeby: atenção',
         msg.motivo === 'credencial'
           ? ['O provedor de IA recusou a credencial do worker (chave ausente, inválida ou sem pagamento). As leituras de laudo estão falhando.', 'Confira a variável ANTHROPIC_API_KEY do worker no Easypanel e o faturamento no Console do provedor.']
           : msg.motivo === 'risco_ia_nutri'
@@ -467,7 +467,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       // o nome atual da fila ("Dúvidas da IA Nutri", aba de Mensagens no menu)
       return simples(
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.'],
+        ['Há uma mensagem de paciente que precisa da sua atenção.', 'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDeby.'],
         { href: msg.link, rotulo: 'Abrir as Dúvidas da IA Nutri' },
       );
     case 'exames_recebidos':
@@ -546,8 +546,8 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       return simples(
         'Reconecte o Google Agenda',
         [
-          'O Google recusou o acesso do NutriDebby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".',
-          'Suas consultas continuam normais no NutriDebby.',
+          'O Google recusou o acesso do NutriDeby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".',
+          'Suas consultas continuam normais no NutriDeby.',
         ],
         { href: msg.link, rotulo: 'Abrir as configurações do Google Agenda' },
       );

@@ -31,7 +31,7 @@ export type DepsProcessar = {
 /** D23 = a: o PDF LIMPO — só as imagens de página, uma por página A4, na ordem; nada do original (R-170). */
 export async function renderizarPdfLimpo(paginas: readonly Buffer[]): Promise<Buffer> {
   return renderToBuffer(
-    <Document title="Exame" creator="NutriDebby" producer="NutriDebby">
+    <Document title="Exame" creator="NutriDeby" producer="NutriDeby">
       {paginas.map((p, i) => (
         <Page key={i} size="A4">
           {/* margem de 24 pt por posição absoluta: com padding + height 100% o @react-pdf avisa "can't wrap between pages" */}

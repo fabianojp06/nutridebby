@@ -1,6 +1,6 @@
 # Capítulo 1 — Visão geral e arquitetura
 
-> **Manual técnico do NutriDebby.** Este capítulo é a porta de entrada para quem vai manter o sistema sem ter
+> **Manual técnico do NutriDeby.** Este capítulo é a porta de entrada para quem vai manter o sistema sem ter
 > participado do projeto. Ele explica o que existe, por que foi feito assim e onde cada coisa mora no código.
 > Os capítulos seguintes detalham banco e RLS, autenticação, módulos de domínio, worker, operação e testes
 > (índice, glossário e divergências consolidadas no [README do manual](README.md)).
@@ -27,7 +27,7 @@ Convenções de citação: `arquivo:linha` aponta para a linha no commit acima; 
 
 ## 1.1 O produto
 
-O NutriDebby é um **SaaS multi-tenant de gestão de consultório de nutrição**, com um portal do paciente em PWA
+O NutriDeby é um **SaaS multi-tenant de gestão de consultório de nutrição**, com um portal do paciente em PWA
 (spec §1). Cada consultório (uma nutricionista) é um **tenant**. A primeira cliente é a Debby, piloto do produto
 (spec §1, D-01). O onboarding é **manual**: o admin da plataforma cria cada conta de nutricionista (spec §1, D-06).
 Não há cobrança nem autocadastro no MVP (spec §2.2, §10): a plataforma não cobra a nutricionista. O **Financeiro do

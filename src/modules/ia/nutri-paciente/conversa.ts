@@ -117,7 +117,7 @@ export async function enviarANutri(ctx: TenantContext, textoBruto: string, deps:
 }
 
 /**
- * US-172 "Ajudou / Não ajudou": uma vez, numa resposta da IA com conteúdo (o gatilho confere as colunas). Fica só no NutriDebby
+ * US-172 "Ajudou / Não ajudou": uma vez, numa resposta da IA com conteúdo (o gatilho confere as colunas). Fica só no NutriDeby
  * (§7.6). /code-review do PR #37 (aba antiga): a spec não pede a RN-170 inteira para avaliar uma resposta já dada (pausa ou
  * consultório desligado não impedem); recusa só com a participação bloqueada ou o consentimento desativado (último evento
  * ≠ aceite) — a conversa só para ler já esconde "Ajudou".

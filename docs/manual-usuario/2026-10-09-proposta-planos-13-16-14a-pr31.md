@@ -1,6 +1,6 @@
 # Manual do usuário — Planos 13, 16 e 14A, correção de 09/10/2026 e PR #31 (textos 1.0 da IA e prazo de guarda)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" (Claude Docs). O guardião não edita
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" (Claude Docs). O guardião não edita
 o documento. Conferido contra a `main` em `944cd71` (09/10/2026, merge do PR #31). Substitui a versão conferida contra
 `23d41b5`. Os textos entre aspas são os da tela, copiados do código. A linha "Fonte" de cada bloco serve para conferir e
 **não vai para o manual**.
@@ -197,7 +197,7 @@ quem o emitiu." Nada do conteúdo do parecer aparece na verificação.
 > `contas/nova/page.tsx`, `servidor/page.tsx`, `seguranca/page.tsx`, `painel-infra.tsx`, `convite.tsx`, `cota-form.tsx`,
 > `ia-cota-form.tsx`, `metricas-form.tsx`, `reiniciar-2fa-form.tsx`.
 
-A administração tem um cabeçalho "NutriDebby · Administração" com três abas — **"Contas"**, **"Servidor"** e
+A administração tem um cabeçalho "NutriDeby · Administração" com três abas — **"Contas"**, **"Servidor"** e
 **"Segurança"** — e o botão **"Sair"**. A sessão do admin segue a regra da equipe (30 minutos sem uso, 8 horas de limite).
 
 #### Aba Contas (a lista)
@@ -506,7 +506,7 @@ segurança e prevenção de abuso), e depois os apaga. Se os sistemas de seguran
 guardá-lo por até 2 anos; se a lei exigir, pelo tempo que a lei exigir." Nos riscos, o texto 1.0 acrescenta: "A Anthropic
 é uma empresa dos Estados Unidos e guarda os seus dados lá por até 30 dias. As leis de lá permitem, em certas situações,
 que autoridades americanas peçam acesso a esses dados. Se os sistemas de segurança do fornecedor sinalizarem o conteúdo,
-ele pode ser revisto por pessoas da equipe do fornecedor." A sugestão da IA continua guardada no NutriDebby por até 7
+ele pode ser revisto por pessoas da equipe do fornecedor." A sugestão da IA continua guardada no NutriDeby por até 7
 dias.
 
 **Quem autorizou numa versão anterior** (a provisória `0.1-provisorio`; em produção o suporte não conseguia liberar a IA

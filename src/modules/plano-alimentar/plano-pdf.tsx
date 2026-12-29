@@ -143,7 +143,7 @@ function Plano({ d }: { d: DadosPdfPlano }) {
   // o rodapé fixo cresce para cima com as fontes: a margem de baixo da página acompanha (uma linha ≈ 11,2 pt)
   const linhasDoRodape = Math.max(1, (fontes.length ? 1 + fontes.length : 0) + (fontes.includes('tbca') ? 1 : 0) + (usda ? 1 : 0));
   return (
-    <Document title={plano.titulo} author={d.nutricionista.nome} creator="NutriDebby" producer="NutriDebby">
+    <Document title={plano.titulo} author={d.nutricionista.nome} creator="NutriDeby" producer="NutriDeby">
       <Page size="A4" style={[s.pagina, { paddingBottom: 36 + 12 * linhasDoRodape }]}>
         <View style={[s.topo, { borderBottomColor: d.cor }]}>
           <View>

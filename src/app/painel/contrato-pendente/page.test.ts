@@ -34,7 +34,7 @@ describe('/painel/contrato-pendente (RN-501)', () => {
   it('recepção com o DPA pendente: o título e o texto da §6.2; a sessão é lida com o DPA pendente permitido', async () => {
     const html = renderToStaticMarkup(await ContratoPendente());
     expect(html).toContain('Contrato do consultório pendente');
-    expect(html).toContain('O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDebby.');
+    expect(html).toContain('O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDeby.');
     expect(sessao.chamadas).toEqual([['/painel/contrato-pendente', { permitirDpaPendente: true }]]);
   });
   it('recepção com o DPA em dia → Início', async () => {

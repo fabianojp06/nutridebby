@@ -350,7 +350,7 @@ test('convite por WhatsApp no cadastro: aviso sem link, com o e-mail mascarado; 
   await expect(nutri).toHaveURL(/\/painel\/pacientes\/[0-9a-f-]{36}$/);
   // o WhatsApp (sandbox → Mailpit) só avisa, com o e-mail mascarado e sem link; o link vai no e-mail
   const msg = await esperarEmail(`55119${oito}@whatsapp.sandbox`);
-  expect(msg.texto.trim()).toBe('Olá, Gabi! Consultório E2E convidou você para o NutriDebby. Enviamos o convite para o seu e-mail g***@ex.com (vale por 7 dias).');
+  expect(msg.texto.trim()).toBe('Olá, Gabi! Consultório E2E convidou você para o NutriDeby. Enviamos o convite para o seu e-mail g***@ex.com (vale por 7 dias).');
   expect(msg.texto).not.toMatch(/https?:|\/convite\//);
   const convite = await esperarEmail(email);
   expect(primeiroLink(convite.texto, '/convite/paciente/')).toMatch(/\/convite\/paciente\/[A-Za-z0-9_-]{43}$/);

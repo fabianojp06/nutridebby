@@ -3,20 +3,20 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { MarcaNutriDebby, SimboloNutriDebby } from './logo-nutridebby';
+import { MarcaNutriDeby, SimboloNutriDeby } from './logo-nutridebby';
 
 describe('logo do sistema (modelo 5)', () => {
   it('o símbolo é decorativo (aria-hidden, sem foco) e o nome fica em texto: NutriDeby', () => {
-    const simbolo = renderToStaticMarkup(createElement(SimboloNutriDebby));
+    const simbolo = renderToStaticMarkup(createElement(SimboloNutriDeby));
     expect(simbolo).toContain('aria-hidden="true"');
     expect(simbolo).toContain('focusable="false"');
     expect(simbolo).not.toContain('<title');
-    const marca = renderToStaticMarkup(createElement(MarcaNutriDebby));
+    const marca = renderToStaticMarkup(createElement(MarcaNutriDeby));
     expect(marca).toContain('>NutriDeby</span>');
   });
 
   it('as cores vêm de tokens do tema (sem hexadecimal nem dark: no componente) e os tokens têm os valores do modelo 5', () => {
-    const html = renderToStaticMarkup(createElement(SimboloNutriDebby));
+    const html = renderToStaticMarkup(createElement(SimboloNutriDeby));
     for (const t of ['casca', 'polpa', 'semente']) expect(html).toContain(`fill-(--nd-logo-${t})`);
     expect(html).not.toMatch(/#[0-9a-f]{6}|dark:/i);
     const css = readFileSync('src/app/globals.css', 'utf8');
@@ -30,7 +30,7 @@ describe('logo do sistema (modelo 5)', () => {
   });
 
   it('o desenho do componente é o mesmo dos SVG em public/marca', () => {
-    const html = renderToStaticMarkup(createElement(SimboloNutriDebby));
+    const html = renderToStaticMarkup(createElement(SimboloNutriDeby));
     for (const arquivo of ['simbolo-cor.svg', 'simbolo-fundo-escuro.svg']) {
       const svg = readFileSync(`public/marca/${arquivo}`, 'utf8');
       for (const d of svg.match(/ d="([^"]+)"/g) ?? []) expect(html).toContain(d.trim());
@@ -82,12 +82,12 @@ describe('onde a marca aparece', () => {
     expect(readFileSync('public/marca/logo-cor.svg', 'utf8')).toContain('aria-label="NutriDeby"');
   });
   it.each([
-    ['src/app/painel/cabecalho.tsx', 'SimboloNutriDebby'],
-    ['src/app/p/(portal)/perfil/page.tsx', 'MarcaNutriDebby'],
+    ['src/app/painel/cabecalho.tsx', 'SimboloNutriDeby'],
+    ['src/app/p/(portal)/perfil/page.tsx', 'MarcaNutriDeby'],
   ])('%s usa %s', (arquivo, componente) => {
     expect(readFileSync(arquivo, 'utf8')).toContain(`<${componente}`);
   });
-  it('a logo de cada consultório continua no cabeçalho do painel e do app (a do NutriDebby vem junto, não no lugar)', () => {
+  it('a logo de cada consultório continua no cabeçalho do painel e do app (a do NutriDeby vem junto, não no lugar)', () => {
     expect(readFileSync('src/app/painel/cabecalho.tsx', 'utf8')).toContain('marca.logoUrl');
     expect(readFileSync('src/components/portal/cabecalho-secao.tsx', 'utf8')).toContain('marca.logoUrl');
   });

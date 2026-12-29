@@ -146,7 +146,7 @@ export const MSG_ENVIO = {
     validade: (data: string, hora: string) => `O link vale até ${data} às ${hora}. Não encaminhe este e-mail: o link é só seu.`,
   },
   // RN-526 (§6.2): push neutro, sem consulta
-  push: { titulo: 'NutriDebby', corpo: 'Sua nutricionista enviou um questionário para você responder.' },
+  push: { titulo: 'NutriDeby', corpo: 'Sua nutricionista enviou um questionário para você responder.' },
   // §4.6 / RN-555: a seção do Início da ficha — rótulo genérico, nunca o nome do modelo ("Questionário gestante" diz uma condição)
   secao: {
     titulo: 'Questionários',

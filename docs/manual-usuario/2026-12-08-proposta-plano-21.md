@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Plano 21 (avaliação física e gasto energético)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" (Claude Docs, aba da nutricionista,
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" (Claude Docs, aba da nutricionista,
 capítulo do prontuário) e na Central de Ajuda (artefato HTML). O guardião não edita o documento nem publica a Central; **nada
 foi publicado**. Conferido contra a `main` `4b9aa0f5` (PRs #101, #102 e #107), em 08/12/2026. Os textos entre aspas são os da
 tela. A linha "Fonte" de cada bloco serve para conferir e **não vai para o manual**.

@@ -32,14 +32,14 @@ export const MSG_RECEPCAO = {
      */
     aceiteDoTermo: {
       titulo: 'Aceite o termo para continuar',
-      texto: 'Para continuar usando o NutriDebby, leia o Termo de confidencialidade da equipe e aceite a versão em vigor.',
+      texto: 'Para continuar usando o NutriDeby, leia o Termo de confidencialidade da equipe e aceite a versão em vigor.',
       botao: 'Aceitar e continuar',
     },
   },
   /** RN-501 (RE-D29): o DPA do consultório pendente. */
   contratoPendente: {
     titulo: 'Contrato do consultório pendente',
-    texto: 'O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDebby.',
+    texto: 'O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDeby.',
   },
   /** RN-500 (RE-D20): o 2FA obrigatório, na Segurança da conta. */
   doisFatoresObrigatorio: 'A recepção precisa da verificação em duas etapas. Configure agora para continuar.',
@@ -109,21 +109,21 @@ export const MSG_EQUIPE = {
   erros: {
     nome: 'Informe o nome (3 a 80 caracteres)',
     email: 'Informe um e-mail válido',
-    emailEmUso: 'Este e-mail já tem uma conta no NutriDebby. Use outro e-mail para a recepção.',
+    emailEmUso: 'Este e-mail já tem uma conta no NutriDeby. Use outro e-mail para a recepção.',
     jaTemSenha: 'A senha já foi criada. Se a pessoa esqueceu, use "Esqueci minha senha".',
     contaSuspensa: 'Conta suspensa: não é possível convidar agora.',
     limite: 'O consultório pode ter até 3 pessoas ativas na recepção.',
   },
   confirmarDesativar: (nome: string) =>
-    `Desativar ${nome}? A pessoa sai do NutriDebby agora e não entra mais. O que foi feito com esta conta continua no Histórico de acessos dos pacientes.`,
+    `Desativar ${nome}? A pessoa sai do NutriDeby agora e não entra mais. O que foi feito com esta conta continua no Histórico de acessos dos pacientes.`,
   confirmarReativar: (nome: string) => `Reativar ${nome}? A pessoa volta a entrar com a mesma senha e a mesma verificação em duas etapas.`,
   /** O cartão do hub de Configurações (no fim de `CARTOES`, só com `EQUIPE_LIGADA`). */
   cartao: { titulo: 'Equipe', texto: 'Convidar a recepção e cuidar dos acessos dela.' },
   /** O e-mail `convite_recepcao` (§6.2). */
   email: {
-    assunto: (consultorio: string) => `Convite para a equipe de ${consultorio} no NutriDebby`,
+    assunto: (consultorio: string) => `Convite para a equipe de ${consultorio} no NutriDeby`,
     corpo: (nome: string, nutricionista: string, consultorio: string) =>
-      `Olá, ${nome}. ${nutricionista} convidou você para a equipe de recepção de ${consultorio} no NutriDebby. Crie sua senha pelo link abaixo em até 72 horas.`,
+      `Olá, ${nome}. ${nutricionista} convidou você para a equipe de recepção de ${consultorio} no NutriDeby. Crie sua senha pelo link abaixo em até 72 horas.`,
     botao: 'Criar minha senha',
     ignorar: 'Se você não esperava este convite, ignore este e-mail.',
   },

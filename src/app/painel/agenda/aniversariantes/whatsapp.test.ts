@@ -10,7 +10,7 @@ describe('urlWhatsappAniversario (RN-435)', () => {
     expect(`${u.origin}${u.pathname}`).toBe('https://wa.me/5511912345678');
     const texto = u.searchParams.get('text');
     expect(texto).toBe('Feliz aniversário, Ana! Debby Silva deseja a você um novo ano com muita saúde.');
-    expect(texto).not.toMatch(/http|www\.|NutriDebby|\/aniversario\//i);
+    expect(texto).not.toMatch(/http|www\.|NutriDeby|\/aniversario\//i);
     expect([...u.searchParams.keys()]).toEqual(['text']);
   });
 

@@ -158,7 +158,7 @@ async function atualizarStatus(tenantId: string, ev: Extract<EventoWhatsapp, { t
         .from(notifications)
         .where(and(eq(notifications.canal, 'whatsapp'), eq(notifications.providerMsgId, ev.id)))
         .for('update');
-      // mensagem que o NutriDebby não mandou (a nutricionista usa o mesmo número), de outro consultório (RLS) — ou que o
+      // mensagem que o NutriDeby não mandou (a nutricionista usa o mesmo número), de outro consultório (RLS) — ou que o
       // worker ainda não registrou (o id é gravado depois da resposta da Evolution)
       if (!n) return false;
       if (ev.status === 'falhou') {

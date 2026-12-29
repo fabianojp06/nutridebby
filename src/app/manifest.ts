@@ -3,8 +3,8 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/p/inicio',
-    name: 'NutriDebby',
-    short_name: 'NutriDebby',
+    name: 'NutriDeby',
+    short_name: 'NutriDeby',
     description: 'Seu acompanhamento nutricional',
     lang: 'pt-BR',
     start_url: '/p/inicio',

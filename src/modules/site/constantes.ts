@@ -159,7 +159,7 @@ export const MSG_DO_RETORNO: Readonly<Record<RetornoDaOpiniao, string>> = {
 export type CampoDeRede = 'linkInstagram' | 'linkFacebook' | 'linkTiktok' | 'linkYoutube' | 'linkLinkedin' | 'linkSite';
 export type Rede = { campo: CampoDeRede; rotulo: string; exemplo: string; hosts: readonly string[] | null };
 
-/** RN-564: a rede e os hosts aceitos (`null` = "Outro site": qualquer host, menos o do NutriDebby). Na ordem da tela. */
+/** RN-564: a rede e os hosts aceitos (`null` = "Outro site": qualquer host, menos o do NutriDeby). Na ordem da tela. */
 export const REDES: readonly Rede[] = [
   { campo: 'linkInstagram', rotulo: 'Instagram', exemplo: 'https://www.instagram.com/…', hosts: ['instagram.com', 'www.instagram.com'] },
   { campo: 'linkFacebook', rotulo: 'Facebook', exemplo: 'https://www.facebook.com/…', hosts: ['facebook.com', 'www.facebook.com'] },
@@ -255,8 +255,8 @@ export const MSG_SITE = {
   informeTelefone: 'Informe o telefone em Perfil e marca.',
   resultado: (trechos: readonly string[]) =>
     `O Código de Ética do nutricionista não permite prometer ou garantir resultado nem divulgar resultado de pacientes. Revise: ${trechos.map((t) => `“${t}”`).join(', ')}.`,
-  // "Outro site" com o endereço do próprio NutriDebby (RN-564)
-  linkDoNutriDebby: 'Esse é o endereço do NutriDebby. Informe o endereço de outro site.',
+  // "Outro site" com o endereço do próprio NutriDeby (RN-564)
+  linkDoNutriDeby: 'Esse é o endereço do NutriDeby. Informe o endereço de outro site.',
   // §6.2 ("Site: tela"): o resumo de erros no topo do formulário (§7.1), cada link com o campo na frente; e o link para o Perfil
   revise: 'Revise os campos abaixo:',
   /** Cada link do resumo começa pelo campo ("Chamada: …", "Áreas de atuação, item 2: …"): mensagens iguais não se confundem. */
@@ -294,7 +294,7 @@ export const MSG_SITE_PUBLICO = {
   /** Nome acessível dos links das redes ("Instagram de {nome profissional} (abre em nova aba)"). */
   rede: (rede: string, nome: string) => `${rede} de ${nome} (abre em nova aba)`,
   rodape: (nome: string, crn: string) => `${nome} · Nutricionista · ${crn}`,
-  criadoCom: 'Página criada com o NutriDebby.',
+  criadoCom: 'Página criada com o NutriDeby.',
   // opiniões (US-569, §6.2 "Site público"; o aviso vai ao pacote do advogado, E-09)
   opinioes: 'Opiniões de pacientes',
   opinioesResumo: (media: string, n: number) => `${media} de 5 · ${n === 1 ? '1 opinião' : `${n} opiniões`}`,
@@ -373,7 +373,7 @@ export const MSG_OPINIOES = {
     explicacao: 'Seus pacientes atendidos, maiores de idade e com o app, podem dar uma nota de 1 a 5 e um comentário. Só vai para o site o que o paciente autorizar e você aprovar.',
     noSite: 'Mostrar opiniões no site',
     aviso:
-      'Antes de ligar: o Código de Ética proíbe divulgar resultado de paciente (peso, medidas, exames, composição corporal, fotos), mesmo com autorização, e prometer ou garantir resultado. Ele não fala de forma expressa de opinião ou depoimento de paciente; essa dúvida foi levada ao Conselho Regional de Nutricionistas (CRN). O NutriDebby bloqueia o texto com sinal de resultado, mas a decisão de publicar cada opinião e a responsabilidade pelo que vai ao site são suas.',
+      'Antes de ligar: o Código de Ética proíbe divulgar resultado de paciente (peso, medidas, exames, composição corporal, fotos), mesmo com autorização, e prometer ou garantir resultado. Ele não fala de forma expressa de opinião ou depoimento de paciente; essa dúvida foi levada ao Conselho Regional de Nutricionistas (CRN). O NutriDeby bloqueia o texto com sinal de resultado, mas a decisão de publicar cada opinião e a responsabilidade pelo que vai ao site são suas.',
     liAviso: 'Li o aviso',
     salvar: 'Salvar configuração',
     salva: 'Configuração salva.',

@@ -6,7 +6,7 @@ describe('modelos de e-mail (INT-02)', () => {
   it('convite da nutricionista: assunto, nome, link no botão e no texto, validade de 72 h', () => {
     const link = 'https://app.exemplo.com/convite/tok123';
     const r = renderEmail({ tipo: 'convite_nutri', para: 'debby@exemplo.com', nome: 'Debby Silva', link });
-    expect(r.subject).toBe('Seu acesso ao NutriDebby');
+    expect(r.subject).toBe('Seu acesso ao NutriDeby');
     expect(r.html.startsWith('<!doctype html>')).toBe(true);
     expect(r.html).toContain('Olá, Debby Silva!');
     expect(r.html).toContain(`href="${link}"`);
@@ -39,8 +39,8 @@ describe('convite_paciente (US-010)', () => {
   const base = { tipo: 'convite_paciente' as const, para: 'ana@ex.com', nome: 'Ana Souza', nutri: 'Debby Silva', link: 'http://localhost:3000/convite/paciente/abc' };
   it('conta nova: criar a senha, 7 dias, uso único, link no texto e no botão', () => {
     const r = renderEmail({ ...base, contaExistente: false });
-    expect(r.subject).toBe('Convite de Debby Silva no NutriDebby');
-    for (const t of ['Olá, Ana Souza!', 'Debby Silva convidou você para acompanhar seu tratamento pelo NutriDebby.', 'O link vale por 7 dias e só pode ser usado uma vez.', base.link]) {
+    expect(r.subject).toBe('Convite de Debby Silva no NutriDeby');
+    for (const t of ['Olá, Ana Souza!', 'Debby Silva convidou você para acompanhar seu tratamento pelo NutriDeby.', 'O link vale por 7 dias e só pode ser usado uma vez.', base.link]) {
       expect(r.text).toContain(t);
     }
     expect(r.html).toContain('Criar minha senha');
@@ -231,7 +231,7 @@ describe('codigo_agendamento (RN-16, D12)', () => {
 describe('whatsapp_desconectado (D18)', () => {
   it('WhatsApp desconectado: o que aconteceu e o link para conectar de novo', () => {
     const r = renderEmail({ tipo: 'whatsapp_desconectado', para: 'd@x.dev', link: 'https://x.dev/painel/whatsapp' });
-    expect(r.subject).toBe('Seu WhatsApp foi desconectado do NutriDebby');
+    expect(r.subject).toBe('Seu WhatsApp foi desconectado do NutriDeby');
     expect(r.text).toContain('Conectar o WhatsApp de novo: https://x.dev/painel/whatsapp');
   });
 });
@@ -284,7 +284,7 @@ describe('Plano 11 — e-mails da IA', () => {
     expect(r.text).toBe(
       [
         'Há uma mensagem de paciente que precisa da sua atenção.',
-        'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby.',
+        'Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDeby.',
         'Abrir as Dúvidas da IA Nutri: https://x.dev/painel/duvidas',
       ].join('\n\n'),
     );
@@ -301,7 +301,7 @@ describe('Plano 11 — e-mails da IA', () => {
   });
   it('Plano 15 (D22, RN-182): alerta_ia risco_ia_nutri — só o aviso, sem consultório, paciente, contagem nem texto (desvio 5)', () => {
     const r = renderEmail({ tipo: 'alerta_ia', para: 'a@x.dev', motivo: 'risco_ia_nutri', painelUrl: 'https://x.dev/admin' });
-    expect(r.subject).toBe('IA do NutriDebby: atenção');
+    expect(r.subject).toBe('IA do NutriDeby: atenção');
     expect(r.text).toContain('Há mensagens com sinal de risco na IA Nutri que nenhuma nutricionista abriu há mais de 72 horas. Avise os consultórios pelo canal de suporte.');
     expect(r.html).toContain('href="https://x.dev/admin"');
     expect(r.text).not.toMatch(/laudo|teto|ANTHROPIC|\d+ mensage/);
@@ -347,8 +347,8 @@ describe('convite_recepcao (Plano 26, RN-499, §6.2)', () => {
   it('assunto e corpo da spec, o botão "Criar minha senha" com o link e o aviso de ignorar; escapa o nome', () => {
     const link = 'https://app.exemplo.com/convite/tok123';
     const r = renderEmail({ tipo: 'convite_recepcao', para: 'carla@ex.com', nome: 'Carla Lima', nutricionista: 'Debby Silva', consultorio: 'Consultório Debby', link });
-    expect(r.subject).toBe('Convite para a equipe de Consultório Debby no NutriDebby');
-    expect(r.text).toContain('Olá, Carla Lima. Debby Silva convidou você para a equipe de recepção de Consultório Debby no NutriDebby. Crie sua senha pelo link abaixo em até 72 horas.');
+    expect(r.subject).toBe('Convite para a equipe de Consultório Debby no NutriDeby');
+    expect(r.text).toContain('Olá, Carla Lima. Debby Silva convidou você para a equipe de recepção de Consultório Debby no NutriDeby. Crie sua senha pelo link abaixo em até 72 horas.');
     expect(r.text).toContain(`Criar minha senha: ${link}`);
     expect(r.text).toContain('Se você não esperava este convite, ignore este e-mail.');
     expect(r.html).toContain(`href="${link}"`);
@@ -372,7 +372,7 @@ describe('Plano 25 — avisos das mensagens (RN-457, RN-458; CS-440): corpo fixo
     const link = 'https://app.test/painel/mensagens?filtro=nao-lidas';
     const r = renderEmail({ tipo: 'aviso_mensagens_nutri', para: 'debby@x.dev', link });
     expect(r.subject).toBe('Mensagens novas de pacientes');
-    expect(r.text).toBe(`Você tem mensagens novas de pacientes no NutriDebby. Para ler, entre no painel: ${link}`);
+    expect(r.text).toBe(`Você tem mensagens novas de pacientes no NutriDeby. Para ler, entre no painel: ${link}`);
     expect(r.html).toContain(`href="${link}"`);
   });
 
@@ -442,10 +442,10 @@ describe('Plano 23 (T10, RN-432, RN-434, §6.2): mensagem de aniversário', () =
     const r = renderEmail(msg);
     expect(r.subject).toBe('Uma mensagem da sua nutricionista');
     expect(r.text).toBe(
-      'Feliz aniversário, Ana! Débora Silva deseja a você um novo ano com muita saúde.\n\nMensagem enviada pelo NutriDebby a pedido de Débora Silva.\n\nNão quero mais receber mensagens de aniversário: https://x.dev/aniversario/sair/tok',
+      'Feliz aniversário, Ana! Débora Silva deseja a você um novo ano com muita saúde.\n\nMensagem enviada pelo NutriDeby a pedido de Débora Silva.\n\nNão quero mais receber mensagens de aniversário: https://x.dev/aniversario/sair/tok',
     );
     expect(r.html).toContain('Feliz aniversário, Ana! Débora Silva deseja a você um novo ano com muita saúde.');
-    expect(r.html).toContain('Mensagem enviada pelo NutriDebby a pedido de Débora Silva.');
+    expect(r.html).toContain('Mensagem enviada pelo NutriDeby a pedido de Débora Silva.');
     expect(r.html).toMatch(/<a href="https:\/\/x\.dev\/aniversario\/sair\/tok"[^>]*>Não quero mais receber mensagens de aniversário<\/a>/);
     expect(`${r.subject} ${r.text}`).not.toMatch(/desconto|promo|preço|sorteio|peso|consulta/i);
   });
@@ -504,8 +504,8 @@ describe('google_agenda_reconectar (Plano 29, RN-619, §6.2)', () => {
     const link = 'https://app.exemplo.com/painel/configuracoes/google-agenda';
     const r = renderEmail({ tipo: 'google_agenda_reconectar', para: 'debby@ex.com', link });
     expect(r.subject).toBe('Reconecte o Google Agenda');
-    expect(r.text).toContain('O Google recusou o acesso do NutriDebby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".');
-    expect(r.text).toContain('Suas consultas continuam normais no NutriDebby.');
+    expect(r.text).toContain('O Google recusou o acesso do NutriDeby à sua agenda, e os horários pararam de ser enviados. Para voltar a enviar, abra Configurações > Google Agenda e toque em "Conectar de novo".');
+    expect(r.text).toContain('Suas consultas continuam normais no NutriDeby.');
     expect(r.text).toContain(`Abrir as configurações do Google Agenda: ${link}`);
     expect(r.html).toContain(`href="${link}"`);
     expect(r.html).toContain('Abrir as configurações do Google Agenda');

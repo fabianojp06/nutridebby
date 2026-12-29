@@ -109,7 +109,7 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   // PD-136: as lâminas com a marca (galeria dos modelos; a edição de cada modelo se alcança por ela), só a nutricionista
   tela('Lâminas com a marca', '/painel/conteudos/laminas', 'Conteúdos › Lâminas com a marca', ['lâmina', 'folheto', 'material educativo', 'material impresso', 'infográfico', 'orientação em PDF']),
   // menu da conta
-  tela('Manual do NutriDebby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
+  tela('Manual do NutriDeby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
 ];
 
 /**

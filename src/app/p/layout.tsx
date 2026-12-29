@@ -4,7 +4,7 @@ import { SwProvider } from './sw-provider';
 
 // US-040: o iPhone usa o `apple-touch-icon` e não lê os ícones do manifest
 export const metadata: Metadata = {
-  appleWebApp: { capable: true, title: 'NutriDebby', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'NutriDeby', statusBarStyle: 'default' },
   icons: { apple: '/icones/apple-touch-icon.png' },
 };
 export const viewport: Viewport = {

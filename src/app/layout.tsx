@@ -14,8 +14,8 @@ const figtree = localFont({ src: '../fontes/figtree-latin.woff2', weight: '300 9
 const bricolage = localFont({ src: '../fontes/bricolage-grotesque-latin.woff2', weight: '200 800', variable: '--font-bricolage', display: 'swap', preload: false });
 
 export const metadata: Metadata = {
-  title: 'NutriDebby',
-  description: 'NutriDebby',
+  title: 'NutriDeby',
+  description: 'NutriDeby',
 };
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {

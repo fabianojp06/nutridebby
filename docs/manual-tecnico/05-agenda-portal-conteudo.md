@@ -605,7 +605,7 @@ não é disputado (spec §4, abordagem 2).
 | Envio | `src/modules/lembretes/envio.ts` | `processarLembretes` (`:284`), só no worker |
 | Dispositivos | `src/modules/notificacoes/push-dispositivos.ts` | `inscricoesDosPacientes` (`:23`) e `enviarAosDispositivos` (`:44`): o laço por dispositivo e a limpeza das inscrições mortas, extraídos de `enviarPush` (`enviar.ts`), que passou a usá-los. Só no worker (guarda de grafo em `push.test.ts`) |
 
-**Tipos e texto da tela de bloqueio** (título `NutriDebby`, `TEXTOS_PUSH`; o toque abre a tela com `?v=<tenantId>`,
+**Tipos e texto da tela de bloqueio** (título `NutriDeby`, `TEXTOS_PUSH`; o toque abre a tela com `?v=<tenantId>`,
 `telaDoPortal`, para o vínculo certo com 2+ consultórios):
 
 | Tipo | Configuração | Push | Toque abre |
@@ -940,7 +940,7 @@ sequenceDiagram
 |---|---|
 | `messages.upsert` | Texto reduzido na rota a `confirmar`/`remarcar` (`interpretarResposta`, `whatsapp/respostas.ts`: "1", "sim", "confirmo"… / "2", "remarcar", "não posso"…, sem acento, até 60 caracteres). O texto nunca é gravado, enfileirado nem logado. Grupos, mídia, `@lid` e outros textos → 200 e descartados |
 | `messages.update` | Status só avança (`enviada` → `entregue` → `lida`). ERROR de enviada → `falhou` e `fallbackPorEmail` |
-| `connection.update` | Estado e número da própria instância. Queda → no máximo um e-mail "Seu WhatsApp foi desconectado do NutriDebby" a cada 6 h (`INTERVALO_AVISO_DESCONEXAO_MS`, `atualizarEstadoConexao`) |
+| `connection.update` | Estado e número da própria instância. Queda → no máximo um e-mail "Seu WhatsApp foi desconectado do NutriDeby" a cada 6 h (`INTERVALO_AVISO_DESCONEXAO_MS`, `atualizarEstadoConexao`) |
 
 **Resposta "1"/"2" (US-035).** Vale para o lembrete de WhatsApp enviado àquele número (o `provider_jid` gravado no
 envio) nas últimas 26 h (`JANELA_RESPOSTA_MS`), de consulta futura e ativa. A ação roda como o próprio paciente
@@ -973,7 +973,7 @@ de rotina (§5.3.9, TTL fixo de 1800 s) usam; o resultado `passageira` vira `rep
 
 **Texto neutro.** Nada de nome da nutricionista, do paciente, modalidade ou local (decisão do dono de 02/10/2026: a
 tela de bloqueio revelaria com quem a pessoa se consulta). Textos em `pushDaNotificacao` (`mensagens.ts`): lembretes
-"Você tem uma consulta amanhã às HH:MM." / "hoje"; avisos do portal com título "NutriDebby" e corpo fixo por tipo
+"Você tem uma consulta amanhã às HH:MM." / "hoje"; avisos do portal com título "NutriDeby" e corpo fixo por tipo
 (`AVISOS_DO_PORTAL`), abrindo `/p/inicio`, `/p/diario`, `/p/plano` ou `/p/conteudos` com `?v=<tenantId>`. Plano 27:
 `questionario_novo` ("Sua nutricionista enviou um questionário para você responder.", abre `/p/inicio`; rótulo
 "Questionário" em `ROTULO_TIPO`), sem e-mail nem WhatsApp pela linha de `notifications` (o e-mail do questionário vai
@@ -2204,7 +2204,7 @@ Plano 22, PR 2 (exames do consultório, [§4.2.12](04-modulos-clinicos.md#4212-e
 | Tour | `src/components/guia/tour.tsx` (desde o Plano 16, T14; antes em `src/app/painel/guia/`) | `<dialog>` modal nativo (`showModal`: foco preso, `Esc`, fundo inerte). "{i} de {n}", "Voltar", "Próximo", "Concluir", "Pular o tour". Passo sem alvo aparece centralizado. Respeita `prefers-reduced-motion`. Não executa ações |
 | Orquestração | `src/app/painel/guia/guia-do-painel.tsx` | Só o tour de boas-vindas abre sozinho, uma vez, no `/painel`, com o DPA aceito. Tours por tela não abrem sozinhos: aviso "Primeira vez aqui?" com "Ver como funciona" e "Dispensar". `?tour=boas-vindas` reabre |
 | Gaveta | `src/app/painel/guia/gaveta-ajuda.tsx` | "Ajuda: {tela}" num `<dialog>` à direita, com o resumo, "Ver o tour desta tela" e "Abrir o manual completo" |
-| Central | `src/app/painel/ajuda/page.tsx` | "Manual do NutriDebby" com índice "Nesta página". Funciona sem JavaScript e imprime. Chama `requireNutri` |
+| Central | `src/app/painel/ajuda/page.tsx` | "Manual do NutriDeby" com índice "Nesta página". Funciona sem JavaScript e imprime. Chama `requireNutri` |
 
 ### 5.8.3 Progresso
 
@@ -2841,9 +2841,9 @@ plano `docs/superpowers/plans/2026-11-17-nutridebby-25-chat-recados.md`) × cód
     (§5.14.12: a fila `chat-anexo` e o `soltarOriginal` do job e da varredura).
 76. **O e-mail de risco da IA Nutri ainda usa o nome antigo da fila.** A CH-D45 dá um nome só à fila ("Dúvidas da IA
     Nutri") no h1, na aba e no "Voltar para…"; o e-mail `risco_ia_nutri` (`src/email/templates.tsx`, `renderEmail`) segue
-    com o corpo "Abra as dúvidas dos pacientes no NutriDebby." e o botão "Abrir as dúvidas dos pacientes" (o link leva à
+    com o corpo "Abra as dúvidas dos pacientes no NutriDeby." e o botão "Abrir as dúvidas dos pacientes" (o link leva à
     fila, `/painel/duvidas`). Fora da lista da CH-D45; decidir se entra na T9 ou na T12. **Resolvida na T9 (PR 3)**:
-    "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby." e "Abrir as Dúvidas da IA Nutri" (§5.14.17).
+    "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDeby." e "Abrir as Dúvidas da IA Nutri" (§5.14.17).
 
 Plano 25, PR 3 (anexos, "Responder na conversa" e recados) × spec v0.4 e plano, conferido em 24/11/2026 no branch
 `plano-25-pr3` em `c6cd334e` e levado à `main` em 02/12/2026 (§5.14.12 a §5.14.17):
@@ -3407,7 +3407,7 @@ Módulo `src/modules/agenda/aniversarios.ts` (em `SEM_CONTA_PERMITIDOS`, `src/db
 
 Telas: `/painel/agenda/aniversariantes` (`src/app/painel/agenda/aniversariantes/`): h1 "Aniversariantes de {mês}", "Mês
 anterior"/"Próximo mês", tabela "Paciente · Dia · Faz · Situação" com caixa por linha (só "Pode receber" no mês corrente),
-"Selecionar todos"/"Limpar seleção", "{n} marcados", "Enviar mensagem" (prévia no `Dialogo`: "Texto padrão do NutriDebby,
+"Selecionar todos"/"Limpar seleção", "{n} marcados", "Enviar mensagem" (prévia no `Dialogo`: "Texto padrão do NutriDeby,
 enviado em seu nome", o texto com "{primeiro nome}", "Vai para {n} pacientes por e-mail, às 9h do dia do aniversário." e
 "{n} de hoje saem agora."), "Registrar autorização" (diálogo "Como o paciente autorizou?" — "Por escrito", "Por mensagem",
 "Verbalmente", nenhum marcado — e a confirmação obrigatória "O paciente autorizou receber mensagens de aniversário. Guarde o
@@ -3443,7 +3443,7 @@ paciente vem da sessão).
   impede o e-mail daquele ano; o envio não trava o paciente (só a `KEY SHARE` da FK) e a reconferência cobre todo o resto.
 - E-mail (`templates.tsx:485-505`): assunto "Uma mensagem da sua nutricionista"; corpo "Feliz aniversário, {primeiro nome}!
   {nutricionista} deseja a você um novo ano com muita saúde." (o primeiro nome social, senão o de registro; AG-D35, AG-D77);
-  rodapé "Mensagem enviada pelo NutriDebby a pedido de {nutricionista}."; link "Não quero mais receber mensagens de
+  rodapé "Mensagem enviada pelo NutriDeby a pedido de {nutricionista}."; link "Não quero mais receber mensagens de
   aniversário"; cabeçalhos `List-Unsubscribe: <…/api/aniversario/sair/<token>>` e `List-Unsubscribe-Post:
   List-Unsubscribe=One-Click` (RFC 8058), pelo campo novo `headers?` de `OutgoingEmail` (`src/email/transport.ts:13`,
   repassado ao Resend e ao Mailpit só quando existe). `{nutricionista}` = `nomeDaNutricionista` (o nome profissional, ou o
@@ -3887,7 +3887,7 @@ nada alcançável a partir de `src/modules/ia/**` importa o módulo nem cita `ch
   ignora com o motivo `mensagem_lida` ("mensagem já lida") quando não há — compara com as não lidas, não com a data do
   aviso (CH-D62). `ehAvisoDoChat`/`TIPOS_DO_CHAT` em `notificacoes/tipos.ts:91`; `ROTULO_TIPO` "Mensagem no app" e
   "Recado".
-- **Corpos fixos** (`TEXTOS_AVISO`): push título "NutriDebby", "Você tem uma nova mensagem." ou "Você tem um novo
+- **Corpos fixos** (`TEXTOS_AVISO`): push título "NutriDeby", "Você tem uma nova mensagem." ou "Você tem um novo
   recado.", tela `/p/mensagens` com o `?v=` do consultório (`AVISOS_DO_PORTAL`, `notificacoes/mensagens.ts:130`); e-mail
   `chat_mensagem` (`:43`) com o primeiro nome, o nome profissional (ou o de exibição) e o link — nunca o texto, o anexo ou
   o recado. WhatsApp: `textoWhatsapp` devolve `null` para os dois tipos (`:89`); nenhum entra em `CONTA_COTA`.
@@ -4244,7 +4244,7 @@ a busca da caixa (`buscaDaUrl`, `src/app/painel/mensagens/lista.tsx`) corta em 1
 - O `?erro=` do envio sem JS volta junto ao campo (`erroInicial`) ou, sem o campo (a conversa foi pausada no meio), na
   região viva — painel e app.
 - O primeiro nome na conversa do painel usa `primeiroNome` de `notificacoes/mensagens.ts` (guarda R11).
-- E-mail `risco_ia_nutri` (pendência do PR 2): "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDebby." e o botão
+- E-mail `risco_ia_nutri` (pendência do PR 2): "Abra as Dúvidas da IA Nutri, em Mensagens, no NutriDeby." e o botão
   "Abrir as Dúvidas da IA Nutri" (`src/email/templates.tsx`; teste em `render.test.ts`).
 - `PACIENTE_ESCREVE.stored_files` (`src/db/rls-guard.ts`): o motivo cita a foto do paciente na conversa
   (`chat_anexo_original`, 0133); a política já existia desde o PR 1.
@@ -4389,7 +4389,7 @@ plantado no tenant) provam o CS-604. Todo texto do consultório e do modelo pass
   ______", "CRN (nº e região): ______", "Assinatura e carimbo: ______", "Data: ___/___/______  Horário: ___:___".
 - **Rodapé de toda página** (`fixed`, por `top: 807.89`, molde SUS-99 do `plano-pdf.tsx`): "Depois de preenchido, este
   formulário faz parte do prontuário e é sigiloso. · Página {n} de {total}".
-- Metadados do PDF: `title` = o rótulo, `author` = o nome do consultório, `creator`/`producer` = "NutriDebby".
+- Metadados do PDF: `title` = o rótulo, `author` = o nome do consultório, `creator`/`producer` = "NutriDeby".
 
 **Textos provisórios** (revisão de normas da T6, `73f74ef3`; comentário `PROVISÓRIO (aprovação da Debby)` em
 `constantes.ts` e "(provisório — aprovação da Debby)" na spec, §6.2, RN-625 e RN-628): "Nome social (se houver):", "Data:

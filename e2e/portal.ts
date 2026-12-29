@@ -22,7 +22,7 @@ export async function pacienteNoPortal(
   const senha = `Paula${sufixo}2026`;
   // Plano 18: o cadastro pelo helper único do formulário (o PR 2 troca os rótulos só lá)
   const prontuario = await criarPacientePeloFormulario(nutri, { nome, email, nascimento: '1990-05-20', sexo: 'Feminino' });
-  const convite = await esperarEmail(email, { assunto: 'Convite de Consultório E2E no NutriDebby' });
+  const convite = await esperarEmail(email, { assunto: 'Convite de Consultório E2E no NutriDeby' });
   const ctx = await browser.newContext({ ...opcoes, extraHTTPHeaders: { 'x-forwarded-for': ip } });
   const page = await ctx.newPage();
   aoAbrir?.(page); // antes da primeira navegação (ex.: o vigia de CSP do csp.spec cobre o aceite do convite)

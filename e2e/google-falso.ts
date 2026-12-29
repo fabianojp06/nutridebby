@@ -66,7 +66,7 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
-  // --- o consentimento: volta direto ao retorno do NutriDebby com o código e o state ---
+  // --- o consentimento: volta direto ao retorno do NutriDeby com o código e o state ---
   if (caminho === '/o/oauth2/v2/auth') {
     const redirect = url.searchParams.get('redirect_uri');
     const state = url.searchParams.get('state');

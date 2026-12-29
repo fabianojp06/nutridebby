@@ -48,7 +48,7 @@ describe('formatadores dos lembretes (painel e portal)', () => {
 
 describe('textos do push (Global Constraints: exatos, tela de bloqueio)', () => {
   it('título e corpos fixos; a refeição só com o rótulo da lista fechada', () => {
-    expect(TITULO_PUSH).toBe('NutriDebby');
+    expect(TITULO_PUSH).toBe('NutriDeby');
     expect(TEXTOS_PUSH.agua).toBe('Hora de beber água 💧');
     expect(TEXTOS_PUSH.refeicaoAntes('Almoço')).toBe('Está chegando a hora: Almoço');
     expect(TEXTOS_PUSH.refeicaoNaHora('Almoço')).toBe('Hora de: Almoço');

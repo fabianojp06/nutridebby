@@ -92,7 +92,7 @@ test('uma consulta marcada vai ao Google sem o nome do paciente, só com horári
   await expect.poll(async () => (await eventos()).map((e) => e.summary), { timeout: 30_000 }).toEqual(['Consulta · Consultório']); // o título leva o nome do local (RN-614), nunca o do paciente
   const [e] = await eventos();
   expect(e.location).toBe('Rua do Google E2E, 29');
-  expect(e.description).toMatch(/^Abra no NutriDebby: .*\/painel\/agenda\/consultas\//);
+  expect(e.description).toMatch(/^Abra no NutriDeby: .*\/painel\/agenda\/consultas\//);
   expect(JSON.stringify(e)).not.toContain('Carla');
 });
 

@@ -117,7 +117,7 @@ export function emailMascarado(email: string): string {
  * e-mail atual do paciente.
  */
 export function textoConviteWhatsapp(o: { nome: string; nutri: string; email: string }): string {
-  return `Olá, ${primeiroNome(o.nome)}! ${o.nutri} convidou você para o NutriDebby. Enviamos o convite para o seu e-mail ${emailMascarado(o.email)} (vale por 7 dias).`;
+  return `Olá, ${primeiroNome(o.nome)}! ${o.nutri} convidou você para o NutriDeby. Enviamos o convite para o seu e-mail ${emailMascarado(o.email)} (vale por 7 dias).`;
 }
 
 /**
@@ -190,10 +190,10 @@ export function pushDaNotificacao(c: ContextoEnvio, deps: { appUrl: string; chav
   if (!c.consulta) {
     const aviso = Object.hasOwn(AVISOS_DO_PORTAL, c.n.tipo) ? AVISOS_DO_PORTAL[c.n.tipo] : null;
     // a tela leva o consultório (`?v=`): com 2+ vínculos, o toque abre o diário/plano deste, não o do cookie
-    return aviso ? { titulo: 'NutriDebby', corpo: aviso.corpo, url: urlDoApp(deps.appUrl, telaDoPortal(aviso.tela, c.tenant.id)) } : null;
+    return aviso ? { titulo: 'NutriDeby', corpo: aviso.corpo, url: urlDoApp(deps.appUrl, telaDoPortal(aviso.tela, c.tenant.id)) } : null;
   }
   // Plano 23 (RN-428, §6.2): neutro, sem horário nem nutricionista; o toque abre a agenda do portal no consultório do aviso
-  if (c.n.tipo === 'pedido_nao_confirmado') return { titulo: 'NutriDebby', corpo: 'Seu pedido de consulta não foi confirmado.', url: urlDoApp(deps.appUrl, telaDoPortal('/p/agenda', c.tenant.id)) };
+  if (c.n.tipo === 'pedido_nao_confirmado') return { titulo: 'NutriDeby', corpo: 'Seu pedido de consulta não foi confirmado.', url: urlDoApp(deps.appUrl, telaDoPortal('/p/agenda', c.tenant.id)) };
   const d = dadosDaConsulta({ consulta: c.consulta, tenant: c.tenant });
   const link = () => linkDaConsulta({ consulta: c.consulta!, tenant: c.tenant, paciente: c.paciente }, deps);
   const hoje = `Sua consulta é hoje às ${d.hora}.`;

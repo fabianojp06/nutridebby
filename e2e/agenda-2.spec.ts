@@ -568,7 +568,7 @@ test.describe('Plano 23 (T10): Aniversariantes — autorização no portal, envi
     await painel.getByRole('button', { name: 'Enviar mensagem' }).click();
     const previa = painel.getByRole('dialog', { name: 'Enviar mensagem' });
     await expect(previa).toBeVisible();
-    await expect(previa.getByText('Texto padrão do NutriDebby, enviado em seu nome')).toBeVisible();
+    await expect(previa.getByText('Texto padrão do NutriDeby, enviado em seu nome')).toBeVisible();
     await expect(previa.getByText(`Feliz aniversário, {primeiro nome}! ${ANIV.nutri} deseja a você um novo ano com muita saúde.`)).toBeVisible();
     await expect(previa.getByText('Vai para 1 paciente por e-mail, às 9h do dia do aniversário.')).toBeVisible();
     await expect(previa.getByText('1 de hoje saem agora.')).toBeVisible();
@@ -580,7 +580,7 @@ test.describe('Plano 23 (T10): Aniversariantes — autorização no portal, envi
     // o worker manda na próxima volta (cron de 1 min): o e-mail com o texto fixo, o rodapé e o link de saída
     const m = await esperarEmail(ANA.email, { assunto: 'Uma mensagem da sua nutricionista', depoisDe, timeoutMs: 150_000 });
     expect(m.texto).toContain(`Feliz aniversário, Ana! ${ANIV.nutri} deseja a você um novo ano com muita saúde.`);
-    expect(m.texto).toContain(`Mensagem enviada pelo NutriDebby a pedido de ${ANIV.nutri}.`);
+    expect(m.texto).toContain(`Mensagem enviada pelo NutriDeby a pedido de ${ANIV.nutri}.`);
     linkDeSaida = primeiroLink(m.texto, '/aniversario/sair/');
     // RFC 8058: os cabeçalhos do e-mail (a API do Mailpit, pelo id da mensagem mais recente)
     const busca = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${ANA.email}" subject:"Uma mensagem da sua nutricionista"`)}&limit=1`)).json()) as { messages: { ID: string }[] };

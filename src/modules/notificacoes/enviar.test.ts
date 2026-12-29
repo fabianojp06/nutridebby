@@ -351,7 +351,7 @@ describe('push sem consulta (Plano 06: push de teste, comentário, plano novo)',
     const push = pushFalso();
     await processarNotificacoes(depsDeEnvio(agora, { db: app.db, push }), { tenantId: T.tenantId });
     expect(await situacao(T, ids.ok)).toMatchObject({ status: 'enviada', tentativas: 1 });
-    expect(push.payloads.map((p) => JSON.parse(p))).toEqual([{ titulo: 'NutriDebby', corpo: 'Notificações ativadas ✅', url: `http://localhost:3000/p/inicio?v=${T.tenantId}` }]);
+    expect(push.payloads.map((p) => JSON.parse(p))).toEqual([{ titulo: 'NutriDeby', corpo: 'Notificações ativadas ✅', url: `http://localhost:3000/p/inicio?v=${T.tenantId}` }]);
     expect(await situacao(T, ids.arq)).toMatchObject({ status: 'ignorada', motivoIgnorada: 'paciente_inativo' });
     expect(await situacao(T, ids.sem)).toMatchObject({ status: 'ignorada', motivoIgnorada: 'sem_inscricao' });
   });
@@ -495,7 +495,7 @@ describe('Plano 23 (T10): a mensagem de aniversário no envio (RN-431, RN-432, R
     expect(await linha(T, n.id)).toMatchObject({ status: 'enviada' });
     const [e] = d.transport.enviados;
     expect(e).toMatchObject({ to: ana.email, subject: 'Uma mensagem da sua nutricionista', idempotencyKey: `notificacao:${n.id}:sem-consulta` });
-    expect(e.text.split('\n\n').slice(0, 2)).toEqual(['Feliz aniversário, Bia! Débora Silva deseja a você um novo ano com muita saúde.', 'Mensagem enviada pelo NutriDebby a pedido de Débora Silva.']);
+    expect(e.text.split('\n\n').slice(0, 2)).toEqual(['Feliz aniversário, Bia! Débora Silva deseja a você um novo ano com muita saúde.', 'Mensagem enviada pelo NutriDeby a pedido de Débora Silva.']);
     const token = /\/aniversario\/sair\/([A-Za-z0-9_-]{66})$/.exec(e.text)![1];
     expect(lerLinkDeSaida(token)).toEqual({ tenantId: T.tenantId, patientId: ana.id });
     expect(e.headers).toEqual({ 'List-Unsubscribe': `<http://localhost:3000/api/aniversario/sair/${token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });

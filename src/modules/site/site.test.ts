@@ -128,7 +128,7 @@ describe('site profissional — módulo (RN-560 a RN-569)', () => {
     expect([...(await linha(T)).chamada!].length).toBe(80);
   });
 
-  it('RN-564: o host de cada rede; https obrigatório; "Outro site" recusa o host do NutriDebby', async () => {
+  it('RN-564: o host de cada rede; https obrigatório; "Outro site" recusa o host do NutriDeby', async () => {
     const T = await novoTenant(app.db);
     const casos: [Partial<EntradaDoSite['links']>, Record<string, string>][] = [
       [{ linkInstagram: 'https://exemplo.com/perfil' }, { linkInstagram: 'Informe um endereço do Instagram (https://www.instagram.com/…).' }],
@@ -139,7 +139,7 @@ describe('site profissional — módulo (RN-560 a RN-569)', () => {
       [{ linkInstagram: 'http://www.instagram.com/x' }, { linkInstagram: MSG_SITE.linkHttps }],
       [{ linkSite: 'https://meu site.com' }, { linkSite: MSG_SITE.linkHttps }],
       [{ linkSite: `https://exemplo.com/${'a'.repeat(200)}` }, { linkSite: MSG_SITE.maximoCaracteres(200) }],
-      [{ linkSite: 'https://localhost:3000/n/outra' }, { linkSite: MSG_SITE.linkDoNutriDebby }],
+      [{ linkSite: 'https://localhost:3000/n/outra' }, { linkSite: MSG_SITE.linkDoNutriDeby }],
     ];
     for (const [l, esperado] of casos) expect(await recusa(salvarSite(T.ctx, entrada({ links: links(l) }), deps))).toEqual(esperado);
     expect(await linha(T)).toBeUndefined();

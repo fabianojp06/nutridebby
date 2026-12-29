@@ -13,7 +13,7 @@ import { destinatarioDoUltimo, esperarEmail, primeiroLink } from './mailpit';
  * equipe.spec da T11b.
  */
 const CONSULTORIO = 'Consultório Equipe Nova E2E';
-const ASSUNTO = `Convite para a equipe de ${CONSULTORIO} no NutriDebby`;
+const ASSUNTO = `Convite para a equipe de ${CONSULTORIO} no NutriDeby`;
 const SENHA = 'Recepcao2026segura';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -32,7 +32,7 @@ test('a pessoa da recepção abre o convite, aceita o termo, cria a senha, confi
   // só o convite enviado pelo worker desta execução (E2E_INICIO: playwright.config.ts), não o de uma execução anterior
   const para = await destinatarioDoUltimo(ASSUNTO, { depoisDe: new Date(process.env.E2E_INICIO!) });
   const email = await esperarEmail(para, { assunto: ASSUNTO });
-  expect(email.texto).toContain(`convidou você para a equipe de recepção de ${CONSULTORIO} no NutriDebby. Crie sua senha pelo link abaixo em até 72 horas.`);
+  expect(email.texto).toContain(`convidou você para a equipe de recepção de ${CONSULTORIO} no NutriDeby. Crie sua senha pelo link abaixo em até 72 horas.`);
   const link = new URL(primeiroLink(email.texto, '/convite/'));
 
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { 'x-forwarded-for': '10.9.36.40' } });

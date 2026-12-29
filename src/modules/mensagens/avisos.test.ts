@@ -205,7 +205,7 @@ describe('Plano 25 — no envio do motor (RN-456, RN-457; CH-D62; US-445)', () =
   /** Tudo vencido: o motor roda no dia seguinte (o push e o e-mail já passaram do horário, qualquer que seja a hora do teste). */
   const amanha = () => new Date(Date.now() + 36 * 3_600_000);
 
-  it('US-445: push "Você tem uma nova mensagem." (título NutriDebby, toque em /p/mensagens do consultório) e o e-mail fixo, sem o texto', async () => {
+  it('US-445: push "Você tem uma nova mensagem." (título NutriDeby, toque em /p/mensagens do consultório) e o e-mail fixo, sem o texto', async () => {
     const T = await consultorio();
     const c = await pacienteDoChat(app.db, T, { nome: 'Ana Souza Lima' });
     await comAparelho(T, c);
@@ -217,7 +217,7 @@ describe('Plano 25 — no envio do motor (RN-456, RN-457; CH-D62; US-445)', () =
       ['email', 'enviada'],
       ['push', 'enviada'],
     ]);
-    expect(push.payloads.map((p) => JSON.parse(p))).toEqual([{ titulo: 'NutriDebby', corpo: 'Você tem uma nova mensagem.', url: `http://localhost:3000/p/mensagens?v=${T.tenantId}` }]);
+    expect(push.payloads.map((p) => JSON.parse(p))).toEqual([{ titulo: 'NutriDeby', corpo: 'Você tem uma nova mensagem.', url: `http://localhost:3000/p/mensagens?v=${T.tenantId}` }]);
     const [e] = d.transport.enviados;
     expect(e.subject).toBe('Você tem uma nova mensagem');
     expect(e.text).toBe(`Olá, Ana! Você tem uma nova mensagem de Débora Nutricionista no app. Para ler, entre no app: http://localhost:3000/p/mensagens?v=${T.tenantId}`);
@@ -298,7 +298,7 @@ describe('Plano 25 — aviso à nutricionista no envio do paciente (RN-458; CH-D
     expect(emails).toEqual([{ tipo: 'aviso_mensagens_nutri', para: emailDaNutri(T), link: 'http://localhost:3000/painel/mensagens?filtro=nao-lidas' }]);
     const r = renderEmail(emails[0]);
     expect(r.subject).toBe('Mensagens novas de pacientes');
-    expect(r.text).toBe('Você tem mensagens novas de pacientes no NutriDebby. Para ler, entre no painel: http://localhost:3000/painel/mensagens?filtro=nao-lidas');
+    expect(r.text).toBe('Você tem mensagens novas de pacientes no NutriDeby. Para ler, entre no painel: http://localhost:3000/painel/mensagens?filtro=nao-lidas');
     for (const parte of [r.subject, r.text, r.html]) expect(parte).not.toMatch(/Ana|Beatriz|Souza|Lima|banana|suplemento/);
   });
 

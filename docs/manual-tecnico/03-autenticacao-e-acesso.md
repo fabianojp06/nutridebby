@@ -1,6 +1,6 @@
 # 3. Autenticação, sessões e autorização
 
-Este capítulo descreve como alguém entra no NutriDebby, quanto tempo a sessão vale, o que cada papel pode abrir e como os convites, os aceites (DPA e termo) e a suspensão de conta mexem nisso.
+Este capítulo descreve como alguém entra no NutriDeby, quanto tempo a sessão vale, o que cada papel pode abrir e como os convites, os aceites (DPA e termo) e a suspensão de conta mexem nisso.
 
 Fonte de verdade: o código. Cada afirmação cita o arquivo e a linha ou a função. Decisões vêm dos planos em `docs/superpowers/plans/` (o número do plano e da decisão aparece entre parênteses). As divergências entre spec e código estão no fim.
 
@@ -80,7 +80,7 @@ Pontos que importam:
 | `advanced.database.generateId` | `'uuid'` | 181 | PK uuid v4 (Plano 01, desvios) |
 | `advanced.ipAddress.trustedProxies` | `TRUSTED_PROXIES` | 182 | IP real atrás do Traefik |
 | `hooks.before` | login da equipe sem "lembrar de mim", Turnstile, 2FA da web e política de senha | 184-223 | P12-14, INT-06, RN-145 e US-002 |
-| `plugins` | `twoFactor({ issuer: 'NutriDebby' })`, `nextCookies()` | 224 | 2FA e cookies em Server Actions |
+| `plugins` | `twoFactor({ issuer: 'NutriDeby' })`, `nextCookies()` | 224 | 2FA e cookies em Server Actions |
 
 `TRUSTED_PROXIES` é obrigatória quando `NODE_ENV=production`; sem ela o processo não sobe (`src/env.ts:174-179`), porque o limite de tentativas viraria um balde só para todo mundo.
 
@@ -342,7 +342,7 @@ e `papeis-fora-do-painel.test.ts` ([§7.4.3](07-testes-qualidade-e-processo.md#7
 | Tela | Guarda | Texto |
 |---|---|---|
 | "Sem permissão" (`/painel/sem-permissao`) | `requireEquipe`; a nutricionista vai ao Início | "Esta página é só da nutricionista." (`?motivo=nutri`, e qualquer motivo fora da lista) ou "Você não tem permissão para o Financeiro. Peça à nutricionista." (`?motivo=financeiro`), com o link "Voltar ao início" |
-| "Contrato do consultório pendente" (`/painel/contrato-pendente`) | `requireEquipe` com `permitirDpaPendente`; com o DPA em dia, o Início; a nutricionista vai ao aceite | "O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDebby." (o "Sair" fica no cabeçalho mínimo do layout) |
+| "Contrato do consultório pendente" (`/painel/contrato-pendente`) | `requireEquipe` com `permitirDpaPendente`; com o DPA em dia, o Início; a nutricionista vai ao aceite | "O contrato de tratamento de dados do consultório precisa ser aceito pela nutricionista. Peça para ela entrar no NutriDeby." (o "Sair" fica no cabeçalho mínimo do layout) |
 | "Acesso desativado" (`/conta/acesso-desativado`, fora do painel) | `requireUserComTenant` com os quatro papéis; quem não é a recepção desativada vai à própria home | "Seu acesso a este consultório foi desativado. Fale com a nutricionista." ou, com a linha ativa e sem o aceite do termo, "Seu acesso ainda não foi liberado: falta aceitar o Termo de confidencialidade da equipe. Fale com a nutricionista."; botão "Sair" |
 
 ### Admin
@@ -574,7 +574,7 @@ A Server Action (`src/app/convite/[token]/actions.ts`) faz login automático com
 Criado pela nutricionista na Equipe (`convidarRecepcao`/`reenviarConviteRecepcao`, `src/modules/plataforma/equipe.ts`,
 [§4.1.1](04-modulos-clinicos.md#equipe-do-consultório-plano-26-rn-499-a-rn-503)): a conta `recepcao` nasce sem senha e o convite usa o mesmo `criarConvite`, agora com o alvo
 obrigatório (`{ tipo: 'nutri' }` ou `{ tipo: 'recepcao', tenantId }`, `convites.ts:37-49`), 72 h, e o e-mail
-`convite_recepcao` ("Convite para a equipe de {consultório} no NutriDebby", botão "Criar minha senha"). O link é o mesmo
+`convite_recepcao` ("Convite para a equipe de {consultório} no NutriDeby", botão "Criar minha senha"). O link é o mesmo
 `/convite/<token>`; o **tipo do convite no banco** (nunca o formulário) decide a tela e o aceite:
 
 - `inspecionarConvite` aceita `nutri` e `recepcao`; o convite da recepção só vale para a conta `recepcao` do mesmo
@@ -902,7 +902,7 @@ Só os nomes. Os valores ficam no Easypanel.
 
 ## 3.19 OAuth do Google Agenda e o refresh token (Plano 29, PR 3)
 
-O Google Agenda usa o fluxo de código com PKCE S256 e os escopos `openid`, `email` e `calendar.app.created` (só as agendas que o NutriDebby cria).
+O Google Agenda usa o fluxo de código com PKCE S256 e os escopos `openid`, `email` e `calendar.app.created` (só as agendas que o NutriDeby cria).
 O `state` é um nonce de 32 bytes e o verificador vai num cookie `__Host-nd-google` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, 10 min),
 **selado** com a finalidade `google-oauth-estado` e amarrado a consultório e usuária; o retorno apaga o cookie sempre. O refresh token fica
 selado (`sealSecret`, finalidade `google-agenda-refresh:{tenantId}`: outro consultório não o abre) e só `src/modules/google-agenda/token.ts` lê a

@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Plano 28 (site profissional, opiniões, Início em cartões e busca)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" (Claude Docs) e na Central de
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" (Claude Docs) e na Central de
 Ajuda (artefato HTML). O guardião não edita o documento nem publica a Central; **nada foi publicado**. Conferido contra
 a `main` depois dos PRs #98 (Início em registro e busca), #99 (site e opiniões) e #103 (Fase B: recepção na busca,
 "Onde atendo", cartões de Tarefas e Mensagens, telas e modelos novos na busca), em 06/12/2026. Os textos entre aspas são

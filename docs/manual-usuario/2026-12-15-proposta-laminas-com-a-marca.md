@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — Lâminas educativas com a marca (PD-136, fase 1)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda; **nada foi publicado**. O guia "Conteúdos" da nutricionista (`src/modules/ajuda/conteudo.ts`) **não** foi alterado neste PR: o PR #136 está mudando esse guia (versão 2), e o item da lâmina entra depois, com o texto abaixo. A tela tem um texto de ajuda curto próprio.
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda; **nada foi publicado**. O guia "Conteúdos" da nutricionista (`src/modules/ajuda/conteudo.ts`) **não** foi alterado neste PR: o PR #136 está mudando esse guia (versão 2), e o item da lâmina entra depois, com o texto abaixo. A tela tem um texto de ajuda curto próprio.
 
 ## Conteúdos > "Criar lâmina com a marca"
 

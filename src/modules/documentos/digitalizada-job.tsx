@@ -30,7 +30,7 @@ export async function renderizarDigitalizada(d: { paginas: { dados: Buffer; form
   // (DEP-E7, EP-D34): obrigatório, vindo do `switch` de `rotuloDoTipo` — sem "Receita" por falta nem `undefined`
   const titulo = d.titulo;
   return renderToBuffer(
-    <Document title={`${titulo} (digitalizada)`} creator="NutriDebby" producer="NutriDebby">
+    <Document title={`${titulo} (digitalizada)`} creator="NutriDeby" producer="NutriDeby">
       {d.paginas.map((p, i) => (
         <Page key={i} size="A4" style={{ padding: 24, paddingBottom: 72 }}>
           {/* eslint-disable-next-line jsx-a11y/alt-text -- o Image do @react-pdf não é <img> */}

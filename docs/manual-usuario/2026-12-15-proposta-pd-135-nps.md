@@ -1,6 +1,6 @@
 # Manual do usuário e Central de Ajuda — PD-135 (pesquisa de satisfação, NPS)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDebby — Manual do sistema" e na Central de Ajuda. **Nada foi
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda. **Nada foi
 publicado.** Os textos entre aspas são os da tela (`MSG_NPS`, `src/modules/nps/constantes.ts`). Guias que subiram: Relatórios
 (versão 3), Configurações (versão 19) e o do app do paciente (versão 12).
 

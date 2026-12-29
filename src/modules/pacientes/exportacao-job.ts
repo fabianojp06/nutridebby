@@ -1520,7 +1520,7 @@ export async function gerarExportacao(
     );
     const pdf = await (deps.renderizar ?? renderizarProntuario)(
       dados,
-      tenant?.nomeExibicao ?? 'NutriDebby',
+      tenant?.nomeExibicao ?? 'NutriDeby',
     );
     const zip = zipSync({
       'dados.json': strToU8(JSON.stringify(dados, null, 2)),
