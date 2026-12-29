@@ -115,6 +115,7 @@ Decididas depois da revisão independente do documento; cada uma é uma proposta
 12. **Nota fiscal é requisito para ligar a cobrança real.** Se o Asaas não atender a prefeitura da empresa, o dono emite pelo contador e a cobrança real só liga depois de resolver.
 13. **"Primeira semana só avisando" é uma janela global:** o motor só bloqueia a partir de (data em que o dono liga a cobrança + 7 dias); antes disso só avisa. Existe também uma chave global para o dono manter o bloqueio desligado por mais tempo.
 14. **Resumo diário e pedido de OK da eliminação** vão para **todos os admins** da plataforma. Basta o OK de um admin, e a confirmação registra quem e quando.
+15. **Reembolso nos 7 primeiros dias:** ao estornar no Asaas, o sistema registra o estorno, cancela a assinatura e a conta entra direto em `so_exportar`, sem esperar o fim do período (a confirmar pelo dono).
 
 ## 13. O que fica para quem constrói
 Modelagem das tabelas e migrations (padrão "expandir" do projeto); inventário das conferências de recurso existentes e a ordem de migração para o ponto único; desenho dos webhooks do Asaas (autenticação, idempotência, ordem de eventos); cálculo do proporcional e das parcelas; configuração de nota fiscal no Asaas; textos dos e-mails e da faixa; testes (máquina de estados como função pura, com relógio simulado); exportação completa do consultório (tamanho, fila, expiração do arquivo).
