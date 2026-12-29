@@ -98,11 +98,22 @@ Em Configurações, para a nutricionista: plano atual e o que inclui; uso de pac
 **Entrega 2 — Motor de estados, só avisando.** Tarefa diária, estados, avisos por e-mail e faixa, resumo diário, estado "só exportar" e exportação completa, tudo **sem bloquear ninguém** (modo "só avisa"). **Aceite:** simulação de uma conta passando por todos os estados em teste automatizado e num consultório de teste; avisos saem nos dias certos.
 **Entrega 3 — Asaas e bloqueio real.** Integração (primeiro **sandbox**, depois produção), webhooks, parcelas no anual, nota fiscal, troca de plano com proporcional, e então o bloqueio automático liga (depois da semana só avisando). **Aceite:** ciclo completo no sandbox (teste → pago → atraso → só exportar → pago de novo); webhook repetido não cobra nem libera duas vezes.
 
-## 12. Decisões que foram do assistente (o dono pode corrigir)
-- O anual segue a mesma regra de troca de plano do mensal.
-- Desenho dos estados e nomes (`teste`, `ativa`, `em_atraso`, `so_exportar`, `encerrada`, `isenta`, `pausada`).
-- Avisos: teste nos dias 20, 27 e 30; atraso nos dias 1, 3 e 6; exportação nos dias 23 e 29 (o dono aprovou o conjunto "automatizar com as três travas").
-- A virada do teste às 00:00 de Brasília.
+## 12. Decisões do assistente (o dono pode corrigir)
+Decididas depois da revisão independente do documento; cada uma é uma proposta, não algo que o dono disse.
+1. **Anual = mensal na troca de plano:** subir na hora com proporcional; descer só na renovação.
+2. **Nomes dos estados:** `teste`, `ativa`, `em_atraso`, `so_exportar`, `encerrada`, `isenta`, `pausada`.
+3. **Contagem de dias:** o dia do início é o dia 0; o teste termina às 00:00 (Brasília) do 31º dia depois do início (30 dias completos). Avisos do teste nos dias 20, 27 e 30; do atraso nos dias 1, 3 e 6; da exportação nos dias 23 e 29. Cada aviso sai **uma vez** (fica registrado). Se a tarefa diária ficar parada, ao voltar ela manda o aviso que faltou uma vez só e **nunca avança dois estados no mesmo dia**.
+4. **Horário do motor:** 08:00 de Brasília, todos os dias.
+5. **Cobrança:** cartão = assinatura recorrente do Asaas; PIX e boleto = cobrança gerada pelo sistema 10 dias antes do vencimento do período, com aviso por e-mail. A tolerância de 7 dias conta **a partir do vencimento**. Para não bloquear quem já pagou: o PIX confirma na hora; se há um **boleto emitido e ainda dentro do prazo**, o bloqueio espera o vencimento dele **mais 3 dias úteis** de compensação.
+6. **Troca de plano e pagamento:** o upgrade passa a valer quando o pagamento da **diferença** é confirmado (cobrança avulsa; à vista no PIX e no boleto, até 3x no cartão). Enquanto houver cobrança de troca pendente, o sistema não aceita outra troca.
+7. **Recursos e plano:** o que não estiver na tabela da seção 2 fica **liberado em todos os planos**. Recurso fora do plano aparece **bloqueado, com convite para subir de plano** (não some e não devolve erro). O mapeamento recurso → plano é feito na Entrega 1, numa tabela que o dono revisa no PR. A liberação jurídica da IA segue valendo por cima.
+8. **Escolher o Essencial com mais de 30 pacientes ativos:** o sistema só confirma quando a conta couber (arquivando), mostrando a lista.
+9. **Pausada e isenta:** `isenta` nunca bloqueia nem cobra. `pausada` **congela os prazos** (guarda os dias que restam) e **reabre o uso** se a conta estava em atraso ou em "só exportar". Quem marcou e quando fica registrado.
+10. **Conta nova que nunca aceita o convite:** não entra em teste. O convite segue com a validade que já tem (72 h) e pode ser reenviado, sem consumir o teste.
+11. **Exportação completa (versão 1):** o mesmo conteúdo da exportação por paciente, para **todos** os pacientes, em lote, mais a agenda e o financeiro do consultório em planilha. Cada download fica registrado em auditoria. Arquivo único fica para depois.
+12. **Nota fiscal é requisito para ligar a cobrança real.** Se o Asaas não atender a prefeitura da empresa, o dono emite pelo contador e a cobrança real só liga depois de resolver.
+13. **"Primeira semana só avisando" é uma janela global:** o motor só bloqueia a partir de (data em que o dono liga a cobrança + 7 dias); antes disso só avisa. Existe também uma chave global para o dono manter o bloqueio desligado por mais tempo.
+14. **Resumo diário e pedido de OK da eliminação** vão para **todos os admins** da plataforma. Basta o OK de um admin, e a confirmação registra quem e quando.
 
 ## 13. O que fica para quem constrói
 Modelagem das tabelas e migrations (padrão "expandir" do projeto); inventário das conferências de recurso existentes e a ordem de migração para o ponto único; desenho dos webhooks do Asaas (autenticação, idempotência, ordem de eventos); cálculo do proporcional e das parcelas; configuração de nota fiscal no Asaas; textos dos e-mails e da faixa; testes (máquina de estados como função pura, com relógio simulado); exportação completa do consultório (tamanho, fila, expiração do arquivo).
