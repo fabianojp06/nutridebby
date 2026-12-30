@@ -1,3 +1,4 @@
+import { ehLimiteDePacientes, MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, type Db } from '@/db/client';
@@ -102,6 +103,8 @@ function validar(
 }
 
 function comoDuplicado(err: unknown): never {
+  // Planos e Cobrança (E1-04): o 31º ativo do Essencial — o gatilho decide, aqui só vira a mensagem do formulário
+  if (ehLimiteDePacientes(err)) throw new PacienteError({ geral: MENSAGEM_LIMITE_PACIENTES });
   const indice = uniqueViolation(err);
   if (indice === 'patients_tenant_email_unique') throw new PacienteError({ email: MSG_PACIENTE.emailDuplicado });
   // D23: a pré-checagem sob trava (`gravarCadastro`) evita este caminho; o índice é a última defesa

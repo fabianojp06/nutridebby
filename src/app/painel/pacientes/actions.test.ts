@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { revalidatePath } from 'next/cache';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/pacientes';
@@ -7,6 +7,8 @@ import { closeDb, getDb } from '@/db/client';
 import { patientCadastro, patients } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
+import { definirAssinaturaDeTeste } from '../../../../test/planos';
+import { MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 import { CAMPOS_DO_CADASTRO, MSG_CADASTRO } from '@/modules/pacientes/cadastro';
 import { reenviarConvitePaciente, situacaoDoAcesso } from '@/modules/pacientes/convite-paciente';
 
@@ -191,3 +193,54 @@ describe('arquivar e reativar pela lista (Plano 18, RN-273, D26)', () => {
     expect(await statusDe(A, doA.id)).toBe('ativo');
   });
 });
+
+describe('limite de 30 ativos do Essencial (E1-04, Review Focus 2)', () => {
+  const daLista = (id: string) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ id, aba: 'inativos', busca: '', etiqueta: '', ordem: 'nome' })) f.set(k, v);
+    return f;
+  };
+  async function noLimite(estado: 'ativa' | 'isenta', ativos: number): Promise<TenantDeTeste> {
+    const T = await consultorio();
+    if (estado === 'ativa') await definirAssinaturaDeTeste(db, T.tenantId, 'ativa', 'essencial');
+    const marca = randomUUID().slice(0, 8);
+    await withTenant(
+      T.ctx,
+      (tx) =>
+        tx.execute(sql`insert into patients (tenant_id, nome, data_nascimento, sexo, email)
+          select ${T.tenantId}, 'Paciente ' || g, '1990-01-01', 'F', 'l' || g || '-' || ${marca} || '@ex.com' from generate_series(1, ${ativos}::int) g`),
+      db,
+    );
+    return T;
+  }
+  const statusDe = async (T: TenantDeTeste, id: string) =>
+    (await withTenant(T.ctx, (tx) => tx.select({ status: patients.status }).from(patients).where(eq(patients.id, id)), db))[0]?.status;
+
+  it('reativar pela lista com 30 ativos: nada muda e a volta leva aviso=limite (sem ok)', async () => {
+    const T = await noLimite('ativa', 30);
+    const x = await novoPaciente(db, T.ctx, { status: 'arquivado' });
+    const msg = await destino(reativarDaListaAction(daLista(x.id)));
+    const u = new URL(msg!.replace(/^redirect /, ''), 'http://x');
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ aba: 'inativos', aviso: 'limite' });
+    expect(u.searchParams.get('ok')).toBeNull();
+    expect(u.searchParams.get('r')).toMatch(/^[0-9a-f]{8}$/);
+    expect(await statusDe(T, x.id)).toBe('arquivado');
+  });
+
+  it('criarPacienteAction com 30 ativos devolve a mensagem do limite em erros.geral, com o que foi digitado', async () => {
+    const T = await noLimite('ativa', 30);
+    const r = await criarPacienteAction({}, formulario());
+    expect(r.erros).toEqual({ geral: MENSAGEM_LIMITE_PACIENTES });
+    expect(r.valores).toBeDefined();
+    expect(await withTenant(T.ctx, (tx) => tx.select().from(patients), db)).toHaveLength(30);
+  });
+
+  it('conta isenta com 30 ativos: reativar e criar passam', async () => {
+    const T = await noLimite('isenta', 30);
+    const x = await novoPaciente(db, T.ctx, { status: 'arquivado' });
+    expect(params31(await destino(reativarDaListaAction(daLista(x.id))))).toMatchObject({ ok: 'reativado' });
+    expect(await statusDe(T, x.id)).toBe('ativo');
+    expect(await destino(criarPacienteAction({}, formulario()))).toMatch(/^redirect \/painel\/pacientes\//);
+  });
+});
+const params31 = (msg: string | null) => Object.fromEntries(new URL(msg!.replace(/^redirect /, ''), 'http://x').searchParams);
