@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cpfDeTeste, hostDoBanco, manhaDeBrasilia, recusaDoAmbiente } from '../scripts/cobranca-sandbox';
 
-const OK = { DATABASE_URL: 'postgres://u:s@127.0.0.1:54329/nutri', ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: 'chave-so-de-teste' };
+const OK = { DATABASE_URL: 'postgres://u:s@127.0.0.1:54329/nutri', ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: 'chave-so-de-teste', ASAAS_WEBHOOK_TOKEN: 'token-so-de-teste' };
 
 describe('cobranca-sandbox: as recusas do ambiente', () => {
   it('aceita o banco local com o sandbox e a chave', () => {
@@ -17,6 +17,10 @@ describe('cobranca-sandbox: as recusas do ambiente', () => {
 
   it('recusa ASAAS_AMBIENTE diferente de sandbox', () => {
     for (const a of ['producao', 'Sandbox', '', undefined]) expect(recusaDoAmbiente({ ...OK, ASAAS_AMBIENTE: a })).toMatch(/ASAAS_AMBIENTE/);
+  });
+
+  it('recusa sem o token do webhook, antes de criar qualquer coisa no sandbox (a parte 1 passa o pagamento pelo webhook local)', () => {
+    expect(recusaDoAmbiente({ ...OK, ASAAS_WEBHOOK_TOKEN: undefined })).toMatch(/ASAAS_WEBHOOK_TOKEN/);
   });
 
   it('recusa sem a chave, com o simulador (ASAAS_BASE_TESTE) e em produção', () => {
