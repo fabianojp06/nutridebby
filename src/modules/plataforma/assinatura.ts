@@ -102,7 +102,7 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
       let pausaDias: number | null = null;
       if (estado === 'pausada') {
         if (doCiclo) {
-          const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef };
+          const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef, renovacaoCancelada: false };
           pausaDe = t.estado;
           pausaDias = Math.max(0, diaDoCiclo(s, hojeNoFuso(FUSO_DA_COBRANCA, agora)));
           plano ??= t.plano;

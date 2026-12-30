@@ -37,7 +37,7 @@ export default async function ExportacaoCompletaPage({ searchParams }: PageProps
   const ultima = await ultimaExportacaoCompleta(ctx);
   const tema = ehTema(data.user.tema) ? data.user.tema : 'sistema';
   const soExportar: SituacaoDoCiclo | null =
-    acesso === 'so_exportar' && tenant.assinaturaEstadoEm ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null } : null;
+    acesso === 'so_exportar' && tenant.assinaturaEstadoEm ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null, renovacaoCancelada: false } : null;
   const ultimoDia = soExportar ? ultimoDiaDoEstado(soExportar) : null;
   const ate = ultimoDia ? formatarData(ultimoDia) : null;
   return (

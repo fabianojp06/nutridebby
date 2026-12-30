@@ -9,11 +9,11 @@ const INICIO = '2027-03-01';
 const EM = new Date('2027-03-01T15:00:00Z'); // 12:00 em Brasília
 const dia = (n: number) => new Date(Date.UTC(2027, 2, 1 + n)).toISOString().slice(0, 10);
 const vazio = new Set<TipoDeAviso>();
-const LIBERADO = { bloqueioLiberado: true };
-const SEGURADO = { bloqueioLiberado: false };
+const LIBERADO = { bloqueioLiberado: true, compensacaoAte: null };
+const SEGURADO = { bloqueioLiberado: false, compensacaoAte: null };
 
 function s(estado: EstadoAssinatura, extra: Partial<SituacaoDoCiclo> = {}): SituacaoDoCiclo {
-  return { estado, estadoEm: EM, periodoFim: null, cicloRef: null, ...extra };
+  return { estado, estadoEm: EM, periodoFim: null, cicloRef: null, renovacaoCancelada: false, ...extra };
 }
 
 describe('diaDoCiclo', () => {
@@ -129,6 +129,50 @@ describe('proximoPasso — ativa e estados parados', () => {
   it.each(['encerrada', 'isenta', 'pausada'] as const)('%s não faz nada', (estado) => {
     expect(proximoPasso(s(estado, { periodoFim: '2020-01-01' }), dia(90), LIBERADO, vazio))
       .toEqual({ para: null, bloqueante: false, seguradaPeloModo: null, aviso: null, pulados: [] });
+  });
+});
+
+// E3-02: renovação cancelada e compensação do boleto
+describe('proximoPasso — renovação cancelada (E3)', () => {
+  const sit = s('ativa', { periodoFim: '2027-03-10', renovacaoCancelada: true });
+  it('ativa com a renovação cancelada, vencida ontem, bloqueio liberado → so_exportar (bloqueante)', () => {
+    expect(proximoPasso(sit, '2027-03-11', LIBERADO, vazio)).toMatchObject({ para: 'so_exportar', bloqueante: true, seguradaPeloModo: null });
+  });
+  it('sem a liberação fica segurada no so_exportar', () => {
+    expect(proximoPasso(sit, '2027-03-11', SEGURADO, vazio)).toMatchObject({ para: null, bloqueante: true, seguradaPeloModo: 'so_exportar' });
+  });
+  it('no último dia do período não faz nada', () => {
+    expect(proximoPasso(sit, '2027-03-10', LIBERADO, vazio).para).toBeNull();
+  });
+  it('sem a marca → em_atraso, como na E2', () => {
+    expect(proximoPasso({ ...sit, renovacaoCancelada: false }, '2027-03-11', LIBERADO, vazio)).toMatchObject({ para: 'em_atraso', bloqueante: false });
+  });
+});
+
+describe('proximoPasso — compensação do boleto (E3)', () => {
+  const atraso = s('em_atraso', { periodoFim: '2027-02-20', estadoEm: new Date('2027-02-21T15:00:00Z') });
+  it('em_atraso no dia 8 com compensacaoAte = hoje → para null, não segurada pelo modo', () => {
+    const p = proximoPasso(atraso, '2027-02-28', { bloqueioLiberado: true, compensacaoAte: '2027-02-28' }, vazio);
+    expect(p.para).toBeNull();
+    expect(p.seguradaPeloModo).toBeNull();
+    expect(p.aviso).toBe('atraso_6');
+  });
+  it('também sem a liberação a compensação vale (não vai ao resumo como segurada)', () => {
+    const p = proximoPasso(atraso, '2027-02-28', { bloqueioLiberado: false, compensacaoAte: '2027-02-28' }, vazio);
+    expect(p.para).toBeNull();
+    expect(p.seguradaPeloModo).toBeNull();
+  });
+  it('com compensacaoAte ontem → so_exportar', () => {
+    expect(proximoPasso(atraso, '2027-02-28', { bloqueioLiberado: true, compensacaoAte: '2027-02-27' }, vazio).para).toBe('so_exportar');
+  });
+  it('teste no dia 31 com compensação futura → para null', () => {
+    const p = proximoPasso(s('teste'), dia(31), { bloqueioLiberado: true, compensacaoAte: dia(33) }, vazio);
+    expect(p.para).toBeNull();
+    expect(p.seguradaPeloModo).toBeNull();
+  });
+  it('não segura o so_exportar → encerrada nem a ativa → em_atraso', () => {
+    expect(proximoPasso(s('so_exportar'), dia(30), { bloqueioLiberado: true, compensacaoAte: dia(33) }, vazio).para).toBe('encerrada');
+    expect(proximoPasso(s('ativa', { periodoFim: '2027-03-10' }), '2027-03-11', { bloqueioLiberado: true, compensacaoAte: '2027-03-15' }, vazio).para).toBe('em_atraso');
   });
 });
 
