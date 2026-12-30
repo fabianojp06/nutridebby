@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Revisado em 30/12 pela revisão independente (4 críticos, 8 importantes).** Cada mudança está marcada com **(rev. N)**, em que N é o número do achado na seção "Achados da revisão e como ficaram", no fim. As escolhas que pedem a palavra do dono estão em "Decisões para o dono confirmar".
+> **Revisado em 30/12 pela revisão independente (4 críticos, 8 importantes).** Cada mudança está marcada com **(rev. N)**, em que N é o número do achado na seção "Achados da revisão e como ficaram", no fim. As escolhas que pedem a palavra do dono estão em "Decisões para o dono confirmar" (aprovadas pelo dono em 30/12, 11:09).
 
 **Goal:** a nutricionista paga o NutriDeby dentro do sistema (cartão, PIX ou boleto, pelo Asaas, com nota fiscal), troca de plano com o proporcional, cancela a renovação e vê o histórico. Cada pagamento confirmado move a assinatura sozinho (reabre a conta em "só exportar"), e o dono liga o bloqueio automático depois da semana só avisando.
 
@@ -516,6 +516,8 @@ A integração (fase D do padrão do workflow) resolve os conflitos e roda o lin
 - Se o Easypanel guarda o `$` do começo da chave.
 
 ## Decisões para o dono confirmar
+
+> **Aprovadas pelo dono em 30/12/2026, 11:09 (Brasília): as 6 recomendações abaixo valem como estão.**
 
 Cada linha traz a pergunta, a recomendação que já está no plano e o custo. Sem resposta, o plano segue com a recomendação.
 
