@@ -368,6 +368,70 @@ describe('iniciarPagamento: cartão mensal e a assinatura do Asaas (rev. 1, 2 e 
   });
 });
 
+describe('iniciarPagamento: a cobrança aberta já paga no Asaas (revisão final)', () => {
+  it('cartão mensal: a fatura da assinatura paga antes do webhook e o pedido de novo → recusa clara, nada apagado (a assinatura e a linha ficam para o webhook)', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'teste', comCliente: true });
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'cartao' }), deps(m))).toMatchObject({ ok: true });
+    const sub = (await contaNoBanco(T)).asaasAssinaturaId!;
+    const [l] = await linhas(T);
+    m.sim.pagar(l.asaasId!, HOJE);
+    m.sim.chamadas.length = 0;
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'cartao' }), deps(m))).toEqual({ erro: M.pagamentoJaRecebido });
+    expect(chamadas(m, 'DELETE', '/')).toHaveLength(0);
+    expect(chamadas(m, 'POST', '/')).toHaveLength(0);
+    expect(m.sim.assinatura(sub)?.deleted).toBe(false);
+    expect((await contaNoBanco(T)).asaasAssinaturaId).toBe(sub);
+    expect((await linhas(T)).map((x) => [x.id, x.status])).toEqual([[l.id, 'pendente']]);
+  });
+
+  it('cartão mensal: a cobrança `agendada` da assinatura gravada já debitada no Asaas também segura o pedido novo', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'em_atraso', plano: 'consultorio', periodoFim: '2027-03-05', ciclo: 'mensal', forma: 'cartao', comCliente: true });
+    const sub = await m.asaas.criarAssinatura({ clienteId: T.clienteId!, valorCentavos: 8990, proximoVencimento: '2027-03-05', descricao: 'renovação', referencia: randomUUID() });
+    await app.db.update(tenants).set({ asaasAssinaturaId: sub.id }).where(eq(tenants.id, T.tenantId));
+    const [marco] = (await m.asaas.cobrancasDaAssinatura(sub.id)).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    await withTenant(
+      { tenantId: T.tenantId, role: 'worker' },
+      (tx) =>
+        tx
+          .insert(cobrancas)
+          .values({ tenantId: T.tenantId, ambiente: m.ambiente, tipo: 'periodo', plano: 'consultorio', ciclo: 'mensal', forma: 'cartao', valorCentavos: 8990, vencimento: marco.vencimento, status: 'agendada', asaasId: marco.id, asaasAssinaturaId: sub.id }),
+      app.db,
+    );
+    m.sim.pagar(marco.id, HOJE);
+    m.sim.chamadas.length = 0;
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'cartao' }), deps(m))).toEqual({ erro: M.pagamentoJaRecebido });
+    expect(chamadas(m, 'DELETE', '/')).toHaveLength(0);
+    expect(m.sim.assinatura(sub.id)?.deleted).toBe(false);
+    expect((await contaNoBanco(T)).asaasAssinaturaId).toBe(sub.id);
+  });
+
+  it('PIX pago antes do webhook e o pedido de boleto → a mesma recusa clara, e o PIX continua a linha aberta', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'teste', comCliente: true });
+    expect(await iniciarPagamento(T.ctx, pedido(), deps(m))).toMatchObject({ ok: true });
+    const [pix] = await linhas(T);
+    m.sim.pagar(pix.asaasId!, HOJE);
+    m.sim.chamadas.length = 0;
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'boleto' }), deps(m))).toEqual({ erro: M.pagamentoJaRecebido });
+    expect(chamadas(m, 'DELETE', '/')).toHaveLength(0);
+    expect((await linhas(T)).map((x) => [x.forma, x.status])).toEqual([['pix', 'pendente']]);
+  });
+
+  it('o Asaas fora do ar na releitura: "tente de novo" e nada apagado', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'teste', comCliente: true });
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'cartao' }), deps(m))).toMatchObject({ ok: true });
+    const sub = (await contaNoBanco(T)).asaasAssinaturaId!;
+    m.sim.chamadas.length = 0;
+    m.sim.falharProxima('indisponivel');
+    expect(await iniciarPagamento(T.ctx, pedido({ forma: 'cartao' }), deps(m))).toEqual({ erro: M.tenteDeNovo });
+    expect(chamadas(m, 'DELETE', '/')).toHaveLength(0);
+    expect((await contaNoBanco(T)).asaasAssinaturaId).toBe(sub);
+  });
+});
+
 describe('ambiente do Asaas (Decisões 19 e 28; rev. 10 e 14)', () => {
   it('pagamentoLiberado: sem Asaas, falso; sandbox em produção, só os consultórios de teste; senão, verdadeiro', () => {
     const sandbox = { ambiente: 'sandbox' as const, apiKey: 'x', baseUrl: 'y' };

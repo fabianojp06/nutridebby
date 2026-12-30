@@ -42,6 +42,7 @@ export const MSG_COBRANCA = {
   escolhaInvalida: 'Confira o plano, o ciclo e a forma de pagamento.',
   naoPodePagarAgora: 'Não há cobrança a gerar para o consultório agora.',
   confirmando: 'Estamos confirmando a cobrança com o Asaas. Atualize esta página em alguns minutos.',
+  pagamentoJaRecebido: 'O Asaas já recebeu o pagamento desta cobrança. Estamos confirmando: atualize esta página em alguns minutos, sem pagar de novo.',
   recusada: 'O Asaas recusou a cobrança. Confira os dados e tente de novo.',
   tenteDeNovo: 'Não foi possível falar com o Asaas agora. Tente de novo em alguns minutos.',
   soANutricionista: 'Só a nutricionista responsável cuida do plano e da cobrança.',

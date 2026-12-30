@@ -2,7 +2,8 @@
  * Planos e Cobrança, Entrega 3 (E3-03; Decisões 1, 5, 6, 10, 21, 26, 27 e 28): o pedido de pagamento da tela "Plano e
  * cobrança" (`/conta/pagamento`). A assinatura continua no nosso banco; o Asaas só cobra.
  *
- * Ordem de um pedido: confere (papel, Asaas disponível para o consultório, escolha, parcelas, Essencial que cabe) → cria o
+ * Ordem de um pedido: confere (papel, Asaas disponível para o consultório, escolha, parcelas, Essencial que cabe) → relê no
+ * Asaas a cobrança aberta e as da assinatura gravada (paga e ainda não aplicada: recusa sem apagar nada) → cria o
  * cliente no Asaas se não houver um neste ambiente (o CPF/CNPJ vai só ao Asaas, nunca ao banco) → apaga a assinatura antiga
  * do cartão (Decisão 27) → cancela a cobrança `periodo` aberta (Decisão 10) → grava a linha `criando` (o índice
  * `cobrancas_uma_aberta` barra o pedido em dobro) → chama o Asaas com `referencia = cobrancas.id` → liga a linha (`pendente`,
@@ -29,7 +30,7 @@ import { configDoAsaas, type AmbienteAsaas, type ConfigAsaas } from './asaas/con
 import { ajustesParaOPlano } from './cabe';
 import { normalizarDocumento } from './documento';
 import { CICLOS, FORMAS, MAX_PARCELAS, precoDoCiclo, VENCIMENTO_DA_COBRANCA_IMEDIATA_DIAS, type Ciclo, type Forma } from './regras/periodo';
-import type { StatusDaCobranca } from './regras/status';
+import { statusDoAsaas, type StatusDaCobranca } from './regras/status';
 import { MSG_COBRANCA as M } from './textos';
 
 export type PedidoDePagamento = { plano: Plano; ciclo: Ciclo; forma: Forma; parcelas: number; documento?: string; nomeNaNota?: string };
@@ -276,6 +277,49 @@ async function apagarCobranca(asaas: ClienteAsaas, id: string): Promise<void> {
   }
 }
 
+/**
+ * (revisão final) Alguma cobrança que o pedido apagaria já foi paga no Asaas e ainda não foi aplicada aqui (o webhook não
+ * chegou)? Relê a `periodo` aberta e as linhas ainda não pagas da assinatura gravada (`agendada`, `pendente`, `vencida`).
+ * Paga → o pedido é recusado sem apagar nada: a assinatura e a linha ficam como estão, e o job do webhook (ou a conciliação)
+ * aplica o pagamento como de costume. Sem isto, apagar a assinatura antes faria o pagamento virar `duplicidade` (Decisão 27).
+ * `erro`: o Asaas não respondeu, nada é apagado.
+ */
+async function jaPagaNoAsaas(ctx: TenantContext, asaas: ClienteAsaas, ambiente: AmbienteAsaas, aberta: Linha | null, assinaturaId: string | null, db: Db): Promise<boolean | 'erro'> {
+  const aReler: Linha[] = aberta ? [aberta] : [];
+  if (assinaturaId) {
+    const daAssinatura = await withTenant(
+      ctx,
+      (tx) =>
+        tx
+          .select()
+          .from(cobrancas)
+          .where(and(eq(cobrancas.tenantId, ctx.tenantId), eq(cobrancas.ambiente, ambiente), eq(cobrancas.asaasAssinaturaId, assinaturaId), inArray(cobrancas.status, ['agendada', 'pendente', 'vencida']))),
+      db,
+    );
+    for (const l of daAssinatura) if (!aReler.some((a) => a.id === l.id)) aReler.push(l);
+  }
+  try {
+    for (const l of aReler) {
+      const doAsaas = l.asaasParcelamentoId ? await asaas.cobrancasDoParcelamento(l.asaasParcelamentoId) : l.asaasId ? [await lerOuNada(asaas, l.asaasId)] : [];
+      if (doAsaas.some((c) => c !== null && statusDoAsaas(c) === 'paga')) return true;
+    }
+  } catch (e) {
+    if (e instanceof ErroAsaas) return 'erro';
+    throw e;
+  }
+  return false;
+}
+
+/** 404: a cobrança não existe mais no Asaas (a assinatura apagada leva as pendentes), então não está paga. */
+async function lerOuNada(asaas: ClienteAsaas, id: string): Promise<CobrancaAsaas | null> {
+  try {
+    return await asaas.lerCobranca(id);
+  } catch (e) {
+    if (e instanceof ErroAsaas && e.tipo === 'nao_encontrado') return null;
+    throw e;
+  }
+}
+
 /** A linha `criando` ligada ao Asaas (`pendente`) ou levada a `falhou`, só se ainda estiver `criando`. */
 async function ligar(ctx: TenantContext, db: Db, id: string, c: CobrancaAsaas | null, assinaturaId: string | null = null): Promise<void> {
   const set = c
@@ -314,6 +358,11 @@ export async function iniciarPagamento(ctx: TenantContext, p: PedidoDePagamento,
   if (aberta?.status === 'criando') return { erro: M.confirmando };
 
   const mesmoAmbiente = t.asaasAmbiente === ambiente;
+  // (revisão final) antes de apagar qualquer coisa: o que seria apagado já foi pago no Asaas?
+  const paga = await jaPagaNoAsaas(ctx, asaas, ambiente, aberta, mesmoAmbiente ? t.asaasAssinaturaId : null, db);
+  if (paga === 'erro') return { erro: M.tenteDeNovo };
+  if (paga) return { erro: M.pagamentoJaRecebido };
+
   let clienteId = mesmoAmbiente ? t.asaasClienteId : null;
   if (!clienteId) {
     const doc = normalizarDocumento(p.documento ?? '');
