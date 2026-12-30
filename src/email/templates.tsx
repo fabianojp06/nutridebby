@@ -11,6 +11,7 @@ import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
 import { MSG_NPS } from '@/modules/nps/constantes';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
+import { MSG_COBRANCA } from '@/modules/cobranca/textos';
 import { formatarBytes } from '@/lib/format';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import type { EmailMessage, RenderedEmail } from './types';
@@ -575,6 +576,10 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     case 'resumo_assinaturas': {
       const secoes: string[] = [];
       if (msg.mudaram.length) secoes.push(['Mudaram de situação', ...msg.mudaram.map((m) => `${m.nome}: ${ESTADO_NO_RESUMO[m.de]} → ${ESTADO_NO_RESUMO[m.para]}`)].join('\n'));
+      // E3 (Task 10 preenche as listas): depois de "Mudaram de situação"; vazias, as seções não aparecem
+      const R = MSG_COBRANCA.resumo;
+      if (msg.pagaram.length) secoes.push([R.pagaram, ...msg.pagaram.map((p) => preencher(R.linhaPagou, { nome: p.nome, valor: p.valor, forma: p.forma }))].join('\n'));
+      if (msg.falhasDaCobranca.length) secoes.push([R.falhas, ...msg.falhasDaCobranca.map((f) => preencher(R.linhaFalha, { nome: f.nome, motivo: f.motivo }))].join('\n'));
       if (msg.seguradas.length)
         secoes.push(['Seriam bloqueadas hoje, mas o motor só está avisando', ...msg.seguradas.map((m) => `${m.nome}: iria para ${ESTADO_NO_RESUMO[m.para]}`)].join('\n'));
       if (msg.aguardandoEliminacao.length) secoes.push(['Aguardando a sua confirmação para eliminar os dados', ...msg.aguardandoEliminacao.map((m) => m.nome)].join('\n'));
@@ -599,6 +604,28 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
         { href: msg.link, rotulo: 'Baixar a exportação' },
         [MSG_ASSINATURA.fraseDaGuarda],
       );
+    // Planos e Cobrança, Entrega 3 (Task 4): os e-mails da cobrança à nutricionista, com os textos de MSG_COBRANCA.emails
+    case 'cobranca_gerada': {
+      const E = MSG_COBRANCA.emails.cobrancaGerada;
+      const corpo = preencher(E.corpo, { consultorio: msg.consultorio, valor: msg.valor, vencimento: msg.vencimento, forma: MSG_COBRANCA.formas[msg.forma] });
+      return simples(E.assunto, [corpo], { href: msg.link, rotulo: E.botao });
+    }
+    case 'pagamento_confirmado': {
+      const E = MSG_COBRANCA.emails.pagamentoConfirmado;
+      return simples(E.assunto, [preencher(E.corpo, { consultorio: msg.consultorio, valor: msg.valor, periodoAte: msg.periodoAte })], { href: msg.link, rotulo: E.botao });
+    }
+    case 'cobranca_estornada': {
+      const E = MSG_COBRANCA.emails.cobrancaEstornada;
+      return simples(E.assunto, [preencher(E.corpo, { consultorio: msg.consultorio, valor: msg.valor })]);
+    }
+    case 'troca_nao_aplicada': {
+      const E = MSG_COBRANCA.emails.trocaNaoAplicada;
+      return simples(E.assunto, [preencher(E.corpo, { consultorio: msg.consultorio, plano: msg.plano, motivo: msg.motivo, ate: msg.ate })]);
+    }
+    case 'renovacao_cancelada': {
+      const E = MSG_COBRANCA.emails.renovacaoCancelada;
+      return simples(E.assunto, [preencher(E.corpo, { consultorio: msg.consultorio, ate: msg.ate })]);
+    }
     default: {
       const nunca: never = msg;
       throw new Error(`Tipo de e-mail desconhecido: ${String((nunca as { tipo?: string }).tipo)}`);

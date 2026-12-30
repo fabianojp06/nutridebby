@@ -61,6 +61,7 @@ import { processarQuestionariosAutomaticos } from '@/modules/questionarios/autom
 import { processarPesquisasNps } from '@/modules/nps/envio-job';
 import { expirarExportacoesCompletas } from '@/modules/assinatura/exportacao-completa-job';
 import { registrarFilasDaAssinatura } from './assinatura';
+import { registrarFilasDaCobranca } from './cobranca';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
@@ -427,6 +428,8 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
 
   // Planos e Cobrança, Entrega 2: o motor da assinatura (08:00) e o resumo aos admins (08:30), em src/worker/assinatura.ts
   await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar), dataDir: env.DATA_DIR });
+  // Planos e Cobrança, Entrega 3: os eventos do webhook do Asaas e os jobs da assinatura no Asaas, em src/worker/cobranca.ts
+  await registrarFilasDaCobranca(boss, { getDb, env });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir
   logger.info('worker iniciado');

@@ -1,4 +1,4 @@
-import { ROTAS_DO_SO_EXPORTAR, type AcessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { PAGAMENTO_PATH, ROTAS_DO_SO_EXPORTAR, type AcessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { SECURITY_PATH } from './caminhos-da-conta';
 
 /** Plano 26 (RN-498): `recepcao` — a pessoa da recepção de um consultório (linha em `equipe_membros`). */
@@ -174,6 +174,8 @@ export function evaluateSession(input: {
    * `so_exportar` deixa só a nutricionista, só nas `ROTAS_DO_SO_EXPORTAR`.
    */
   acesso?: AcessoDoConsultorio | null;
+  /** (integração, UC-11) `soPagamento` do consultório: com `fechado`, a nutricionista ainda abre o pagamento e a Segurança. */
+  soPagamento?: boolean;
   /** Os prazos da equipe (os encurtados só no E2E). */
   prazos?: PrazosDaEquipe;
   /**
@@ -199,7 +201,10 @@ export function evaluateSession(input: {
   if (ehEquipe(role) && fimDaSessao(session, now, prazos)) return 'expired';
   // RN-503 (RE-D45): só a própria página do aviso abre (sem pedir o 2FA: não há o que proteger nela)
   if (desativada) return path === ACESSO_DESATIVADO_PATH && allowed.includes(role) ? 'ok' : 'desativada';
-  if (acesso === 'fechado') return 'suspended';
+  if (acesso === 'fechado') {
+    const rotas = [PAGAMENTO_PATH, SECURITY_PATH];
+    if (!(input.soPagamento === true && role === 'nutri' && rotas.some((r) => path === r || path.startsWith(`${r}/`)))) return 'suspended';
+  }
   // E2-05 (spec §6): em "só exportar" o uso fecha para todos; a nutricionista só abre a exportação completa e a Segurança
   if (acesso === 'so_exportar') {
     if (role !== 'nutri') return 'suspended';

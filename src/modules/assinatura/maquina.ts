@@ -22,6 +22,8 @@ export type SituacaoDoCiclo = {
   periodoFim: string | null;
   /** AAAA-MM-DD */
   cicloRef: string | null;
+  /** E3-02: a nutricionista cancelou a renovação; vencido o período, a conta vai a `so_exportar`, sem o atraso. */
+  renovacaoCancelada: boolean;
 };
 
 export type Passo = {
@@ -84,7 +86,8 @@ function transicao(s: SituacaoDoCiclo, dia: number, hoje: string): { para: Estad
     case 'teste':
       return dia >= DIAS_DO_TESTE + 1 ? { para: 'so_exportar', bloqueante: true } : null;
     case 'ativa':
-      return s.periodoFim && hoje > s.periodoFim ? { para: 'em_atraso', bloqueante: false } : null;
+      if (!s.periodoFim || hoje <= s.periodoFim) return null;
+      return s.renovacaoCancelada ? { para: 'so_exportar', bloqueante: true } : { para: 'em_atraso', bloqueante: false };
     case 'em_atraso':
       return dia >= DIAS_DE_TOLERANCIA + 1 ? { para: 'so_exportar', bloqueante: true } : null;
     case 'so_exportar':
@@ -94,10 +97,15 @@ function transicao(s: SituacaoDoCiclo, dia: number, hoje: string): { para: Estad
   }
 }
 
+/**
+ * `regras.compensacaoAte` (E3-02, §12.5): com um boleto emitido e no prazo, o último dia (AAAA-MM-DD) da compensação dele
+ * (vencimento + 3 dias úteis). Até esse dia, a transição bloqueante que sai de `teste` ou de `em_atraso` não acontece e não
+ * conta como segurada pelo modo.
+ */
 export function proximoPasso(
   s: SituacaoDoCiclo,
   hoje: string,
-  regras: { bloqueioLiberado: boolean },
+  regras: { bloqueioLiberado: boolean; compensacaoAte: string | null },
   jaRegistrados: ReadonlySet<TipoDeAviso>,
 ): Passo {
   const dia = diaDoCiclo(s, hoje);
@@ -108,7 +116,9 @@ export function proximoPasso(
   const t = transicao(s, dia, hoje);
   let para: EstadoAssinatura | null = null;
   let seguradaPeloModo: EstadoAssinatura | null = null;
-  if (t && dataDeEstado(s.estadoEm) !== hoje) {
+  const compensando =
+    t?.bloqueante === true && (s.estado === 'teste' || s.estado === 'em_atraso') && regras.compensacaoAte !== null && hoje <= regras.compensacaoAte;
+  if (t && !compensando && dataDeEstado(s.estadoEm) !== hoje) {
     if (t.bloqueante && !regras.bloqueioLiberado) seguradaPeloModo = t.para;
     else para = t.para;
   }

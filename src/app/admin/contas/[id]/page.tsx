@@ -11,7 +11,7 @@ import { requireUser } from '@/lib/session';
 import { textoTaxa } from '@/modules/agenda/presenca';
 import { IA_ADITIVO_VERSAO } from '@/modules/ia/textos-legais';
 import { COTA_BYTES } from '@/modules/plataforma/armazenamento';
-import { contaPorId, MSG } from '@/modules/plataforma/contas';
+import { contaPorId, MSG, type ContaResumo } from '@/modules/plataforma/contas';
 import { metricasDeExamesEnviadosPorTenant, metricasDeIaPorEscopo, metricasDeSucessoPorTenant, metricasPorTenant } from '@/modules/plataforma/metricas';
 import {
   ajustarCotaAction,
@@ -30,6 +30,9 @@ import { getDb } from '@/db/client';
 import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
 import { pacientesAtivosDoConsultorio, rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
 import { LIMITE_PACIENTES_ESSENCIAL } from '@/modules/planos/catalogo';
+import { MSG_COBRANCA } from '@/modules/cobranca/textos';
+import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
+import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
 import { AssinaturaForm } from './assinatura-form';
 import { InventarioSecao } from './inventario-secao';
 import { Convite } from '../../convite';
@@ -41,6 +44,24 @@ import { MetricasForm } from '../../metricas-form';
 export const dynamic = 'force-dynamic';
 
 /** P16-17: os avisos das ações de uma conta (os textos de antes, da lista). */
+/** E3-09a: o ciclo e a forma, a renovação cancelada e o prazo do reembolso integral (7 dias do primeiro pagamento, §8). Só `tenants`. */
+function linhasDoCiclo(c: ContaResumo): string[] {
+  const M = MSG_COBRANCA.admin;
+  const dia = (d: Date) => hojeNoFuso(FUSO_DA_COBRANCA, d);
+  const linhas: string[] = [];
+  const ciclo = c.assinaturaCiclo as keyof typeof MSG_COBRANCA.nomesDosCiclos | null;
+  const forma = c.assinaturaForma as keyof typeof MSG_COBRANCA.formas | null;
+  if (ciclo && MSG_COBRANCA.nomesDosCiclos[ciclo]) {
+    linhas.push(preencher(M.contaCicloForma, { ciclo: MSG_COBRANCA.nomesDosCiclos[ciclo], forma: (forma && MSG_COBRANCA.formas[forma]) || '—', data: c.assinaturaPeriodoFim ? formatarData(c.assinaturaPeriodoFim) : '—' }));
+  }
+  if (c.assinaturaRenovacaoCanceladaEm) linhas.push(preencher(M.contaRenovacaoCancelada, { data: formatarData(dia(c.assinaturaRenovacaoCanceladaEm)) }));
+  if (c.assinaturaPrimeiroPagamentoEm) {
+    const primeiro = dia(c.assinaturaPrimeiroPagamentoEm);
+    linhas.push(preencher(M.contaPrimeiroPagamento, { data: formatarData(primeiro), ate: formatarData(somarDias(primeiro, 7)) }));
+  }
+  return linhas;
+}
+
 const AVISOS: Record<string, { texto: string; erro?: boolean }> = {
   reenviado: { texto: 'Convite reenviado.' },
   ja_tem_senha: { texto: MSG.jaTemSenha, erro: true },
@@ -172,6 +193,7 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
         <Cartao id="plano-e-assinatura" titulo="Plano e assinatura">
           <div className="space-y-3 text-sm">
             <p>{`Atual: ${rotuloDaAssinatura(c)}`}</p>
+            {linhasDoCiclo(c).map((l) => <p key={l}>{l}</p>)}
             <AssinaturaForm
               tenantId={c.tenantId}
               acao={definirAssinaturaAction.bind(null, c.tenantId)}

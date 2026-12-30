@@ -345,6 +345,14 @@ const FABRICAS: Record<string, (tenantId: string, patientId: string) => SQL> = {
     sql`insert into assinatura_historico (tenant_id, dia, tipo, de, para) values (${t}, date '2030-01-01' + ${++seqConsulta}::int, 'mudou', 'teste', 'ativa')`,
   exportacoes_consultorio: (t) =>
     sql`insert into exportacoes_consultorio (tenant_id, solicitado_por) values (${t}, coalesce(app_current_user(), gen_random_uuid()))`,
+  // Planos e Cobrança E3-01: `criando` em nome da usuária da sessão (cobrancas_regras); a fábrica roda duas vezes por tenant e
+  // o índice cobrancas_uma_aberta deixa uma aberta por tipo, então a segunda é `diferenca`. Fora de COM_MAE e de IMUTAVEIS:
+  // pela ordem tenant → papel do gatilho, os negativos recebem a recusa da RLS da própria tabela (as colunas fixas e as
+  // transições por papel são provadas em src/db/cobranca-banco.test.ts). `coalesce`: nos contextos sem usuário a RLS recusa.
+  cobrancas: (t) =>
+    sql`insert into cobrancas (tenant_id, ambiente, tipo, plano, ciclo, forma, valor_centavos, vencimento, status, solicitado_por)
+        values (${t}, 'sandbox', case when exists (select 1 from cobrancas c where c.tenant_id = ${t} and c.tipo = 'periodo') then 'diferenca' else 'periodo' end,
+                'essencial', 'mensal', 'pix', 4990, '2030-01-10', 'criando', coalesce(app_current_user(), gen_random_uuid()))`,
   plano_conteudos: (t, p) =>
     sql`with pl as (insert into meal_plans (tenant_id, patient_id, titulo, status) values (${t}, ${p}, 'Iso', 'arquivado') returning id)
         insert into plano_conteudos (tenant_id, patient_id, plan_id, content_id, titulo, ordem) select ${t}, ${p}, pl.id, null, 'Iso', 0 from pl`,
@@ -384,7 +392,8 @@ const SO_INSERE = new Set(['audit_log', 'signed_document_receipts', 'ia_autoriza
 // Plano 26: equipe_membros — a recepção é desativada, nunca apagada (RE-D28): DELETE e TRUNCATE revogados
 // PD-135: nps_envios — DELETE e TRUNCATE revogados (a pesquisa expira ou é anonimizada, nunca se apaga)
 // Planos e Cobrança E2-01: exportacoes_consultorio — DELETE e TRUNCATE revogados (0172)
-const SEM_DELETE = new Set(['exportacoes_consultorio', 'nps_envios', 'opinioes', 'equipe_membros', 'google_agenda_conexoes', 'google_agenda_eventos', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
+// Planos e Cobrança E3-01: cobrancas — DELETE e TRUNCATE revogados (0174: a cobrança cancela-se ou estorna-se, nunca se apaga)
+const SEM_DELETE = new Set(['cobrancas', 'exportacoes_consultorio', 'nps_envios', 'opinioes', 'equipe_membros', 'google_agenda_conexoes', 'google_agenda_eventos', 'ia_tarefas', 'ia_uso', 'exam_submissions', 'ia_geracoes_modelos', 'ia_nutri_mensagens', 'fin_lancamentos', 'fin_configuracoes', 'patient_cadastro', 'lembretes_rotina_envios', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * R4 do pre-flight (Plano 11): em ia_uso o DELETE é negado por permissão (REVOKE) antes da RLS, para qualquer contexto —
  * inclusive o publico, que não vê linha nenhuma. Em ia_tarefas o publico não vê linha: o gatilho (por linha) nem dispara.
@@ -394,7 +403,8 @@ const SEM_DELETE = new Set(['exportacoes_consultorio', 'nps_envios', 'opinioes',
 // Plano 25: chat_conversas, chat_leituras e chat_avisos_nutri também (0133).
 // Plano 27: questionario_envios, recordatorios, metas_paciente e metas_registros também.
 // Plano 26: equipe_membros também (rls_recepcao).
-const DELETE_REVOGADO = new Set(['exportacoes_consultorio', 'nps_envios', 'equipe_membros', 'ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
+// Planos e Cobrança E3-01: cobrancas também (0174).
+const DELETE_REVOGADO = new Set(['cobrancas', 'exportacoes_consultorio', 'nps_envios', 'equipe_membros', 'ia_uso', 'ia_geracoes_modelos', 'fin_lancamentos', 'fin_configuracoes', 'chat_conversas', 'chat_leituras', 'chat_avisos_nutri', 'questionario_envios', 'recordatorios', 'metas_paciente', 'metas_registros']);
 /**
  * D19 (Plano 10A): os gatilhos de imutabilidade (0091, T2) — app_documento_imutavel, o das notas e app_codigo_acesso_regras
  * (colunas do código do link, R1 do pre-flight) — recusam mudar tenant_id/patient_id com 42501 ANTES do WITH CHECK da RLS

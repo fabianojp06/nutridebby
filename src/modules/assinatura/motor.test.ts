@@ -10,7 +10,8 @@ import { bancoProprioParaDdl } from '../../../test/ddl';
 import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import type { Db, Tx } from '@/db/client';
 import * as schema from '@/db/schema';
-import { assinaturaAvisos, assinaturaHistorico, patients, storedFiles, tenants, user } from '@/db/schema';
+import { assinaturaAvisos, assinaturaHistorico, cobrancas, patients, storedFiles, tenants, user } from '@/db/schema';
+import { withTenant } from '@/db/tenant';
 import type { EmailMessage } from '@/email/types';
 import { logger } from '@/lib/logger';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
@@ -384,5 +385,178 @@ describe('marcador do motor (Decisão 11 b)', () => {
     varrer(path.join(raiz, 'src'));
     expect(achados.sort()).toEqual(['src/db/rls-guard.ts', 'src/db/schema/platform.ts', 'src/modules/assinatura/motor.ts']);
     expect(readFileSync(path.join(raiz, 'src/modules/assinatura/motor.ts'), 'utf8').match(/set_config\('app\.assinatura_motor'/g)).toHaveLength(1);
+  });
+
+  it('E3 (Task 4): só o motor e a aplicação do pagamento (`src/modules/cobranca/aplicar.ts`) chamam `ligarMarcadorDoMotor(`; arquivo novo que chama quebra aqui', () => {
+    const raiz = path.resolve(import.meta.dirname, '../../..');
+    const achados: string[] = [];
+    const varrer = (dir: string) => {
+      for (const nome of readdirSync(dir)) {
+        const p = path.join(dir, nome);
+        if (statSync(p).isDirectory()) varrer(p);
+        else if (/\.(ts|tsx|js|mjs)$/.test(nome) && !/\.test\.tsx?$/.test(nome) && /ligarMarcadorDoMotor\(/.test(readFileSync(p, 'utf8'))) achados.push(path.relative(raiz, p));
+      }
+    };
+    varrer(path.join(raiz, 'src'));
+    expect(achados.sort()).toEqual(['src/modules/assinatura/motor.ts', 'src/modules/cobranca/aplicar.ts']);
+  });
+});
+
+describe('E3-04 (Task 6): compensação do boleto, renovação cancelada e a assinatura do Asaas no motor', () => {
+  // Bloqueio liberado: a chave ligada bem antes, com o bloqueio ligado
+  const liberar = () => config({ ligadaEm: new Date('2027-01-01T12:00:00Z'), bloqueioLigado: true });
+  const as8 = (dia: string) => new Date(`${dia}T11:00:00Z`); // 08:00 de Brasília
+  type Job = { fila: string; dados: Record<string, string> };
+  const rodarE3 = (cx: ReturnType<typeof caixa>, dia: string, jobs: Job[] = []) =>
+    rodarMotor(app.db, as8(dia), {
+      enfileirar: cx.enfileirar,
+      appUrl: APP,
+      ambiente: 'sandbox',
+      enfileirarJob: async (j, tx) => {
+        expect(tx).toBeDefined();
+        jobs.push(j as Job);
+      },
+    });
+
+  async function boleto(tenantId: string, vencimento: string, status: 'pendente' | 'vencida' | 'cancelada' = 'pendente') {
+    await withTenant(
+      { tenantId, role: 'worker' },
+      (tx) =>
+        tx.insert(cobrancas).values({
+          tenantId,
+          ambiente: 'sandbox',
+          tipo: 'periodo',
+          plano: 'consultorio',
+          ciclo: 'mensal',
+          forma: 'boleto',
+          valorCentavos: 8990,
+          vencimento,
+          status,
+          asaasId: `pay_motor_${randomUUID().slice(0, 12)}`,
+        }),
+      app.db,
+    );
+  }
+
+  it('Review Focus 4: em atraso com fim 29/01 e um boleto vencendo na sexta 05/02 (véspera do Carnaval) só vai a só exportar em 13/02', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(A.tenantId, '2027-02-05');
+    const cx = caixa();
+    await rodarE3(cx, '2027-02-06'); // dia 8 do atraso
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-12'); // 05/02 + 3 dias úteis (08 e 09/02 são Carnaval)
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('em_atraso');
+    const r = await rodarE3(cx, '2027-02-13');
+    expect(r.mudaram).toEqual([{ tenantId: A.tenantId, nome: A.nome, de: 'em_atraso', para: 'so_exportar' }]);
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('(revisão final) o boleto pedido de novo não adia o só exportar além do primeiro do ciclo', async () => {
+    await liberar();
+    // em atraso com fim 29/01 (sem boleto, só exportar em 06/02). A: três pedidos, cada um cancelando o anterior; o 1º
+    // vence 02/02 (+ 3 dias úteis = 05/02, antes do dia 8): nenhum segura. B: dois pedidos; o 1º vence 04/02 (+ 3 dias
+    // úteis = 11/02, Carnaval em 08 e 09/02): segura até 11/02, não até o 2º (12/02 + 3 dias úteis = 17/02)
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(A.tenantId, '2027-02-02', 'cancelada');
+    await boleto(A.tenantId, '2027-02-05', 'cancelada');
+    await boleto(A.tenantId, '2027-02-12');
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(B.tenantId, '2027-02-04', 'cancelada');
+    await boleto(B.tenantId, '2027-02-12');
+    const cx = caixa();
+    await rodarE3(cx, '2027-02-06');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-11');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-12');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('sem o boleto, a conta em atraso vai a só exportar no dia 8; sem o Asaas (ambiente nulo), o boleto não segura', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(B.tenantId, '2027-02-05');
+    const cx = caixa();
+    await rodarMotor(app.db, as8('2027-02-06'), { enfileirar: cx.enfileirar, appUrl: APP, ambiente: null, enfileirarJob: async () => undefined });
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('o boleto de outro consultório não segura esta conta', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'ativa', plano: 'consultorio', estadoEm: new Date('2027-01-01T11:00:00Z'), periodoFim: '2027-03-01' });
+    await boleto(B.tenantId, '2027-02-05');
+    await rodarE3(caixa(), '2027-02-06');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('ativa');
+  });
+
+  it('com a renovação cancelada e o período vencido, a ativa vai a só exportar (não a em atraso)', async () => {
+    await liberar();
+    const A = await conta({ estado: 'ativa', plano: 'consultorio', estadoEm: new Date('2027-01-01T11:00:00Z'), periodoFim: '2027-03-09' });
+    await dono.update(tenants).set({ assinaturaRenovacaoCanceladaEm: new Date('2027-02-20T15:00:00Z') }).where(eq(tenants.id, A.tenantId));
+    const r = await rodarE3(caixa(), '2027-03-10');
+    expect(r.mudaram).toEqual([{ tenantId: A.tenantId, nome: A.nome, de: 'ativa', para: 'so_exportar' }]);
+  });
+
+  it('(rev. 2) a ida a só exportar de conta com assinatura do Asaas enfileira o asaas-assinatura-cancelar na mesma transação; sem assinatura, nada', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await dono.update(tenants).set({ asaasAmbiente: 'sandbox', asaasClienteId: `cus_m_${randomUUID().slice(0, 8)}`, asaasAssinaturaId: 'sub_do_motor' }).where(eq(tenants.id, A.tenantId));
+    const jobs: Job[] = [];
+    await rodarE3(caixa(), '2027-02-06', jobs);
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect(jobs).toEqual([{ fila: 'asaas-assinatura-cancelar', dados: { tenantId: A.tenantId, assinaturaId: 'sub_do_motor' } }]);
+    // a segunda execução do dia não enfileira de novo (não há transição)
+    await rodarE3(caixa(), '2027-02-06', jobs);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('(revisão final) o fim do teste com o mensal no cartão pedido pela tela ontem não enfileira o cancelamento; a sobra da renovação do atraso, sim', async () => {
+    await liberar();
+    const comAssinatura = async (tenantId: string, assinaturaId: string) =>
+      dono.update(tenants).set({ asaasAmbiente: 'sandbox', asaasClienteId: `cus_m_${randomUUID().slice(0, 8)}`, asaasAssinaturaId: assinaturaId }).where(eq(tenants.id, tenantId));
+    const daAssinatura = async (tenantId: string, assinaturaId: string, l: { vencimento: string; status: 'pendente' | 'vencida'; daTela: boolean }) => {
+      const [u] = await app.db.select({ id: user.id }).from(user).where(eq(user.tenantId, tenantId));
+      await withTenant(
+        { tenantId, role: 'worker' },
+        (tx) =>
+          tx.insert(cobrancas).values({
+            tenantId,
+            ambiente: 'sandbox',
+            tipo: 'periodo',
+            plano: 'consultorio',
+            ciclo: 'mensal',
+            forma: 'cartao',
+            valorCentavos: 8990,
+            vencimento: l.vencimento,
+            status: l.status,
+            asaasId: `pay_motor_${randomUUID().slice(0, 12)}`,
+            asaasAssinaturaId: assinaturaId,
+            solicitadoPor: l.daTela ? u.id : null,
+          }),
+        app.db,
+      );
+    };
+    // teste desde 05/01: o dia 31 é 05/02; o pedido do cartão foi ontem (04/02), a fatura venceu ontem
+    const T = await conta({ estado: 'teste', estadoEm: as8('2027-01-05') });
+    await comAssinatura(T.tenantId, 'sub_da_tela');
+    await daAssinatura(T.tenantId, 'sub_da_tela', { vencimento: '2027-02-04', status: 'vencida', daTela: true });
+    // em atraso com fim 28/01 (dia 8 = 05/02): a cobrança vencida é a da renovação (sem `solicitado_por`), não um pedido
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-29T11:00:00Z'), periodoFim: '2027-01-28' });
+    await comAssinatura(A.tenantId, 'sub_da_renovacao');
+    await daAssinatura(A.tenantId, 'sub_da_renovacao', { vencimento: '2027-01-28', status: 'vencida', daTela: false });
+
+    const jobs: Job[] = [];
+    await rodarE3(caixa(), '2027-02-05', jobs);
+    expect((await linha(T.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect(jobs).toEqual([{ fila: 'asaas-assinatura-cancelar', dados: { tenantId: A.tenantId, assinaturaId: 'sub_da_renovacao' } }]);
   });
 });

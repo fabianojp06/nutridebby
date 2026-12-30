@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, numeric, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { jsonbSeguro } from '../jsonb-seguro';
 import { tenants } from './platform';
 
@@ -36,6 +36,17 @@ export const cobrancaConfig = pgTable(
     /** A admin que ligou. Sem FK. */
     ligadaPor: uuid('ligada_por'),
     bloqueioLigado: boolean('bloqueio_ligado').notNull().default(false),
+    /**
+     * Entrega 3 (E3-01a, Decisão 20): os dados fiscais da nota de serviço agendada a cada pagamento, informados pelo contador;
+     * sem eles a cobrança real não liga (§12.12).
+     */
+    nfServicoId: text('nf_servico_id'),
+    nfServicoCodigo: text('nf_servico_codigo'),
+    nfServicoNome: text('nf_servico_nome'),
+    nfAliquotaIss: numeric('nf_aliquota_iss', { precision: 5, scale: 2 }),
+    nfDescricao: text('nf_descricao'),
+    /** Decisão 28: com o sandbox no servidor de produção, só estes consultórios pagam e só neles os jobs agem. */
+    consultoriosDeTeste: uuid('consultorios_de_teste').array().notNull().default(sql`'{}'::uuid[]`),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('cobranca_config_linha_unica', sql`${t.id}`)],

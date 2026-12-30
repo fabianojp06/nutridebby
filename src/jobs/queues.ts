@@ -147,6 +147,19 @@ export const QUEUES = {
   // E2-06: a exportação completa do consultório (todos os pacientes, a agenda e o financeiro), pedida pela nutricionista.
   // Payload só com ids; o handler vem na Task 7
   'exportacao-consultorio': { retryLimit: 2, retryDelay: 300, expireInSeconds: 3600, deleteAfterSeconds: 86_400 },
+  // Planos e Cobrança, Entrega 3 (E3-02, Decisão 8): o evento do webhook do Asaas. Payload só `{ eventoId }`; o job relê a
+  // cobrança no Asaas (a verdade) e aplica. Idempotente (`asaas_eventos.processado_em` e a transição condicional da
+  // cobrança): 5 novas tentativas (1, 2, 4, 8, 16 min + sorteio) cobrem o Asaas fora do ar
+  'asaas-evento': { retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // E3: a nota fiscal da cobrança paga (`{ tenantId, cobrancaId }`; o handler vem na Task 9), o valor novo da assinatura do
+  // cartão depois da diferença (`{ tenantId }`) e o cancelamento de uma assinatura do Asaas (`{ tenantId, assinaturaId }`)
+  'asaas-nota': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'asaas-assinatura-valor': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'asaas-assinatura-cancelar': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // E3: a renovação (gera a cobrança 10 dias antes do fim) e a conciliação diária com o Asaas; os agendamentos e os handlers
+  // vêm nas Tasks 6 e 10 (sem o Asaas configurado, o worker os desagenda)
+  'cobranca-renovacao': { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800 },
+  'cobranca-conciliacao': { retryLimit: 1, retryDelay: 300, expireInSeconds: 1500 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;

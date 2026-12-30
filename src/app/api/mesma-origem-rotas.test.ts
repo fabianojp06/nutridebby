@@ -21,7 +21,7 @@ vi.mock('@/lib/mesma-origem', async (orig) => {
 const EXCLUIDAS: Record<string, string> = {
   auth: 'o Better Auth confere a origem (trustedOrigins) nas rotas dele',
   n: 'página pública de agendamento: sem cookie; Turnstile e limite por IP',
-  webhooks: 'chamada do provedor do WhatsApp: sem cookie; confere a assinatura',
+  webhooks: 'chamada dos provedores (WhatsApp e Asaas): sem cookie; confere a assinatura ou o token',
   'csp-relatorio': 'relatório de CSP do navegador: sem sessão',
   'erro-cliente': 'erro do navegador para o Sentry: sem sessão',
   health: 'só GET, sem sessão',

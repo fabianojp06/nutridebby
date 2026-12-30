@@ -7,19 +7,25 @@
  *   se um enfileiramento falha, a marca volta atrás junto. Duas execuções no mesmo dia: a segunda não manda nada.
  * - Sem a cobrança ligada, não envia (a entrega entra adormecida). Só o nome do consultório e o estado: nenhum dado de paciente.
  *
- * Regra 1 do CLAUDE.md: lê `tenants` e `user` (fora da RLS) e, uma conta por vez, `assinatura_historico` no contexto `worker`
- * do próprio consultório. `assinatura_resumos` não tem tenant_id; o gatilho dela só pede o papel `worker`.
+ * E3-09a (Decisão 24): "Pagaram ontem" e "Falhas da cobrança", lidas conta a conta das cobranças (contexto `worker` do próprio
+ * consultório) do dia anterior em Brasília, mais os eventos do Asaas de cliente desconhecido (`asaas_eventos`, sem consultório,
+ * sem nome). Nenhum dado de paciente.
+ *
+ * Regra 1 do CLAUDE.md: lê `tenants` e `user` (fora da RLS) e, uma conta por vez, `assinatura_historico` e `cobrancas` no
+ * contexto `worker` do próprio consultório. `assinatura_resumos` não tem tenant_id; o gatilho dela só pede o papel `worker`.
  */
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db/client';
-import { assinaturaHistorico, assinaturaResumos, tenants } from '@/db/schema';
+import { assinaturaHistorico, assinaturaResumos, asaasEventos, cobrancas, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
 import type { EmailMessage } from '@/email/types';
 import { getWorkerEnv } from '@/env';
 import { urlDoApp } from '@/lib/url-do-app';
-import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
-import type { EstadoAssinatura } from '@/modules/planos/catalogo';
+import { notaFiscalConfigurada } from '@/modules/cobranca/nota-fiscal';
+import { MSG_COBRANCA } from '@/modules/cobranca/textos';
+import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
+import { formatarPreco, type EstadoAssinatura } from '@/modules/planos/catalogo';
 import { lerConfigDaCobranca } from '@/modules/plataforma/cobranca';
 import { emailsDosAdmins } from '@/modules/plataforma/monitoramento';
 import { bloqueioLiberado, FUSO_DA_COBRANCA } from './maquina';
@@ -30,9 +36,108 @@ type Enfileirar = (msg: EmailMessage, tx: Tx) => Promise<unknown>;
 /** Contexto `worker` sem consultório real: só para gravar em tabela sem tenant_id (`assinatura_resumos`). */
 const SEM_CONSULTORIO = '00000000-0000-0000-0000-000000000000';
 
+
+type LinhaDaCobranca = {
+  status: string;
+  forma: string;
+  valorCentavos: number;
+  duplicidade: boolean;
+  estornadoEm: Date | null;
+  notaStatus: string | null;
+  asaasAssinaturaId: string | null;
+};
+type ContaDaCobranca = { estado: string; dadosEliminadosEm: Date | null; asaasAssinaturaId: string | null };
+
+/**
+ * Por que a cobrança aparece em "Falhas da cobrança" (ou `null`: está bem). Uma só linha por cobrança, pelo mais grave:
+ * estorno, depois o pagamento que não comprou período (eliminação, assinatura antiga, conta isenta, duplicidade), a cobrança
+ * que não saiu e a nota que não saiu.
+ */
+export function motivoDaFalha(l: LinhaDaCobranca, conta: ContaDaCobranca, notaConfigurada: boolean): string | null {
+  const R = MSG_COBRANCA.resumo;
+  if (l.status === 'estornada') return R.motivoEstorno;
+  if (l.estornadoEm) return R.motivoEstornoParcial;
+  if (l.duplicidade) {
+    if (conta.dadosEliminadosEm) return R.motivoDepoisDaEliminacao;
+    if (l.asaasAssinaturaId && l.asaasAssinaturaId !== conta.asaasAssinaturaId) return R.motivoAssinaturaAntiga;
+    if (conta.estado === 'isenta') return R.motivoIsenta;
+    return R.motivoDuplicidade;
+  }
+  if (l.status === 'falhou') return R.motivoNaoGerada;
+  if (l.notaStatus === 'erro') return R.motivoNotaErro;
+  // (integração) `sem_config` não é status da nota (CHECK `cobrancas_nota_status_valido`): a paga do dia anterior sem nota é
+  // a falta dos dados fiscais (o job volta a tentar pela conciliação) ou a nota parada
+  if (l.status === 'paga' && l.notaStatus === null) return notaConfigurada ? R.motivoNotaNaoSaiu : R.motivoNotaSemConfig;
+  return null;
+}
+
+/** O dia de Brasília de uma coluna de instante, como 'AAAA-MM-DD'. */
+const diaEmBrasilia = (col: unknown) => sql`(${col as never} at time zone ${FUSO_DA_COBRANCA})::date`;
+
+/** "Pagaram ontem" e "Falhas da cobrança" do dia anterior (Brasília), conta a conta, e os eventos de cliente desconhecido. */
+async function lerCobrancas(db: Db, ontem: string): Promise<Pick<Resumo, 'pagaram' | 'falhasDaCobranca'>> {
+  const pagaram: Resumo['pagaram'] = [];
+  const falhas: Resumo['falhasDaCobranca'] = [];
+  // também as contas com os dados eliminados: o pagamento depois da eliminação é o que o dono precisa reembolsar
+  const contas = await db
+    .select({ id: tenants.id, nome: tenants.nomeExibicao, estado: tenants.assinaturaEstado, dadosEliminadosEm: tenants.dadosEliminadosEm, asaasAssinaturaId: tenants.asaasAssinaturaId })
+    .from(tenants)
+    .orderBy(tenants.nomeExibicao, tenants.id);
+  const eventosDeChargeback = await db
+    .select({ recursoId: asaasEventos.recursoId })
+    .from(asaasEventos)
+    .where(and(like(asaasEventos.evento, 'PAYMENT_CHARGEBACK%'), isNotNull(asaasEventos.recursoId), sql`${diaEmBrasilia(asaasEventos.recebidoEm)} = ${ontem}::date`));
+  const chargebacks = new Set(eventosDeChargeback.map((e) => e.recursoId as string));
+  const notaConfigurada = await notaFiscalConfigurada(db);
+  for (const c of contas) {
+    const linhas = await withTenant(
+      { tenantId: c.id, role: 'worker' },
+      (tx) =>
+        tx
+          .select({
+            status: cobrancas.status,
+            forma: cobrancas.forma,
+            valorCentavos: cobrancas.valorCentavos,
+            duplicidade: cobrancas.duplicidade,
+            estornadoEm: cobrancas.estornadoEm,
+            notaStatus: cobrancas.notaStatus,
+            asaasAssinaturaId: cobrancas.asaasAssinaturaId,
+            asaasId: cobrancas.asaasId,
+            pagoEm: cobrancas.pagoEm,
+          })
+          .from(cobrancas)
+          .where(
+            and(
+              eq(cobrancas.tenantId, c.id),
+              or(
+                sql`${diaEmBrasilia(cobrancas.pagoEm)} = ${ontem}::date`,
+                sql`${diaEmBrasilia(cobrancas.estornadoEm)} = ${ontem}::date`,
+                sql`${diaEmBrasilia(cobrancas.updatedAt)} = ${ontem}::date`,
+              ),
+            ),
+          )
+          .orderBy(cobrancas.createdAt, cobrancas.id),
+      db,
+    );
+    for (const l of linhas) {
+      const pagouOntem = l.pagoEm !== null && hojeNoFuso(FUSO_DA_COBRANCA, l.pagoEm) === ontem;
+      if (pagouOntem && l.status === 'paga') pagaram.push({ nome: c.nome, valor: formatarPreco(l.valorCentavos), forma: MSG_COBRANCA.formas[l.forma as keyof typeof MSG_COBRANCA.formas] ?? l.forma });
+      const motivo = motivoDaFalha(l, c, notaConfigurada);
+      if (motivo) falhas.push({ nome: c.nome, motivo });
+      else if (l.asaasId && chargebacks.has(l.asaasId)) falhas.push({ nome: c.nome, motivo: MSG_COBRANCA.resumo.motivoChargeback });
+    }
+  }
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(asaasEventos)
+    .where(and(eq(asaasEventos.resultado, 'sem_consultorio'), sql`${diaEmBrasilia(asaasEventos.recebidoEm)} = ${ontem}::date`));
+  if (n > 0) falhas.push({ nome: MSG_COBRANCA.resumo.eventoDesconhecido, motivo: n === 1 ? '1 evento' : `${n} eventos` });
+  return { pagaram, falhasDaCobranca: falhas };
+}
+
 async function montar(db: Db, hoje: string): Promise<Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'>> {
   const contas = await db.select({ id: tenants.id, nome: tenants.nomeExibicao }).from(tenants).where(isNull(tenants.dadosEliminadosEm)).orderBy(tenants.nomeExibicao, tenants.id);
-  const r: Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'> = { mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [] };
+  const r: Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'> = { mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [], pagaram: [], falhasDaCobranca: [] };
   for (const c of contas) {
     const linhas = await withTenant(
       { tenantId: c.id, role: 'worker' },
@@ -51,6 +156,7 @@ async function montar(db: Db, hoje: string): Promise<Omit<Resumo, 'tipo' | 'para
     .where(and(eq(tenants.assinaturaEstado, 'encerrada'), isNotNull(tenants.eliminacaoAvisadaEm), isNull(tenants.dadosEliminadosEm)))
     .orderBy(tenants.nomeExibicao, tenants.id);
   r.aguardandoEliminacao = encerradas.map((e) => ({ nome: e.nome }));
+  Object.assign(r, await lerCobrancas(db, somarDias(hoje, -1)));
   return r;
 }
 

@@ -27,10 +27,16 @@ vi.mock('@/env', async (orig) => {
 // Plano 15: a pausa é UMA linha para o banco inteiro, e os arquivos de teste rodam em paralelo — aqui o módulo é simulado
 // (o "Pausar"/"Retomar" de verdade é testado no cluster próprio de ia-nutri-pausa.test.ts, T5)
 const pausa = vi.hoisted(() => ({ pausar: vi.fn(), retomar: vi.fn() }));
+// E3-03: o PAGAMENTO_DISPONIVEL virou verdadeiro; aqui a ligação de verdade poria em teste as contas do banco compartilhado,
+// então a action chama a ligação real com o pagamento indisponível (o mapa da recusa para o aviso é o que se prova)
+vi.mock('@/modules/plataforma/cobranca', async (orig) => {
+  const real = await orig<typeof import('@/modules/plataforma/cobranca')>();
+  return { ...real, ligarCobranca: (db: Parameters<typeof real.ligarCobranca>[0], c: Parameters<typeof real.ligarCobranca>[1]) => real.ligarCobranca(db, c, { pagamentoDisponivel: false }) };
+});
 vi.mock('@/modules/plataforma/ia-nutri-pausa', async (orig) => ({ ...(await orig<typeof import('@/modules/plataforma/ia-nutri-pausa')>()), pausarIaNutri: pausa.pausar, retomarIaNutri: pausa.retomar }));
 
 const { ajustarCotaAction, ajustarCotaIaNutriAction, definirAssinaturaAction, definirDocumentosAction, definirIaAction, pausarIaNutriAction, reativarAction, reenviarConviteAction, retomarIaNutriAction, suspenderAction } = await import('./actions');
-const { ligarCobrancaAction, retomarCicloAction } = await import('./actions');
+const { definirBloqueioAction, definirConsultoriosDeTesteAction, definirNotaFiscalAction, ligarCobrancaAction, retomarCicloAction } = await import('./actions');
 const { CONFIRMAR_PAUSAR_IA_NUTRI, CONFIRMAR_RETOMAR_IA_NUTRI } = await import('./textos');
 
 const db = getDb();
@@ -183,5 +189,37 @@ describe('E2-08: ligarCobrancaAction e retomarCicloAction', () => {
     const [t] = await db.select({ e: tenants.assinaturaEstado, de: tenants.assinaturaPausaDe }).from(tenants).where(eq(tenants.id, id));
     expect(t).toEqual({ e: 'teste', de: null });
     expect(revalidatePath).toHaveBeenCalledWith('/admin', 'layout');
+  });
+});
+
+// E3-09a (Ruling 11 da Task 5): o banco é compartilhado, então nenhum teste daqui liga a cobrança nem grava a nota ou a lista de
+// teste de verdade; as gravações valem no módulo (cobranca.test.ts, banco próprio). Aqui: o destino de cada recusa.
+describe('E3-09a: bloqueio, nota fiscal e consultórios de teste', () => {
+  const form = (campos: Record<string, string | string[]>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(campos)) for (const x of [v].flat()) f.append(k, x);
+    return f;
+  };
+  const nota = { servicoId: 'svc_1', servicoCodigo: '', servicoNome: 'Licença de software', aliquotaIss: '2,5', descricao: 'Assinatura' };
+
+  it('ligar o bloqueio com a cobrança desligada volta à lista com o aviso e não liga nada', async () => {
+    expect(await destino(definirBloqueioAction(true))).toBe('redirect /admin?aviso=bloqueio_sem_cobranca');
+    const [c] = await db.execute<{ bloqueio_ligado: boolean }>(sql`select bloqueio_ligado from cobranca_config`).then((r) => r.rows);
+    expect(c.bloqueio_ligado).toBe(false);
+    expect(revalidatePath).toHaveBeenCalledWith('/admin', 'layout');
+  });
+
+  it('nota fiscal: alíquota fora de 0 a 5, nome e descrição vazios e a falta dos códigos viram o aviso de cada um', async () => {
+    expect(await destino(definirNotaFiscalAction(form({ ...nota, aliquotaIss: '6' })))).toBe('redirect /admin?aviso=nota_aliquota');
+    expect(await destino(definirNotaFiscalAction(form({ ...nota, aliquotaIss: '' })))).toBe('redirect /admin?aviso=nota_aliquota');
+    expect(await destino(definirNotaFiscalAction(form({ ...nota, servicoNome: ' ' })))).toBe('redirect /admin?aviso=nota_nome');
+    expect(await destino(definirNotaFiscalAction(form({ ...nota, descricao: '' })))).toBe('redirect /admin?aviso=nota_descricao');
+    expect(await destino(definirNotaFiscalAction(form({ ...nota, servicoId: '' })))).toBe('redirect /admin?aviso=nota_servico');
+  });
+
+  it('consultórios de teste com um id inexistente: aviso e nada grava', async () => {
+    expect(await destino(definirConsultoriosDeTesteAction(form({ consultorio: [randomUUID()] })))).toBe('redirect /admin?aviso=teste_inexistente');
+    const [c] = await db.execute<{ n: number }>(sql`select cardinality(consultorios_de_teste) as n from cobranca_config`).then((r) => r.rows);
+    expect(c.n).toBe(0);
   });
 });

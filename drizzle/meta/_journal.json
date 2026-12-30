@@ -1212,6 +1212,20 @@
       "when": 1798634209679,
       "tag": "0172_assinatura_motor",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798651147917,
+      "tag": "0173_shocking_callisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798651157986,
+      "tag": "0174_cobranca_asaas",
+      "breakpoints": true
     }
   ]
 }

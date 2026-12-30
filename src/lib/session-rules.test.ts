@@ -29,7 +29,7 @@ import {
   SECURITY_PATH,
   textoOutroPapel,
 } from './session-rules';
-import { EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
+import { EXPORTACAO_COMPLETA_PATH, PAGAMENTO_PATH } from '@/modules/assinatura/acesso';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -147,6 +147,25 @@ describe('"só exportar" e conta fechada (E2-05, Review Focus 3)', () => {
     expect(comAcesso('nutri', SECURITY_PATH, 'so_exportar')).toBe('ok');
     // prefixo de verdade: um caminho que só começa com as mesmas letras não abre
     expect(comAcesso('nutri', `${EXPORTACAO_COMPLETA_PATH}-falsa`, 'so_exportar')).toBe('so-exportar');
+  });
+  it('E3-03: a nutricionista em "só exportar" também abre a tela de pagamento; a recepção não', () => {
+    expect(comAcesso('nutri', PAGAMENTO_PATH, 'so_exportar')).toBe('ok');
+    expect(comAcesso('nutri', `${PAGAMENTO_PATH}-falsa`, 'so_exportar')).toBe('so-exportar');
+    expect(comAcesso('recepcao', PAGAMENTO_PATH, 'so_exportar')).toBe('suspended');
+    expect(comAcesso('nutri', PAGAMENTO_PATH, 'fechado')).toBe('suspended');
+  });
+  it('(integração, UC-11) a encerrada sem eliminação abre só a tela de pagamento e a Segurança, e só para a nutricionista', () => {
+    const encerrada = (appRole: 'nutri' | 'recepcao', path: string, soPagamento: boolean) =>
+      evaluateSession({ now, path, allowed: [appRole], session: ativa, user: { appRole, twoFactorEnabled: true }, acesso: 'fechado', soPagamento,
+        equipe: appRole === 'recepcao' ? { ativo: true, termoAceito: true } : undefined, recepcaoNoPlano: appRole === 'recepcao' ? true : undefined });
+    expect(encerrada('nutri', PAGAMENTO_PATH, true)).toBe('ok');
+    expect(encerrada('nutri', SECURITY_PATH, true)).toBe('ok');
+    expect(encerrada('nutri', EXPORTACAO_COMPLETA_PATH, true)).toBe('suspended');
+    expect(encerrada('nutri', '/painel', true)).toBe('suspended');
+    expect(encerrada('nutri', `${PAGAMENTO_PATH}-falsa`, true)).toBe('suspended');
+    expect(encerrada('recepcao', PAGAMENTO_PATH, true)).toBe('suspended');
+    expect(encerrada('nutri', PAGAMENTO_PATH, false)).toBe('suspended');
+    expect(evaluateSession({ now, path: PAGAMENTO_PATH, allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, acesso: 'fechado', soPagamento: true })).toBe('setup-2fa');
   });
   it('recepção e paciente: recusados como a conta suspensa', () => {
     expect(comAcesso('recepcao', '/painel', 'so_exportar')).toBe('suspended');

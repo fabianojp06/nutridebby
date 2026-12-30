@@ -11,6 +11,12 @@ vi.mock('@/modules/assinatura/exportacao-completa', async (importOriginal) => ({
   ultimaExportacaoCompleta: ultima,
 }));
 vi.mock('./actions', () => ({ gerarExportacaoCompletaAction: async () => undefined }));
+// E3-03: o Asaas do app (padrão: não configurado, como no CI)
+const doApp = vi.hoisted(() => ({ atual: null as null | { cfg: unknown; asaas: null; emProducao: boolean } }));
+vi.mock('@/modules/cobranca/pagamento', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/modules/cobranca/pagamento')>();
+  return { ...real, asaasDoApp: () => doApp.atual ?? { cfg: null, asaas: null, emProducao: false } };
+});
 
 const { default: ExportacaoCompletaPage } = await import('./page');
 const { EXPORTACAO_COMPLETA_PATH } = await import('@/modules/assinatura/acesso');
@@ -31,6 +37,7 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/[ \t\n]+/g, ' '
 
 beforeEach(() => {
   ultima.mockResolvedValue(null);
+  doApp.atual = null;
 });
 
 describe('/conta/exportacao-completa (E2-06)', () => {
@@ -94,5 +101,14 @@ describe('/conta/exportacao-completa (E2-06)', () => {
     expect(t).not.toContain('06/01/2027');
     sessao('ativa');
     expect(texto(await html())).toContain('Disponíveis até 06/01/2027.');
+  });
+
+  it('E3-03: em "só exportar" com o pagamento liberado, o link "Pagar para reabrir o acesso"; sem o Asaas ou com o acesso aberto, não', async () => {
+    sessao('so_exportar');
+    expect(await html()).not.toContain('Pagar para reabrir');
+    doApp.atual = { cfg: { ambiente: 'sandbox', apiKey: 'x', baseUrl: 'http://127.0.0.1:1' }, asaas: null, emProducao: false };
+    expect(await html()).toMatch(/<a[^>]*href="\/conta\/pagamento"[^>]*>Pagar para reabrir o acesso<\/a>/);
+    sessao('ativa');
+    expect(await html()).not.toContain('Pagar para reabrir');
   });
 });

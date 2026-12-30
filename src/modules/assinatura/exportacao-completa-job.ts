@@ -179,7 +179,7 @@ export async function gerarExportacaoCompleta(
     const fuso = tenant?.fuso ?? 'America/Sao_Paulo';
     const situacao: SituacaoDoCiclo | null =
       tenant?.assinaturaEstado === 'so_exportar' && tenant.assinaturaEstadoEm
-        ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null }
+        ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null, renovacaoCancelada: false }
         : null;
     const pasta = resolverCaminho(deps.dataDir, pastaDaExportacao(data.tenantId, data.exportacaoId));
     await mkdir(pasta, { recursive: true });
