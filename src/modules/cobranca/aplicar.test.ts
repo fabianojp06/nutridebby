@@ -367,6 +367,27 @@ describe('aplicarSituacaoDaCobranca: o pagamento move a assinatura', () => {
     ]);
   });
 
+  it('(Task 11) mensal em cartão: com a diferença paga, a cobrança aberta da assinatura passa ao plano e ao valor novos, e o débito dela no vencimento mantém o plano novo', async () => {
+    const m = mundo();
+    m.sim.avancarDia('2027-01-20');
+    const T = await conta(m, { estado: 'ativa', plano: 'consultorio', periodoInicio: '2027-01-15', periodoFim: '2027-02-15', ciclo: 'mensal', forma: 'cartao' });
+    const sub = await m.asaas.criarAssinatura({ clienteId: T.clienteId, valorCentavos: 8990, proximoVencimento: '2027-02-15', descricao: 'NutriDeby', referencia: randomUUID() });
+    await dono.update(tenants).set({ asaasAssinaturaId: sub.id }).where(eq(tenants.id, T.tenantId));
+    const [fev] = await m.asaas.cobrancasDaAssinatura(sub.id);
+    const cx = caixa();
+    expect(await aplicar(T, fev, em('2027-01-20'), cx)).toBe('mudou'); // a de 15/02 nasce `agendada`, no Consultório
+    const dif = await m.asaas.criarCobranca({ clienteId: T.clienteId, forma: 'PIX', valorCentavos: 2580, vencimento: '2027-02-02', descricao: 'NutriDeby', referencia: randomUUID(), parcelas: 1 });
+    await linhaDeCobranca(T, { tipo: 'diferenca', plano: 'completo', valor: 2580, vencimento: '2027-02-02', asaasId: dif.id });
+    m.sim.pagar(dif.id, '2027-01-30');
+    expect(await aplicar(T, await m.asaas.lerCobranca(dif.id), em('2027-01-30'), cx)).toBe('pago');
+    expect((await cobrancasDe(T)).find((l) => l.asaasId === fev.id)).toMatchObject({ status: 'agendada', plano: 'completo', valorCentavos: 13990 });
+    // o job asaas-assinatura-valor leva o valor novo ao Asaas (updatePendingPayments); o cartão é debitado no vencimento
+    await m.asaas.atualizarAssinatura(sub.id, { valorCentavos: 13990 });
+    m.sim.pagar(fev.id, '2027-02-15');
+    expect(await aplicar(T, await m.asaas.lerCobranca(fev.id), em('2027-02-15'), cx)).toBe('pago');
+    expect(await tenant(T)).toMatchObject({ plano: 'completo', assinaturaPeriodoFim: '2027-03-15' });
+  });
+
   it('estorno do período: estornada, renovação cancelada, fim = hoje, cobranca_estornada e a assinatura do Asaas a apagar; o motor do dia seguinte (bloqueio liberado) leva a so_exportar', async () => {
     const m = mundo();
     m.sim.avancarDia('2027-02-10');

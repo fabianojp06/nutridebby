@@ -281,7 +281,23 @@ async function pagou(tx: Tx, t: Conta, l: Linha, de: StatusDaCobranca, o: Ctx & 
   if (l.tipo === 'diferenca') {
     // a subida de plano: o período não muda; no mensal do cartão, o valor da assinatura do Asaas muda depois do commit
     await tx.update(tenants).set({ plano, updatedAt: o.agora }).where(eq(tenants.id, tenantId));
-    if (t.ciclo === 'mensal' && t.forma === 'cartao' && t.asaasAssinaturaId) await o.enfileirarJob({ fila: 'asaas-assinatura-valor', dados: { tenantId } }, tx);
+    if (t.ciclo === 'mensal' && t.forma === 'cartao' && t.asaasAssinaturaId) {
+      // (Task 11) as cobranças abertas da assinatura passam ao plano e ao valor novos, como o `updatePendingPayments` do job
+      // faz no Asaas: senão o débito da próxima, aplicado com o plano da linha, devolveria a conta ao plano antigo
+      await tx
+        .update(cobrancas)
+        .set({ plano, valorCentavos: precoDoCiclo(plano, 'mensal'), updatedAt: o.agora })
+        .where(
+          and(
+            eq(cobrancas.tenantId, tenantId),
+            eq(cobrancas.ambiente, l.ambiente),
+            eq(cobrancas.tipo, 'periodo'),
+            eq(cobrancas.asaasAssinaturaId, t.asaasAssinaturaId),
+            inArray(cobrancas.status, ['agendada', 'pendente', 'vencida']),
+          ),
+        );
+      await o.enfileirarJob({ fila: 'asaas-assinatura-valor', dados: { tenantId } }, tx);
+    }
     await nota();
     return 'pago';
   }
