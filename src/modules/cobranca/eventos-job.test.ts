@@ -132,14 +132,14 @@ describe('processarEventoAsaas', () => {
     expect(await jobsDaNota(c.cobrancaId)).toBe(1);
   });
 
-  it('evento que não é de cobrança (SUBSCRIPTION_*) e o da nota (INVOICE_*, a Task 9 aplica) → ignorado, sem ler a cobrança', async () => {
+  it('evento que não é de cobrança (SUBSCRIPTION_*) → ignorado, sem ler a cobrança; o da nota (INVOICE_*) de cliente desconhecido → sem_consultorio, sem chamar o Asaas', async () => {
     const m = mundoComOrdem();
-    for (const tipo of ['SUBSCRIPTION_CREATED', 'INVOICE_AUTHORIZED']) {
+    for (const [tipo, esperado] of [['SUBSCRIPTION_CREATED', 'ignorado'], ['INVOICE_AUTHORIZED', 'sem_consultorio']] as const) {
       const id = await evento(tipo, 'qualquer_1', 'cus_qualquer');
       m.ordem.length = 0;
-      expect(await processarEventoAsaas({ eventoId: id }, { db: m.db, asaas: m.asaas, ambiente: 'sandbox', agora })).toBe('ignorado');
+      expect(await processarEventoAsaas({ eventoId: id }, { db: m.db, asaas: m.asaas, ambiente: 'sandbox', agora })).toBe(esperado);
       expect(m.ordem).toEqual([]);
-      expect(await marca(id)).toMatchObject({ resultado: 'ignorado' });
+      expect(await marca(id)).toMatchObject({ resultado: esperado });
     }
   });
 

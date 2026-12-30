@@ -37,10 +37,10 @@ describe('filas da cobrança', () => {
     expect((b.unschedule.mock.calls as unknown[][]).map((c) => c[0]).sort()).toEqual(['cobranca-conciliacao', 'cobranca-renovacao']);
   });
 
-  it('com o Asaas: os handlers desta tarefa (evento, valor da assinatura, cancelar a assinatura), por workSemDetalhe, e nada agendado ainda', async () => {
+  it('com o Asaas: os handlers desta tarefa (evento, valor da assinatura, cancelar a assinatura, nota fiscal), por workSemDetalhe, e nada agendado ainda', async () => {
     const b = montar();
     await registrarFilasDaCobranca(b.boss, { getDb: () => ({}) as Db, env: env({ ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: CHAVE_DO_SIMULADOR }) });
-    expect((b.work.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['asaas-evento', 'asaas-assinatura-valor', 'asaas-assinatura-cancelar']);
+    expect((b.work.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['asaas-evento', 'asaas-assinatura-valor', 'asaas-assinatura-cancelar', 'asaas-nota']);
     expect(b.schedule).not.toHaveBeenCalled();
   });
 
