@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getSessionCookie } from 'better-auth/cookies';
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
-import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
+import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH, soPagamento } from '@/modules/assinatura/acesso';
 import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
 import { buscarTenant } from '@/modules/plataforma/tenant-status';
@@ -90,6 +90,7 @@ export async function requireUserComTenant(
     path,
     hasSessionCookie: getSessionCookie(h, { cookiePrefix: 'nd' }) !== null,
     acesso: tenant ? acessoDoConsultorio(tenant) : null,
+    soPagamento: tenant ? soPagamento(tenant) : false,
     prazos,
     equipe: membro,
     recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS_ASSINATURA } from '@/modules/planos/catalogo';
-import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH, PAGAMENTO_PATH, ROTAS_DO_SO_EXPORTAR } from './acesso';
+import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH, PAGAMENTO_PATH, ROTAS_DO_SO_EXPORTAR, soPagamento } from './acesso';
 import { SECURITY_PATH } from '@/lib/session-rules';
 
 describe('acessoDoConsultorio', () => {
@@ -19,6 +19,15 @@ describe('acessoDoConsultorio', () => {
   });
   it('dadosEliminadosEm nulo não fecha', () => {
     expect(acessoDoConsultorio({ status: 'ativa', assinaturaEstado: 'teste', dadosEliminadosEm: null })).toBe('aberto');
+  });
+});
+
+describe('soPagamento (integração, UC-11)', () => {
+  it('só a encerrada sem eliminação e não suspensa', () => {
+    expect(soPagamento({ status: 'ativa', assinaturaEstado: 'encerrada', dadosEliminadosEm: null })).toBe(true);
+    expect(soPagamento({ status: 'ativa', assinaturaEstado: 'encerrada', dadosEliminadosEm: new Date() })).toBe(false);
+    expect(soPagamento({ status: 'suspensa', assinaturaEstado: 'encerrada', dadosEliminadosEm: null })).toBe(false);
+    for (const estado of ESTADOS_ASSINATURA.filter((e) => e !== 'encerrada')) expect(soPagamento({ status: 'ativa', assinaturaEstado: estado })).toBe(false);
   });
 });
 

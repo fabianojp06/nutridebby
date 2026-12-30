@@ -1,6 +1,6 @@
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
-import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { acessoDoConsultorio, soPagamento } from '@/modules/assinatura/acesso';
 import { MSG_ASSINATURA } from '@/modules/assinatura/textos';
 import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
@@ -66,6 +66,7 @@ async function autenticarApi(req: Request, allowed: readonly AppRole[], deslizar
     now,
     path: new URL(req.url).pathname,
     acesso: tenant ? acessoDoConsultorio(tenant) : null,
+    soPagamento: tenant ? soPagamento(tenant) : false,
     prazos,
     equipe: membro,
     recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,

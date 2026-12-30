@@ -21,3 +21,11 @@ export function acessoDoConsultorio(t: {
   if (t.assinaturaEstado === 'so_exportar') return 'so_exportar';
   return 'aberto';
 }
+
+/**
+ * (integração, UC-11) A conta `encerrada` que ainda tem os dados (sem eliminação) e não foi suspensa pela admin: o acesso
+ * segue `fechado`, mas a nutricionista abre a tela de pagamento (e a Segurança, para o 2FA) — paga, ela volta a `ativa`.
+ */
+export function soPagamento(t: { status: string; assinaturaEstado: string; dadosEliminadosEm?: Date | null }): boolean {
+  return t.status !== 'suspensa' && t.assinaturaEstado === 'encerrada' && !t.dadosEliminadosEm;
+}
