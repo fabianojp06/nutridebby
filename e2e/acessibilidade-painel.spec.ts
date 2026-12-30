@@ -10,7 +10,7 @@ import { criarPacientePeloFormulario } from './pacientes-form';
 import { escolherTema, garantirTema, TAGS, violacoes } from './acessibilidade-painel';
 import { ESPERA_DO_SERVIDOR } from './helpers';
 import { prepararTelasComId } from './painel';
-import { ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
+import { ROTAS_DA_CONTA, ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
 import { avaliar, pacienteNoPortal } from './portal';
 import { enviarPelaFicha, enviarRespostas, linkDoEmail, responderPadrao } from './questionario';
 
@@ -39,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
   errosCsp = vigiarCsp(nutri);
   ids = await prepararTelasComId(browser, nutri, '10.9.13.83', '10.9.29.51', 1);
   // a Segurança da conta fica fora do /painel, mas segue o tema da conta (D17, achado 9 do /code-review do PR #12)
-  rotas = [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca', '/conta/exportacao-completa']; // E2-06
+  rotas = [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), ...ROTAS_DA_CONTA]; // E2-06, E3-03
 });
 test.afterAll(async () => {
   // Plano 19: a lista e a minha refeição do preparo saem pela tela (limites de 100 listas e 200 minhas refeições do consultório)

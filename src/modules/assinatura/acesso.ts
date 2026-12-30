@@ -5,8 +5,11 @@ export type AcessoDoConsultorio = 'aberto' | 'so_exportar' | 'fechado';
 /** Fora do layout do painel (o layout redirecionaria a página para ela mesma). */
 export const EXPORTACAO_COMPLETA_PATH = '/conta/exportacao-completa';
 
-/** Caminhos (por prefixo) que a nutricionista ainda acessa com a conta em "só exportar". */
-export const ROTAS_DO_SO_EXPORTAR = [EXPORTACAO_COMPLETA_PATH, '/api/painel/exportacao-completa', SECURITY_PATH] as const;
+/** E3-03: a tela "Plano e cobrança" (pagar, trocar de plano, histórico), também fora do layout do painel. */
+export const PAGAMENTO_PATH = '/conta/pagamento';
+
+/** Caminhos (por prefixo) que a nutricionista ainda acessa com a conta em "só exportar" (E3-03: e a tela de pagamento). */
+export const ROTAS_DO_SO_EXPORTAR = [EXPORTACAO_COMPLETA_PATH, '/api/painel/exportacao-completa', SECURITY_PATH, PAGAMENTO_PATH] as const;
 
 /** A suspensão manual vence sobre a assinatura (spec §6). */
 export function acessoDoConsultorio(t: {

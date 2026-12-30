@@ -66,8 +66,8 @@ async function cenario() {
 }
 
 describe('PAGAMENTO_DISPONIVEL (rev.)', () => {
-  it('nesta entrega o pagamento ainda não está disponível', () => {
-    expect(PAGAMENTO_DISPONIVEL).toBe(false);
+  it('E3-03: com a tela de pagamento, o pagamento está disponível', () => {
+    expect(PAGAMENTO_DISPONIVEL).toBe(true);
   });
 });
 
@@ -114,8 +114,6 @@ describe('ligarCobranca (E2-08)', () => {
     expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA }, { pagamentoDisponivel: false })).toEqual({
       erro: 'A cobrança só pode ser ligada quando o pagamento pelo NutriDeby estiver disponível.',
     });
-    // o padrão é a constante (falsa nesta entrega)
-    expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA })).toEqual({ erro: 'A cobrança só pode ser ligada quando o pagamento pelo NutriDeby estiver disponível.' });
     expect((await linha(c.elegivel.id)).assinaturaEstado).toBe('isenta');
     expect((await config()).ligadaEm).toBeNull();
     expect(await ligacoes()).toBe(antes);

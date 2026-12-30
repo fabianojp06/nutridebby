@@ -29,7 +29,7 @@ import {
   SECURITY_PATH,
   textoOutroPapel,
 } from './session-rules';
-import { EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
+import { EXPORTACAO_COMPLETA_PATH, PAGAMENTO_PATH } from '@/modules/assinatura/acesso';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -147,6 +147,12 @@ describe('"só exportar" e conta fechada (E2-05, Review Focus 3)', () => {
     expect(comAcesso('nutri', SECURITY_PATH, 'so_exportar')).toBe('ok');
     // prefixo de verdade: um caminho que só começa com as mesmas letras não abre
     expect(comAcesso('nutri', `${EXPORTACAO_COMPLETA_PATH}-falsa`, 'so_exportar')).toBe('so-exportar');
+  });
+  it('E3-03: a nutricionista em "só exportar" também abre a tela de pagamento; a recepção não', () => {
+    expect(comAcesso('nutri', PAGAMENTO_PATH, 'so_exportar')).toBe('ok');
+    expect(comAcesso('nutri', `${PAGAMENTO_PATH}-falsa`, 'so_exportar')).toBe('so-exportar');
+    expect(comAcesso('recepcao', PAGAMENTO_PATH, 'so_exportar')).toBe('suspended');
+    expect(comAcesso('nutri', PAGAMENTO_PATH, 'fechado')).toBe('suspended');
   });
   it('recepção e paciente: recusados como a conta suspensa', () => {
     expect(comAcesso('recepcao', '/painel', 'so_exportar')).toBe('suspended');

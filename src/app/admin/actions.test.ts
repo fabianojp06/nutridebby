@@ -27,6 +27,12 @@ vi.mock('@/env', async (orig) => {
 // Plano 15: a pausa é UMA linha para o banco inteiro, e os arquivos de teste rodam em paralelo — aqui o módulo é simulado
 // (o "Pausar"/"Retomar" de verdade é testado no cluster próprio de ia-nutri-pausa.test.ts, T5)
 const pausa = vi.hoisted(() => ({ pausar: vi.fn(), retomar: vi.fn() }));
+// E3-03: o PAGAMENTO_DISPONIVEL virou verdadeiro; aqui a ligação de verdade poria em teste as contas do banco compartilhado,
+// então a action chama a ligação real com o pagamento indisponível (o mapa da recusa para o aviso é o que se prova)
+vi.mock('@/modules/plataforma/cobranca', async (orig) => {
+  const real = await orig<typeof import('@/modules/plataforma/cobranca')>();
+  return { ...real, ligarCobranca: (db: Parameters<typeof real.ligarCobranca>[0], c: Parameters<typeof real.ligarCobranca>[1]) => real.ligarCobranca(db, c, { pagamentoDisponivel: false }) };
+});
 vi.mock('@/modules/plataforma/ia-nutri-pausa', async (orig) => ({ ...(await orig<typeof import('@/modules/plataforma/ia-nutri-pausa')>()), pausarIaNutri: pausa.pausar, retomarIaNutri: pausa.retomar }));
 
 const { ajustarCotaAction, ajustarCotaIaNutriAction, definirAssinaturaAction, definirDocumentosAction, definirIaAction, pausarIaNutriAction, reativarAction, reenviarConviteAction, retomarIaNutriAction, suspenderAction } = await import('./actions');

@@ -83,6 +83,8 @@ const DECISOES: Record<string, { decisao: Decisao; motivo: string }> = {
   'src/modules/assinatura/exportacao-completa.ts': { decisao: 'acesso', motivo: 'pedido e download recusados com o acesso fechado' },
   'src/modules/assinatura/exportacao-completa-job.ts': { decisao: 'acesso', motivo: 'a geração com o acesso fechado vira "falhou", sem e-mail' },
   'src/app/conta/exportacao-completa/page.tsx': { decisao: 'acesso', motivo: 'o aviso do "só exportar" e o "Voltar ao painel" só com o acesso aberto' },
+  // E3-03: a tela de pagamento (aberto e "só exportar" pagam; a sessão já recusa o fechado)
+  'src/app/conta/pagamento/page.tsx': { decisao: 'acesso', motivo: 'o "Voltar ao painel" só com o acesso aberto' },
 };
 
 const LE_STATUS = [

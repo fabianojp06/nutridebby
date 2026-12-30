@@ -36,3 +36,14 @@ export async function gravarAssinaturaAsaas(db: Db, tenantId: string, assinatura
   const r = await db.update(tenants).set({ asaasAssinaturaId: assinaturaId, updatedAt: new Date() }).where(condicao).returning({ id: tenants.id });
   return r.length > 0;
 }
+
+/**
+ * Zera o que foi agendado para a renovação (`assinatura_plano_proximo`, `assinatura_ciclo_proximo` e
+ * `assinatura_forma_proxima`), no contexto vazio. A troca de plano (Task 7) desfaz o agendamento por aqui.
+ */
+export async function limparAgendamento(db: Db, tenantId: string): Promise<void> {
+  await db
+    .update(tenants)
+    .set({ assinaturaPlanoProximo: null, assinaturaCicloProximo: null, assinaturaFormaProxima: null, updatedAt: new Date() })
+    .where(eq(tenants.id, tenantId));
+}

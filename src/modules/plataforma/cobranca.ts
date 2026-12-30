@@ -19,10 +19,10 @@ export async function lerConfigDaCobranca(q: Queryable): Promise<{ ligadaEm: Dat
 }
 
 /**
- * (rev.) A cobrança só pode ser ligada com o pagamento pelo NutriDeby disponível: vira `true` na Entrega 3, junto com a tela
- * de pagamento. Em produção, a Entrega 2 não tem como ser ligada pela tela.
+ * (rev.) A cobrança só pode ser ligada com o pagamento pelo NutriDeby disponível: `true` desde a Entrega 3 (E3-03), com a
+ * tela de pagamento (`/conta/pagamento`).
  */
-export const PAGAMENTO_DISPONIVEL = false;
+export const PAGAMENTO_DISPONIVEL = true;
 
 const dataEmBrasilia = (d: Date) => formatarData(hojeNoFuso(FUSO, d));
 

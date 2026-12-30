@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS_ASSINATURA } from '@/modules/planos/catalogo';
-import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH, ROTAS_DO_SO_EXPORTAR } from './acesso';
+import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH, PAGAMENTO_PATH, ROTAS_DO_SO_EXPORTAR } from './acesso';
 import { SECURITY_PATH } from '@/lib/session-rules';
 
 describe('acessoDoConsultorio', () => {
@@ -25,6 +25,8 @@ describe('acessoDoConsultorio', () => {
 describe('rotas do só exportar', () => {
   it('a exportação fica fora do layout do painel', () => {
     expect(EXPORTACAO_COMPLETA_PATH).toBe('/conta/exportacao-completa');
-    expect(ROTAS_DO_SO_EXPORTAR).toEqual([EXPORTACAO_COMPLETA_PATH, '/api/painel/exportacao-completa', SECURITY_PATH]);
+    // E3-03: e a tela de pagamento, também fora do layout
+    expect(PAGAMENTO_PATH).toBe('/conta/pagamento');
+    expect(ROTAS_DO_SO_EXPORTAR).toEqual([EXPORTACAO_COMPLETA_PATH, '/api/painel/exportacao-completa', SECURITY_PATH, PAGAMENTO_PATH]);
   });
 });

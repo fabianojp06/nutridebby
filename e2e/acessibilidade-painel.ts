@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { escolherTema as escolherTemaDaConta, contrasteIncerto as incertosDoContraste } from './painel';
-import { ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
+import { ROTAS_DA_CONTA, ROTAS_DO_PAINEL, type IdsDoPainel } from './painel-rotas';
 
 /**
  * RNF-10 (D25): o que as duas partes do axe do painel dividem — `acessibilidade-painel-base.spec.ts` (o começo do antigo
@@ -33,8 +33,8 @@ export async function escolherTema(page: Page, tema: TemaDoPainel): Promise<void
 /** Todas as telas do painel (ROTAS_DO_PAINEL, conferida pela guarda rotas-axe.test.ts) e a Segurança da conta. */
 export function rotasDoPainel(ids: IdsDoPainel): string[] {
   // a Segurança da conta fica fora do /painel, mas segue o tema da conta (D17, achado 9 do /code-review do PR #12)
-  // E2-06: a exportação completa do consultório também fica fora do /painel e segue o tema da conta
-  return [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca', '/conta/exportacao-completa'];
+  // E2-06: a exportação completa do consultório também fica fora do /painel e segue o tema da conta; E3-03: e a tela de pagamento
+  return [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), ...ROTAS_DA_CONTA];
 }
 
 const temaDaTela = (page: Page) => page.evaluate(() => document.querySelector('[data-tema]')?.getAttribute('data-tema') ?? null);
