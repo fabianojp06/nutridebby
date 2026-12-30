@@ -29,7 +29,7 @@ vi.mock('@/env', async (orig) => {
 const pausa = vi.hoisted(() => ({ pausar: vi.fn(), retomar: vi.fn() }));
 vi.mock('@/modules/plataforma/ia-nutri-pausa', async (orig) => ({ ...(await orig<typeof import('@/modules/plataforma/ia-nutri-pausa')>()), pausarIaNutri: pausa.pausar, retomarIaNutri: pausa.retomar }));
 
-const { ajustarCotaAction, ajustarCotaIaNutriAction, definirDocumentosAction, definirIaAction, pausarIaNutriAction, reativarAction, reenviarConviteAction, retomarIaNutriAction, suspenderAction } = await import('./actions');
+const { ajustarCotaAction, ajustarCotaIaNutriAction, definirAssinaturaAction, definirDocumentosAction, definirIaAction, pausarIaNutriAction, reativarAction, reenviarConviteAction, retomarIaNutriAction, suspenderAction } = await import('./actions');
 const { CONFIRMAR_PAUSAR_IA_NUTRI, CONFIRMAR_RETOMAR_IA_NUTRI } = await import('./textos');
 
 const db = getDb();
@@ -125,5 +125,36 @@ describe('Plano 15: a IA Nutri no admin (RN-185, DP-1, D3, ★ DO-1 = não, ★ 
     expect((await ajustarCotaIaNutriAction(id, {}, fd('abc'))).erro).toBeTruthy();
     expect(await ajustarCotaIaNutriAction('x', {}, fd('1'))).toEqual({ erro: 'Conta inválida' });
     expect((await ajustarCotaIaNutriAction(randomUUID(), {}, fd('1'))).erro).toBeTruthy();
+  });
+});
+
+describe('E1-07: definirAssinaturaAction', () => {
+  const form = (estado: string, plano = '') => {
+    const f = new FormData();
+    f.set('estado', estado);
+    f.set('plano', plano);
+    return f;
+  };
+  const lido = async (id: string) => (await db.select({ e: tenants.assinaturaEstado, p: tenants.plano }).from(tenants).where(eq(tenants.id, id)))[0];
+
+  it('grava ativa/consultório, revalida e volta sem redirecionar', async () => {
+    const id = await consultorio();
+    expect(await destino(definirAssinaturaAction(id, form('ativa', 'consultorio')))).toBeNull();
+    expect(await lido(id)).toEqual({ e: 'ativa', p: 'consultorio' });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin', 'layout');
+  });
+
+  it('ativa sem plano volta para a página da conta com o aviso e não grava', async () => {
+    const id = await consultorio();
+    expect(await destino(definirAssinaturaAction(id, form('ativa')))).toBe(`redirect /admin/contas/${id}?aviso=assinatura_sem_plano`);
+    expect(await lido(id)).toEqual({ e: 'isenta', p: null });
+  });
+
+  it('estado fora dos três e conta inexistente não gravam', async () => {
+    const id = await consultorio();
+    expect(await destino(definirAssinaturaAction(id, form('encerrada')))).toBe(`redirect /admin/contas/${id}?aviso=assinatura_invalida`);
+    expect(await lido(id)).toEqual({ e: 'isenta', p: null });
+    expect(await destino(definirAssinaturaAction(randomUUID(), form('isenta')))).toBe('redirect /admin?aviso=nao_encontrada');
+    expect(await destino(definirAssinaturaAction('nao-e-uuid', form('isenta')))).toBe('redirect /admin?aviso=nao_encontrada');
   });
 });

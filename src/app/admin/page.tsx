@@ -4,6 +4,7 @@ import { Botao, BotaoLink } from '@/components/ui/botao';
 import { Selo } from '@/components/ui/selo';
 import { requireUser } from '@/lib/session';
 import { textoDaBusca } from '@/lib/texto-da-requisicao';
+import { rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
 import { listarContas, resumoDasContas, type ContaResumo } from '@/modules/plataforma/contas';
 import { metricasPorTenant, type MetricasTenant } from '@/modules/plataforma/metricas';
 import { MSG_CONTA_NAO_ENCONTRADA } from '@/modules/plataforma/tenant-status';
@@ -97,6 +98,7 @@ export default async function AdminHome({ searchParams }: PageProps<'/admin'>) {
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Conta</th>
                   <th scope="col" className="px-4 py-3 font-medium">Situação</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Assinatura</th>
                   <th scope="col" className="px-4 py-3 font-medium">Convite</th>
                   <th scope="col" className="px-4 py-3 font-medium">Pacientes ativos</th>
                   <th scope="col" className="px-4 py-3 font-medium">Consultas no mês</th>
@@ -108,6 +110,7 @@ export default async function AdminHome({ searchParams }: PageProps<'/admin'>) {
                   <tr key={c.tenantId} className="border-t border-borda first:border-t-0">
                     <th scope="row" className="px-4 py-3 font-normal"><NomeDaConta c={c} /></th>
                     <td className="px-4 py-3"><Selo>{situacao(c)}</Selo></td>
+                    <td className="px-4 py-3">{rotuloDaAssinatura(c)}</td>
                     <td className="px-4 py-3"><Convite c={c} /></td>
                     <td className="px-4 py-3">{m(c)?.pacientesAtivos ?? '—'}</td>
                     <td className="px-4 py-3">{m(c)?.consultasMes ?? '—'}</td>
@@ -123,6 +126,7 @@ export default async function AdminHome({ searchParams }: PageProps<'/admin'>) {
                 <p><NomeDaConta c={c} /></p>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                   <div><dt className="text-suave">Situação</dt><dd><Selo>{situacao(c)}</Selo></dd></div>
+                  <div><dt className="text-suave">Assinatura</dt><dd>{rotuloDaAssinatura(c)}</dd></div>
                   <div><dt className="text-suave">Convite</dt><dd><Convite c={c} /></dd></div>
                   <div><dt className="text-suave">Pacientes ativos</dt><dd>{m(c)?.pacientesAtivos ?? '—'}</dd></div>
                   <div><dt className="text-suave">Consultas no mês</dt><dd>{m(c)?.consultasMes ?? '—'}</dd></div>
