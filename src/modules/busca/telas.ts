@@ -106,6 +106,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Listas de substituição', '/painel/planos/listas', `${HUB} › Listas de substituição`, ['trocas', 'equivalentes', 'substituições', 'grupos de alimentos', 'lista de trocas']),
   // Plano 29 (T8b, TN-D75): o Google Agenda (só a nutricionista; a recepção não vê a integração)
   tela('Google Agenda', '/painel/configuracoes/google-agenda', `${HUB} › Google Agenda`, ['agenda do Google', 'sincronizar agenda', 'conectar Google', 'horários no Google', 'Google Calendar']),
+  // Planos e Cobrança (E1-06): só a nutricionista
+  tela('Plano e cobrança', '/painel/configuracoes/plano', `${HUB} › Plano e cobrança`, ['plano', 'assinatura', 'cobrança', 'mensalidade', 'limite de pacientes', 'Essencial', 'Consultório Completo']),
   // PD-136: as lâminas com a marca (galeria dos modelos; a edição de cada modelo se alcança por ela), só a nutricionista
   tela('Lâminas com a marca', '/painel/conteudos/laminas', 'Conteúdos › Lâminas com a marca', ['lâmina', 'folheto', 'material educativo', 'material impresso', 'infográfico', 'orientação em PDF']),
   // menu da conta

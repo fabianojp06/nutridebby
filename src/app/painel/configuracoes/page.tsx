@@ -43,6 +43,8 @@ const CARTOES = [
   { href: '/painel/configuracoes/formularios', titulo: 'Formulários para imprimir', texto: 'Anamnese e avaliação física em branco, em PDF.' },
   // Plano 29 (T8b, §4.1): no fim
   { href: '/painel/configuracoes/google-agenda', titulo: MSG_GOOGLE.cartao.titulo, texto: MSG_GOOGLE.cartao.texto },
+  // Planos e Cobrança (E1-06): no fim
+  { href: '/painel/configuracoes/plano', titulo: 'Plano e cobrança', texto: 'O plano do consultório e o que ele inclui.' },
 ];
 
 /** D20: hub de Configurações. */
