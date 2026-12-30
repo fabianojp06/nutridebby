@@ -100,7 +100,7 @@ Em Configurações, para a nutricionista: plano atual e o que inclui; uso de pac
 **Entrega 3 — Asaas e bloqueio real.** Integração (primeiro **sandbox**, depois produção), webhooks, parcelas no anual, nota fiscal, troca de plano com proporcional, e então o bloqueio automático liga (depois da semana só avisando). **Aceite:** ciclo completo no sandbox (teste → pago → atraso → só exportar → pago de novo); webhook repetido não cobra nem libera duas vezes.
 
 ## 11-B. Cronograma (metas; horários de Brasília; contado a partir da aprovação deste documento)
-Início em **29/12/2026, 20:00**. Cerca de **106 horas** de trabalho somadas, concentradas em 8 dias porque as trilhas rodam em paralelo (workflow). Quadro vivo, por etapa, em: https://claude.ai/artifact/BXP1ETtv6BycHSr76mu5n3
+Início em **29/12/2026, 20:00**. **Início real: 29/12, 20:10**, com a E1-00 (plano da Entrega 1, 20:10–20:18); a E1-01 rodou 20:42–20:49 e a E1-02 20:49–20:53. Cerca de **106 horas** de trabalho somadas, concentradas em 8 dias porque as trilhas rodam em paralelo (workflow). Quadro vivo, por etapa, em: https://claude.ai/artifact/BXP1ETtv6BycHSr76mu5n3
 | Marco | Meta | O que entrega |
 |---|---|---|
 | M1 | 29/12, 20:00 | Início |
