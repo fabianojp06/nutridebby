@@ -146,6 +146,32 @@ describe('rodarRenovacoes (E3-04)', () => {
     expect(emails(m, 'cobranca_gerada')).toHaveLength(1);
   });
 
+  it('(integração, Decisão 11) com a diferença da subida em aberto, a renovação espera: nenhuma periodo no plano antigo; paga ou cancelada a diferença, ela sai', async () => {
+    const m = mundo('2027-02-28');
+    const T = await conta(m, { periodoFim: '2027-03-10' });
+    const [dif] = await withTenant(
+      { tenantId: T.tenantId, role: 'worker' },
+      (tx) =>
+        tx
+          .insert(cobrancas)
+          .values({ tenantId: T.tenantId, ambiente: 'sandbox', tipo: 'diferenca', plano: 'completo', ciclo: 'mensal', forma: 'pix', parcelas: 1, valorCentavos: 1000, vencimento: '2027-03-03', status: 'pendente', asaasId: `pay_dif_${randomUUID().slice(0, 8)}`, solicitadoPor: null })
+          .returning({ id: cobrancas.id }),
+      app.db,
+    );
+
+    expect(await rodar(m, '2027-02-28')).toMatchObject({ criadas: 0, falhas: [] });
+    expect((await linhas(T)).map((l) => l.tipo)).toEqual(['diferenca']);
+    expect(chamadas(m, 'POST', '/payments')).toEqual([]);
+    expect(emails(m, 'cobranca_gerada')).toEqual([]);
+
+    await withTenant({ tenantId: T.tenantId, role: 'worker' }, (tx) => tx.update(cobrancas).set({ status: 'cancelada' }).where(eq(cobrancas.id, dif.id)), app.db);
+    expect(await rodar(m, '2027-03-01')).toMatchObject({ criadas: 1, falhas: [] });
+    expect((await linhas(T)).map((l) => [l.tipo, l.status])).toEqual([
+      ['diferenca', 'cancelada'],
+      ['periodo', 'pendente'],
+    ]);
+  });
+
   it('o job parado de 28/02 a 05/03: cria em 05/03 com vencimento 10/03; fim em 06/03 visto em 05/03 vence em hoje + 3', async () => {
     const m = mundo('2027-03-05');
     const A = await conta(m, { periodoFim: '2027-03-10', forma: 'boleto' });

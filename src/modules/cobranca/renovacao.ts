@@ -293,15 +293,28 @@ async function criar(c: Ctx, tenantId: string, e: Estado, i: { plano: Plano; avi
 
   let id: string;
   try {
-    const [l] = await withTenant(
+    const l = await withTenant(
       w,
-      (tx) =>
-        tx
+      async (tx) => {
+        // (integração, Decisão 11) a mesma trava da troca de plano (`troca.ts`): a conta `FOR NO KEY UPDATE` e nenhuma
+        // cobrança aberta do ambiente, de qualquer tipo. Com a diferença da subida em aberto, a renovação espera (sairia
+        // no plano antigo); ela é paga ou cancelada pela conciliação, e a renovação do dia seguinte sai no plano certo
+        await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).for('no key update');
+        const [outra] = await tx
+          .select({ id: cobrancas.id })
+          .from(cobrancas)
+          .where(and(eq(cobrancas.tenantId, tenantId), eq(cobrancas.ambiente, c.ambiente), inArray(cobrancas.status, [...ABERTAS])))
+          .limit(1);
+        if (outra) return null;
+        const [nova] = await tx
           .insert(cobrancas)
           .values({ tenantId, ambiente: c.ambiente, tipo: 'periodo', plano: i.plano, ciclo: e.cicloR, forma: e.formaR, parcelas, valorCentavos, vencimento, status: 'criando', solicitadoPor: null })
-          .returning({ id: cobrancas.id }),
+          .returning({ id: cobrancas.id });
+        return nova;
+      },
       c.db,
     );
+    if (!l) return 'nada';
     id = l.id;
   } catch (err) {
     if (ehUnicaViolada(err)) return 'nada'; // outra cobrança aberta nasceu no meio (a tela): nada por cima
