@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { revalidatePath } from 'next/cache';
 import { closeDb, getDb } from '@/db/client';
@@ -30,6 +30,7 @@ const pausa = vi.hoisted(() => ({ pausar: vi.fn(), retomar: vi.fn() }));
 vi.mock('@/modules/plataforma/ia-nutri-pausa', async (orig) => ({ ...(await orig<typeof import('@/modules/plataforma/ia-nutri-pausa')>()), pausarIaNutri: pausa.pausar, retomarIaNutri: pausa.retomar }));
 
 const { ajustarCotaAction, ajustarCotaIaNutriAction, definirAssinaturaAction, definirDocumentosAction, definirIaAction, pausarIaNutriAction, reativarAction, reenviarConviteAction, retomarIaNutriAction, suspenderAction } = await import('./actions');
+const { ligarCobrancaAction, retomarCicloAction } = await import('./actions');
 const { CONFIRMAR_PAUSAR_IA_NUTRI, CONFIRMAR_RETOMAR_IA_NUTRI } = await import('./textos');
 
 const db = getDb();
@@ -156,5 +157,24 @@ describe('E1-07: definirAssinaturaAction', () => {
     expect(await lido(id)).toEqual({ e: 'isenta', p: null });
     expect(await destino(definirAssinaturaAction(randomUUID(), form('isenta')))).toBe('redirect /admin?aviso=nao_encontrada');
     expect(await destino(definirAssinaturaAction('nao-e-uuid', form('isenta')))).toBe('redirect /admin?aviso=nao_encontrada');
+  });
+});
+
+describe('E2-08: ligarCobrancaAction e retomarCicloAction', () => {
+  it('ligar a cobrança sem o pagamento disponível volta para a lista com o aviso e não liga nada', async () => {
+    expect(await destino(ligarCobrancaAction())).toBe('redirect /admin?aviso=cobranca_sem_pagamento');
+    const [c] = await db.execute<{ ligada_em: Date | null }>(sql`select ligada_em from cobranca_config`).then((r) => r.rows);
+    expect(c.ligada_em).toBeNull();
+  });
+
+  it('retomar: id que não é uuid → lista; conta sem pausa → aviso; pausada vinda do teste → volta ao teste', async () => {
+    expect(await destino(retomarCicloAction('nao-e-uuid'))).toBe('redirect /admin?aviso=nao_encontrada');
+    const id = await consultorio();
+    expect(await destino(retomarCicloAction(id))).toBe(`redirect /admin/contas/${id}?aviso=retomar_sem_pausa`);
+    await db.execute(sql`update tenants set assinatura_estado = 'pausada', assinatura_pausa_de = 'teste', assinatura_pausa_dias = 4 where id = ${id}`);
+    expect(await destino(retomarCicloAction(id))).toBe(`redirect /admin/contas/${id}?aviso=ciclo_retomado`);
+    const [t] = await db.select({ e: tenants.assinaturaEstado, de: tenants.assinaturaPausaDe }).from(tenants).where(eq(tenants.id, id));
+    expect(t).toEqual({ e: 'teste', de: null });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin', 'layout');
   });
 });

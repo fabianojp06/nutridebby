@@ -168,6 +168,12 @@ export type ContaResumo = {
   plano: string | null;
   assinaturaEstado: string;
   assinaturaEstadoEm: Date;
+  /** Planos e Cobrança, Entrega 2 (E2-07): na conta encerrada, quando os admins receberam o inventário e o próprio inventário (só contagens). */
+  eliminacaoAvisadaEm: Date | null;
+  eliminacaoInventario: Record<string, number> | null;
+  /** E2-08: na pausa, de onde a conta veio e o dia do ciclo guardado (o botão "Retomar o ciclo"). */
+  assinaturaPausaDe: string | null;
+  assinaturaPausaDias: number | null;
 };
 
 /** P09-07: 50 consultórios por página; a busca vai até 100 caracteres. */
@@ -183,6 +189,8 @@ type LinhaConta = {
   taxa_faltas_base: string | null; go_live_em: string | null; documentos_liberados: boolean;
   ia_liberada: boolean; ia_ativada: boolean; ia_cota_mensal_usd: string; ia_nutri_cota_mensal_usd: string;
   plano: string | null; assinatura_estado: string; assinatura_estado_em: Date;
+  eliminacao_avisada_em: Date | null; eliminacao_inventario: Record<string, number> | null;
+  assinatura_pausa_de: string | null; assinatura_pausa_dias: number | null;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cursor = (v: unknown): string | null => (typeof v === 'string' && UUID_RE.test(v) ? v : null);
@@ -198,6 +206,7 @@ const LINHA_DA_CONTA = sql`
            t.taxa_faltas_base, to_char(t.go_live_em, 'YYYY-MM-DD') as go_live_em, t.documentos_liberados,
            t.ia_liberada, t.ia_ativada_em is not null as ia_ativada, t.ia_cota_mensal_usd, t.ia_nutri_cota_mensal_usd,
            t.plano, t.assinatura_estado, t.assinatura_estado_em,
+           t.eliminacao_avisada_em, t.eliminacao_inventario, t.assinatura_pausa_de, t.assinatura_pausa_dias,
            exists (select 1 from account a where a.user_id = u.id and a.provider_id = 'credential') as tem_senha,
            (select max(i.expira_em) from invites i where i.user_id = u.id and i.usado_em is null) as convite_expira
       from tenants t
@@ -215,6 +224,9 @@ function paraResumo(row: LinhaConta, now: Date): ContaResumo {
     iaLiberada: row.ia_liberada, iaAtivada: row.ia_ativada, iaCotaMensalUsd: Number(row.ia_cota_mensal_usd),
     iaNutriCotaMensalUsd: Number(row.ia_nutri_cota_mensal_usd),
     plano: row.plano, assinaturaEstado: row.assinatura_estado, assinaturaEstadoEm: new Date(row.assinatura_estado_em),
+    eliminacaoAvisadaEm: row.eliminacao_avisada_em ? new Date(row.eliminacao_avisada_em) : null,
+    eliminacaoInventario: row.eliminacao_inventario,
+    assinaturaPausaDe: row.assinatura_pausa_de, assinaturaPausaDias: row.assinatura_pausa_dias,
   };
 }
 
