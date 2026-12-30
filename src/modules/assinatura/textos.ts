@@ -39,6 +39,7 @@ export const MSG_ASSINATURA = {
   faixaTesteUltimoDia: 'Hoje é o último dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
   faixaTesteTerminou: 'O teste do NutriDeby terminou. Fale com o suporte para escolher um plano.',
   faixaAtraso: 'O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até {data}.',
+  faixaAtrasoTerminou: 'O prazo para regularizar o pagamento do NutriDeby terminou em {data}. Fale com o suporte para regularizar.',
   // Tela Plano e cobrança (Task 4)
   planoTeste: 'Teste até {data}. Faltam {n} dias.',
   planoTesteUmDia: 'Teste até {data}. Falta 1 dia.',
@@ -105,7 +106,8 @@ export function textoDoPlanoNoTeste(estadoEm: Date, hoje: string): string {
 }
 
 /**
- * A faixa do painel da nutricionista (E2-03): no teste, do dia 20 em diante; em atraso, sempre; nos outros estados, nenhuma.
+ * A faixa do painel da nutricionista (E2-03): no teste, do dia 20 em diante; em atraso, sempre (E2-09: depois do prazo, a
+ * variante "terminou"); nos outros estados, nenhuma.
  * `hoje` = AAAA-MM-DD em Brasília.
  */
 export function textoDaFaixa(
@@ -124,7 +126,10 @@ export function textoDaFaixa(
   }
   if (t.assinaturaEstado === 'em_atraso') {
     const venceu = t.assinaturaPeriodoFim ?? hojeNoFuso(FUSO_DA_COBRANCA, t.assinaturaEstadoEm);
-    return { texto: preencher(MSG_ASSINATURA.faixaAtraso, { data: formatarData(somarDias(venceu, DIAS_DE_TOLERANCIA)) }), tom: 'alerta' };
+    const prazo = somarDias(venceu, DIAS_DE_TOLERANCIA);
+    // E2-09: depois do prazo (a conta segurada pelo modo só avisa), o prazo vencido não é mais pedido, como no teste
+    const chave = hoje > prazo ? MSG_ASSINATURA.faixaAtrasoTerminou : MSG_ASSINATURA.faixaAtraso;
+    return { texto: preencher(chave, { data: formatarData(prazo) }), tom: 'alerta' };
   }
   return null;
 }

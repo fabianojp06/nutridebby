@@ -25,6 +25,14 @@ describe('textoDaFaixa (E2-03)', () => {
     const r = textoDaFaixa({ assinaturaEstado: 'em_atraso', assinaturaEstadoEm: ESTADO_EM, assinaturaPeriodoFim: '2027-03-10' }, '2027-03-12');
     expect(r).toEqual({ texto: 'O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até 17/03/2027.', tom: 'alerta' });
   });
+  it('(E2-09) atraso: no último dia ainda "regularize até"; depois do prazo (segurada pelo modo só avisa), "terminou"', () => {
+    const atraso = { assinaturaEstado: 'em_atraso', assinaturaEstadoEm: ESTADO_EM, assinaturaPeriodoFim: '2027-03-10' };
+    expect(textoDaFaixa(atraso, '2027-03-17')?.texto).toBe('O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até 17/03/2027.');
+    expect(textoDaFaixa(atraso, '2027-03-25')).toEqual({
+      texto: 'O prazo para regularizar o pagamento do NutriDeby terminou em 17/03/2027. Fale com o suporte para regularizar.',
+      tom: 'alerta',
+    });
+  });
   it('nula em isenta, ativa, pausada e so_exportar', () => {
     for (const assinaturaEstado of ['isenta', 'ativa', 'pausada', 'so_exportar']) {
       expect(textoDaFaixa({ ...teste, assinaturaEstado }, noDia(25))).toBeNull();
