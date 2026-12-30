@@ -8,6 +8,8 @@ import { descartarSugestao } from '@/modules/ia/conferencia';
 import { configIA } from '@/modules/ia/modo';
 import { MetasError, pedirRascunhoIa, RascunhoExisteError, RascunhoIaError, usarComoRascunho } from '@/modules/ia/rascunho-ia';
 import { PedidoIaError } from '@/modules/ia/tarefas';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { idValido, MSG_BLOQUEADO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
 const tela = (patientId: string) => `/painel/pacientes/${patientId}/plano-alimentar/rascunho-ia`;
@@ -33,10 +35,12 @@ export async function pedirRascunhoIaAction(patientId: string, _prev: MetasState
   };
   let tarefaId: string;
   try {
+    exigirRecurso(tenant, 'ia_rascunho_plano');
     tarefaId = await pedirRascunhoIa(ctx, tenant, patientId, bruto, { ia: configIA(getEnv()) });
   } catch (e) {
     if (e instanceof MetasError) return { erros: e.erros };
     if (e instanceof PedidoIaError) return { erro: e.mensagem };
+    if (e instanceof RecursoForaDoPlano) return { erro: TEXTO_FORA_DO_PLANO_API };
     if (e instanceof PacienteBloqueadoError) return { erro: MSG_BLOQUEADO };
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;

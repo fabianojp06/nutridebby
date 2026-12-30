@@ -5,6 +5,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger } from '@/lib/logger';
 import { carregarPacienteParaEscrita, idValido, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { lerPausa } from '@/modules/plataforma/ia-nutri-pausa';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso } from '@/modules/planos/recursos';
 import type { ConfigIA } from '../modo';
 import { IA_NUTRI_ADITIVO_VERSAO_MIN, versaoAtende } from '../textos-legais';
 import { MSG_IA_NUTRI } from './constantes';
@@ -35,6 +36,7 @@ export async function ativarIaNutri(ctx: TenantContext, deps: { ia: ConfigIA; db
     ctx,
     async (tx) => {
       const [t] = await tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId)).for('no key update');
+      if (t) exigirRecurso(t, 'ia_nutri_paciente');
       const e = t ? estadoIaNutriDoTenant(t, deps.ia, await lerPausa(tx)) : 'sem_ia';
       if (!t || e === 'sem_ia') throw new IaNutriError(MSG_IA_NUTRI.naoDisponivel);
       if (e === 'aditivo_desatualizado' || !versaoAtende(t.iaAditivoVersao, IA_NUTRI_ADITIVO_VERSAO_MIN)) throw new IaNutriError(MSG_IA_NUTRI.aditivoNovo);
@@ -67,6 +69,9 @@ export async function liberarPaciente(ctx: TenantContext, patientId: string, o: 
     ctx,
     async (tx) => {
       const p = await carregarPacienteParaEscrita(tx, patientId);
+      const [t] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, ctx.tenantId));
+      if (!t) throw new Error('liberarPaciente: consultório não encontrado');
+      exigirRecurso(t, 'ia_nutri_paciente');
       if (p.pesoOcultoNoAppEm && !o.confirmarPesoOculto) throw new ConfirmarPesoOcultoError();
       const agora = new Date();
       await tx

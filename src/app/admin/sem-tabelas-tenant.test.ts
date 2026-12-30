@@ -10,6 +10,7 @@ const ARQUIVOS_DO_ADMIN = [
   ...readdirSync(path.resolve('src/app/admin'), { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !/\.test\.tsx?$/.test(d.name))
     .map((d) => path.join(d.parentPath, d.name)),
+  path.resolve('src/modules/plataforma/assinatura.ts'),
   path.resolve('src/modules/plataforma/contas.ts'),
   path.resolve('src/modules/plataforma/ia-nutri-pausa.ts'),
   path.resolve('src/modules/plataforma/metricas.ts'),
@@ -46,6 +47,7 @@ const SO_CONSTANTES: Record<string, string> = {
   'src/modules/plataforma/tenant-status.ts': 'ContaNaoEncontradaError e mensagens (o status do tenant não tem tenant_id)',
   'src/modules/plataforma/armazenamento.ts': 'só COTA_BYTES (constante)',
   'src/modules/agenda/presenca.ts': 'só textoTaxa (formatação)',
+  'src/modules/planos/catalogo.ts': 'só constantes do catálogo (planos, nomes) para o formulário e o rótulo da assinatura',
   'src/modules/ia/textos-legais.ts': 'só IA_ADITIVO_VERSAO (constante: a versão citada na confirmação de "Liberar" a IA)',
 };
 describe('§4.1: o que o admin importa de src/modules passa pela guarda', () => {

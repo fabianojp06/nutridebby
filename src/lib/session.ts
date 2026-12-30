@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getSessionCookie } from 'better-auth/cookies';
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
+import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
 import { buscarTenant, statusDe } from '@/modules/plataforma/tenant-status';
 import { getAuth, slideSession, type Auth } from './auth';
@@ -90,6 +91,7 @@ export async function requireUserComTenant(
     tenantStatus: statusDe(tenant),
     prazos,
     equipe: membro,
+    recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,
   });
   // Página pedida (caminho + query, gravada pelo proxy); sem ela, o caminho fixo da página
   const volta = encodeURIComponent(safeReturnPath(h.get(CURRENT_PATH_HEADER)) ?? path);

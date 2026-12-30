@@ -13,6 +13,7 @@ import {
 } from '../../../../test/ia-nutri-conversa';
 import { mensagemNoBanco, PAUSADA } from '../../../../test/ia-nutri';
 import { novoPaciente, type TenantDeTeste } from '../../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../../test/planos';
 import { withTenant } from '@/db/tenant';
 import { getBoss } from '@/jobs/boss';
 import { reservar } from '../cota';
@@ -58,6 +59,21 @@ const SUBSTITUICAO = { categoria: 'plano', tipo_resposta: 'substituicao', fontes
 const BANANA = 'o que posso comer no lugar da banana à tarde?';
 
 describe('processarPerguntaIaNutri (§4.2 do worker)', () => {
+  it('Planos e Cobrança: pergunta pendente de consultório que caiu para o Consultório não sai ao provedor; no Completo e isenta sai', async () => {
+    const { T, ctxP } = await pronto();
+    const { mensagemId } = await perguntar(ctxP, BANANA, depsApp);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'consultorio');
+    const nada = provedorFake({ gerar: [] });
+    await processarPerguntaIaNutri({ tenantId: T.tenantId, mensagemId: mensagemId! }, depsDe(nada));
+    expect(nada.chamadas.gerar).toHaveLength(0);
+    expect((await pergunta(T, mensagemId!)).enviado_em).toBeNull();
+    expect((await pergunta(T, mensagemId!)).status).not.toBe('respondida');
+    const o = await pronto();
+    await definirAssinaturaDeTeste(app.db, o.T.tenantId, 'ativa', 'completo');
+    const { mensagemId: id2 } = await perguntar(o.ctxP, BANANA, depsApp);
+    expect(await processarPerguntaIaNutri({ tenantId: o.T.tenantId, mensagemId: id2! }, depsDe(provedorFake({ gerar: [finalOk(SUBSTITUICAO)] })))).toBe('respondida');
+  });
+
   it('substituição: resposta montada com o trecho relido, pergunta respondida, uso confirmado, "Pergunta enviada à IA" sem ator', async () => {
     const { T, p, ctxP } = await pronto();
     const { mensagemId } = await perguntar(ctxP, BANANA, depsApp);

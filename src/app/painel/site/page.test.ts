@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../../test/planos';
 
 /** Plano 28 (US-560 a US-562, RN-565, §4.1, §7.1): o editor do site com o banco de verdade e a sessão `nutri` simulada. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
@@ -155,7 +156,7 @@ describe('/painel/site (US-560 a US-562)', () => {
     const fonte = readFileSync('src/app/painel/configuracoes/page.tsx', 'utf8');
     const cartoes = fonte.slice(fonte.indexOf('const CARTOES'), fonte.indexOf('];', fonte.indexOf('const CARTOES')));
     const hrefs = [...cartoes.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs.at(-3)).toBe('/painel/site'); // Plano 29 (PR 2): "Formulários" vem depois do site; "Google Agenda" fecha a lista
+    expect(hrefs.at(-4)).toBe('/painel/site'); // Plano 29 (PR 2): "Formulários" vem depois do site; depois "Google Agenda"; Planos e Cobrança (E1-06): "Plano e cobrança" fecha a lista
     expect(cartoes).toContain(`titulo: '${MSG_SITE.cartaoHub.titulo}', texto: '${MSG_SITE.cartaoHub.texto}'`);
     expect(itemAtual('/painel/site')).toBe('/painel/configuracoes');
     expect(itemAtual('/painel/site/opinioes')).toBe('/painel/configuracoes');
@@ -205,5 +206,25 @@ describe('/painel/site (US-560 a US-562)', () => {
     for (const a of ['name="intencao"', 'value="salvar"']) expect(salvar).toContain(a);
     // "Salvar" está DENTRO do formulário do editor
     expect(h.slice(h.indexOf('<form id="site-editor"'))).toContain('>Salvar</button>');
+  });
+});
+
+describe('/painel/site — conferência do plano (E1-03, E1-05)', () => {
+  it('ativa/essencial: o convite do plano Consultório no lugar do editor, sem ler o site; ativa/consultorio e isenta mostram o editor', async () => {
+    const T = await tenant();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    const [row] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    sessao.atual = { ctx: T.ctx, tenant: row };
+    const h = await html();
+    expect(texto(h)).toContain('Este recurso faz parte do plano Consultório');
+    expect(texto(h)).toContain('O plano do seu consultório é o Essencial');
+    expect(h).toMatch(/<h1[^>]*>Site profissional<\/h1>/); // a tela bloqueada tem o título de nível 1
+    expect(h).not.toContain('id="site-editor"');
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
+      const [r] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+      sessao.atual = { ctx: T.ctx, tenant: r };
+      expect(await html()).toContain('<form id="site-editor"');
+    }
   });
 });

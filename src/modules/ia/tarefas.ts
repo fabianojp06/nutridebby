@@ -17,6 +17,8 @@ import { CotaIaError, reservar } from './cota';
 import { PROMPT_VERSAO_LEITURA } from './instrucoes/leitura';
 import { estadoIaComPaciente, type EstadoIaTenant, type ConfigIA } from './modo';
 import { reservaDaLeitura } from './precos';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso } from '@/modules/planos/recursos';
+import type { Recurso } from '@/modules/planos/catalogo';
 import { versaoAtende } from './textos-legais';
 
 /** Erro com texto pronto para a tela (texto da spec). */
@@ -65,6 +67,18 @@ export function usuariaDoPedido(ctx: TenantContext, tenant: TenantRow, patientId
   return ctx.actorUserId;
 }
 
+/** Planos e Cobrança (E1-03): o recurso pago de cada tipo de tarefa do assistente. Sem `default`: um tipo novo quebra a compilação. */
+function recursoDoTipo(tipo: TarefaDoAssistente['tipo']): Recurso {
+  switch (tipo) {
+    case 'rascunho_plano':
+      return 'ia_rascunho_plano';
+    case 'resumo_historico':
+      return 'ia_resumo_historico';
+    case 'leitura_bioimpedancia':
+      return 'ia_leitura_laudos';
+  }
+}
+
 /** A tarefa do assistente que o pedido cria (o que muda entre o resumo e o rascunho). */
 export type TarefaDoAssistente = {
   tipo: 'resumo_historico' | 'rascunho_plano' | 'leitura_bioimpedancia';
@@ -100,10 +114,12 @@ export async function criarTarefaDoAssistente(
   x: { ia: ConfigIA; boss: PgBoss; usuaria: string; agora: Date },
 ): Promise<string> {
   const [tn] = await tx
-    .select({ status: tenants.status, iaLiberada: tenants.iaLiberada, iaAtivadaEm: tenants.iaAtivadaEm, iaAditivoVersao: tenants.iaAditivoVersao })
+    .select({ status: tenants.status, iaLiberada: tenants.iaLiberada, iaAtivadaEm: tenants.iaAtivadaEm, iaAditivoVersao: tenants.iaAditivoVersao, ...COLUNAS_DA_ASSINATURA })
     .from(tenants)
     .where(eq(tenants.id, ctx.tenantId))
     .for('no key update');
+  // Planos e Cobrança (E1-03): o plano, com a linha travada (tenant que sumiu cai no estado "suspensa" logo abaixo)
+  if (tn) exigirRecurso(tn, recursoDoTipo(o.tipo));
   const travado = tn ? estadoIaComPaciente(tn, x.ia) : 'suspensa';
   if (travado !== 'ativa') throw new PedidoIaError(mensagemDoEstado(travado));
   if (o.leitura && !versaoAtende(tn?.iaAditivoVersao ?? null, o.leitura.aditivoMin)) throw new PedidoIaError(MSG_LEITURA_BIA.aditivoBia);
@@ -145,6 +161,7 @@ export async function falhaDoPedidoDoAssistente(e: unknown, emAndamento: string,
  * aqui: o app não tem o SDK nem a chave (RNF-103).
  */
 export async function pedirLeituraExame(ctx: TenantContext, tenant: TenantRow, patientId: string, examId: string, deps: DepsPedido): Promise<string> {
+  exigirRecurso(tenant, 'ia_leitura_laudos'); // Planos e Cobrança (E1-03): atalho barato; a decisão vale sob a trava, abaixo
   const db = deps.db ?? getDb();
   const agora = deps.agora ?? new Date();
   const estado = estadoIaComPaciente(tenant, deps.ia); // atalho barato; a decisão vale sob a trava D16, abaixo
@@ -180,10 +197,11 @@ export async function pedirLeituraExame(ctx: TenantContext, tenant: TenantRow, p
         // D16: decide com a linha travada do tenant de `ctx`, não com a cópia da action (desativar, bloqueio, suspensão ou
         // aditivo trocado entre a leitura e a trava não deixam tarefa, reserva nem "Pediu leitura à IA" — US-101, D19)
         const [tn] = await tx
-          .select({ status: tenants.status, iaLiberada: tenants.iaLiberada, iaAtivadaEm: tenants.iaAtivadaEm, iaAditivoVersao: tenants.iaAditivoVersao })
+          .select({ status: tenants.status, iaLiberada: tenants.iaLiberada, iaAtivadaEm: tenants.iaAtivadaEm, iaAditivoVersao: tenants.iaAditivoVersao, ...COLUNAS_DA_ASSINATURA })
           .from(tenants)
           .where(eq(tenants.id, ctx.tenantId))
           .for('no key update');
+        if (tn) exigirRecurso(tn, 'ia_leitura_laudos'); // E1-03: o plano com a linha travada (nada reservado nem criado)
         const estadoTravado = tn ? estadoIaComPaciente(tn, deps.ia) : 'suspensa';
         if (estadoTravado !== 'ativa') throw new PedidoIaError(mensagemDoEstado(estadoTravado));
         await conferirLimites(tx, ctx.actorUserId!, agora);

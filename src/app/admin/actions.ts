@@ -8,6 +8,8 @@ import { getDb } from '@/db/client';
 import { emProducao, getEnv } from '@/env';
 import { requireUser } from '@/lib/session';
 import { ContaError, criarContaNutri, definirDocumentosLiberados, definirIaLiberada, IaProvisoriaError, reenviarConvite, type ErrosDeCampo } from '@/modules/plataforma/contas';
+import { definirAssinatura, ESTADOS_DA_ADMIN, type EstadoDaAdmin } from '@/modules/plataforma/assinatura';
+import { PLANOS, type Plano } from '@/modules/planos/catalogo';
 import { pausarIaNutri, retomarIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 import { ajustarCotaIa, ajustarCotaIaNutri, ajustarCotaWhatsapp, CotaIaAdminError, CotaWhatsappError, MSG_METRICAS, salvarMetricasBase } from '@/modules/plataforma/metricas';
 import { mensagemDoReinicio, Reiniciar2faError, reiniciarPeloAdmin } from '@/modules/plataforma/reiniciar-2fa';
@@ -112,6 +114,26 @@ export async function definirIaAction(tenantId: string, liberar: boolean): Promi
     if (e instanceof ContaNaoEncontradaError) redirect(NAO_ENCONTRADA);
     if (e instanceof IaProvisoriaError) redirect(paginaDaConta(tenantId, 'ia_provisoria')); // D22
     throw e;
+  }
+  revalidarAdmin();
+}
+
+/** Planos e Cobrança (E1-07): a admin marca situação e plano da conta (isenta, ativa, pausada). */
+export async function definirAssinaturaAction(tenantId: string, form: FormData): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  if (!uuid.safeParse(tenantId).success) redirect(NAO_ENCONTRADA);
+  const estado = String(form.get('estado') ?? '');
+  const plano = String(form.get('plano') ?? '');
+  if (!(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) redirect(paginaDaConta(tenantId, 'assinatura_invalida'));
+  const r = await definirAssinatura(getDb(), {
+    adminUserId: user.id,
+    tenantId,
+    estado: estado as EstadoDaAdmin,
+    plano: (PLANOS as readonly string[]).includes(plano) ? (plano as Plano) : null,
+  });
+  if ('erro' in r) {
+    if (r.erro === MSG_CONTA_NAO_ENCONTRADA) redirect(NAO_ENCONTRADA);
+    redirect(paginaDaConta(tenantId, 'assinatura_sem_plano'));
   }
   revalidarAdmin();
 }

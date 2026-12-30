@@ -3,6 +3,8 @@ import { FocoNaAncora } from '@/components/foco-na-ancora';
 import { Aviso } from '@/components/ui/aviso';
 import { Cartao } from '@/components/ui/cartao';
 import { Selo } from '@/components/ui/selo';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { primeiroNome } from '@/modules/notificacoes/mensagens';
 import { MSG_ENVIO as M } from '@/modules/questionarios/constantes';
 import { dataEHora, listarEnvios, opcoesDeEnvio, type EnvioNaLista } from '@/modules/questionarios/envios';
@@ -23,6 +25,15 @@ export default async function QuestionariosDoPacientePage({ params, searchParams
   const { id } = await params;
   const sp = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
+  // Planos e Cobrança (E1-03): sem o recurso, o convite no lugar do cartão e da lista, antes de qualquer leitura de questionário
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) {
+    return (
+      <div className="space-y-6">
+        <NavAnamnese patientId={paciente.id} atual="questionarios" />
+        <RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} />
+      </div>
+    );
+  }
   const [lista, opcoes] = await Promise.all([listarEnvios(ctx, paciente.id), opcoesDeEnvio(ctx, paciente.id)]);
   const aviso = avisoDoQuestionario(sp.ok ?? sp.erro, primeiroNome(paciente.nomeSocial ?? paciente.nome));
   const base = `/painel/pacientes/${paciente.id}/anamnese/questionarios`;

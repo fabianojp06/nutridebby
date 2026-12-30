@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { aceiteNoBanco, iaNutriPronta, liberarNoBanco, mensagemNoBanco } from '../../../../../../test/ia-nutri';
 import { ctxPaciente, novoTenant, type TenantDeTeste } from '../../../../../../test/pacientes';
 import { pacienteComConta } from '../../../../../../test/portal';
+import { definirAssinaturaDeTeste } from '../../../../../../test/planos';
 import { closeDb, getDb } from '@/db/client';
 import { patients, tenants, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
@@ -44,6 +45,40 @@ async function pagina(T: TenantDeTeste, paciente: PatientRow, busca: Record<stri
 }
 
 describe('/painel/pacientes/[id]/ia-nutri (US-170, DP-17)', () => {
+  it('Planos e Cobrança: ativa/consultorio e ativa/essencial → o convite do Completo, nada da aba; ativa/completo e isenta → a aba', async () => {
+    const { T, paciente } = await cenario({ aceite: true });
+    for (const plano of ['consultorio', 'essencial'] as const) {
+      await definirAssinaturaDeTeste(db, T.tenantId, 'ativa', plano);
+      const h = await pagina(T, paciente);
+      expect(h).toContain('Este recurso faz parte do plano Consultório Completo');
+      expect(h).not.toContain('[LiberacaoForm');
+      expect(h).not.toContain('Conversas');
+    }
+    await definirAssinaturaDeTeste(db, T.tenantId, 'ativa', 'completo');
+    expect(await pagina(T, paciente)).toContain('[LiberacaoForm');
+    await definirAssinaturaDeTeste(db, T.tenantId, 'isenta', null);
+    expect(await pagina(T, paciente)).toContain('[LiberacaoForm');
+  });
+
+  it('Planos e Cobrança (code-review do PR-1): fora do plano, o convite e o que continua livre — bloquear de novo e registrar a desativação a pedido do paciente (DP-17); sem conversa nem liberação', async () => {
+    const { T, paciente } = await cenario({ aceite: true });
+    await definirAssinaturaDeTeste(db, T.tenantId, 'ativa', 'consultorio');
+    const h = await pagina(T, paciente);
+    expect(h).toContain('Este recurso faz parte do plano Consultório Completo');
+    expect(h).toContain(MSG_IA_NUTRI.liberadaEmUso);
+    expect(h).toMatch(/<input type="hidden" name="antes" value="1"\/>/);
+    expect(h).toContain(`>${MSG_IA_NUTRI.bloquearForaDoPlano}</button>`);
+    expect(h).toContain(`[ConfirmarBotao ${MSG_IA_NUTRI.confirmarDesativarPelaNutri} | ${MSG_IA_NUTRI.desativarPelaNutri}]`);
+    expect(h).not.toContain('[LiberacaoForm');
+    expect(h).not.toContain('Conversas');
+    // já bloqueado e sem consentimento: só o convite
+    const sem = await cenario();
+    await definirAssinaturaDeTeste(db, sem.T.tenantId, 'ativa', 'essencial');
+    await withTenant(sem.T.ctx, (tx) => tx.update(patients).set({ status: 'arquivado' }).where(eq(patients.id, sem.paciente.id)), db);
+    const h2 = await pagina(sem.T, sem.paciente);
+    expect(h2).not.toContain(MSG_IA_NUTRI.desativarPelaNutri);
+  });
+
   it('DP-17: o paciente arquivado com consentimento vigente mostra "Registrar desativação a pedido do paciente"; sem consentimento, não', async () => {
     const com = await cenario({ aceite: true, status: 'arquivado' });
     const h = await pagina(com.T, com.paciente);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { getDb, type Db, type Queryable } from '@/db/client';
 import { account, invites, tenants, user } from '@/db/schema';
+import { COLUNAS_DA_ASSINATURA, podeUsar } from '@/modules/planos/recursos';
 import { randomToken, sha256 } from '@/lib/crypto';
 import { validatePasswordPolicy } from '@/lib/password-policy';
 import { commonPasswords, hashPassword } from '@/lib/password.server';
@@ -125,6 +126,11 @@ export async function aceitarConvite(
       .for('update');
     // revisão da P26-07: a conta travada ainda é do papel do convite (o tipo decide o texto aceito)
     if (!u?.tenantId || u.papel !== antes.tipo) throw new ConviteError(CONVITE_INVALIDO);
+    // Planos e Cobrança (E1-03): o consultório que saiu do plano Completo não recebe a pessoa da recepção; a mensagem é a do convite inválido
+    if (antes.tipo === 'recepcao') {
+      const [t] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, u.tenantId)).for('share');
+      if (!t || !podeUsar(t, 'recepcao')) throw new ConviteError(CONVITE_INVALIDO);
+    }
     const jaTemSenha = await tx
       .select({ id: account.id })
       .from(account)

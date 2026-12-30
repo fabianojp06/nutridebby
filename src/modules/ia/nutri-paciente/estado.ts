@@ -7,24 +7,27 @@ import { lerPausa, type PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa
 import type { DestinoIA } from '../constantes';
 import { estadoIaComPaciente, type ConfigIA } from '../modo';
 import { IA_NUTRI_ADITIVO_VERSAO_MIN, IA_NUTRI_TERMO_VERSAO_MIN, responsavelDoTenant, versaoAtende } from '../textos-legais';
+import { podeUsar } from '@/modules/planos/recursos';
 import { MSG_IA_NUTRI } from './constantes';
 
-export type EstadoIaNutriTenant = 'sem_ia' | 'pausada' | 'aditivo_desatualizado' | 'desativada' | 'ativa';
+export type EstadoIaNutriTenant = 'sem_ia' | 'pausada' | 'aditivo_desatualizado' | 'desativada' | 'ativa' | 'fora_do_plano';
 export type EntradaIaNutri = 'nenhuma' | 'decidir' | 'texto_mudou' | 'sem_plano' | 'indisponivel' | 'conversa';
 
 /**
  * RN-170 (1), parte do consultório, na ordem em que a tela explica: a IA com dado de paciente (estadoIaComPaciente: plataforma,
- * retenção, conta, admin, ativação, aditivo ≥ 1.1) → emergência, IA_NUTRI_DESLIGADA, pausa da plataforma → aditivo ≥ 1.2
+ * retenção, conta, admin, ativação, aditivo ≥ 1.1) → emergência, plano sem a IA Nutri (`fora_do_plano`), IA_NUTRI_DESLIGADA, pausa da plataforma → aditivo ≥ 1.2
  * (só a IA Nutri) → ativação da IA Nutri pela nutricionista.
  */
 export function estadoIaNutriDoTenant(
-  t: Pick<TenantRow, 'status' | 'iaLiberada' | 'iaAtivadaEm' | 'iaAditivoVersao' | 'iaNutriAtivadaEm'>,
+  t: Pick<TenantRow, 'status' | 'iaLiberada' | 'iaAtivadaEm' | 'iaAditivoVersao' | 'iaNutriAtivadaEm' | 'plano' | 'assinaturaEstado'>,
   ia: ConfigIA,
   pausa: PausaIaNutri,
 ): EstadoIaNutriTenant {
   const base = estadoIaComPaciente(t, ia);
   if (base === 'emergencia') return 'pausada';
   if (base !== 'ativa') return 'sem_ia';
+  // Planos e Cobrança (E1-03): a IA Nutri é do plano Completo; fora dele nada liga, independente da pausa ou do aditivo
+  if (!podeUsar(t, 'ia_nutri_paciente')) return 'fora_do_plano';
   if (ia.nutriDesligada || pausa.pausadaEm || !ia.destino) return 'pausada';
   if (!versaoAtende(t.iaAditivoVersao, IA_NUTRI_ADITIVO_VERSAO_MIN)) return 'aditivo_desatualizado';
   if (!t.iaNutriAtivadaEm) return 'desativada';

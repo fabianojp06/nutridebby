@@ -4,6 +4,8 @@ import { afterAll, describe, expect, inject, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoTenant } from '../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { anamnesisTemplates } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { listarModelos, salvarModelo } from '@/modules/pacientes/anamnese';
@@ -244,5 +246,33 @@ describe('guarda de fonte (RN-520): toda leitura de anamnesis_templates filtra a
       }
     }
     expect(semFiltro).toEqual([]);
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03)', () => {
+  const owner = makeDb(inject('ownerDatabaseUrl'));
+  afterAll(async () => {
+    await owner.pool.end();
+  });
+
+  it('ativa/essencial não liga o envio automático e continua podendo desligar', async () => {
+    const T = await novoTenant(app.db);
+    const [padrao] = await listarQuestionarios(T.ctx, app.db);
+    await configurarEnvioAutomatico(T.ctx, { ligado: true, modeloId: padrao.id, quando: 'todas', dias: 2 }, { db: app.db });
+    await definirAssinaturaDeTeste(owner.db, T.tenantId, 'ativa', 'essencial');
+    await expect(configurarEnvioAutomatico(T.ctx, { ligado: true, modeloId: padrao.id, quando: 'primeira', dias: 3 }, { db: app.db })).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect((await envioAutomaticoAtual(T.ctx, app.db))?.quando).toBe('todas');
+    await configurarEnvioAutomatico(T.ctx, { ligado: false }, { db: app.db });
+    expect(await envioAutomaticoAtual(T.ctx, app.db)).toBeNull();
+  });
+
+  it('ativa/consultorio e isenta ligam', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const T = await novoTenant(app.db);
+      await definirAssinaturaDeTeste(owner.db, T.tenantId, estado, plano);
+      const [padrao] = await listarQuestionarios(T.ctx, app.db);
+      await configurarEnvioAutomatico(T.ctx, { ligado: true, modeloId: padrao.id, quando: 'todas', dias: 2 }, { db: app.db });
+      expect((await envioAutomaticoAtual(T.ctx, app.db))?.modeloId).toBe(padrao.id);
+    }
   });
 });

@@ -14,6 +14,8 @@ import { MSG_IA_NUTRI } from '@/modules/ia/nutri-paciente/constantes';
 import { estadoIaNutriDoTenant } from '@/modules/ia/nutri-paciente/estado';
 import { TEXTOS_FIXOS, type CodigoTextoFixo } from '@/modules/ia/nutri-paciente/textos';
 import { IA_NUTRI_TERMO_VERSAO, responsavelDoTenant, textoDoConsentimentoIaNutri, versaoDoAditivoAtual } from '@/modules/ia/textos-legais';
+import { planoEfetivo } from '@/modules/planos/recursos';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
 import { lerPausa, type PausaIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 import { ativarIaNutriAction, desativarIaNutriAction } from './actions';
 import { IaAtivarForm } from './ia-ativar-form';
@@ -42,6 +44,8 @@ const TEXTOS_QUE_O_PACIENTE_LE: readonly CodigoTextoFixo[] = ['risco_emergencia'
 export async function IaNutriSecao({ tenant, ctx, retorno = null, pausa }: { tenant: TenantRow; ctx: TenantContext; retorno?: RetornoIaNutri | null; pausa?: PausaIaNutri }) {
   const ia = configIA(getEnv());
   const estado = estadoIaNutriDoTenant(tenant, ia, pausa ?? (await lerPausa(getDb())));
+  // Planos e Cobrança (E1-03): fora do plano Completo a subseção vira o convite (a ativação antiga, se houver, fica gravada e volta com o plano)
+  if (estado === 'fora_do_plano') return <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} nivel={3} />;
   const ativada = !!tenant.iaNutriAtivadaEm;
   if ((estado === 'pausada' || estado === 'sem_ia') && !ativada) return null;
   const cota = estado === 'ativa' || ativada ? await situacaoDaCotaIa(ctx, tenant, new Date(), getDb(), 'paciente') : null;

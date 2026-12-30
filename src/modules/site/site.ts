@@ -5,6 +5,7 @@ import { opinioes, siteProfissional, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { ESTILOS_DO_SITE, LIMITES_DO_SITE, MSG_SITE, REDES, type CampoDeRede, type EstiloDoSite } from './constantes';
 import { sinaisDeResultado } from './textos';
 
@@ -209,7 +210,7 @@ async function naTransacao<T>(ctx: TenantContext, acao: string, fn: (tx: Tx) => 
   try {
     return await withTenant(ctx, fn, deps.db ?? getDb());
   } catch (e) {
-    if (e instanceof SiteError) throw e;
+    if (e instanceof SiteError || e instanceof RecursoForaDoPlano) throw e;
     logger.error({ tenantId: ctx.tenantId, acao, erro: nomeDoErro(e), codigo: sqlstateDoErro(e) ?? null }, 'falha no site profissional');
     throw new SiteFalhaError();
   }
@@ -230,7 +231,18 @@ async function gravar(tx: Tx, tenantId: string, dados: ReturnType<typeof validar
 export async function salvarSite(ctx: TenantContext, entrada: EntradaDoSite, deps: Deps = {}): Promise<{ publicado: boolean }> {
   exigirNutri(ctx);
   const dados = validar(entrada, hostDoApp(deps));
-  const r = await naTransacao(ctx, 'salvar', (tx) => gravar(tx, ctx.tenantId, dados, false), deps);
+  const r = await naTransacao(
+    ctx,
+    'salvar',
+    async (tx) => {
+      const r = await gravar(tx, ctx.tenantId, dados, false);
+      // mesma ordem de travas do publicar (linha do site → tenant); fora do plano, a recusa desfaz o upsert
+      const [t] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, ctx.tenantId)).for('share');
+      exigirRecurso(t, 'site_profissional');
+      return r;
+    },
+    deps,
+  );
   return { publicado: r.publicadoEm !== null };
 }
 
@@ -251,7 +263,12 @@ export async function publicarSite(ctx: TenantContext, entrada: EntradaDoSite, d
     'publicar',
     async (tx) => {
       await gravar(tx, ctx.tenantId, dados, true);
-      const [t] = await tx.select({ crn: tenants.crn, nomeProfissional: tenants.nomeProfissional }).from(tenants).where(eq(tenants.id, ctx.tenantId)).for('share');
+      const [t] = await tx
+        .select({ crn: tenants.crn, nomeProfissional: tenants.nomeProfissional, ...COLUNAS_DA_ASSINATURA })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenantId))
+        .for('share');
+      exigirRecurso(t, 'site_profissional');
       if (!t?.crn?.trim() || !t.nomeProfissional?.trim()) throw new SiteError({ publicar: MSG_SITE.publicarSemPerfil });
     },
     deps,

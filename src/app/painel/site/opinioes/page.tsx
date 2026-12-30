@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
 import { Aviso } from '@/components/ui/aviso';
 import { requireNutri } from '@/lib/tenant-session';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { FILTROS_DAS_OPINIOES, MSG_OPINIOES, OPINIOES_POR_PAGINA, RETORNOS_DAS_OPINIOES } from '@/modules/site/constantes';
 import { carregarTelaDasOpinioes } from '@/modules/site/opinioes';
 import { AbasDoSite } from '../abas';
@@ -23,6 +25,13 @@ const href = (filtro: string, mais = 1) => `/painel/site/opinioes?situacao=${fil
  */
 export default async function OpinioesPage({ searchParams }: PageProps<'/painel/site/opinioes'>) {
   const { tenant, ctx } = await requireNutri('/painel/site/opinioes');
+  if (!podeUsar(tenant, 'site_profissional')) {
+    return (
+      <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
+        <RecursoBloqueado recurso="site_profissional" planoAtual={planoEfetivo(tenant)} nivel={1} />
+      </main>
+    );
+  }
   const sp = await searchParams;
   const filtro = FILTROS_DAS_OPINIOES.find((f) => f === um(sp.situacao)) ?? 'nova';
   const mais = Math.min(Math.max(Number(um(sp.mais)) || 1, 1), 20);

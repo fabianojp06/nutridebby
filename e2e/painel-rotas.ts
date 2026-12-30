@@ -203,4 +203,6 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/configuracoes/formularios': () => '/painel/configuracoes/formularios',
   // Plano 29 (T8b): o Google Agenda (hub Configurações); o E2E sem credenciais abre em "Indisponível"
   '/painel/configuracoes/google-agenda': () => '/painel/configuracoes/google-agenda',
+  // Planos e Cobrança (E1-06): a tela "Plano e cobrança" (hub Configurações); o consultório do E2E é isento
+  '/painel/configuracoes/plano': () => '/painel/configuracoes/plano',
 };

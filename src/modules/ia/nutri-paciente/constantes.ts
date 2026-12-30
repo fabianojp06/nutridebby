@@ -138,6 +138,7 @@ export const MSG_IA_NUTRI = {
   aviso80: 'Os pacientes já usaram 80% do limite da IA Nutri deste mês.', // novo (o assunto do e-mail de 80%, T5)
   confirmarDesativarConsultorio: 'Desativar a IA Nutri para pacientes? A fila de dúvidas continua.',
   liberar: 'Liberar a IA Nutri para este paciente',
+  bloquearForaDoPlano: 'Bloquear a IA Nutri para este paciente', // Planos e Cobrança: fora do plano, bloquear continua livre
   // D33 e D25 (a frase dos termos é nova, à Debby): a IA Nutri mostra os trechos do plano como estão
   pesoOculto: 'Este paciente está com o peso oculto no app. A IA Nutri não fala de peso, mas mostra os trechos do plano como estão escritos, inclusive termos como "jejum". Confirme se ela é adequada para ele.',
   liberadaAguardando: 'IA Nutri: liberada — aguardando o aceite do paciente',

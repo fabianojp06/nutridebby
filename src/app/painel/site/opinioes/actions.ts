@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { requireNutri } from '@/lib/tenant-session';
 import { CANAIS_DO_PEDIDO, FILTROS_DAS_OPINIOES, MSG_OPINIOES } from '@/modules/site/constantes';
 import {
@@ -46,7 +48,8 @@ async function comFalha<T>(fd: FormData, fn: () => Promise<T>): Promise<T> {
 
 /** "Salvar configuração" (US-564): as chaves e "Li o aviso"; sem ele, com o site ligado, volta com a mensagem e as caixas como estavam. */
 export async function salvarConfigAction(fd: FormData): Promise<void> {
-  const { ctx } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireNutri(CAMINHO);
+  if (!podeUsar(tenant, 'site_profissional')) voltar(fd, {}); // fora do plano: a página mostra o convite
   const entrada = { ativas: marcada(fd, 'pedir'), noSite: marcada(fd, 'noSite'), liAviso: marcada(fd, 'liAviso') };
   const r = await comFalha(fd, () => salvarConfigDasOpinioes(ctx, entrada));
   if (!r.ok) return voltar(fd, { erro: 'aviso', ...(entrada.ativas ? { pedir: '1' } : {}), noSite: '1' });
@@ -55,7 +58,9 @@ export async function salvarConfigAction(fd: FormData): Promise<void> {
 
 /** Cada ação da lista é um formulário com o `id` e a `versao` da opinião (RN-579) e a `proxima` (o foco depois da ação). */
 async function moderar(fd: FormData, quem: 'publicar' | 'nao'): Promise<void> {
-  const { ctx } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireNutri(CAMINHO);
+  // "Não publicar" só tira do site: continua liberado fora do plano
+  if (quem === 'publicar' && !podeUsar(tenant, 'site_profissional')) voltar(fd, {});
   const id = uuid(texto(fd, 'id'));
   const foco = uuid(texto(fd, 'proxima'));
   const r = await comFalha(fd, () => (quem === 'publicar' ? publicarOpiniao(ctx, id, texto(fd, 'versao')) : naoPublicarOpiniao(ctx, id, texto(fd, 'versao'))));
@@ -73,9 +78,10 @@ export async function naoPublicarAction(fd: FormData): Promise<void> {
 export type RespostaState = { id?: string; erro?: string; texto?: string };
 
 export async function responderAction(_: RespostaState, fd: FormData): Promise<RespostaState> {
-  const { ctx } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireNutri(CAMINHO);
   const id = uuid(texto(fd, 'id'));
   const digitado = texto(fd, 'texto');
+  if (!podeUsar(tenant, 'site_profissional')) return { id, erro: TEXTO_FORA_DO_PLANO_API, texto: digitado };
   let r;
   try {
     r = await responderOpiniao(ctx, id, texto(fd, 'versao'), digitado);

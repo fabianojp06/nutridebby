@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Plano 26 (RE-D52): com `EQUIPE_LIGADA = false` (o valor do PR 2), toda action da Equipe recusa antes de ler a sessão e
 // nada é gravado — o notFound() da página não fecha um POST direto
-const estado = vi.hoisted(() => ({ ligada: false }));
+const estado = vi.hoisted(() => ({ ligada: false, tenant: {} as Record<string, unknown> }));
 class NotFound extends Error {}
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -22,7 +22,7 @@ vi.mock('@/modules/plataforma/equipe-textos', async (orig) => ({
 }));
 const { ctx, requireNutri } = vi.hoisted(() => {
   const ctx = { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002', ip: '203.0.113.9' };
-  return { ctx, requireNutri: vi.fn<(caminho: string) => Promise<unknown>>(async () => ({ ctx, tenant: {}, data: { user: { id: ctx.actorUserId } } })) };
+  return { ctx, requireNutri: vi.fn<(caminho: string) => Promise<unknown>>(async () => ({ ctx, tenant: estado.tenant, data: { user: { id: ctx.actorUserId } } })) };
 });
 vi.mock('@/lib/tenant-session', () => ({ requireNutri }));
 const modulo = vi.hoisted(() => ({
@@ -44,6 +44,7 @@ const fd = (campos: Record<string, string>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   estado.ligada = false;
+  estado.tenant = { plano: null, assinaturaEstado: 'isenta' };
 });
 
 describe('actions da Equipe com EQUIPE_LIGADA = false (RE-D52)', () => {
@@ -95,5 +96,29 @@ describe('actions da Equipe ligada (o teste injeta)', () => {
     const { EquipeError } = await import('@/modules/plataforma/equipe');
     modulo.reenviarConviteRecepcao.mockRejectedValueOnce(new EquipeError('nao_encontrado', { geral: 'x' }));
     await expect(reenviarAction(fd({ id: ID }))).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
+describe('actions da Equipe fora do plano Completo (E1-03, 3E)', () => {
+  beforeEach(() => {
+    estado.ligada = true;
+    estado.tenant = { plano: 'consultorio', assinaturaEstado: 'ativa' };
+  });
+  it('convidar: recusa com o texto fixo e não chama o módulo', async () => {
+    const r = await convidarAction({}, fd({ nome: 'Carla Lima', email: 'carla@ex.com' }));
+    expect(r.erros).toEqual({ geral: 'Este recurso não faz parte do plano do consultório.' });
+    expect(modulo.convidarRecepcao).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['reenviar', () => reenviarAction(fd({ id: ID })), 'reenviarConviteRecepcao'],
+    ['permissão', () => permissaoAction(fd({ id: ID })), 'definirPermissaoFinanceiro'],
+    ['reativar', () => reativarAction(fd({ id: ID })), 'reativarRecepcao'],
+  ] as const)('%s: volta à tela (que mostra o convite do plano) sem chamar o módulo', async (_n, chamar, fn) => {
+    await expect(chamar()).rejects.toThrow(/^redirect \/painel\/configuracoes\/equipe\?r=[0-9a-f]{8}$/);
+    expect(modulo[fn]).not.toHaveBeenCalled();
+  });
+  it('desativar continua liberado', async () => {
+    await expect(desativarAction(fd({ id: ID }))).rejects.toThrow(/ok=desativada/);
+    expect(modulo.desativarRecepcao).toHaveBeenCalled();
   });
 });

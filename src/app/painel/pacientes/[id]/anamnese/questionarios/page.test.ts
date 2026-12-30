@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { consultaDireta } from '../../../../../../../test/agenda';
 import { makeDb } from '../../../../../../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../../../test/pacientes';
+import { ASSINATURA_ISENTA, definirAssinaturaDeTeste } from '../../../../../../../test/planos';
 
 /**
  * Plano 27, Tarefa 3 (US-521, US-525, RN-525, RN-530; spec §6.2, §7): Anamnese › Questionários (navegação, "Enviar
@@ -55,7 +56,7 @@ async function cenario(extra: Parameters<typeof novoPaciente>[2] = {}) {
   const p = await novoPaciente(app.db, T.ctx, { nome: 'Ana Souza', ...extra });
   const usar = async () => {
     const [atual] = await owner.db.select().from(patients).where(eq(patients.id, p.id));
-    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO, nomeExibicao: T.tenant.nomeExibicao }, paciente: { ...atual, nomeSocial: null } };
+    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO, nomeExibicao: T.tenant.nomeExibicao, ...ASSINATURA_ISENTA }, paciente: { ...atual, nomeSocial: null } };
   };
   await usar();
   return { T, p, modeloId: padrao.id, usar };
@@ -202,7 +203,7 @@ describe('tela do envio (US-525, RN-525)', () => {
       app.db,
     );
     const p = await novoPaciente(app.db, T.ctx);
-    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO }, paciente: { ...p, nomeSocial: null } };
+    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO, ...ASSINATURA_ISENTA }, paciente: { ...p, nomeSocial: null } };
     const { id } = await enviarQuestionario(T.ctx, p.id, { modeloId }, deps);
     const [e] = await owner.db.select().from(questionarioEnvios).where(eq(questionarioEnvios.id, id));
     const [q1, q2, q3, q4] = e.modeloSnapshot.perguntas.map((x) => x.id);
@@ -233,7 +234,7 @@ describe('tela do envio (US-525, RN-525)', () => {
     expect(arquivado).toContain(`<p>${M.arquivado}</p>`);
     expect(arquivado).not.toContain('>Reenviar</button>');
     const outro = await novoPaciente(app.db, T.ctx);
-    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO }, paciente: { ...outro, nomeSocial: null } };
+    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO, ...ASSINATURA_ISENTA }, paciente: { ...outro, nomeSocial: null } };
     await expect(envio(outro.id, id)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
   });
 });
@@ -294,5 +295,27 @@ describe('Plano 27, Tarefa 6 (US-525, RN-531): "Copiar para uma anamnese", a fai
     expect(await lida(p.id, anamneseId)).toContain(nota);
     const anamneses = renderToStaticMarkup(await Anamneses({ params: Promise.resolve({ id: p.id }) } as never));
     expect(anamneses).toContain('(questionário)');
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03/E1-05)', () => {
+  it('ativa/essencial: o convite no lugar do cartão e da lista; a navegação da anamnese continua', async () => {
+    const { T, p, modeloId } = await cenario();
+    await enviarQuestionario(T.ctx, p.id, { modeloId }, deps);
+    const [atual] = await owner.db.select().from(patients).where(eq(patients.id, p.id));
+    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, fuso: FUSO, plano: 'essencial', assinaturaEstado: 'ativa' }, paciente: { ...atual, nomeSocial: null } };
+    const h = await lista(p.id);
+    expect(h).toContain('Este recurso faz parte do plano Consultório');
+    expect(h).not.toContain(M.enviarTitulo);
+    expect(h).not.toContain(M.caption);
+    expect(navDe(h)).toContain('Questionários');
+  });
+
+  it('isenta: a página de sempre, com o cartão de envio', async () => {
+    const { p } = await cenario();
+    await definirAssinaturaDeTeste(owner.db, (await owner.db.select().from(patients).where(eq(patients.id, p.id)))[0].tenantId, 'isenta', null);
+    const h = await lista(p.id);
+    expect(h).not.toContain('Este recurso faz parte do plano');
+    expect(h).toContain(M.enviarTitulo);
   });
 });

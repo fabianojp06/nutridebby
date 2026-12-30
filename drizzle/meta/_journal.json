@@ -1184,6 +1184,20 @@
       "when": 1797296065874,
       "tag": "0168_rls_nps_envios",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798587911140,
+      "tag": "0169_planos_assinatura",
+      "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1798587941327,
+      "tag": "0170_planos_gatilhos",
+      "breakpoints": true
     }
   ]
 }

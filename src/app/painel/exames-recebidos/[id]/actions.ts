@@ -5,6 +5,7 @@ import { getEnv } from '@/env';
 import { requireNutri } from '@/lib/tenant-session';
 import { configIA } from '@/modules/ia/modo';
 import { pedirLeituraExame, PedidoIaError } from '@/modules/ia/tarefas';
+import { podeUsar, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { PacienteBloqueadoError } from '@/modules/pacientes/base';
 import { aceitarEnvio, recusarEnvio, RevisaoError } from '@/modules/pacientes/exames-enviados';
 import { chaveDaMensagemIa } from '@/modules/pacientes/exames-enviados-ia';
@@ -39,12 +40,14 @@ export async function aceitarEnvioAction(id: string, _prev: RevisaoState, fd: Fo
     throw e;
   }
   let iaMsg: string | null = null;
-  if (fd.get('ler') === '1') {
+  // Planos e Cobrança (E1-03): sem o recurso, o envio é aceito sem pedir a leitura
+  if (fd.get('ler') === '1' && podeUsar(tenant, 'ia_leitura_laudos')) {
     try {
       await pedirLeituraExame(ctx, tenant, aceito.patientId, aceito.examId, { ia: configIA(getEnv()) });
     } catch (e) {
-      if (!(e instanceof PedidoIaError)) throw e;
-      iaMsg = chaveDaMensagemIa(e.mensagem);
+      if (e instanceof RecursoForaDoPlano) iaMsg = null; // o plano mudou entre a página e o aceite: o aceite vale, sem leitura
+      else if (!(e instanceof PedidoIaError)) throw e;
+      else iaMsg = chaveDaMensagemIa(e.mensagem);
     }
   }
   revalidatePath('/painel', 'layout'); // o contador do menu

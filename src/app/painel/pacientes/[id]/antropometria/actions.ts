@@ -20,6 +20,8 @@ import {
   type DesfechoDaImportacao,
   type Importacao,
 } from '@/modules/pacientes/antropometria';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { MSG_CADASTRO_INCOMPLETO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
 export type AntropometriaState = {
@@ -174,11 +176,13 @@ export type RespostaLerDeNovo = { ok: true; tarefaId: string; novaCota: boolean 
 export async function lerDeNovoBiaAction(patientId: string, tarefaId: string): Promise<RespostaLerDeNovo> {
   const { ctx, tenant } = await requireNutri(lista(patientId));
   try {
+    exigirRecurso(tenant, 'ia_leitura_laudos');
     const r = await lerDeNovo(ctx, tenant, patientId, tarefaId, { ia: configIA(getEnv()) });
     revalidatePath(lista(patientId));
     return { ok: true, ...r };
   } catch (e) {
     if (e instanceof PedidoIaError) return { ok: false, erro: e.mensagem };
+    if (e instanceof RecursoForaDoPlano) return { ok: false, erro: TEXTO_FORA_DO_PLANO_API };
     if (e instanceof PacienteBloqueadoError) return { ok: false, erro: e.message };
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;

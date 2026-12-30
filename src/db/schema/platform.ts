@@ -67,10 +67,18 @@ export const tenants = pgTable(
      * também não (tenants_por_sessao).
      */
     npsAtivadoEm: timestamp('nps_ativado_em', { withTimezone: true }),
+    /** Planos e Cobrança (E1-01): plano contratado; nulo em `isenta`, `teste` e `pausada` sem plano. Só a admin e o worker mudam (gatilho `tenants_assinatura_da_admin`). */
+    plano: text('plano'),
+    /** Estado da assinatura; as contas atuais nascem `isenta` (nada muda para elas). O plano efetivo sai de `app_plano_efetivo`/`planoEfetivo`. */
+    assinaturaEstado: text('assinatura_estado').notNull().default('isenta'),
+    assinaturaEstadoEm: timestamp('assinatura_estado_em', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check('tenants_plano_valido', sql`${t.plano} is null or ${t.plano} in ('essencial', 'consultorio', 'completo')`),
+    check('tenants_assinatura_estado_valido', sql`${t.assinaturaEstado} in ('teste', 'ativa', 'em_atraso', 'so_exportar', 'encerrada', 'isenta', 'pausada')`),
+    check('tenants_assinatura_plano_coerente', sql`${t.assinaturaEstado} not in ('ativa', 'em_atraso') or ${t.plano} is not null`),
     check('tenants_slug_formato', sql`${t.slug} ~ '^[a-z0-9-]{3,40}$'`),
     check('tenants_status_valido', sql`${t.status} in ('ativa', 'suspensa')`),
     check('tenants_cor_formato', sql`${t.corPrimaria} is null or ${t.corPrimaria} ~ '^#[0-9a-fA-F]{6}$'`),
@@ -196,12 +204,12 @@ export const adminActions = pgTable(
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('admin_actions_acao_valida', sql`${t.acao} in ('reiniciar_2fa', 'codigo_2fa_recusado', 'liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri')`),
+    check('admin_actions_acao_valida', sql`${t.acao} in ('reiniciar_2fa', 'codigo_2fa_recusado', 'liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura')`),
     check(
       'admin_actions_alvo_coerente',
       sql`((${t.acao} = 'reiniciar_2fa') = (${t.alvoUserId} is not null and ${t.alvoPapel} is not null))
-          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri')) = (${t.alvoTenantId} is not null))
-          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri')) <= (${t.alvoUserId} is null and ${t.alvoPapel} is null))`,
+          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'definir_assinatura')) = (${t.alvoTenantId} is not null))
+          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura')) <= (${t.alvoUserId} is null and ${t.alvoPapel} is null))`,
     ),
     check('admin_actions_origem_valida', sql`${t.origem} in ('admin', 'cli')`),
     check('admin_actions_autor_coerente', sql`(${t.origem} = 'cli') = (${t.adminUserId} is null)`),
