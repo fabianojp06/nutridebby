@@ -33,7 +33,7 @@ export async function POST(req: Request, { params }: RouteContext<'/api/painel/p
   const acesso = await requireApiNutri(req);
   if (!acesso.ok) return acesso.response;
   // Planos e Cobrança (E1-03): fora do plano, 403 antes de ler o corpo
-  if (!podeUsar(acesso.tenant, 'ia_leitura_laudos')) return resposta(403, { erro: TEXTO_FORA_DO_PLANO_API });
+  if (!podeUsar(acesso.tenant, 'ia_leitura_laudos')) return erro(403, TEXTO_FORA_DO_PLANO_API);
   // função desligada: nada de ler o corpo nem converter (o mesmo 409 "indisponível" do `importarRelatorio`)
   if (!leituraBiaLiberada()) return erro(409, MSG_IA.indisponivel);
   const { id } = await params;
@@ -69,7 +69,7 @@ export async function POST(req: Request, { params }: RouteContext<'/api/painel/p
         if (m === MSG_IA.muitosPedidos || m === MSG_IA.cotaAcabou) return erro(429, m);
         return erro(409, m); // já pendente, menor de idade, sem autorização, IA indisponível, aditivo
       }
-      if (e instanceof RecursoForaDoPlano) return resposta(403, { erro: TEXTO_FORA_DO_PLANO_API }); // o plano mudou depois da cópia da sessão
+      if (e instanceof RecursoForaDoPlano) return erro(403, TEXTO_FORA_DO_PLANO_API); // o plano mudou depois da cópia da sessão
       if (e instanceof PacienteNaoEncontradoError) return erro(404, NAO_ENCONTRADA);
       if (e instanceof PacienteBloqueadoError) return erro(409, e.message);
       if (e instanceof CotaEsgotadaError) return erro(507, MSG_COTA_ESGOTADA);

@@ -18,6 +18,8 @@ import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { conversoesDaAvaliacao } from '@/modules/pacientes/avaliacao-arquivos';
 import { COTA_BYTES } from '@/modules/plataforma/armazenamento';
 import { POST } from './route';
+import { definirAssinaturaDeTeste } from '../../../../../../../../test/planos';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
 
 // Plano 21B (T6, US-640, RN-641 a RN-643, I-2): o transporte do upload do relatório da balança — origem, sessão, 15 MB pelo
 // cabeçalho e pela leitura, o semáforo de 2 conversões, os códigos de cada erro e nenhum nome original gravado.
@@ -152,6 +154,15 @@ describe('POST /api/painel/pacientes/[id]/avaliacoes/importacoes', () => {
     const O = await cenario();
     expect((await enviar(O.p.id, { arquivo: await pdf() }, { cookie: N.cookie })).status).toBe(404);
     expect((await enviar('nao-e-id', { arquivo: await pdf() }, { cookie: N.cookie })).status).toBe(404);
+    expect(await tarefas(N.ctx)).toEqual([]);
+  });
+
+  it('fora do plano (Consultório): 403 no formato que a tela lê ({ erros: { geral } }), sem tarefa', async () => {
+    const { N, p } = await cenario();
+    await definirAssinaturaDeTeste(db, N.tenantId, 'ativa', 'consultorio');
+    const r = await enviar(p.id, { arquivo: await pdf() }, { cookie: N.cookie });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ erros: { geral: TEXTO_FORA_DO_PLANO_API } });
     expect(await tarefas(N.ctx)).toEqual([]);
   });
 });
