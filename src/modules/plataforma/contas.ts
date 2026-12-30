@@ -174,6 +174,12 @@ export type ContaResumo = {
   /** E2-08: na pausa, de onde a conta veio e o dia do ciclo guardado (o botão "Retomar o ciclo"). */
   assinaturaPausaDe: string | null;
   assinaturaPausaDias: number | null;
+  /** E3-09a: o ciclo e a forma contratados, o fim do período pago, a renovação cancelada e o primeiro pagamento (só `tenants`). */
+  assinaturaCiclo: string | null;
+  assinaturaForma: string | null;
+  assinaturaPeriodoFim: string | null;
+  assinaturaRenovacaoCanceladaEm: Date | null;
+  assinaturaPrimeiroPagamentoEm: Date | null;
 };
 
 /** P09-07: 50 consultórios por página; a busca vai até 100 caracteres. */
@@ -191,6 +197,8 @@ type LinhaConta = {
   plano: string | null; assinatura_estado: string; assinatura_estado_em: Date;
   eliminacao_avisada_em: Date | null; eliminacao_inventario: Record<string, number> | null;
   assinatura_pausa_de: string | null; assinatura_pausa_dias: number | null;
+  assinatura_ciclo: string | null; assinatura_forma: string | null; assinatura_periodo_fim: string | null;
+  assinatura_renovacao_cancelada_em: Date | null; assinatura_primeiro_pagamento_em: Date | null;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cursor = (v: unknown): string | null => (typeof v === 'string' && UUID_RE.test(v) ? v : null);
@@ -207,6 +215,8 @@ const LINHA_DA_CONTA = sql`
            t.ia_liberada, t.ia_ativada_em is not null as ia_ativada, t.ia_cota_mensal_usd, t.ia_nutri_cota_mensal_usd,
            t.plano, t.assinatura_estado, t.assinatura_estado_em,
            t.eliminacao_avisada_em, t.eliminacao_inventario, t.assinatura_pausa_de, t.assinatura_pausa_dias,
+           t.assinatura_ciclo, t.assinatura_forma, to_char(t.assinatura_periodo_fim, 'YYYY-MM-DD') as assinatura_periodo_fim,
+           t.assinatura_renovacao_cancelada_em, t.assinatura_primeiro_pagamento_em,
            exists (select 1 from account a where a.user_id = u.id and a.provider_id = 'credential') as tem_senha,
            (select max(i.expira_em) from invites i where i.user_id = u.id and i.usado_em is null) as convite_expira
       from tenants t
@@ -227,6 +237,9 @@ function paraResumo(row: LinhaConta, now: Date): ContaResumo {
     eliminacaoAvisadaEm: row.eliminacao_avisada_em ? new Date(row.eliminacao_avisada_em) : null,
     eliminacaoInventario: row.eliminacao_inventario,
     assinaturaPausaDe: row.assinatura_pausa_de, assinaturaPausaDias: row.assinatura_pausa_dias,
+    assinaturaCiclo: row.assinatura_ciclo, assinaturaForma: row.assinatura_forma, assinaturaPeriodoFim: row.assinatura_periodo_fim,
+    assinaturaRenovacaoCanceladaEm: row.assinatura_renovacao_cancelada_em ? new Date(row.assinatura_renovacao_cancelada_em) : null,
+    assinaturaPrimeiroPagamentoEm: row.assinatura_primeiro_pagamento_em ? new Date(row.assinatura_primeiro_pagamento_em) : null,
   };
 }
 

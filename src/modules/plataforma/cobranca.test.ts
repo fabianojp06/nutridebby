@@ -10,7 +10,19 @@ import type { Db } from '@/db/client';
 import * as schema from '@/db/schema';
 import { adminActions, cobrancaConfig, tenants } from '@/db/schema';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
-import { ligarCobranca, PAGAMENTO_DISPONIVEL, previaDaLigacao } from './cobranca';
+import { rodarMotor } from '@/modules/assinatura/motor';
+import { bloqueioLiberado } from '@/modules/assinatura/maquina';
+import {
+  definirBloqueio,
+  definirConsultoriosDeTeste,
+  definirNotaFiscal,
+  lerConfigCompletaDaCobranca,
+  ligarCobranca,
+  PAGAMENTO_DISPONIVEL,
+  previaDaLigacao,
+  prontoParaCobrar,
+  type ConfigDaCobranca,
+} from './cobranca';
 import { reativarConta, suspenderConta } from './suspensao';
 
 // O clone não tem as tabelas do pg-boss (o produtor as cria no banco compartilhado): a suspensão e a reativação enfileiram
@@ -32,7 +44,11 @@ afterAll(async () => {
 // Cada teste começa com a cobrança desligada e nenhuma conta elegível nem isenta pela admin (as das fixtures e dos testes
 // anteriores ficam isentas, sem DPA e sem a marca).
 beforeEach(async () => {
-  await dono.execute(sql`update cobranca_config set ligada_em = null, ligada_por = null`);
+  // (E3-09a) a nota fiscal configurada e o bloqueio desligado: o ponto de partida de quem pode ligar
+  await dono.execute(
+    sql`update cobranca_config set ligada_em = null, ligada_por = null, bloqueio_ligado = false, consultorios_de_teste = '{}',
+        nf_servico_id = 'svc_1', nf_servico_codigo = null, nf_servico_nome = 'Licença de software', nf_aliquota_iss = 2.5, nf_descricao = 'Assinatura do NutriDeby'`,
+  );
   await dono.execute(
     sql`update tenants set assinatura_estado = 'isenta', plano = null, assinatura_pausa_de = null, assinatura_pausa_dias = null, assinatura_isenta_pela_admin = false, dpa_aceito_em = null, status = 'ativa'`,
   );
@@ -40,7 +56,7 @@ beforeEach(async () => {
 
 // 23:30 de 09/03 em Brasília (02:30 UTC do dia 10): o dia do início do teste é o 09/03 (Review Focus 1)
 const AGORA = new Date('2027-03-10T02:30:00Z');
-const COM_PAGAMENTO = { pagamentoDisponivel: true };
+const COM_PAGAMENTO = { pagamentoDisponivel: true, asaas: { ambiente: 'producao' as const } };
 const admin = randomUUID();
 
 type Conta = { id: string; nome: string };
@@ -151,5 +167,165 @@ describe('reativarConta com a cobrança ligada (rev.)', () => {
     // a suspensão de novo não muda a assinatura
     await suspenderConta(debby.id, admin, app.db);
     expect((await linha(debby.id)).assinaturaEstado).toBe('isenta');
+  });
+});
+
+
+// --- E3-09a --------------------------------------------------------------------------------------------------------------
+
+const CONFIG: ConfigDaCobranca = {
+  ligadaEm: null, bloqueioLigado: false, nfServicoId: 'svc_1', nfServicoCodigo: null, nfServicoNome: 'Licença de software', nfAliquotaIss: 2.5, nfDescricao: 'Assinatura', consultoriosDeTeste: [],
+};
+
+describe('prontoParaCobrar (Review Focus 5, §12.12)', () => {
+  it('só com o Asaas de produção e a nota configurada', () => {
+    expect(prontoParaCobrar(CONFIG, { ambiente: 'producao' })).toEqual({ ok: true });
+    expect(prontoParaCobrar({ ...CONFIG, nfServicoId: null, nfServicoCodigo: '1.05' }, { ambiente: 'producao' })).toEqual({ ok: true });
+  });
+  it('sem o Asaas ou com o sandbox: a recusa da produção, antes da nota', () => {
+    const erro = { erro: 'A cobrança só pode ser ligada com o Asaas de produção configurado.' };
+    expect(prontoParaCobrar(CONFIG, null)).toEqual(erro);
+    expect(prontoParaCobrar(CONFIG, { ambiente: 'sandbox' })).toEqual(erro);
+    expect(prontoParaCobrar({ ...CONFIG, nfServicoNome: null }, { ambiente: 'sandbox' })).toEqual(erro);
+  });
+  it('sem o nome do serviço ou sem os dois códigos: manda configurar a nota', () => {
+    const erro = { erro: 'Configure antes a nota fiscal, na seção Nota fiscal.' };
+    expect(prontoParaCobrar({ ...CONFIG, nfServicoNome: null }, { ambiente: 'producao' })).toEqual(erro);
+    expect(prontoParaCobrar({ ...CONFIG, nfServicoNome: '  ' }, { ambiente: 'producao' })).toEqual(erro);
+    expect(prontoParaCobrar({ ...CONFIG, nfServicoId: null, nfServicoCodigo: null }, { ambiente: 'producao' })).toEqual(erro);
+  });
+});
+
+describe('ligarCobranca com o Asaas e a nota (E3-09a)', () => {
+  it('com o sandbox, sem o Asaas ou sem a nota: erro e nada muda', async () => {
+    const c = await cenario();
+    const antes = await ligacoes();
+    expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA }, { pagamentoDisponivel: true, asaas: { ambiente: 'sandbox' } })).toEqual({ erro: 'A cobrança só pode ser ligada com o Asaas de produção configurado.' });
+    expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA }, { pagamentoDisponivel: true })).toEqual({ erro: 'A cobrança só pode ser ligada com o Asaas de produção configurado.' });
+    await dono.execute(sql`update cobranca_config set nf_servico_nome = null`);
+    expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA }, COM_PAGAMENTO)).toEqual({ erro: 'Configure antes a nota fiscal, na seção Nota fiscal.' });
+    expect((await linha(c.elegivel.id)).assinaturaEstado).toBe('isenta');
+    expect((await config()).ligadaEm).toBeNull();
+    expect(await ligacoes()).toBe(antes);
+  });
+
+  it('com produção e a nota: liga', async () => {
+    await cenario();
+    expect(await ligarCobranca(app.db, { adminUserId: admin, agora: AGORA }, COM_PAGAMENTO)).toEqual({ ok: true, emTeste: 1 });
+    expect((await config()).ligadaEm?.toISOString()).toBe(AGORA.toISOString());
+  });
+});
+
+describe('definirBloqueio (E3-09a, §7 trava 3)', () => {
+  const ligadaEm = AGORA; // 09/03/2027 em Brasília: o 7º dia é 16/03
+  const acoes = async (acao: string) => (await dono.select().from(adminActions).where(eq(adminActions.acao, acao))).length;
+  async function cobrancaLigada() {
+    await cenario();
+    await ligarCobranca(app.db, { adminUserId: admin, agora: ligadaEm }, COM_PAGAMENTO);
+  }
+
+  it('com a cobrança desligada: "Ligue antes a cobrança." e nada grava', async () => {
+    const antes = await acoes('ligar_bloqueio');
+    expect(await definirBloqueio(app.db, { adminUserId: admin, ligado: true, agora: new Date('2027-04-01T12:00:00Z') })).toEqual({ erro: 'Ligue antes a cobrança.' });
+    expect((await config()).bloqueioLigado).toBe(false);
+    expect(await acoes('ligar_bloqueio')).toBe(antes);
+  });
+
+  it('no 6º dia: erro com a data do 7º; nada muda', async () => {
+    await cobrancaLigada();
+    const antes = await acoes('ligar_bloqueio');
+    const r = await definirBloqueio(app.db, { adminUserId: admin, ligado: true, agora: new Date('2027-03-15T14:00:00Z') });
+    expect(r).toEqual({ erro: 'O bloqueio automático só pode ser ligado depois da semana só avisando, a partir de 16/03/2027.' });
+    expect((await config()).bloqueioLigado).toBe(false);
+    expect(await acoes('ligar_bloqueio')).toBe(antes);
+  });
+
+  it('no 7º dia: liga e grava `ligar_bloqueio`; desligar grava `desligar_bloqueio`', async () => {
+    await cobrancaLigada();
+    const antes = [await acoes('ligar_bloqueio'), await acoes('desligar_bloqueio')];
+    expect(await definirBloqueio(app.db, { adminUserId: admin, ligado: true, agora: new Date('2027-03-16T11:00:00Z') })).toEqual({ ok: true });
+    expect((await config()).bloqueioLigado).toBe(true);
+    expect(await acoes('ligar_bloqueio')).toBe(antes[0] + 1);
+    expect(await definirBloqueio(app.db, { adminUserId: admin, ligado: false, agora: new Date('2027-03-17T11:00:00Z') })).toEqual({ ok: true });
+    expect((await config()).bloqueioLigado).toBe(false);
+    expect(await acoes('desligar_bloqueio')).toBe(antes[1] + 1);
+  });
+
+  it('desligar vale sempre, até com a cobrança desligada', async () => {
+    expect(await definirBloqueio(app.db, { adminUserId: admin, ligado: false, agora: AGORA })).toEqual({ ok: true });
+  });
+
+  it('com `bloqueio_ligado` o motor da E2 bloqueia no dia seguinte: o teste vencido vai a só exportar', async () => {
+    await cobrancaLigada();
+    // a conta no teste desde 40 dias antes de 17/03 (o teste dura 30 dias)
+    const T = await novoTenant(app.db, `Consultório ${randomUUID().slice(0, 6)}`);
+    await dono.update(tenants).set({ assinaturaEstado: 'teste', assinaturaEstadoEm: new Date('2027-02-05T15:00:00Z'), assinaturaCicloRef: '2027-02-05', status: 'ativa' }).where(eq(tenants.id, T.tenantId));
+    const dia17 = new Date('2027-03-17T11:00:00Z'); // 08:00 de Brasília
+    // dia 16, só avisando: o motor segura
+    await rodarMotor(app.db, new Date('2027-03-16T11:00:00Z'), { enfileirar: async () => undefined, appUrl: 'https://app.teste.dev' });
+    expect((await linha(T.tenantId)).assinaturaEstado).toBe('teste');
+    await definirBloqueio(app.db, { adminUserId: admin, ligado: true, agora: new Date('2027-03-16T15:00:00Z') });
+    expect(bloqueioLiberado(await lerConfigCompletaDaCobranca(dono), dia17)).toBe(true);
+    await rodarMotor(app.db, dia17, { enfileirar: async () => undefined, appUrl: 'https://app.teste.dev' });
+    expect((await linha(T.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+});
+
+describe('definirNotaFiscal (E3-09a)', () => {
+  const dados = { servicoId: 'svc_9', servicoCodigo: '1.05', servicoNome: 'Licenciamento de software', aliquotaIss: 2, descricao: 'Assinatura do NutriDeby' };
+  const acoes = async () => (await dono.select().from(adminActions).where(eq(adminActions.acao, 'configurar_nota_fiscal'))).length;
+
+  it('grava os cinco campos e a ação `configurar_nota_fiscal`', async () => {
+    const antes = await acoes();
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados })).toEqual({ ok: true });
+    expect(await lerConfigCompletaDaCobranca(dono)).toMatchObject({ nfServicoId: 'svc_9', nfServicoCodigo: '1.05', nfServicoNome: 'Licenciamento de software', nfAliquotaIss: 2, nfDescricao: 'Assinatura do NutriDeby' });
+    expect(await acoes()).toBe(antes + 1);
+  });
+
+  it('um dos códigos basta: o vazio vira nulo', async () => {
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, servicoId: '  ', servicoCodigo: '1.05' })).toEqual({ ok: true });
+    expect(await lerConfigCompletaDaCobranca(dono)).toMatchObject({ nfServicoId: null, nfServicoCodigo: '1.05' });
+  });
+
+  it('recusa alíquota fora de 0 a 5, nome e descrição vazios e a falta dos dois códigos, sem gravar', async () => {
+    const antes = await acoes();
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, aliquotaIss: 6 })).toEqual({ erro: 'A alíquota do ISS vai de 0 a 5%.' });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, aliquotaIss: -1 })).toEqual({ erro: 'A alíquota do ISS vai de 0 a 5%.' });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, aliquotaIss: Number.NaN })).toEqual({ erro: 'A alíquota do ISS vai de 0 a 5%.' });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, servicoNome: ' ' })).toEqual({ erro: 'Informe o nome do serviço.' });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, descricao: '' })).toEqual({ erro: 'Informe a descrição na nota.' });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, servicoId: null, servicoCodigo: null })).toEqual({ erro: 'Informe o código do serviço no Asaas ou o código do serviço municipal.' });
+    expect(await acoes()).toBe(antes);
+    expect((await lerConfigCompletaDaCobranca(dono)).nfServicoId).toBe('svc_1');
+  });
+
+  it('aceita as bordas 0 e 5', async () => {
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, aliquotaIss: 0 })).toEqual({ ok: true });
+    expect(await definirNotaFiscal(app.db, { adminUserId: admin, ...dados, aliquotaIss: 5 })).toEqual({ ok: true });
+    expect((await lerConfigCompletaDaCobranca(dono)).nfAliquotaIss).toBe(5);
+  });
+});
+
+describe('definirConsultoriosDeTeste (Decisão 28)', () => {
+  const acoes = async () => (await dono.select().from(adminActions).where(eq(adminActions.acao, 'definir_consultorios_teste'))).length;
+
+  it('com um id inexistente (ou que não é uuid): erro e nada grava', async () => {
+    const a = await conta();
+    const antes = await acoes();
+    expect(await definirConsultoriosDeTeste(app.db, { adminUserId: admin, tenantIds: [a.id, randomUUID()] })).toEqual({ erro: 'Um dos consultórios escolhidos não existe.' });
+    expect(await definirConsultoriosDeTeste(app.db, { adminUserId: admin, tenantIds: ['não-é-uuid'] })).toEqual({ erro: 'Um dos consultórios escolhidos não existe.' });
+    expect((await lerConfigCompletaDaCobranca(dono)).consultoriosDeTeste).toEqual([]);
+    expect(await acoes()).toBe(antes);
+  });
+
+  it('com ids válidos grava a lista (sem repetidos) e a ação; a lista vazia limpa', async () => {
+    const a = await conta();
+    const b = await conta();
+    const antes = await acoes();
+    expect(await definirConsultoriosDeTeste(app.db, { adminUserId: admin, tenantIds: [a.id, b.id, a.id] })).toEqual({ ok: true });
+    expect([...(await lerConfigCompletaDaCobranca(dono)).consultoriosDeTeste].sort()).toEqual([a.id, b.id].sort());
+    expect(await acoes()).toBe(antes + 1);
+    expect(await definirConsultoriosDeTeste(app.db, { adminUserId: admin, tenantIds: [] })).toEqual({ ok: true });
+    expect((await lerConfigCompletaDaCobranca(dono)).consultoriosDeTeste).toEqual([]);
   });
 });

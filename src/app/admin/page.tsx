@@ -3,15 +3,18 @@ import { Aviso } from '@/components/ui/aviso';
 import { Botao, BotaoLink } from '@/components/ui/botao';
 import { Selo } from '@/components/ui/selo';
 import { getDb } from '@/db/client';
+import { getEnv } from '@/env';
 import { requireUser } from '@/lib/session';
 import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
+import { configDoAsaas } from '@/modules/cobranca/asaas/config';
+import { MSG_COBRANCA } from '@/modules/cobranca/textos';
 import { rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
-import { lerConfigDaCobranca, PAGAMENTO_DISPONIVEL, previaDaLigacao } from '@/modules/plataforma/cobranca';
+import { bloqueioLigadoDesde, contasParaTeste, lerConfigCompletaDaCobranca, PAGAMENTO_DISPONIVEL, previaDaLigacao } from '@/modules/plataforma/cobranca';
 import { listarContas, resumoDasContas, type ContaResumo } from '@/modules/plataforma/contas';
 import { metricasPorTenant, type MetricasTenant } from '@/modules/plataforma/metricas';
 import { MSG_CONTA_NAO_ENCONTRADA } from '@/modules/plataforma/tenant-status';
-import { ligarCobrancaAction } from './actions';
+import { definirBloqueioAction, definirConsultoriosDeTesteAction, definirNotaFiscalAction, ligarCobrancaAction } from './actions';
 import { CobrancaSecao } from './cobranca-secao';
 import { desdeEmBrasilia } from './contas/[id]/assinatura-form';
 import { Convite } from './convite';
@@ -27,6 +30,20 @@ const AVISOS: Record<string, { texto: string; erro?: boolean }> = {
   cobranca_ligada: { texto: 'Cobrança ligada. As contas da lista entraram hoje no teste de 30 dias.' },
   cobranca_sem_pagamento: { texto: MSG_ASSINATURA.erroPagamentoIndisponivel, erro: true },
   cobranca_sem_isentas: { texto: MSG_ASSINATURA.erroNenhumaIsenta, erro: true },
+  // E3-09a: a ligação com o Asaas e a nota, o bloqueio automático, a nota fiscal e os consultórios de teste
+  cobranca_so_producao: { texto: MSG_COBRANCA.admin.ligarSoComProducao, erro: true },
+  cobranca_sem_nota: { texto: MSG_COBRANCA.admin.configureANota, erro: true },
+  bloqueio_ligado: { texto: 'Bloqueio automático ligado. O motor passa a bloquear a partir de amanhã às 08:00.' },
+  bloqueio_desligado: { texto: 'Bloqueio automático desligado. O motor volta a só avisar.' },
+  bloqueio_sem_cobranca: { texto: MSG_COBRANCA.admin.ligueACobranca, erro: true },
+  nota_salva: { texto: 'Dados da nota fiscal salvos.' },
+  nota_aliquota: { texto: MSG_COBRANCA.admin.notaAliquotaInvalida, erro: true },
+  nota_nome: { texto: MSG_COBRANCA.admin.notaNomeObrigatorio, erro: true },
+  nota_descricao: { texto: MSG_COBRANCA.admin.notaDescricaoObrigatoria, erro: true },
+  nota_servico: { texto: MSG_COBRANCA.admin.notaServicoObrigatorio, erro: true },
+  nota_invalida: { texto: 'Confira os dados da nota fiscal.', erro: true },
+  teste_salvo: { texto: 'Consultórios de teste salvos.' },
+  teste_inexistente: { texto: MSG_COBRANCA.admin.consultorioInexistente, erro: true },
 };
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -60,7 +77,8 @@ export default async function AdminHome({ searchParams }: PageProps<'/admin'>) {
   const { aviso, depois, antes } = sp;
   const busca = textoDaBusca(sp, 'busca'); // SUS-121: sem o NUL (22021, um 500 com o termo no erro)
   // E2-08: a seção "Cobrança" lê só `cobranca_config` e `tenants` (previaDaLigacao)
-  const [cobranca, previa] = await Promise.all([lerConfigDaCobranca(getDb()), previaDaLigacao(getDb())]);
+  const [cobranca, previa, contasDeTeste, bloqueioDesde] = await Promise.all([lerConfigCompletaDaCobranca(getDb()), previaDaLigacao(getDb()), contasParaTeste(getDb()), bloqueioLigadoDesde(getDb())]);
+  const asaas = configDoAsaas(getEnv());
   const a =
     aviso === 'cobranca_ja_ligada'
       ? { texto: preencher(MSG_ASSINATURA.erroJaLigada, { data: cobranca.ligadaEm ? desdeEmBrasilia(cobranca.ligadaEm) : '—' }), erro: true }
@@ -95,7 +113,19 @@ export default async function AdminHome({ searchParams }: PageProps<'/admin'>) {
         </p>
         <ResumoDoServidor />
       </div>
-      <CobrancaSecao ligadaEm={cobranca.ligadaEm} previa={previa} pagamentoDisponivel={PAGAMENTO_DISPONIVEL} acao={ligarCobrancaAction} />
+      <CobrancaSecao
+        config={cobranca}
+        previa={previa}
+        pagamentoDisponivel={PAGAMENTO_DISPONIVEL}
+        asaasAmbiente={asaas?.ambiente ?? null}
+        contasDeTeste={contasDeTeste}
+        hoje={new Date()}
+        bloqueioDesde={bloqueioDesde}
+        acao={ligarCobrancaAction}
+        acaoBloqueio={definirBloqueioAction}
+        acaoNota={definirNotaFiscalAction}
+        acaoConsultorios={definirConsultoriosDeTesteAction}
+      />
       {/* P09-07: busca e páginas da lista (GET: a busca não é dado de saúde; GET_PERMITIDOS) */}
       <form method="get" action="/admin" role="search" className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">

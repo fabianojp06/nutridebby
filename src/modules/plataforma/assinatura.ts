@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import type { Db, Queryable } from '@/db/client';
+import type { Db, Queryable, Tx } from '@/db/client';
 import { adminActions, tenants } from '@/db/schema';
 import { diaDoCiclo, FUSO_DA_COBRANCA, type SituacaoDoCiclo } from '@/modules/assinatura/maquina';
 import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
@@ -19,6 +19,15 @@ export type EstadoDaAdmin = (typeof ESTADOS_DA_ADMIN)[number];
 export const MANTER_A_SITUACAO = 'manter';
 
 export const MSG_ESCOLHA_O_PLANO = 'Escolha o plano da conta ativa.';
+
+/** Decisão 27 (rev. 2): o job que apaga a assinatura do cartão no Asaas, enfileirado na transação (padrão: `boss.send` com `fromDrizzle(tx)`). */
+export type DepsDaAssinatura = { enfileirarCancelamento?: (job: { tenantId: string; assinaturaId: string }, tx: Tx) => Promise<unknown> };
+
+async function enfileirarCancelamentoPadrao(job: { tenantId: string; assinaturaId: string }, tx: Tx): Promise<void> {
+  const [{ fromDrizzle }, { getBoss }] = await Promise.all([import('pg-boss'), import('@/jobs/boss')]);
+  const id = await (await getBoss()).send('asaas-assinatura-cancelar', job, { db: fromDrizzle(tx, sql) });
+  if (!id) throw new Error('A fila asaas-assinatura-cancelar recusou o job');
+}
 
 export type EntradaDeAssinatura = { adminUserId: string; tenantId: string; estado: EstadoDaAdmin | typeof MANTER_A_SITUACAO; plano: Plano | null; agora?: Date };
 
@@ -65,7 +74,7 @@ export async function erroDoEssencial(q: Queryable, tenantId: string): Promise<s
  * pausada mantém o ciclo guardado; sair de `pausada` limpa os campos da pausa (CHECK `tenants_pausa_coerente`). A entrada no
  * Essencial com mais de 30 ativos vira o erro com a contagem.
  */
-export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Promise<{ ok: true } | { erro: string; codigo?: 'essencial' }> {
+export async function definirAssinatura(db: Db, input: EntradaDeAssinatura, deps: DepsDaAssinatura = {}): Promise<{ ok: true } | { erro: string; codigo?: 'essencial' }> {
   const { adminUserId, tenantId } = input;
   if (input.estado !== MANTER_A_SITUACAO && !(ESTADOS_DA_ADMIN as readonly string[]).includes(input.estado)) return { erro: 'Situação inválida.' };
   if (input.plano !== null && !(PLANOS as readonly string[]).includes(input.plano)) return { erro: 'Plano inválido.' };
@@ -82,6 +91,7 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
           plano: tenants.plano,
           pausaDe: tenants.assinaturaPausaDe,
           pausaDias: tenants.assinaturaPausaDias,
+          asaasAssinaturaId: tenants.asaasAssinaturaId,
         })
         .from(tenants)
         .where(eq(tenants.id, tenantId))
@@ -125,6 +135,10 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
         })
         .where(eq(tenants.id, tenantId));
       await tx.insert(adminActions).values({ adminUserId, acao: 'definir_assinatura', alvoTenantId: tenantId, origem: 'admin' });
+      // Decisão 27 (rev. 2): isenta ou pausada não é cobrada; a assinatura do Asaas sai na mesma transação (a retomada recria pela renovação)
+      if (t.asaasAssinaturaId && (estado === 'isenta' || estado === 'pausada')) {
+        await (deps.enfileirarCancelamento ?? enfileirarCancelamentoPadrao)({ tenantId, assinaturaId: t.asaasAssinaturaId }, tx);
+      }
       return { ok: true as const };
     });
   } catch (err) {

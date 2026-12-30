@@ -340,3 +340,41 @@ describe('pausa e retomada diante do motor (rev.)', () => {
     expect(await avisos()).toEqual(['teste_20', 'teste_27']);
   });
 });
+
+// E3-09a (Decisão 27, rev. 2): isenta ou pausada com assinatura do Asaas enfileira o cancelamento dela, na mesma transação
+describe('definirAssinatura e a assinatura do Asaas (E3-09a)', () => {
+  async function comAssinatura() {
+    const T = await novoTenant(app.db);
+    await app.db.execute(sql`update tenants set asaas_ambiente = 'sandbox', asaas_cliente_id = ${`cus_${randomUUID().slice(0, 8)}`}, asaas_assinatura_id = 'sub_viva' where id = ${T.tenantId}`);
+    return T;
+  }
+  const caixa = () => {
+    const jobs: { tenantId: string; assinaturaId: string }[] = [];
+    return { jobs, enfileirarCancelamento: async (j: { tenantId: string; assinaturaId: string }) => void jobs.push(j) };
+  };
+
+  it.each(['isenta', 'pausada'] as const)('marcar %s uma conta com assinatura enfileira um `asaas-assinatura-cancelar`', async (estado) => {
+    const T = await comAssinatura();
+    const cx = caixa();
+    const guardado = (await app.db.select({ a: tenants.asaasAssinaturaId }).from(tenants).where(eq(tenants.id, T.tenantId)))[0].a;
+    expect(guardado).toBe('sub_viva');
+    expect(await definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado, plano: null }, cx)).toEqual({ ok: true });
+    expect(cx.jobs).toEqual([{ tenantId: T.tenantId, assinaturaId: 'sub_viva' }]);
+  });
+
+  it('marcar ativa não enfileira; a conta sem assinatura também não', async () => {
+    const T = await comAssinatura();
+    const cx = caixa();
+    expect(await definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado: 'ativa', plano: 'essencial' }, cx)).toEqual({ ok: true });
+    const U = await novoTenant(app.db);
+    expect(await definirAssinatura(app.db, { adminUserId: admin(), tenantId: U.tenantId, estado: 'isenta', plano: null }, cx)).toEqual({ ok: true });
+    expect(cx.jobs).toEqual([]);
+  });
+
+  it('se o enfileiramento falha, nada muda (a mesma transação)', async () => {
+    const T = await comAssinatura();
+    await expect(definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado: 'pausada', plano: null }, { enfileirarCancelamento: async () => { throw new Error('fila fora'); } })).rejects.toThrow('fila fora');
+    expect((await leitura(T.tenantId)).assinaturaEstado).toBe('isenta');
+    expect(await acoes(T.tenantId)).toHaveLength(0);
+  });
+});
