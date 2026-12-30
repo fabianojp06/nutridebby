@@ -27,3 +27,4 @@ export * from './site';
 export * from './biblioteca-plano';
 export * from './nps';
 export * from './assinatura';
+export * from './cobranca';
