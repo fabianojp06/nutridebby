@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import type { Db, Tx } from '@/db/client';
 import { appointments, exportacoesConsultorio, locaisAtendimento, patients, user } from '@/db/schema';
@@ -21,6 +21,7 @@ import { motivoDoErro, resolverCaminho } from '@/modules/plataforma/armazenament
 import { buscarTenant, getAcessoDoConsultorio, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { EXPORTACAO_COMPLETA_PATH } from './acesso';
 import {
+  comAnonimizadoDepois,
   EXPORTACAO_COMPLETA_PERDIDA_MS,
   EXPORTACAO_COMPLETA_VALIDADE_MS,
   nomeDoZip,
@@ -282,8 +283,9 @@ export async function gerarExportacaoCompleta(
 }
 
 /**
- * A varredura diária (`retencao-lgpd`): a pronta vencida perde a pasta e vira "expirada"; a pendente com mais de 2 horas
- * (o job se perdeu) vira "falhou". Devolve quantas expiraram. Um tenant com erro não para os outros (só o motivo no log).
+ * A varredura diária (`retencao-lgpd`): a pronta vencida perde a pasta e vira "expirada", e também a pronta ainda no prazo
+ * com paciente do consultório anonimizado depois de `pronta_em` (E2-09: os ZIPs e as planilhas têm os dados de antes);
+ * a pendente com mais de 2 horas (o job se perdeu) vira "falhou". Devolve quantas expiraram. Um tenant com erro não para os outros (só o motivo no log).
  */
 export async function expirarExportacoesCompletas(db: Db, now: Date, deps: { dataDir: string }): Promise<number> {
   let expiradas = 0;
@@ -296,7 +298,7 @@ export async function expirarExportacoesCompletas(db: Db, now: Date, deps: { dat
           tx
             .select({ id: exportacoesConsultorio.id })
             .from(exportacoesConsultorio)
-            .where(and(eq(exportacoesConsultorio.status, 'pronta'), lte(exportacoesConsultorio.expiraEm, now))),
+            .where(and(eq(exportacoesConsultorio.status, 'pronta'), or(lte(exportacoesConsultorio.expiraEm, now), comAnonimizadoDepois))),
         db,
       );
       for (const v of vencidas) {

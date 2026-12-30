@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
-import { getDb, type Db } from '@/db/client';
+import { getDb, type Db, type Tx } from '@/db/client';
 import { exportacoesConsultorio, patients } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
@@ -117,13 +117,28 @@ export async function ultimaExportacaoCompleta(
   return { id: e.id, status, arquivos: status === 'pronta' ? e.arquivos : null, expiraEm: e.expiraEm };
 }
 
+/**
+ * E2-09 (revisão, rev2 nº2): algum paciente do consultório foi anonimizado depois de a exportação ficar pronta? As
+ * planilhas (agenda, financeiro) e os ZIPs têm o nome e os dados de antes: a exportação inteira deixa de valer (o download
+ * recusa e a varredura diária a expira). Só ids, na transação do chamador (withTenant). Sem `prontaEm`, falha fechada.
+ */
+export async function anonimizadoDepoisDaExportacao(tx: Tx, prontaEm: Date | null): Promise<boolean> {
+  if (!prontaEm) return true;
+  const [p] = await tx.select({ id: patients.id }).from(patients).where(gt(patients.anonimizadoEm, prontaEm)).limit(1);
+  return !!p;
+}
+
+/** A condição SQL da varredura: a pronta que tem paciente anonimizado depois de `pronta_em` (a mesma regra). */
+export const comAnonimizadoDepois = sql`exists (select 1 from patients p where p.tenant_id = ${exportacoesConsultorio.tenantId} and p.anonimizado_em > ${exportacoesConsultorio.prontaEm})`;
+
 export type ArquivoParaBaixar = { caminho: string; nome: string; bytes: number; tipo: 'application/zip' | 'text/csv; charset=utf-8' };
 
 /**
  * O arquivo do download, já com o `exportar` no audit_log (entidade `exportacao_consultorio`, o paciente do ZIP; nulo nas
  * planilhas). null (a rota responde 404, sem auditoria): id inválido, pedido de outro consultório (RLS), não pronto ou
- * vencido, nome fora da lista do pedido, ZIP de paciente anonimizado depois da geração, arquivo sumido do disco ou o
- * acesso do consultório fechado.
+ * vencido, nome fora da lista do pedido, ZIP de paciente anonimizado depois da geração (E2-09: qualquer arquivo, com
+ * qualquer paciente do consultório anonimizado depois de `pronta_em`), arquivo sumido do disco ou o acesso do
+ * consultório fechado.
  */
 export async function arquivoParaBaixar(
   ctx: TenantContext,
@@ -149,6 +164,7 @@ export async function arquivoParaBaixar(
       // só um nome exatamente igual a um da lista: nada do pedido vira caminho
       const item = (e.arquivos ?? []).find((a) => a.nome === arquivo);
       if (!item) return null;
+      if (await anonimizadoDepoisDaExportacao(tx, e.prontaEm)) return null;
       if (item.patientId) {
         const [p] = await tx.select({ anonimizadoEm: patients.anonimizadoEm }).from(patients).where(eq(patients.id, item.patientId));
         if (!p || p.anonimizadoEm) return null;

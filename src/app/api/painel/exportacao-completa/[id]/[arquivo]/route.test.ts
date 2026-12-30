@@ -80,12 +80,21 @@ describe('GET /api/painel/exportacao-completa/[id]/[arquivo] (E2-06, Review Focu
     expect(await downloads(B.A)).toEqual([]);
   });
 
-  it('o ZIP de paciente anonimizado depois da geração: 404 e nenhuma auditoria; as planilhas continuam', async () => {
+  it('(E2-09) paciente anonimizado depois da geração: o ZIP dele e as planilhas (com o nome de antes) dão 404, sem auditoria', async () => {
     const { A, p, id } = await comExportacaoPronta();
-    await withTenant(A.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizadoEm: new Date() }).where(eq(patients.id, p.id)), db);
-    expect((await get(id, nomeDoZip(p.id), A.cookie)).status).toBe(404);
+    await withTenant(A.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizadoEm: new Date(Date.now() + 1000) }).where(eq(patients.id, p.id)), db);
+    for (const arquivo of [nomeDoZip(p.id), 'agenda.csv', 'financeiro.csv']) expect((await get(id, arquivo, A.cookie)).status, arquivo).toBe(404);
     expect(await downloads(A)).toEqual([]);
-    expect((await get(id, 'financeiro.csv', A.cookie)).status).toBe(200);
+  });
+
+  it('(E2-09) paciente anonimizado ANTES da geração não recusa a exportação', async () => {
+    const A0 = await nutriComDpa(db, auth);
+    const velho = await novoPaciente(db, A0.ctx, { nome: 'Velho' });
+    await withTenant(A0.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizadoEm: new Date(Date.now() - 60_000) }).where(eq(patients.id, velho.id)), db);
+    await db.update(tenants).set({ assinaturaEstado: 'so_exportar', assinaturaEstadoEm: new Date() }).where(eq(tenants.id, A0.tenantId));
+    const id = await pedirExportacaoCompleta(A0.ctx, { db, now: new Date() });
+    await gerarExportacaoCompleta({ tenantId: A0.tenantId, exportacaoId: id }, { db, dataDir: getEnv().DATA_DIR, now: new Date(), appUrl: 'https://x.dev', enfileirar: async () => undefined });
+    expect((await get(id, 'agenda.csv', A0.cookie)).status).toBe(200);
   });
 
   it('sem sessão: 401', async () => {

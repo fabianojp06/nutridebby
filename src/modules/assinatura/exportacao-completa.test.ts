@@ -222,4 +222,27 @@ describe('expirarExportacoesCompletas (E2-06)', () => {
     expect((await pedido(T, recente)).status).toBe('pendente');
     expect(await ultimaExportacaoCompleta(T.ctx, { db: app.db, now: depois })).toMatchObject({ id: recente, status: 'pendente' });
   });
+
+  it('(E2-09) paciente anonimizado depois da geração: a varredura expira a pronta ainda no prazo e apaga a pasta', async () => {
+    const T = await novoTenant(app.db);
+    const ana = await novoPaciente(app.db, T.ctx, { nome: 'Ana Souza' });
+    await novoPaciente(app.db, T.ctx, { nome: 'Bia Lima' });
+    const id = await pedirExportacaoCompleta(T.ctx, { db: app.db, now });
+    expect(await gerarExportacaoCompleta({ tenantId: T.tenantId, exportacaoId: id }, deps())).toBe('pronta');
+    const pasta = path.join(dataDir, pastaDaExportacao(T.tenantId, id));
+    // anonimizada antes da geração não conta
+    const outro = await novoTenant(app.db);
+    const velha = await novoPaciente(app.db, outro.ctx);
+    await withTenant(outro.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizadoEm: new Date(now.getTime() - DIA) }).where(eq(patients.id, velha.id)), app.db);
+    const idOutro = await pedirExportacaoCompleta(outro.ctx, { db: app.db, now });
+    expect(await gerarExportacaoCompleta({ tenantId: outro.tenantId, exportacaoId: idOutro }, deps())).toBe('pronta');
+
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizadoEm: new Date(now.getTime() + 2 * DIA) }).where(eq(patients.id, ana.id)), app.db);
+    const dia3 = new Date(now.getTime() + 3 * DIA);
+    varreduraSo(T, outro);
+    expect(await expirarExportacoesCompletas(app.db, dia3, { dataDir })).toBe(1);
+    expect(existsSync(pasta)).toBe(false);
+    expect(await pedido(T, id)).toMatchObject({ status: 'expirada', arquivos: null });
+    expect((await pedido(outro, idOutro)).status).toBe('pronta');
+  });
 });
