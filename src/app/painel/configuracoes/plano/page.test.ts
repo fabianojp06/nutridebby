@@ -1,0 +1,106 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, describe, expect, inject, it, vi } from 'vitest';
+import { makeDb } from '../../../../../test/db';
+import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../../../test/planos';
+
+/**
+ * Planos e Cobrança, E1-06 (spec §2 e §4): a tela "Plano e cobrança", só leitura, com o banco de verdade — o estado, o plano,
+ * o que ele inclui, o uso (pacientes ativos) e o preço (nunca para conta isenta).
+ */
+const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown }, recusa: false }));
+vi.mock('server-only', () => ({}));
+const requireNutri = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tenant-session', () => ({ requireNutri }));
+
+const { default: PlanoPage } = await import('./page');
+const { closeDb } = await import('@/db/client');
+const { CATALOGO } = await import('@/modules/planos/catalogo');
+
+const app = makeDb(inject('appDatabaseUrl'));
+afterAll(async () => {
+  await closeDb();
+  await app.pool.end();
+});
+
+requireNutri.mockImplementation(async () => {
+  if (sessao.recusa) throw new Error('NEXT_REDIRECT');
+  return sessao.atual;
+});
+
+type Estado = Parameters<typeof definirAssinaturaDeTeste>[2];
+type PlanoId = Parameters<typeof definirAssinaturaDeTeste>[3];
+
+async function tenant(estado: Estado, plano: PlanoId, ativos = 0): Promise<TenantDeTeste> {
+  const T = await novoTenant(app.db);
+  await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
+  for (let i = 0; i < ativos; i++) await novoPaciente(app.db, T.ctx);
+  sessao.recusa = false;
+  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado } };
+  return T;
+}
+const html = async () => renderToStaticMarkup(await PlanoPage());
+const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/[ \t\n]+/g, ' ');
+
+describe('/painel/configuracoes/plano (E1-06)', () => {
+  it('isenta: "Isento de cobrança", a lista do Consultório Completo, o uso e nenhum preço', async () => {
+    await tenant('isenta', null, 2);
+    const h = await html();
+    const t = texto(h);
+    expect(h).toMatch(/<h1[^>]*>Plano e cobrança<\/h1>/);
+    expect(t).toContain('Isento de cobrança');
+    expect(t).toContain('Seu consultório não paga pelo NutriDeby.');
+    expect(t).toContain('Consultório Completo');
+    for (const item of CATALOGO.completo.inclui) expect(t).toContain(item);
+    expect(t).toContain('2 pacientes ativos');
+    expect(t).not.toContain('R$');
+    expect(t).not.toMatch(/por mês|por ano/);
+  });
+
+  it('ativa/essencial com 22 ativos: o uso "22 de 30", a lista do Essencial e os dois preços', async () => {
+    await tenant('ativa', 'essencial', 22);
+    const t = texto(await html());
+    expect(t).toContain('Essencial');
+    expect(t).toContain('22 de 30 pacientes ativos');
+    for (const item of CATALOGO.essencial.inclui) expect(t).toContain(item);
+    expect(t).toContain('R$ 49,90 por mês ou R$ 499 por ano');
+    expect(t).not.toContain('Seu consultório não paga');
+  });
+
+  it('ativa/consultorio: sem teto de pacientes, a lista do Consultório e o preço dele', async () => {
+    await tenant('ativa', 'consultorio', 1);
+    const t = texto(await html());
+    expect(t).toContain('1 paciente ativo');
+    expect(t).not.toContain(' de 30');
+    expect(t).toContain('Rascunho de plano com IA');
+    expect(t).toContain('R$ 89,90 por mês ou R$ 899 por ano');
+  });
+
+  it('pausada sem plano: "Pausado", a lista do Completo e nenhum preço', async () => {
+    await tenant('pausada', null);
+    const t = texto(await html());
+    expect(t).toContain('Pausado');
+    for (const item of CATALOGO.completo.inclui) expect(t).toContain(item);
+    expect(t).not.toContain('R$');
+  });
+
+  it('só_exportar: nada incluído e nenhum preço', async () => {
+    await tenant('so_exportar', null);
+    const t = texto(await html());
+    expect(t).toContain('Somente exportar');
+    expect(t).not.toContain('Agenda');
+    expect(t).not.toContain('R$');
+  });
+
+  it('a recepção não abre: o requireNutri recusa e a página propaga', async () => {
+    sessao.recusa = true;
+    await expect(PlanoPage()).rejects.toThrow('NEXT_REDIRECT');
+    expect(requireNutri).toHaveBeenLastCalledWith('/painel/configuracoes/plano');
+  });
+
+  it('conta de outro consultório não entra na contagem', async () => {
+    await tenant('ativa', 'essencial', 3);
+    await tenant('ativa', 'essencial', 1);
+    expect(texto(await html())).toContain('1 de 30 pacientes ativos');
+  });
+});
