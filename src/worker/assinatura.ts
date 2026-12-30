@@ -5,6 +5,7 @@ import type { QueueName } from '@/jobs/queues';
 import { logger } from '@/lib/logger';
 import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
 import { rodarMotor } from '@/modules/assinatura/motor';
+import { enviarResumo } from '@/modules/assinatura/resumo';
 import { workSemDetalhe } from './sem-detalhe';
 
 /** Planos e Cobrança, Entrega 2: as filas da assinatura (declaradas em `QUEUES`, `src/jobs/queues.ts`). */
@@ -42,6 +43,10 @@ export async function registrarFilasDaAssinatura(boss: PgBoss, deps: DepsDaAssin
     );
   });
 
-  // E2-04: o resumo aos admins às 08:30, independente do motor. O handler entra com a Task 5.
+  // E2-04: o resumo aos admins às 08:30, independente do motor. O e-mail de cada admin sai na transação que marca o dia.
   await boss.schedule(FILA_DO_RESUMO, '30 8 * * *', {}, { tz: FUSO_DA_COBRANCA });
+  await work(FILA_DO_RESUMO, async () => {
+    const admins = await enviarResumo(deps.getDb(), new Date(), { appUrl: deps.appUrl });
+    logger.info({ admins }, 'resumo das assinaturas concluído');
+  });
 }

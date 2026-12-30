@@ -14,7 +14,7 @@ describe('filas da assinatura', () => {
     expect(QUEUES[FILA_DA_EXPORTACAO_DO_CONSULTORIO]).toEqual({ retryLimit: 2, retryDelay: 300, expireInSeconds: 3600, deleteAfterSeconds: 86_400 });
   });
 
-  it('agenda o motor às 08:00 e o resumo às 08:30 de Brasília; o motor tem handler (por workSemDetalhe)', async () => {
+  it('agenda o motor às 08:00 e o resumo às 08:30 de Brasília; o motor e o resumo têm handler (por workSemDetalhe)', async () => {
     const schedule = vi.fn(async () => undefined);
     const work = vi.fn(async () => 'id');
     const boss = { schedule, work } as unknown as PgBoss;
@@ -23,7 +23,7 @@ describe('filas da assinatura', () => {
       [FILA_DO_MOTOR, '0 8 * * *', {}, { tz: 'America/Sao_Paulo' }],
       [FILA_DO_RESUMO, '30 8 * * *', {}, { tz: 'America/Sao_Paulo' }],
     ]);
-    expect((work.mock.calls as unknown[][]).map((c) => c[0])).toEqual([FILA_DO_MOTOR]);
+    expect((work.mock.calls as unknown[][]).map((c) => c[0])).toEqual([FILA_DO_MOTOR, FILA_DO_RESUMO]);
   });
 
   it('o worker chama registrarFilasDaAssinatura uma vez; o arquivo não chama `boss.work(` direto', () => {
