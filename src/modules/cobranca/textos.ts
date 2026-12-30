@@ -138,6 +138,7 @@ export const MSG_COBRANCA = {
     motivoNaoGerada: 'a cobrança não foi gerada no Asaas',
     motivoNotaErro: 'a nota fiscal deu erro',
     motivoNotaSemConfig: 'a nota fiscal não está configurada',
+    motivoNotaNaoSaiu: 'a nota fiscal ainda não saiu',
     motivoDuplicidade: 'pagamento em duplicidade: conferir e reembolsar',
     motivoAssinaturaAntiga: 'cobrança de assinatura antiga: conferir e reembolsar',
     motivoDepoisDaEliminacao: 'pagou depois da eliminação: reembolsar',

@@ -22,6 +22,7 @@ import { enqueueEmail } from '@/email/queue';
 import type { EmailMessage } from '@/email/types';
 import { getWorkerEnv } from '@/env';
 import { urlDoApp } from '@/lib/url-do-app';
+import { notaFiscalConfigurada } from '@/modules/cobranca/nota-fiscal';
 import { MSG_COBRANCA } from '@/modules/cobranca/textos';
 import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import { formatarPreco, type EstadoAssinatura } from '@/modules/planos/catalogo';
@@ -52,7 +53,7 @@ type ContaDaCobranca = { estado: string; dadosEliminadosEm: Date | null; asaasAs
  * estorno, depois o pagamento que não comprou período (eliminação, assinatura antiga, conta isenta, duplicidade), a cobrança
  * que não saiu e a nota que não saiu.
  */
-export function motivoDaFalha(l: LinhaDaCobranca, conta: ContaDaCobranca): string | null {
+export function motivoDaFalha(l: LinhaDaCobranca, conta: ContaDaCobranca, notaConfigurada: boolean): string | null {
   const R = MSG_COBRANCA.resumo;
   if (l.status === 'estornada') return R.motivoEstorno;
   if (l.estornadoEm) return R.motivoEstornoParcial;
@@ -64,7 +65,9 @@ export function motivoDaFalha(l: LinhaDaCobranca, conta: ContaDaCobranca): strin
   }
   if (l.status === 'falhou') return R.motivoNaoGerada;
   if (l.notaStatus === 'erro') return R.motivoNotaErro;
-  if (l.notaStatus === 'sem_config') return R.motivoNotaSemConfig;
+  // (integração) `sem_config` não é status da nota (CHECK `cobrancas_nota_status_valido`): a paga do dia anterior sem nota é
+  // a falta dos dados fiscais (o job volta a tentar pela conciliação) ou a nota parada
+  if (l.status === 'paga' && l.notaStatus === null) return notaConfigurada ? R.motivoNotaNaoSaiu : R.motivoNotaSemConfig;
   return null;
 }
 
@@ -85,6 +88,7 @@ async function lerCobrancas(db: Db, ontem: string): Promise<Pick<Resumo, 'pagara
     .from(asaasEventos)
     .where(and(like(asaasEventos.evento, 'PAYMENT_CHARGEBACK%'), isNotNull(asaasEventos.recursoId), sql`${diaEmBrasilia(asaasEventos.recebidoEm)} = ${ontem}::date`));
   const chargebacks = new Set(eventosDeChargeback.map((e) => e.recursoId as string));
+  const notaConfigurada = await notaFiscalConfigurada(db);
   for (const c of contas) {
     const linhas = await withTenant(
       { tenantId: c.id, role: 'worker' },
@@ -118,7 +122,7 @@ async function lerCobrancas(db: Db, ontem: string): Promise<Pick<Resumo, 'pagara
     for (const l of linhas) {
       const pagouOntem = l.pagoEm !== null && hojeNoFuso(FUSO_DA_COBRANCA, l.pagoEm) === ontem;
       if (pagouOntem && l.status === 'paga') pagaram.push({ nome: c.nome, valor: formatarPreco(l.valorCentavos), forma: MSG_COBRANCA.formas[l.forma as keyof typeof MSG_COBRANCA.formas] ?? l.forma });
-      const motivo = motivoDaFalha(l, c);
+      const motivo = motivoDaFalha(l, c, notaConfigurada);
       if (motivo) falhas.push({ nome: c.nome, motivo });
       else if (l.asaasId && chargebacks.has(l.asaasId)) falhas.push({ nome: c.nome, motivo: MSG_COBRANCA.resumo.motivoChargeback });
     }

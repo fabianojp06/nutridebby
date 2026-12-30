@@ -199,7 +199,7 @@ async function cobranca(tenantId: string, c: Partial<typeof cobrancas.$inferInse
   seq += 1;
   await dono.insert(cobrancas).values({
     tenantId, ambiente: 'producao', tipo: 'periodo', plano: 'essencial', ciclo: 'mensal', forma: 'pix', valorCentavos: 4990, vencimento: '2027-03-09',
-    status: 'paga', asaasId: `pay_${randomUUID().slice(0, 8)}${seq}`, pagoEm: ONTEM_MEIO_DIA, createdAt: ANTEONTEM, updatedAt: ONTEM_MEIO_DIA, ...c,
+    status: 'paga', asaasId: `pay_${randomUUID().slice(0, 8)}${seq}`, pagoEm: ONTEM_MEIO_DIA, createdAt: ANTEONTEM, updatedAt: ONTEM_MEIO_DIA, notaStatus: 'autorizada', ...c,
   });
 }
 const enviar = async () => {
@@ -268,6 +268,19 @@ describe('enviarResumo: pagamentos e falhas da cobrança (E3-09a)', () => {
     expect(JSON.stringify(m.falhasDaCobranca)).not.toMatch(/paciente|cpf/i);
   });
 
+  it('(integração) a paga sem nota: sem a nota fiscal configurada, "não está configurada"; configurada, "ainda não saiu"', async () => {
+    const a = await consultorio('Consultório Sem Nota');
+    await cobranca(a, { notaStatus: null });
+    await dono.execute(sql`update cobranca_config set nf_servico_nome = null, nf_servico_id = null, nf_servico_codigo = null, nf_aliquota_iss = null`);
+    expect((await enviar()).falhasDaCobranca).toEqual([{ nome: 'Consultório Sem Nota', motivo: 'a nota fiscal não está configurada' }]);
+  });
+  it('(integração) a paga sem nota com a nota fiscal configurada: "ainda não saiu"', async () => {
+    const a = await consultorio('Consultório Nota Parada');
+    await cobranca(a, { notaStatus: null });
+    await dono.execute(sql`update cobranca_config set nf_servico_nome = 'Licença de software', nf_servico_codigo = '01.05', nf_aliquota_iss = 2`);
+    expect((await enviar()).falhasDaCobranca).toEqual([{ nome: 'Consultório Nota Parada', motivo: 'a nota fiscal ainda não saiu' }]);
+  });
+
   it('o evento de cliente desconhecido de outro dia não entra; sem nada, as seções somem', async () => {
     await dono.insert(asaasEventos).values({ id: `evt_${randomUUID()}`, evento: 'PAYMENT_RECEIVED', recursoId: 'pay_yy', recebidoEm: ANTEONTEM, processadoEm: ANTEONTEM, resultado: 'sem_consultorio' });
     const m = await enviar();
@@ -280,13 +293,15 @@ describe('enviarResumo: pagamentos e falhas da cobrança (E3-09a)', () => {
 describe('motivoDaFalha (E3-09a)', () => {
   const base = { status: 'paga', forma: 'pix', valorCentavos: 4990, duplicidade: false, estornadoEm: null, notaStatus: null, asaasAssinaturaId: null };
   const conta = { estado: 'ativa', dadosEliminadosEm: null, asaasAssinaturaId: null };
-  it('a nota sem config vai às falhas; a que está bem, não', () => {
-    expect(motivoDaFalha({ ...base, notaStatus: 'sem_config' }, conta)).toBe('a nota fiscal não está configurada');
-    expect(motivoDaFalha({ ...base, notaStatus: 'autorizada' }, conta)).toBeNull();
-    expect(motivoDaFalha(base, conta)).toBeNull();
+  it('a paga sem nota vai às falhas (sem config ou parada); a que está bem e a que não foi paga, não', () => {
+    expect(motivoDaFalha(base, conta, false)).toBe('a nota fiscal não está configurada');
+    expect(motivoDaFalha(base, conta, true)).toBe('a nota fiscal ainda não saiu');
+    expect(motivoDaFalha({ ...base, notaStatus: 'autorizada' }, conta, false)).toBeNull();
+    expect(motivoDaFalha({ ...base, notaStatus: 'agendada' }, conta, true)).toBeNull();
+    expect(motivoDaFalha({ ...base, status: 'pendente' }, conta, false)).toBeNull();
   });
   it('a duplicidade da conta isenta ou eliminada tem o motivo próprio', () => {
-    expect(motivoDaFalha({ ...base, duplicidade: true }, { ...conta, estado: 'isenta' })).toBe('conta isenta pagou: conferir e reembolsar');
-    expect(motivoDaFalha({ ...base, duplicidade: true }, { ...conta, dadosEliminadosEm: new Date() })).toBe('pagou depois da eliminação: reembolsar');
+    expect(motivoDaFalha({ ...base, duplicidade: true }, { ...conta, estado: 'isenta' }, true)).toBe('conta isenta pagou: conferir e reembolsar');
+    expect(motivoDaFalha({ ...base, duplicidade: true }, { ...conta, dadosEliminadosEm: new Date() }, true)).toBe('pagou depois da eliminação: reembolsar');
   });
 });

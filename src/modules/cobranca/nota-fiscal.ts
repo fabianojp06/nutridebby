@@ -62,6 +62,11 @@ async function configFiscal(db: Db): Promise<ConfigFiscal | null> {
   };
 }
 
+/** (integração) Os dados fiscais estão completos (o mesmo critério do job): o resumo diário diz por que a nota não saiu. */
+export async function notaFiscalConfigurada(db: Db): Promise<boolean> {
+  return (await configFiscal(db)) !== null;
+}
+
 /** A descrição da nota: o texto do admin com `{plano}` e `{periodo}` (o período que a cobrança paga, a partir do vencimento). */
 function descricaoDaNota(modelo: string, c: { plano: string; ciclo: string; vencimento: string }): string {
   const fim = adicionarCiclo(c.vencimento, c.ciclo as Ciclo);
