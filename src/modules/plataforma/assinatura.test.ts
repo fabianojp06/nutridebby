@@ -157,7 +157,7 @@ describe('admin × cadastro de paciente sem deadlock (E2-09, revisão)', () => {
 const DIA = 86_400_000;
 const AGORA = new Date('2027-03-10T11:00:00Z');
 const hoje = (d: Date) => hojeNoFuso(FUSO_DA_COBRANCA, d);
-const situacao = (t: Awaited<ReturnType<typeof leitura>>) => ({ estado: t.assinaturaEstado as EstadoAssinatura, estadoEm: t.assinaturaEstadoEm, periodoFim: t.assinaturaPeriodoFim, cicloRef: t.assinaturaCicloRef });
+const situacao = (t: Awaited<ReturnType<typeof leitura>>) => ({ estado: t.assinaturaEstado as EstadoAssinatura, estadoEm: t.assinaturaEstadoEm, periodoFim: t.assinaturaPeriodoFim, cicloRef: t.assinaturaCicloRef, renovacaoCancelada: false });
 
 async function noCiclo(db: Db, c: { estado: EstadoAssinatura; estadoEm: Date; plano?: string; periodoFim?: string }) {
   const T = await novoTenant(db);

@@ -144,8 +144,8 @@ async function processarConta(
       if (!t || t.status !== 'ativa' || t.eliminados || !ESTADOS_DO_MOTOR.includes(t.estado as EstadoAssinatura)) return null;
       await ligarMarcadorDoMotor(tx);
 
-      const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef };
-      const passo = proximoPasso(s, hoje, { bloqueioLiberado: o.liberado }, await registrados(tx, conta.id, referenciaDoAviso(s)));
+      const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef, renovacaoCancelada: false };
+      const passo = proximoPasso(s, hoje, { bloqueioLiberado: o.liberado, compensacaoAte: null }, await registrados(tx, conta.id, referenciaDoAviso(s)));
       const envios: { aviso: TipoDeAviso; situacao: SituacaoDoCiclo }[] = [];
       const d: DaConta = { mudou: null, segurada: null, avisos: 0, encerrada: s.estado === 'encerrada' };
 
@@ -169,12 +169,12 @@ async function processarConta(
         // Task 8 (E2-07): na entrada em `encerrada`, o inventário e o pedido aos admins, nesta transação (nada é apagado)
         if (para === 'encerrada') await pedirEliminacao(tx, conta, agora, o.deps);
 
-        const s2: SituacaoDoCiclo = { estado: para, estadoEm: agora, periodoFim: s.periodoFim, cicloRef };
+        const s2: SituacaoDoCiclo = { estado: para, estadoEm: agora, periodoFim: s.periodoFim, cicloRef, renovacaoCancelada: false };
         const ref2 = referenciaDoAviso(s2);
         const entrada = avisoDeEntrada(para);
         if (entrada && (await registrar(tx, conta.id, ref2, entrada, []))) envios.push({ aviso: entrada, situacao: s2 });
         // O `para` sai nulo (regra do mesmo dia), mas o aviso devido no estado novo sai hoje (o atraso_1 no dia seguinte ao vencimento)
-        const passo2 = proximoPasso(s2, hoje, { bloqueioLiberado: o.liberado }, await registrados(tx, conta.id, ref2));
+        const passo2 = proximoPasso(s2, hoje, { bloqueioLiberado: o.liberado, compensacaoAte: null }, await registrados(tx, conta.id, ref2));
         if (await registrar(tx, conta.id, ref2, passo2.aviso, passo2.pulados)) envios.push({ aviso: passo2.aviso!, situacao: s2 });
       }
 

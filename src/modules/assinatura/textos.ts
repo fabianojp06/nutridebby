@@ -98,7 +98,7 @@ export function ultimoDiaDoTeste(estadoEm: Date): string {
 export function textoDoPlanoNoTeste(estadoEm: Date, hoje: string): string {
   const fim = ultimoDiaDoTeste(estadoEm);
   const data = formatarData(fim);
-  const dia = diaDoCiclo({ estado: 'teste', estadoEm, periodoFim: null, cicloRef: null }, hoje);
+  const dia = diaDoCiclo({ estado: 'teste', estadoEm, periodoFim: null, cicloRef: null, renovacaoCancelada: false }, hoje);
   if (dia > DIAS_DO_TESTE) return preencher(MSG_ASSINATURA.planoTesteTerminou, { data });
   if (dia === DIAS_DO_TESTE) return MSG_ASSINATURA.planoTesteUltimoDia;
   const n = diasRestantesDoTeste(estadoEm, hoje);
@@ -115,7 +115,7 @@ export function textoDaFaixa(
   hoje: string,
 ): FaixaDaAssinatura | null {
   if (t.assinaturaEstado === 'teste') {
-    const dia = diaDoCiclo({ estado: 'teste', estadoEm: t.assinaturaEstadoEm, periodoFim: null, cicloRef: null }, hoje);
+    const dia = diaDoCiclo({ estado: 'teste', estadoEm: t.assinaturaEstadoEm, periodoFim: null, cicloRef: null, renovacaoCancelada: false }, hoje);
     if (dia < 20) return null;
     if (dia < DIAS_DO_TESTE) {
       const n = diasRestantesDoTeste(t.assinaturaEstadoEm, hoje);
