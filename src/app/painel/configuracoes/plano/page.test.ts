@@ -16,6 +16,8 @@ vi.mock('@/lib/tenant-session', () => ({ requireNutri }));
 const { default: PlanoPage } = await import('./page');
 const { closeDb } = await import('@/db/client');
 const { CATALOGO } = await import('@/modules/planos/catalogo');
+const { FUSO_DA_COBRANCA } = await import('@/modules/assinatura/maquina');
+const { formatarData, hojeNoFuso, somarDias } = await import('@/modules/pacientes/datas');
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(async () => {
@@ -31,12 +33,12 @@ requireNutri.mockImplementation(async () => {
 type Estado = Parameters<typeof definirAssinaturaDeTeste>[2];
 type PlanoId = Parameters<typeof definirAssinaturaDeTeste>[3];
 
-async function tenant(estado: Estado, plano: PlanoId, ativos = 0): Promise<TenantDeTeste> {
+async function tenant(estado: Estado, plano: PlanoId, ativos = 0, estadoEm?: Date): Promise<TenantDeTeste> {
   const T = await novoTenant(app.db);
   await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
   for (let i = 0; i < ativos; i++) await novoPaciente(app.db, T.ctx);
   sessao.recusa = false;
-  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado } };
+  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado, ...(estadoEm ? { assinaturaEstadoEm: estadoEm } : {}) } };
   return T;
 }
 const html = async () => renderToStaticMarkup(await PlanoPage());
@@ -91,6 +93,13 @@ describe('/painel/configuracoes/plano (E1-06)', () => {
     expect(t).toContain('Somente exportar');
     expect(t).not.toContain('Agenda');
     expect(t).not.toContain('R$');
+  });
+
+  it('teste no dia 18: "Teste até {dia 30}. Faltam 12 dias."', async () => {
+    const hoje = hojeNoFuso(FUSO_DA_COBRANCA);
+    const inicio = new Date(`${somarDias(hoje, -18)}T15:00:00Z`);
+    await tenant('teste', null, 0, inicio);
+    expect(texto(await html())).toContain(`Teste até ${formatarData(somarDias(hoje, 12))}. Faltam 12 dias.`);
   });
 
   it('a recepção não abre: o requireNutri recusa e a página propaga', async () => {

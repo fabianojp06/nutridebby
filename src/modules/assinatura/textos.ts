@@ -1,5 +1,6 @@
 /** Textos fixos da assinatura (Entrega 2). Nenhuma trilha cria outro: `{x}` é substituído por quem usa. */
-import type { TipoDeAviso } from './maquina';
+import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
+import { DIAS_DE_TOLERANCIA, DIAS_DO_TESTE, diaDoCiclo, diasRestantesDoTeste, FUSO_DA_COBRANCA, type TipoDeAviso } from './maquina';
 
 export const FRASE_DA_GUARDA =
   'Lembre-se: a guarda do prontuário dos seus pacientes continua sendo dever seu. Guarde a exportação em lugar seguro.';
@@ -76,4 +77,33 @@ export type ChaveDeTexto = Exclude<keyof typeof MSG_ASSINATURA, 'avisos'>;
 /** Troca `{chave}` pelos valores dados; chave sem valor fica como está. */
 export function preencher(texto: string, valores: Record<string, string | number>): string {
   return texto.replace(/\{(\w+)\}/g, (m, k: string) => (k in valores ? String(valores[k]) : m));
+}
+
+export type FaixaDaAssinatura = { texto: string; tom: 'aviso' | 'alerta' };
+
+/** Último dia do teste (dia 30), AAAA-MM-DD em Brasília. */
+export function ultimoDiaDoTeste(estadoEm: Date): string {
+  return somarDias(hojeNoFuso(FUSO_DA_COBRANCA, estadoEm), DIAS_DO_TESTE);
+}
+
+/**
+ * A faixa do painel da nutricionista (E2-03): no teste, do dia 20 em diante; em atraso, sempre; nos outros estados, nenhuma.
+ * `hoje` = AAAA-MM-DD em Brasília.
+ */
+export function textoDaFaixa(
+  t: { assinaturaEstado: string; assinaturaEstadoEm: Date; assinaturaPeriodoFim: string | null },
+  hoje: string,
+): FaixaDaAssinatura | null {
+  if (t.assinaturaEstado === 'teste') {
+    const dia = diaDoCiclo({ estado: 'teste', estadoEm: t.assinaturaEstadoEm, periodoFim: null, cicloRef: null }, hoje);
+    if (dia < 20) return null;
+    if (dia < DIAS_DO_TESTE) return { texto: preencher(MSG_ASSINATURA.faixaTeste, { n: diasRestantesDoTeste(t.assinaturaEstadoEm, hoje) }), tom: 'aviso' };
+    if (dia === DIAS_DO_TESTE) return { texto: MSG_ASSINATURA.faixaTesteUltimoDia, tom: 'alerta' };
+    return { texto: MSG_ASSINATURA.faixaTesteTerminou, tom: 'alerta' };
+  }
+  if (t.assinaturaEstado === 'em_atraso') {
+    const venceu = t.assinaturaPeriodoFim ?? hojeNoFuso(FUSO_DA_COBRANCA, t.assinaturaEstadoEm);
+    return { texto: preencher(MSG_ASSINATURA.faixaAtraso, { data: formatarData(somarDias(venceu, DIAS_DE_TOLERANCIA)) }), tom: 'alerta' };
+  }
+  return null;
 }
