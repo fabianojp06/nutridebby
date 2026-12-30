@@ -56,6 +56,26 @@ describe('fila de e-mail (INT-02)', () => {
     expect(await tenantIsActive(getDb(), t.id)).toBe(true);
   });
 
+  it('E2-05 (Global Constraints): o aviso do ciclo sai em só exportar e encerrada; a conta suspensa continua sem e-mail', async () => {
+    const deps = (tr: EmailTransport) => ({ transport: tr, from: 'n@x.dev', tenantAtivo: (tid: string) => tenantIsActive(getDb(), tid) });
+    const conta = async (extra: Partial<typeof tenants.$inferInsert>) =>
+      (await getDb().insert(tenants).values({ slug: `a-${randomUUID().slice(0, 8)}`, nomeExibicao: 'A', ...extra }).returning())[0];
+    for (const [extra, esperado] of [
+      [{ assinaturaEstado: 'so_exportar' }, 'enviado'],
+      [{ assinaturaEstado: 'encerrada' }, 'enviado'],
+      [{ status: 'suspensa', assinaturaEstado: 'so_exportar' }, 'ignorado'],
+    ] as const) {
+      const t = await conta(extra);
+      const id = await enqueueEmail(
+        { tipo: 'assinatura_aviso', para: 'nutri@x.dev', aviso: 'exportar_23', consultorio: 'A', ate: '29/01/2027', link: 'http://x.dev/conta/exportacao-completa' },
+        { tenantId: t.id },
+      );
+      const { t: tr, enviados } = fakeTransport();
+      expect(await processEmailJob(await jobData(id), id, deps(tr)), JSON.stringify(extra)).toBe(esperado);
+      expect(enviados).toHaveLength(esperado === 'enviado' ? 1 : 0);
+    }
+  });
+
   it('enfileirar dentro de uma transação que é desfeita não deixa job', async () => {
     let id = '';
     await expect(

@@ -5,7 +5,7 @@ import { anthropometry, patients, storedFiles } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger } from '@/lib/logger';
 import { apagarArquivo, CotaEsgotadaError, motivoDoErro, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
-import { buscarTenant, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { buscarTenant, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { hojeNoFuso, formatarData } from './datas';
 import { renderizarRelatorioComposicao } from './relatorio-composicao-pdf';
 import { lerOrientacaoEmpacotada } from './relatorio-composicao-orientacao';
@@ -54,7 +54,7 @@ async function gerarSemLimpar(data: DadosDoJobRelatorio, deps: DepsJobRelatorio)
   const { db } = deps;
   const now = deps.now ?? new Date();
   const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
-  if (!(await tenantIsActive(db, data.tenantId))) return { estado: 'ignorado' };
+  if (!(await tenantEmUso(db, data.tenantId))) return { estado: 'ignorado' };
   const lido = await withTenant(
     ctx,
     async (tx) => {

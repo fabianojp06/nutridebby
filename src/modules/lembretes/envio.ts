@@ -16,9 +16,10 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger, nomeDoErro } from '@/lib/logger';
 import { urlDoApp } from '@/lib/url-do-app';
 import { diaDaSemana, inicioDoDia, partesNoFuso, somarDias } from '@/modules/agenda/fuso';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { enviarAosDispositivos, inscricoesDosPacientes, type InscricaoComId } from '@/modules/notificacoes/push-dispositivos';
 import type { ProvedorPush } from '@/modules/notificacoes/push';
-import { buscarTenant, getTenantStatus, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
+import { buscarTenant, getAcessoDoConsultorio, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { refeicaoDoDiario, rotuloDaRefeicao } from '@/modules/portal/diario-constantes';
 import { telaDoPortal } from '@/modules/portal/link-portal';
 import { validarConfig, type ConfigRefeicoes, type LembreteNovo } from './config';
@@ -216,7 +217,8 @@ function escolher(l: Leitura, hoje: string, fuso: string, agora: Date): Escolhid
  */
 async function marcar(tx: Tx, tenantId: string, escolhidos: Escolhido[], agora: Date): Promise<{ saem: Escolhido[]; inscricoes: Map<string, InscricaoComId[]> }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('lembretes-rotina'), hashtext(${tenantId}))`);
-  if ((await getTenantStatus(tx, tenantId, { aguardarSuspensao: true })) !== 'ativa') return { saem: [], inscricoes: new Map() };
+  // E2-05: o consultório fora de uso (só exportar, encerrada) também não manda lembrete, relido sob a mesma trava
+  if ((await getAcessoDoConsultorio(tx, tenantId, { aguardarSuspensao: true })) !== 'aberto') return { saem: [], inscricoes: new Map() };
   const saem: Escolhido[] = [];
   for (const e of escolhidos) {
     const ids = [...e.slot.lembreteIds].sort();
@@ -249,7 +251,7 @@ async function enviarTodos(itens: (() => Promise<void>)[]): Promise<void> {
 async function processarTenant(tenantId: string, deps: DepsLembretes, push: ProvedorPush, agora: Date): Promise<Resumo> {
   const resumo: Resumo = { enviados: 0, pulados: 0, falhas: 0 };
   const tenant = await buscarTenant(deps.db, tenantId);
-  if (!tenant || tenant.status !== 'ativa') return resumo;
+  if (!tenant || acessoDoConsultorio(tenant) !== 'aberto') return resumo; // RN-15; E2-05: também fora de uso
   const ctx: TenantContext = { tenantId, role: 'worker' };
   const hoje = partesNoFuso(agora, tenant.fuso).data;
   const leitura = await withTenant(ctx, (tx) => ler(tx, hoje, tenant.fuso), deps.db);

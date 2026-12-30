@@ -1,4 +1,4 @@
-import type { PgBoss } from 'pg-boss';
+import type { JobWithMetadata, PgBoss } from 'pg-boss';
 import type { Db } from '@/db/client';
 import type { EmailMessage } from '@/email/types';
 import type { QueueName } from '@/jobs/queues';
@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger';
 import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
 import { rodarMotor } from '@/modules/assinatura/motor';
 import { enviarResumo } from '@/modules/assinatura/resumo';
+import { gerarExportacaoCompleta } from '@/modules/assinatura/exportacao-completa-job';
 import { workSemDetalhe } from './sem-detalhe';
 
 /** Planos e Cobrança, Entrega 2: as filas da assinatura (declaradas em `QUEUES`, `src/jobs/queues.ts`). */
@@ -19,6 +20,8 @@ export type DepsDaAssinatura = {
   appUrl: string;
   /** Um e-mail por admin numa transação só (`avisarAdmins` do worker), para quem não tem transação aberta. */
   paraAdmins: (montar: (para: string) => EmailMessage) => Promise<number>;
+  /** DATA_DIR do worker: a pasta da exportação completa (E2-06). */
+  dataDir: string;
 };
 
 /**
@@ -49,4 +52,19 @@ export async function registrarFilasDaAssinatura(boss: PgBoss, deps: DepsDaAssin
     const admins = await enviarResumo(deps.getDb(), new Date(), { appUrl: deps.appUrl });
     logger.info({ admins }, 'resumo das assinaturas concluído');
   });
+
+  // E2-06: a exportação completa do consultório, pedida pela nutricionista (um job por pedido, em sequência)
+  await work(
+    FILA_DA_EXPORTACAO_DO_CONSULTORIO,
+    { includeMetadata: true },
+    async ([job]: JobWithMetadata<{ tenantId: string; exportacaoId: string }>[]) => {
+      await gerarExportacaoCompleta(job.data, {
+        db: deps.getDb(),
+        dataDir: deps.dataDir,
+        appUrl: deps.appUrl,
+        boss,
+        ultimaTentativa: job.retryCount >= job.retryLimit,
+      });
+    },
+  );
 }

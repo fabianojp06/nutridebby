@@ -1330,6 +1330,8 @@ describe('exportar dados do paciente (US-018 "Exportar")', () => {
       'src/modules/conteudo/lamina-pdf.tsx', 'src/modules/conteudo/lamina-job.ts',
       // Plano 29 (RN-639, T9 e T10a): a varredura e a desconexão do Google Agenda só no worker (desconectar-job nasce na T10a)
       'src/modules/google-agenda/sincronizar.ts', 'src/modules/google-agenda/desconectar-job.ts',
+      // Planos e Cobrança (E2-06): a geração da exportação completa do consultório (ZIPs com o PDF), só no worker
+      'src/modules/assinatura/exportacao-completa-job.ts',
     ]) {
       expect(g.arquivos.has(proibido), `${proibido} alcançado por: ${caminhoAte(g, proibido).join(' → ')}`).toBe(false);
     }

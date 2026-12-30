@@ -49,13 +49,18 @@ export type ApiNutri = ({ ok: true } & NutriAccess) | { ok: false; response: Res
  * DPA da versão atual (403 com MSG_DPA_PENDENTE), devolvendo o tenant e o contexto com ator e IP.
  * `renovar: false` (P12-14): rota que só devolve estado para o polling da tela — confere, mas não conta como uso.
  * Recusa: a resposta de sempre (status e corpo não mudam) e o `motivo`, para quem precisa responder de outro jeito.
+ * `permitirDpaPendente` (E2-06): como em requireNutri, para o download da exportação completa do consultório.
  */
-export async function requireApiNutri(req: Request, opts: { renovar?: boolean } = {}): Promise<ApiNutri> {
+export async function requireApiNutri(
+  req: Request,
+  opts: { renovar?: boolean; permitirDpaPendente?: boolean } = {},
+): Promise<ApiNutri> {
   const auth = await requireApiUser(req, ['nutri'], opts);
   if (!auth.ok) return auth;
   const tenantId = auth.data.user.tenantId;
   if (!tenantId || !auth.tenant) return { ...recusaApi(403, 'Acesso negado'), motivo: 'papel' };
-  if (auth.tenant.dpaVersao !== DPA_VERSAO) return { ...recusaApi(403, MSG_DPA_PENDENTE), motivo: 'dpa_pendente' };
+  if (auth.tenant.dpaVersao !== DPA_VERSAO && !opts.permitirDpaPendente)
+    return { ...recusaApi(403, MSG_DPA_PENDENTE), motivo: 'dpa_pendente' };
   return {
     ok: true,
     data: auth.data,

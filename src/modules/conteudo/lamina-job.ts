@@ -6,7 +6,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger } from '@/lib/logger';
 import { CotaEsgotadaError, motivoDoErro, resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
-import { buscarTenant, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { buscarTenant, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { trocarPdf } from './arquivos';
 import { PDF_MAX_BYTES } from './constantes';
 import { ArquivoJaPresenteError, ConteudoNaoEncontradoError } from './erros';
@@ -30,7 +30,7 @@ export type DepsJobLamina = { db: Db; dataDir: string; ultimaTentativa: boolean;
 export async function gerarLamina(data: DadosDoJobLamina, deps: DepsJobLamina): Promise<ResultadoDoJobLamina> {
   const { db } = deps;
   const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
-  if (!(await tenantIsActive(db, data.tenantId))) return { estado: 'ignorado' };
+  if (!(await tenantEmUso(db, data.tenantId))) return { estado: 'ignorado' };
   // defesa: o payload vem do banco do pg-boss; passa pela mesma validação do pedido
   const modelo = modeloPorId(data.lamina?.modelo);
   const blocos = Object.fromEntries((Array.isArray(data.lamina?.blocos) ? data.lamina.blocos : []).map((b) => [b.id, b.valor]));

@@ -2,8 +2,16 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb, type Db } from '@/db/client';
 import { patients, tenants, type TenantRow } from '@/db/schema';
 import { withConta } from '@/db/tenant';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 
+/**
+ * `tenantStatus` (E2-05): `ativa` só com o consultório em uso (`acessoDoConsultorio` = `aberto`); suspenso, em "só exportar",
+ * encerrado ou eliminado dão `suspensa` — o portal e a escolha de vínculo recusam, como no consultório suspenso.
+ */
 export type Vinculo = { tenantId: string; patientId: string; nomeNutri: string; tenantStatus: 'ativa' | 'suspensa' };
+
+const statusDoVinculo = (t: { status: string; assinaturaEstado: string; dadosEliminadosEm: Date | null }): Vinculo['tenantStatus'] =>
+  acessoDoConsultorio(t) === 'aberto' ? 'ativa' : 'suspensa';
 export type VinculoQualquer = Vinculo & { pacienteStatus: 'ativo' | 'arquivado' | 'bloqueado'; anonimizado: boolean };
 
 /** RN-08: o vínculo dá acesso ao portal (arquivado, bloqueado e anonimizado não). O mesmo filtro nas duas leituras abaixo. */
@@ -27,7 +35,9 @@ export async function vinculosDaConta(userId: string, o: { db?: Db; todos?: bool
           pacienteStatus: patients.status,
           anonimizadoEm: patients.anonimizadoEm,
           nomeNutri: tenants.nomeExibicao,
-          tenantStatus: tenants.status,
+          status: tenants.status,
+          assinaturaEstado: tenants.assinaturaEstado,
+          dadosEliminadosEm: tenants.dadosEliminadosEm,
         })
         .from(patients)
         .innerJoin(tenants, eq(tenants.id, patients.tenantId))
@@ -39,7 +49,7 @@ export async function vinculosDaConta(userId: string, o: { db?: Db; todos?: bool
     tenantId: l.tenantId,
     patientId: l.patientId,
     nomeNutri: l.nomeNutri,
-    tenantStatus: l.tenantStatus as Vinculo['tenantStatus'],
+    tenantStatus: statusDoVinculo(l),
     pacienteStatus: l.pacienteStatus as VinculoQualquer['pacienteStatus'],
     anonimizado: l.anonimizadoEm !== null,
   }));
@@ -72,7 +82,7 @@ export async function vinculosComConsultorio(userId: string, db: Db = getDb()): 
   return linhas
     .filter((l) => daAcessoAoPortal(l.pacienteStatus, l.anonimizadoEm !== null))
     .map((l) => ({
-      vinculo: { tenantId: l.tenant.id, patientId: l.patientId, nomeNutri: l.tenant.nomeExibicao, tenantStatus: l.tenant.status as Vinculo['tenantStatus'] },
+      vinculo: { tenantId: l.tenant.id, patientId: l.patientId, nomeNutri: l.tenant.nomeExibicao, tenantStatus: statusDoVinculo(l.tenant) },
       tenant: l.tenant,
     }));
 }

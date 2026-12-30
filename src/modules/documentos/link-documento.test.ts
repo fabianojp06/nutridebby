@@ -123,6 +123,20 @@ describe('link de uso único (RN-158, Review Focus 4)', () => {
     expect(r.rows).toEqual([]);
   });
 
+  it('E2-05: consultório em "só exportar" → link indisponível (como o suspenso), sem código; a sessão aberta antes não abre o PDF', async () => {
+    const x = await cenario();
+    await app.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, x.T.tenantId));
+    expect((await estadoDoLink(x.token, undefined, deps())).tipo).toBe('indisponivel');
+    await expect(pedirCodigoDocumento(x.token, { turnstile: 't' }, deps())).rejects.toBeInstanceOf(LinkError);
+    expect(await emailsNaFila('codigo_documento', x.p.email)).toEqual([]);
+    const y = await cenario();
+    await pedirCodigoDocumento(y.token, { turnstile: 't' }, deps());
+    const { sessao } = await confirmarCodigoDocumento(y.token, { codigo: await ultimoCodigo(y.p.email) }, deps());
+    await app.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, y.T.tenantId));
+    expect(await pdfDoLink(y.token, sessao, deps())).toBeNull();
+    expect(await confirmarRecebimentoPeloLink(y.token, sessao, deps())).toBeNull();
+  });
+
   it('falha de banco ao abrir o link sobe como erro (500, Sentry), não vira "documento indisponível" (revisão da T12)', async () => {
     const x = await cenario();
     const fora = { transaction: async () => { throw new Error('banco fora do ar'); } } as unknown as typeof app.db;

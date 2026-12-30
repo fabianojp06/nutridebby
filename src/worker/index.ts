@@ -49,7 +49,7 @@ import {
   verificarBackups,
   verificarDisco,
 } from '@/modules/plataforma/monitoramento';
-import { tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { tenantEmUso, tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { expirarPdfsPendentes, gerarPdfDoPlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
@@ -59,6 +59,7 @@ import { desconectarTenant } from '@/modules/google-agenda/desconectar-job';
 import { sincronizarTenant, sincronizarTodos } from '@/modules/google-agenda/sincronizar';
 import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { processarPesquisasNps } from '@/modules/nps/envio-job';
+import { expirarExportacoesCompletas } from '@/modules/assinatura/exportacao-completa-job';
 import { registrarFilasDaAssinatura } from './assinatura';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
@@ -103,6 +104,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     await processEmailJob(job.data, job.id, {
       transport,
       from: env.EMAIL_FROM,
+      // Global Constraints (E2-05): o e-mail decide só pelo status — os avisos do ciclo e do DPA saem em só exportar e encerrada
       tenantAtivo: (tenantId) => tenantIsActive(getDb(), tenantId),
     });
   });
@@ -190,8 +192,14 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
       const r = await anonimizarVencidos(getDb(), new Date(), { dataDir: env.DATA_DIR });
       logger.info({ anonimizados: r.anonimizados }, 'retenção LGPD concluída');
     } finally {
-      const x = await expirarExportacoesVencidas(getDb(), new Date(), { dataDir: env.DATA_DIR });
-      logger.info({ expiradas: x.expiradas }, 'exportações vencidas apagadas');
+      try {
+        const x = await expirarExportacoesVencidas(getDb(), new Date(), { dataDir: env.DATA_DIR });
+        logger.info({ expiradas: x.expiradas }, 'exportações vencidas apagadas');
+      } finally {
+        // E2-06: a exportação completa do consultório some em 7 dias (a pasta inteira); a pendente perdida vira "falhou"
+        const c = await expirarExportacoesCompletas(getDb(), new Date(), { dataDir: env.DATA_DIR });
+        logger.info({ expiradas: c }, 'exportações completas vencidas apagadas');
+      }
     }
   });
 
@@ -403,7 +411,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await work('google-agenda', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string }>[]) => {
     if (!google) return;
     const { tenantId } = job.data;
-    if (!(await tenantIsActive(getDb(), tenantId))) return; // RN-630: consultório suspenso não envia
+    if (!(await tenantEmUso(getDb(), tenantId))) return; // RN-630: consultório suspenso não envia; E2-05: nem o fora de uso
     await sincronizarTenant(getDb(), tenantId, new Date(), { enderecos: google.enderecos, clientId: google.clientId, clientSecret: google.clientSecret, appUrl: env.APP_URL });
   });
   // RN-620, RN-630 (T10a): a desconexão roda com o consultório suspenso e, sem credenciais, só apaga o que é do banco
@@ -418,7 +426,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   });
 
   // Planos e Cobrança, Entrega 2: o motor da assinatura (08:00) e o resumo aos admins (08:30), em src/worker/assinatura.ts
-  await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar) });
+  await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar), dataDir: env.DATA_DIR });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir
   logger.info('worker iniciado');

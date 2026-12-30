@@ -1,4 +1,4 @@
-import { SECURITY_PATH } from '@/lib/session-rules';
+import { SECURITY_PATH } from '@/lib/caminhos-da-conta';
 
 export type AcessoDoConsultorio = 'aberto' | 'so_exportar' | 'fechado';
 

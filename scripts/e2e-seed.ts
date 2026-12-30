@@ -1725,6 +1725,29 @@ for (const [paciente, versao, usos] of [
   );
 }
 
+// Planos e Cobrança (E2-06): a nutricionista de um consultório em "só exportar" (e2e/exportacao-completa.spec.ts), conta
+// PRÓPRIA num consultório NOVO por execução (o estado da assinatura só muda no contexto vazio, como aqui); a execução anterior
+// fica com o e-mail arquivado. O 2FA vem do laço abaixo (toda nutri `%e2e%`).
+export const E2E_SO_EXPORTAR = { email: 'so-exportar-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Nutri Só Exportar E2E' };
+{
+  const [t] = await db
+    .insert(tenants)
+    .values({
+      slug: `e2e-so-exportar-${sufixo}`,
+      nomeExibicao: 'Consultório Só Exportar E2E',
+      dpaVersao: DPA_VERSAO,
+      dpaAceitoEm: new Date(),
+      assinaturaEstado: 'so_exportar',
+      assinaturaEstadoEm: new Date(),
+    })
+    .returning({ id: tenants.id });
+  const [anterior] = await db.select({ id: user.id }).from(user).where(eq(user.email, E2E_SO_EXPORTAR.email));
+  if (anterior) await db.update(user).set({ email: `so-exportar-arquivada-${anterior.id}@nutridebby.test` }).where(eq(user.id, anterior.id));
+  const nutriId = randomUUID();
+  await db.insert(user).values({ id: nutriId, name: E2E_SO_EXPORTAR.nome, email: E2E_SO_EXPORTAR.email, emailVerified: true, appRole: 'nutri', tenantId: t.id, guia: TUDO_VISTO, tema: 'sistema' });
+  await db.insert(account).values({ id: randomUUID(), userId: nutriId, accountId: nutriId, providerId: 'credential', password: await hashPassword(E2E_SO_EXPORTAR.password) });
+}
+
 // Segurança (16/12/2026, decisão do dono): o 2FA é obrigatório para a nutricionista (session-rules.ts). Toda conta `nutri`
 // do E2E sai daqui com o 2FA ativo e o segredo fictício da E2E_DOCS (o mesmo das recepções); o `entrarComo` de
 // e2e/helpers.ts digita o código das contas de NUTRIS_COM_2FA. A conta que o próprio teste cria (o convite do admin, em
