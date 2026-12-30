@@ -6,9 +6,9 @@ import { MSG_RASCUNHO_IA } from '@/modules/ia/constantes';
 
 // Revisão da T11: a região viva da espera fica no MESMO lugar da página em todas as situações (o router.refresh do
 // EstadoTarefa mantém o nó e só troca o texto dentro dele). Só a montagem; prontuário, tarefas e prévia simulados.
-const estado = vi.hoisted(() => ({ ultima: null as null | { id: string; status: string; erro: string | null }, previa: null as unknown }));
+const estado = vi.hoisted(() => ({ assinatura: { plano: null, assinaturaEstado: 'isenta' } as { plano: string | null; assinaturaEstado: string }, ultima: null as null | { id: string; status: string; erro: string | null }, previa: null as unknown }));
 vi.mock('@/app/painel/ia/estado-tarefa', () => ({ EstadoTarefa: () => null }));
-vi.mock('../../prontuario', () => ({ carregarProntuario: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo' }, paciente: { id: 'p1', status: 'ativo' } }) }));
+vi.mock('../../prontuario', () => ({ carregarProntuario: async () => ({ ctx: {}, tenant: { fuso: 'America/Sao_Paulo', ...estado.assinatura }, paciente: { id: 'p1', status: 'ativo' } }) }));
 vi.mock('../../ia-assistente', () => ({ iaDoAssistente: async () => ({ podePedir: true, aviso: null }), textoDaFalha: (_e: unknown, o: { padrao: string }) => o.padrao }));
 vi.mock('@/env', () => ({ getEnv: () => ({}) }));
 vi.mock('@/modules/ia/modo', () => ({ configIA: () => ({ destino: null }) }));
@@ -29,6 +29,7 @@ const posicaoDaEspera = (el: ReactElement<{ children: ReactNode[] }>) => el.prop
 describe('/painel/pacientes/[id]/plano-alimentar/rascunho-ia: o fim da espera é anunciado (revisão da T11)', () => {
   beforeEach(() => {
     estado.ultima = null;
+    estado.assinatura = { plano: null, assinaturaEstado: 'isenta' };
     estado.previa = null;
   });
 
@@ -52,5 +53,14 @@ describe('/painel/pacientes/[id]/plano-alimentar/rascunho-ia: o fim da espera é
     expect(html(pronto)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p class="sr-only">${MSG_RASCUNHO_IA.pronto}</p></div>`));
     expect(html(falhou)).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p class="[^"]*">${MSG_RASCUNHO_IA.falha}</p></div>`));
     for (const el of [andamento, pronto, falhou, nada]) expect(html(el).match(/aria-live/g)).toHaveLength(1);
+  });
+  it('Planos e Cobrança (E1-05): ativa/essencial mostra o convite do plano Consultório e nada mais; isenta segue a página de sempre', async () => {
+    estado.assinatura = { plano: 'essencial', assinaturaEstado: 'ativa' };
+    const html = renderToStaticMarkup(await pagina());
+    expect(html).toContain('Este recurso faz parte do plano Consultório');
+    expect(html).toContain('Rascunho de plano com IA');
+    expect(html).not.toContain('aria-live');
+    estado.assinatura = { plano: null, assinaturaEstado: 'isenta' };
+    expect(renderToStaticMarkup(await pagina())).not.toContain('Este recurso faz parte do plano');
   });
 });

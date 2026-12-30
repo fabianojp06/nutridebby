@@ -8,8 +8,10 @@ import { getAuth } from '@/lib/auth';
 import { requireUserComTenant } from '@/lib/session';
 import { textoOutroPapel } from '@/lib/session-rules';
 import { registrarAceiteDpa } from '@/modules/plataforma/dpa';
+import { TEXTO_RECEPCAO_FORA_DO_PLANO } from '@/modules/planos/catalogo';
 import { MSG_EQUIPE, MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
 import { MSG_TEXTO_ATUALIZADO, SIGILO_EQUIPE_TERMO, SIGILO_EQUIPE_VERSAO } from '@/modules/plataforma/textos-versionados';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
 import { recepcaoComLogin } from '../../../test/equipe';
 import { criarEEntrar } from '../../../test/sessao';
 
@@ -55,7 +57,7 @@ async function recepcao(o: Parameters<typeof recepcaoComLogin>[3] = {}) {
   await registrarAceiteDpa(db, { userId: n.id, tenantId: t.id, ip: null });
   const r = await recepcaoComLogin(db, auth, t.id, o);
   req.headers = new Headers({ cookie: r.cookie });
-  return { ...r, nutri: n };
+  return { ...r, nutri: n, tenantId: t.id };
 }
 const html = async (p: Promise<Parameters<typeof renderToStaticMarkup>[0]>) => renderToStaticMarkup(await p);
 
@@ -107,6 +109,21 @@ describe('/conta/acesso-desativado (RN-503)', () => {
     expect(h).toContain('Seu acesso ainda não foi liberado: falta aceitar o Termo de confidencialidade da equipe. Fale com a nutricionista.');
     expect(h).not.toContain('foi desativado');
     expect(h).not.toContain('[AceiteDoTermo');
+  });
+  it('E1-03 (Review Focus 4): consultório fora do Completo — a recepção cai no aviso do plano em toda tela, a nutricionista entra, e a volta ao Completo reabre', async () => {
+    const r = await recepcao();
+    await definirAssinaturaDeTeste(db, r.tenantId, 'ativa', 'consultorio');
+    await expect(Seguranca()).rejects.toMatchObject({ url: '/conta/acesso-desativado' });
+    await expect(requireUserComTenant(['nutri', 'recepcao'], '/painel')).rejects.toMatchObject({ url: '/conta/acesso-desativado' });
+    const h = await html(AcessoDesativado());
+    expect(h).toContain(TEXTO_RECEPCAO_FORA_DO_PLANO);
+    expect(h).not.toContain('foi desativado');
+    expect(h).not.toContain('[AceiteDoTermo');
+    req.headers = new Headers({ cookie: r.nutri.cookie });
+    expect((await requireUserComTenant(['nutri', 'recepcao'], '/painel')).data.user.id).toBe(r.nutri.id);
+    await definirAssinaturaDeTeste(db, r.tenantId, 'ativa', 'completo');
+    req.headers = new Headers({ cookie: r.cookie });
+    await expect(AcessoDesativado()).rejects.toMatchObject({ url: '/painel' });
   });
   it('recepção ativa e a nutricionista não têm o que fazer aqui: vão ao painel', async () => {
     const r = await recepcao();

@@ -170,7 +170,7 @@ export default async function ConsultaPage({ params, searchParams }: PageProps<'
             <CancelarForm acao={cancelarAction.bind(null, c.id)} semMotivo={recepcao} />
           </section>
         )}
-        {!recepcao && <QuestionarioDaConsulta ctx={ctx} fuso={tenant.fuso} consultaId={c.id} paciente={c.paciente} aviso={sp.questionario} />}
+        {!recepcao && <QuestionarioDaConsulta ctx={ctx} fuso={tenant.fuso} assinatura={tenant} consultaId={c.id} paciente={c.paciente} aviso={sp.questionario} />}
         <section aria-labelledby="lembretes" className="space-y-2">
           <h2 id="lembretes" className="text-lg font-semibold">Lembretes</h2>
           {lembretes.length === 0 ? (

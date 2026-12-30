@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../../test/db';
 import { novoTenant, type TenantDeTeste } from '../../../../test/pacientes';
+import { ASSINATURA_ISENTA, definirAssinaturaDeTeste } from '../../../../test/planos';
 
 /** Plano 27, Tarefa 2 (US-520, US-522; spec §6.2): as telas dos questionários pré-consulta com o banco de verdade. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
@@ -22,14 +23,16 @@ const { MSG_QUESTIONARIO: M } = await import('@/modules/questionarios/constantes
 const { arquivarQuestionario, configurarEnvioAutomatico, listarQuestionarios, salvarQuestionario } = await import('@/modules/questionarios/modelos');
 
 const app = makeDb(inject('appDatabaseUrl'));
+const owner = makeDb(inject('ownerDatabaseUrl'));
 afterAll(async () => {
   await closeDb();
   await app.pool.end();
+  await owner.pool.end();
 });
 
 async function tenant(): Promise<TenantDeTeste> {
   const T = await novoTenant(app.db);
-  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant } };
+  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, ...ASSINATURA_ISENTA } };
   return T;
 }
 const lista = async (sp: Record<string, string> = {}) => renderToStaticMarkup(await Lista({ searchParams: Promise.resolve(sp) } as never));
@@ -190,5 +193,37 @@ describe('editor do questionário (spec §6.2, "Editor")', () => {
     const l = renderToStaticMarkup(await ModelosDeAnamnese());
     expect(l).toContain('<span>Anamnese geral</span><span class="rounded-full bg-linha px-2 py-0.5 text-sm text-texto">Padrão</span>');
     expect(l).not.toContain('(padrão)');
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03/E1-05)', () => {
+  const CONVITE = 'Este recurso faz parte do plano Consultório';
+  async function comPlano(estado: 'ativa' | 'isenta', plano: 'essencial' | 'consultorio' | null) {
+    const T = await tenant();
+    await definirAssinaturaDeTeste(owner.db, T.tenantId, estado, plano);
+    const [m] = await listarQuestionarios(T.ctx, app.db);
+    sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado } };
+    return { T, modeloId: m.id };
+  }
+
+  it('ativa/essencial: lista, novo e editar mostram o convite, sem editor nem modelos', async () => {
+    const { modeloId } = await comPlano('ativa', 'essencial');
+    for (const h of [await lista(), renderToStaticMarkup(await Novo()), await editar(modeloId)]) {
+      expect(h).toContain(CONVITE);
+      expect(h).toMatch(/<h1[^>]*>Questionários antes da consulta<\/h1>/); // a tela bloqueada tem o título de nível 1
+      expect(h).toContain('O plano do seu consultório é o Essencial');
+      expect(h).not.toContain('Envio automático');
+      expect(h).not.toContain('Questionário pré-consulta</span>');
+    }
+  });
+
+  it('ativa/consultorio e isenta continuam vendo a tela normal', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const { modeloId } = await comPlano(estado, plano);
+      expect(await lista()).not.toContain(CONVITE);
+      expect(await lista()).toContain('Envio automático');
+      expect(renderToStaticMarkup(await Novo())).not.toContain(CONVITE);
+      expect(await editar(modeloId)).not.toContain(CONVITE);
+    }
   });
 });

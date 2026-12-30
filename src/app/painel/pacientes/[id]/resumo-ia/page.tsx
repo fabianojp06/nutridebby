@@ -1,3 +1,5 @@
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { EsperaDaIa } from '@/app/painel/ia/espera-da-ia';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { Aviso } from '@/components/ui/aviso';
@@ -25,6 +27,7 @@ export default async function ResumoIaPage({ params, searchParams }: PageProps<'
   const { id } = await params;
   const { tarefa } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
+  if (!podeUsar(tenant, 'ia_resumo_historico')) return <RecursoBloqueado recurso="ia_resumo_historico" planoAtual={planoEfetivo(tenant)} />;
   const ia = configIA(getEnv());
   const [ultima, pedir] = await Promise.all([ultimaTarefaDoTipo(ctx, paciente.id, 'resumo_historico'), iaDoAssistente(ctx, tenant, paciente, 'resumo_historico')]);
   const pedida = typeof tarefa === 'string' ? tarefa : null;

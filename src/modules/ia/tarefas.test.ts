@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { inject } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
@@ -200,5 +202,36 @@ describe('situação dos exames e marcas da IA (sem auditoria)', () => {
     expect(await tarefasDosExames(T.ctx, 'nao-e-uuid', app.db)).toEqual(new Map());
     const leituras = await withTenant(T.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.acao, 'ler')), app.db);
     expect(leituras).toEqual([]);
+  });
+});
+
+describe('Planos e Cobrança (E1-03): leitura de laudos conferida pelo plano', () => {
+  const nadaGravado = async (T: Awaited<ReturnType<typeof cenario>>['T']) => {
+    expect(await withTenant(T.ctx, (tx) => tx.select({ id: iaTarefas.id }).from(iaTarefas), app.db)).toEqual([]);
+    expect(await withTenant(T.ctx, (tx) => tx.select().from(iaUso), app.db)).toEqual([]);
+  };
+  it('ativa/essencial e ativa/consultorio: RecursoForaDoPlano e nenhuma linha em ia_tarefas nem em ia_uso', async () => {
+    for (const plano of ['essencial', 'consultorio'] as const) {
+      const { T, p, examId } = await cenario();
+      await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', plano);
+      const e = await pedirLeituraExame(T.ctx, await tenantDe(T.tenantId), p.id, examId, deps()).then(() => null, (x: unknown) => x);
+      expect(e).toBeInstanceOf(RecursoForaDoPlano);
+      expect((e as RecursoForaDoPlano).recurso).toBe('ia_leitura_laudos');
+      await nadaGravado(T);
+    }
+  });
+  it('a decisão vale sob a trava: a cópia do tenant da action ainda isenta, o banco já essencial', async () => {
+    const { T, p, examId, tenant } = await cenario();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    await expect(pedirLeituraExame(T.ctx, tenant, p.id, examId, deps())).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await nadaGravado(T);
+  });
+  it('ativa/completo e isenta pedem a leitura (nada muda para as contas atuais)', async () => {
+    for (const [estado, plano] of [['ativa', 'completo'], ['isenta', null]] as const) {
+      const { T, p, examId } = await cenario();
+      await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
+      const id = await pedirLeituraExame(T.ctx, await tenantDe(T.tenantId), p.id, examId, deps());
+      expect((await estadoDaTarefa(T.ctx, id, app.db))?.status).toBe('na_fila');
+    }
   });
 });

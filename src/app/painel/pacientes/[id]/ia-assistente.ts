@@ -6,7 +6,12 @@ import { motivoDoPaciente, situacaoIaDoPaciente } from '@/modules/ia/autorizacao
 import { MSG_FALHA, MSG_IA, type MotivoFalha } from '@/modules/ia/constantes';
 import { situacaoDaCotaIa } from '@/modules/ia/cota';
 import { configIA, estadoIaComPaciente } from '@/modules/ia/modo';
+import { CATALOGO, NOME_DO_RECURSO, RECURSO_PLANO_MINIMO, type Recurso } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { iaNoExame, type IaNoExame } from './exames/ia-exame';
+
+/** Planos e Cobrança (E1-03): o aviso curto de um recurso fora do plano, para onde só cabe uma linha (o convite inteiro é o `RecursoBloqueado` da página do recurso). */
+export const avisoForaDoPlano = (r: Recurso) => `${NOME_DO_RECURSO[r]} faz parte do plano ${CATALOGO[RECURSO_PLANO_MINIMO[r]].nome}.`;
 
 /**
  * Plano 14B (US-120, US-121; RN-100): o que a página do paciente e a aba Plano alimentar mostram do resumo e do rascunho —
@@ -23,6 +28,8 @@ export async function iaDoAssistente(
   uso: 'resumo_historico' | 'rascunho_plano',
   agora: Date = new Date(),
 ): Promise<IaNoExame | null> {
+  // Fora do plano o recurso não some: o link leva à página, que mostra o convite (`RecursoBloqueado`). A liberação jurídica segue valendo por cima, na página.
+  if (!podeUsar(tenant, uso === 'resumo_historico' ? 'ia_resumo_historico' : 'ia_rascunho_plano')) return { podePedir: true, aviso: null };
   const ia = configIA(getEnv());
   const estadoIa = estadoIaComPaciente(tenant, ia);
   if (paciente.status !== 'ativo' || estadoIa === 'ausente' || estadoIa === 'suspensa') return null;

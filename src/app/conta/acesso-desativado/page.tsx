@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { BotaoSair } from '@/components/botao-sair';
 import { TextoLegalView } from '@/components/texto-legal';
+import { TEXTO_RECEPCAO_FORA_DO_PLANO } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { requireUserComTenant } from '@/lib/session';
 import { ACESSO_DESATIVADO_PATH, homeFor, type AppRole } from '@/lib/session-rules';
 import { MSG_EQUIPE, MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
@@ -26,11 +28,24 @@ const M = MSG_RECEPCAO.acessoDesativado;
  * sem o 2FA, e o aceite pede a pessoa já verificada).
  */
 export default async function AcessoDesativadoPage() {
-  const { data, membro } = await requireUserComTenant(['admin', 'nutri', 'paciente', 'recepcao'], ACESSO_DESATIVADO_PATH);
+  const { data, membro, tenant } = await requireUserComTenant(['admin', 'nutri', 'paciente', 'recepcao'], ACESSO_DESATIVADO_PATH);
   const papel = data.user.appRole as AppRole;
-  if (papel !== 'recepcao' || (membro?.ativo && membro.termoAceito)) redirect(homeFor(papel));
+  // Planos e Cobrança (E1-03, 3E): o consultório fora do plano Completo recusa a recepção; a conta nem lê o resto (falha fechada)
+  const foraDoPlano = papel === 'recepcao' && tenant !== null && !podeUsar(tenant, 'recepcao');
+  if (papel !== 'recepcao' || (membro?.ativo && membro.termoAceito && !foraDoPlano)) redirect(homeFor(papel));
   const tema = ehTema(data.user.tema) ? data.user.tema : 'sistema';
   const sair = <BotaoSair className="inline-flex min-h-11 items-center rounded-full border border-campo px-4" />;
+  if (foraDoPlano) {
+    return (
+      <div data-tema={tema} className="min-h-dvh bg-fundo font-sans text-texto">
+        <main className="mx-auto max-w-lg space-y-4 p-6">
+          <h1 className="font-titulo text-2xl font-semibold">{M.titulo}</h1>
+          <p>{TEXTO_RECEPCAO_FORA_DO_PLANO}</p>
+          {sair}
+        </main>
+      </div>
+    );
+  }
   if (membro?.ativo && data.user.twoFactorEnabled) {
     return (
       <div data-tema={tema} className="min-h-dvh bg-fundo font-sans text-texto">

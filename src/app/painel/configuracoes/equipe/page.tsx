@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
 import { requireNutri } from '@/lib/tenant-session';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { formatarDataHora, formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { listarEquipe, type MembroNaLista } from '@/modules/plataforma/equipe';
 import { EQUIPE_LIGADA, MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
@@ -41,6 +43,15 @@ function textoDaSituacao(m: MembroNaLista, fuso: string): string {
 export default async function EquipePage({ searchParams }: PageProps<'/painel/configuracoes/equipe'>) {
   const { ctx, tenant } = await requireNutri('/painel/configuracoes/equipe');
   if (!EQUIPE_LIGADA) notFound();
+  // Planos e Cobrança (E1-03, 3E): a recepção é do plano Completo; antes de qualquer leitura da equipe
+  if (!podeUsar(tenant, 'recepcao')) {
+    return (
+      <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
+        <h1 id={ID_TITULO} tabIndex={-1} className="font-titulo text-2xl font-semibold">{MSG_EQUIPE.titulo}</h1>
+        <RecursoBloqueado recurso="recepcao" planoAtual={planoEfetivo(tenant)} />
+      </main>
+    );
+  }
   const sp = await searchParams;
   const ok = OKS.find((o) => o === sp.ok) ?? null;
   // só as chaves do próprio objeto: `in` aceitaria as herdadas do protótipo (`?erro=toString` quebrava a tela)

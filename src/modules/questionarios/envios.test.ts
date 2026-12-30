@@ -6,6 +6,8 @@ import { makeDb } from '../../../test/db';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
 import { pedidoDoPaciente } from '../../../test/questionarios';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { closeDb } from '@/db/client';
 import { anamnesisTemplates, appointments, auditLog, notifications, patients, questionarioEnvios, type NotificationRow, type PatientRow, type TenantRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -421,5 +423,43 @@ describe('ENVIO_VISIVEL (RN-524, QP-D53)', () => {
     expect(await visiveis(C.ctx)).toEqual(esperado);
     // depois do prazo (sem consulta: 14 dias) e do início da consulta: nada
     expect(await visiveis(C.ctx, new Date(Date.now() + 15 * DIA))).toEqual([]);
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03)', () => {
+  const totalDeEnvios = async (C: TenantDeTeste) => (await owner.db.select().from(questionarioEnvios).where(eq(questionarioEnvios.tenantId, C.tenantId))).length;
+
+  it('ativa/essencial: não envia nem reenvia, e nada é gravado', async () => {
+    const C = await cenario();
+    const p = await novoPaciente(app.db, C.ctx);
+    // um envio de antes da troca de plano, cancelado, para o reenvio
+    const { id } = await enviarQuestionario(C.ctx, p.id, { modeloId: C.modeloId }, deps);
+    await cancelarEnvio(C.ctx, p.id, id, deps);
+    await definirAssinaturaDeTeste(owner.db, C.tenantId, 'ativa', 'essencial');
+    const antes = await totalDeEnvios(C);
+    await expect(enviarQuestionario(C.ctx, p.id, { modeloId: C.modeloId }, deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await expect(reenviar(C.ctx, p.id, id, deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect(await totalDeEnvios(C)).toBe(antes);
+  });
+
+  it('ativa/consultorio envia; isenta envia e reenvia (nada muda para as contas atuais)', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const C = await cenario();
+      await definirAssinaturaDeTeste(owner.db, C.tenantId, estado, plano);
+      const p = await novoPaciente(app.db, C.ctx);
+      const { id } = await enviarQuestionario(C.ctx, p.id, { modeloId: C.modeloId }, deps);
+      await cancelarEnvio(C.ctx, p.id, id, deps);
+      await reenviar(C.ctx, p.id, id, deps);
+      expect(await totalDeEnvios(C)).toBe(2);
+    }
+  });
+
+  it('o envio já feito continua cancelável depois que o plano cai para o Essencial', async () => {
+    const C = await cenario();
+    const p = await novoPaciente(app.db, C.ctx);
+    const { id } = await enviarQuestionario(C.ctx, p.id, { modeloId: C.modeloId }, deps);
+    await definirAssinaturaDeTeste(owner.db, C.tenantId, 'ativa', 'essencial');
+    await cancelarEnvio(C.ctx, p.id, id, deps);
+    expect((await envio(C, id)).situacao).toBe('cancelado');
   });
 });

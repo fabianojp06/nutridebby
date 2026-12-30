@@ -1,4 +1,5 @@
 import { MSG_AGENDA, MSG_SOLICITACOES } from '@/modules/agenda/constantes';
+import { MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 
 /**
  * Plano 23 (§7, US-409): a volta das ações da fila "Solicitações" pela URL — listas fechadas (um valor fora delas não
@@ -16,6 +17,7 @@ export const ERRO_DO_ACEITE = {
   ocupado: MSG_SOLICITACOES.horarioOcupado,
   indisponivel: MSG_SOLICITACOES.localIndisponivel,
   arquivado: MSG_AGENDA.pacienteArquivado,
+  limite: MENSAGEM_LIMITE_PACIENTES, // E1-04: aceitar pessoa nova com 30 ativos no Essencial
 } as const;
 export type ErroDoAceite = keyof typeof ERRO_DO_ACEITE;
 

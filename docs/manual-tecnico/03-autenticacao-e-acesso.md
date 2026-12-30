@@ -908,3 +908,12 @@ O `state` é um nonce de 32 bytes e o verificador vai num cookie `__Host-nd-goog
 selado (`sealSecret`, finalidade `google-agenda-refresh:{tenantId}`: outro consultório não o abre) e só `src/modules/google-agenda/token.ts` lê a
 coluna (guarda de grep em `guardas.test.ts`); o access token só vive em memória. O e-mail Google aparece só na tela da conexão. Só a sessão `nutri` conecta,
 reconecta, desconecta ou liga o nome; a recepção (Plano 26) é negada no banco e na tela.
+
+## 3.20 A recepção fora do plano (Planos e Cobrança, Entrega 1)
+
+A recepção é o recurso `recepcao` do plano **Consultório Completo** (`RECURSO_PLANO_MINIMO`, `src/modules/planos/catalogo.ts`). Consultório sem ele (plano efetivo abaixo de `completo`, ou nulo) trata a conta `recepcao` como **desativada**, com falha fechada:
+
+- `src/lib/session.ts` e `src/lib/api-auth.ts` passam `recepcaoNoPlano: podeUsar(tenant, 'recepcao')` às regras de sessão; `recepcaoNoPlano === false` entra na condição `desativada` de `src/lib/session-rules.ts` (junto de `equipe.ativo` e `termoAceito`). Sem consultório lido (`undefined`) ou `true`, nada muda. Só vale para o papel `recepcao`; admin e nutri não passam por isso. Efeito: a checagem 4 da tabela de `evaluateSession` (§3.6) (`ok` só em `/conta/acesso-desativado`; `desativada` nas demais, e nas APIs).
+- `src/app/conta/acesso-desativado/page.tsx` mostra `TEXTO_RECEPCAO_FORA_DO_PLANO` ("O plano do consultório não inclui o acesso da recepção. Fale com a nutricionista responsável.") e o botão de sair; só redireciona para a home quando a recepção está ativa, com o termo aceito **e** o plano a inclui.
+- Convidar, reenviar convite, reativar e mudar permissão da recepção conferem `exigirRecurso(t, 'recepcao')` em `src/modules/plataforma/equipe.ts` e `convites.ts`; **desativar** não confere (a nutricionista sempre pode tirar o acesso). A tela da equipe (`src/app/painel/configuracoes/equipe/page.tsx` e `actions.ts`) mostra o bloqueio em vez do convite (`RecursoBloqueado`, `src/components/recurso-bloqueado.tsx`).
+- Os dados da recepção ficam intactos: voltando ao plano Completo, o acesso volta sem novo convite.

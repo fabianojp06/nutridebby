@@ -618,6 +618,8 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_tenants_agenda_da_equipe: { decisao: 'recusa', motivo: 'Plano 23 (RN-420): só nutri muda a chave dos pedidos; e tenants_so_nutri' },
   app_tenants_ia_nutri_da_equipe: { decisao: 'recusa', motivo: 'o ramo da equipe deixa a recepção passar; tenants_so_nutri, que dispara depois (ordem alfabética), recusa o UPDATE' },
   app_tenants_interruptores_da_admin: { decisao: 'recusa', motivo: 'só fora de contexto (admin)' },
+  app_tenants_assinatura_da_admin: { decisao: 'recusa', motivo: 'Planos e Cobrança E1-01: plano e assinatura só pela admin (contexto vazio) e pelo worker' },
+  app_patients_limite_do_plano: { decisao: 'sem mudança', motivo: 'Planos e Cobrança E1-01: o limite do Essencial vale igual para a recepção; ela vê todo paciente ativo, então a contagem é a mesma da nutricionista' },
   app_tenants_por_sessao: { decisao: 'recusa', motivo: 'INSERT/DELETE recusados a toda sessão; o UPDATE da recepção, por tenants_so_nutri' },
   // T5b (bloco 4 e 5 da rls_recepcao)
   app_patients_da_recepcao: { decisao: 'só recepcao', motivo: 'RN-508, RE-D41: lista branca das colunas de patients' },

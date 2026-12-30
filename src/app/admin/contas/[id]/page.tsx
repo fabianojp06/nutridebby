@@ -17,6 +17,7 @@ import {
   ajustarCotaAction,
   ajustarCotaIaAction,
   ajustarCotaIaNutriAction,
+  definirAssinaturaAction,
   definirDocumentosAction,
   definirIaAction,
   reativarAction,
@@ -24,6 +25,8 @@ import {
   salvarMetricasAction,
   suspenderAction,
 } from '../../actions';
+import { rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
+import { AssinaturaForm } from './assinatura-form';
 import { Convite } from '../../convite';
 import { CotaForm } from '../../cota-form';
 import { IaCotaForm } from '../../ia-cota-form';
@@ -40,6 +43,8 @@ const AVISOS: Record<string, { texto: string; erro?: boolean }> = {
   conta_suspensa: { texto: MSG.contaSuspensa, erro: true },
   suspensa: { texto: 'Conta suspensa. A nutricionista e os pacientes veem "Conta temporariamente indisponível".' },
   reativada: { texto: 'Conta reativada.' },
+  assinatura_sem_plano: { texto: 'Escolha o plano da conta ativa.', erro: true },
+  assinatura_invalida: { texto: 'Situação inválida.', erro: true },
   ia_provisoria: { texto: 'Os textos legais da IA ainda são provisórios. Publique a autorização do paciente e o aditivo finais antes de liberar.', erro: true },
 };
 
@@ -147,6 +152,12 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
                 </ConfirmarBotao>
               </form>
             </div>
+          </div>
+        </Cartao>
+        <Cartao id="plano-e-assinatura" titulo="Plano e assinatura">
+          <div className="space-y-3 text-sm">
+            <p>{`Atual: ${rotuloDaAssinatura(c)}`}</p>
+            <AssinaturaForm tenantId={c.tenantId} acao={definirAssinaturaAction.bind(null, c.tenantId)} estado={c.assinaturaEstado} plano={c.plano} desde={c.assinaturaEstadoEm} conta={c.nomeExibicao} />
           </div>
         </Cartao>
         <Cartao id="limites" titulo="Limites">

@@ -12,6 +12,7 @@ import type { Resposta } from '@/modules/pacientes/anamnese-tipos';
 import { carregarPacienteParaEscrita, idValido, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { formatarData } from '@/modules/pacientes/datas';
 import { auditRead } from '@/modules/plataforma/audit';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso } from '@/modules/planos/recursos';
 import { DIAS_SEM_CONSULTA, impedimentoDoPaciente, MSG_ENVIO } from './constantes';
 import { assinarLink, urlDoLinkQuestionario } from './link-token';
 import { garantirQuestionarioPadrao, questionarioAtivoNaTransacao, questionariosAtivosNaTransacao } from './modelos';
@@ -136,6 +137,9 @@ type Relogio = { agora: Date; appUrl: string; boss?: PgBoss };
 
 /** O envio em si, com o paciente já travado e conferido (RN-523, RN-524), e os avisos (RN-526). */
 async function enviarNaTransacao(tx: Tx, ctx: TenantContext, p: PatientRow, entrada: EntradaEnvio, d: Relogio): Promise<{ id: string }> {
+  // Planos e Cobrança (E1-03): a defesa que vale, lida na mesma transação do envio (cobre enviar e reenviar)
+  const [assinatura] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, ctx.tenantId));
+  exigirRecurso(assinatura, 'questionarios_pre_consulta');
   const erros: Record<string, string> = {};
   // RN-520: só modelo ativo de questionário (o de anamnese, na mesma tabela, nunca)
   const modelo = await questionarioAtivoNaTransacao(tx, entrada.modeloId);

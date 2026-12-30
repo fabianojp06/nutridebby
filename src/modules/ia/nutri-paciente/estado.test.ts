@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { IA_TESTE } from '../../../../test/ia';
 import { PAUSADA, SEM_PAUSA } from '../../../../test/ia-nutri';
+import { ASSINATURA_ISENTA } from '../../../../test/planos';
 import type { TenantRow } from '@/db/schema';
 import type { ConfigIA } from '../modo';
 import { consentimentoVigente, estadoIaNutriDoTenant } from './estado';
 
-const tenantBase = { status: 'ativa', iaLiberada: true, iaAtivadaEm: new Date(), iaAditivoVersao: '1.2', iaNutriAtivadaEm: new Date() } as TenantRow;
+const tenantBase = { status: 'ativa', iaLiberada: true, iaAtivadaEm: new Date(), iaAditivoVersao: '1.2', iaNutriAtivadaEm: new Date(), ...ASSINATURA_ISENTA } as TenantRow;
 const ia = { ...IA_TESTE, nutriDesligada: false };
 
 describe('estadoIaNutriDoTenant (RN-170, §7.2) — sem banco', () => {
@@ -25,6 +26,16 @@ describe('estadoIaNutriDoTenant (RN-170, §7.2) — sem banco', () => {
     [{}, { ...ia, destino: null }, SEM_PAUSA, 'pausada'],
     // a pausa vem antes do aditivo e da ativação (a ordem em que a tela explica)
     [{ iaAditivoVersao: '1.1', iaNutriAtivadaEm: null }, ia, PAUSADA, 'pausada'],
+    // Planos e Cobrança (E1-03): a IA Nutri é do Completo; vem depois de sem_ia e antes de pausada/aditivo/ativação
+    [{ assinaturaEstado: 'ativa', plano: 'completo' }, ia, SEM_PAUSA, 'ativa'],
+    [{ assinaturaEstado: 'ativa', plano: 'consultorio' }, ia, SEM_PAUSA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'ativa', plano: 'essencial' }, ia, SEM_PAUSA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'em_atraso', plano: 'consultorio' }, ia, SEM_PAUSA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'encerrada', plano: null }, ia, SEM_PAUSA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'ativa', plano: 'consultorio' }, ia, PAUSADA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'ativa', plano: 'consultorio', iaNutriAtivadaEm: null, iaAditivoVersao: '1.1' }, ia, SEM_PAUSA, 'fora_do_plano'],
+    [{ assinaturaEstado: 'ativa', plano: 'consultorio', iaLiberada: false }, ia, SEM_PAUSA, 'sem_ia'],
+    [{ assinaturaEstado: 'teste', plano: null }, ia, SEM_PAUSA, 'ativa'],
   ])('%o → %s', (extra, cfg, pausa, esperado) => expect(estadoIaNutriDoTenant({ ...tenantBase, ...extra } as TenantRow, cfg as ConfigIA, pausa)).toBe(esperado));
 });
 

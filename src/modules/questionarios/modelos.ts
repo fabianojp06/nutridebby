@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { anamnesisTemplates, type AnamnesisTemplateRow, type EnvioAutomatico } from '@/db/schema';
+import { anamnesisTemplates, tenants, type AnamnesisTemplateRow, type EnvioAutomatico } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { validarModelo } from '@/modules/pacientes/anamnese-tipos';
 import { idValido } from '@/modules/pacientes/base';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso } from '@/modules/planos/recursos';
 import { DIAS_ENVIO_AUTO, MSG_QUESTIONARIO } from './constantes';
 import { questionarioPadrao } from './questionario-padrao';
 
@@ -211,6 +212,9 @@ export async function configurarEnvioAutomatico(
     async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('questionario-envio-auto'), hashtext(${ctx.tenantId}))`);
       if (cfg) {
+        // Planos e Cobrança (E1-03): ligar exige o recurso; desligar continua liberado (só encerra)
+        const [assinatura] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, ctx.tenantId));
+        exigirRecurso(assinatura, 'questionarios_pre_consulta');
         const [m] = await tx
           .select({ id: anamnesisTemplates.id })
           .from(anamnesisTemplates)

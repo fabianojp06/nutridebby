@@ -4,6 +4,8 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { tenants, user } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
@@ -419,5 +421,33 @@ describe('as opiniões no site (US-569)', () => {
     await opiniao(T, { nome: 'Rascunho' });
     expect((await carregarPreviaDoSite(T.ctx, deps)).site.opinioes.itens.map((o) => o.nome)).toEqual(['Rascunho']);
     expect(await carregarSitePublico(T.slug, deps)).toBeNull();
+  });
+});
+
+describe('carregarSitePublico — conferência do plano (Planos e Cobrança, E1-03; Review Focus 5)', () => {
+  it('site publicado de tenant que cai para o Essencial: nulo (o mesmo caminho do site não publicado); a linha continua publicada', async () => {
+    const T = await publicado();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'consultorio');
+    expect(await carregarSitePublico(T.slug, deps)).not.toBeNull();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    expect(await carregarSitePublico(T.slug, deps)).toBeNull();
+    // o agendamento público continua fora do mapa: o tenant segue ativo e com a agenda ligada
+    const [t] = await app.db.select({ ag: tenants.agendamentoPublicoAtivo }).from(tenants).where(eq(tenants.id, T.tenantId));
+    expect(t.ag).toBe(true);
+    // voltou ao plano: o site volta
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'completo');
+    expect(await carregarSitePublico(T.slug, deps)).not.toBeNull();
+  });
+
+  it('isenta continua mostrando o site (nada muda para as contas atuais)', async () => {
+    const T = await publicado();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'isenta', null);
+    expect(await carregarSitePublico(T.slug, deps)).not.toBeNull();
+  });
+
+  it('a prévia do tenant fora do plano é recusada no módulo', async () => {
+    const T = await consultorio();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    await expect(carregarPreviaDoSite(T.ctx, deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
   });
 });

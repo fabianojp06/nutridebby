@@ -6,6 +6,8 @@ import { IA_TESTE, iaPronta } from '../../../../test/ia';
 import { aceiteNoBanco, iaNutriPronta } from '../../../../test/ia-nutri';
 import { ctxPaciente, novoPaciente, novoTenant } from '../../../../test/pacientes';
 import { pacienteComConta } from '../../../../test/portal';
+import { definirAssinaturaDeTeste } from '../../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { closeDb } from '@/db/client';
 import { auditLog, iaNutriParticipacoes, patients, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
@@ -144,5 +146,37 @@ describe('situacaoNaFicha e temParticipacao (a aba "IA Nutri" da ficha)', () => 
     expect(await temParticipacao(outro.ctx, p.id, app.db)).toBe(false);
     expect(await temParticipacao(T.ctx, 'x', app.db)).toBe(false);
     expect(await temParticipacao(T.ctx, randomUUID(), app.db)).toBe(false);
+  });
+});
+
+describe('Planos e Cobrança (E1-03) — a IA Nutri é do plano Completo', () => {
+  it('ativa/consultorio: não ativa nem libera; nada gravado. ativa/completo e isenta: tudo como antes', async () => {
+    const T = await novoTenant(app.db);
+    await iaPronta(app.db, T.tenantId, { aditivo: '1.2' });
+    const p = await novoPaciente(app.db, T.ctx);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'consultorio');
+    await expect(ativarIaNutri(T.ctx, { ia: IA_TESTE, db: app.db })).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await expect(liberarPaciente(T.ctx, p.id, { confirmarPesoOculto: false, db: app.db })).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect(await ativadaEm(T.tenantId)).toBeNull();
+    const linhas = await withTenant(T.ctx, (tx) => tx.select().from(iaNutriParticipacoes), app.db);
+    expect(linhas).toHaveLength(0);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'completo');
+    await ativarIaNutri(T.ctx, { ia: IA_TESTE, db: app.db });
+    await liberarPaciente(T.ctx, p.id, { confirmarPesoOculto: false, db: app.db });
+    expect(await ativadaEm(T.tenantId)).toBeInstanceOf(Date);
+    // desativar e bloquear continuam livres depois de uma queda de plano
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    await bloquearPaciente(T.ctx, p.id, app.db);
+    await desativarIaNutri(T.ctx, { db: app.db });
+    expect(await ativadaEm(T.tenantId)).toBeNull();
+  });
+
+  it('isenta (a conta atual) ativa e libera sem mudança', async () => {
+    const T = await novoTenant(app.db);
+    await iaPronta(app.db, T.tenantId, { aditivo: '1.2' });
+    const p = await novoPaciente(app.db, T.ctx);
+    await ativarIaNutri(T.ctx, { ia: IA_TESTE, db: app.db });
+    await liberarPaciente(T.ctx, p.id, { confirmarPesoOculto: false, db: app.db });
+    expect(await ativadaEm(T.tenantId)).toBeInstanceOf(Date);
   });
 });

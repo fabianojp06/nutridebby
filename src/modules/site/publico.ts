@@ -4,6 +4,7 @@ import { cache } from 'react';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { siteProfissional, tenants, type SiteProfissionalRow, type TenantRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
+import { exigirRecurso, podeUsar } from '@/modules/planos/recursos';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
 import { buscarTenantPorSlug } from '@/modules/plataforma/tenant-status';
 import { locaisAtivos, locaisParaAgendamento, locaisVisiveis, type LocalProjetado } from '@/modules/agenda/locais';
@@ -110,7 +111,8 @@ async function opinioesPublicadas(tx: Tx): Promise<OpinioesDoSite> {
 export async function carregarSitePublico(slug: string, deps: Deps = {}): Promise<SitePublico | null> {
   const db = deps.db ?? getDb();
   const t = await buscarTenantPorSlug(db, slug);
-  if (!t || t.status !== 'ativa' || !perfilCompleto(t)) return null;
+  // Planos e Cobrança: o site é do Consultório em diante; fora do plano, o mesmo caminho do site não publicado (só o agendamento)
+  if (!t || t.status !== 'ativa' || !perfilCompleto(t) || !podeUsar(t, 'site_profissional')) return null;
   const ctx: TenantContext = { tenantId: t.id, role: 'publico' };
   const { l, opinioes, locais } = await withTenant(
     ctx,
@@ -146,6 +148,7 @@ export async function carregarPreviaDoSite(ctx: TenantContext, deps: Deps = {}):
     ctx,
     async (tx) => {
       const [t] = await tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId));
+      exigirRecurso(t, 'site_profissional');
       const [l] = await tx.select().from(siteProfissional).where(eq(siteProfissional.tenantId, ctx.tenantId));
       // a projeção só responde a publico/paciente: a prévia (nutri) monta os mesmos campos dos locais ativos, pela mesma regra
       const ativos = await locaisAtivos(tx);

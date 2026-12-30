@@ -10,6 +10,7 @@ import { CpfRepetidoError } from '@/modules/pacientes/cadastro';
 import { ConvitePacienteError, reenviarConvitePaciente } from '@/modules/pacientes/convite-paciente';
 import { EtiquetaError, salvarEtiquetasDoPaciente } from '@/modules/pacientes/etiquetas';
 import { arquivarPaciente, desarquivarPaciente } from '@/modules/pacientes/lgpd';
+import { ehLimiteDePacientes } from '@/modules/planos/limite';
 import { atualizarPaciente, criarPaciente, filtroDaUrl, PacienteError, type ErrosPaciente } from '@/modules/pacientes/pacientes';
 import { entradaDoFormulario, urlDaLista, valoresDoFormulario, type ValoresPaciente } from './valores';
 
@@ -102,16 +103,19 @@ async function situacaoPelaLista(formData: FormData, ok: 'arquivado' | 'reativad
   const patientId = String(formData.get('id') ?? '');
   const filtro = filtroDaUrl(Object.fromEntries(['aba', 'busca', 'etiqueta', 'ordem', 'local'].map((k) => [k, textoDoForm(formData, k)])));
   let feito = true;
+  let limite = false;
   try {
     await fn(ctx, patientId);
   } catch (e) {
     if (e instanceof PacienteNaoEncontradoError) notFound();
-    if (!(e instanceof PacienteBloqueadoError)) throw e;
+    // E1-04 (Review Focus 2): reativar com 30 ativos no Essencial — nada muda; a lista volta com o aviso
+    limite = ehLimiteDePacientes(e);
+    if (!limite && !(e instanceof PacienteBloqueadoError)) throw e;
     feito = false;
   }
   revalidatePath(`/painel/pacientes/${patientId}`, 'layout');
   // `r` muda a cada ação: arquivar dois seguidos volta a uma URL diferente e a região de status anuncia de novo (D26)
-  redirect(urlDaLista(filtro, feito ? { ok, r: randomUUID().slice(0, 8) } : {}));
+  redirect(urlDaLista(filtro, feito ? { ok, r: randomUUID().slice(0, 8) } : limite ? { aviso: 'limite', r: randomUUID().slice(0, 8) } : {}));
 }
 
 export async function arquivarDaListaAction(formData: FormData): Promise<void> {

@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import {
   convidarRecepcao,
   definirPermissaoFinanceiro,
@@ -41,11 +43,14 @@ function voltar(q: Record<string, string>): never {
 
 /** US-488 "Convidar": os campos do formulário; o consultório, a usuária e o IP vêm da sessão. */
 export async function convidarAction(_prev: ConvidarState, formData: FormData): Promise<ConvidarState> {
-  const { ctx } = await sessaoDaEquipe();
+  const { ctx, tenant } = await sessaoDaEquipe();
   const valores = { nome: String(formData.get('nome') ?? ''), email: String(formData.get('email') ?? ''), financeiro: formData.get('financeiro') === 'on' };
   try {
+    // Planos e Cobrança (E1-03): a recepção é do plano Completo; a página já mostra o convite, o módulo é a defesa que vale
+    exigirRecurso(tenant, 'recepcao');
     await convidarRecepcao(ctx, valores);
   } catch (e) {
+    if (e instanceof RecursoForaDoPlano) return { erros: { geral: TEXTO_FORA_DO_PLANO_API }, valores, envio: randomUUID().slice(0, 8) };
     if (e instanceof EquipeError) return { erros: e.erros, valores, envio: randomUUID().slice(0, 8) };
     throw e;
   }
@@ -59,13 +64,17 @@ type Ok = 'reenviado' | 'permissao' | 'desativada' | 'reativada';
  * leva `m` (o foco vai para a linha, §7.2); o erro conhecido vai por `?erro=` (lista fechada na página); a pessoa que não
  * existe no consultório dá 404.
  */
-async function acaoDaLinha(formData: FormData, ok: Ok, fn: (ctx: Awaited<ReturnType<typeof requireNutri>>['ctx'], id: string) => Promise<void>): Promise<never> {
-  const { ctx } = await sessaoDaEquipe();
+async function acaoDaLinha(formData: FormData, ok: Ok, pago: boolean, fn: (ctx: Awaited<ReturnType<typeof requireNutri>>['ctx'], id: string) => Promise<void>): Promise<never> {
+  const { ctx, tenant } = await sessaoDaEquipe();
   const id = String(formData.get('id') ?? '');
   let erro: string | null = null;
   try {
+    // Planos e Cobrança (E1-03): desativar continua liberado (`pago: false`); o resto é do plano Completo. Fora do plano, a volta à
+    // tela mostra o convite do plano no lugar da lista
+    if (pago) exigirRecurso(tenant, 'recepcao');
     await fn(ctx, id);
   } catch (e) {
+    if (e instanceof RecursoForaDoPlano) voltar({});
     if (!(e instanceof EquipeError)) throw e;
     if (e.code === 'nao_encontrado') notFound();
     erro = e.code;
@@ -75,21 +84,21 @@ async function acaoDaLinha(formData: FormData, ok: Ok, fn: (ctx: Awaited<ReturnT
 
 /** RN-499: "Reenviar convite" (só sem senha criada). */
 export async function reenviarAction(formData: FormData): Promise<void> {
-  await acaoDaLinha(formData, 'reenviado', (ctx, id) => reenviarConviteRecepcao(ctx, id));
+  await acaoDaLinha(formData, 'reenviado', true, (ctx, id) => reenviarConviteRecepcao(ctx, id));
 }
 
 /** RN-502: "Salvar permissão" — a caixa "Permitir acesso ao Controle Financeiro" da linha. */
 export async function permissaoAction(formData: FormData): Promise<void> {
   // o formulário só é lido depois da sessão (acaoDaLinha): uma sessão de outro papel vai ao aviso, nunca a um erro
-  await acaoDaLinha(formData, 'permissao', (ctx, id) => definirPermissaoFinanceiro(ctx, id, formData.get('financeiro') === 'on'));
+  await acaoDaLinha(formData, 'permissao', true, (ctx, id) => definirPermissaoFinanceiro(ctx, id, formData.get('financeiro') === 'on'));
 }
 
 /** RN-503: "Desativar" (confirmado no navegador pelo `ConfirmarBotao`). */
 export async function desativarAction(formData: FormData): Promise<void> {
-  await acaoDaLinha(formData, 'desativada', (ctx, id) => desativarRecepcao(ctx, id));
+  await acaoDaLinha(formData, 'desativada', false, (ctx, id) => desativarRecepcao(ctx, id));
 }
 
 /** RN-503: "Reativar", respeitando o limite de 3 ativas. */
 export async function reativarAction(formData: FormData): Promise<void> {
-  await acaoDaLinha(formData, 'reativada', (ctx, id) => reativarRecepcao(ctx, id));
+  await acaoDaLinha(formData, 'reativada', true, (ctx, id) => reativarRecepcao(ctx, id));
 }

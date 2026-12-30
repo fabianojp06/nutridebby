@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Equipe, MembroNaLista } from '@/modules/plataforma/equipe';
+import { ASSINATURA_ISENTA } from '../../../../../test/planos';
 
 // Plano 26 (US-488, §7.2): a tela Equipe com a constante ligada (o teste injeta: no PR 2 ela nasce desligada, RE-D52)
-const estado = vi.hoisted(() => ({ ligada: true, equipe: null as unknown as Equipe, chamadas: [] as unknown[][] }));
+const estado = vi.hoisted(() => ({ ligada: true, tenant: {} as Record<string, unknown>, equipe: null as unknown as Equipe, chamadas: [] as unknown[][] }));
 class NotFound extends Error {}
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({
@@ -24,7 +25,7 @@ const ctx = { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', a
 vi.mock('@/lib/tenant-session', () => ({
   requireNutri: vi.fn(async (...a: unknown[]) => {
     estado.chamadas.push(a);
-    return { ctx, tenant: { fuso: 'America/Sao_Paulo' }, data: { user: { id: ctx.actorUserId } } };
+    return { ctx, tenant: { fuso: 'America/Sao_Paulo', ...estado.tenant }, data: { user: { id: ctx.actorUserId } } };
   }),
 }));
 vi.mock('@/modules/plataforma/equipe', () => ({ listarEquipe: vi.fn(async () => estado.equipe) }));
@@ -39,6 +40,7 @@ const render = async (sp: Record<string, string> = {}) => renderToStaticMarkup(a
 
 beforeEach(() => {
   estado.ligada = true;
+  estado.tenant = { ...ASSINATURA_ISENTA };
   estado.chamadas = [];
   estado.equipe = { membros: [], ativas: 0, limiteAtingido: false };
 });
@@ -48,6 +50,20 @@ describe('/painel/configuracoes/equipe (US-488, §7.2)', () => {
     estado.ligada = false;
     await expect(render()).rejects.toBeInstanceOf(NotFound);
     expect(estado.chamadas).toEqual([['/painel/configuracoes/equipe']]);
+  });
+
+  it('E1-03 (Review Focus 4): ativa/consultório → o convite do plano Completo, sem ler a equipe nem mostrar o formulário; ativa/completo e isenta abrem', async () => {
+    estado.tenant = { plano: 'consultorio', assinaturaEstado: 'ativa' };
+    estado.equipe = null as unknown as Equipe; // se lesse, quebraria
+    const html = await render();
+    expect(html).toMatch(/<h1[^>]*>Equipe<\/h1>/);
+    expect(html).toContain('Este recurso faz parte do plano Consultório Completo');
+    expect(html).not.toContain('Convidar recepcionista');
+    estado.equipe = { membros: [], ativas: 0, limiteAtingido: false };
+    estado.tenant = { plano: 'completo', assinaturaEstado: 'ativa' };
+    expect(await render()).toContain('Convidar recepcionista');
+    estado.tenant = { ...ASSINATURA_ISENTA };
+    expect(await render()).toContain('Convidar recepcionista');
   });
 
   it('h1 "Equipe", a explicação do topo e o formulário "Convidar recepcionista" com a dica e os campos', async () => {

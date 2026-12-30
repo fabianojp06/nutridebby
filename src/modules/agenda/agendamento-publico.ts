@@ -1,3 +1,5 @@
+import { TEXTO_AGENDAMENTO_ONLINE_INDISPONIVEL } from '@/modules/planos/catalogo';
+import { ehLimiteDePacientes, MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 import { createHmac, hkdfSync, randomInt, randomUUID } from 'node:crypto';
 import { and, count, eq, gt, inArray, isNotNull, isNull, lt, max, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -383,6 +385,8 @@ async function concluir(tenant: TenantRow, r: PedidoRow, token: string, escolha:
     try {
       return await withTenant(comoPublico(tenant, deps), (tx) => gravarPedido(tx, tenant, r, token, h, deps, agora), db);
     } catch (e) {
+      // E1-04 (Review Focus 3): o 31º ativo do Essencial — ao público, só o texto neutro (nada do limite aparece); nada foi gravado
+      if (ehLimiteDePacientes(e)) throw new PublicoError(409, { geral: TEXTO_AGENDAMENTO_ONLINE_INDISPONIVEL });
       if (ehSobreposicao(e)) return outros(); // RN-03 / D9: ocupado entre a checagem e a gravação — o EXCLUDE decide
       // Plano 23 (RN-425): um pedido de pessoa nova aguardando cruzou o horário (conferirAguardando) ou app_pedido_aguardar
       // achou o horário ocupado ou o local sem agendamento — outros horários
@@ -542,10 +546,16 @@ export async function aceitarPedidoPublico(tx: Tx, tenant: TenantAgenda, pedidoI
   if (!local || local.tipo !== r.modalidade || (local.tipo === 'online' && !local.linkSala)) throw new ConsultaError({ geral: MSG_SOLICITACOES.localIndisponivel });
   if (!p) {
     const optin = r.whatsappOptin && r.telefoneE164 ? { whatsappOptinEm: r.verificadoEm, whatsappOptinOrigem: 'paciente' } : {};
-    [p] = await tx
-      .insert(patients)
-      .values({ tenantId, nome: r.nome, email: r.email, telefoneE164: r.telefoneE164, origem: 'agendamento_publico', ...optin, createdAt: o.agora, updatedAt: o.agora })
-      .returning();
+    try {
+      [p] = await tx
+        .insert(patients)
+        .values({ tenantId, nome: r.nome, email: r.email, telefoneE164: r.telefoneE164, origem: 'agendamento_publico', ...optin, createdAt: o.agora, updatedAt: o.agora })
+        .returning();
+    } catch (e) {
+      // E1-04: o 31º ativo do Essencial — a nutricionista vê a mensagem do limite e o pedido continua aguardando (a transação desfaz)
+      if (ehLimiteDePacientes(e)) throw new ConsultaError({ geral: MENSAGEM_LIMITE_PACIENTES });
+      throw e;
+    }
   }
   await tx.insert(consents).values({ patientId: p.id, tenantId, termoVersao: r.termoVersao, aceitoEm: r.verificadoEm, ip: r.ip }).onConflictDoNothing();
   let c: { id: string };

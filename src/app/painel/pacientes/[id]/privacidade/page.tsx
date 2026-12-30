@@ -18,6 +18,7 @@ import {
   desarquivarAction,
   exportarAction,
 } from './actions';
+import { DesarquivarForm } from './desarquivar-form';
 import { ExclusaoForm } from './exclusao-form';
 import { UsoDeIa } from './uso-ia';
 
@@ -57,9 +58,7 @@ export default async function PrivacidadePage({
           </>
         )}
         {paciente.status === 'arquivado' && (
-          <form action={desarquivarAction.bind(null, paciente.id)}>
-            <button className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha">Desarquivar paciente</button>
-          </form>
+          <DesarquivarForm acao={desarquivarAction.bind(null, paciente.id)} />
         )}
         {paciente.status === 'bloqueado' && (
           <p>Paciente bloqueado por pedido de exclusão: não pode ser desarquivado.</p>

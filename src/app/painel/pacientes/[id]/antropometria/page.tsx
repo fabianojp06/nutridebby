@@ -12,6 +12,8 @@ import type { Sexo } from '@/modules/pacientes/formulas-composicao';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { carregarProntuario } from '../prontuario';
 import { excluirAntropometriaAction, registrarAntropometriaAction } from './actions';
+import { podeUsar } from '@/modules/planos/recursos';
+import { avisoForaDoPlano } from '../ia-assistente';
 import { AntropometriaForm } from './antropometria-form';
 import { alturaNaTela, decimalOuTraco, metodoNaTela, pesoNaTela } from './apresentacao';
 import { FocoNoTitulo } from './foco-no-titulo';
@@ -38,7 +40,9 @@ export default async function AntropometriaPage({ params, searchParams }: PagePr
   const base = `/painel/pacientes/${paciente.id}`;
   // Plano 21B (T8, LB-D39): o painel de leitura do relatório da balança é decidido AQUI, no servidor (a função liberada só é
   // lida no servidor); o formulário recebe o resultado por props. Com a função desligada: `nada` e o formulário é o de hoje.
-  const estadoBia = await estadoDaLeituraBia(ctx, tenant, paciente, configIA(getEnv()));
+  const estadoDaIa = await estadoDaLeituraBia(ctx, tenant, paciente, configIA(getEnv()));
+  // Planos e Cobrança (E1-03): fora do plano o envio do relatório vira o aviso; o relatório já pendente segue (trabalho aceito termina)
+  const estadoBia = estadoDaIa.tipo === 'envio' && !podeUsar(tenant, 'ia_leitura_laudos') ? ({ tipo: 'aviso', texto: avisoForaDoPlano('ia_leitura_laudos') } as const) : estadoDaIa;
   return (
     <div className="space-y-8">
       <FocoNaAncora />

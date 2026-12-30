@@ -2,6 +2,8 @@ import { CorpoGrandeError, lerCorpoLimitado } from '@/lib/corpo';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
 import { mesmaOrigem } from '@/lib/mesma-origem';
 import { requireApiNutri } from '@/lib/tenant-session';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { CotaEsgotadaError, MSG_COTA_ESGOTADA, TipoNaoPermitidoError } from '@/modules/plataforma/armazenamento';
 import { FOTO_MAX_BYTES, MSG_SITE } from '@/modules/site/constantes';
 import { FotoGrandeError, removerFotoDoSite, trocarFotoDoSite } from '@/modules/site/foto';
@@ -21,6 +23,8 @@ export async function POST(req: Request) {
   if (!mesmaOrigem(req)) return json(403, 'Acesso negado');
   const acesso = await requireApiNutri(req);
   if (!acesso.ok) return acesso.response;
+  // a foto é do site profissional (DELETE fica liberado: só tira)
+  if (!podeUsar(acesso.tenant, 'site_profissional')) return json(403, TEXTO_FORA_DO_PLANO_API);
   if (Number(req.headers.get('content-length') ?? 0) > FOTO_MAX_BYTES) return json(413, MSG_SITE.fotoGrande);
   let conteudo: Buffer;
   try {

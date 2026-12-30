@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { EsperaDaIa } from '@/app/painel/ia/espera-da-ia';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { classeDoBotao } from '@/components/ui/botao';
@@ -27,6 +29,7 @@ export default async function RascunhoIaPage({ params, searchParams }: PageProps
   const { id } = await params;
   const { tarefa } = await searchParams;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
+  if (!podeUsar(tenant, 'ia_rascunho_plano')) return <RecursoBloqueado recurso="ia_rascunho_plano" planoAtual={planoEfetivo(tenant)} />;
   const ia = configIA(getEnv());
   const [ultima, pedir] = await Promise.all([ultimaTarefaDoTipo(ctx, paciente.id, 'rascunho_plano'), iaDoAssistente(ctx, tenant, paciente, 'rascunho_plano')]);
   const pedida = typeof tarefa === 'string' ? tarefa : null;

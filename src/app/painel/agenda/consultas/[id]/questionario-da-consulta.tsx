@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
 import { Aviso } from '@/components/ui/aviso';
 import { Botao, classeDoBotao } from '@/components/ui/botao';
 import type { TenantContext } from '@/db/tenant';
+import { planoEfetivo, podeUsar, type AssinaturaDoTenant } from '@/modules/planos/recursos';
 import { primeiroNome } from '@/modules/notificacoes/mensagens';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
 import { dataEHora, opcoesDeEnvio, questionarioDaConsulta } from '@/modules/questionarios/envios';
@@ -23,7 +25,9 @@ export const ID_DO_BLOCO = 'questionario-pre-consulta';
  * leva a Anamnese › Questionários (`#enviar`).
  * `aviso`: o código da ação que voltou (`?questionario=`).
  */
-export async function QuestionarioDaConsulta({ ctx, fuso, consultaId, paciente, aviso }: { ctx: TenantContext; fuso: string; consultaId: string; paciente: string; aviso: unknown }) {
+export async function QuestionarioDaConsulta({ ctx, fuso, assinatura, consultaId, paciente, aviso }: { ctx: TenantContext; fuso: string; assinatura: AssinaturaDoTenant; consultaId: string; paciente: string; aviso: unknown }) {
+  // Planos e Cobrança (E1-03): sem o recurso, o convite no lugar do bloco (nada de questionário é lido)
+  if (!podeUsar(assinatura, 'questionarios_pre_consulta')) return <RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(assinatura)} />;
   const b = await questionarioDaConsulta(ctx, consultaId);
   if (!b) return null;
   const opcoes = b.podeEnviar ? await opcoesDeEnvio(ctx, b.consulta.patientId) : null;

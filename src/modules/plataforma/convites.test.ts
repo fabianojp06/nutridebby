@@ -10,6 +10,7 @@ import { stopBoss } from '@/jobs/boss';
 import { aceitarConvite, ConviteError, criarConvite, inspecionarConvite } from './convites';
 import { DPA_TERMO } from './dpa';
 import { convidarRecepcao } from './equipe';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
 import { SIGILO_EQUIPE_TERMO } from './textos-versionados';
 
 /**
@@ -112,5 +113,22 @@ describe('convite da recepção (RN-500, US-489)', () => {
     expect(await aceite(token, { aceitouDpa: true, aceitouSigilo: false })).toMatchObject({ email: expect.any(String) });
     const aceites = await app.db.select({ termo: consents.termoVersao }).from(consents).where(eq(consents.userId, t.nutriId));
     expect(aceites).toEqual([{ termo: DPA_TERMO }]);
+  });
+});
+
+describe('convite da recepção conferido pelo plano (E1-03, 3E)', () => {
+  it('consultório que saiu do Completo: o aceite é recusado como convite inválido e nada é gravado', async () => {
+    const c = await conviteDaRecepcao();
+    await definirAssinaturaDeTeste(app.db, c.tenantId, 'ativa', 'consultorio');
+    await expect(aceite(c.token)).rejects.toThrow(/^Convite inválido ou já usado/);
+    expect(await app.db.select().from(account).where(eq(account.userId, c.userId))).toHaveLength(0);
+    expect(await app.db.select().from(consents).where(eq(consents.userId, c.userId))).toHaveLength(0);
+    const [i] = await app.db.select({ usadoEm: invites.usadoEm }).from(invites).where(eq(invites.userId, c.userId));
+    expect(i.usadoEm).toBeNull();
+  });
+  it('ativa/completo aceita', async () => {
+    const c = await conviteDaRecepcao();
+    await definirAssinaturaDeTeste(app.db, c.tenantId, 'ativa', 'completo');
+    expect(await aceite(c.token)).toEqual({ email: c.email });
   });
 });

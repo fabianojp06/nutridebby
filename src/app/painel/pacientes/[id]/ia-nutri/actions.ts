@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
 import { desativarPelaNutri } from '@/modules/ia/nutri-paciente/consentimento';
 import { bloquearPaciente, ConfirmarPesoOcultoError, liberarPaciente } from '@/modules/ia/nutri-paciente/participacao';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { idValido, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
 const aba = (patientId: string) => `/painel/pacientes/${patientId}/ia-nutri`;
@@ -17,17 +18,19 @@ const aba = (patientId: string) => `/painel/pacientes/${patientId}/ia-nutri`;
  * consultório e a usuária vêm da sessão; o paciente, da URL (404 fora do consultório).
  */
 export async function salvarLiberacaoIaNutriAction(patientId: string, fd: FormData): Promise<void> {
-  const { ctx } = await requireNutri(aba(patientId));
+  const { ctx, tenant } = await requireNutri(aba(patientId));
   if (!idValido(patientId)) notFound();
   const marcada = fd.get('liberar') === 'on';
   let retorno = 'salvo';
   if (marcada !== (fd.get('antes') === '1')) {
     try {
+      if (marcada) exigirRecurso(tenant, 'ia_nutri_paciente'); // bloquear de novo continua livre
       if (marcada) await liberarPaciente(ctx, patientId, { confirmarPesoOculto: fd.get('confirmarPesoOculto') === '1' });
       else await bloquearPaciente(ctx, patientId);
     } catch (e) {
       if (e instanceof PacienteNaoEncontradoError) notFound();
-      if (e instanceof ConfirmarPesoOcultoError) retorno = 'peso-oculto';
+      if (e instanceof RecursoForaDoPlano) retorno = 'fora-do-plano'; // a página mostra o convite do plano
+      else if (e instanceof ConfirmarPesoOcultoError) retorno = 'peso-oculto';
       else if (e instanceof PacienteBloqueadoError) retorno = 'bloqueado';
       else throw e;
     }

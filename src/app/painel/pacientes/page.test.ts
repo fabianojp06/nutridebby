@@ -1,3 +1,4 @@
+import { ASSINATURA_ISENTA } from '../../../../test/planos';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,7 @@ vi.mock('server-only', () => ({}));
 // Plano 26 (RN-513): a página chama requireEquipe; o papel da sessão simulada muda por teste
 const sessao = { papel: 'nutri' as 'nutri' | 'recepcao' };
 vi.mock('@/lib/tenant-session', () => ({
-  requireEquipe: async () => ({ ctx: { tenantId: 't', role: sessao.papel }, tenant: { fuso: 'America/Sao_Paulo' }, papel: sessao.papel }),
+  requireEquipe: async () => ({ ctx: { tenantId: 't', role: sessao.papel }, tenant: { fuso: 'America/Sao_Paulo', ...ASSINATURA_ISENTA }, papel: sessao.papel }),
 }));
 const etiquetasLidas: number[] = [];
 vi.mock('@/modules/pacientes/etiquetas', () => ({ listarEtiquetas: async () => (etiquetasLidas.push(1), [{ id: 'e1', nome: 'Gestante', pacientes: 1 }]) }));

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { podeUsar, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { requireNutri } from '@/lib/tenant-session';
 import { lerFormularioDoSite, publicarSite, salvarSite, SiteError, tirarDoAr, type EntradaDoSite } from '@/modules/site/site';
 
@@ -19,7 +20,9 @@ const proximoEnvio = (prev: { envio?: number }) => Math.max(Date.now(), (prev.en
  * "sem permissão", RN-560). Deu certo → `?ok=salvo|publicado&envio=<n>`.
  */
 export async function salvarSiteAction(prev: SiteState, fd: FormData): Promise<SiteState> {
-  const { ctx } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireNutri(CAMINHO);
+  // fora do plano: de volta à página, que mostra o convite (a aba aberta antes da troca de plano, ou um POST direto)
+  if (!podeUsar(tenant, 'site_profissional')) redirect(CAMINHO);
   const publicar = fd.get('intencao') === 'publicar';
   const valores = lerFormularioDoSite(fd);
   try {
@@ -27,6 +30,7 @@ export async function salvarSiteAction(prev: SiteState, fd: FormData): Promise<S
     else await salvarSite(ctx, valores);
   } catch (e) {
     if (e instanceof SiteError) return { erros: e.erros, valores, envio: proximoEnvio(prev) };
+    if (e instanceof RecursoForaDoPlano) redirect(CAMINHO); // o plano mudou durante a gravação (conferido de novo sob a trava)
     throw e;
   }
   revalidatePath(CAMINHO, 'layout');

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../../../test/planos';
 
 /** Plano 28 (US-564, US-567, US-568, §7.3): a tela das opiniões com o banco de verdade e a sessão `nutri` simulada. */
 const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant: unknown } }));
@@ -195,5 +196,19 @@ describe('/painel/site/opinioes (US-564, US-567, US-568)', () => {
     const nutri = fonte.slice(fonte.indexOf('A parte da NUTRICIONISTA'));
     expect(nutri).not.toMatch(/auditRead\(/);
     for (const f of ['page.tsx', 'lista.tsx', 'config-form.tsx']) expect(readFileSync(`src/app/painel/site/opinioes/${f}`, 'utf8'), f).not.toMatch(/auditRead\(/);
+  });
+});
+
+describe('/painel/site/opinioes — conferência do plano (E1-03, E1-05)', () => {
+  it('ativa/essencial: o convite do plano Consultório; isenta mostra a tela', async () => {
+    const T = await consultorio();
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    const [row] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    sessao.atual = { ctx: T.ctx, tenant: row };
+    expect(texto(await html())).toContain('Este recurso faz parte do plano Consultório');
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'isenta', null);
+    const [r] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    sessao.atual = { ctx: T.ctx, tenant: r };
+    expect(await html()).toMatch(/<h1[^>]*>Opiniões dos pacientes<\/h1>/);
   });
 });
