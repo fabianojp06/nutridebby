@@ -52,6 +52,9 @@ const DECISOES: Record<string, { decisao: Decisao; motivo: string }> = {
     motivo: 'e-mail no status (os avisos do ciclo e do DPA saem em só exportar e encerrada, Global Constraints); handler google-agenda no acesso',
   },
   'src/modules/pacientes/exportacao-job.ts': { decisao: 'status', motivo: 'exportação do titular pedida antes (LGPD): termina mesmo com o consultório fora de uso' },
+  // E3-04 (Task 6): a renovação e a conciliação da cobrança (worker)
+  'src/modules/cobranca/renovacao.ts': { decisao: 'status', motivo: 'só o status: a cobrança e a conciliação continuam em só exportar e encerrada, para o pagamento reabrir a conta' },
+  'src/modules/cobranca/conciliacao.ts': { decisao: 'status', motivo: 'só o status: a cobrança e a conciliação continuam em só exportar e encerrada, para o pagamento reabrir a conta' },
   // fluxos de paciente e públicos que leem o status direto
   'src/modules/documentos/link-documento.ts': { decisao: 'acesso', motivo: 'link do documento pelo e-mail (paciente sem login)' },
   'src/modules/questionarios/paciente.ts': { decisao: 'acesso', motivo: 'questionário do paciente, no app e pelo link (RN-527)' },

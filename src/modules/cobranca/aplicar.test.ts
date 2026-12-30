@@ -174,7 +174,8 @@ const cobrancasDe = async (T: Conta) => dono.select().from(cobrancas).where(eq(c
 async function ligarCobranca(c: { bloqueio: boolean }) {
   await dono.execute(sql`update cobranca_config set ligada_em = ${em('2027-01-01').toISOString()}, bloqueio_ligado = ${c.bloqueio}`);
 }
-const motor = (agora: Date) => rodarMotor(app.db, agora, { enfileirar: async () => undefined, appUrl: APP });
+// E3-04: o motor enfileira o asaas-assinatura-cancelar na ida a so_exportar (o banco clonado não tem as filas do pg-boss)
+const motor = (agora: Date) => rodarMotor(app.db, agora, { enfileirar: async () => undefined, appUrl: APP, enfileirarJob: async () => undefined });
 
 describe('aplicarSituacaoDaCobranca: o pagamento move a assinatura', () => {
   it('teste → ativa: PIX da tela pago → ativa, início hoje, fim hoje + 1 mês, ciclo_ref hoje, primeiro pagamento e um pagamento_confirmado por nutricionista', async () => {

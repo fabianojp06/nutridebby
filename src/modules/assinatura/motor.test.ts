@@ -10,7 +10,8 @@ import { bancoProprioParaDdl } from '../../../test/ddl';
 import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import type { Db, Tx } from '@/db/client';
 import * as schema from '@/db/schema';
-import { assinaturaAvisos, assinaturaHistorico, patients, storedFiles, tenants, user } from '@/db/schema';
+import { assinaturaAvisos, assinaturaHistorico, cobrancas, patients, storedFiles, tenants, user } from '@/db/schema';
+import { withTenant } from '@/db/tenant';
 import type { EmailMessage } from '@/email/types';
 import { logger } from '@/lib/logger';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
@@ -398,5 +399,100 @@ describe('marcador do motor (Decisão 11 b)', () => {
     };
     varrer(path.join(raiz, 'src'));
     expect(achados.sort()).toEqual(['src/modules/assinatura/motor.ts', 'src/modules/cobranca/aplicar.ts']);
+  });
+});
+
+describe('E3-04 (Task 6): compensação do boleto, renovação cancelada e a assinatura do Asaas no motor', () => {
+  // Bloqueio liberado: a chave ligada bem antes, com o bloqueio ligado
+  const liberar = () => config({ ligadaEm: new Date('2027-01-01T12:00:00Z'), bloqueioLigado: true });
+  const as8 = (dia: string) => new Date(`${dia}T11:00:00Z`); // 08:00 de Brasília
+  type Job = { fila: string; dados: Record<string, string> };
+  const rodarE3 = (cx: ReturnType<typeof caixa>, dia: string, jobs: Job[] = []) =>
+    rodarMotor(app.db, as8(dia), {
+      enfileirar: cx.enfileirar,
+      appUrl: APP,
+      ambiente: 'sandbox',
+      enfileirarJob: async (j, tx) => {
+        expect(tx).toBeDefined();
+        jobs.push(j as Job);
+      },
+    });
+
+  async function boleto(tenantId: string, vencimento: string, status: 'pendente' | 'vencida' = 'pendente') {
+    await withTenant(
+      { tenantId, role: 'worker' },
+      (tx) =>
+        tx.insert(cobrancas).values({
+          tenantId,
+          ambiente: 'sandbox',
+          tipo: 'periodo',
+          plano: 'consultorio',
+          ciclo: 'mensal',
+          forma: 'boleto',
+          valorCentavos: 8990,
+          vencimento,
+          status,
+          asaasId: `pay_motor_${randomUUID().slice(0, 12)}`,
+        }),
+      app.db,
+    );
+  }
+
+  it('Review Focus 4: em atraso com fim 29/01 e um boleto vencendo na sexta 05/02 (véspera do Carnaval) só vai a só exportar em 13/02', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(A.tenantId, '2027-02-05');
+    const cx = caixa();
+    await rodarE3(cx, '2027-02-06'); // dia 8 do atraso
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-12'); // 05/02 + 3 dias úteis (08 e 09/02 são Carnaval)
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('em_atraso');
+    const r = await rodarE3(cx, '2027-02-13');
+    expect(r.mudaram).toEqual([{ tenantId: A.tenantId, nome: A.nome, de: 'em_atraso', para: 'so_exportar' }]);
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('sem o boleto, a conta em atraso vai a só exportar no dia 8; sem o Asaas (ambiente nulo), o boleto não segura', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(B.tenantId, '2027-02-05');
+    const cx = caixa();
+    await rodarMotor(app.db, as8('2027-02-06'), { enfileirar: cx.enfileirar, appUrl: APP, ambiente: null, enfileirarJob: async () => undefined });
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('o boleto de outro consultório não segura esta conta', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'ativa', plano: 'consultorio', estadoEm: new Date('2027-01-01T11:00:00Z'), periodoFim: '2027-03-01' });
+    await boleto(B.tenantId, '2027-02-05');
+    await rodarE3(caixa(), '2027-02-06');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('ativa');
+  });
+
+  it('com a renovação cancelada e o período vencido, a ativa vai a só exportar (não a em atraso)', async () => {
+    await liberar();
+    const A = await conta({ estado: 'ativa', plano: 'consultorio', estadoEm: new Date('2027-01-01T11:00:00Z'), periodoFim: '2027-03-09' });
+    await dono.update(tenants).set({ assinaturaRenovacaoCanceladaEm: new Date('2027-02-20T15:00:00Z') }).where(eq(tenants.id, A.tenantId));
+    const r = await rodarE3(caixa(), '2027-03-10');
+    expect(r.mudaram).toEqual([{ tenantId: A.tenantId, nome: A.nome, de: 'ativa', para: 'so_exportar' }]);
+  });
+
+  it('(rev. 2) a ida a só exportar de conta com assinatura do Asaas enfileira o asaas-assinatura-cancelar na mesma transação; sem assinatura, nada', async () => {
+    await liberar();
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await dono.update(tenants).set({ asaasAmbiente: 'sandbox', asaasClienteId: `cus_m_${randomUUID().slice(0, 8)}`, asaasAssinaturaId: 'sub_do_motor' }).where(eq(tenants.id, A.tenantId));
+    const jobs: Job[] = [];
+    await rodarE3(caixa(), '2027-02-06', jobs);
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect(jobs).toEqual([{ fila: 'asaas-assinatura-cancelar', dados: { tenantId: A.tenantId, assinaturaId: 'sub_do_motor' } }]);
+    // a segunda execução do dia não enfileira de novo (não há transição)
+    await rodarE3(caixa(), '2027-02-06', jobs);
+    expect(jobs).toHaveLength(1);
   });
 });

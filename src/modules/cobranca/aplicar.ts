@@ -101,7 +101,11 @@ async function acharLinha(tx: Tx, tenantId: string, ambiente: AmbienteAsaas, c: 
   if (porId) return porId;
   if (!c.referencia || !UUID.test(c.referencia)) return null;
   const [porRef] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.id, c.referencia))).limit(1);
-  if (!porRef || (porRef.asaasId !== null && porRef.asaasId !== c.id && porRef.asaasParcelamentoId !== c.parcelamentoId)) return null;
+  // A linha já ligada a outra cobrança do Asaas só vale se for o mesmo parcelamento (a outra parcela). As cobranças de uma
+  // assinatura repetem a referência dela (a linha da 1ª fatura): a do mês seguinte não pode cair na linha da 1ª (Task 6)
+  if (!porRef) return null;
+  const mesmoParcelamento = porRef.asaasParcelamentoId !== null && porRef.asaasParcelamentoId === c.parcelamentoId;
+  if (porRef.asaasId !== null && porRef.asaasId !== c.id && !mesmoParcelamento) return null;
   const ids = {
     asaasId: porRef.asaasId ?? c.id,
     asaasParcelamentoId: porRef.asaasParcelamentoId ?? c.parcelamentoId,
