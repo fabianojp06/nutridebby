@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, inject, it } from 'vitest';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { avaliacaoCheia } from '../../../test/avaliacao-cheia';
@@ -213,5 +215,27 @@ describe('Plano 21 (RN-346, US-120): "Dados usados" sai dos mesmos valores envia
     const medidas = pedido.dados.medidas as { peso_kg: number | null; imc: number | null }[];
     expect(medidas.map((m) => m.peso_kg)).toEqual([80, 79, 78.4, null]);
     expect(medidas.map((m) => m.imc)).toEqual([27.68, 27.34, null, null]);
+  });
+});
+
+describe('Planos e Cobrança (E1-03): resumo conferido pelo plano', () => {
+  const semLinhas = async (C: Cenario) => {
+    expect(await withTenant(C.T.ctx, (tx) => tx.select({ id: iaTarefas.id }).from(iaTarefas), app.db)).toEqual([]);
+    expect(await withTenant(C.T.ctx, (tx) => tx.select().from(iaUso), app.db)).toEqual([]);
+  };
+  it('ativa/essencial: RecursoForaDoPlano, mesmo com a cópia do tenant ainda isenta; nada gravado', async () => {
+    const C = await cenario();
+    await definirAssinaturaDeTeste(app.db, C.T.tenantId, 'ativa', 'essencial');
+    await expect(pedirResumo(C.T.ctx, C.tenant, C.p.id, SEM_NOTAS, deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await semLinhas(C);
+  });
+  it('ativa/consultorio e isenta pedem o resumo', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const C = await cenario();
+      await definirAssinaturaDeTeste(app.db, C.T.tenantId, estado, plano);
+      const [tenant] = await app.db.select().from(tenants).where(eq(tenants.id, C.T.tenantId));
+      const { tarefaId } = await pedirResumo(C.T.ctx, tenant as TenantRow, C.p.id, SEM_NOTAS, deps);
+      expect((await tarefa(C, tarefaId)).status).toBe('na_fila');
+    }
   });
 });

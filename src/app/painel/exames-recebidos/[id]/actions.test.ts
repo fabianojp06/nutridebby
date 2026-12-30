@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASSINATURA_ISENTA } from '../../../../../test/planos';
 
 vi.mock('server-only', () => ({}));
-const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo' } };
+const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo', ...ASSINATURA_ISENTA } as Record<string, unknown> };
 vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn((u: string) => { throw Object.assign(new Error('NEXT_REDIRECT'), { url: u }); }), notFound: vi.fn() }));
@@ -51,5 +52,19 @@ describe('ações da revisão do envio (US-163, US-164)', () => {
     expect(await recusarEnvioAction(ENVIO, {}, fd({ motivo: 'outro', texto: '' }))).toEqual({ erros: { texto: 'Escreva o motivo para o paciente' }, valores: { motivo: 'outro', texto: '' } });
     await expect(recusarEnvioAction(ENVIO, {}, fd({ motivo: 'ilegivel' }))).rejects.toMatchObject({ url: '/painel/exames-recebidos?recusado=1' });
     expect(recusar).toHaveBeenLastCalledWith(sessao.ctx, ENVIO, { motivo: 'ilegivel', texto: null });
+  });
+
+  it('Planos e Cobrança: "Aceitar e ler" fora do plano aceita o envio SEM pedir a leitura; isenta pede', async () => {
+    const antes = sessao.tenant;
+    sessao.tenant = { ...antes, plano: 'consultorio', assinaturaEstado: 'ativa' };
+    try {
+      await expect(aceitarEnvioAction(ENVIO, {}, fd({ titulo: 'Hemograma', data: '2026-09-28', ler: '1' }))).rejects.toMatchObject({ url: `/painel/pacientes/${P}/exames?envio=salvo` });
+      expect(aceitar).toHaveBeenCalledTimes(1);
+      expect(pedir).not.toHaveBeenCalled();
+    } finally {
+      sessao.tenant = antes;
+    }
+    await expect(aceitarEnvioAction(ENVIO, {}, fd({ titulo: 'Hemograma', data: '2026-09-28', ler: '1' }))).rejects.toBeDefined();
+    expect(pedir).toHaveBeenCalledTimes(1);
   });
 });

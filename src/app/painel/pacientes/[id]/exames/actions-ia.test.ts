@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASSINATURA_ISENTA } from '../../../../../../test/planos';
 
 vi.mock('server-only', () => ({}));
-const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo' } };
+const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo', ...ASSINATURA_ISENTA } as Record<string, unknown> };
 vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn((u: string) => { throw Object.assign(new Error('NEXT_REDIRECT'), { url: u }); }), notFound: vi.fn(() => { throw new Error('NEXT_NOT_FOUND'); }) }));
@@ -15,6 +16,7 @@ const { aplicarSugestaoAction, pedirLeituraAction } = await import('./actions');
 const { ConferenciaError } = await import('@/modules/ia/conferencia');
 const { PedidoIaError } = await import('@/modules/ia/tarefas');
 
+const { TEXTO_FORA_DO_PLANO_API } = await import('@/modules/planos/catalogo');
 const P = '00000000-0000-4000-8000-0000000000aa';
 const TAREFA = '00000000-0000-4000-8000-0000000000bb';
 beforeEach(() => vi.clearAllMocks());
@@ -43,5 +45,18 @@ describe('ações da IA na aba Exames', () => {
   it('pedir: mensagem pronta do PedidoIaError', async () => {
     pedir.mockRejectedValueOnce(new PedidoIaError('A leitura deste laudo já está em andamento.'));
     expect(await pedirLeituraAction(P, TAREFA, {}, new FormData())).toEqual({ erro: 'A leitura deste laudo já está em andamento.' });
+  });
+
+  it('Planos e Cobrança: pedir a leitura com ativa/essencial ou ativa/consultorio volta { erro } sem pedir', async () => {
+    const antes = sessao.tenant;
+    try {
+      for (const plano of ['essencial', 'consultorio']) {
+        sessao.tenant = { ...antes, plano, assinaturaEstado: 'ativa' };
+        await expect(pedirLeituraAction(P, TAREFA, {}, new FormData())).resolves.toEqual({ erro: TEXTO_FORA_DO_PLANO_API });
+      }
+      expect(pedir).not.toHaveBeenCalled();
+    } finally {
+      sessao.tenant = antes;
+    }
   });
 });

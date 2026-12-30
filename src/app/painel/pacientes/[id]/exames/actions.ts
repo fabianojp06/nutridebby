@@ -8,6 +8,8 @@ import { aplicarSugestao, ConferenciaError, descartarSugestao } from '@/modules/
 import { editarExame, type LinhaEditada } from '@/modules/exames/edicao';
 import { configIA } from '@/modules/ia/modo';
 import { pedirLeituraExame, PedidoIaError } from '@/modules/ia/tarefas';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { MSG_BLOQUEADO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { ExameError, excluirExame } from '@/modules/pacientes/exames';
 
@@ -29,9 +31,11 @@ export type PedidoState = { erro?: string };
 export async function pedirLeituraAction(patientId: string, examId: string, _prev: PedidoState, _fd: FormData): Promise<PedidoState> {
   const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/exames`);
   try {
+    exigirRecurso(tenant, 'ia_leitura_laudos');
     await pedirLeituraExame(ctx, tenant, patientId, examId, { ia: configIA(getEnv()) });
   } catch (e) {
     if (e instanceof PedidoIaError) return { erro: e.mensagem };
+    if (e instanceof RecursoForaDoPlano) return { erro: TEXTO_FORA_DO_PLANO_API };
     if (e instanceof PacienteBloqueadoError) return { erro: MSG_BLOQUEADO };
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;

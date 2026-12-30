@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { and, eq } from 'drizzle-orm';
 import { apagarPublicos, inserirPublicos } from '../../../test/alimentos-publicos';
 import { makeDb } from '../../../test/db';
@@ -270,5 +272,29 @@ describe('abrirRascunhoIa (US-121, RN-108, regra 8)', () => {
     expect(await abrirRascunhoIa(C.T.ctx, C.p.id, id, { db: app.db, destino: 'teste' })).toBeNull();
     const leituras = await withTenant(C.T.ctx, (tx) => tx.select().from(auditLog).where(and(eq(auditLog.entidadeId, id), eq(auditLog.acao, 'ler'))), app.db);
     expect(leituras).toHaveLength(0);
+  });
+});
+
+describe('Planos e Cobrança (E1-03): rascunho conferido pelo plano', () => {
+  it('ativa/essencial: RecursoForaDoPlano e nada gravado; ativa/consultorio e isenta pedem', async () => {
+    const novo = async (estado: 'ativa' | 'isenta', plano: 'essencial' | 'consultorio' | null) => {
+      const T = await novoTenant(app.db);
+      await iaPronta(app.db, T.tenantId);
+      const p = await novoPaciente(app.db, T.ctx);
+      await autorizacaoNoBanco(app.db, T.tenantId, p.id, {});
+      await prontuarioCompleto(app.db, T.ctx, p.id);
+      const copia = (await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId)))[0] as TenantRow;
+      await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
+      return { T, p, copia };
+    };
+    const A = await novo('ativa', 'essencial');
+    await expect(pedirRascunhoIa(A.T.ctx, A.copia, A.p.id, metas, deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect(await withTenant(A.T.ctx, (tx) => tx.select({ id: iaTarefas.id }).from(iaTarefas), app.db)).toEqual([]);
+    expect(await withTenant(A.T.ctx, (tx) => tx.select().from(iaUso), app.db)).toEqual([]);
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const B = await novo(estado, plano);
+      const id = await pedirRascunhoIa(B.T.ctx, B.copia, B.p.id, metas, deps);
+      expect(id).toBeTruthy();
+    }
   });
 });

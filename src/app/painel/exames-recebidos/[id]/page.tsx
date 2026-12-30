@@ -1,3 +1,4 @@
+import { podeUsar } from '@/modules/planos/recursos';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getEnv } from '@/env';
@@ -28,6 +29,7 @@ export default async function EnvioRecebido({ params }: PageProps<'/painel/exame
   // Plano 14A (D8): "Aceitar e ler" só com a IA utilizável com dado de paciente e a autorização vigente para a leitura
   const ia = configIA(getEnv());
   const comIa =
+    podeUsar(tenant, 'ia_leitura_laudos') && // Planos e Cobrança (E1-03)
     estadoIaComPaciente(tenant, ia) === 'ativa' &&
     motivoDoPaciente(envio.paciente, await situacaoIaDoPaciente(ctx, envio.paciente.id, ia.destino), 'leitura_laudos') === null;
   const enviado = formatarDataNoFuso(envio.enviadoEm, tenant.fuso);

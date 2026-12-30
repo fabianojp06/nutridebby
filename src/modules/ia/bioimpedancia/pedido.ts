@@ -10,6 +10,7 @@ import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base'
 import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
 import { apagarArquivo, salvarArquivo } from '@/modules/plataforma/armazenamento';
+import { exigirRecurso } from '@/modules/planos/recursos';
 import { avisarTetoGlobal } from '../alertas';
 import { autorizacaoDoPaciente, motivoDoPaciente } from '../autorizacao';
 import { MSG_IA, USO_DA_TAREFA, type MotivoFalha } from '../constantes';
@@ -87,6 +88,7 @@ export async function importarRelatorio(
   if (!['pdf', 'jpg', 'png'].includes(arquivo.formato)) throw new PedidoIaError(MSG_LEITURA_BIA.tipoInvalido);
   if (arquivo.conteudo.length > RELATORIO_MAX_BYTES) throw new PedidoIaError(MSG_LEITURA_BIA.grandeDemais);
   // atalho barato; a decisão vale sob as travas, abaixo
+  exigirRecurso(tenant, 'ia_leitura_laudos'); // Planos e Cobrança (E1-03): atalho barato; a decisão vale sob a trava (criarTarefaDoAssistente)
   if (!leituraBiaLiberada()) throw new PedidoIaError(MSG_IA.indisponivel);
   const estado = estadoIaComPaciente(tenant, deps.ia);
   if (estado !== 'ativa') throw new PedidoIaError(mensagemDoEstado(estado));
@@ -146,6 +148,7 @@ export async function lerDeNovo(ctx: TenantContext, tenant: TenantRow, patientId
   const db = deps.db ?? getDb();
   const agora = deps.agora ?? new Date();
   if (!idValido(patientId) || !idValido(tarefaId)) throw new PedidoIaError(MSG_LEITURA_BIA.relatorioIndisponivelPainel);
+  exigirRecurso(tenant, 'ia_leitura_laudos'); // Planos e Cobrança (E1-03): atalho barato; a decisão vale sob a trava (criarTarefaDoAssistente)
   if (!leituraBiaLiberada()) throw new PedidoIaError(MSG_IA.indisponivel);
   const estado = estadoIaComPaciente(tenant, deps.ia);
   if (estado !== 'ativa') throw new PedidoIaError(mensagemDoEstado(estado));

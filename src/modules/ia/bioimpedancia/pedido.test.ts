@@ -2,6 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, inject, it } from 'vitest';
+import { definirAssinaturaDeTeste } from '../../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { and, count, eq } from 'drizzle-orm';
 import { makeDb } from '../../../../test/db';
 import { novoPaciente } from '../../../../test/pacientes';
@@ -328,5 +330,29 @@ describe('estadoDaTarefa (I-6, RN-659)', () => {
     const { tarefaNoBanco } = await import('../../../../test/ia');
     const exame = await tarefaNoBanco(app.db, C.T.ctx, C.p.id, null, { status: 'falhou', erro: 'recusa' });
     expect(await estadoDaTarefa(C.T.ctx, exame, app.db)).toEqual({ status: 'falhou', erro: 'recusa' });
+  });
+});
+
+describe('Planos e Cobrança (E1-03): leitura do relatório da balança conferida pelo plano', () => {
+  it.each([['essencial'], ['consultorio']] as const)('ativa/%s: importar e ler de novo recusam com RecursoForaDoPlano e nada é gravado', async (plano) => {
+    const C = await cenaDeBia(app.db);
+    await definirAssinaturaDeTeste(app.db, C.T.tenantId, 'ativa', plano); // a cópia C.tenant continua isenta: vale a trava
+    expect(await recusa(importar(C))).toBeInstanceOf(RecursoForaDoPlano);
+    expect(await contagens(C)).toEqual(NADA);
+    const P = await cenaDeBia(app.db);
+    const { tarefaId } = await importar(P);
+    await definirAssinaturaDeTeste(app.db, P.T.tenantId, 'ativa', plano);
+    const antes = await contagens(P);
+    expect(await recusa(liberada(async () => lerDeNovo(P.T.ctx, P.tenant, P.p.id, tarefaId, deps)))).toBeInstanceOf(RecursoForaDoPlano);
+    expect(await contagens(P)).toEqual(antes);
+  });
+  it('ativa/completo e isenta importam', async () => {
+    for (const [estado, plano] of [['ativa', 'completo'], ['isenta', null]] as const) {
+      const C = await cenaDeBia(app.db);
+      await definirAssinaturaDeTeste(app.db, C.T.tenantId, estado, plano);
+      const [t] = await app.db.select().from(tenants).where(eq(tenants.id, C.T.tenantId));
+      const r = await liberada(async () => importarRelatorio(C.T.ctx, t as never, C.p.id, await relatorio(), deps));
+      expect(r.tarefaId).toBeTruthy();
+    }
   });
 });

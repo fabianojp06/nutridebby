@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASSINATURA_ISENTA } from '../../../../../../../test/planos';
 
 vi.mock('server-only', () => ({}));
-const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo' } };
+const sessao = { ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002' }, tenant: { fuso: 'America/Sao_Paulo', ...ASSINATURA_ISENTA } as Record<string, unknown> };
 const ordem: string[] = [];
 const requireNutri = vi.fn(async () => {
   ordem.push('requireNutri');
@@ -28,6 +29,7 @@ const { MetasError, RascunhoExisteError, RascunhoIaError } = await import('@/mod
 const { PedidoIaError } = await import('@/modules/ia/tarefas');
 const { MSG_IA, MSG_RASCUNHO_IA } = await import('@/modules/ia/constantes');
 
+const { TEXTO_FORA_DO_PLANO_API } = await import('@/modules/planos/catalogo');
 const P = '00000000-0000-4000-8000-0000000000aa';
 const TAREFA = '00000000-0000-4000-8000-0000000000bb';
 const PLANO = '00000000-0000-4000-8000-0000000000cc';
@@ -106,5 +108,16 @@ describe('ações do rascunho com IA (US-121, US-122)', () => {
     expect(descartar).toHaveBeenCalledWith(sessao.ctx, P, TAREFA);
     await expect(descartarRascunhoIaAction(P, 'nao-e-uuid')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(descartar).toHaveBeenCalledTimes(1);
+  });
+
+  it('Planos e Cobrança: ativa/essencial volta { erro } sem pedir', async () => {
+    const antes = sessao.tenant;
+    sessao.tenant = { ...antes, plano: 'essencial', assinaturaEstado: 'ativa' };
+    try {
+      await expect(pedirRascunhoIaAction(P, {}, new FormData())).resolves.toEqual({ erro: TEXTO_FORA_DO_PLANO_API });
+      expect(pedir).not.toHaveBeenCalled();
+    } finally {
+      sessao.tenant = antes;
+    }
   });
 });
