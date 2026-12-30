@@ -14,6 +14,7 @@ import {
   desarquivarPaciente,
   LgpdError,
 } from '@/modules/pacientes/lgpd';
+import { ehLimiteDePacientes, MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 import { ExportacaoIndisponivelError, solicitarExportacao } from '@/modules/pacientes/exportacao';
 
 const caminho = (id: string) => `/painel/pacientes/${id}/privacidade`;
@@ -36,8 +37,21 @@ export async function arquivarAction(patientId: string): Promise<void> {
   await situacao(patientId, (ctx) => arquivarPaciente(ctx, patientId));
 }
 
-export async function desarquivarAction(patientId: string): Promise<void> {
-  await situacao(patientId, (ctx) => desarquivarPaciente(ctx, patientId));
+export type DesarquivarState = { aviso?: string };
+
+/** E1-04 (Review Focus 2): desarquivar com 30 ativos no Essencial não muda nada e devolve o aviso para a aba. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- assinatura do useActionState
+export async function desarquivarAction(patientId: string, _prev: DesarquivarState, _fd: FormData): Promise<DesarquivarState> {
+  let aviso: string | undefined;
+  await situacao(patientId, async (ctx) => {
+    try {
+      await desarquivarPaciente(ctx, patientId);
+    } catch (e) {
+      if (!ehLimiteDePacientes(e)) throw e;
+      aviso = MENSAGEM_LIMITE_PACIENTES;
+    }
+  });
+  return aviso ? { aviso } : {};
 }
 
 export type ExclusaoState = { erro?: string };

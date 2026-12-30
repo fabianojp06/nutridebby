@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Selo } from '@/components/ui/selo';
 import { OpcoesDoFiltroDeLocal } from '@/components/opcoes-de-local';
+import { withTenant } from '@/db/tenant';
 import { requireEquipe } from '@/lib/tenant-session';
 import { textoDaBusca } from '@/lib/texto-da-requisicao';
 import { MSG_FILTRO_LOCAL } from '@/modules/agenda/constantes';
@@ -8,6 +9,8 @@ import { localDasOpcoes, locaisParaFiltro } from '@/modules/agenda/locais';
 import { situacoesDoAcesso } from '@/modules/pacientes/convite-paciente';
 import { formatarDataNoFuso, hojeNoFuso, idadeEm } from '@/modules/pacientes/datas';
 import { listarEtiquetas } from '@/modules/pacientes/etiquetas';
+import { limiteDePacientes } from '@/modules/planos/recursos';
+import { MENSAGEM_LIMITE_PACIENTES, pacientesAtivos } from '@/modules/planos/limite';
 import { filtroDaUrl, listarPacientes, type AbaDaLista, type OrdemDaLista, type PacienteNaLista } from '@/modules/pacientes/pacientes';
 import { FocoNoTitulo, MenuDaLinha, StatusDaLista } from './menu-da-linha';
 import { ID_DO_TITULO, MSG_LISTA } from './textos';
@@ -43,8 +46,11 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
   const localId = filtro.localId ?? '';
   const ok = sp.ok === 'arquivado' || sp.ok === 'reativado' ? sp.ok : null;
   // D26: o marcador da ação (`r`, gerado pela action) só serve para a região anunciar de novo; fora do formato, vazio
-  const marcador = ok && typeof sp.r === 'string' && /^[0-9a-f]{8}$/.test(sp.r) ? sp.r : '';
+  const avisoLimite = sp.aviso === 'limite'; // E1-04: reativar na lista com 30 ativos (Essencial)
+  const marcador = (ok || avisoLimite) && typeof sp.r === 'string' && /^[0-9a-f]{8}$/.test(sp.r) ? sp.r : '';
   const [etiquetas, lista] = await Promise.all([recepcao ? Promise.resolve([]) : listarEtiquetas(ctx), listarPacientes(ctx, filtro)]);
+  const limite = limiteDePacientes(tenant);
+  const ativosNoPlano = limite !== null ? await withTenant(ctx, (tx) => pacientesAtivos(tx, ctx.tenantId)) : null;
   const acessos = await situacoesDoAcesso(ctx, lista.filter((p) => p.status === 'ativo'));
   const hoje = hojeNoFuso(tenant.fuso);
   const campos = { aba, busca, etiqueta: etiquetaId, ordem: filtro.ordem ?? 'nome', local: localId };
@@ -54,9 +60,12 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
       <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 id={ID_DO_TITULO} tabIndex={-1} className="font-titulo text-2xl font-semibold">{MSG_LISTA.titulo}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            {limite !== null && ativosNoPlano !== null && <p className="text-suave" data-testid="contador-de-ativos">{`${ativosNoPlano} de ${limite} pacientes ativos`}</p>}
           <Link data-guia="novo-paciente" href="/painel/pacientes/novo" className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Novo paciente</Link>
+          </div>
         </div>
-        {ok && <FocoNoTitulo key={`${ok}-${marcador}`} />}
+        {(ok || avisoLimite) && <FocoNoTitulo key={`${ok ?? 'limite'}-${marcador}`} />}
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-borda">
           <nav aria-label={MSG_LISTA.rotuloDasAbas}>
             <ul className="flex">
@@ -115,7 +124,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
           <button className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha">Filtrar</button>
         </form>
         {/* D26: montada antes do texto aparecer (sempre, também vazia), fora da tabela: a linha arquivada some da aba */}
-        <StatusDaLista texto={ok ? MSG_LISTA.ok[ok] : ''} marcador={marcador} />
+        <StatusDaLista texto={ok ? MSG_LISTA.ok[ok] : avisoLimite ? MENSAGEM_LIMITE_PACIENTES : ''} marcador={marcador} />
         {lista.length === 0 ? (
           <p>{vazio}</p>
         ) : (

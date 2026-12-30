@@ -1,3 +1,4 @@
+import { ehLimiteDePacientes, LimiteDePacientesError } from '@/modules/planos/limite';
 import { apagarRelatoriosDeComposicao } from './relatorio-composicao-limpeza';
 import { and, asc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
@@ -96,11 +97,18 @@ export async function desarquivarPaciente(
     ctx,
     async (tx) => {
       const p = await carregarPacienteParaEscrita(tx, patientId); // bloqueado → PacienteBloqueadoError
-      if (p.status === 'arquivado')
-        await tx
-          .update(patients)
-          .set({ status: 'ativo', updatedAt: new Date() })
-          .where(eq(patients.id, p.id));
+      if (p.status === 'arquivado') {
+        try {
+          await tx
+            .update(patients)
+            .set({ status: 'ativo', updatedAt: new Date() })
+            .where(eq(patients.id, p.id));
+        } catch (e) {
+          // Planos e Cobrança (E1-04, Review Focus 2): voltar a `ativo` conta como cadastro novo; o gatilho recusa o 31º
+          if (ehLimiteDePacientes(e)) throw new LimiteDePacientesError();
+          throw e;
+        }
+      }
     },
     db,
   );
