@@ -8,7 +8,7 @@ import { defaultExclude } from 'vitest/config';
  * p95 de 434 e 575 ms com a varredura de `limparAcessosAntigos` ao lado; 46–78 ms sozinho). Fora do CI, `pnpm test` roda tudo.
  */
 export const ARQUIVOS_DE_TEMPO = ['src/**/*.tempo.test.ts', 'test/**/*.tempo.test.ts'];
-const TODOS = ['src/**/*.test.ts', 'test/**/*.test.ts'];
+const TODOS = ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/**/*.test.ts'];
 
 export type SelecaoDosTestes = {
   include: string[];
