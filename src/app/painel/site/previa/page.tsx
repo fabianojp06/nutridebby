@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
 import { SiteProfissional } from '@/components/site/site-profissional';
 import { Aviso } from '@/components/ui/aviso';
 import { requireNutri } from '@/lib/tenant-session';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { MSG_SITE, MSG_SITE_PUBLICO } from '@/modules/site/constantes';
 import { carregarPreviaDoSite } from '@/modules/site/publico';
 
@@ -17,7 +19,14 @@ export const metadata: Metadata = { title: MSG_SITE.titulo, robots: { index: fal
  * publicar (o site não iria ao ar assim).
  */
 export default async function PreviaDoSitePage() {
-  const { ctx } = await requireNutri('/painel/site/previa');
+  const { ctx, tenant } = await requireNutri('/painel/site/previa');
+  if (!podeUsar(tenant, 'site_profissional')) {
+    return (
+      <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
+        <RecursoBloqueado recurso="site_profissional" planoAtual={planoEfetivo(tenant)} />
+      </main>
+    );
+  }
   const { site, perfilCompleto, agendamento } = await carregarPreviaDoSite(ctx);
   const faixa = (
     <div className="space-y-3">

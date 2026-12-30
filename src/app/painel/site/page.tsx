@@ -1,3 +1,5 @@
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { Aviso } from '@/components/ui/aviso';
 import { classeDoBotao } from '@/components/ui/botao';
@@ -32,6 +34,13 @@ const MSG_RETORNO: Record<Exclude<Retorno, 'salvo'>, string> = {
  */
 export default async function SitePage({ searchParams }: PageProps<'/painel/site'>) {
   const { tenant, ctx } = await requireNutri('/painel/site');
+  if (!podeUsar(tenant, 'site_profissional')) {
+    return (
+      <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
+        <RecursoBloqueado recurso="site_profissional" planoAtual={planoEfetivo(tenant)} />
+      </main>
+    );
+  }
   const sp = await searchParams;
   const ok = RETORNOS_DO_SITE.find((r) => r === sp.ok) ?? null;
   const envio = typeof sp.envio === 'string' ? sp.envio : '';

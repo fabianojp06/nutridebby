@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { exigirRecurso } from '@/modules/planos/recursos';
 import { requireNutri } from '@/lib/tenant-session';
 import { lerFormularioDoSite, publicarSite, salvarSite, SiteError, tirarDoAr, type EntradaDoSite } from '@/modules/site/site';
 
@@ -19,7 +20,8 @@ const proximoEnvio = (prev: { envio?: number }) => Math.max(Date.now(), (prev.en
  * "sem permissão", RN-560). Deu certo → `?ok=salvo|publicado&envio=<n>`.
  */
 export async function salvarSiteAction(prev: SiteState, fd: FormData): Promise<SiteState> {
-  const { ctx } = await requireNutri(CAMINHO);
+  const { ctx, tenant } = await requireNutri(CAMINHO);
+  exigirRecurso(tenant, 'site_profissional');
   const publicar = fd.get('intencao') === 'publicar';
   const valores = lerFormularioDoSite(fd);
   try {

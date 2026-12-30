@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } fro
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
 import { closeDb, type Db } from '@/db/client';
 import { privacyRequests, tenants, user } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -743,5 +744,43 @@ describe('opinioes — a nutricionista (T8)', () => {
     expect(await apagarOpiniaoAPedido(E.T.ctx, o.id, 'whatsapp', deps)).toEqual({ ok: true });
     expect(await linha(E)).toBeUndefined();
     expect(await auditados(E, 'opiniao_apagada_a_pedido')).toHaveLength(1);
+  });
+});
+
+describe('conferência do plano (Planos e Cobrança, E1-03: site_profissional)', () => {
+  const MSG_GENERICA = MSG.falhou;
+
+  it('ativa/essencial: o portal deixa de convidar, o link some, e enviar é recusado com a mensagem genérica sem gravar', async () => {
+    const E = await elegivel();
+    await definirAssinaturaDeTeste(app.db, E.T.tenantId, 'ativa', 'consultorio');
+    expect(mostraLinkDaOpiniao(await situacaoDoPortal(E.P, deps))).toBe(true);
+    expect((await withTenant(E.P, (tx) => conviteDaOpiniao(tx, E.P, new Date()), app.db)).convidar).toBe(true);
+    await definirAssinaturaDeTeste(app.db, E.T.tenantId, 'ativa', 'essencial');
+    expect(mostraLinkDaOpiniao(await situacaoDoPortal(E.P, deps))).toBe(false);
+    expect((await withTenant(E.P, (tx) => conviteDaOpiniao(tx, E.P, new Date()), app.db)).convidar).toBe(false);
+    expect(await recusa(enviarOpiniao(E.P, entrada(), deps))).toEqual({ geral: MSG_GENERICA });
+    expect(await linha(E)).toBeUndefined();
+  });
+
+  it('ativa/essencial: alterar a opinião já dada é recusado; retirar a autorização e apagar continuam liberados (LGPD)', async () => {
+    const E = await elegivel();
+    await enviarOpiniao(E.P, entrada({ autorizar: 'on' }), deps);
+    await definirAssinaturaDeTeste(app.db, E.T.tenantId, 'ativa', 'essencial');
+    expect(await recusa(alterarOpiniao(E.P, entrada({ comentario: 'Mudei.' }), deps))).toEqual({ geral: MSG_GENERICA });
+    expect((await linha(E)).comentario).toBe('Atendimento atencioso.');
+    expect(mostraLinkDaOpiniao(await situacaoDoPortal(E.P, deps))).toBe(true); // tem opinião: o link segue para retirar/apagar
+    await retirarAutorizacao(E.P, deps);
+    expect((await linha(E)).autorizacao_versao).toBeNull();
+    await apagarOpiniao(E.P, deps);
+    expect(await linha(E)).toBeUndefined();
+  });
+
+  it('isenta continua passando: convida, envia e altera (nada muda para as contas atuais)', async () => {
+    const E = await elegivel();
+    await definirAssinaturaDeTeste(app.db, E.T.tenantId, 'isenta', null);
+    expect((await withTenant(E.P, (tx) => conviteDaOpiniao(tx, E.P, new Date()), app.db)).convidar).toBe(true);
+    await enviarOpiniao(E.P, entrada(), deps);
+    await alterarOpiniao(E.P, entrada({ comentario: 'Mudei.' }), deps);
+    expect((await linha(E)).comentario).toBe('Mudei.');
   });
 });

@@ -3,6 +3,7 @@ import { getDb, type Db, type Tx } from '@/db/client';
 import { appointments, consultations, MOSTRAR_COMO, opinioes, patientCadastro, patients, siteProfissional, tenants, type MostrarComo, type SituacaoOpiniao } from '@/db/schema';
 import { sessaoDePacienteComConta, withTenant, type TenantContext } from '@/db/tenant';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
+import { COLUNAS_DA_ASSINATURA, podeUsar } from '@/modules/planos/recursos';
 import { inicioDoDia } from '@/modules/agenda/fuso';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { auditRead } from '@/modules/plataforma/audit';
@@ -125,6 +126,15 @@ async function configDasOpinioes(tx: Tx): Promise<ConfigDasOpinioes> {
   return { ativas: c?.ativas === true, noSite: c?.no_site === true };
 }
 
+/**
+ * Planos e Cobrança: o site profissional (e com ele o pedido e a alteração de opiniões) é do plano Consultório em diante.
+ * Lê o consultório na transação do paciente (`tenants` não tem RLS); retirar a autorização e apagar não conferem (LGPD).
+ */
+async function siteNoPlano(tx: Tx, tenantId: string): Promise<boolean> {
+  const [t] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, tenantId));
+  return t ? podeUsar(t, 'site_profissional') : false;
+}
+
 type Consultorio = { fuso: string; nomeProfissional: string };
 async function consultorio(tx: Tx, tenantId: string): Promise<Consultorio> {
   const [t] = await tx.select({ fuso: tenants.fuso, nomeProfissional: tenants.nomeProfissional, nomeExibicao: tenants.nomeExibicao }).from(tenants).where(eq(tenants.id, tenantId));
@@ -163,7 +173,9 @@ async function existeOpiniao(tx: Tx, patientId: string): Promise<boolean> {
 /** A situação, já dentro de uma transação de paciente com conta. Sem `auditRead`. `config`: a já lida (o convite). */
 async function situacaoNaTransacao(tx: Tx, ctx: TenantContext, agora: Date, lida?: ConfigDasOpinioes): Promise<SituacaoDoPortal> {
   const patientId = pacienteComConta(ctx, 'situacaoNaTransacao');
-  const config = lida ?? (await configDasOpinioes(tx));
+  const lidaOuDoBanco = lida ?? (await configDasOpinioes(tx));
+  // fora do plano o pedido conta como desligado: o link em "Eu" só fica para quem já tem opinião
+  const config = { ...lidaOuDoBanco, ativas: lidaOuDoBanco.ativas && (await siteNoPlano(tx, ctx.tenantId)) };
   const { fuso } = await consultorio(tx, ctx.tenantId);
   const [p] = await tx.select({ dataNascimento: patients.dataNascimento }).from(patients).where(eq(patients.id, patientId));
   const ultimo = await ultimoAtendimento(tx, patientId, fuso);
@@ -182,7 +194,7 @@ async function situacaoNaTransacao(tx: Tx, ctx: TenantContext, agora: Date, lida
 export async function conviteDaOpiniao(tx: Tx, ctx: TenantContext, agora: Date): Promise<{ convidar: boolean; ultimoAtendimentoEm: Date | null }> {
   if (!sessaoDePacienteComConta(ctx)) return { convidar: false, ultimoAtendimentoEm: null };
   const config = await configDasOpinioes(tx);
-  if (!config.ativas) return { convidar: false, ultimoAtendimentoEm: null };
+  if (!config.ativas || !(await siteNoPlano(tx, ctx.tenantId))) return { convidar: false, ultimoAtendimentoEm: null };
   const s = await situacaoNaTransacao(tx, ctx, agora, config);
   return { convidar: s.motivo === null && !s.temOpiniao, ultimoAtendimentoEm: s.ultimoAtendimentoEm };
 }
@@ -301,6 +313,7 @@ export async function enviarOpiniao(ctx: TenantContext, entrada: EntradaDaOpinia
     'enviar',
     async (tx) => {
       const p = await travarPaciente(tx, patientId);
+      if (!(await siteNoPlano(tx, ctx.tenantId))) throw new OpiniaoError({ geral: MSG.falhou });
       const config = await configDasOpinioes(tx);
       const { fuso } = await consultorio(tx, ctx.tenantId);
       const ultimo = await ultimoAtendimento(tx, patientId, fuso);
@@ -372,6 +385,7 @@ export async function alterarOpiniao(ctx: TenantContext, entrada: EntradaDaOpini
     'alterar',
     async (tx) => {
       const p = await travarPaciente(tx, patientId);
+      if (!(await siteNoPlano(tx, ctx.tenantId))) throw new OpiniaoError({ geral: MSG.falhou });
       const o = await travarOpiniao(tx, patientId);
       const { noSite } = await configDasOpinioes(tx);
       const { autorizacaoVersao, mostrarComo } = autorizacaoDaAlteracao(v, o, noSite, deps);

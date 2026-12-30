@@ -7,7 +7,9 @@ import { siteProfissional, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { getAuth } from '@/lib/auth';
 import { registrarAceiteDpa } from '@/modules/plataforma/dpa';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
 import { MSG_SITE } from '@/modules/site/constantes';
+import { definirAssinaturaDeTeste } from '../../../../../../test/planos';
 import { criarEEntrar } from '../../../../../../test/sessao';
 import { DELETE, POST } from './route';
 
@@ -87,6 +89,21 @@ describe('POST/DELETE /api/painel/site/foto', () => {
     const r413 = await enviar(grande, { cookie });
     expect(r413.status).toBe(413);
     expect(await r413.json()).toEqual({ erro: MSG_SITE.fotoGrande });
+    expect(await fotoDo(ctx)).toBeNull();
+  });
+});
+
+describe('POST/DELETE /api/painel/site/foto — conferência do plano (E1-03)', () => {
+  it('ativa/essencial: POST 403 com o texto do plano, nada gravado; DELETE continua liberado; isenta passa', async () => {
+    const { t, cookie, ctx } = await nutriComDpa();
+    expect((await enviar(await jpg(), { cookie, origin: 'http://localhost:3000' })).status).toBe(200); // isenta (padrão)
+    await definirAssinaturaDeTeste(db, t.id, 'ativa', 'essencial');
+    const antes = await fotoDo(ctx);
+    const r = await enviar(await jpg(), { cookie, origin: 'http://localhost:3000' });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ erro: TEXTO_FORA_DO_PLANO_API });
+    expect(await fotoDo(ctx)).toBe(antes);
+    expect((await remover({ cookie, origin: 'http://localhost:3000' })).status).toBe(200);
     expect(await fotoDo(ctx)).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, inject, it, vi } from 'vitest';
 import { makeDb } from '../../../../../test/db';
 import { novoTenant } from '../../../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../../../test/planos';
 
 /**
  * Plano 28 (US-562, RN-570, RN-571): a prévia do site, dentro do painel (segue o tema da usuária), só para a sessão
@@ -81,5 +82,19 @@ describe('/painel/site/previa (US-562)', () => {
   it('sempre noindex; a página não importa o formulário de agendamento', () => {
     expect(metadata.robots).toEqual({ index: false });
     expect(readFileSync('src/app/painel/site/previa/page.tsx', 'utf8')).not.toMatch(/agendar-form|AgendarForm/);
+  });
+});
+
+describe('/painel/site/previa — conferência do plano (E1-03, E1-05)', () => {
+  it('ativa/essencial: o convite do plano Consultório; isenta mostra a prévia', async () => {
+    const T = await consultorio({ crn: 'CRN-3 12345', nomeProfissional: 'Débora Silva' });
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    const [row] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    sessao.atual = { ctx: T.ctx, tenant: row };
+    expect(texto(await html())).toContain('Este recurso faz parte do plano Consultório');
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'isenta', null);
+    const [r] = await app.db.select().from(tenants).where(eq(tenants.id, T.tenantId));
+    sessao.atual = { ctx: T.ctx, tenant: r };
+    expect(texto(await html())).toContain(MSG_SITE_PUBLICO.previaFaixa);
   });
 });
