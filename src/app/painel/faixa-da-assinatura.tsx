@@ -9,8 +9,8 @@ type Props = {
 };
 
 const CLASSE = {
-  aviso: 'border-aviso bg-aviso-fundo text-aviso',
-  alerta: 'border-erro bg-erro-fundo text-erro',
+  aviso: 'border-b border-aviso bg-aviso-fundo px-4 py-2 text-sm font-medium text-aviso',
+  alerta: 'border-b border-erro bg-erro-fundo px-4 py-2 text-sm font-medium text-erro',
 } as const;
 
 /** E2-03: a faixa da assinatura no topo do painel, só para a nutricionista (a recepção não vê). Server component, sem estado. */
@@ -19,7 +19,7 @@ export function FaixaDaAssinatura({ papel, tenant, agora = new Date() }: Props) 
   const faixa = textoDaFaixa(tenant, hojeNoFuso(FUSO_DA_COBRANCA, agora));
   if (!faixa) return null;
   return (
-    <div role="status" className={`border-b px-4 py-2 text-sm font-medium ${CLASSE[faixa.tom]}`}>
+    <div role="status" className={CLASSE[faixa.tom]}>
       {faixa.texto}
     </div>
   );
