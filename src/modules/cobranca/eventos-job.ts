@@ -16,6 +16,7 @@ import type { EmailMessage } from '@/email/types';
 import { aplicarSituacaoDaCobranca, type JobDaCobranca } from './aplicar';
 import { ErroAsaas, type ClienteAsaas, type CobrancaAsaas } from './asaas/cliente';
 import type { AmbienteAsaas } from './asaas/config';
+import { lerEAplicarNota } from './nota-fiscal';
 import { statusDoAsaas } from './regras/status';
 
 export type ResultadoDoEvento = 'aplicado' | 'ignorado' | 'sem_consultorio' | 'ja_processado';
@@ -65,8 +66,14 @@ export async function processarEventoAsaas(data: { eventoId: string }, deps: Dep
 }
 
 async function aplicarEvento(ev: typeof asaasEventos.$inferSelect, deps: DepsDoEvento, agora: Date): Promise<Exclude<ResultadoDoEvento, 'ja_processado'>> {
-  // INVOICE_* (a nota fiscal) é aplicado pela Task 9; SUBSCRIPTION_* e os outros não mudam nada (a cobrança de cada mês
-  // chega pelo PAYMENT_* dela)
+  // INVOICE_* (a nota fiscal, Task 9): relê a nota no Asaas e grava a situação e o link na cobrança
+  if (ev.evento.startsWith('INVOICE_')) {
+    if (!ev.recursoId || !ev.clienteId) return 'ignorado';
+    const tenantId = await tenantDoClienteAsaas(deps.db, deps.ambiente, ev.clienteId);
+    if (!tenantId) return 'sem_consultorio';
+    return (await lerEAplicarNota(deps.db, { tenantId, notaId: ev.recursoId }, { asaas: deps.asaas })) ? 'aplicado' : 'ignorado';
+  }
+  // SUBSCRIPTION_* e os outros não mudam nada (a cobrança de cada mês chega pelo PAYMENT_* dela)
   if (!ev.evento.startsWith('PAYMENT_') || !ev.recursoId) return 'ignorado';
   const c = await lerOuNada(deps.asaas, ev.recursoId);
   if (!c) return 'ignorado';

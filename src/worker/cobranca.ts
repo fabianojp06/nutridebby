@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger';
 import { criarClienteAsaas, ErroAsaas } from '@/modules/cobranca/asaas/cliente';
 import { configDoAsaas } from '@/modules/cobranca/asaas/config';
 import { processarEventoAsaas } from '@/modules/cobranca/eventos-job';
+import { agendarNotaDaCobranca } from '@/modules/cobranca/nota-fiscal';
 import { precoDoCiclo } from '@/modules/cobranca/regras/periodo';
 import { PLANOS, type Plano } from '@/modules/planos/catalogo';
 import { gravarAssinaturaAsaas } from '@/modules/plataforma/assinatura-asaas';
@@ -80,4 +81,11 @@ export async function registrarFilasDaCobranca(boss: PgBoss, deps: DepsDaCobranc
       await gravarAssinaturaAsaas(deps.getDb(), tenantId, null, { seFor: assinaturaId });
     },
   );
+
+  // E3-07 (Task 9, Decisão 20): a nota fiscal do pagamento, agendada uma vez (idempotente). Sem a configuração fiscal
+  // (`sem_config`) o job termina sem nota e a cobrança fica sem `nota_status`: a conciliação (Task 6) o enfileira de novo
+  await work(FILA_DA_NOTA, { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string; cobrancaId: string }>[]) => {
+    const resultado = await agendarNotaDaCobranca(deps.getDb(), { tenantId: job.data.tenantId, cobrancaId: job.data.cobrancaId }, { asaas, ambiente: cfg.ambiente });
+    logger.info({ resultado }, 'nota fiscal do pagamento'); // só o resultado
+  });
 }
