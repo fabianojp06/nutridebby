@@ -172,11 +172,16 @@ export function evaluateSession(input: {
    * Termo de confidencialidade da equipe aceito (`termoAceito`), também — a mesma recusa, com o aviso próprio na página.
    */
   equipe?: { ativo: boolean; termoAceito: boolean } | null;
+  /**
+   * Planos e Cobrança (E1-03, 3E): o consultório tem o recurso `recepcao` (`podeUsar(tenant, 'recepcao')`). `false` recusa a
+   * recepção como a desativada (falha fechada); ausente (sem consultório lido) e `true` não mudam nada. Só vale para `recepcao`.
+   */
+  recepcaoNoPlano?: boolean;
 }): SessionDecision {
   const { session, user, allowed, now, path, hasSessionCookie, tenantStatus, prazos } = input;
   if (!session || !user) return hasSessionCookie ? 'expired' : 'login';
   const role = user.appRole as AppRole;
-  const desativada = role === 'recepcao' && (input.equipe?.ativo !== true || input.equipe.termoAceito !== true);
+  const desativada = role === 'recepcao' && (input.equipe?.ativo !== true || input.equipe.termoAceito !== true || input.recepcaoNoPlano === false);
   // a desativada é recusada em toda tela, inclusive nas de outro papel: o aviso dela vence o de outro papel
   if (!allowed.includes(role) && !desativada) return 'forbidden';
   // RNF-06: inatividade (30 min) e limite (8 h) da equipe. Defesa extra ao expiresAt: exige a leitura sem renovar
