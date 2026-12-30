@@ -22,10 +22,14 @@ import {
   definirIaAction,
   reativarAction,
   reenviarConviteAction,
+  retomarCicloAction,
   salvarMetricasAction,
   suspenderAction,
 } from '../../actions';
-import { rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
+import { getDb } from '@/db/client';
+import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
+import { pacientesAtivosDoConsultorio, rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
+import { LIMITE_PACIENTES_ESSENCIAL } from '@/modules/planos/catalogo';
 import { AssinaturaForm } from './assinatura-form';
 import { InventarioSecao } from './inventario-secao';
 import { Convite } from '../../convite';
@@ -46,6 +50,9 @@ const AVISOS: Record<string, { texto: string; erro?: boolean }> = {
   reativada: { texto: 'Conta reativada.' },
   assinatura_sem_plano: { texto: 'Escolha o plano da conta ativa.', erro: true },
   assinatura_invalida: { texto: 'Situação inválida.', erro: true },
+  // E2-08: a retomada do ciclo (a recusa do Essencial leva a contagem atual, montada na página)
+  ciclo_retomado: { texto: 'Ciclo retomado.' },
+  retomar_sem_pausa: { texto: MSG_ASSINATURA.erroSemPausa, erro: true },
   ia_provisoria: { texto: 'Os textos legais da IA ainda são provisórios. Publique a autorização do paciente e o aditivo finais antes de liberar.', erro: true },
 };
 
@@ -72,7 +79,14 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
   const { aviso } = await searchParams;
   const c = await contaPorId(id);
   if (!c) redirect('/admin?aviso=nao_encontrada');
-  const a = typeof aviso === 'string' ? AVISOS[aviso] : undefined;
+  // E2-08: a contagem dos pacientes ativos (só o número, pela função do banco) para a linha do formulário e a recusa do Essencial
+  const ativos = await pacientesAtivosDoConsultorio(getDb(), c.tenantId);
+  const a =
+    aviso === 'assinatura_essencial'
+      ? { texto: preencher(MSG_ASSINATURA.erroEssencial, { n: ativos, resto: Math.max(1, ativos - LIMITE_PACIENTES_ESSENCIAL) }), erro: true }
+      : typeof aviso === 'string'
+        ? AVISOS[aviso]
+        : undefined;
   // DP-11: os dois escopos da IA (nutricionista e IA Nutri) de UMA leitura (admin_metricas_ia_nutri), nunca a diferença de duas
   const [metricas, sucesso, iaMetricas, exames] = await Promise.all([metricasPorTenant(), metricasDeSucessoPorTenant(), metricasDeIaPorEscopo(), metricasDeExamesEnviadosPorTenant()]);
   const m = metricas.get(c.tenantId);
@@ -158,7 +172,17 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
         <Cartao id="plano-e-assinatura" titulo="Plano e assinatura">
           <div className="space-y-3 text-sm">
             <p>{`Atual: ${rotuloDaAssinatura(c)}`}</p>
-            <AssinaturaForm tenantId={c.tenantId} acao={definirAssinaturaAction.bind(null, c.tenantId)} estado={c.assinaturaEstado} plano={c.plano} desde={c.assinaturaEstadoEm} conta={c.nomeExibicao} />
+            <AssinaturaForm
+              tenantId={c.tenantId}
+              acao={definirAssinaturaAction.bind(null, c.tenantId)}
+              estado={c.assinaturaEstado}
+              plano={c.plano}
+              desde={c.assinaturaEstadoEm}
+              conta={c.nomeExibicao}
+              pacientesAtivos={ativos}
+              pausa={{ de: c.assinaturaPausaDe, dias: c.assinaturaPausaDias }}
+              retomar={retomarCicloAction.bind(null, c.tenantId)}
+            />
           </div>
         </Cartao>
         {/* E2-07: só na conta encerrada (o inventário que o motor gravou; sem botão de eliminar nesta entrega) */}

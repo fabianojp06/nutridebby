@@ -15,7 +15,7 @@ vi.mock('@/modules/plataforma/contas', () => ({
     tenantId: TENANT, nomeExibicao: 'Consultório Teste', slug: 'teste', email: 'a@a.test', crn: null, status: 'ativa', convite: 'aceito',
     documentosLiberados: false, iaLiberada: true, iaAtivada: true, iaCotaMensalUsd: 30, iaNutriCotaMensalUsd: 7, waCotaMensal: 100,
     taxaFaltasBase: null, goLiveEm: null, plano: null, assinaturaEstado: 'isenta', assinaturaEstadoEm: new Date('2026-12-29T15:00:00Z'),
-    eliminacaoInventario: null, eliminacaoAvisadaEm: null, ...extra.atual,
+    eliminacaoInventario: null, eliminacaoAvisadaEm: null, assinaturaPausaDe: null, assinaturaPausaDias: null, ...extra.atual,
   }),
 }));
 vi.mock('@/modules/plataforma/metricas', () => ({
@@ -30,7 +30,12 @@ vi.mock('../../actions', () => ({
   ajustarCotaIaAction: vi.fn(),
   ajustarCotaIaNutriAction: vi.fn(),
   salvarMetricasAction: vi.fn(),
-  definirAssinaturaAction: vi.fn(), definirDocumentosAction: vi.fn(), definirIaAction: vi.fn(), reativarAction: vi.fn(), reenviarConviteAction: vi.fn(), suspenderAction: vi.fn() }));
+  definirAssinaturaAction: vi.fn(), definirDocumentosAction: vi.fn(), definirIaAction: vi.fn(), reativarAction: vi.fn(), reenviarConviteAction: vi.fn(), suspenderAction: vi.fn(),
+  retomarCicloAction: vi.fn() }));
+vi.mock('@/modules/plataforma/assinatura', async (orig) => ({
+  ...(await orig<typeof import('@/modules/plataforma/assinatura')>()),
+  pacientesAtivosDoConsultorio: async () => 31,
+}));
 vi.mock('../../convite', () => ({ Convite: () => 'aceito' }));
 vi.mock('../../cota-form', () => ({ CotaForm: () => '[CotaForm]' }));
 vi.mock('../../ia-cota-form', () => ({ IaCotaForm: () => '[IaCotaForm]' }));
@@ -86,5 +91,30 @@ describe('/admin/contas/[id] — conta encerrada (E2-07)', () => {
       expect(h).not.toContain('Encerrada em');
     }
     extra.atual = {};
+  });
+});
+
+describe('/admin/contas/[id] — pausa e Essencial (E2-08)', () => {
+  const render = async (aviso?: string) =>
+    renderToStaticMarkup(
+      (await ContaPage({ params: Promise.resolve({ id: TENANT }), searchParams: Promise.resolve(aviso ? { aviso } : {}) } as never)) as ReactElement,
+    );
+
+  it('a linha "Pacientes ativos" no formulário da assinatura', async () => {
+    expect(await render()).toContain('Pacientes ativos: 31');
+  });
+
+  it('pausada com o ciclo guardado: o botão "Retomar o ciclo (Teste, dia 12)"; sem o ciclo, nenhum', async () => {
+    extra.atual = { assinaturaEstado: 'pausada', assinaturaPausaDe: 'teste', assinaturaPausaDias: 12 };
+    expect(await render()).toContain('Retomar o ciclo (Teste, dia 12)');
+    extra.atual = { assinaturaEstado: 'pausada' };
+    expect(await render()).not.toContain('Retomar o ciclo');
+    extra.atual = {};
+  });
+
+  it('o aviso da recusa do Essencial traz a contagem atual e quantos arquivar', async () => {
+    expect(await render('assinatura_essencial')).toContain(
+      'O consultório tem 31 pacientes ativos, e o plano Essencial permite 30. A nutricionista precisa arquivar 1 antes da troca.',
+    );
   });
 });
