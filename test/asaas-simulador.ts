@@ -1,4 +1,5 @@
 import { URL_DO_ASAAS, type AmbienteAsaas, type ConfigAsaas } from '../src/modules/cobranca/asaas/config';
+import { ANTECEDENCIA_DA_ASSINATURA_ASAAS_DIAS } from '../src/modules/cobranca/regras/periodo';
 
 /**
  * Entrega 3 (E3-01): o Asaas em memória, para o Vitest e para o servidor falso do E2E (`e2e/asaas-falso.ts`). O CI não tem
@@ -16,8 +17,6 @@ import { URL_DO_ASAAS, type AmbienteAsaas, type ConfigAsaas } from '../src/modul
  * - nota fiscal: `POST /invoices` agenda (`SCHEDULED`), com `observations`, `effectiveDate` e `taxes` obrigatórios.
  */
 
-/** (rev. 1) Quantos dias antes do vencimento o Asaas cria a cobrança da assinatura. Cópia local da constante da Task 3. */
-const ANTECEDENCIA_DA_ASSINATURA_ASAAS_DIAS = 40;
 
 export const CHAVE_DO_SIMULADOR = '$aact_hmlg_simulador-do-nutrideby-sem-valor-real';
 
