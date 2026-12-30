@@ -3157,10 +3157,128 @@ Regras: um estado por dia (nunca dois saltos no mesmo dia); cada aviso sai uma v
 
 **Resumo aos admins** (`resumo.ts`, job `assinaturas-resumo` às 08:30): montado do que o motor gravou em `assinatura_historico`; idempotente por `assinatura_resumos (dia)`, marcado na mesma transação dos e-mails; sem a cobrança ligada não envia. Só nomes de consultório e estados, nunca dado de paciente.
 
-**Como o bloqueio liga na Entrega 3:** a chave `cobranca_config.bloqueio_ligado` (só a admin, no contexto vazio) e `PAGAMENTO_DISPONIVEL` (`cobranca.ts`) hoje `false`; a ligação em lote (`ligarCobranca`) recusa enquanto o pagamento não existir. Na Entrega 3 o dono liga a chave depois da semana só avisando; o motor passa a modo `bloqueio` e as transições bloqueantes deixam de ser seguradas. O acesso do consultório vem de `getAcessoDoConsultorio`/`acessoDoConsultorio` (`acesso.ts`), e em `so_exportar` a sessão só alcança `/conta/exportacao-completa` e as rotas de `ROTAS_DO_SO_EXPORTAR` (guarda `acesso-guarda.test.ts` classifica cada arquivo que lê o status do tenant).
+**Como o bloqueio liga na Entrega 3:** a chave `cobranca_config.bloqueio_ligado` (só a admin, no contexto vazio) e `PAGAMENTO_DISPONIVEL` (`cobranca.ts`), que era `false` na Entrega 2 e passou a `true` na Entrega 3 ([§4.z](04-modulos-clinicos.md)); a ligação em lote (`ligarCobranca`) recusa enquanto o pagamento não existir e, na Entrega 3, também com o Asaas em `sandbox` ou sem a chave de produção. Na Entrega 3 o dono liga a chave depois da semana só avisando; o motor passa a modo `bloqueio` e as transições bloqueantes deixam de ser seguradas. O acesso do consultório vem de `getAcessoDoConsultorio`/`acessoDoConsultorio` (`acesso.ts`), e em `so_exportar` a sessão só alcança `/conta/exportacao-completa` e as rotas de `ROTAS_DO_SO_EXPORTAR` (guarda `acesso-guarda.test.ts` classifica cada arquivo que lê o status do tenant).
 
 **Pausa e retomada** (`src/modules/plataforma/assinatura.ts`): pausar guarda `assinatura_pausa_de` e `assinatura_pausa_dias` (o dia do ciclo) e mantém o plano; `retomarCiclo` devolve o estado com `assinatura_estado_em = agora − pausa_dias` (no atraso, também `periodo_fim`), sem mexer em `assinatura_ciclo_ref`, por isso um aviso já enviado não sai de novo. Simulação automatizada de todo o ciclo (contas A, B, C, C2, D e o bloqueio desligado): `src/modules/assinatura/simulacao.test.ts`; no dev, `pnpm assinatura:simular <slug> <AAAA-MM-DD> [--ligar]` (recusa banco fora de 127.0.0.1/localhost; os e-mails vão ao Mailpit pelo worker do dev).
 
 **Exportação completa do consultório** (`exportacao-completa.ts` e `exportacao-completa-job.ts`; página `/conta/exportacao-completa`, rota `api/painel/exportacao-completa`): a nutricionista pede (linha em `exportacoes_consultorio`) e o job `exportacao-consultorio` gera, por paciente, o ZIP da exportação do titular mais os CSVs do consultório (agenda, financeiro por `lancamentosDoConsultorio`) numa pasta `exportacoes-consultorio/<tenant>/<id>` do `DATA_DIR`; retomada por manifesto oculto `.progresso.json`; pronta vale 7 dias; pendente com mais de 2 h vira `falhou`. Cada arquivo baixado grava uma linha de auditoria. Funciona em `so_exportar` e com a conta aberta; conta fechada recusa. A pasta `exportacoes-consultorio/` fica fora do backup remoto (`--exclude '/exportacoes-consultorio/**'` no `rclone sync` de `scripts/backup/nutri-backup.sh`, como a exportação do titular): os arquivos são refeitos a partir do banco e não sobrevivem 30 dias no histórico (E2-09, revisão). Mudou o script, o dono reinstala no host (regra 10 do CLAUDE.md). Paciente do consultório anonimizado depois de `pronta_em` invalida a exportação inteira (os CSVs e os ZIPs têm os dados de antes): o download recusa todo arquivo dela com 404, sem auditoria (`anonimizadoDepoisDaExportacao`, sessão `nutri`), e a varredura diária `expirarExportacoesCompletas` (contexto `worker`) a marca `expirada` e apaga a pasta, mesmo dentro dos 7 dias (E2-09, revisão).
 
 **Conta encerrada, sem eliminação:** ao entrar em `encerrada`, o motor grava o inventário (só contagens: pacientes, consultas, arquivos, bytes e lançamentos, `inventario.ts`) em `tenants.eliminacao_inventario`, marca `eliminacao_avisada_em` e manda o `eliminacao_pendente` a cada admin. **Nada é apagado** (guarda de teste até o dia 150 na simulação); a execução da eliminação (exclusão física, token do Google Agenda, funções do banco que exigem o prazo de guarda) está na lista "Pendências para a entrega da eliminação" do plano e precisa de entrega própria antes da primeira conta encerrada de verdade.
+
+## 4.z Cobrança pelo Asaas (Planos e Cobrança, Entrega 3)
+
+Spec `docs/superpowers/specs/2026-12-29-nutrideby-planos-e-cobranca-design.md`; plano `docs/superpowers/plans/2026-12-30-nutrideby-planos-entrega-3.md` (as "Decisões" citadas abaixo são as desse plano). Banco: migrations `0173` (tabelas e colunas) e `0174` (RLS, REVOKEs e gatilhos), só "expandir". Roteiro para o dono ligar em produção: `docs/operacao/cobranca-asaas.md`.
+
+**Em uma frase:** o Asaas cobra e avisa; o NutriDeby nunca confia no aviso. Toda decisão sobre pagamento sai da **cobrança relida no Asaas**, não do corpo do webhook (regra 11 do `CLAUDE.md`).
+
+**Peças (`src/modules/cobranca/`)**
+
+| Arquivo | O que faz |
+|---|---|
+| `asaas/cliente.ts`, `config.ts`, `valores.ts` | Único ponto que fala com o Asaas. `config.ts` lê `ASAAS_AMBIENTE`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` (só os nomes; os valores ficam no Easypanel). Teste usa só `test/asaas-simulador.ts`: o CI não tem internet nem chave |
+| `webhook.ts` e `src/app/api/webhooks/asaas/route.ts` | Recebe o aviso do Asaas |
+| `eventos-job.ts` | Job `asaas-evento`: relê a cobrança e aplica |
+| `aplicar.ts` | Aplica a situação da cobrança relida (a única que muda a assinatura, com o marcador do motor) |
+| `renovacao.ts`, `conciliacao.ts`, `compensacao.ts` | Jobs das 07:00 e dos :30; espera do boleto |
+| `pagamento.ts`, `troca.ts`, `cabe.ts`, `historico.ts` | Tela `/conta/pagamento`: pagar, trocar de plano, o que cabe, histórico |
+| `nota-fiscal.ts` | Nota fiscal de serviço de cada pagamento |
+| `regras/` | Regras puras, sem banco nem relógio: `periodo.ts`, `dias-uteis.ts`, `status.ts` |
+| `textos.ts` | Textos de tela e e-mail (pt-BR) |
+
+Fora dali: `src/modules/plataforma/{assinatura-asaas,renovacao,cancelamento,cobranca}.ts` (id do cliente e da assinatura no Asaas, troca agendada, cancelar a renovação, ligar a cobrança e o bloqueio) e `src/worker/cobranca.ts` (as filas e os horários).
+
+### Estados da conta × pagamento
+
+A conta tem um estado (§4.y). Quando um pagamento é confirmado (`aplicar.ts`), acontece isto:
+
+| Estado antes do pagamento | O que o pagamento faz |
+|---|---|
+| `teste` | Vira `ativa`. O período começa **no dia do pagamento**; os dias que sobravam do teste não viram bônus (a tela avisa: "Ao pagar agora, o plano começa hoje.", Decisão 4) |
+| `ativa` | Renovação: soma um ciclo ao fim do período (`adicionarCiclo(periodoFim)`), mantendo a data. Se esse novo fim já passou, o período começa hoje |
+| `em_atraso` | Volta a `ativa`; mantém a data do ciclo, salvo o atraso longo (período começa hoje) |
+| `so_exportar` | Volta a `ativa` na hora, com período a partir de hoje. Quem pagou nunca fica bloqueado |
+| `encerrada` | Reabre o uso e volta a `ativa`, **se os dados ainda existem**. Com `dados_eliminados_em` gravado, não reabre e vai ao resumo: "pagou depois da eliminação: reembolsar" |
+| `pausada` | Estende o período e **continua pausada** (a retomada volta a `ativa` com o período pago) |
+| `isenta` | Só registra e avisa. Nada muda |
+
+Um pagamento que não pode comprar período (conta `isenta`, pagamento de cobrança já cancelada com a conta em dia, assinatura antiga do Asaas) fica marcado `duplicidade` e vai ao resumo diário: "conferir e reembolsar". O reembolso é feito pelo dono, no painel do Asaas. Estorno do período atual cancela a renovação e põe o fim do período no dia do estorno; o motor leva a conta a `so_exportar` no dia seguinte (Decisão 16). Chargeback só registra (Decisão 23).
+
+**Status da cobrança** (`regras/status.ts`; o CHECK `cobrancas_status_valido` tem os mesmos 8): `criando`, `agendada`, `pendente`, `vencida`, `paga`, `cancelada`, `estornada`, `falhou`. O status **só avança** (`podeIrPara`): `criando < agendada < pendente < vencida < paga < estornada`. `cancelada` sai de qualquer cobrança aberta; `falhou` só sai de `criando`; as duas só saem para `paga` (alguém pagou um boleto cancelado). Tradução do Asaas (`statusDoAsaas`): `CONFIRMED`, `RECEIVED` e `RECEIVED_IN_CASH` viram `paga`; `OVERDUE`, `vencida`; `REFUNDED`, `estornada`; `PENDING` e `AWAITING_RISK_ANALYSIS`, `pendente`; cobrança apagada no Asaas, `cancelada` (salvo se já estava paga ou estornada). O resto (`CHARGEBACK_*` etc.) não muda nada. Quem chama usa sempre `statusLocal`, nunca o status do Asaas direto.
+
+**Uma cobrança aberta** (`criando`, `pendente` ou `vencida`) **por tipo e por consultório** (índice único parcial `cobrancas_uma_aberta`). Pedir outra forma de pagamento cancela a anterior no Asaas antes de criar a nova (Decisão 10). Os tipos são `periodo` (a mensalidade ou anuidade) e `diferenca` (a troca de plano).
+
+### O fluxo do webhook
+
+1. O Asaas chama `POST /api/webhooks/asaas` com o cabeçalho `asaas-access-token`. Sem `ASAAS_WEBHOOK_TOKEN` configurado, a rota responde 404; cabeçalho ausente ou diferente, 401 (a comparação é em tempo constante, também no tamanho); corpo maior que 64 KB, 413; JSON sem `id` ou `event`, 400.
+2. **Grava só o id** do evento e o tipo (tabela `asaas_eventos`, sem `tenant_id`, fora da RLS), nunca o corpo. `on conflict do nothing`: o mesmo evento de novo responde 200 e não faz nada.
+3. **Enfileira** o job `asaas-evento` na **mesma transação** que gravou o id (ou os dois existem, ou nenhum).
+4. O job (`eventos-job.ts`) **relê a cobrança no Asaas** (`GET /v3/payments/{id}`), fora de transação. Acha o consultório pelo id do cliente do Asaas e aplica em `withTenant` com o papel `worker`. Só depois do commit marca o evento como processado. Se o worker cair no meio, a nova tentativa reaplica, e a aplicação é idempotente.
+5. A aplicação trava a conta (`FOR NO KEY UPDATE`) antes de ler a cobrança, e o status só avança. Por isso `CONFIRMED` seguido de `RECEIVED`, o evento repetido e o `OVERDUE` que chega depois do pagamento estendem o período **uma vez só** e nunca desfazem um pagamento.
+6. Eventos `INVOICE_*` (nota fiscal) seguem o mesmo caminho: o job relê a nota.
+
+Nada vai ao log além da operação, do status HTTP e dos códigos de erro. Nenhum CPF/CNPJ, e-mail, nome nem corpo do Asaas.
+
+### Renovação (todo dia, 07:00 de Brasília)
+
+`renovacao.ts`, job agendado em `src/worker/cobranca.ts` (`0 7 * * *`, fuso `America/Sao_Paulo`). A cobrança do período seguinte nasce **10 dias antes** do fim do período (`ANTECEDENCIA_DA_RENOVACAO_DIAS`), para PIX, boleto e anual no cartão, e a nutricionista recebe o e-mail `cobranca_gerada`. Regras:
+- Só cria se não houver cobrança `periodo` aberta (nunca cobrar duas vezes o mesmo período).
+- Conta `ativa` sem ciclo (marcada pela admin) nunca é cobrada (Decisão 21).
+- Troca agendada (descer de plano, mudar ciclo ou forma) é aplicada aqui. Descer que não cabe (por exemplo, mais de 30 pacientes ativos no Essencial) gera o aviso `troca_nao_aplicada`; a cobrança sai pelo plano atual e a renovação reconfere todo dia até o vencimento (Decisão 14).
+- O anual no cartão é uma cobrança parcelada em até 3x, sem acréscimo, criada a cada ano (Decisão 3).
+- A criação que estoura o prazo fica `criando`; a conciliação a acha pela referência (`cobrancas.id`).
+
+### Conciliação (de hora em hora, aos :30)
+
+`conciliacao.ts`, job `30 * * * *`. Roda também às 07:30, **antes do motor das 08:00**. Nada depende só do webhook. Por consultório:
+1. `criando` com mais de 10 minutos é procurada no Asaas pela referência; sem nada e com mais de 30 minutos, vira `falhou`.
+2. As cobranças da assinatura do cartão são aplicadas uma a uma; a `agendada` vira `pendente` na data.
+3. A assinatura do Asaas de quem cancelou a renovação, ou está fora de `ativa` e `em_atraso`, é apagada (uma assinatura viva por consultório, Decisão 27).
+4. Cada cobrança `agendada`, `pendente` ou `vencida` é relida e aplicada.
+5. A `diferenca` aberta é cancelada depois do vencimento mais 3 dias úteis.
+6. A nota fiscal que ficou parada há mais de 1 hora volta à fila.
+
+Fora dos consultórios: os eventos do webhook parados há mais de 1 hora voltam à fila `asaas-evento`, e os com mais de 90 dias são apagados (Decisão 25).
+
+### Proporcional da troca de plano
+
+Subir de plano vale quando a **diferença** é paga: uma cobrança avulsa do tipo `diferenca`, à vista no PIX e no boleto, até 3x no cartão, vencendo em hoje + 3 dias. Fórmula (`diferencaProporcional`, em dias corridos, centavos, arredondada **para baixo**):
+
+`(preço do plano novo − preço do atual) × dias que restam ÷ dias do período`
+
+Os dias do período vão do **início gravado** (`assinatura_periodo_inicio`) ao fim, e não do "fim menos um ciclo", que erraria quando o fim cai no último dia do mês. Resultado 0 quando o plano novo não é maior ou quando não sobra dia. Diferença abaixo de R$ 5,00 (`VALOR_MINIMO_COBRANCA_CENTAVOS = 500`; a confirmar no sandbox) sobe na hora, sem cobrança. Valores que os testes fixam (`regras/periodo.test.ts`):
+
+| Troca | Ciclo | Período (início → fim) | Hoje | Dias que restam / do período | Diferença |
+|---|---|---|---|---|---|
+| Essencial → Consultório | mensal | 31/01/2027 → 28/02/2027 | 14/02/2027 | 14 / 28 | R$ 20,00 |
+| Essencial → Consultório | mensal | 28/01/2027 → 28/02/2027 | 14/02/2027 | 14 / 31 | R$ 18,06 |
+| Consultório → Completo | mensal | 10/02/2028 → 10/03/2028 (ano bissexto) | 25/02/2028 | 14 / 29 | R$ 24,13 |
+| Essencial → Consultório | anual | 01/03/2027 → 01/03/2028 (366 dias) | 01/09/2027 | 182 / 366 | R$ 198,90 |
+| Essencial → Consultório | mensal | 15/12/2026 → 15/01/2027 | 31/12/2026 | 15 / 31 | R$ 19,35 |
+| Completo → Essencial | qualquer | qualquer | qualquer | | R$ 0 (descer só na renovação) |
+| qualquer subida | qualquer | no último dia (hoje = fim) | | 0 | R$ 0 |
+
+Não há troca com qualquer cobrança aberta (Decisão 11); a `agendada` da assinatura do cartão não conta. Descer, mudar o ciclo e mudar a forma de pagamento valem **só na renovação**; descer só se couber (Essencial com até 30 pacientes ativos; sair do Completo exige recepção desativada).
+
+### Dias úteis e compensação do boleto
+
+`regras/dias-uteis.ts`. Dia útil é segunda a sexta fora dos feriados bancários nacionais: 01/01, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11, 25/12 e 31/12, mais Carnaval (segunda e terça), Sexta-feira Santa e Corpus Christi, calculados pela Páscoa do ano (`pascoa`, algoritmo de Meeus/Jones/Butcher). Feriado municipal não entra (a compensação conta um dia a menos nesse caso).
+
+Com um boleto emitido e ainda no prazo, o bloqueio espera o **vencimento mais 3 dias úteis** (`DIAS_UTEIS_DE_COMPENSACAO`). `compensacao.ts` pega o maior vencimento entre os boletos `pendente` ou `vencida` do consultório; o motor da E2 passa o resultado como `compensacaoAte` à máquina de estados, e a transição bloqueante simplesmente não acontece até lá (não conta como "segurada pelo modo só avisa"). Exemplo: boleto vencendo na sexta 05/02/2027, véspera do Carnaval, só permite bloquear depois de 12/02/2027. A tolerância de 7 dias do atraso conta a partir do vencimento (E2).
+
+### A cobrança `agendada` da assinatura do cartão
+
+O mensal no cartão é uma **assinatura do Asaas**, que debita sozinha. O Asaas cria cada cobrança da assinatura 40 dias antes do vencimento, então há sempre duas abertas ao mesmo tempo. A que ainda não é devida fica `agendada` (Decisão 26): o vencimento é depois do fim do período pago **ou** a mais de 10 dias de hoje. Ela fica fora do índice `cobrancas_uma_aberta` e fora da regra "nenhuma troca com cobrança aberta", e a conciliação a promove a `pendente` quando entra nos 10 dias. `agendada` só existe com `asaas_assinatura_id` (CHECK `cobrancas_agendada_da_assinatura`). O cartão em si é digitado **na fatura do Asaas** (`invoiceUrl`): o NutriDeby nunca vê número de cartão (Decisão 1). Cobrança de uma assinatura antiga do mesmo cliente é registrada como `duplicidade`.
+
+### Nota fiscal
+
+A cada pagamento, o worker agenda a nota de serviço no Asaas (`POST /v3/invoices` com `payment`, job `asaas-nota`), com os dados fiscais da seção "Nota fiscal" do admin (`cobranca_config`, colunas `nf_*`). Sem eles preenchidos, a cobrança real não liga (spec §12.12). O webhook `INVOICE_*` só avisa; `nota-fiscal.ts` relê a nota e grava `nota_status` (`agendada`, `autorizada`, `erro`, `cancelada`), `nota_asaas_id` e `nota_url` na cobrança. A nutricionista vê o link no histórico de `/conta/pagamento`. Não usamos a configuração automática do painel do Asaas, que não cobre cobrança avulsa (Decisão 20).
+
+### Liberação: sandbox só para consultórios de teste
+
+`ASAAS_AMBIENTE` é `sandbox` ou `producao`, e a chave precisa do prefixo do ambiente (`$aact_hmlg_` ou `$aact_prod_`); chave errada derruba o boot com o **nome** da variável, nunca o valor. `ASAAS_BASE_TESTE` (o simulador do E2E) é recusada em produção. Cada cliente e cada cobrança guardam o ambiente, e nada de um ambiente é lido no outro (Decisão 19).
+
+O sandbox pode rodar no servidor de produção, para testar a entrega dos webhooks no domínio real. Nesse caso (Decisão 28), `pagamentoLiberado` só abre `/conta/pagamento`, e os jobs só agem, para os consultórios da lista `cobranca_config.consultorios_de_teste`, que a admin define na seção Cobrança. Os outros veem "O pagamento pelo NutriDeby está indisponível no momento." e o link "Pagar ou trocar de plano" some. Assim nenhum CPF/CNPJ de cliente real vai ao sandbox. Na troca para `producao`, a lista é ignorada e a admin a esvazia. `ligarCobranca` recusa o sandbox.
+
+**O que o CI não prova** (a confirmar no sandbox, Task 11 do plano): se as mensalidades seguintes do cartão são debitadas sozinhas, se o e-mail da nota continua saindo com as notificações do Asaas desligadas, o valor mínimo de cobrança, o comportamento do boleto cancelado e os nomes de alguns status. Eles estão marcados no plano.
+
+**Glossário e índice:** termos novos (cobrança, diferença, agendada, conciliação) no [README](README.md).
