@@ -1198,6 +1198,20 @@
       "when": 1798587941327,
       "tag": "0170_planos_gatilhos",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798634201426,
+      "tag": "0171_perpetual_multiple_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798634209679,
+      "tag": "0172_assinatura_motor",
+      "breakpoints": true
     }
   ]
 }

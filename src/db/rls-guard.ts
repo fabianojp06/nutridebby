@@ -144,6 +144,9 @@ export const STAFF_ONLY: Record<string, string> = {
   listas_substituicao: 'Plano 19: biblioteca do consultório; o paciente nunca vê',
   listas_substituicao_grupos: 'Plano 19: biblioteca do consultório; o paciente nunca vê',
   listas_substituicao_itens: 'Plano 19: biblioteca do consultório; o paciente nunca vê',
+  assinatura_avisos: 'Planos e Cobrança E2-01: avisos do ciclo da assinatura do consultório — escritos só pelo motor (worker, gatilho assinatura_avisos_do_worker, 0172); o paciente nunca vê',
+  assinatura_historico: 'Planos e Cobrança E2-01: o que o motor fez em cada consultório (fonte do resumo aos admins) — escrito só pelo worker (assinatura_historico_do_worker, 0172); o paciente nunca vê',
+  exportacoes_consultorio: 'Planos e Cobrança E2-01: pedidos da exportação completa do consultório — só a nutricionista pede e o worker gera (exportacoes_consultorio_regras, 0172); o paciente nunca vê',
 };
 
 export async function findStaffOnlyViolations(db: Pool | PoolClient): Promise<RlsViolation[]> {
@@ -618,8 +621,15 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_tenants_agenda_da_equipe: { decisao: 'recusa', motivo: 'Plano 23 (RN-420): só nutri muda a chave dos pedidos; e tenants_so_nutri' },
   app_tenants_ia_nutri_da_equipe: { decisao: 'recusa', motivo: 'o ramo da equipe deixa a recepção passar; tenants_so_nutri, que dispara depois (ordem alfabética), recusa o UPDATE' },
   app_tenants_interruptores_da_admin: { decisao: 'recusa', motivo: 'só fora de contexto (admin)' },
-  app_tenants_assinatura_da_admin: { decisao: 'recusa', motivo: 'Planos e Cobrança E1-01: plano e assinatura só pela admin (contexto vazio) e pelo worker' },
-  app_patients_limite_do_plano: { decisao: 'sem mudança', motivo: 'Planos e Cobrança E1-01: o limite do Essencial vale igual para a recepção; ela vê todo paciente ativo, então a contagem é a mesma da nutricionista' },
+  app_tenants_assinatura_da_admin: { decisao: 'recusa', motivo: 'Planos e Cobrança E1-01/E2-01: plano e assinatura (e as colunas do ciclo) só pela admin (contexto vazio), e o worker só com o marcador do motor (app.assinatura_motor); a recepção recebe 42501' },
+  app_patients_limite_do_plano: { decisao: 'sem mudança', motivo: 'Planos e Cobrança E1-01/E2-01: o limite do Essencial vale igual para a recepção; ela vê todo paciente ativo, então a contagem é a mesma da nutricionista; a trava por consultório é tomada sempre que o paciente fica ativo, antes de ler o plano (0172)' },
+  // Planos e Cobrança E2-01 (0172): as tabelas do motor e a contagem para a admin
+  app_assinatura_avisos_do_worker: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: assinatura_avisos negada à recepção (recepcao_negada); o gatilho devolve NEW para ela e só o worker insere' },
+  app_assinatura_historico_do_worker: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: assinatura_historico negada à recepção (recepcao_negada); o gatilho devolve NEW para ela e só o worker insere' },
+  app_assinatura_resumos_do_worker: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: assinatura_resumos (sem tenant_id) só pelo worker; toda outra sessão, inclusive a recepção, 42501' },
+  app_exportacoes_consultorio_regras: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: exportacoes_consultorio negada à recepção (recepcao_negada); o gatilho devolve NEW para ela e só a nutri pede e o worker gera' },
+  app_cobranca_config_da_admin: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: cobranca_config só muda fora de contexto (admin); toda sessão com papel, 42501' },
+  app_pacientes_ativos_do_tenant: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: SECURITY DEFINER (molde 0083), só o contexto vazio e o worker; a recepção recebe 42501' },
   app_tenants_por_sessao: { decisao: 'recusa', motivo: 'INSERT/DELETE recusados a toda sessão; o UPDATE da recepção, por tenants_so_nutri' },
   // T5b (bloco 4 e 5 da rls_recepcao)
   app_patients_da_recepcao: { decisao: 'só recepcao', motivo: 'RN-508, RE-D41: lista branca das colunas de patients' },

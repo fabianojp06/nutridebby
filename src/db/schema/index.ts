@@ -26,3 +26,4 @@ export * from './avaliacao-fisica';
 export * from './site';
 export * from './biblioteca-plano';
 export * from './nps';
+export * from './assinatura';
