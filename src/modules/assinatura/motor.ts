@@ -67,7 +67,12 @@ function prazoDoEstado(s: SituacaoDoCiclo, hoje: string): string {
   return formatarData(ultimoDiaDoEstado(s) ?? hoje);
 }
 
-const caminhoDoAviso = (estado: EstadoAssinatura) => (estado === 'so_exportar' || estado === 'encerrada' ? EXPORTACAO_COMPLETA_PATH : '/painel/configuracoes/plano');
+/**
+ * A página do botão do aviso: Plano e cobrança (teste, atraso) ou a exportação (só exportar). Na conta encerrada, nenhuma
+ * (E2-09, revisão): o acesso está fechado (a sessão vai a /indisponivel e o login é recusado), e o e-mail vai sem botão.
+ */
+const caminhoDoAviso = (estado: EstadoAssinatura): string | null =>
+  estado === 'encerrada' ? null : estado === 'so_exportar' ? EXPORTACAO_COMPLETA_PATH : '/painel/configuracoes/plano';
 
 type Conta = { id: string; nome: string };
 
@@ -179,8 +184,9 @@ async function processarConta(
         const para = await emailsDaNutri(tx, conta.id);
         for (const e of envios) {
           const ate = prazoDoEstado(e.situacao, hoje);
-          const link = urlDoApp(appUrl, caminhoDoAviso(e.situacao.estado));
-          for (const email of para) await enfileirar({ tipo: 'assinatura_aviso', para: email, aviso: e.aviso, consultorio: conta.nome, ate, link }, tx);
+          const caminho = caminhoDoAviso(e.situacao.estado);
+          const link = caminho ? { link: urlDoApp(appUrl, caminho) } : {};
+          for (const email of para) await enfileirar({ tipo: 'assinatura_aviso', para: email, aviso: e.aviso, consultorio: conta.nome, ate, ...link }, tx);
         }
         d.avisos = envios.length;
       }

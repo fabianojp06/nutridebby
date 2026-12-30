@@ -319,6 +319,9 @@ describe('conta encerrada: inventário aos admins, sem eliminar nada (E2-07)', (
     expect(cx.enviados.filter((m) => m.tipo === 'assinatura_aviso')).toEqual([
       expect.objectContaining({ para: E.email, aviso: 'encerrada_0', consultorio: E.nome }),
     ]);
+    // E2-09 (revisão, rev1 nº6): a conta encerrada não abre nada (sessão em /indisponivel, login recusado): o aviso vai sem botão
+    const encerrada = cx.enviados.find((m) => m.tipo === 'assinatura_aviso' && m.aviso === 'encerrada_0');
+    expect(encerrada).not.toHaveProperty('link');
     // nenhum dado de paciente no e-mail
     expect(JSON.stringify(cx.enviados)).not.toContain(NOME_SECRETO);
 

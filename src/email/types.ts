@@ -151,9 +151,10 @@ export type EmailMessage =
   /**
    * Planos e Cobrança, Entrega 2 (E2-02/E2-03): o aviso do ciclo à nutricionista (um por tipo e ciclo, `assinatura_avisos`).
    * `consultorio` = nome de exibição; `ate` = dd/mm/aaaa do prazo do estado; `link` = Plano e cobrança ou a exportação
-   * completa. Os textos ficam em `MSG_ASSINATURA` (`src/modules/assinatura/textos.ts`). Sem dado de paciente.
+   * completa; sem `link` (o `encerrada_0`: a conta encerrada não abre página nenhuma, E2-09), o e-mail vai sem botão. Os
+   * textos ficam em `MSG_ASSINATURA` (`src/modules/assinatura/textos.ts`). Sem dado de paciente.
    */
-  | { tipo: 'assinatura_aviso'; para: string; aviso: TipoDeAviso; consultorio: string; ate: string; link: string }
+  | { tipo: 'assinatura_aviso'; para: string; aviso: TipoDeAviso; consultorio: string; ate: string; link?: string }
   /**
    * E2-04: o resumo diário aos admins, montado do que o motor gravou (`assinatura_historico`). Só o nome do consultório e o
    * estado; `data` = dd/mm/aaaa em Brasília.

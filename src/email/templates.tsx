@@ -570,7 +570,7 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
     case 'assinatura_aviso': {
       const a = MSG_ASSINATURA.avisos[msg.aviso];
       const linhas = [preencher(a.frase, { consultorio: msg.consultorio, ate: msg.ate })];
-      return simples(a.assunto, linhas, { href: msg.link, rotulo: 'Abrir o NutriDeby' }, a.guarda ? [MSG_ASSINATURA.fraseDaGuarda] : []);
+      return simples(a.assunto, linhas, msg.link ? { href: msg.link, rotulo: 'Abrir o NutriDeby' } : undefined, a.guarda ? [MSG_ASSINATURA.fraseDaGuarda] : []);
     }
     case 'resumo_assinaturas': {
       const secoes: string[] = [];

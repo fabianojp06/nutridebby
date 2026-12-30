@@ -530,6 +530,14 @@ describe('e-mails da assinatura (Planos e Cobrança, Entrega 2, E2-02)', () => {
       expect(r.text).toContain('https://x.dev/painel/configuracoes/plano');
     }
   });
+  it('(E2-09) assinatura_aviso sem link (encerrada_0): sem botão nem link de reserva, e nada indefinido', () => {
+    const r = renderEmail({ tipo: 'assinatura_aviso', para: 'n@x.dev', aviso: 'encerrada_0', consultorio: 'Consultório Debby', ate: '20/03/2027' });
+    semIndefinido(r);
+    expect(r.text).toContain('Consultório Debby');
+    expect(r.text).not.toContain('Abrir o NutriDeby');
+    expect(r.html).not.toContain('Abrir o NutriDeby');
+    expect(r.html).not.toContain('href=');
+  });
   it('resumo_assinaturas: com as quatro listas e vazio', () => {
     const cheio = renderEmail({
       tipo: 'resumo_assinaturas',
