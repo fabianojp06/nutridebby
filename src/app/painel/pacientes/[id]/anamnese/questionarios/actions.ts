@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
-import { exigirRecurso } from '@/modules/planos/recursos';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { cancelarEnvio, EnvioError, EnvioNaoEncontradoError, enviarQuestionario, reenviar } from '@/modules/questionarios/envios';
 import { codigoDoErro } from './avisos';
@@ -27,7 +28,8 @@ function naoEncontrado(e: unknown): never {
 export async function enviarQuestionarioAction(patientId: string, consultaId: string | null, _prev: EnviarState, formData: FormData): Promise<EnviarState> {
   const volta = consultaId ? daConsulta(consultaId) : daFicha(patientId);
   const { ctx, tenant } = await requireNutri(volta);
-  exigirRecurso(tenant, 'questionarios_pre_consulta');
+  // fora do plano (a aba aberta antes da troca): o aviso do plano no formulário, nunca a página de erro
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return { erros: { geral: TEXTO_FORA_DO_PLANO_API }, envio: Date.now() };
   try {
     await enviarQuestionario(ctx, patientId, { modeloId: String(formData.get('modeloId') ?? ''), appointmentId: consultaId ?? String(formData.get('appointmentId') ?? '') });
   } catch (e) {
@@ -63,7 +65,7 @@ export async function cancelarEnvioAction(patientId: string, envioId: string, co
 export async function reenviarAction(patientId: string, envioId: string, consultaId: string | null): Promise<void> {
   const volta = consultaId ? daConsulta(consultaId) : `${daFicha(patientId)}/${envioId}`;
   const { ctx, tenant } = await requireNutri(volta);
-  exigirRecurso(tenant, 'questionarios_pre_consulta');
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) redirect(volta); // a página mostra o convite do plano
   let erro: string | null = null;
   let ligadoAConsulta = false;
   try {

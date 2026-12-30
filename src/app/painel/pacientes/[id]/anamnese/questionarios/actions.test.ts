@@ -24,7 +24,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const { enviarQuestionarioAction, reenviarAction } = await import('./actions');
-const { RecursoForaDoPlano } = await import('@/modules/planos/recursos');
+const { TEXTO_FORA_DO_PLANO_API } = await import('@/modules/planos/catalogo');
 const { closeDb } = await import('@/db/client');
 const { appointments, questionarioEnvios } = await import('@/db/schema');
 const { withTenant } = await import('@/db/tenant');
@@ -88,8 +88,9 @@ describe('plano do consultório (Planos e Cobrança, E1-03)', () => {
     const antes = (await envios(T, p)).length;
     const form = new FormData();
     form.set('modeloId', m.id);
-    await expect(enviarQuestionarioAction(p, c, {}, form)).rejects.toBeInstanceOf(RecursoForaDoPlano);
-    await expect(reenviarAction(p, envioId, c)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    // a aba aberta antes da troca de plano recebe o aviso do plano (nunca a página de erro)
+    expect((await enviarQuestionarioAction(p, c, {}, form)).erros).toEqual({ geral: TEXTO_FORA_DO_PLANO_API });
+    await expect(reenviarAction(p, envioId, c)).rejects.toThrow(`redirect /painel/agenda/consultas/${c}`);
     expect(await envios(T, p)).toHaveLength(antes);
   });
 });

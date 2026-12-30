@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { ModeloState } from '@/app/painel/anamnese/modelos/actions';
 import { requireNutri } from '@/lib/tenant-session';
-import { exigirRecurso } from '@/modules/planos/recursos';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { podeUsar } from '@/modules/planos/recursos';
 import { arquivarQuestionario, configurarEnvioAutomatico, QuestionarioError, salvarQuestionario } from '@/modules/questionarios/modelos';
 
 const LISTA = '/painel/questionarios';
@@ -12,7 +13,7 @@ const LISTA = '/painel/questionarios';
 /** US-520: o editor manda o modelo inteiro em JSON (com o "Texto de abertura"); o módulo valida tudo de novo. */
 export async function salvarQuestionarioAction(id: string | null, _prev: ModeloState, formData: FormData): Promise<ModeloState> {
   const { ctx, tenant } = await requireNutri(id ? `${LISTA}/${id}` : `${LISTA}/novo`);
-  exigirRecurso(tenant, 'questionarios_pre_consulta');
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return { erros: { geral: TEXTO_FORA_DO_PLANO_API } }; // a aba aberta antes da troca de plano
   let modelo: { nome?: unknown; perguntas?: unknown; introducao?: unknown } = {};
   try {
     modelo = JSON.parse(String(formData.get('modelo') ?? '{}'));
@@ -41,7 +42,7 @@ export type EnvioAutomaticoState = { erros?: Record<string, string> };
 export async function configurarEnvioAutomaticoAction(_prev: EnvioAutomaticoState, formData: FormData): Promise<EnvioAutomaticoState> {
   const { ctx, tenant } = await requireNutri(LISTA);
   // desligar o envio automático continua liberado (só encerra); ligar exige o recurso
-  if (formData.get('ligado') === 'sim') exigirRecurso(tenant, 'questionarios_pre_consulta');
+  if (formData.get('ligado') === 'sim' && !podeUsar(tenant, 'questionarios_pre_consulta')) return { erros: { geral: TEXTO_FORA_DO_PLANO_API } };
   const quando = formData.get('quando');
   const dias = String(formData.get('dias') ?? '');
   try {
