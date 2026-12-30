@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cpfDeTeste, hostDoBanco, manhaDeBrasilia, recusaDoAmbiente } from '../scripts/cobranca-sandbox';
 
-const OK = { DATABASE_URL: 'postgres://u:s@127.0.0.1:54329/nutri', ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: 'chave-so-de-teste', ASAAS_WEBHOOK_TOKEN: 'token-so-de-teste' };
+const OK = { DATABASE_URL: 'postgres://u:s@127.0.0.1:54329/nutri', ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: '$aact_hmlg_chave-so-de-teste', ASAAS_WEBHOOK_TOKEN: 'token-so-de-teste-com-32-caracteres!' };
 
 describe('cobranca-sandbox: as recusas do ambiente', () => {
   it('aceita o banco local com o sandbox e a chave', () => {
@@ -21,6 +21,12 @@ describe('cobranca-sandbox: as recusas do ambiente', () => {
 
   it('recusa sem o token do webhook, antes de criar qualquer coisa no sandbox (a parte 1 passa o pagamento pelo webhook local)', () => {
     expect(recusaDoAmbiente({ ...OK, ASAAS_WEBHOOK_TOKEN: undefined })).toMatch(/ASAAS_WEBHOOK_TOKEN/);
+  });
+
+  it('recusa a chave que não é do sandbox ($aact_hmlg_) e o token do webhook com menos de 32 caracteres (o app recusaria)', () => {
+    expect(recusaDoAmbiente({ ...OK, ASAAS_API_KEY: '$aact_prod_outra' })).toMatch(/ASAAS_API_KEY/);
+    expect(recusaDoAmbiente({ ...OK, ASAAS_WEBHOOK_TOKEN: 'curto-demais-18chr' })).toMatch(/32/);
+    expect(recusaDoAmbiente({ ...OK, ASAAS_WEBHOOK_TOKEN: 'curto-demais-18chr' })).not.toContain('curto');
   });
 
   it('recusa sem a chave, com o simulador (ASAAS_BASE_TESTE) e em produção', () => {

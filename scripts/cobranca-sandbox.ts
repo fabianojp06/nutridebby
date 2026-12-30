@@ -45,8 +45,10 @@ export function recusaDoAmbiente(env: Record<string, string | undefined>): strin
   if (!host || !HOSTS_LOCAIS.has(host)) return 'Recusado: DATABASE_URL precisa apontar para 127.0.0.1 ou localhost (só o banco do dev).';
   if (env.ASAAS_AMBIENTE !== 'sandbox') return 'Recusado: ASAAS_AMBIENTE precisa ser sandbox.';
   if (!env.ASAAS_API_KEY) return 'Recusado: falta ASAAS_API_KEY (a chave do sandbox, no ambiente do dev).';
+  if (!env.ASAAS_API_KEY.startsWith('$aact_hmlg_')) return 'Recusado: ASAAS_API_KEY não é a chave do sandbox (ela começa com $aact_hmlg_; confira as aspas simples no .env.local).';
   // a parte 1 aplica o pagamento pelo webhook local: sem o token ele responde 404 e o roteiro pararia no meio, com dados já no sandbox
   if (!env.ASAAS_WEBHOOK_TOKEN) return 'Recusado: falta ASAAS_WEBHOOK_TOKEN (qualquer texto aleatório de 32+ caracteres, no ambiente do dev).';
+  if (env.ASAAS_WEBHOOK_TOKEN.length < 32) return 'Recusado: ASAAS_WEBHOOK_TOKEN precisa de pelo menos 32 caracteres (gere com openssl rand -base64 48).';
   if (env.ASAAS_BASE_TESTE) return 'Recusado: ASAAS_BASE_TESTE aponta para o simulador; este roteiro é só contra o sandbox de verdade.';
   if (env.NODE_ENV === 'production') return 'Recusado: NODE_ENV=production.';
   return null;
