@@ -22,7 +22,7 @@ import { getWorkerEnv } from '@/env';
 import { logger, nomeDoErro } from '@/lib/logger';
 import { urlDoApp } from '@/lib/url-do-app';
 import { emailsDaNutri } from '@/modules/agenda/aviso-nutri';
-import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
+import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import { lerConfigDaCobranca } from '@/modules/plataforma/cobranca';
 import { emailsDosAdmins } from '@/modules/plataforma/monitoramento';
@@ -31,13 +31,10 @@ import { inventarioDoConsultorio } from './inventario';
 import {
   avisoDeEntrada,
   bloqueioLiberado,
-  DIAS_DE_EXPORTACAO,
-  DIAS_DE_TOLERANCIA,
-  DIAS_DO_TESTE,
-  diaDoCiclo,
   FUSO_DA_COBRANCA,
   proximoPasso,
   referenciaDoAviso,
+  ultimoDiaDoEstado,
   type SituacaoDoCiclo,
   type TipoDeAviso,
 } from './maquina';
@@ -65,14 +62,9 @@ export async function ligarMarcadorDoMotor(tx: Tx): Promise<void> {
   await tx.execute(sql`select set_config('app.assinatura_motor', 'on', true)`);
 }
 
-/**
- * O último dia do estado (dd/mm/aaaa), para o "{ate}" do aviso: o dia 30 do teste, o dia 7 do atraso (o "só exportar" vem
- * no dia 8) e o dia 29 do "só exportar" (a conta é encerrada no dia 30). Na conta encerrada, o próprio dia.
- */
+/** O último dia do estado (dd/mm/aaaa), para o "{ate}" do aviso (`ultimoDiaDoEstado`); na conta encerrada, o próprio dia. */
 function prazoDoEstado(s: SituacaoDoCiclo, hoje: string): string {
-  const ultimo: Partial<Record<EstadoAssinatura, number>> = { teste: DIAS_DO_TESTE, em_atraso: DIAS_DE_TOLERANCIA, so_exportar: DIAS_DE_EXPORTACAO - 1 };
-  const n = ultimo[s.estado];
-  return formatarData(n === undefined ? hoje : somarDias(hoje, n - diaDoCiclo(s, hoje)));
+  return formatarData(ultimoDiaDoEstado(s) ?? hoje);
 }
 
 const caminhoDoAviso = (estado: EstadoAssinatura) => (estado === 'so_exportar' || estado === 'encerrada' ? EXPORTACAO_COMPLETA_PATH : '/painel/configuracoes/plano');

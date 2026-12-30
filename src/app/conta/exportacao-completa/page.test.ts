@@ -40,12 +40,12 @@ describe('/conta/exportacao-completa (E2-06)', () => {
     expect(requireNutri).toHaveBeenLastCalledWith(EXPORTACAO_COMPLETA_PATH, { permitirDpaPendente: true });
   });
 
-  it('em "só exportar": o aviso com o dia 30 do estado antes do texto, o botão e nenhum "Voltar ao painel"', async () => {
+  it('em "só exportar": o aviso com o dia 29 do estado (a conta é encerrada no dia 30, E2-09) antes do texto, o botão e nenhum "Voltar ao painel"', async () => {
     sessao('so_exportar');
     const h = await html();
     const t = texto(h);
     expect(h).toMatch(/<h1[^>]*>Exportação completa do consultório<\/h1>/);
-    const aviso = 'O acesso ao NutriDeby está limitado à exportação dos dados até 29/01/2027.';
+    const aviso = 'O acesso ao NutriDeby está limitado à exportação dos dados até 28/01/2027.';
     const normal = 'Baixe de uma vez os dados de todos os pacientes, a agenda e o financeiro. Os arquivos ficam disponíveis por 7 dias.';
     expect(t).toContain(aviso);
     expect(t.indexOf(aviso)).toBeLessThan(t.indexOf(normal));
@@ -84,5 +84,15 @@ describe('/conta/exportacao-completa (E2-06)', () => {
     expect(t).toContain('2 KB');
     expect(t).toContain('3 MB');
     expect(t).toContain('06/01/2027');
+  });
+
+  it('(E2-09) em "só exportar", o "Disponíveis até" não passa do último dia do estado', async () => {
+    sessao('so_exportar', new Date('2026-12-05T15:00:00Z')); // último dia: 03/01/2027
+    ultima.mockResolvedValue({ id: ID, status: 'pronta', expiraEm: new Date('2027-01-06T15:00:00Z'), arquivos: [{ nome: 'agenda.csv', bytes: 2048 }] });
+    const t = texto(await html());
+    expect(t).toContain('Disponíveis até 03/01/2027.');
+    expect(t).not.toContain('06/01/2027');
+    sessao('ativa');
+    expect(texto(await html())).toContain('Disponíveis até 06/01/2027.');
   });
 });

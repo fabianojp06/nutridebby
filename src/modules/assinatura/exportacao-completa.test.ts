@@ -147,6 +147,17 @@ describe('gerarExportacaoCompleta (E2-06)', () => {
     expect(await ultimaExportacaoCompleta(T.ctx, { db: app.db, now })).toEqual({ id, status: 'pronta', arquivos: p.arquivos, expiraEm: p.expiraEm });
   });
 
+  it('(E2-09) em "só exportar" perto do fim, o "válido até" do e-mail é o último dia do estado, não o dia da expiração', async () => {
+    const T = await novoTenant(app.db);
+    // estado desde 05/12/2026: o último dia é 03/01/2027 (a conta é encerrada no dia 30, 04/01); a expiração seria 06/01
+    await assinatura(T, { assinaturaEstado: 'so_exportar', assinaturaEstadoEm: new Date('2026-12-05T15:00:00Z') });
+    await novoPaciente(app.db, T.ctx, { nome: 'Ana Souza' });
+    const id = await pedirExportacaoCompleta(T.ctx, { db: app.db, now });
+    const e = emails();
+    expect(await gerarExportacaoCompleta({ tenantId: T.tenantId, exportacaoId: id }, deps({ enfileirar: e.enfileirar }))).toBe('pronta');
+    expect(e.enviados).toEqual([expect.objectContaining({ tipo: 'exportacao_consultorio_pronta', validoAte: '03/01/2027' })]);
+  });
+
   it('o ZIP do paciente é o da exportação da equipe (zipDoPaciente)', async () => {
     const T = await novoTenant(app.db);
     const ana = await novoPaciente(app.db, T.ctx, { nome: 'Ana Souza' });

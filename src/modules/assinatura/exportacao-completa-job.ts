@@ -15,7 +15,7 @@ import { ROTULO_STATUS } from '@/modules/agenda/status';
 import { celulaTexto } from '@/modules/financeiro/csv';
 import { lancamentosDoConsultorio } from '@/modules/financeiro/titular';
 import { zipDoPaciente } from '@/modules/pacientes/exportacao-job';
-import { formatarData, formatarDataNoFuso, hojeNoFuso } from '@/modules/pacientes/datas';
+import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import type { renderizarProntuario } from '@/modules/pacientes/prontuario-pdf';
 import { motivoDoErro, resolverCaminho } from '@/modules/plataforma/armazenamento';
 import { buscarTenant, getAcessoDoConsultorio, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
@@ -27,7 +27,7 @@ import {
   pastaDaExportacao,
   type ArquivoDaExportacao,
 } from './exportacao-completa';
-import { FUSO_DA_COBRANCA } from './maquina';
+import { ultimoDiaDaExportacao, type SituacaoDoCiclo } from './maquina';
 
 /**
  * E2-06: a geração da exportação completa do consultório (job `exportacao-consultorio`, só no worker: importa o PDF do
@@ -176,6 +176,10 @@ export async function gerarExportacaoCompleta(
   try {
     const tenant = await buscarTenant(db, data.tenantId);
     const fuso = tenant?.fuso ?? 'America/Sao_Paulo';
+    const situacao: SituacaoDoCiclo | null =
+      tenant?.assinaturaEstado === 'so_exportar' && tenant.assinaturaEstadoEm
+        ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null }
+        : null;
     const pasta = resolverCaminho(deps.dataDir, pastaDaExportacao(data.tenantId, data.exportacaoId));
     await mkdir(pasta, { recursive: true });
 
@@ -251,7 +255,8 @@ export async function gerarExportacaoCompleta(
               tipo: 'exportacao_consultorio_pronta',
               para: quem.email,
               link: urlDoApp(appUrl, EXPORTACAO_COMPLETA_PATH),
-              validoAte: formatarDataNoFuso(expiraEm, FUSO_DA_COBRANCA),
+              // no "só exportar", não passa do último dia do estado (a conta é encerrada no dia 30, E2-09)
+              validoAte: formatarData(ultimoDiaDaExportacao(expiraEm, situacao)),
             },
             tx,
           );

@@ -6,9 +6,9 @@ import { formatarBytes } from '@/lib/format';
 import { requireNutri } from '@/lib/tenant-session';
 import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
 import { ultimaExportacaoCompleta } from '@/modules/assinatura/exportacao-completa';
-import { DIAS_DE_EXPORTACAO, FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
+import { ultimoDiaDaExportacao, ultimoDiaDoEstado, type SituacaoDoCiclo } from '@/modules/assinatura/maquina';
 import { FRASE_DA_GUARDA, MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
-import { formatarData, formatarDataNoFuso, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
+import { formatarData } from '@/modules/pacientes/datas';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { gerarExportacaoCompletaAction } from './actions';
 
@@ -26,8 +26,9 @@ const MSG_DA_PAGINA = {
 
 /**
  * E2-06 (spec §9): a exportação completa do consultório, fora do layout do painel (o layout levaria a conta em "só
- * exportar" para cá de novo). Abre com o DPA pendente. Em "só exportar", o aviso com o último dia (o 30º do estado) antes
- * do texto e sem o "Voltar ao painel"; com o acesso aberto, o link de volta. A lista: um link por arquivo, com o tamanho.
+ * exportar" para cá de novo). Abre com o DPA pendente. Em "só exportar", o aviso com o último dia (o 29º do estado: a conta
+ * é encerrada no dia 30, `ultimoDiaDoEstado`, E2-09) antes do texto e sem o "Voltar ao painel"; com o acesso aberto, o link
+ * de volta. A lista: um link por arquivo, com o tamanho; o "Disponíveis até" não passa do último dia do "só exportar".
  */
 export default async function ExportacaoCompletaPage({ searchParams }: PageProps<'/conta/exportacao-completa'>) {
   const { ctx, tenant, data } = await requireNutri(EXPORTACAO_COMPLETA_PATH, { permitirDpaPendente: true });
@@ -35,10 +36,10 @@ export default async function ExportacaoCompletaPage({ searchParams }: PageProps
   const acesso = acessoDoConsultorio(tenant);
   const ultima = await ultimaExportacaoCompleta(ctx);
   const tema = ehTema(data.user.tema) ? data.user.tema : 'sistema';
-  const ate =
-    acesso === 'so_exportar' && tenant.assinaturaEstadoEm
-      ? formatarData(somarDias(hojeNoFuso(FUSO_DA_COBRANCA, tenant.assinaturaEstadoEm), DIAS_DE_EXPORTACAO))
-      : null;
+  const soExportar: SituacaoDoCiclo | null =
+    acesso === 'so_exportar' && tenant.assinaturaEstadoEm ? { estado: 'so_exportar', estadoEm: tenant.assinaturaEstadoEm, periodoFim: null, cicloRef: null } : null;
+  const ultimoDia = soExportar ? ultimoDiaDoEstado(soExportar) : null;
+  const ate = ultimoDia ? formatarData(ultimoDia) : null;
   return (
     <div data-tema={tema} className="min-h-dvh bg-fundo font-sans text-texto">
       <main className="mx-auto max-w-lg space-y-4 p-6">
@@ -83,7 +84,7 @@ export default async function ExportacaoCompletaPage({ searchParams }: PageProps
             <h2 id="arquivos-da-exportacao" className="font-titulo text-lg font-semibold">
               {MSG_DA_PAGINA.arquivos}
             </h2>
-            {ultima.expiraEm && <p className="text-sm">{preencher(MSG_DA_PAGINA.validoAte, { data: formatarDataNoFuso(ultima.expiraEm, FUSO_DA_COBRANCA) })}</p>}
+            {ultima.expiraEm && <p className="text-sm">{preencher(MSG_DA_PAGINA.validoAte, { data: formatarData(ultimoDiaDaExportacao(ultima.expiraEm, soExportar)) })}</p>}
             <ul className="space-y-1">
               {ultima.arquivos.map((a) => (
                 <li key={a.nome}>

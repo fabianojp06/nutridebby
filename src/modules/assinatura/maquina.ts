@@ -46,6 +46,26 @@ export function diaDoCiclo(s: SituacaoDoCiclo, hoje: string): number {
   return diasEntre(inicio, hoje);
 }
 
+/**
+ * O último dia (AAAA-MM-DD, Brasília) em que a conta ainda está no estado: o dia 30 do teste, o dia 7 do atraso (o "só
+ * exportar" vem no dia 8) e o dia 29 do "só exportar" (a conta é encerrada no dia 30 às 08:00). Nos outros, nulo. Uma
+ * conta só: o "{ate}" dos avisos do motor e a página da exportação (E2-09, revisão).
+ */
+export function ultimoDiaDoEstado(s: SituacaoDoCiclo): string | null {
+  const ultimo: Partial<Record<EstadoAssinatura, number>> = { teste: DIAS_DO_TESTE, em_atraso: DIAS_DE_TOLERANCIA, so_exportar: DIAS_DE_EXPORTACAO - 1 };
+  const n = ultimo[s.estado];
+  if (n === undefined) return null;
+  const inicio = s.estado === 'em_atraso' && s.periodoFim ? s.periodoFim : dataDeEstado(s.estadoEm);
+  return somarDias(inicio, n);
+}
+
+/** O "disponíveis até" da exportação completa (AAAA-MM-DD): o dia da expiração, que no "só exportar" não passa do último dia do estado. */
+export function ultimoDiaDaExportacao(expiraEm: Date, s: SituacaoDoCiclo | null): string {
+  const dia = hojeNoFuso(FUSO_DA_COBRANCA, expiraEm);
+  const fim = s?.estado === 'so_exportar' ? ultimoDiaDoEstado(s) : null;
+  return fim !== null && fim < dia ? fim : dia;
+}
+
 /** Identifica o ciclo dos avisos: `cicloRef` quando gravado; senão o vencimento (atraso) ou a data de `estadoEm` em Brasília. */
 export function referenciaDoAviso(s: SituacaoDoCiclo): string {
   if (s.cicloRef) return s.cicloRef;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   avisoDeEntrada, bloqueioLiberado, diaDoCiclo, diasRestantesDoTeste, proximoPasso, referenciaDoAviso,
-  type SituacaoDoCiclo, type TipoDeAviso,
+  ultimoDiaDaExportacao, ultimoDiaDoEstado, type SituacaoDoCiclo, type TipoDeAviso,
 } from './maquina';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 
@@ -159,5 +159,32 @@ describe('diasRestantesDoTeste', () => {
   it('30 − dia, mínimo 0', () => {
     expect(diasRestantesDoTeste(EM, dia(18))).toBe(12);
     expect(diasRestantesDoTeste(EM, dia(45))).toBe(0);
+  });
+});
+
+// E2-09 (revisão, rev1 nº1 / rev2 nº3 / rev3 nº2): o último dia do estado, o mesmo para os e-mails do motor e a página da
+// exportação. O "só exportar" encerra no dia 30 às 08:00: o último dia de uso é o 29.
+describe('ultimoDiaDoEstado', () => {
+  it('teste: dia 30; atraso: vencimento + 7; só exportar: dia 29 (a conta é encerrada no dia 30)', () => {
+    expect(ultimoDiaDoEstado(s('teste'))).toBe(dia(30));
+    expect(ultimoDiaDoEstado(s('em_atraso', { periodoFim: '2027-02-20' }))).toBe('2027-02-27');
+    expect(ultimoDiaDoEstado(s('so_exportar'))).toBe(dia(29));
+    expect(proximoPasso(s('so_exportar'), dia(29), LIBERADO, vazio).para).toBeNull();
+    expect(proximoPasso(s('so_exportar'), dia(30), LIBERADO, vazio).para).toBe('encerrada');
+  });
+  it('nos estados sem prazo, nulo', () => {
+    for (const e of ['ativa', 'isenta', 'pausada', 'encerrada'] as const) expect(ultimoDiaDoEstado(s(e))).toBeNull();
+  });
+});
+
+describe('ultimoDiaDaExportacao', () => {
+  const expira = new Date('2027-03-27T15:00:00Z'); // 27/03 em Brasília
+  it('fora do "só exportar", o dia em que os arquivos expiram', () => {
+    expect(ultimoDiaDaExportacao(expira, s('ativa'))).toBe('2027-03-27');
+    expect(ultimoDiaDaExportacao(expira, null)).toBe('2027-03-27');
+  });
+  it('no "só exportar", não passa do último dia do estado', () => {
+    expect(ultimoDiaDaExportacao(new Date('2027-04-02T15:00:00Z'), s('so_exportar'))).toBe(dia(29));
+    expect(ultimoDiaDaExportacao(new Date('2027-03-10T15:00:00Z'), s('so_exportar'))).toBe('2027-03-10');
   });
 });
