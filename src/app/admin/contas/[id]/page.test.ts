@@ -118,3 +118,31 @@ describe('/admin/contas/[id] — pausa e Essencial (E2-08)', () => {
     );
   });
 });
+
+describe('/admin/contas/[id] — ciclo, forma e reembolso (E3-09a)', () => {
+  const render = async () =>
+    renderToStaticMarkup((await ContaPage({ params: Promise.resolve({ id: TENANT }), searchParams: Promise.resolve({}) } as never)) as ReactElement);
+
+  it('mostra o ciclo, a forma e o período pago; o primeiro pagamento com o prazo do reembolso (7 dias)', async () => {
+    extra.atual = {
+      assinaturaEstado: 'ativa', plano: 'consultorio', assinaturaCiclo: 'anual', assinaturaForma: 'cartao', assinaturaPeriodoFim: '2028-03-09',
+      assinaturaPrimeiroPagamentoEm: new Date('2027-03-10T02:30:00Z'), // 23:30 de 09/03 em Brasília
+    };
+    const h = await render();
+    expect(h).toContain('Ciclo: Anual · Forma: Cartão de crédito · Período pago até 09/03/2028');
+    expect(h).toContain('Primeiro pagamento em 09/03/2027; reembolso integral até 16/03/2027');
+    expect(h).not.toContain('Renovação cancelada');
+    extra.atual = {};
+  });
+
+  it('a renovação cancelada aparece com a data; a conta sem ciclo não mostra nenhuma das linhas', async () => {
+    extra.atual = { assinaturaEstado: 'ativa', plano: 'essencial', assinaturaCiclo: 'mensal', assinaturaForma: 'pix', assinaturaPeriodoFim: '2027-04-09', assinaturaRenovacaoCanceladaEm: new Date('2027-03-20T15:00:00Z') };
+    const h = await render();
+    expect(h).toContain('Ciclo: Mensal · Forma: PIX · Período pago até 09/04/2027');
+    expect(h).toContain('Renovação cancelada em 20/03/2027');
+    extra.atual = {};
+    const vazio = await render();
+    expect(vazio).not.toContain('Ciclo:');
+    expect(vazio).not.toContain('Primeiro pagamento');
+  });
+});
