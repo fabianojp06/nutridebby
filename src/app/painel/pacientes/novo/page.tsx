@@ -1,6 +1,7 @@
 import { withTenant } from '@/db/tenant';
 import { requireEquipe } from '@/lib/tenant-session';
-import { MENSAGEM_LIMITE_PACIENTES, pacientesAtivos } from '@/modules/planos/limite';
+import Link from 'next/link';
+import { mensagemDoLimite, pacientesAtivos } from '@/modules/planos/limite';
 import { limiteDePacientes } from '@/modules/planos/recursos';
 import { provedorDoApp, situacaoDoWhatsapp } from '@/modules/notificacoes/whatsapp/conexao';
 import { MSG_RECEPCAO } from '@/modules/plataforma/equipe-textos';
@@ -24,9 +25,16 @@ export default async function NovoPacientePage() {
     return (
       <main className="mx-auto max-w-xl space-y-4 p-6">
         <h1 className="font-titulo text-2xl font-semibold">Novo paciente</h1>
-        <p role="status" className="rounded-xl border border-campo bg-cartao p-4">
-          {MENSAGEM_LIMITE_PACIENTES}
-        </p>
+        <div role="status" className="space-y-2 rounded-xl border border-campo bg-cartao p-4">
+          <p>{mensagemDoLimite(papel)}</p>
+          {papel === 'recepcao' ? null : (
+            <p>
+              <Link href="/painel/configuracoes/plano" className="underline">
+                Ver o plano do consultório
+              </Link>
+            </p>
+          )}
+        </div>
       </main>
     );
   }

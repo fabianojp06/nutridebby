@@ -37,7 +37,7 @@ export default async function SitePage({ searchParams }: PageProps<'/painel/site
   if (!podeUsar(tenant, 'site_profissional')) {
     return (
       <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
-        <RecursoBloqueado recurso="site_profissional" planoAtual={planoEfetivo(tenant)} />
+        <RecursoBloqueado recurso="site_profissional" planoAtual={planoEfetivo(tenant)} nivel={1} />
       </main>
     );
   }

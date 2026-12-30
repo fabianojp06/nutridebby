@@ -52,7 +52,14 @@ describe('Novo paciente (Plano 18, §8.4)', () => {
     sessao.ativos = 30;
     const html = renderToStaticMarkup((await NovoPacientePage()) as ReactElement);
     expect(html).toContain('Seu plano Essencial permite até 30 pacientes ativos.');
+    expect(html).toMatch(/<a[^>]*href="\/painel\/configuracoes\/plano"[^>]*>Ver o plano do consultório<\/a>/);
     expect(html).not.toContain('Cadastrar paciente');
+    sessao.papel = 'recepcao'; // a recepção não abre Plano e cobrança: o aviso dela manda falar com a nutricionista
+    const daRecepcao = renderToStaticMarkup((await NovoPacientePage()) as ReactElement);
+    expect(daRecepcao).toContain('Fale com a nutricionista responsável');
+    expect(daRecepcao).not.toContain('Plano e cobrança');
+    expect(daRecepcao).not.toContain('/painel/configuracoes/plano');
+    sessao.papel = 'nutri';
     sessao.ativos = 29;
     expect(renderToStaticMarkup((await NovoPacientePage()) as ReactElement)).toContain('Cadastrar paciente');
     sessao.tenant = { ...ASSINATURA_ISENTA };

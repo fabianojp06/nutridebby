@@ -65,6 +65,7 @@ describe('/painel/configuracoes/plano (E1-06)', () => {
     for (const item of CATALOGO.essencial.inclui) expect(t).toContain(item);
     expect(t).toContain('R$ 49,90 por mês ou R$ 499 por ano');
     expect(t).not.toContain('Seu consultório não paga');
+    expect(t).toContain('Para mudar de plano, fale com o suporte do NutriDeby.'); // o convite das telas bloqueadas chega a um caminho
   });
 
   it('ativa/consultorio: sem teto de pacientes, a lista do Consultório e o preço dele', async () => {

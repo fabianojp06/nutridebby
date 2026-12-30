@@ -51,6 +51,7 @@ export default async function PlanoECobrancaPage() {
         )}
         {comPreco ? <p>{`${formatarPreco(catalogo.mensalCentavos)} por mês ou ${formatarPreco(catalogo.anualCentavos)} por ano`}</p> : null}
         <p>{limite === null ? pacientes(ativos) : `${ativos} de ${limite} pacientes ativos`}</p>
+        {estado === 'isenta' ? null : <p>Para mudar de plano, fale com o suporte do NutriDeby.</p>}
       </section>
       {catalogo ? (
         <section aria-labelledby="inclui" className="max-w-lg rounded-3xl border border-borda bg-cartao p-5">

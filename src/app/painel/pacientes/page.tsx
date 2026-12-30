@@ -50,7 +50,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
   const marcador = (ok || avisoLimite) && typeof sp.r === 'string' && /^[0-9a-f]{8}$/.test(sp.r) ? sp.r : '';
   const [etiquetas, lista] = await Promise.all([recepcao ? Promise.resolve([]) : listarEtiquetas(ctx), listarPacientes(ctx, filtro)]);
   const limite = limiteDePacientes(tenant);
-  const ativosNoPlano = limite !== null ? await withTenant(ctx, (tx) => pacientesAtivos(tx, ctx.tenantId)) : null;
+  const ativosNoPlano = limite !== null && !recepcao ? await withTenant(ctx, (tx) => pacientesAtivos(tx, ctx.tenantId)) : null;
   const acessos = await situacoesDoAcesso(ctx, lista.filter((p) => p.status === 'ativo'));
   const hoje = hojeNoFuso(tenant.fuso);
   const campos = { aba, busca, etiqueta: etiquetaId, ordem: filtro.ordem ?? 'nome', local: localId };
@@ -61,7 +61,7 @@ export default async function PacientesPage({ searchParams }: PageProps<'/painel
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 id={ID_DO_TITULO} tabIndex={-1} className="font-titulo text-2xl font-semibold">{MSG_LISTA.titulo}</h1>
           <div className="flex flex-wrap items-center gap-3">
-            {limite !== null && ativosNoPlano !== null && <p className="text-suave" data-testid="contador-de-ativos">{`${ativosNoPlano} de ${limite} pacientes ativos`}</p>}
+            {!recepcao && limite !== null && ativosNoPlano !== null && <p className="text-suave" data-testid="contador-de-ativos">{`${ativosNoPlano} de ${limite} pacientes ativos`}</p>}
           <Link data-guia="novo-paciente" href="/painel/pacientes/novo" className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Novo paciente</Link>
           </div>
         </div>

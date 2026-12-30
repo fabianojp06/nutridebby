@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 /** US-520 "Criar um questionário": o editor da anamnese com os textos do questionário e o "Texto de abertura". */
 export default async function NovoQuestionarioPage() {
   const { tenant } = await requireNutri('/painel/questionarios/novo');
-  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} /></main>;
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} nivel={1} /></main>;
   return (
     <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6">
       <h1 className="font-titulo text-2xl font-semibold">{M.novoTitulo}</h1>

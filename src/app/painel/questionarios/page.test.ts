@@ -210,6 +210,7 @@ describe('plano do consultório (Planos e Cobrança, E1-03/E1-05)', () => {
     const { modeloId } = await comPlano('ativa', 'essencial');
     for (const h of [await lista(), renderToStaticMarkup(await Novo()), await editar(modeloId)]) {
       expect(h).toContain(CONVITE);
+      expect(h).toMatch(/<h1[^>]*>Questionários antes da consulta<\/h1>/); // a tela bloqueada tem o título de nível 1
       expect(h).toContain('O plano do seu consultório é o Essencial');
       expect(h).not.toContain('Envio automático');
       expect(h).not.toContain('Questionário pré-consulta</span>');

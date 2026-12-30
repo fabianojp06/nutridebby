@@ -218,6 +218,7 @@ describe('/painel/site — conferência do plano (E1-03, E1-05)', () => {
     const h = await html();
     expect(texto(h)).toContain('Este recurso faz parte do plano Consultório');
     expect(texto(h)).toContain('O plano do seu consultório é o Essencial');
+    expect(h).toMatch(/<h1[^>]*>Site profissional<\/h1>/); // a tela bloqueada tem o título de nível 1
     expect(h).not.toContain('id="site-editor"');
     for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
       await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);

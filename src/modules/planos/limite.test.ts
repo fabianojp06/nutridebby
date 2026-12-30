@@ -6,7 +6,7 @@ import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import { definirAssinaturaDeTeste } from '../../../test/planos';
 import { sanitizarErroDeBanco } from '@/db/errors';
 import { withTenant } from '@/db/tenant';
-import { ehLimiteDePacientes, LimiteDePacientesError, MENSAGEM_LIMITE_PACIENTES, pacientesAtivos } from './limite';
+import { ehLimiteDePacientes, LimiteDePacientesError, mensagemDoLimite, MENSAGEM_LIMITE_PACIENTES, MENSAGEM_LIMITE_PACIENTES_RECEPCAO, pacientesAtivos } from './limite';
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(async () => {
@@ -45,6 +45,11 @@ describe('limite de pacientes no módulo', () => {
     expect(ehLimiteDePacientes(Object.assign(new Error('limite de pacientes ativos do plano'), { code: '23514' }))).toBe(false);
     expect(ehLimiteDePacientes(null)).toBe(false);
     expect(ehLimiteDePacientes(new LimiteDePacientesError())).toBe(true);
+  });
+  it('a recepção recebe o aviso sem o caminho da nutricionista', () => {
+    expect(mensagemDoLimite('nutri')).toBe(MENSAGEM_LIMITE_PACIENTES);
+    expect(mensagemDoLimite('recepcao')).toBe(MENSAGEM_LIMITE_PACIENTES_RECEPCAO);
+    expect(MENSAGEM_LIMITE_PACIENTES_RECEPCAO).toBe('O plano Essencial do consultório permite até 30 pacientes ativos. Fale com a nutricionista responsável para liberar uma vaga.');
   });
   it('LimiteDePacientesError leva a mensagem da tela', () => {
     expect(new LimiteDePacientesError().message).toBe(MENSAGEM_LIMITE_PACIENTES);

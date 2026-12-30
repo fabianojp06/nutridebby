@@ -45,7 +45,7 @@ export async function IaNutriSecao({ tenant, ctx, retorno = null, pausa }: { ten
   const ia = configIA(getEnv());
   const estado = estadoIaNutriDoTenant(tenant, ia, pausa ?? (await lerPausa(getDb())));
   // Planos e Cobrança (E1-03): fora do plano Completo a subseção vira o convite (a ativação antiga, se houver, fica gravada e volta com o plano)
-  if (estado === 'fora_do_plano') return <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} />;
+  if (estado === 'fora_do_plano') return <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} nivel={3} />;
   const ativada = !!tenant.iaNutriAtivadaEm;
   if ((estado === 'pausada' || estado === 'sem_ia') && !ativada) return null;
   const cota = estado === 'ativa' || ativada ? await situacaoDaCotaIa(ctx, tenant, new Date(), getDb(), 'paciente') : null;

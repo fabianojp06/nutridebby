@@ -8,7 +8,7 @@ import { closeDb } from '@/db/client';
 import { patients } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
-import { ehLimiteDePacientes, LimiteDePacientesError, MENSAGEM_LIMITE_PACIENTES, pacientesAtivos } from '@/modules/planos/limite';
+import { ehLimiteDePacientes, LimiteDePacientesError, MENSAGEM_LIMITE_PACIENTES, pacientesAtivos, MENSAGEM_LIMITE_PACIENTES_RECEPCAO } from '@/modules/planos/limite';
 import { arquivarPaciente, desarquivarPaciente } from './lgpd';
 import { criarPaciente, PacienteError } from './pacientes';
 
@@ -49,11 +49,11 @@ describe('limite de 30 ativos do Essencial nos cadastros (E1-04)', () => {
     expect(await contar(T)).toBe(30);
   });
 
-  it('criarPaciente lança o mesmo erro para a recepção', async () => {
+  it('criarPaciente recusa também a recepção, com o aviso dela (sem o caminho de Plano e cobrança, que ela não abre)', async () => {
     const T = await comTrintaAtivos('ativa');
     const e = await erroDe(criarPaciente({ ...T.ctx, role: 'recepcao' }, T.tenant, ana(), deps));
     expect(e).toBeInstanceOf(PacienteError);
-    expect((e as PacienteError).erros).toEqual({ geral: MENSAGEM_LIMITE_PACIENTES });
+    expect((e as PacienteError).erros).toEqual({ geral: MENSAGEM_LIMITE_PACIENTES_RECEPCAO });
     expect(await contar(T)).toBe(30);
   });
 

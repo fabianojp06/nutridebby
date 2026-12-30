@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function EditarQuestionarioPage({ params }: PageProps<'/painel/questionarios/[modeloId]'>) {
   const { modeloId } = await params;
   const { ctx, tenant } = await requireNutri(`/painel/questionarios/${modeloId}`);
-  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} /></main>;
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} nivel={1} /></main>;
   const modelo = await buscarQuestionario(ctx, modeloId);
   if (!modelo) notFound();
   return (

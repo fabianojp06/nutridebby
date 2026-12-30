@@ -5,6 +5,14 @@ import { patients } from '@/db/schema';
 export const MENSAGEM_LIMITE_PACIENTES =
   'Seu plano Essencial permite até 30 pacientes ativos. Arquive um paciente para liberar uma vaga ou veja os planos em Configurações › Plano e cobrança.';
 
+/** A recepção não abre Configurações › Plano e cobrança (`requireNutri`): o aviso dela manda falar com a nutricionista. */
+export const MENSAGEM_LIMITE_PACIENTES_RECEPCAO =
+  'O plano Essencial do consultório permite até 30 pacientes ativos. Fale com a nutricionista responsável para liberar uma vaga.';
+
+export function mensagemDoLimite(papel: string): string {
+  return papel === 'recepcao' ? MENSAGEM_LIMITE_PACIENTES_RECEPCAO : MENSAGEM_LIMITE_PACIENTES;
+}
+
 /** Mensagem fixa do RAISE de `app_patients_limite_do_plano` (0170). */
 const MENSAGEM_DO_BANCO = 'limite de pacientes ativos do plano';
 

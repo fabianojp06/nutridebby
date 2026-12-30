@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 /** Spec §4.1 e §6.2 (US-520, US-522): os modelos de questionário e o cartão "Envio automático". */
 export default async function QuestionariosPage({ searchParams }: PageProps<'/painel/questionarios'>) {
   const { ctx, tenant } = await requireNutri('/painel/questionarios');
-  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} /></main>;
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} nivel={1} /></main>;
   const { ok } = await searchParams;
   const modelos = await listarQuestionarios(ctx);
   const automatico = await envioAutomaticoAtual(ctx);
