@@ -416,6 +416,13 @@ describe('Plano 11 (US-100, D6) — liberar a IA de um consultório', () => {
 });
 
 describe('P16-17: página da conta e resumo da lista do admin', () => {
+  it('E1-07: a conta nova vem isenta, sem plano; a lista e a página trazem plano, estado e data', async () => {
+    const T = await novoTenant(app.db);
+    const c = await contaPorId(T.tenantId, app.db, now);
+    expect(c).toMatchObject({ plano: null, assinaturaEstado: 'isenta' });
+    expect(c!.assinaturaEstadoEm).toBeInstanceOf(Date);
+  });
+
   it('contaPorId devolve o mesmo ContaResumo da lista; conta que não existe ou id que não é uuid → null', async () => {
     const x = s();
     const r = await criarContaNutri({ nomeExibicao: 'Por id', email: `porid-${x}@exemplo.com`, crn: 'CRN-3 12345', slug: `porid-${x}` }, deps);
