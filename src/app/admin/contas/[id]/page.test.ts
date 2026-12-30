@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 // Revisão final do Plano 15 (RNF-108, DP-11): na página da conta, a linha da IA Nutri mostra o gasto do mês em US$ (como a
 // da nutricionista), para a conferência mensal somar as duas linhas contra a fatura. Conta e métricas simuladas.
 const TENANT = '00000000-0000-4000-8000-000000000001';
+// E2-07: cada teste pode trocar a assinatura da conta simulada (a seção do inventário só aparece em `encerrada`)
+const extra: { atual: Record<string, unknown> } = { atual: {} };
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/session', () => ({ requireUser: async () => ({}) }));
 vi.mock('@/modules/plataforma/contas', () => ({
@@ -13,6 +15,7 @@ vi.mock('@/modules/plataforma/contas', () => ({
     tenantId: TENANT, nomeExibicao: 'Consultório Teste', slug: 'teste', email: 'a@a.test', crn: null, status: 'ativa', convite: 'aceito',
     documentosLiberados: false, iaLiberada: true, iaAtivada: true, iaCotaMensalUsd: 30, iaNutriCotaMensalUsd: 7, waCotaMensal: 100,
     taxaFaltasBase: null, goLiveEm: null, plano: null, assinaturaEstado: 'isenta', assinaturaEstadoEm: new Date('2026-12-29T15:00:00Z'),
+    eliminacaoInventario: null, eliminacaoAvisadaEm: null, ...extra.atual,
   }),
 }));
 vi.mock('@/modules/plataforma/metricas', () => ({
@@ -53,5 +56,35 @@ describe('/admin/contas/[id] — Uso no mês (RNF-108, DP-11)', () => {
     expect(h).toContain('<option value="completo">Consultório Completo</option>');
     expect(h).toContain('Desde 29/12/2026');
     expect(h).toContain('Salvar plano e assinatura');
+  });
+});
+
+describe('/admin/contas/[id] — conta encerrada (E2-07)', () => {
+  const render = async () =>
+    renderToStaticMarkup((await ContaPage({ params: Promise.resolve({ id: TENANT }), searchParams: Promise.resolve({}) } as never)) as ReactElement);
+
+  it('em `encerrada`, mostra o inventário (só contagens), a data e o texto da entrega própria, sem botão de eliminar', async () => {
+    extra.atual = {
+      assinaturaEstado: 'encerrada',
+      assinaturaEstadoEm: new Date('2027-03-10T02:30:00Z'), // 23:30 de 09/03 em Brasília
+      eliminacaoAvisadaEm: new Date('2027-03-10T02:30:00Z'),
+      eliminacaoInventario: { pacientes: 12, consultas: 40, arquivos: 7, bytes: 2_097_152, lancamentos: 30 },
+    };
+    const h = await render();
+    expect(h).toContain('12 pacientes, 40 consultas, 7 arquivos (2 MB), 30 lançamentos');
+    expect(h).toContain('Encerrada em 09/03/2027.');
+    expect(h).toContain('A eliminação dos dados entra numa entrega própria, antes da primeira conta encerrada de verdade.');
+    expect(h).not.toMatch(/Eliminar/);
+    extra.atual = {};
+  });
+
+  it('fora de `encerrada`, a seção não aparece', async () => {
+    for (const estado of ['isenta', 'so_exportar', 'ativa', 'pausada']) {
+      extra.atual = { assinaturaEstado: estado, eliminacaoInventario: { pacientes: 1, consultas: 1, arquivos: 1, bytes: 1, lancamentos: 1 } };
+      const h = await render();
+      expect(h).not.toContain('entrega própria');
+      expect(h).not.toContain('Encerrada em');
+    }
+    extra.atual = {};
   });
 });

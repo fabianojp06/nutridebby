@@ -52,8 +52,8 @@ export const MSG_ASSINATURA = {
   // Conta encerrada (Task 8)
   eliminacaoPendenteAssunto: 'NutriDeby: o consultório {consultorio} foi encerrado',
   eliminacaoPendenteCorpo:
-    'O prazo de exportação do consultório {consultorio} terminou e a conta foi encerrada. Nada foi apagado. O que seria eliminado: {n} pacientes, {n} consultas, {n} arquivos ({tamanho}), {n} lançamentos. A eliminação dos dados entra numa entrega própria do NutriDeby.',
-  inventarioLinha: '{n} pacientes, {n} consultas, {n} arquivos ({tamanho}), {n} lançamentos',
+    'O prazo de exportação do consultório {consultorio} terminou e a conta foi encerrada. Nada foi apagado. O que seria eliminado: {pacientes} pacientes, {consultas} consultas, {arquivos} arquivos ({tamanho}), {lancamentos} lançamentos. A eliminação dos dados entra numa entrega própria do NutriDeby.',
+  inventarioLinha: '{pacientes} pacientes, {consultas} consultas, {arquivos} arquivos ({tamanho}), {lancamentos} lançamentos',
   encerradaEm: 'Encerrada em {data}.',
   eliminacaoEntregaPropria: 'A eliminação dos dados entra numa entrega própria, antes da primeira conta encerrada de verdade.',
   // Cobrança, admin (Task 9)

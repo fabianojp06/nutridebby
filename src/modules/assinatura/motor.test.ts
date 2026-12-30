@@ -7,15 +7,16 @@ import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { makeDb } from '../../../test/db';
 import { bancoProprioParaDdl } from '../../../test/ddl';
-import { novoTenant } from '../../../test/pacientes';
+import { novoPaciente, novoTenant } from '../../../test/pacientes';
 import type { Db, Tx } from '@/db/client';
 import * as schema from '@/db/schema';
-import { assinaturaAvisos, assinaturaHistorico, tenants, user } from '@/db/schema';
+import { assinaturaAvisos, assinaturaHistorico, patients, storedFiles, tenants, user } from '@/db/schema';
 import type { EmailMessage } from '@/email/types';
 import { logger } from '@/lib/logger';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import { lerConfigDaCobranca } from '@/modules/plataforma/cobranca';
+import { emailsDosAdmins } from '@/modules/plataforma/monitoramento';
 import { EXPORTACAO_COMPLETA_PATH } from './acesso';
 import { FUSO_DA_COBRANCA } from './maquina';
 import { rodarMotor } from './motor';
@@ -273,6 +274,95 @@ describe('rodarMotor (E2-02)', () => {
     expect(r.aguardandoEliminacao).toEqual([{ tenantId: E.tenantId, nome: E.nome }]);
     expect(r.avisos).toBe(0);
     expect(cx.enviados).toEqual([]);
+  });
+});
+
+describe('conta encerrada: inventário aos admins, sem eliminar nada (E2-07)', () => {
+  const NOME_SECRETO = 'Paciente Secreta do Inventário';
+
+  async function admins(): Promise<string[]> {
+    for (let i = 0; i < 2; i++) {
+      const id = randomUUID();
+      await dono.insert(user).values({ id, name: `Admin ${i}`, email: `adm-${id.slice(0, 8)}@teste.dev`, appRole: 'admin' });
+    }
+    return (await emailsDosAdmins(app.db)).sort();
+  }
+
+  async function encerrando(diasNoSoExportar = 30) {
+    const E = await conta({ estado: 'so_exportar', estadoEm: diasAntes(diasNoSoExportar) });
+    const T = { tenantId: E.tenantId, role: 'nutri' as const, actorUserId: randomUUID() };
+    await novoPaciente(app.db, T, { nome: NOME_SECRETO });
+    await novoPaciente(app.db, T, { nome: 'Outra Paciente' });
+    for (const bytes of [1_048_576, 1_048_576])
+      await dono.insert(storedFiles).values({ tenantId: E.tenantId, tipo: 'logo', caminho: `teste/${randomUUID()}`, bytes, mime: 'image/png' });
+    return E;
+  }
+
+  it('a entrada em `encerrada` grava o inventário e manda um `eliminacao_pendente` a cada admin; a segunda execução não repete', async () => {
+    await config({ ligadaEm: LIGADA, bloqueioLigado: true });
+    const para = await admins();
+    const E = await encerrando();
+    const cx = caixa();
+    const r = await rodar(cx);
+    expect(r.mudaram).toEqual([{ tenantId: E.tenantId, nome: E.nome, de: 'so_exportar', para: 'encerrada' }]);
+    expect(r.aguardandoEliminacao).toEqual([{ tenantId: E.tenantId, nome: E.nome }]);
+    const t = await linha(E.tenantId);
+    expect(t.assinaturaEstado).toBe('encerrada');
+    expect(t.eliminacaoAvisadaEm?.toISOString()).toBe(AGORA.toISOString());
+    const inventario = { pacientes: 2, consultas: 0, arquivos: 2, bytes: 2_097_152, lancamentos: 0 };
+    expect(t.eliminacaoInventario).toEqual(inventario);
+    expect(t.dadosEliminadosEm).toBeNull();
+
+    const pendentes = cx.enviados.filter((m) => m.tipo === 'eliminacao_pendente');
+    expect(pendentes.map((m) => m.para).sort()).toEqual(para);
+    for (const m of pendentes) expect(m).toEqual({ tipo: 'eliminacao_pendente', para: m.para, consultorio: E.nome, inventario, link: `${APP}/admin/contas/${E.tenantId}` });
+    expect(cx.enviados.filter((m) => m.tipo === 'assinatura_aviso')).toEqual([
+      expect.objectContaining({ para: E.email, aviso: 'encerrada_0', consultorio: E.nome }),
+    ]);
+    // nenhum dado de paciente no e-mail
+    expect(JSON.stringify(cx.enviados)).not.toContain(NOME_SECRETO);
+
+    const cx2 = caixa();
+    const r2 = await rodar(cx2);
+    expect(r2.mudaram).toEqual([]);
+    expect(r2.aguardandoEliminacao).toEqual([{ tenantId: E.tenantId, nome: E.nome }]);
+    expect(cx2.enviados).toEqual([]);
+    expect((await linha(E.tenantId)).eliminacaoAvisadaEm?.toISOString()).toBe(AGORA.toISOString());
+  });
+
+  it('a falha no e-mail de um admin volta a transição inteira (sem inventário nem encerrada); a nova tentativa grava tudo', async () => {
+    await config({ ligadaEm: LIGADA, bloqueioLigado: true });
+    const [primeiro] = await admins();
+    const E = await encerrando();
+    const r = await rodar(caixa(primeiro));
+    expect(r.falhas).toEqual([{ tenantId: E.tenantId, nome: E.nome }]);
+    const t = await linha(E.tenantId);
+    expect([t.assinaturaEstado, t.eliminacaoAvisadaEm, t.eliminacaoInventario]).toEqual(['so_exportar', null, null]);
+    const cx2 = caixa();
+    await rodar(cx2);
+    expect(cx2.enviados.filter((m) => m.tipo === 'eliminacao_pendente').map((m) => m.para)).toContain(primeiro);
+    expect((await linha(E.tenantId)).assinaturaEstado).toBe('encerrada');
+  });
+
+  it('sem nenhuma ação, nada é apagado depois de 90 dias de motor', async () => {
+    await config({ ligadaEm: LIGADA, bloqueioLigado: true });
+    await admins();
+    const E = await encerrando(29);
+    const contar = async () => ({
+      pacientes: (await dono.select({ id: patients.id }).from(patients).where(eq(patients.tenantId, E.tenantId))).length,
+      arquivos: (await dono.select({ id: storedFiles.id }).from(storedFiles).where(eq(storedFiles.tenantId, E.tenantId))).length,
+      conta: (await dono.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, E.tenantId))).length,
+    });
+    expect(await contar()).toEqual({ pacientes: 2, arquivos: 2, conta: 1 });
+    const cx = caixa();
+    for (let d = 0; d < 90; d++) await rodar(cx, new Date(AGORA.getTime() + d * 86_400_000));
+    expect(await contar()).toEqual({ pacientes: 2, arquivos: 2, conta: 1 });
+    const t = await linha(E.tenantId);
+    expect([t.assinaturaEstado, t.dadosEliminadosEm]).toEqual(['encerrada', null]);
+    const [p] = await dono.select({ nome: patients.nome }).from(patients).where(eq(patients.nome, NOME_SECRETO));
+    expect(p?.nome).toBe(NOME_SECRETO); // nem anonimizado
+    // o pedido aos admins saiu uma vez só, no dia da entrada em `encerrada`
+    expect(new Set(cx.enviados.filter((m) => m.tipo === 'eliminacao_pendente').map((m) => m.para)).size).toBe(cx.enviados.filter((m) => m.tipo === 'eliminacao_pendente').length);
   });
 });
 

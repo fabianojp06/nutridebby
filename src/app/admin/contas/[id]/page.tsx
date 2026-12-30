@@ -27,6 +27,7 @@ import {
 } from '../../actions';
 import { rotuloDaAssinatura } from '@/modules/plataforma/assinatura';
 import { AssinaturaForm } from './assinatura-form';
+import { InventarioSecao } from './inventario-secao';
 import { Convite } from '../../convite';
 import { CotaForm } from '../../cota-form';
 import { IaCotaForm } from '../../ia-cota-form';
@@ -160,6 +161,8 @@ export default async function ContaPage({ params, searchParams }: PageProps<'/ad
             <AssinaturaForm tenantId={c.tenantId} acao={definirAssinaturaAction.bind(null, c.tenantId)} estado={c.assinaturaEstado} plano={c.plano} desde={c.assinaturaEstadoEm} conta={c.nomeExibicao} />
           </div>
         </Cartao>
+        {/* E2-07: só na conta encerrada (o inventário que o motor gravou; sem botão de eliminar nesta entrega) */}
+        <InventarioSecao estado={c.assinaturaEstado} encerradaEm={c.assinaturaEstadoEm} inventario={c.eliminacaoInventario} />
         <Cartao id="limites" titulo="Limites">
           <div className="space-y-4">
             <CotaForm tenantId={c.tenantId} acao={ajustarCotaAction.bind(null, c.tenantId)} cota={c.waCotaMensal} conta={c.nomeExibicao} />

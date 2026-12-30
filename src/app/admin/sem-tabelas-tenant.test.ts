@@ -49,6 +49,7 @@ const SO_CONSTANTES: Record<string, string> = {
   'src/modules/agenda/presenca.ts': 'só textoTaxa (formatação)',
   'src/modules/planos/catalogo.ts': 'só constantes do catálogo (planos, nomes) para o formulário e o rótulo da assinatura',
   'src/modules/ia/textos-legais.ts': 'só IA_ADITIVO_VERSAO (constante: a versão citada na confirmação de "Liberar" a IA)',
+  'src/modules/assinatura/textos.ts': 'só os textos fixos da assinatura (MSG_ASSINATURA) e o preencher (função pura), E2-07',
 };
 describe('§4.1: o que o admin importa de src/modules passa pela guarda', () => {
   const ADMIN = ARQUIVOS_DO_ADMIN.filter((f) => f.startsWith(path.resolve('src/app/admin')));

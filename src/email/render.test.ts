@@ -560,6 +560,11 @@ describe('e-mails da assinatura (Planos e Cobrança, Entrega 2, E2-02)', () => {
     semIndefinido(r);
     expect(r.subject).toContain('Consultório C');
     for (const n of ['12 pacientes', '40 consultas', '7 arquivos', '30 lançamentos', '2 MB']) expect(r.text).toContain(n);
+    // E2-07: o corpo é o texto fixo de MSG_ASSINATURA, com cada contagem no seu lugar
+    expect(r.text).toContain(
+      'O prazo de exportação do consultório Consultório C terminou e a conta foi encerrada. Nada foi apagado. O que seria eliminado: 12 pacientes, 40 consultas, 7 arquivos (2 MB), 30 lançamentos. A eliminação dos dados entra numa entrega própria do NutriDeby.',
+    );
+    expect(r.subject).toBe('NutriDeby: o consultório Consultório C foi encerrado');
   });
   it('exportacao_consultorio_pronta: o link e a validade', () => {
     const r = renderEmail({ tipo: 'exportacao_consultorio_pronta', para: 'n@x.dev', link: 'https://x.dev/conta/exportacao-completa', validoAte: '17/03/2027' });

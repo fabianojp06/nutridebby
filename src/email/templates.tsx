@@ -584,14 +584,11 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
       return simples(`NutriDeby: resumo das assinaturas de ${msg.data}`, secoes, { href: msg.painelUrl, rotulo: 'Abrir o painel da administração' }, [rodape]);
     }
     case 'eliminacao_pendente': {
+      // E2-07: só o nome do consultório e as contagens do inventário (nenhum dado de paciente)
       const i = msg.inventario;
       return simples(
         preencher(MSG_ASSINATURA.eliminacaoPendenteAssunto, { consultorio: msg.consultorio }),
-        [
-          `O prazo de exportação do consultório ${msg.consultorio} terminou e a conta foi encerrada. Nada foi apagado.`,
-          `O que seria eliminado: ${i.pacientes} pacientes, ${i.consultas} consultas, ${i.arquivos} arquivos (${formatarBytes(i.bytes)}), ${i.lancamentos} lançamentos.`,
-          'A eliminação dos dados entra numa entrega própria do NutriDeby.',
-        ],
+        [preencher(MSG_ASSINATURA.eliminacaoPendenteCorpo, { consultorio: msg.consultorio, pacientes: i.pacientes, consultas: i.consultas, arquivos: i.arquivos, tamanho: formatarBytes(i.bytes), lancamentos: i.lancamentos })],
         { href: msg.link, rotulo: 'Abrir a conta' },
       );
     }

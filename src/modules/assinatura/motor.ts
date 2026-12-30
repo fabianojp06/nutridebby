@@ -25,7 +25,9 @@ import { emailsDaNutri } from '@/modules/agenda/aviso-nutri';
 import { formatarData, hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import { lerConfigDaCobranca } from '@/modules/plataforma/cobranca';
+import { emailsDosAdmins } from '@/modules/plataforma/monitoramento';
 import { EXPORTACAO_COMPLETA_PATH } from './acesso';
+import { inventarioDoConsultorio } from './inventario';
 import {
   avisoDeEntrada,
   bloqueioLiberado,
@@ -167,7 +169,8 @@ async function processarConta(
         await historico(tx, conta.id, hoje, 'mudou', s.estado, para);
         d.mudou = { de: s.estado, para };
         d.encerrada = para === 'encerrada';
-        // Task 8 (E2-07): na entrada em `encerrada`, o inventário e o pedido aos admins entram aqui, nesta transação
+        // Task 8 (E2-07): na entrada em `encerrada`, o inventário e o pedido aos admins, nesta transação (nada é apagado)
+        if (para === 'encerrada') await pedirEliminacao(tx, conta, agora, o.deps);
 
         const s2: SituacaoDoCiclo = { estado: para, estadoEm: agora, periodoFim: s.periodoFim, cicloRef };
         const ref2 = referenciaDoAviso(s2);
@@ -193,6 +196,25 @@ async function processarConta(
     },
     db,
   );
+}
+
+/**
+ * E2-07 (Decisão 9): grava o inventário (só contagens) e manda o `eliminacao_pendente` a cada admin, na transação da
+ * entrada em `encerrada` (Global Constraints: `emailsDosAdmins(tx)`, nunca `avisarAdmins`). Uma vez por conta: a marca
+ * `eliminacao_avisada_em` só é gravada se ainda estava nula. O e-mail aos admins não leva o `tenantId` (como os alertas de
+ * `avisarAdmins`): é da plataforma, não do consultório. Nenhuma linha é apagada aqui nem em lugar nenhum desta entrega.
+ */
+async function pedirEliminacao(tx: Tx, conta: Conta, agora: Date, deps: { enfileirar?: Enfileirar; appUrl?: string }): Promise<void> {
+  const inventario = await inventarioDoConsultorio(tx);
+  const marcada = await tx
+    .update(tenants)
+    .set({ eliminacaoAvisadaEm: agora, eliminacaoInventario: inventario })
+    .where(and(eq(tenants.id, conta.id), isNull(tenants.eliminacaoAvisadaEm)))
+    .returning({ id: tenants.id });
+  if (!marcada.length) return;
+  const enfileirar: Enfileirar = deps.enfileirar ?? ((msg, tx2) => enqueueEmail(msg, { tx: tx2 }));
+  const link = urlDoApp(deps.appUrl ?? getWorkerEnv().APP_URL, `/admin/contas/${conta.id}`);
+  for (const email of await emailsDosAdmins(tx)) await enfileirar({ tipo: 'eliminacao_pendente', para: email, consultorio: conta.nome, inventario, link }, tx);
 }
 
 /** Os avisos já tratados (enviados ou pulados) do ciclo. */
