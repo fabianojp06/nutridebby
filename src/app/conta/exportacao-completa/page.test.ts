@@ -1,0 +1,88 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** E2-06: a página "Exportação completa do consultório", fora do layout do painel (Decisão 10). */
+vi.mock('server-only', () => ({}));
+const requireNutri = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tenant-session', () => ({ requireNutri }));
+const ultima = vi.hoisted(() => vi.fn());
+vi.mock('@/modules/assinatura/exportacao-completa', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/assinatura/exportacao-completa')>()),
+  ultimaExportacaoCompleta: ultima,
+}));
+vi.mock('./actions', () => ({ gerarExportacaoCompletaAction: async () => undefined }));
+
+const { default: ExportacaoCompletaPage } = await import('./page');
+const { EXPORTACAO_COMPLETA_PATH } = await import('@/modules/assinatura/acesso');
+
+const ID = '0b6f3f8e-1d1c-4f57-9a43-6d1f1c2a7e10';
+const PACIENTE = '5f2a3b1c-1111-4c2d-8e9f-222233334444';
+
+function sessao(assinaturaEstado: string, assinaturaEstadoEm = new Date('2026-12-30T11:00:00Z')) {
+  requireNutri.mockResolvedValue({
+    ctx: { tenantId: 't', role: 'nutri', actorUserId: 'u' },
+    tenant: { id: 't', status: 'ativa', assinaturaEstado, assinaturaEstadoEm, dadosEliminadosEm: null, fuso: 'America/Sao_Paulo' },
+    data: { user: { id: 'u', tema: 'claro' } },
+  });
+}
+const html = async (busca: Record<string, string> = {}) =>
+  renderToStaticMarkup(await ExportacaoCompletaPage({ searchParams: Promise.resolve(busca), params: Promise.resolve({}) } as never));
+const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/[ \t\n]+/g, ' ');
+
+beforeEach(() => {
+  ultima.mockResolvedValue(null);
+});
+
+describe('/conta/exportacao-completa (E2-06)', () => {
+  it('abre com o DPA pendente (permitirDpaPendente), na rota da exportação', async () => {
+    sessao('so_exportar');
+    await html();
+    expect(requireNutri).toHaveBeenLastCalledWith(EXPORTACAO_COMPLETA_PATH, { permitirDpaPendente: true });
+  });
+
+  it('em "só exportar": o aviso com o dia 30 do estado antes do texto, o botão e nenhum "Voltar ao painel"', async () => {
+    sessao('so_exportar');
+    const h = await html();
+    const t = texto(h);
+    expect(h).toMatch(/<h1[^>]*>Exportação completa do consultório<\/h1>/);
+    const aviso = 'O acesso ao NutriDeby está limitado à exportação dos dados até 29/01/2027.';
+    const normal = 'Baixe de uma vez os dados de todos os pacientes, a agenda e o financeiro. Os arquivos ficam disponíveis por 7 dias.';
+    expect(t).toContain(aviso);
+    expect(t.indexOf(aviso)).toBeLessThan(t.indexOf(normal));
+    expect(t).toContain('Gerar a exportação completa');
+    expect(t).not.toContain('Voltar ao painel');
+  });
+
+  it('com o acesso aberto: sem o aviso e com o "Voltar ao painel"', async () => {
+    sessao('ativa');
+    const h = await html();
+    expect(texto(h)).not.toContain('limitado à exportação');
+    expect(h).toMatch(/<a[^>]*href="\/painel"[^>]*>Voltar ao painel<\/a>/);
+  });
+
+  it('pendente: "Gerando a exportação. Avisamos por e-mail quando terminar."', async () => {
+    sessao('so_exportar');
+    ultima.mockResolvedValue({ id: ID, status: 'pendente', arquivos: null, expiraEm: null });
+    expect(texto(await html())).toContain('Gerando a exportação. Avisamos por e-mail quando terminar.');
+  });
+
+  it('pronta: um link por arquivo, com o tamanho, para a rota do download', async () => {
+    sessao('so_exportar');
+    ultima.mockResolvedValue({
+      id: ID,
+      status: 'pronta',
+      expiraEm: new Date('2027-01-06T15:00:00Z'),
+      arquivos: [
+        { nome: 'agenda.csv', bytes: 2048 },
+        { nome: `paciente-${PACIENTE}.zip`, bytes: 3 * 1024 * 1024, patientId: PACIENTE },
+      ],
+    });
+    const h = await html();
+    expect(h).toContain(`href="/api/painel/exportacao-completa/${ID}/agenda.csv"`);
+    expect(h).toContain(`href="/api/painel/exportacao-completa/${ID}/paciente-${PACIENTE}.zip"`);
+    const t = texto(h);
+    expect(t).toContain('2 KB');
+    expect(t).toContain('3 MB');
+    expect(t).toContain('06/01/2027');
+  });
+});

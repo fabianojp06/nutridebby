@@ -1,9 +1,9 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { appointments, finCategorias, finLancamentos } from '@/db/schema';
-import { ROTULO_FORMA, type FormaPagamento } from './constantes';
+import { appointments, finCategorias, finLancamentos, patients } from '@/db/schema';
+import { MSG_FINANCEIRO, ROTULO_FORMA, type FormaPagamento } from './constantes';
 import { formatarReais } from './dinheiro';
-import { ROTULO_SITUACAO, situacaoDoLancamento, type Situacao } from './situacao';
+import { dataDeReferencia, ROTULO_SITUACAO, situacaoDoLancamento, type Situacao } from './situacao';
 
 /**
  * Um lançamento do titular no `dados.json` (US-307, spec §10, F-D22): datas 'AAAA-MM-DD' (vencimento, pagamento) e ISO 8601
@@ -71,4 +71,48 @@ export async function financeiroParaExportacao(tx: Tx, patientId: string, hoje: 
 export async function temLancamentos(tx: Tx, patientId: string): Promise<boolean> {
   const [linha] = await tx.select({ id: finLancamentos.id }).from(finLancamentos).where(eq(finLancamentos.patientId, patientId)).limit(1);
   return linha !== undefined;
+}
+
+/** Uma linha do `financeiro.csv` da exportação completa do consultório (E2-06). */
+export type LancamentoDoConsultorio = {
+  /** A data de referência 'AAAA-MM-DD' (RN-306). */
+  data: string;
+  tipoRotulo: string;
+  categoria: string;
+  descricao: string | null;
+  /** null: lançamento sem paciente ou de paciente anonimizado. */
+  paciente: string | null;
+  valorCentavos: number;
+  situacaoRotulo: string;
+  formaRotulo: string | null;
+};
+
+/**
+ * E2-06: todos os lançamentos do consultório para a exportação completa (job `exportacao-consultorio`, contexto `worker`;
+ * a leitura fica aqui, no módulo do Financeiro, como a do titular), pela data de referência. `hoje` =
+ * `hojeNoFuso(tenant.fuso, agora)` (RN-305).
+ */
+export async function lancamentosDoConsultorio(tx: Tx, hoje: string): Promise<LancamentoDoConsultorio[]> {
+  const L = finLancamentos;
+  const linhas = await tx
+    .select({ l: L, categoria: finCategorias.nome, nome: patients.nome, anonimizadoEm: patients.anonimizadoEm })
+    .from(L)
+    .innerJoin(finCategorias, and(eq(finCategorias.tenantId, L.tenantId), eq(finCategorias.id, L.categoriaId)))
+    .leftJoin(patients, and(eq(patients.tenantId, L.tenantId), eq(patients.id, L.patientId)))
+    .orderBy(asc(L.vencimento), asc(L.createdAt), asc(L.id));
+  return linhas
+    .map(({ l, categoria, nome, anonimizadoEm }) => {
+      const situacao = situacaoDoLancamento(l, hoje);
+      return {
+        data: dataDeReferencia(l),
+        tipoRotulo: MSG_FINANCEIRO.csv.tipos[l.tipo],
+        categoria,
+        descricao: l.descricao,
+        paciente: nome !== null && !anonimizadoEm ? nome : null,
+        valorCentavos: l.valorCentavos,
+        situacaoRotulo: ROTULO_SITUACAO[situacao],
+        formaRotulo: l.formaPagamento ? ROTULO_FORMA[l.formaPagamento] : null,
+      };
+    })
+    .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
 }

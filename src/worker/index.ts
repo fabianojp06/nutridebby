@@ -59,6 +59,7 @@ import { desconectarTenant } from '@/modules/google-agenda/desconectar-job';
 import { sincronizarTenant, sincronizarTodos } from '@/modules/google-agenda/sincronizar';
 import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { processarPesquisasNps } from '@/modules/nps/envio-job';
+import { expirarExportacoesCompletas } from '@/modules/assinatura/exportacao-completa-job';
 import { registrarFilasDaAssinatura } from './assinatura';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
@@ -191,8 +192,14 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
       const r = await anonimizarVencidos(getDb(), new Date(), { dataDir: env.DATA_DIR });
       logger.info({ anonimizados: r.anonimizados }, 'retenção LGPD concluída');
     } finally {
-      const x = await expirarExportacoesVencidas(getDb(), new Date(), { dataDir: env.DATA_DIR });
-      logger.info({ expiradas: x.expiradas }, 'exportações vencidas apagadas');
+      try {
+        const x = await expirarExportacoesVencidas(getDb(), new Date(), { dataDir: env.DATA_DIR });
+        logger.info({ expiradas: x.expiradas }, 'exportações vencidas apagadas');
+      } finally {
+        // E2-06: a exportação completa do consultório some em 7 dias (a pasta inteira); a pendente perdida vira "falhou"
+        const c = await expirarExportacoesCompletas(getDb(), new Date(), { dataDir: env.DATA_DIR });
+        logger.info({ expiradas: c }, 'exportações completas vencidas apagadas');
+      }
     }
   });
 
@@ -419,7 +426,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   });
 
   // Planos e Cobrança, Entrega 2: o motor da assinatura (08:00) e o resumo aos admins (08:30), em src/worker/assinatura.ts
-  await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar) });
+  await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar), dataDir: env.DATA_DIR });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir
   logger.info('worker iniciado');

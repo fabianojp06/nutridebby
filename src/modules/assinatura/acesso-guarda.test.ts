@@ -78,6 +78,10 @@ const DECISOES: Record<string, { decisao: Decisao; motivo: string }> = {
   'src/modules/assinatura/acesso.ts': { decisao: 'definicao', motivo: 'acessoDoConsultorio e as rotas do "só exportar"' },
   'src/modules/plataforma/tenant-status.ts': { decisao: 'definicao', motivo: 'tenantIsActive, getTenantStatus, getAcessoDoConsultorio e tenantEmUso' },
   'src/modules/assinatura/motor.ts': { decisao: 'definicao', motivo: 'o motor pula a conta suspensa (Decisão 7) e decide pela assinatura' },
+  // E2-06: a exportação completa do consultório (aberto e "só exportar" pedem e baixam; fechado não)
+  'src/modules/assinatura/exportacao-completa.ts': { decisao: 'acesso', motivo: 'pedido e download recusados com o acesso fechado' },
+  'src/modules/assinatura/exportacao-completa-job.ts': { decisao: 'acesso', motivo: 'a geração com o acesso fechado vira "falhou", sem e-mail' },
+  'src/app/conta/exportacao-completa/page.tsx': { decisao: 'acesso', motivo: 'o aviso do "só exportar" e o "Voltar ao painel" só com o acesso aberto' },
 };
 
 const LE_STATUS = [
