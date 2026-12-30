@@ -1,3 +1,4 @@
+import { ASSINATURA_ISENTA } from '../../../../test/planos';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -34,7 +35,7 @@ const { IaNutriSecao } = await vi.importActual<typeof import('./ia-nutri-secao')
 afterAll(() => closeDb());
 
 const ctx = { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri' } as TenantContext;
-const base = { status: 'ativa', iaLiberada: true, iaAtivadaEm: null, iaAditivoVersao: null, fuso: 'America/Sao_Paulo', iaCotaMensalUsd: 15 };
+const base = { ...ASSINATURA_ISENTA, status: 'ativa', iaLiberada: true, iaAtivadaEm: null, iaAditivoVersao: null, fuso: 'America/Sao_Paulo', iaCotaMensalUsd: 15 };
 const ativa = { ...base, iaAtivadaEm: new Date(), iaAditivoVersao: IA_ADITIVO_VERSAO };
 const html = async (t: object, ativada?: boolean, modelosPedido?: boolean) => renderToStaticMarkup((await IaSecao({ tenant: t as TenantRow, ctx, ativada, modelosPedido }))!);
 
@@ -201,5 +202,21 @@ describe('Plano 21B (US-646, RN-657): o aditivo 1.3 em Configurações, dormente
       expect(h).toContain('(versão 1.3)');
       expect(h).toContain('[IaAtivarForm Ativar a IA no consultório]');
     });
+  });
+});
+
+describe('Configurações > IA Nutri (pacientes) — Planos e Cobrança (E1-03)', () => {
+  const ativadaNoPlano = { ...ativa, iaNutriAtivadaEm: new Date() };
+  it('ativa/consultorio e ativa/essencial: o convite do plano Completo, sem "Ativar" nem "Desativar"', async () => {
+    for (const plano of ['consultorio', 'essencial'] as const) {
+      const h = await nutri({ ...ativadaNoPlano, assinaturaEstado: 'ativa', plano });
+      expect(h).toContain('Este recurso faz parte do plano Consultório Completo');
+      expect(h).not.toContain(MSG_IA_NUTRI.ativar);
+      expect(h).not.toContain(MSG_IA_NUTRI.desativarConsultorio);
+    }
+  });
+  it('ativa/completo e isenta: a subseção de sempre', async () => {
+    expect(await nutri({ ...ativadaNoPlano, assinaturaEstado: 'ativa', plano: 'completo' })).toContain(MSG_IA_NUTRI.desativarConsultorio);
+    expect(await nutri(ativadaNoPlano)).toContain(MSG_IA_NUTRI.desativarConsultorio);
   });
 });

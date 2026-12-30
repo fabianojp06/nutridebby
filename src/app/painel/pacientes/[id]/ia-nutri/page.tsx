@@ -15,6 +15,8 @@ import { TEXTOS_FIXOS } from '@/modules/ia/nutri-paciente/textos';
 import { responsavelDoTenant } from '@/modules/ia/textos-legais';
 import { MSG_BLOQUEADO, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { formatarDataHora } from '@/modules/pacientes/datas';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { carregarProntuario } from '../prontuario';
 import { desativarPelaNutriAction, salvarLiberacaoIaNutriAction } from './actions';
 import { LiberacaoForm } from './liberacao-form';
@@ -48,6 +50,8 @@ const DUVIDA: Record<NonNullable<MensagemNaFicha['duvida']>, string> = {
 export default async function IaNutriPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/ia-nutri'>) {
   const { id } = await params;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
+  // Planos e Cobrança (E1-03): fora do plano Completo, só o convite — antes de ler situação e conversa
+  if (!podeUsar(tenant, 'ia_nutri_paciente')) return <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} />;
   const busca = await searchParams;
   let situacao: SituacaoNaFicha;
   try {

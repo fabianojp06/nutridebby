@@ -1,7 +1,8 @@
+import { ASSINATURA_ISENTA } from '../../../../test/planos';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const sessao = { data: { user: { id: '00000000-0000-4000-8000-000000000002' } }, tenant: { id: '00000000-0000-4000-8000-000000000001' }, ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002', ip: '203.0.113.9' } };
+const sessao = { data: { user: { id: '00000000-0000-4000-8000-000000000002' } }, tenant: { id: '00000000-0000-4000-8000-000000000001', ...ASSINATURA_ISENTA }, ctx: { tenantId: '00000000-0000-4000-8000-000000000001', role: 'nutri', actorUserId: '00000000-0000-4000-8000-000000000002', ip: '203.0.113.9' } };
 vi.mock('@/lib/tenant-session', () => ({ requireNutri: vi.fn(async () => sessao) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -94,6 +95,22 @@ describe('Configurações > IA Nutri (pacientes) (US-170)', () => {
     await expect(ativarIaNutriAction()).rejects.toThrow('redirect /painel/configuracoes?ia-nutri=indisponivel#ia-nutri-titulo');
     ativarNutri.mockRejectedValueOnce(new Error('banco caiu'));
     await expect(ativarIaNutriAction()).rejects.toThrow('banco caiu');
+  });
+
+  it('Planos e Cobrança: ativa/consultorio → ?ia-nutri=indisponivel, sem chamar o módulo; ativa/completo ativa; desativar segue livre', async () => {
+    const original = sessao.tenant;
+    try {
+      sessao.tenant = { ...original, assinaturaEstado: 'ativa', plano: 'consultorio' } as unknown as typeof original;
+      ativarNutri.mockClear();
+      await expect(ativarIaNutriAction()).rejects.toThrow('redirect /painel/configuracoes?ia-nutri=indisponivel#ia-nutri-titulo');
+      expect(ativarNutri).not.toHaveBeenCalled();
+      await expect(desativarIaNutriAction()).rejects.toThrow('redirect /painel/configuracoes?ia-nutri=desativada#ia-nutri-titulo');
+      sessao.tenant = { ...original, assinaturaEstado: 'ativa', plano: 'completo' } as unknown as typeof original;
+      await expect(ativarIaNutriAction()).rejects.toThrow('redirect /painel/configuracoes?ia-nutri=ativada#ia-nutri-titulo');
+      expect(ativarNutri).toHaveBeenCalledTimes(1);
+    } finally {
+      sessao.tenant = original;
+    }
   });
 
   it('desativar: o consultório da sessão e ?ia-nutri=desativada', async () => {
