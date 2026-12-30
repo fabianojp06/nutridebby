@@ -21,13 +21,18 @@ export async function SecaoRenovacao(props: PropsDaSecao): Promise<ReactNode> {
   const estorno = await estornoRegistrado(props);
   const fim = tenant.assinaturaPeriodoFim;
   const daRenovacao = tenant.assinaturaEstado === 'ativa' && fim !== null && tenant.assinaturaCiclo !== null;
-  if (!daRenovacao && !estorno) return null;
+  if (!daRenovacao && !estorno && !props.recusa) return null;
   const cancelada = tenant.assinaturaRenovacaoCanceladaEm !== null;
   return (
     <section aria-labelledby="renovacao" className="space-y-3 rounded-3xl border border-borda bg-cartao p-5">
       <h2 id="renovacao" className="font-titulo text-lg font-semibold">
         {M.renovacaoTitulo}
       </h2>
+      {props.recusa && (
+        <p role="alert" className="font-medium text-erro">
+          {props.recusa}
+        </p>
+      )}
       {estorno && <p>{preencher(M.estornoRegistrado, { data: estorno })}</p>}
       {daRenovacao && fim && !cancelada && (
         <>

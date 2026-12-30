@@ -102,3 +102,18 @@ describe('SecaoRenovacao (E3-06)', () => {
     expect(semBotao).not.toContain('Cancelar a renovação');
   });
 });
+
+describe('recusa do cancelar ou do desfazer (integração)', () => {
+  it('a frase da recusa aparece na seção, como alerta', async () => {
+    const p = await props(ATIVA);
+    const h = await html({ ...p, recusa: 'Só é possível cancelar a renovação de um plano pago e em dia.' });
+    expect(h).toContain('role="alert"');
+    expect(texto(h)).toContain('Só é possível cancelar a renovação de um plano pago e em dia.');
+    expect(await html(p)).not.toContain('role="alert"');
+  });
+  it('a conta que já não está ativa (a recusa "só na ativa") ainda vê a frase', async () => {
+    const p = await props({ ...ATIVA, assinaturaEstado: 'em_atraso' });
+    expect(await html(p)).toBe('');
+    expect(texto(await html({ ...p, recusa: 'Só é possível cancelar a renovação de um plano pago e em dia.' }))).toContain('Só é possível cancelar a renovação');
+  });
+});

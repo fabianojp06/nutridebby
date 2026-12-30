@@ -18,6 +18,7 @@ import { FormularioDePagamento, type InicialDoFormulario } from './formulario';
 import { Historico } from './historico';
 import { SecaoRenovacao } from './secao-renovacao';
 import { SecaoTroca } from './secao-troca';
+import { recusaDoCodigo } from './recusa';
 import type { PropsDaSecao } from './secao';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,7 @@ const FORMA = (v: string | null): InicialDoFormulario['forma'] => (v === 'cartao
  * O cartão é digitado na fatura do Asaas (link, nunca redirecionamento: a CSP barra o POST para outro domínio). O PIX
  * mostra o QR (`data:image/png`, que a CSP aceita) e o "copia e cola".
  */
-export default async function PagamentoPage() {
+export default async function PagamentoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { ctx, tenant, data } = await requireNutri(PAGAMENTO_PATH, { permitirDpaPendente: true });
   const tema = ehTema(data.user.tema) ? data.user.tema : 'sistema';
   const acesso = acessoDoConsultorio(tenant);
@@ -45,7 +46,8 @@ export default async function PagamentoPage() {
   const hoje = hojeNoFuso(FUSO_DA_COBRANCA);
   const estado = tenant.assinaturaEstado;
   const aberta = liberado ? await cobrancaAberta(ctx, { ambiente }) : null;
-  const props: PropsDaSecao = { ctx, tenant, ambiente, liberado, aberta, hoje };
+  const recusa = recusaDoCodigo((await searchParams).recusa);
+  const props: PropsDaSecao = { ctx, tenant, ambiente, liberado, aberta, hoje, recusa };
   const conteudo = liberado ? await Conteudo({ ...props, asaas }) : null;
   const troca = await SecaoTroca(props);
   const renovacao = await SecaoRenovacao(props);

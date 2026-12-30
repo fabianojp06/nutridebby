@@ -47,7 +47,7 @@ async function sessao(campos: Campos, ativos = 0): Promise<TenantDeTeste> {
   requireNutri.mockResolvedValue({ ctx: T.ctx, tenant: t, data: { user: { id: T.nutriId, tema: 'claro' } } });
   return T;
 }
-const html = async () => renderToStaticMarkup(await PagamentoPage());
+const html = async () => renderToStaticMarkup(await PagamentoPage({ searchParams: Promise.resolve({}) }));
 const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/[ \t\n]+/g, ' ');
 
 beforeEach(() => {
@@ -201,6 +201,6 @@ describe('/conta/pagamento (E3-03)', () => {
 
   it('a recepção não abre: o requireNutri recusa e a página propaga', async () => {
     requireNutri.mockRejectedValue(new Error('NEXT_REDIRECT'));
-    await expect(PagamentoPage()).rejects.toThrow('NEXT_REDIRECT');
+    await expect(PagamentoPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT');
   });
 });

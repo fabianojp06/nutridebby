@@ -18,4 +18,6 @@ export type PropsDaSecao = {
   aberta: CobrancaAberta | null;
   /** Hoje em Brasília (`AAAA-MM-DD`). */
   hoje: string;
+  /** (integração) A recusa do cancelar ou do desfazer que acabou de voltar (`recusaDoCodigo` do `?recusa=`). */
+  recusa?: string | null;
 };
