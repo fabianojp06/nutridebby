@@ -13,7 +13,7 @@ describe('textoDaFaixa (E2-03)', () => {
   it('teste: nula no dia 19', () => expect(textoDaFaixa(teste, noDia(19))).toBeNull());
   it('teste: dia 20 e dia 29 avisam quantos dias faltam', () => {
     expect(textoDaFaixa(teste, noDia(20))).toEqual({ texto: 'Faltam 10 dias do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.', tom: 'aviso' });
-    expect(textoDaFaixa(teste, noDia(29))?.texto).toBe('Faltam 1 dias do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.');
+    expect(textoDaFaixa(teste, noDia(29))?.texto).toBe('Falta 1 dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.');
   });
   it('teste: dia 30 é o último dia (alerta)', () => {
     expect(textoDaFaixa(teste, noDia(30))).toEqual({ texto: 'Hoje é o último dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.', tom: 'alerta' });

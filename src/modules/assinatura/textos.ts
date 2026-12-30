@@ -35,6 +35,7 @@ export const MSG_ASSINATURA = {
   avisos: AVISOS_DA_ASSINATURA,
   // Faixa do painel (Task 4)
   faixaTeste: 'Faltam {n} dias do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
+  faixaTesteUmDia: 'Falta 1 dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
   faixaTesteUltimoDia: 'Hoje é o último dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
   faixaTesteTerminou: 'O teste do NutriDeby terminou. Fale com o suporte para escolher um plano.',
   faixaAtraso: 'O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até {data}.',
@@ -97,7 +98,10 @@ export function textoDaFaixa(
   if (t.assinaturaEstado === 'teste') {
     const dia = diaDoCiclo({ estado: 'teste', estadoEm: t.assinaturaEstadoEm, periodoFim: null, cicloRef: null }, hoje);
     if (dia < 20) return null;
-    if (dia < DIAS_DO_TESTE) return { texto: preencher(MSG_ASSINATURA.faixaTeste, { n: diasRestantesDoTeste(t.assinaturaEstadoEm, hoje) }), tom: 'aviso' };
+    if (dia < DIAS_DO_TESTE) {
+      const n = diasRestantesDoTeste(t.assinaturaEstadoEm, hoje);
+      return { texto: n === 1 ? MSG_ASSINATURA.faixaTesteUmDia : preencher(MSG_ASSINATURA.faixaTeste, { n }), tom: 'aviso' };
+    }
     if (dia === DIAS_DO_TESTE) return { texto: MSG_ASSINATURA.faixaTesteUltimoDia, tom: 'alerta' };
     return { texto: MSG_ASSINATURA.faixaTesteTerminou, tom: 'alerta' };
   }
