@@ -107,6 +107,52 @@ describe('definirAssinatura (E1-07)', () => {
   });
 });
 
+// E2-09 (revisão, rev3 nº1): a admin lê o tenant `FOR NO KEY UPDATE`, como o motor. Com `FOR UPDATE`, a conferência da
+// chave estrangeira do cadastro (FOR KEY SHARE no tenant) esperava a admin, que esperava a trava por consultório do
+// cadastro: 40P01. O cadastro de um paciente ativo toma a trava no gatilho BEFORE e só depois confere a chave; o teste
+// abre esse intervalo tomando a mesma trava antes do INSERT, na mesma transação da nutricionista.
+describe('admin × cadastro de paciente sem deadlock (E2-09, revisão)', () => {
+  const esperaNaTrava = async () => {
+    for (let i = 0; i < 100; i++) {
+      const { rows } = await app.pool.query(`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`);
+      if (rows[0].n > 0) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('a admin não chegou à trava do limite');
+  };
+
+  it('a admin indo ao Essencial enquanto a nutricionista cadastra: as duas confirmam, sem 40P01', async () => {
+    const T = await novoTenant(app.db);
+    const c1 = await app.pool.connect();
+    let cadastro: unknown = null;
+    let daAdmin: unknown;
+    try {
+      await c1.query('begin');
+      await c1.query(`select set_config('app.tenant_id', $1, true), set_config('app.role', 'nutri', true), set_config('app.user_id', $2, true)`, [T.tenantId, T.nutriId]);
+      await c1.query(`select pg_advisory_xact_lock(hashtext('patients_limite_do_plano'), hashtext($1::text))`, [T.tenantId]);
+      const troca = definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado: 'ativa', plano: 'essencial' }).then(
+        (r) => r,
+        (e: unknown) => e,
+      );
+      await esperaNaTrava();
+      cadastro = await c1
+        .query(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, 'Novo', '1990-01-01', 'F', $2)`, [T.tenantId, `novo-${randomUUID().slice(0, 8)}@ex.com`])
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      await c1.query(cadastro ? 'rollback' : 'commit');
+      daAdmin = await troca;
+    } finally {
+      c1.release();
+    }
+    expect((cadastro as { code?: string } | null)?.code).toBeUndefined();
+    expect(daAdmin).toEqual({ ok: true });
+    expect(await pacientesAtivosDoConsultorio(app.db, T.tenantId)).toBe(1);
+    expect((await leitura(T.tenantId)).plano).toBe('essencial');
+  });
+});
+
 // E2-08 (Task 9): pausa, retomada, marca da isenção e o Essencial na admin
 const DIA = 86_400_000;
 const AGORA = new Date('2027-03-10T11:00:00Z');

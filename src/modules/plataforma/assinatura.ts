@@ -52,8 +52,8 @@ export async function erroDoEssencial(q: Queryable, tenantId: string): Promise<s
  * um plano que não vale); `ativa` exige plano; `pausada` aceita com ou sem. A data do estado só muda quando o estado muda.
  * Só `tenants` e `admin_actions` (nenhuma tabela 🔒); transação no contexto vazio, como `definirIaLiberada`.
  *
- * E2-08: `isenta` grava a marca da admin (Decisão 3) e os outros estados a apagam. (rev.) Lê o tenant `FOR UPDATE` antes de
- * calcular a pausa (o motor trava a mesma linha). Pausar a partir de um estado do ciclo guarda de onde veio e o dia do ciclo
+ * E2-08: `isenta` grava a marca da admin (Decisão 3) e os outros estados a apagam. (rev.) Lê o tenant `FOR NO KEY UPDATE` antes de
+ * calcular a pausa (o motor trava a mesma linha; `FOR UPDATE` travaria a chave estrangeira do cadastro de paciente, 40P01, E2-09). Pausar a partir de um estado do ciclo guarda de onde veio e o dia do ciclo
  * (no atraso, os dias desde o vencimento) e mantém o plano da conta quando o formulário vem sem plano; pausar de novo a conta
  * pausada mantém o ciclo guardado; sair de `pausada` limpa os campos da pausa (CHECK `tenants_pausa_coerente`). A entrada no
  * Essencial com mais de 30 ativos vira o erro com a contagem.
@@ -78,7 +78,7 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
         })
         .from(tenants)
         .where(eq(tenants.id, tenantId))
-        .for('update');
+        .for('no key update');
       if (!t) return { erro: MSG_CONTA_NAO_ENCONTRADA };
       const doCiclo = ESTADOS_QUE_PAUSAM.includes(t.estado);
       let plano: string | null = estado === 'isenta' ? null : input.plano;
@@ -121,7 +121,7 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
  * E2-08: a admin retoma o ciclo de uma conta pausada a partir de um estado do ciclo. O estado volta ao de antes da pausa,
  * com o dia do ciclo de quando pausou: `assinatura_estado_em = agora − pausa_dias` (no atraso, também
  * `assinatura_periodo_fim = hoje − pausa_dias`). (rev.) `assinatura_ciclo_ref` não muda: os avisos já enviados continuam
- * contando. O plano fica o que a conta tinha. Contexto vazio, tenant `FOR UPDATE`; a ação vai a `admin_actions`.
+ * contando. O plano fica o que a conta tinha. Contexto vazio, tenant `FOR NO KEY UPDATE` (E2-09: `FOR UPDATE` travava a chave estrangeira do cadastro de paciente, 40P01); a ação vai a `admin_actions`.
  */
 export async function retomarCiclo(db: Db, input: { adminUserId: string; tenantId: string; agora: Date }): Promise<{ ok: true } | { erro: string }> {
   const { adminUserId, tenantId, agora } = input;
@@ -130,7 +130,7 @@ export async function retomarCiclo(db: Db, input: { adminUserId: string; tenantI
       .select({ estado: tenants.assinaturaEstado, pausaDe: tenants.assinaturaPausaDe, pausaDias: tenants.assinaturaPausaDias })
       .from(tenants)
       .where(eq(tenants.id, tenantId))
-      .for('update');
+      .for('no key update');
     if (!t) return { erro: MSG_CONTA_NAO_ENCONTRADA };
     if (t.estado !== 'pausada' || !t.pausaDe || t.pausaDias === null) return { erro: MSG_ASSINATURA.erroSemPausa };
     const dias = t.pausaDias;
