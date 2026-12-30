@@ -236,6 +236,67 @@ describe('rodarConciliacao (E3-04)', () => {
     expect((await contaNoBanco(emDia)).asaasAssinaturaId).toBe(ids.emDia);
   });
 
+  /**
+   * Revisão final (crítico 1): o mensal no cartão pedido pela tela fora de `ativa`/`em_atraso` — a linha da tela
+   * (`solicitado_por`) ligada à 1ª fatura da assinatura, como `iniciarPagamento` a deixa.
+   */
+  async function pedidoNoCartao(m: Mundo, T: Conta, p: { vencimento?: string; criadoEm?: Date; status?: 'pendente' | 'vencida' } = {}) {
+    const vencimento = p.vencimento ?? HOJE;
+    const l = await linha(T, { status: 'criando', forma: 'cartao', vencimento, solicitadoPor: T.nutriId, createdAt: p.criadoEm ?? minutosAntes(5) });
+    const sub = await m.asaas.criarAssinatura({ clienteId: T.clienteId, valorCentavos: 8990, proximoVencimento: vencimento, descricao: 'NutriDeby', referencia: l.id });
+    const pay = m.sim.cobrancas().find((c) => c.subscription === sub.id)!;
+    if (p.status === 'vencida') m.sim.vencer(String(pay.id));
+    await withTenant(
+      { tenantId: T.tenantId, role: 'worker' },
+      (tx) => tx.update(cobrancas).set({ status: p.status ?? 'pendente', asaasId: String(pay.id), asaasAssinaturaId: sub.id }).where(eq(cobrancas.id, l.id)),
+      app.db,
+    );
+    await dono.update(tenants).set({ asaasAssinaturaId: sub.id }).where(eq(tenants.id, T.tenantId));
+    return { linhaId: l.id, assinaturaId: sub.id, pagamentoId: String(pay.id) };
+  }
+
+  it('(revisão final) o mensal no cartão pedido pela tela em teste, só exportar ou encerrada 5 minutos antes continua: a assinatura, a fatura e a linha', async () => {
+    const m = mundo();
+    const casos = [];
+    for (const estado of ['teste', 'so_exportar', 'encerrada'] as const) {
+      const T = await conta(m, { estado, forma: 'cartao', periodoFim: estado === 'teste' ? null : '2027-02-10' });
+      casos.push({ estado, T, ...(await pedidoNoCartao(m, T)) });
+    }
+    await rodar(m);
+    for (const c of casos) {
+      expect(m.sim.assinatura(c.assinaturaId), c.estado).toMatchObject({ deleted: false });
+      expect(m.sim.cobranca(c.pagamentoId), c.estado).toMatchObject({ deleted: false });
+      expect((await contaNoBanco(c.T)).asaasAssinaturaId, c.estado).toBe(c.assinaturaId);
+      expect((await linhas(c.T)).find((l) => l.id === c.linhaId), c.estado).toMatchObject({ status: 'pendente' });
+    }
+  });
+
+  it('(revisão final) o mensal no cartão pedido em teste e pago sem o webhook: o passo 2 aplica e a assinatura fica (o estado é relido)', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'teste', forma: 'cartao', periodoFim: null });
+    const p = await pedidoNoCartao(m, T);
+    m.sim.pagar(p.pagamentoId);
+    await rodar(m);
+    expect(await contaNoBanco(T)).toMatchObject({ assinaturaEstado: 'ativa', asaasAssinaturaId: p.assinaturaId });
+    expect(m.sim.assinatura(p.assinaturaId)).toMatchObject({ deleted: false });
+    expect((await linhas(T)).find((l) => l.id === p.linhaId)).toMatchObject({ status: 'paga' });
+  });
+
+  it('(revisão final) o pedido vencido há mais de 3 dias úteis não segura mais: a assinatura de quem ficou em só exportar sem pagar é apagada', async () => {
+    const m = mundo();
+    // 22/02 (segunda) + 3 dias úteis = 25/02; em 01/03 já passou
+    const T = await conta(m, { estado: 'so_exportar', forma: 'cartao' });
+    const p = await pedidoNoCartao(m, T, { vencimento: '2027-02-22', criadoEm: minutosAntes(60 * 24 * 8), status: 'vencida' });
+    // 25/02 + 3 dias úteis = 02/03: ainda segura em 01/03
+    const U = await conta(m, { estado: 'so_exportar', forma: 'cartao' });
+    const q = await pedidoNoCartao(m, U, { vencimento: '2027-02-25', criadoEm: minutosAntes(60 * 24 * 5), status: 'vencida' });
+    await rodar(m);
+    expect(m.sim.assinatura(p.assinaturaId)).toMatchObject({ deleted: true });
+    expect((await contaNoBanco(T)).asaasAssinaturaId).toBeNull();
+    expect(m.sim.assinatura(q.assinaturaId)).toMatchObject({ deleted: false });
+    expect((await contaNoBanco(U)).asaasAssinaturaId).toBe(q.assinaturaId);
+  });
+
   it('(rev. 8) a `periodo` aberta de conta com a renovação cancelada é cancelada no Asaas e no banco; a pedida depois do cancelamento fica', async () => {
     const m = mundo();
     const T = await conta(m, { canceladaEm: minutosAntes(60 * 24) });

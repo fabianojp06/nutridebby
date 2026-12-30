@@ -10,7 +10,8 @@
  * - O e-mail sai pela mesma transação do registro do aviso: só existe se o aviso existir.
  * - E3-04 (Task 6): a renovação cancelada leva a ativa vencida direto a `so_exportar`; o boleto emitido e no prazo
  *   (`compensacaoDoBoleto`, vencimento + 3 dias úteis) segura a saída de `teste`/`em_atraso`; e a ida a `so_exportar` ou
- *   `encerrada` de conta com assinatura do cartão no Asaas enfileira `asaas-assinatura-cancelar` na transação da conta.
+ *   `encerrada` de conta com assinatura do cartão no Asaas enfileira `asaas-assinatura-cancelar` na transação da conta,
+ *   salvo quando o mensal no cartão pedido pela tela ainda segura a assinatura (`pedidoSeguraAAssinatura`, revisão final).
  *
  * Regra 1 do CLAUDE.md: lê `tenants` (fora da RLS) para listar as contas e lê os e-mails das nutricionistas pela
  * `emailsDaNutri` (`src/modules/agenda/aviso-nutri.ts`); a lista do CLAUDE.md ganha os dois usos na Task 10.
@@ -29,7 +30,7 @@ import { urlDoApp } from '@/lib/url-do-app';
 import { emailsDaNutri } from '@/modules/agenda/aviso-nutri';
 import type { JobDaCobranca } from '@/modules/cobranca/aplicar';
 import { configDoAsaas, type AmbienteAsaas } from '@/modules/cobranca/asaas/config';
-import { compensacaoDoBoleto } from '@/modules/cobranca/compensacao';
+import { compensacaoDoBoleto, pedidoSeguraAAssinatura } from '@/modules/cobranca/compensacao';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import { lerConfigDaCobranca } from '@/modules/plataforma/cobranca';
@@ -189,15 +190,20 @@ async function processarConta(
         d.encerrada = para === 'encerrada';
         // Task 8 (E2-07): na entrada em `encerrada`, o inventário e o pedido aos admins, nesta transação (nada é apagado)
         if (para === 'encerrada') await pedirEliminacao(tx, conta, agora, o.deps);
-        // (rev. 2, Decisão 27) fora do uso, o cartão não é mais cobrado: a assinatura do Asaas é apagada depois do commit
-        if ((para === 'so_exportar' || para === 'encerrada') && t.asaasAssinaturaId) {
+        // (rev. 2, Decisão 27) fora do uso, o cartão não é mais cobrado: a assinatura do Asaas é apagada depois do commit.
+        // (Revisão final, crítico 1) Salvo a do mensal no cartão que a tela acabou de pedir (o fim do teste no dia seguinte
+        // ao pedido): o mesmo critério da conciliação, que a apaga quando o pedido não segura mais.
+        const assinaturaId = t.asaasAssinaturaId;
+        const foraDoUso = (para === 'so_exportar' || para === 'encerrada') && assinaturaId !== null;
+        const pedidoSegura = foraDoUso && o.ambiente ? await pedidoSeguraAAssinatura(tx, o.ambiente, { assinaturaId, hoje, desde: t.renovacaoCanceladaEm }) : false;
+        if (foraDoUso && assinaturaId && !pedidoSegura) {
           const enfileirarJob: EnfileirarJob =
             o.deps.enfileirarJob ??
             (async (j, tx2) => {
               const id = await (await getBoss()).send(j.fila, j.dados, { db: fromDrizzle(tx2, sql) });
               if (!id) throw new Error(`A fila ${j.fila} recusou o job`);
             });
-          await enfileirarJob({ fila: 'asaas-assinatura-cancelar', dados: { tenantId: conta.id, assinaturaId: t.asaasAssinaturaId } }, tx);
+          await enfileirarJob({ fila: 'asaas-assinatura-cancelar', dados: { tenantId: conta.id, assinaturaId } }, tx);
         }
 
         const s2: SituacaoDoCiclo = { estado: para, estadoEm: agora, periodoFim: s.periodoFim, cicloRef, renovacaoCancelada };

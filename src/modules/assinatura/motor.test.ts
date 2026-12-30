@@ -495,4 +495,46 @@ describe('E3-04 (Task 6): compensação do boleto, renovação cancelada e a ass
     await rodarE3(caixa(), '2027-02-06', jobs);
     expect(jobs).toHaveLength(1);
   });
+
+  it('(revisão final) o fim do teste com o mensal no cartão pedido pela tela ontem não enfileira o cancelamento; a sobra da renovação do atraso, sim', async () => {
+    await liberar();
+    const comAssinatura = async (tenantId: string, assinaturaId: string) =>
+      dono.update(tenants).set({ asaasAmbiente: 'sandbox', asaasClienteId: `cus_m_${randomUUID().slice(0, 8)}`, asaasAssinaturaId: assinaturaId }).where(eq(tenants.id, tenantId));
+    const daAssinatura = async (tenantId: string, assinaturaId: string, l: { vencimento: string; status: 'pendente' | 'vencida'; daTela: boolean }) => {
+      const [u] = await app.db.select({ id: user.id }).from(user).where(eq(user.tenantId, tenantId));
+      await withTenant(
+        { tenantId, role: 'worker' },
+        (tx) =>
+          tx.insert(cobrancas).values({
+            tenantId,
+            ambiente: 'sandbox',
+            tipo: 'periodo',
+            plano: 'consultorio',
+            ciclo: 'mensal',
+            forma: 'cartao',
+            valorCentavos: 8990,
+            vencimento: l.vencimento,
+            status: l.status,
+            asaasId: `pay_motor_${randomUUID().slice(0, 12)}`,
+            asaasAssinaturaId: assinaturaId,
+            solicitadoPor: l.daTela ? u.id : null,
+          }),
+        app.db,
+      );
+    };
+    // teste desde 05/01: o dia 31 é 05/02; o pedido do cartão foi ontem (04/02), a fatura venceu ontem
+    const T = await conta({ estado: 'teste', estadoEm: as8('2027-01-05') });
+    await comAssinatura(T.tenantId, 'sub_da_tela');
+    await daAssinatura(T.tenantId, 'sub_da_tela', { vencimento: '2027-02-04', status: 'vencida', daTela: true });
+    // em atraso com fim 28/01 (dia 8 = 05/02): a cobrança vencida é a da renovação (sem `solicitado_por`), não um pedido
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-29T11:00:00Z'), periodoFim: '2027-01-28' });
+    await comAssinatura(A.tenantId, 'sub_da_renovacao');
+    await daAssinatura(A.tenantId, 'sub_da_renovacao', { vencimento: '2027-01-28', status: 'vencida', daTela: false });
+
+    const jobs: Job[] = [];
+    await rodarE3(caixa(), '2027-02-05', jobs);
+    expect((await linha(T.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect(jobs).toEqual([{ fila: 'asaas-assinatura-cancelar', dados: { tenantId: A.tenantId, assinaturaId: 'sub_da_renovacao' } }]);
+  });
 });

@@ -8,7 +8,8 @@
  * 2. (rev. 1) as cobranças da assinatura do cartão (`/subscriptions/{id}/payments`) são aplicadas uma a uma: a que nunca
  *    chegou por webhook ganha a linha, e a `agendada` passa a `pendente` na data (Decisão 26);
  * 3. (rev. 2) a assinatura de quem cancelou a renovação (ou teve o estorno do período) ou está fora de `ativa`/`em_atraso`
- *    é apagada no Asaas e sai da conta (a rede da Decisão 27);
+ *    é apagada no Asaas e sai da conta (a rede da Decisão 27), com a conta relida depois do passo 2 e salvo a do mensal no
+ *    cartão que a tela acabou de pedir (`pedidoSeguraAAssinatura`, revisão final);
  * 4. cada cobrança `agendada`, `pendente` ou `vencida` é relida e aplicada;
  * 5. (rev. 8) a `periodo` aberta de quem cancelou a renovação, criada antes do cancelamento, é cancelada no Asaas e no banco;
  * 6. a `diferenca` aberta é cancelada depois do vencimento + 3 dias úteis;
@@ -27,6 +28,7 @@ import { logger, nomeDoErro } from '@/lib/logger';
 import type { ResultadoDaAplicacao } from './aplicar';
 import { ErroAsaas, type CobrancaAsaas } from './asaas/cliente';
 import { lerConsultoriosDeTeste, pagamentoLiberado } from './pagamento';
+import { pedidoSeguraAAssinatura } from './compensacao';
 import { DIAS_UTEIS_DE_COMPENSACAO, somarDiasUteis } from './regras/dias-uteis';
 import { statusDoAsaas } from './regras/status';
 import { aplicar, apagarAssinatura, cancelarAberta, contextoDoWorker, lerOuNada, type DepsDaRenovacao } from './renovacao';
@@ -50,6 +52,8 @@ const MAX_EVENTOS_POR_RODADA = 500;
 
 const mudou = (r: ResultadoDaAplicacao) => r === 'pago' || r === 'mudou' || r === 'duplicidade';
 const ESTADOS_COM_ASSINATURA = ['ativa', 'em_atraso'];
+/** A admin tirou a conta da cobrança (Decisão 27: `definirAssinatura` já enfileira o cancelamento); nenhum pedido a segura. */
+const ESTADOS_FORA_DA_COBRANCA = ['isenta', 'pausada'];
 
 type Ctx = ReturnType<typeof contextoDoWorker>;
 
@@ -107,16 +111,20 @@ async function reenfileirarEventosParados(db: Db, agora: Date, deps: DepsDaConci
 
 async function conciliarConta(c: Ctx, tenantId: string, r: ResultadoDaConciliacao): Promise<void> {
   const w = { tenantId, role: 'worker' as const };
-  const [t] = await c.db
-    .select({
-      status: tenants.status,
-      estado: tenants.assinaturaEstado,
-      canceladaEm: tenants.assinaturaRenovacaoCanceladaEm,
-      assinaturaId: tenants.asaasAssinaturaId,
-      ambiente: tenants.asaasAmbiente,
-    })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId));
+  const lerConta = async () =>
+    (
+      await c.db
+        .select({
+          status: tenants.status,
+          estado: tenants.assinaturaEstado,
+          canceladaEm: tenants.assinaturaRenovacaoCanceladaEm,
+          assinaturaId: tenants.asaasAssinaturaId,
+          ambiente: tenants.asaasAmbiente,
+        })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+    )[0];
+  let t = await lerConta();
   // só o status: a cobrança e a conciliação continuam em só exportar e encerrada, para o pagamento reabrir a conta
   if (!t || t.status !== 'ativa' || t.ambiente !== c.ambiente) return;
 
@@ -156,10 +164,21 @@ async function conciliarConta(c: Ctx, tenantId: string, r: ResultadoDaConciliaca
     }
   }
 
-  // 3. (rev. 2) a rede da Decisão 27: a assinatura de quem não deve mais ser cobrado no cartão
-  if (t.assinaturaId && (t.canceladaEm !== null || !ESTADOS_COM_ASSINATURA.includes(t.estado))) {
-    await apagarAssinatura(c, tenantId, t.assinaturaId);
-    r.canceladas++;
+  // 3. (rev. 2) a rede da Decisão 27: a assinatura de quem não deve mais ser cobrado no cartão. (Revisão final, crítico 1)
+  // A conta é relida: o pagamento aplicado no passo 2 a levou a `ativa` (e limpou o cancelamento). E a assinatura do
+  // mensal no cartão pedido pela tela em teste, só exportar ou encerrada fica enquanto o pedido segura (o mesmo critério
+  // do motor); a de isenta e pausada, que a admin tirou da cobrança, sai sempre.
+  t = (await lerConta()) ?? t;
+  const assinaturaId = t.assinaturaId;
+  const canceladaEm = t.canceladaEm;
+  if (assinaturaId && (canceladaEm !== null || !ESTADOS_COM_ASSINATURA.includes(t.estado))) {
+    const segura =
+      !ESTADOS_FORA_DA_COBRANCA.includes(t.estado) &&
+      (await withTenant(w, (tx) => pedidoSeguraAAssinatura(tx, c.ambiente, { assinaturaId, hoje: c.hoje, desde: canceladaEm }), c.db));
+    if (!segura) {
+      await apagarAssinatura(c, tenantId, assinaturaId);
+      r.canceladas++;
+    }
   }
 
   // 4. as abertas relidas no Asaas
@@ -184,8 +203,7 @@ async function conciliarConta(c: Ctx, tenantId: string, r: ResultadoDaConciliaca
   }
 
   // 5. (rev. 8) o passo 2 de `cancelarRenovacao` que falhou: a `periodo` aberta criada antes do cancelamento
-  if (t.canceladaEm) {
-    const canceladaEm = t.canceladaEm;
+  if (canceladaEm) {
     const restantes = await withTenant(
       w,
       (tx) =>
