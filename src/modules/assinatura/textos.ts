@@ -1,0 +1,79 @@
+/** Textos fixos da assinatura (Entrega 2). Nenhuma trilha cria outro: `{x}` é substituído por quem usa. */
+import type { TipoDeAviso } from './maquina';
+
+export const FRASE_DA_GUARDA =
+  'Lembre-se: a guarda do prontuário dos seus pacientes continua sendo dever seu. Guarde a exportação em lugar seguro.';
+
+const FRASE_TESTE = 'O teste do consultório {consultorio} termina em {ate}. Para continuar, escolha um plano em Configurações › Plano e cobrança.';
+const FRASE_ATRASO = 'O pagamento do consultório {consultorio} venceu. Tudo continua funcionando até {ate}; depois disso, o acesso fica limitado à exportação dos dados.';
+const FRASE_EXPORTAR = 'O consultório {consultorio} pode baixar todos os dados até {ate}, em Exportação completa. Depois desse prazo, a conta é encerrada.';
+
+export const AVISOS_DA_ASSINATURA: Record<TipoDeAviso, { assunto: string; frase: string; guarda: boolean }> = {
+  teste_20: { assunto: 'Faltam 10 dias do seu teste do NutriDeby', frase: FRASE_TESTE, guarda: false },
+  teste_27: { assunto: 'Faltam 3 dias do seu teste do NutriDeby', frase: FRASE_TESTE, guarda: false },
+  teste_30: {
+    assunto: 'Hoje é o último dia do seu teste do NutriDeby',
+    frase: 'O teste do consultório {consultorio} termina hoje. A partir de amanhã, o acesso fica limitado à exportação dos dados até que um plano seja pago.',
+    guarda: false,
+  },
+  atraso_1: { assunto: 'O pagamento do NutriDeby está em atraso', frase: FRASE_ATRASO, guarda: false },
+  atraso_3: { assunto: 'O pagamento do NutriDeby está em atraso', frase: FRASE_ATRASO, guarda: false },
+  atraso_6: { assunto: 'O pagamento do NutriDeby está em atraso', frase: FRASE_ATRASO, guarda: false },
+  exportar_0: { assunto: 'O acesso ao NutriDeby está limitado à exportação', frase: FRASE_EXPORTAR, guarda: false },
+  exportar_23: { assunto: 'Faltam 7 dias para baixar os dados do NutriDeby', frase: FRASE_EXPORTAR, guarda: false },
+  exportar_29: { assunto: 'Amanhã termina o prazo para baixar os dados do NutriDeby', frase: FRASE_EXPORTAR, guarda: true },
+  encerrada_0: {
+    assunto: 'O prazo de exportação do NutriDeby terminou',
+    frase: 'A conta do consultório {consultorio} foi encerrada. Nenhum dado é apagado sem a confirmação do NutriDeby.',
+    guarda: true,
+  },
+};
+
+export const MSG_ASSINATURA = {
+  fraseDaGuarda: FRASE_DA_GUARDA,
+  avisos: AVISOS_DA_ASSINATURA,
+  // Faixa do painel (Task 4)
+  faixaTeste: 'Faltam {n} dias do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
+  faixaTesteUltimoDia: 'Hoje é o último dia do teste do NutriDeby. Veja o plano em Configurações › Plano e cobrança.',
+  faixaTesteTerminou: 'O teste do NutriDeby terminou. Fale com o suporte para escolher um plano.',
+  faixaAtraso: 'O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até {data}.',
+  // Tela Plano e cobrança (Task 4)
+  planoTeste: 'Teste até {data}. Faltam {n} dias.',
+  // Sessão e API no "só exportar" (Task 6)
+  soExportarApi: 'O acesso a este consultório está limitado à exportação dos dados.',
+  // Exportação completa (Task 7)
+  exportacaoTitulo: 'Exportação completa do consultório',
+  exportacaoTexto: 'Baixe de uma vez os dados de todos os pacientes, a agenda e o financeiro. Os arquivos ficam disponíveis por 7 dias.',
+  exportacaoSoExportar: 'O acesso ao NutriDeby está limitado à exportação dos dados até {data}.',
+  exportacaoBotao: 'Gerar a exportação completa',
+  exportacaoPendente: 'Gerando a exportação. Avisamos por e-mail quando terminar.',
+  exportacaoCartaoTitulo: 'Exportação completa',
+  exportacaoCartaoDescricao: 'Todos os dados do consultório em arquivos.',
+  // Conta encerrada (Task 8)
+  eliminacaoPendenteAssunto: 'NutriDeby: o consultório {consultorio} foi encerrado',
+  eliminacaoPendenteCorpo:
+    'O prazo de exportação do consultório {consultorio} terminou e a conta foi encerrada. Nada foi apagado. O que seria eliminado: {n} pacientes, {n} consultas, {n} arquivos ({tamanho}), {n} lançamentos. A eliminação dos dados entra numa entrega própria do NutriDeby.',
+  inventarioLinha: '{n} pacientes, {n} consultas, {n} arquivos ({tamanho}), {n} lançamentos',
+  encerradaEm: 'Encerrada em {data}.',
+  eliminacaoEntregaPropria: 'A eliminação dos dados entra numa entrega própria, antes da primeira conta encerrada de verdade.',
+  // Cobrança, admin (Task 9)
+  erroJaLigada: 'A cobrança já está ligada desde {data}.',
+  erroPagamentoIndisponivel: 'A cobrança só pode ser ligada quando o pagamento pelo NutriDeby estiver disponível.',
+  erroNenhumaIsenta: 'Marque antes como Isenta as contas que não serão cobradas.',
+  erroEssencial: 'O consultório tem {n} pacientes ativos, e o plano Essencial permite 30. A nutricionista precisa arquivar {resto} antes da troca.',
+  erroSemPausa: 'Esta pausa não guardou um ciclo para retomar.',
+  cobrancaDesligada: 'A cobrança está desligada. Nenhuma conta é cobrada nem avisada.',
+  cobrancaSemPagamento: 'A cobrança poderá ser ligada quando o pagamento pelo NutriDeby estiver disponível.',
+  cobrancaLigarBotao: 'Ligar a cobrança',
+  cobrancaLigarConfirma: '{n} consultórios entram hoje no teste de 30 dias. {m} isentos ficam de fora. Isso não pode ser desfeito por esta tela.',
+  cobrancaLigada: 'Cobrança ligada em {data}. Bloqueio automático: desligado (o motor só avisa).',
+  retomarBotao: 'Retomar o ciclo ({estado}, dia {n})',
+  pacientesAtivos: 'Pacientes ativos: {n}',
+} as const;
+
+export type ChaveDeTexto = Exclude<keyof typeof MSG_ASSINATURA, 'avisos'>;
+
+/** Troca `{chave}` pelos valores dados; chave sem valor fica como está. */
+export function preencher(texto: string, valores: Record<string, string | number>): string {
+  return texto.replace(/\{(\w+)\}/g, (m, k: string) => (k in valores ? String(valores[k]) : m));
+}
