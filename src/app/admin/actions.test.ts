@@ -151,6 +151,13 @@ describe('E1-07: definirAssinaturaAction', () => {
     expect(await lido(id)).toEqual({ e: 'isenta', p: null });
   });
 
+  it('(E2-09) "manter" numa conta em teste grava só o plano', async () => {
+    const id = await consultorio();
+    await db.update(tenants).set({ assinaturaEstado: 'teste', assinaturaEstadoEm: new Date() }).where(eq(tenants.id, id));
+    expect(await destino(definirAssinaturaAction(id, form('manter', 'consultorio')))).toBeNull();
+    expect(await lido(id)).toEqual({ e: 'teste', p: 'consultorio' });
+  });
+
   it('estado fora dos três e conta inexistente não gravam', async () => {
     const id = await consultorio();
     expect(await destino(definirAssinaturaAction(id, form('encerrada')))).toBe(`redirect /admin/contas/${id}?aviso=assinatura_invalida`);

@@ -8,7 +8,7 @@ import { getDb } from '@/db/client';
 import { emProducao, getEnv } from '@/env';
 import { requireUser } from '@/lib/session';
 import { ContaError, criarContaNutri, definirDocumentosLiberados, definirIaLiberada, IaProvisoriaError, reenviarConvite, type ErrosDeCampo } from '@/modules/plataforma/contas';
-import { definirAssinatura, ESTADOS_DA_ADMIN, retomarCiclo, type EstadoDaAdmin } from '@/modules/plataforma/assinatura';
+import { definirAssinatura, ESTADOS_DA_ADMIN, MANTER_A_SITUACAO, retomarCiclo, type EstadoDaAdmin } from '@/modules/plataforma/assinatura';
 import { ligarCobranca } from '@/modules/plataforma/cobranca';
 import { PLANOS, type Plano } from '@/modules/planos/catalogo';
 import { pausarIaNutri, retomarIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
@@ -126,17 +126,17 @@ export async function definirIaAction(tenantId: string, liberar: boolean): Promi
   revalidarAdmin();
 }
 
-/** Planos e Cobrança (E1-07): a admin marca situação e plano da conta (isenta, ativa, pausada). */
+/** Planos e Cobrança (E1-07): a admin marca situação e plano da conta (isenta, ativa, pausada; E2-09: ou "manter" a do ciclo). */
 export async function definirAssinaturaAction(tenantId: string, form: FormData): Promise<void> {
   const { user } = await requireUser(['admin'], '/admin');
   if (!uuid.safeParse(tenantId).success) redirect(NAO_ENCONTRADA);
   const estado = String(form.get('estado') ?? '');
   const plano = String(form.get('plano') ?? '');
-  if (!(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) redirect(paginaDaConta(tenantId, 'assinatura_invalida'));
+  if (estado !== MANTER_A_SITUACAO && !(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) redirect(paginaDaConta(tenantId, 'assinatura_invalida'));
   const r = await definirAssinatura(getDb(), {
     adminUserId: user.id,
     tenantId,
-    estado: estado as EstadoDaAdmin,
+    estado: estado as EstadoDaAdmin | typeof MANTER_A_SITUACAO,
     plano: (PLANOS as readonly string[]).includes(plano) ? (plano as Plano) : null,
   });
   if ('erro' in r) {

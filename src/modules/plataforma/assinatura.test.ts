@@ -166,6 +166,27 @@ async function noCiclo(db: Db, c: { estado: EstadoAssinatura; estadoEm: Date; pl
   return T;
 }
 
+describe('definirAssinatura: "manter" a situação de uma conta do ciclo (E2-09, revisão)', () => {
+  it('conta em teste: "manter" troca só o plano; estado, data do estado e marca da isenção ficam', async () => {
+    const T = await noCiclo(app.db, { estado: 'teste', estadoEm: new Date(AGORA.getTime() - 12 * DIA) });
+    const antes = await leitura(T.tenantId);
+    expect(await definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado: 'manter', plano: 'consultorio', agora: AGORA })).toEqual({ ok: true });
+    const t = await leitura(T.tenantId);
+    expect(t.assinaturaEstado).toBe('teste');
+    expect(t.assinaturaEstadoEm).toEqual(antes.assinaturaEstadoEm);
+    expect(t.assinaturaIsentaPelaAdmin).toBe(antes.assinaturaIsentaPelaAdmin);
+    expect(t.plano).toBe('consultorio');
+    expect(await acoes(T.tenantId)).toHaveLength(1);
+  });
+
+  it('conta em atraso: "manter" não mexe no vencimento nem na pausa', async () => {
+    const T = await noCiclo(app.db, { estado: 'em_atraso', estadoEm: new Date(AGORA.getTime() - 3 * DIA), plano: 'essencial', periodoFim: '2027-03-07' });
+    expect(await definirAssinatura(app.db, { adminUserId: admin(), tenantId: T.tenantId, estado: 'manter', plano: 'consultorio', agora: AGORA })).toEqual({ ok: true });
+    const t = await leitura(T.tenantId);
+    expect({ e: t.assinaturaEstado, p: t.plano, fim: t.assinaturaPeriodoFim, pausa: t.assinaturaPausaDe }).toEqual({ e: 'em_atraso', p: 'consultorio', fim: '2027-03-07', pausa: null });
+  });
+});
+
 describe('definirAssinatura: a marca da isenção (E2-08)', () => {
   it('marcar `isenta` grava a marca da admin; marcar `ativa` a apaga', async () => {
     const T = await novoTenant(app.db);

@@ -11,9 +11,16 @@ import { MSG_CONTA_NAO_ENCONTRADA } from './tenant-status';
 export const ESTADOS_DA_ADMIN = ['isenta', 'ativa', 'pausada'] as const;
 export type EstadoDaAdmin = (typeof ESTADOS_DA_ADMIN)[number];
 
+/**
+ * E2-09 (revisão): o valor do formulário da admin para "não mudar a situação" de uma conta do ciclo (teste, em atraso, só
+ * exportar, encerrada): só o plano muda. Sem ele, o select caía na primeira opção ("Isenta") e um "Salvar" tirava a conta
+ * do ciclo.
+ */
+export const MANTER_A_SITUACAO = 'manter';
+
 export const MSG_ESCOLHA_O_PLANO = 'Escolha o plano da conta ativa.';
 
-export type EntradaDeAssinatura = { adminUserId: string; tenantId: string; estado: EstadoDaAdmin; plano: Plano | null; agora?: Date };
+export type EntradaDeAssinatura = { adminUserId: string; tenantId: string; estado: EstadoDaAdmin | typeof MANTER_A_SITUACAO; plano: Plano | null; agora?: Date };
 
 /** E2-08: os estados do ciclo que a pausa guarda (CHECK `tenants_pausa_de_valida`); a retomada volta para eles. */
 const ESTADOS_QUE_PAUSAM: readonly string[] = ['teste', 'ativa', 'em_atraso', 'so_exportar'];
@@ -59,13 +66,13 @@ export async function erroDoEssencial(q: Queryable, tenantId: string): Promise<s
  * Essencial com mais de 30 ativos vira o erro com a contagem.
  */
 export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Promise<{ ok: true } | { erro: string; codigo?: 'essencial' }> {
-  const { adminUserId, tenantId, estado } = input;
-  if (!(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) return { erro: 'Situação inválida.' };
+  const { adminUserId, tenantId } = input;
+  if (input.estado !== MANTER_A_SITUACAO && !(ESTADOS_DA_ADMIN as readonly string[]).includes(input.estado)) return { erro: 'Situação inválida.' };
   if (input.plano !== null && !(PLANOS as readonly string[]).includes(input.plano)) return { erro: 'Plano inválido.' };
-  if (estado === 'ativa' && input.plano === null) return { erro: MSG_ESCOLHA_O_PLANO };
+  if (input.estado === 'ativa' && input.plano === null) return { erro: MSG_ESCOLHA_O_PLANO };
   const agora = input.agora ?? new Date();
   try {
-    return await db.transaction(async (tx) => {
+    return await db.transaction(async (tx): Promise<{ ok: true } | { erro: string }> => {
       const [t] = await tx
         .select({
           estado: tenants.assinaturaEstado,
@@ -80,6 +87,15 @@ export async function definirAssinatura(db: Db, input: EntradaDeAssinatura): Pro
         .where(eq(tenants.id, tenantId))
         .for('no key update');
       if (!t) return { erro: MSG_CONTA_NAO_ENCONTRADA };
+      // E2-09: "manter" numa conta do ciclo só troca o plano (estado, data, pausa e marca da isenção ficam); num estado da
+      // admin, vale como escolher o próprio estado
+      if (input.estado === MANTER_A_SITUACAO && !(ESTADOS_DA_ADMIN as readonly string[]).includes(t.estado)) {
+        await tx.update(tenants).set({ plano: input.plano, updatedAt: agora }).where(eq(tenants.id, tenantId));
+        await tx.insert(adminActions).values({ adminUserId, acao: 'definir_assinatura', alvoTenantId: tenantId, origem: 'admin' });
+        return { ok: true as const };
+      }
+      const estado = (input.estado === MANTER_A_SITUACAO ? t.estado : input.estado) as EstadoDaAdmin;
+      if (estado === 'ativa' && input.plano === null) return { erro: MSG_ESCOLHA_O_PLANO };
       const doCiclo = ESTADOS_QUE_PAUSAM.includes(t.estado);
       let plano: string | null = estado === 'isenta' ? null : input.plano;
       let pausaDe: string | null = null;

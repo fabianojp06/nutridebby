@@ -1,6 +1,6 @@
 import { classeDoBotao } from '@/components/ui/botao';
 import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
-import { nomeDoEstado } from '@/modules/plataforma/assinatura';
+import { ESTADOS_DA_ADMIN, MANTER_A_SITUACAO, nomeDoEstado } from '@/modules/plataforma/assinatura';
 import { CATALOGO, PLANOS } from '@/modules/planos/catalogo';
 
 const SITUACOES = [
@@ -17,6 +17,8 @@ export const desdeEmBrasilia = (d: Date) => new Intl.DateTimeFormat('pt-BR', { t
 /**
  * Estado da assinatura da conta: servidor puro, `<select defaultValue>` e a action já ligada pela página (funciona sem JS).
  * E2-08: a linha "Pacientes ativos" e, na conta pausada com o ciclo guardado, o botão "Retomar o ciclo" (outro formulário).
+ * E2-09: numa conta do ciclo (teste, em atraso, só exportar, encerrada), a opção "<estado> (manter)" vem selecionada (o
+ * servidor só troca o plano); sem ela o navegador mostraria "Isenta" e um "Salvar" tiraria a conta do ciclo.
  */
 export function AssinaturaForm({
   tenantId,
@@ -41,12 +43,14 @@ export function AssinaturaForm({
 }) {
   const idEstado = `assinatura-estado-${tenantId}`;
   const idPlano = `assinatura-plano-${tenantId}`;
+  const daAdmin = (ESTADOS_DA_ADMIN as readonly string[]).includes(estado);
   return (
     <>
       <form action={acao} className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor={idEstado} className="text-sm font-medium">Situação<span className="sr-only">{` de ${conta}`}</span></label>
-          <select id={idEstado} name="estado" defaultValue={estado} className={CAMPO}>
+          <select id={idEstado} name="estado" defaultValue={daAdmin ? estado : MANTER_A_SITUACAO} className={CAMPO}>
+            {!daAdmin && <option value={MANTER_A_SITUACAO}>{`${nomeDoEstado(estado)} (manter)`}</option>}
             {SITUACOES.map((s) => <option key={s.valor} value={s.valor}>{s.nome}</option>)}
           </select>
         </div>
