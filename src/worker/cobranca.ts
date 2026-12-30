@@ -2,14 +2,17 @@ import { eq } from 'drizzle-orm';
 import type { JobWithMetadata, PgBoss } from 'pg-boss';
 import type { Db } from '@/db/client';
 import { tenants } from '@/db/schema';
-import type { WorkerEnv } from '@/env';
+import { emProducao, type WorkerEnv } from '@/env';
 import type { QueueName } from '@/jobs/queues';
 import { logger } from '@/lib/logger';
+import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
 import { criarClienteAsaas, ErroAsaas } from '@/modules/cobranca/asaas/cliente';
 import { configDoAsaas } from '@/modules/cobranca/asaas/config';
+import { rodarConciliacao } from '@/modules/cobranca/conciliacao';
 import { processarEventoAsaas } from '@/modules/cobranca/eventos-job';
 import { agendarNotaDaCobranca } from '@/modules/cobranca/nota-fiscal';
 import { precoDoCiclo } from '@/modules/cobranca/regras/periodo';
+import { rodarRenovacoes } from '@/modules/cobranca/renovacao';
 import { PLANOS, type Plano } from '@/modules/planos/catalogo';
 import { gravarAssinaturaAsaas } from '@/modules/plataforma/assinatura-asaas';
 import { workSemDetalhe } from './sem-detalhe';
@@ -35,8 +38,9 @@ export type DepsDaCobranca = { getDb: () => Db; env: WorkerEnv };
 /**
  * As filas e os handlers da Entrega 3, registrados uma vez por `src/worker/index.ts`. Todo handler passa por
  * `workSemDetalhe` (RNF-11). Sem o Asaas configurado (`configDoAsaas` nulo), nenhum handler e as filas agendadas saem da
- * agenda (molde do Google Agenda): o job que chegar fica na fila até o Asaas ser configurado. Onde as próximas tarefas
- * plugam: a renovação (`'0 7 * * *'`) e a conciliação (`'30 * * * *'`) na Task 6, a nota fiscal (`asaas-nota`) na Task 9.
+ * agenda (molde do Google Agenda): o job que chegar fica na fila até o Asaas ser configurado. E3-04 (Task 6): a renovação
+ * (07:00) e a conciliação (aos :30 de cada hora), no fuso de Brasília. Onde a próxima tarefa pluga: a nota fiscal
+ * (`asaas-nota`) na Task 9.
  */
 export async function registrarFilasDaCobranca(boss: PgBoss, deps: DepsDaCobranca): Promise<void> {
   const cfg = configDoAsaas(deps.env);
@@ -88,4 +92,17 @@ export async function registrarFilasDaCobranca(boss: PgBoss, deps: DepsDaCobranc
     const resultado = await agendarNotaDaCobranca(deps.getDb(), { tenantId: job.data.tenantId, cobrancaId: job.data.cobrancaId }, { asaas, ambiente: cfg.ambiente });
     logger.info({ resultado }, 'nota fiscal do pagamento'); // só o resultado
   });
+  // ── E3-04 (Task 6): a renovação 10 dias antes e a conciliação de hora em hora ──
+  // O log leva só as contagens e os ids dos consultórios que falharam: nunca nome, e-mail, valor nem corpo do Asaas
+  const dasCobrancas = { asaas, ambiente: cfg.ambiente, appUrl: deps.env.APP_URL, emProducao: emProducao(deps.env) };
+  await work(FILA_DA_RENOVACAO, async () => {
+    const r = await rodarRenovacoes(deps.getDb(), new Date(), dasCobrancas);
+    logger.info({ criadas: r.criadas, atualizadas: r.atualizadas, trocasRecusadas: r.trocasRecusadas, falhas: r.falhas.map((f) => f.tenantId) }, 'renovação da cobrança');
+  });
+  await work(FILA_DA_CONCILIACAO, async () => {
+    const r = await rodarConciliacao(deps.getDb(), new Date(), dasCobrancas);
+    logger.info({ ...r }, 'conciliação da cobrança');
+  });
+  await boss.schedule(FILA_DA_RENOVACAO, '0 7 * * *', {}, { tz: FUSO_DA_COBRANCA });
+  await boss.schedule(FILA_DA_CONCILIACAO, '30 * * * *', {}, { tz: FUSO_DA_COBRANCA });
 }
