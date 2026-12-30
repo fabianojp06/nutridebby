@@ -279,8 +279,9 @@ async function pagou(tx: Tx, t: Conta, l: Linha, de: StatusDaCobranca, o: Ctx & 
   await ligarMarcadorDoMotor(tx);
   const plano = l.plano as Plano;
   if (l.tipo === 'diferenca') {
-    // a subida de plano: o período não muda; no mensal do cartão, o valor da assinatura do Asaas muda depois do commit
-    await tx.update(tenants).set({ plano, updatedAt: o.agora }).where(eq(tenants.id, tenantId));
+    // a subida de plano: o período não muda; no mensal do cartão, o valor da assinatura do Asaas muda depois do commit.
+    // (revisão final) A subida paga desfaz a descida agendada: senão a renovação cobraria e aplicaria o plano menor
+    await tx.update(tenants).set({ plano, assinaturaPlanoProximo: null, updatedAt: o.agora }).where(eq(tenants.id, tenantId));
     if (t.ciclo === 'mensal' && t.forma === 'cartao' && t.asaasAssinaturaId) {
       // (Task 11) as cobranças abertas da assinatura passam ao plano e ao valor novos, como o `updatePendingPayments` do job
       // faz no Asaas: senão o débito da próxima, aplicado com o plano da linha, devolveria a conta ao plano antigo

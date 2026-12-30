@@ -367,6 +367,15 @@ describe('aplicarSituacaoDaCobranca: o pagamento move a assinatura', () => {
     ]);
   });
 
+  it('(revisão final) a subida paga desfaz a descida agendada: Consultório → Essencial agendado, diferença da Clínica paga → plano_proximo nulo', async () => {
+    const m = mundo();
+    const T = await conta(m, { estado: 'ativa', plano: 'consultorio', periodoInicio: '2027-01-31', periodoFim: '2027-02-28', ciclo: 'mensal', forma: 'pix', planoProximo: 'essencial' });
+    const dif = await cobrancaPix(m, T, { tipo: 'diferenca', plano: 'completo', valor: 2000, vencimento: '2027-02-17' });
+    m.sim.pagar(dif.asaasId, '2027-02-14');
+    expect(await aplicar(T, await m.asaas.lerCobranca(dif.asaasId), em('2027-02-14'), caixa())).toBe('pago');
+    expect(await tenant(T)).toMatchObject({ plano: 'completo', assinaturaPlanoProximo: null, assinaturaPeriodoFim: '2027-02-28' });
+  });
+
   it('(Task 11) mensal em cartão: com a diferença paga, a cobrança aberta da assinatura passa ao plano e ao valor novos, e o débito dela no vencimento mantém o plano novo', async () => {
     const m = mundo();
     m.sim.avancarDia('2027-01-20');
