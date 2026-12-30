@@ -32,7 +32,7 @@ import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { formatarPreco, PLANOS, type EstadoAssinatura, type Plano } from '@/modules/planos/catalogo';
 import type { CobrancaAsaas } from './asaas/cliente';
 import type { AmbienteAsaas } from './asaas/config';
-import { periodoAposPagamento, precoDoCiclo, type Ciclo, type Forma } from './regras/periodo';
+import { adicionarCiclo, periodoAposPagamento, precoDoCiclo, type Ciclo, type Forma } from './regras/periodo';
 import { podeIrPara, statusDoAsaas, statusLocal, type StatusDaCobranca } from './regras/status';
 
 export type ResultadoDaAplicacao = 'pago' | 'mudou' | 'sem_mudanca' | 'duplicidade' | 'desconhecida';
@@ -312,7 +312,13 @@ async function pagou(tx: Tx, t: Conta, l: Linha, de: StatusDaCobranca, o: Ctx & 
   const forma = l.forma as Forma;
   const estado = t.estado as EstadoAssinatura;
   const pausada = estado === 'pausada';
-  const p = periodoAposPagamento({ estado, pausaDe: t.pausaDe as EstadoAssinatura | null, periodoFim: t.periodoFim, ciclo, hoje: o.hoje });
+  const calculado = periodoAposPagamento({ estado, pausaDe: t.pausaDe as EstadoAssinatura | null, periodoFim: t.periodoFim, ciclo, hoje: o.hoje });
+  // (revisão final) a cobrança da assinatura do cartão: o período não começa antes do vencimento dela, senão a próxima
+  // (vencimento + 1 mês) cairia depois do fim do período e a conta iria a `em_atraso` todo mês com o cartão em dia. É o
+  // mensal em cartão pedido pela tela em atraso (fim 20/02, assinatura nova vencendo 27/02 e depois 27/03): o período vai de
+  // 27/02 a 27/03, e não de 20/02 a 20/03 (Decisão 4); os dias do atraso não são cobrados, como na rev. 6
+  const p =
+    l.asaasAssinaturaId !== null && ciclo === 'mensal' && l.vencimento > calculado.inicio ? { inicio: l.vencimento, fim: adicionarCiclo(l.vencimento, ciclo) } : calculado;
   const novoEstado = pausada ? 'pausada' : 'ativa';
   const base = {
     assinaturaEstado: novoEstado,

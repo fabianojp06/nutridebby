@@ -771,4 +771,38 @@ describe('ciclo completo da cobrança no simulador (E3-08, spec §11)', () => {
     expect(new Set(m.entregas.filter((e) => e.tipo === 'PAYMENT_CONFIRMED').map((e) => e.recurso)).size).toBe(3);
     conferirEntregasEEmails(m);
   });
+
+  it('(revisão final) Conta I: mensal em cartão pago pela tela no dia 7 do atraso (fim 20/02, pago 27/02): o período fica alinhado à assinatura e nenhum mês seguinte cai em atraso com o cartão em dia', { timeout: 600_000 }, async () => {
+    const I = await novaConta('I');
+    const m = await mundo('2027-02-05');
+    const clienteId = await ativa(m, I, { inicio: '2027-01-20', fim: '2027-02-20', forma: 'cartao' });
+    // a assinatura sem cartão guardado: no vencimento a cobrança vence e a conta entra em atraso
+    const antiga = (await m.asaas.criarAssinatura({ clienteId, valorCentavos: 8990, proximoVencimento: '2027-02-20', descricao: 'NutriDeby', referencia: randomUUID() })).id;
+    await dono.update(tenants).set({ asaasAssinaturaId: antiga }).where(eq(tenants.id, I.tenantId));
+    await acompanhar(m, I);
+
+    await passarDias(m, '2027-02-05', '2027-02-26');
+    expect(await estado(I)).toBe('em_atraso');
+
+    // 27/02 (dia 7 do atraso, antes do só exportar): ela paga pela tela no cartão; a assinatura nova vence hoje
+    await manha(m, '2027-02-27');
+    const nova = await pagarPelaTela(m, I, { plano: 'consultorio', ciclo: 'mensal', forma: 'cartao', parcelas: 1 }, em('2027-02-27', '10:00'));
+    const subNova = (await contaNoBanco(I)).asaasAssinaturaId!;
+    expect(nova).toMatchObject({ vencimento: '2027-02-27', asaasAssinaturaId: subNova });
+    await pagarNoAsaas(m, nova.asaasId!, em('2027-02-27', '10:05'));
+    // o período segue o vencimento da assinatura (27 de cada mês), não o fim antigo (20)
+    expect(await contaNoBanco(I)).toMatchObject({ assinaturaEstado: 'ativa', assinaturaPeriodoInicio: '2027-02-27', assinaturaPeriodoFim: '2027-03-27' });
+    await tarde(m, '2027-02-27');
+    const avisosAntes = emailsDe(m, I, 'assinatura_aviso').length;
+
+    // os dois meses seguintes: o cartão guardado é debitado no vencimento e a conta nunca sai de `ativa`
+    await passarDias(m, '2027-02-28', '2027-04-28', async (d) => {
+      expect(await estado(I), `em ${d}`).toBe('ativa');
+    });
+    expect(emailsDe(m, I, 'assinatura_aviso')).toHaveLength(avisosAntes);
+    expect(await contaNoBanco(I)).toMatchObject({ assinaturaEstado: 'ativa', assinaturaPeriodoFim: '2027-05-27' });
+    expect(m.sim.cobrancas().filter((c) => c.subscription === subNova && c.status === 'CONFIRMED').map((c) => c.dueDate)).toEqual(['2027-02-27', '2027-03-27', '2027-04-27']);
+    expect(m.fins.get(I.tenantId)).toEqual(['2027-02-20', '2027-03-27', '2027-04-27', '2027-05-27']);
+    conferirEntregasEEmails(m);
+  });
 });
