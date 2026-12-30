@@ -23,7 +23,7 @@ import { urlDoBanco } from './postgres-teste';
  * Uso: `const owner = bancoProprioParaDdl();` no topo do arquivo e `owner.pool` nos testes (superusuário, como o
  * `ownerDatabaseUrl`). O banco é apagado no `afterAll`.
  */
-export function bancoProprioParaDdl(): { readonly pool: Pool } {
+export function bancoProprioParaDdl(): { readonly pool: Pool; readonly appUrl: string } {
   const ownerUrl = inject('ownerDatabaseUrl');
   const modelo = inject('modeloDdlDatabase');
   const appRole = decodeURIComponent(new URL(inject('appDatabaseUrl')).username);
@@ -58,6 +58,10 @@ export function bancoProprioParaDdl(): { readonly pool: Pool } {
     get pool() {
       if (!pool) throw new Error('bancoProprioParaDdl: o banco só existe dentro dos testes (beforeAll)');
       return pool;
+    },
+    /** Planos e Cobrança E2-02: a URL do clone com o role da aplicação (o motor varre todas as contas e lê a config global). */
+    get appUrl() {
+      return urlDoBanco(inject('appDatabaseUrl'), nome);
     },
   };
 }

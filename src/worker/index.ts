@@ -59,6 +59,7 @@ import { desconectarTenant } from '@/modules/google-agenda/desconectar-job';
 import { sincronizarTenant, sincronizarTodos } from '@/modules/google-agenda/sincronizar';
 import { processarQuestionariosAutomaticos } from '@/modules/questionarios/automatico-job';
 import { processarPesquisasNps } from '@/modules/nps/envio-job';
+import { registrarFilasDaAssinatura } from './assinatura';
 import { recordHeartbeat } from './heartbeat';
 import { workSemDetalhe } from './sem-detalhe';
 import { rodarComSinais } from './sinais';
@@ -415,6 +416,9 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     });
     if (r === 'tentar_de_novo') throw new Error('google-agenda-desconectar: tentar de novo'); // o pg-boss repete (2 vezes)
   });
+
+  // Planos e Cobrança, Entrega 2: o motor da assinatura (08:00) e o resumo aos admins (08:30), em src/worker/assinatura.ts
+  await registrarFilasDaAssinatura(boss, { getDb, appUrl: env.APP_URL, paraAdmins: (montar) => paraAdmins(montar) });
 
   await recordHeartbeat(getDb()); // batida imediata ao subir
   logger.info('worker iniciado');

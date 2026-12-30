@@ -138,6 +138,15 @@ export const QUEUES = {
   'google-agenda': { retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 3_600 },
   // Plano 29 (RN-620, TN-D44): apaga a agenda no Google, revoga o token e apaga a conexão (payload { tenantId }); 3 tentativas
   'google-agenda-desconectar': { retryLimit: 2, retryDelay: 60 },
+  // Planos e Cobrança, Entrega 2 (E2-02, spec §12.4): o motor da assinatura, todo dia às 08:00 de Brasília. Idempotente (avisos
+  // com chave única, uma transição por dia): a nova tentativa depois de uma queda no meio da varredura não repete nada
+  'assinaturas-motor': { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800 },
+  // E2-04: o resumo diário aos admins, às 08:30, num job próprio (uma falha do resumo nunca faz o motor rodar de novo); o
+  // resumo sai do que o motor gravou (`assinatura_historico`) e uma vez por dia (`assinatura_resumos`)
+  'assinaturas-resumo': { retryLimit: 3, retryDelay: 600, expireInSeconds: 900 },
+  // E2-06: a exportação completa do consultório (todos os pacientes, a agenda e o financeiro), pedida pela nutricionista.
+  // Payload só com ids; o handler vem na Task 7
+  'exportacao-consultorio': { retryLimit: 2, retryDelay: 300, expireInSeconds: 3600, deleteAfterSeconds: 86_400 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;

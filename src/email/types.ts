@@ -1,3 +1,12 @@
+import type { TipoDeAviso } from '@/db/schema/assinatura';
+import type { EstadoAssinatura } from '@/modules/planos/catalogo';
+
+/**
+ * Planos e Cobrança, Entrega 2 (E2-07): o que seria eliminado de uma conta encerrada, só contagens (nenhum dado pessoal).
+ * `inventarioDoConsultorio` (`src/modules/assinatura/inventario.ts`, Task 8) devolve este tipo.
+ */
+export type Inventario = { pacientes: number; consultas: number; arquivos: number; bytes: number; lancamentos: number };
+
 /** Toda mensagem que o sistema envia. `link` pode conter token: por isso o job inteiro vai cifrado. */
 export type EmailMessage =
   | { tipo: 'convite_nutri'; para: string; nome: string; link: string }
@@ -138,7 +147,32 @@ export type EmailMessage =
    * PD-135 (RN-NPS-09): a pesquisa de satisfação no app — `nome` = primeiro nome; `consultorio` = nome de exibição; `link` =
    * /p/pesquisa do consultório (`?v=`). Neutro: nem nota, nem consulta, nem dado de saúde.
    */
-  | { tipo: 'nps_pesquisa'; para: string; nome: string; consultorio: string; link: string };
+  | { tipo: 'nps_pesquisa'; para: string; nome: string; consultorio: string; link: string }
+  /**
+   * Planos e Cobrança, Entrega 2 (E2-02/E2-03): o aviso do ciclo à nutricionista (um por tipo e ciclo, `assinatura_avisos`).
+   * `consultorio` = nome de exibição; `ate` = dd/mm/aaaa do prazo do estado; `link` = Plano e cobrança ou a exportação
+   * completa. Os textos ficam em `MSG_ASSINATURA` (`src/modules/assinatura/textos.ts`). Sem dado de paciente.
+   */
+  | { tipo: 'assinatura_aviso'; para: string; aviso: TipoDeAviso; consultorio: string; ate: string; link: string }
+  /**
+   * E2-04: o resumo diário aos admins, montado do que o motor gravou (`assinatura_historico`). Só o nome do consultório e o
+   * estado; `data` = dd/mm/aaaa em Brasília.
+   */
+  | {
+      tipo: 'resumo_assinaturas';
+      para: string;
+      data: string;
+      modo: 'so_avisa' | 'bloqueio';
+      mudaram: { nome: string; de: EstadoAssinatura; para: EstadoAssinatura }[];
+      seguradas: { nome: string; para: EstadoAssinatura }[];
+      aguardandoEliminacao: { nome: string }[];
+      falhas: { nome: string }[];
+      painelUrl: string;
+    }
+  /** E2-07: a conta encerrada, aos admins, com o inventário (só contagens); `link` = /admin/contas/<id>. Nada foi apagado. */
+  | { tipo: 'eliminacao_pendente'; para: string; consultorio: string; inventario: Inventario; link: string }
+  /** E2-06: a exportação completa do consultório ficou pronta; `link` = /conta/exportacao-completa; `validoAte` = dd/mm/aaaa. */
+  | { tipo: 'exportacao_consultorio_pronta'; para: string; link: string; validoAte: string };
 
 /** Payload do job `email` no pg-boss: nada legível além do tenant (RN-15). */
 export type EmailJobData = { tenantId: string | null; selado: string };
