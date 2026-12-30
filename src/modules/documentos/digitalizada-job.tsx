@@ -11,7 +11,7 @@ import { paraJpegSemMetadados } from '@/lib/jpeg';
 import { logger } from '@/lib/logger';
 import { urlDoApp } from '@/lib/url-do-app';
 import { CotaEsgotadaError, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
-import { tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { soltarArquivosDoPreparo, travarDocumentoAntesDaCota } from './arquivos-do-preparo';
 import { formatarCodigo } from './codigo';
 import { EMITIDOS, MAX_PIXELS_FOTO, type TipoDocumento } from './constantes';
@@ -83,7 +83,7 @@ export async function montarPdfDigitalizado(
   const marcarFalhou = () =>
     withTenant(ctx, (tx) => tx.update(signedDocuments).set({ digitalizacaoStatus: 'falhou' }).where(and(eq(signedDocuments.id, data.documentoId), eq(signedDocuments.digitalizacaoStatus, 'pendente'), eq(signedDocuments.codigo, codigo), fotosLidas(fotos))), db);
   // US-004 / RN-15 (como gerarPdfDoDocumento): consultório suspenso com o job na fila não assina nem publica a verificação
-  if (!(await tenantIsActive(db, data.tenantId))) {
+  if (!(await tenantEmUso(db, data.tenantId))) {
     await marcarFalhou();
     return 'ignorado';
   }

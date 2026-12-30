@@ -3,6 +3,7 @@ import { getDb, type Db } from '@/db/client';
 import { appointments, patients, type TenantRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { encryptionKey } from '@/lib/crypto';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 import { buscarTenant } from '@/modules/plataforma/tenant-status';
 import { horariosParaPaciente, locaisDoAgendamento } from './agendamento-paciente';
@@ -77,7 +78,7 @@ async function resolver(token: string, deps: DepsLink): Promise<Resolvido | Falh
   if (!lido) return { estado: 'invalido' };
   const { link: l, dados: c } = lido;
   if (l.expirado) return { estado: 'expirado' };
-  if (c.tenant.status !== 'ativa') return { estado: 'indisponivel' }; // RN-15
+  if (acessoDoConsultorio(c.tenant) !== 'aberto') return { estado: 'indisponivel' }; // RN-15; E2-05: também fora de uso (só exportar, encerrada)
   if (c.status !== 'ativo' || c.anonimizadoEm) return { estado: 'indisponivel' };
   if (!noInicioDoLink(c.inicio, l.expiraEm)) return { estado: 'expirado' };
   return { tenant: c.tenant, appointmentId: l.appointmentId, patientId: c.patientId, inicioDoLink: l.expiraEm, emailDoLink: normalizarEmailDoLink(c.email), agora, db };

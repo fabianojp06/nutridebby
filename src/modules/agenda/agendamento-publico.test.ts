@@ -132,6 +132,21 @@ describe('página pública (US-032, RN-16)', () => {
     expect(await buscarTenantPorSlug(app.db, "x' or '1'='1")).toBeNull();
   });
 
+  it('E2-05: consultório em "só exportar" mostra "suspensa"; o POST direto (código e confirmação) também é recusado, sem gravar', async () => {
+    const X = await consultorio({ assinaturaEstado: 'so_exportar' });
+    expect(await carregarPaginaPublica(X.slug, { agora, db: app.db })).toEqual({ estado: 'suspensa', nome: 'Debby Silva' });
+    const ex = pedido();
+    expect(await falha(solicitarCodigo(X.slug, ex, deps()))).toEqual({ status: 404, erros: { geral: MSG_PUBLICO.indisponivel } });
+    expect(await emailsNaFila('codigo_agendamento', ex.email)).toEqual([]);
+    // o pedido feito com a conta aberta não vira consulta se ela foi a "só exportar" antes da confirmação
+    const T = await consultorio();
+    const entrada = pedido();
+    const { pedido: token } = await solicitarCodigo(T.slug, entrada, deps());
+    await app.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, T.tenantId));
+    expect(await falha(confirmarCodigo(T.slug, { pedido: token, codigo: await codigoDe(entrada.email) }, deps()))).toEqual({ status: 404, erros: { geral: MSG_PUBLICO.indisponivel } });
+    expect(await pacientesCom(T, entrada.email)).toEqual([]);
+  });
+
   it('?semana fora da janela do paciente (12 h–60 dias) ou inválida vira a primeira/última semana — nunca 500 (teto de datas)', async () => {
     const T = await consultorio();
     const pagina = (semana: unknown) => carregarPaginaPublica(T.slug, { agora, db: app.db, semana });

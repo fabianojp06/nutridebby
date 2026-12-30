@@ -26,8 +26,10 @@ import {
   STAFF_MAX_MS,
   STAFF_REFRESH_MS,
   STAFF_WARNING_MS,
+  SECURITY_PATH,
   textoOutroPapel,
 } from './session-rules';
+import { EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -114,14 +116,51 @@ describe('evaluateSession (RNF-06, US-002, US-003)', () => {
     expect([homeFor('admin'), homeFor('nutri'), homeFor('paciente')]).toEqual(['/admin', '/painel', '/p/inicio']);
   });
   it('conta suspensa → suspended, mesmo com sessão válida (RN-15)', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'suspensa' })).toBe('suspended');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, acesso: 'fechado' })).toBe('suspended');
   });
   it('conta ativa ou usuário sem tenant seguem a regra normal', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'ativa' })).toBe('ok');
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: null })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, acesso: 'aberto' })).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, acesso: null })).toBe('ok');
   });
   it('sessão ociosa de conta suspensa continua "expired" (a ociosidade vem antes)', () => {
-    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: { updatedAt: idle, createdAt: logada }, user: { appRole: 'nutri', twoFactorEnabled: true }, tenantStatus: 'suspensa' })).toBe('expired');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: { updatedAt: idle, createdAt: logada }, user: { appRole: 'nutri', twoFactorEnabled: true }, acesso: 'fechado' })).toBe('expired');
+  });
+});
+
+describe('"só exportar" e conta fechada (E2-05, Review Focus 3)', () => {
+  const comAcesso = (appRole: 'nutri' | 'recepcao' | 'paciente', path: string, acesso: 'aberto' | 'so_exportar' | 'fechado') =>
+    evaluateSession({
+      now,
+      path,
+      allowed: [appRole],
+      session: ativa,
+      user: { appRole, twoFactorEnabled: true },
+      acesso,
+      equipe: appRole === 'recepcao' ? { ativo: true, termoAceito: true } : undefined,
+      recepcaoNoPlano: appRole === 'recepcao' ? true : undefined,
+    });
+  it('a nutricionista só abre a exportação completa, a rota do download e a Segurança', () => {
+    expect(comAcesso('nutri', '/painel/pacientes', 'so_exportar')).toBe('so-exportar');
+    expect(comAcesso('nutri', '/painel', 'so_exportar')).toBe('so-exportar');
+    expect(comAcesso('nutri', EXPORTACAO_COMPLETA_PATH, 'so_exportar')).toBe('ok');
+    expect(comAcesso('nutri', '/api/painel/exportacao-completa/x/y', 'so_exportar')).toBe('ok');
+    expect(comAcesso('nutri', SECURITY_PATH, 'so_exportar')).toBe('ok');
+    // prefixo de verdade: um caminho que só começa com as mesmas letras não abre
+    expect(comAcesso('nutri', `${EXPORTACAO_COMPLETA_PATH}-falsa`, 'so_exportar')).toBe('so-exportar');
+  });
+  it('recepção e paciente: recusados como a conta suspensa', () => {
+    expect(comAcesso('recepcao', '/painel', 'so_exportar')).toBe('suspended');
+    expect(comAcesso('recepcao', EXPORTACAO_COMPLETA_PATH, 'so_exportar')).toBe('suspended');
+    expect(comAcesso('paciente', '/p/inicio', 'so_exportar')).toBe('suspended');
+  });
+  it('fechado recusa todos, inclusive a exportação; aberto não muda nada', () => {
+    for (const papel of ['nutri', 'recepcao', 'paciente'] as const) {
+      expect(comAcesso(papel, EXPORTACAO_COMPLETA_PATH, 'fechado')).toBe('suspended');
+      expect(comAcesso(papel, '/painel', 'aberto')).toBe('ok');
+    }
+  });
+  it('a nutricionista sem o 2FA na exportação ainda configura o 2FA antes', () => {
+    expect(evaluateSession({ now, path: EXPORTACAO_COMPLETA_PATH, allowed: ['nutri'], session: ativa, user: { appRole: 'nutri' }, acesso: 'so_exportar' })).toBe('setup-2fa');
   });
 });
 

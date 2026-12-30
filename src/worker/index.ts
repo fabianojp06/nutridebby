@@ -49,7 +49,7 @@ import {
   verificarBackups,
   verificarDisco,
 } from '@/modules/plataforma/monitoramento';
-import { tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { tenantEmUso, tenantIsActive } from '@/modules/plataforma/tenant-status';
 import { expirarPdfsPendentes, gerarPdfDoPlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
@@ -103,6 +103,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
     await processEmailJob(job.data, job.id, {
       transport,
       from: env.EMAIL_FROM,
+      // Global Constraints (E2-05): o e-mail decide só pelo status — os avisos do ciclo e do DPA saem em só exportar e encerrada
       tenantAtivo: (tenantId) => tenantIsActive(getDb(), tenantId),
     });
   });
@@ -403,7 +404,7 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await work('google-agenda', { includeMetadata: true }, async ([job]: JobWithMetadata<{ tenantId: string }>[]) => {
     if (!google) return;
     const { tenantId } = job.data;
-    if (!(await tenantIsActive(getDb(), tenantId))) return; // RN-630: consultório suspenso não envia
+    if (!(await tenantEmUso(getDb(), tenantId))) return; // RN-630: consultório suspenso não envia; E2-05: nem o fora de uso
     await sincronizarTenant(getDb(), tenantId, new Date(), { enderecos: google.enderecos, clientId: google.clientId, clientSecret: google.clientSecret, appUrl: env.APP_URL });
   });
   // RN-620, RN-630 (T10a): a desconexão roda com o consultório suspenso e, sem credenciais, só apaga o que é do banco
