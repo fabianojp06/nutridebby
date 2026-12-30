@@ -50,8 +50,6 @@ const DUVIDA: Record<NonNullable<MensagemNaFicha['duvida']>, string> = {
 export default async function IaNutriPage({ params, searchParams }: PageProps<'/painel/pacientes/[id]/ia-nutri'>) {
   const { id } = await params;
   const { ctx, tenant, paciente } = await carregarProntuario(id);
-  // Planos e Cobrança (E1-03): fora do plano Completo, só o convite — antes de ler situação e conversa
-  if (!podeUsar(tenant, 'ia_nutri_paciente')) return <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} />;
   const busca = await searchParams;
   let situacao: SituacaoNaFicha;
   try {
@@ -59,6 +57,31 @@ export default async function IaNutriPage({ params, searchParams }: PageProps<'/
   } catch (e) {
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;
+  }
+  // Planos e Cobrança (E1-03): fora do plano Completo, o convite sem a conversa nem a liberação; bloquear de novo e
+  // registrar a desativação a pedido do paciente (DP-17) continuam livres (code-review do PR-1)
+  if (!podeUsar(tenant, 'ia_nutri_paciente')) {
+    const liberado = situacao.liberacao === 'aguardando' || situacao.liberacao === 'em_uso';
+    const somenteLeituraFora = paciente.status === 'bloqueado' || !!paciente.anonimizadoEm;
+    return (
+      <div className="max-w-3xl space-y-4">
+        <RecursoBloqueado recurso="ia_nutri_paciente" planoAtual={planoEfetivo(tenant)} />
+        {SITUACAO[situacao.liberacao] && <p className="font-semibold">{SITUACAO[situacao.liberacao]}</p>}
+        {liberado && !somenteLeituraFora && (
+          <form action={salvarLiberacaoIaNutriAction.bind(null, paciente.id)}>
+            <input type="hidden" name="antes" value="1" />
+            <button type="submit" className={classeDoBotao('secundario')}>{MSG_IA_NUTRI.bloquearForaDoPlano}</button>
+          </form>
+        )}
+        {situacao.podeRegistrarDesativacao && (
+          <form action={desativarPelaNutriAction.bind(null, paciente.id)}>
+            <ConfirmarBotao className={classeDoBotao('secundario')} mensagem={MSG_IA_NUTRI.confirmarDesativarPelaNutri}>
+              {MSG_IA_NUTRI.desativarPelaNutri}
+            </ConfirmarBotao>
+          </form>
+        )}
+      </div>
+    );
   }
   const conversa = await conversaNaFicha(ctx, paciente.id);
   const textoDaSituacao = SITUACAO[situacao.liberacao];
