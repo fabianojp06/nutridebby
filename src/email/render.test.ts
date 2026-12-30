@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderEmail } from './templates';
+import type { EmailMessage } from './types';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
 
 describe('modelos de e-mail (INT-02)', () => {
@@ -548,14 +549,41 @@ describe('e-mails da assinatura (Planos e Cobrança, Entrega 2, E2-02)', () => {
       seguradas: [{ nome: 'Consultório B', para: 'so_exportar' }],
       aguardandoEliminacao: [{ nome: 'Consultório C' }],
       falhas: [{ nome: 'Consultório D' }],
+      pagaram: [],
+      falhasDaCobranca: [],
       painelUrl: 'https://x.dev/admin',
     });
     semIndefinido(cheio);
     expect(cheio.subject).toBe('NutriDeby: resumo das assinaturas de 10/03/2027');
     for (const n of ['Consultório A', 'Consultório B', 'Consultório C', 'Consultório D']) expect(cheio.text).toContain(n);
-    const vazio = renderEmail({ tipo: 'resumo_assinaturas', para: 'admin@x.dev', data: '10/03/2027', modo: 'bloqueio', mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [], painelUrl: 'https://x.dev/admin' });
+    const vazio = renderEmail({ tipo: 'resumo_assinaturas', para: 'admin@x.dev', data: '10/03/2027', modo: 'bloqueio', mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [], pagaram: [], falhasDaCobranca: [], painelUrl: 'https://x.dev/admin' });
     semIndefinido(vazio);
     expect(vazio.text).toContain('Nada mudou hoje.');
+    // E3: com `pagaram` e `falhasDaCobranca` vazias, as seções não aparecem
+    for (const r of [vazio, cheio]) {
+      expect(r.text).not.toContain('Pagaram ontem');
+      expect(r.text).not.toContain('Falhas da cobrança');
+    }
+  });
+  it('(E3) resumo_assinaturas com pagaram e falhasDaCobranca: as seções vêm depois de "Mudaram de situação"', () => {
+    const r = renderEmail({
+      tipo: 'resumo_assinaturas',
+      para: 'admin@x.dev',
+      data: '10/03/2027',
+      modo: 'bloqueio',
+      mudaram: [{ nome: 'Consultório A', de: 'em_atraso', para: 'ativa' }],
+      seguradas: [],
+      aguardandoEliminacao: [],
+      falhas: [],
+      pagaram: [{ nome: 'Consultório E', valor: 'R$ 49,90', forma: 'PIX' }],
+      falhasDaCobranca: [{ nome: 'Consultório F', motivo: 'estorno registrado: conferir' }],
+      painelUrl: 'https://x.dev/admin',
+    });
+    semIndefinido(r);
+    expect(r.text).toContain('Pagaram ontem\nConsultório E: R$ 49,90 (PIX)');
+    expect(r.text).toContain('Falhas da cobrança\nConsultório F: estorno registrado: conferir');
+    expect(r.text.indexOf('Mudaram de situação')).toBeLessThan(r.text.indexOf('Pagaram ontem'));
+    expect(r.text.indexOf('Pagaram ontem')).toBeLessThan(r.text.indexOf('Falhas da cobrança'));
   });
   it('eliminacao_pendente: o consultório e as contagens do inventário', () => {
     const r = renderEmail({
@@ -579,5 +607,33 @@ describe('e-mails da assinatura (Planos e Cobrança, Entrega 2, E2-02)', () => {
     semIndefinido(r);
     expect(r.text).toContain('https://x.dev/conta/exportacao-completa');
     expect(r.text).toContain('17/03/2027');
+  });
+});
+
+describe('e-mails da cobrança (Planos e Cobrança, Entrega 3, Task 4)', () => {
+  const LINK = 'https://x.dev/conta/pagamento';
+  const casos = [
+    { m: { tipo: 'cobranca_gerada', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 49,90', vencimento: '10/03/2027', forma: 'boleto', link: LINK }, assunto: 'Sua cobrança do NutriDeby está disponível', tem: ['R$ 49,90', '10/03/2027', 'Boleto', LINK] },
+    { m: { tipo: 'pagamento_confirmado', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 89,90', periodoAte: '10/04/2027', link: LINK }, assunto: 'Pagamento do NutriDeby confirmado', tem: ['R$ 89,90', '10/04/2027', LINK] },
+    { m: { tipo: 'cobranca_estornada', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 139,90' }, assunto: 'Estorno registrado no NutriDeby', tem: ['R$ 139,90'] },
+    {
+      m: { tipo: 'troca_nao_aplicada', para: 'n@x.dev', consultorio: 'Consultório Debby', plano: 'Essencial', motivo: 'O consultório tem 31 pacientes ativos, e o plano Essencial permite 30.', ate: '10/03/2027' },
+      assunto: 'A troca de plano do NutriDeby não foi feita',
+      tem: ['Essencial', '31 pacientes', '10/03/2027'],
+    },
+    { m: { tipo: 'renovacao_cancelada', para: 'n@x.dev', consultorio: 'Consultório Debby', ate: '10/03/2027' }, assunto: 'A renovação do NutriDeby foi cancelada', tem: ['10/03/2027'] },
+  ] as const;
+  it('cada tipo novo renderiza o assunto e o corpo, sem nada indefinido nem marcador sem valor', () => {
+    for (const c of casos) {
+      const r = renderEmail(c.m as EmailMessage);
+      expect(r.subject).toBe(c.assunto);
+      for (const s of [r.subject, r.html, r.text]) {
+        expect(s).not.toContain('undefined');
+        expect(s).not.toContain('null');
+        expect(s).not.toMatch(/\{\w+\}/);
+      }
+      expect(r.text).toContain('Consultório Debby');
+      for (const t of c.tem) expect(r.text).toContain(t);
+    }
   });
 });

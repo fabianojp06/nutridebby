@@ -32,7 +32,8 @@ const SEM_CONSULTORIO = '00000000-0000-0000-0000-000000000000';
 
 async function montar(db: Db, hoje: string): Promise<Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'>> {
   const contas = await db.select({ id: tenants.id, nome: tenants.nomeExibicao }).from(tenants).where(isNull(tenants.dadosEliminadosEm)).orderBy(tenants.nomeExibicao, tenants.id);
-  const r: Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'> = { mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [] };
+  // E3: `pagaram` e `falhasDaCobranca` nascem vazias na Task 4 (o e-mail some com as seções); a Task 10 as preenche
+  const r: Omit<Resumo, 'tipo' | 'para' | 'data' | 'modo' | 'painelUrl'> = { mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [], pagaram: [], falhasDaCobranca: [] };
   for (const c of contas) {
     const linhas = await withTenant(
       { tenantId: c.id, role: 'worker' },

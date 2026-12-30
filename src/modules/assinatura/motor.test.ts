@@ -385,4 +385,18 @@ describe('marcador do motor (Decisão 11 b)', () => {
     expect(achados.sort()).toEqual(['src/db/rls-guard.ts', 'src/db/schema/platform.ts', 'src/modules/assinatura/motor.ts']);
     expect(readFileSync(path.join(raiz, 'src/modules/assinatura/motor.ts'), 'utf8').match(/set_config\('app\.assinatura_motor'/g)).toHaveLength(1);
   });
+
+  it('E3 (Task 4): só o motor e a aplicação do pagamento (`src/modules/cobranca/aplicar.ts`) chamam `ligarMarcadorDoMotor(`; arquivo novo que chama quebra aqui', () => {
+    const raiz = path.resolve(import.meta.dirname, '../../..');
+    const achados: string[] = [];
+    const varrer = (dir: string) => {
+      for (const nome of readdirSync(dir)) {
+        const p = path.join(dir, nome);
+        if (statSync(p).isDirectory()) varrer(p);
+        else if (/\.(ts|tsx|js|mjs)$/.test(nome) && !/\.test\.tsx?$/.test(nome) && /ligarMarcadorDoMotor\(/.test(readFileSync(p, 'utf8'))) achados.push(path.relative(raiz, p));
+      }
+    };
+    varrer(path.join(raiz, 'src'));
+    expect(achados.sort()).toEqual(['src/modules/assinatura/motor.ts', 'src/modules/cobranca/aplicar.ts']);
+  });
 });

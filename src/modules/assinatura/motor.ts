@@ -136,6 +136,8 @@ async function processarConta(
           periodoFim: tenants.assinaturaPeriodoFim,
           cicloRef: tenants.assinaturaCicloRef,
           eliminados: tenants.dadosEliminadosEm,
+          // E3 (Task 4): o estorno do período cancela a renovação; no fim do período a conta vai direto a so_exportar
+          renovacaoCanceladaEm: tenants.assinaturaRenovacaoCanceladaEm,
         })
         .from(tenants)
         .where(eq(tenants.id, conta.id))
@@ -144,7 +146,7 @@ async function processarConta(
       if (!t || t.status !== 'ativa' || t.eliminados || !ESTADOS_DO_MOTOR.includes(t.estado as EstadoAssinatura)) return null;
       await ligarMarcadorDoMotor(tx);
 
-      const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef, renovacaoCancelada: false };
+      const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef, renovacaoCancelada: t.renovacaoCanceladaEm !== null };
       const passo = proximoPasso(s, hoje, { bloqueioLiberado: o.liberado, compensacaoAte: null }, await registrados(tx, conta.id, referenciaDoAviso(s)));
       const envios: { aviso: TipoDeAviso; situacao: SituacaoDoCiclo }[] = [];
       const d: DaConta = { mudou: null, segurada: null, avisos: 0, encerrada: s.estado === 'encerrada' };

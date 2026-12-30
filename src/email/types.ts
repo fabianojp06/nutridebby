@@ -1,4 +1,5 @@
 import type { TipoDeAviso } from '@/db/schema/assinatura';
+import type { Forma } from '@/modules/cobranca/regras/periodo';
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 
 /**
@@ -168,12 +169,28 @@ export type EmailMessage =
       seguradas: { nome: string; para: EstadoAssinatura }[];
       aguardandoEliminacao: { nome: string }[];
       falhas: { nome: string }[];
+      /** E3 (Task 10 preenche): quem pagou no dia anterior em Brasília; `valor` e `forma` já formatados. Vazia: a seção some. */
+      pagaram: { nome: string; valor: string; forma: string }[];
+      /** E3 (Task 10 preenche): só o nome do consultório e o motivo (textos de `MSG_COBRANCA.resumo`). Vazia: a seção some. */
+      falhasDaCobranca: { nome: string; motivo: string }[];
       painelUrl: string;
     }
   /** E2-07: a conta encerrada, aos admins, com o inventário (só contagens); `link` = /admin/contas/<id>. Nada foi apagado. */
   | { tipo: 'eliminacao_pendente'; para: string; consultorio: string; inventario: Inventario; link: string }
   /** E2-06: a exportação completa do consultório ficou pronta; `link` = /conta/exportacao-completa; `validoAte` = dd/mm/aaaa. */
-  | { tipo: 'exportacao_consultorio_pronta'; para: string; link: string; validoAte: string };
+  | { tipo: 'exportacao_consultorio_pronta'; para: string; link: string; validoAte: string }
+  /**
+   * Planos e Cobrança, Entrega 3 (Task 4: todos os e-mails da entrega nascem aqui). À nutricionista; `consultorio` = nome de
+   * exibição; `valor` já formatado ("R$ 49,90"); datas em dd/mm/aaaa (Brasília); `link` = APP_URL + /conta/pagamento. Os
+   * textos ficam em `MSG_COBRANCA.emails` (`src/modules/cobranca/textos.ts`). Nenhum dado de paciente nem do Asaas (sem
+   * CPF/CNPJ, sem id de cobrança).
+   */
+  | { tipo: 'cobranca_gerada'; para: string; consultorio: string; valor: string; vencimento: string; forma: Forma; link: string }
+  | { tipo: 'pagamento_confirmado'; para: string; consultorio: string; valor: string; periodoAte: string; link: string }
+  | { tipo: 'cobranca_estornada'; para: string; consultorio: string; valor: string }
+  /** (rev. 12) `motivo` = o que ajustar (frase de `MSG_COBRANCA`); `ate` = o prazo para ajustar (o fim do período). */
+  | { tipo: 'troca_nao_aplicada'; para: string; consultorio: string; plano: string; motivo: string; ate: string }
+  | { tipo: 'renovacao_cancelada'; para: string; consultorio: string; ate: string };
 
 /** Payload do job `email` no pg-boss: nada legível além do tenant (RN-15). */
 export type EmailJobData = { tenantId: string | null; selado: string };

@@ -97,6 +97,8 @@ describe('enviarResumo (E2-04)', () => {
         seguradas: [{ nome: 'Consultório Brisa', para: 'so_exportar' }],
         aguardandoEliminacao: [{ nome: 'Consultório Dália' }],
         falhas: [{ nome: 'Consultório Cedro' }],
+        pagaram: [],
+        falhasDaCobranca: [],
         painelUrl: `${APP}/admin`,
       });
     }

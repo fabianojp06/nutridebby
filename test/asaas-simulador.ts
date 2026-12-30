@@ -93,7 +93,10 @@ export function criarSimuladorAsaas(opcoes: { baseUrl?: string; apiKey?: string;
   const falhas: { tipo: FalhaSimulada; processar: boolean; codigo: string }[] = [];
   let hoje: string | null = null;
   let seq = 0;
-  const novoId = (prefixo: string) => `${prefixo}_sim${String(++seq).padStart(8, '0')}`;
+  // (Task 4) uma marca por simulador: dois simuladores no mesmo banco de teste não repetem ids (cliente único por ambiente,
+  // UNIQUE (ambiente, asaas_id) das cobranças)
+  const marca = Math.random().toString(36).slice(2, 8);
+  const novoId = (prefixo: string) => `${prefixo}_sim${marca}${String(++seq).padStart(8, '0')}`;
   const dia = () => hoje ?? hojeEmBrasilia();
   const copia = <T>(o: T): T => structuredClone(o);
 
