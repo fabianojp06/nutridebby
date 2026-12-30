@@ -10,6 +10,7 @@ import { configIA } from '@/modules/ia/modo';
 import { ativarIaNutri, desativarIaNutri, IaNutriError } from '@/modules/ia/nutri-paciente/participacao';
 import { PedidoIaError } from '@/modules/ia/tarefas';
 import { definirPesquisaNps } from '@/modules/nps/configuracao';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { definirRecebimentoDeExames } from '@/modules/plataforma/recebimento-exames';
 
 export type AtivarIaState = { erro?: string };
@@ -81,11 +82,13 @@ export async function definirNpsAction(fd: FormData): Promise<void> {
  * vai pela URL (`?ia-nutri=`, lista fechada) e aparece dentro da subseção, na região `role="status"` (a âncora leva a ela).
  */
 export async function ativarIaNutriAction(): Promise<void> {
-  const { ctx } = await requireNutri('/painel/configuracoes');
+  const { ctx, tenant } = await requireNutri('/painel/configuracoes');
   try {
+    exigirRecurso(tenant, 'ia_nutri_paciente');
     await ativarIaNutri(ctx, { ia: configIA(getEnv()) });
   } catch (e) {
-    if (e instanceof IaNutriError) redirect('/painel/configuracoes?ia-nutri=indisponivel#ia-nutri-titulo');
+    // fora do plano (aba antiga ou POST direto): o mesmo retorno de "indisponível"; a seção mostra o convite do plano
+    if (e instanceof IaNutriError || e instanceof RecursoForaDoPlano) redirect('/painel/configuracoes?ia-nutri=indisponivel#ia-nutri-titulo');
     throw e;
   }
   revalidatePath('/painel', 'layout'); // as abas de Mensagens ("Dúvidas da IA Nutri") dependem da ativação
