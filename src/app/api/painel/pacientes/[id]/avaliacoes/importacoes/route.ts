@@ -7,6 +7,8 @@ import { leituraBiaLiberada } from '@/modules/ia/bioimpedancia/liberacao';
 import { importarRelatorio } from '@/modules/ia/bioimpedancia/pedido';
 import { configIA } from '@/modules/ia/modo';
 import { PedidoIaError } from '@/modules/ia/tarefas';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { podeUsar, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { MSG_LEITURA_BIA } from '@/modules/pacientes/antropometria-constantes';
 import { ARQUIVO_ENTRADA_MAX_BYTES, AvaliacaoArquivoError, conversoesDaAvaliacao, converterRelatorioDaBalanca, ESPERA_DA_CONVERSAO_MS } from '@/modules/pacientes/avaliacao-arquivos';
 import { idValido, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
@@ -30,6 +32,8 @@ export async function POST(req: Request, { params }: RouteContext<'/api/painel/p
   if (!mesmaOrigem(req)) return resposta(403, { erros: { geral: 'Acesso negado' } });
   const acesso = await requireApiNutri(req);
   if (!acesso.ok) return acesso.response;
+  // Planos e Cobrança (E1-03): fora do plano, 403 antes de ler o corpo
+  if (!podeUsar(acesso.tenant, 'ia_leitura_laudos')) return resposta(403, { erro: TEXTO_FORA_DO_PLANO_API });
   // função desligada: nada de ler o corpo nem converter (o mesmo 409 "indisponível" do `importarRelatorio`)
   if (!leituraBiaLiberada()) return erro(409, MSG_IA.indisponivel);
   const { id } = await params;
@@ -65,6 +69,7 @@ export async function POST(req: Request, { params }: RouteContext<'/api/painel/p
         if (m === MSG_IA.muitosPedidos || m === MSG_IA.cotaAcabou) return erro(429, m);
         return erro(409, m); // já pendente, menor de idade, sem autorização, IA indisponível, aditivo
       }
+      if (e instanceof RecursoForaDoPlano) return resposta(403, { erro: TEXTO_FORA_DO_PLANO_API }); // o plano mudou depois da cópia da sessão
       if (e instanceof PacienteNaoEncontradoError) return erro(404, NAO_ENCONTRADA);
       if (e instanceof PacienteBloqueadoError) return erro(409, e.message);
       if (e instanceof CotaEsgotadaError) return erro(507, MSG_COTA_ESGOTADA);

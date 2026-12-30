@@ -8,6 +8,8 @@ import { descartarSugestao } from '@/modules/ia/conferencia';
 import { configIA } from '@/modules/ia/modo';
 import { pedirResumo } from '@/modules/ia/resumo';
 import { PedidoIaError } from '@/modules/ia/tarefas';
+import { TEXTO_FORA_DO_PLANO_API } from '@/modules/planos/catalogo';
+import { exigirRecurso, RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { idValido, MSG_BLOQUEADO, PacienteBloqueadoError, PacienteNaoEncontradoError } from '@/modules/pacientes/base';
 
 export type ResumoState = { erro?: string };
@@ -20,9 +22,11 @@ export async function pedirResumoAction(patientId: string, _prev: ResumoState, f
   const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/resumo-ia`);
   let tarefaId: string;
   try {
+    exigirRecurso(tenant, 'ia_resumo_historico');
     ({ tarefaId } = await pedirResumo(ctx, tenant, patientId, { notasPrivadas: fd.get('notas') === 'on', gerarDeNovo: fd.get('deNovo') === '1' }, { ia: configIA(getEnv()) }));
   } catch (e) {
     if (e instanceof PedidoIaError) return { erro: e.mensagem };
+    if (e instanceof RecursoForaDoPlano) return { erro: TEXTO_FORA_DO_PLANO_API };
     if (e instanceof PacienteBloqueadoError) return { erro: MSG_BLOQUEADO };
     if (e instanceof PacienteNaoEncontradoError) notFound();
     throw e;

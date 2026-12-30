@@ -27,6 +27,8 @@ import { aplicarSugestaoAction, descartarSugestaoAction, excluirExameAction } fr
 import { ExcluirExame } from './[exameId]/excluir-exame';
 import { ConferenciaIa } from './conferencia-ia';
 import { ExameForm } from './exame-form';
+import { podeUsar } from '@/modules/planos/recursos';
+import { avisoForaDoPlano } from '../ia-assistente';
 import { IaDoExame, iaNoExame } from './ia-exame';
 import { linhasParaLancar } from './lancar';
 import { BotaoComparar, CaixaComparar, SelecaoParaComparar } from './comparar-exames';
@@ -69,7 +71,10 @@ export default async function ExamesPage({ params, searchParams }: PageProps<'/p
   const iaRecusou = mensagemIaDaChave(busca.iaMsg);
   // Plano 14A (D8): a autorização do paciente (sem auditoria: não é dado de saúde)
   const situacaoIa = mostrarIa ? await situacaoIaDoPaciente(ctx, paciente.id, ia.destino) : ({ tipo: 'nunca' } as const);
-  const iaExame = iaNoExame({ estadoIa, motivo: motivoDoPaciente(paciente, situacaoIa, 'leitura_laudos'), situacao: situacaoIa, cota });
+  // Planos e Cobrança (E1-03): fora do plano o pedido não aparece; a sugestão pronta segue abrindo (D19) e o convite vira o aviso do exame
+  const iaExame = podeUsar(tenant, 'ia_leitura_laudos')
+    ? iaNoExame({ estadoIa, motivo: motivoDoPaciente(paciente, situacaoIa, 'leitura_laudos'), situacao: situacaoIa, cota })
+    : ({ podePedir: false, aviso: estadoIa === 'ausente' || estadoIa === 'nao_ativada' || estadoIa === 'suspensa' ? null : avisoForaDoPlano('ia_leitura_laudos') } as const);
   const conferir = typeof busca.conferir === 'string' && mostrarIa ? await abrirSugestao(ctx, paciente.id, busca.conferir) : null;
   const pediuConferir = typeof busca.conferir === 'string';
   // T5b (RN-379, RN-380, RN-382): a classificação de cada linha da lista, calculada na leitura (nada gravado, EP-D11)
