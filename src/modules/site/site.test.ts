@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } fro
 import { eq } from 'drizzle-orm';
 import { makeDb } from '../../../test/db';
 import { novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 import { ESTILOS_DO_SITE as ESTILOS_DO_SCHEMA, siteProfissional, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { logger } from '@/lib/logger';
@@ -324,5 +326,40 @@ describe('regra 3: o erro forçado não leva o texto ao log', () => {
     const log = capturado.join('\n');
     expect(log).toMatch(/23503/); // o registro da falha existe, com o código (controle positivo da captura)
     expect(log).not.toMatch(/Zuleika|Prado|Quixabeira|Juazeiro|Failed query|params/i);
+  });
+});
+
+describe('site profissional — conferência do plano (Planos e Cobrança, E1-03)', () => {
+  const comPerfilCompleto = async (T: TenantDeTeste) => comPerfil(T, { crn: 'CRN-3 12345', nomeProfissional: 'Débora Silva' });
+
+  it('ativa/essencial: não salva nem publica, nada é gravado; tirar do ar continua liberado', async () => {
+    const T = await novoTenant(app.db);
+    await comPerfilCompleto(T);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'consultorio');
+    await publicarSite(T.ctx, entrada(), deps);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    await expect(salvarSite(T.ctx, entrada({ chamada: 'Outra chamada' }), deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await expect(publicarSite(T.ctx, entrada({ chamada: 'Outra chamada' }), deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect((await linha(T))?.chamada).toBe('Nutricionista clínica e esportiva');
+    await tirarDoAr(T.ctx, deps);
+    expect((await linha(T))?.publicadoEm).toBeNull();
+  });
+
+  it('ativa/essencial sem linha: nenhuma linha nasce', async () => {
+    const T = await novoTenant(app.db);
+    await definirAssinaturaDeTeste(app.db, T.tenantId, 'ativa', 'essencial');
+    await expect(salvarSite(T.ctx, entrada(), deps)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect(await linha(T)).toBeUndefined();
+  });
+
+  it('ativa/consultorio salva e publica; isenta continua passando (nada muda para as contas atuais)', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const T = await novoTenant(app.db);
+      await comPerfilCompleto(T);
+      await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
+      expect(await salvarSite(T.ctx, entrada(), deps)).toEqual({ publicado: false });
+      await publicarSite(T.ctx, entrada(), deps);
+      expect((await linha(T))?.publicadoEm).not.toBeNull();
+    }
   });
 });
