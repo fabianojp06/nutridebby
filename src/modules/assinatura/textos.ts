@@ -41,6 +41,9 @@ export const MSG_ASSINATURA = {
   faixaAtraso: 'O pagamento do NutriDeby está em atraso. Para não perder o acesso, regularize até {data}.',
   // Tela Plano e cobrança (Task 4)
   planoTeste: 'Teste até {data}. Faltam {n} dias.',
+  planoTesteUmDia: 'Teste até {data}. Falta 1 dia.',
+  planoTesteUltimoDia: 'Hoje é o último dia do teste.',
+  planoTesteTerminou: 'O teste terminou em {data}.',
   // Sessão e API no "só exportar" (Task 6)
   soExportarApi: 'O acesso a este consultório está limitado à exportação dos dados.',
   // Exportação completa (Task 7)
@@ -85,6 +88,20 @@ export type FaixaDaAssinatura = { texto: string; tom: 'aviso' | 'alerta' };
 /** Último dia do teste (dia 30), AAAA-MM-DD em Brasília. */
 export function ultimoDiaDoTeste(estadoEm: Date): string {
   return somarDias(hojeNoFuso(FUSO_DA_COBRANCA, estadoEm), DIAS_DO_TESTE);
+}
+
+/**
+ * A linha do teste na tela "Plano e cobrança" (E2-09, revisão): como a faixa, o singular no dia 29, o último dia no dia 30 e
+ * "terminou" do dia 31 em diante (a conta segurada pelo modo só avisa). `hoje` = AAAA-MM-DD em Brasília.
+ */
+export function textoDoPlanoNoTeste(estadoEm: Date, hoje: string): string {
+  const fim = ultimoDiaDoTeste(estadoEm);
+  const data = formatarData(fim);
+  const dia = diaDoCiclo({ estado: 'teste', estadoEm, periodoFim: null, cicloRef: null }, hoje);
+  if (dia > DIAS_DO_TESTE) return preencher(MSG_ASSINATURA.planoTesteTerminou, { data });
+  if (dia === DIAS_DO_TESTE) return MSG_ASSINATURA.planoTesteUltimoDia;
+  const n = diasRestantesDoTeste(estadoEm, hoje);
+  return n === 1 ? preencher(MSG_ASSINATURA.planoTesteUmDia, { data }) : preencher(MSG_ASSINATURA.planoTeste, { data, n });
 }
 
 /**

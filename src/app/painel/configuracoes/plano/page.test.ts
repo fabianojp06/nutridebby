@@ -102,6 +102,20 @@ describe('/painel/configuracoes/plano (E1-06)', () => {
     expect(texto(await html())).toContain(`Teste até ${formatarData(somarDias(hoje, 12))}. Faltam 12 dias.`);
   });
 
+  // E2-09 (revisão, rev1 nº3): o singular, o último dia e o fim do teste, como a faixa do painel
+  it.each([
+    [0, (hoje: string) => `Teste até ${formatarData(somarDias(hoje, 30))}. Faltam 30 dias.`],
+    [29, (hoje: string) => `Teste até ${formatarData(somarDias(hoje, 1))}. Falta 1 dia.`],
+    [30, () => 'Hoje é o último dia do teste.'],
+    [31, (hoje: string) => `O teste terminou em ${formatarData(somarDias(hoje, -1))}.`],
+  ])('teste no dia %i', async (dia, esperado) => {
+    const hoje = hojeNoFuso(FUSO_DA_COBRANCA);
+    await tenant('teste', null, 0, new Date(`${somarDias(hoje, -dia)}T15:00:00Z`));
+    const t = texto(await html());
+    expect(t).toContain(esperado(hoje));
+    expect(t).not.toMatch(/Faltam [01] dias/);
+  });
+
   it('a recepção não abre: o requireNutri recusa e a página propaga', async () => {
     sessao.recusa = true;
     await expect(PlanoPage()).rejects.toThrow('NEXT_REDIRECT');
