@@ -2,6 +2,7 @@ import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { appointments, patients, questionarioEnvios, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { validarRespostas, type Pergunta, type Resposta } from '@/modules/pacientes/anamnese-tipos';
 import { idValido } from '@/modules/pacientes/base';
 import { auditRead, recordAudit } from '@/modules/plataforma/audit';
@@ -140,8 +141,12 @@ export async function envioDoTitularNaTransacao(
     .where(and(eq(questionarioEnvios.id, ids.envioId), eq(questionarioEnvios.patientId, ids.patientId)));
   if (!envio) return { estado: 'invalido', envio: null };
   if (envio.situacao === 'respondido') return { estado: 'respondido', envio };
-  const [t] = await tx.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, ids.tenantId));
-  const disponivel = t?.status === 'ativa' && titular.status === 'ativo' && !titular.anonimizadoEm && envio.visivel;
+  const [t] = await tx
+    .select({ status: tenants.status, assinaturaEstado: tenants.assinaturaEstado, dadosEliminadosEm: tenants.dadosEliminadosEm })
+    .from(tenants)
+    .where(eq(tenants.id, ids.tenantId));
+  // E2-05: o consultório fora de uso (só exportar, encerrada) fecha como o suspenso (RN-527)
+  const disponivel = !!t && acessoDoConsultorio(t) === 'aberto' && titular.status === 'ativo' && !titular.anonimizadoEm && envio.visivel;
   return { estado: disponivel ? 'aberto' : 'fechado', envio };
 }
 

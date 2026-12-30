@@ -108,6 +108,26 @@ describe('Better Auth (US-002, RNF-06)', () => {
     expect(res.headers.get('set-cookie') ?? '').not.toMatch(/nd\.session_token=[^;]+;/);
   });
 
+  it('E2-05: conta encerrada não abre sessão; em "só exportar", só a nutricionista abre (a recepção recebe CONTA_SUSPENSA)', async () => {
+    const conta = async (assinaturaEstado: string, appRole: 'nutri' | 'recepcao', ip: string) => {
+      const [t] = await app.db.insert(tenants).values({ slug: `ass-${randomUUID().slice(0, 8)}`, nomeExibicao: 'Ass', assinaturaEstado }).returning();
+      const id = randomUUID();
+      const e = `ass-${id.slice(0, 8)}@teste.dev`;
+      await app.db.insert(user).values({ id, name: 'Equipe', email: e, emailVerified: true, appRole, tenantId: t.id });
+      await app.db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(senha) });
+      return { id, res: await post('/sign-in/email', { email: e, password: senha }, ip) };
+    };
+    for (const [estado, papel, ip] of [['encerrada', 'nutri', '10.0.0.31'], ['so_exportar', 'recepcao', '10.0.0.32']] as const) {
+      const { id, res } = await conta(estado, papel, ip);
+      expect(res.status, `${estado}/${papel}`).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'CONTA_SUSPENSA', message: 'Conta temporariamente indisponível' });
+      expect(await app.db.select({ id: session.id }).from(session).where(eq(session.userId, id))).toEqual([]);
+    }
+    const nutri = await conta('so_exportar', 'nutri', '10.0.0.33');
+    expect(nutri.res.status).toBe(200);
+    expect(nutri.res.headers.get('set-cookie')).toMatch(/nd\.session_token=/);
+  });
+
   it('login correndo com a suspensão não deixa sessão viva (M8, US-004)', async () => {
     const [t] = await app.db.insert(tenants).values({ slug: `corr-${randomUUID().slice(0, 8)}`, nomeExibicao: 'Corrida' }).returning();
     const id = randomUUID();

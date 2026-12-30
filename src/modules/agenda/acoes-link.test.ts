@@ -73,6 +73,14 @@ describe('link da consulta (D20, US-033, US-035)', () => {
     await expect(confirmarPeloLink(token, deps(em('2026-10-14', '09:00')))).rejects.toThrow(LinkError);
   });
 
+  it('E2-05: consultório em "só exportar" → indisponível, como o suspenso; confirmar pelo link é recusado', async () => {
+    const { T, id, token } = await cenario();
+    await app.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, T.tenantId));
+    expect(await abrirLinkConsulta(token, deps(em('2026-10-14', '09:00')))).toEqual({ estado: 'indisponivel' });
+    await expect(confirmarPeloLink(token, deps(em('2026-10-14', '09:00')))).rejects.toThrow(LinkError);
+    expect((await lerConsulta(T, id)).status).toBe('agendada');
+  });
+
   it('confirmar pelo link: "Confirmada pelo link", auditado como o paciente (sem ator, com o IP)', async () => {
     const { T, ana, id, token } = await cenario();
     await confirmarPeloLink(token, deps(em('2026-10-14', '09:00')));

@@ -50,6 +50,7 @@ const SEM_AJUDA: Record<string, string> = {
   '/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b': 'Plano 26 (RN-515): só da recepção (guia recepcao-cadastro); a nutricionista é redirecionada ao Perfil do prontuário',
   '/painel/cadastro/0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b/consultas': 'Plano 26 (RN-515): como o cadastro, só da recepção (guia recepcao-cadastro)',
   '/painel/busca': 'Plano 28 (T3): resultado de busca, sem fluxo para ensinar',
+  '/conta/exportacao-completa': 'Planos e Cobrança E2-06: tela do consultório em "só exportar" (fora do painel), um botão e a lista de arquivos; o guia fica para a Entrega 3, com a tela de pagamento',
 };
 const UUID = '0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b';
 const textosDoGuia = (g: (typeof GUIAS)[number]) => [g.titulo, g.ajuda.resumo, ...g.ajuda.secoes.flatMap((s) => [s.titulo, ...s.itens]), ...g.passos.flatMap((p) => [p.titulo, p.texto])];

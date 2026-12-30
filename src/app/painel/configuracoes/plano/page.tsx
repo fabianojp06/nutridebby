@@ -4,6 +4,9 @@ import { limiteDePacientes, planoEfetivo } from '@/modules/planos/recursos';
 import { pacientesAtivos } from '@/modules/planos/limite';
 import { withTenant } from '@/db/tenant';
 import { requireNutri } from '@/lib/tenant-session';
+import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
+import { textoDoPlanoNoTeste } from '@/modules/assinatura/textos';
+import { hojeNoFuso } from '@/modules/pacientes/datas';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +36,7 @@ export default async function PlanoECobrancaPage() {
   const ativos = await withTenant(ctx, (tx) => pacientesAtivos(tx, ctx.tenantId));
   const estado = tenant.assinaturaEstado as EstadoAssinatura;
   const catalogo = plano ? CATALOGO[plano] : null;
+  const noTeste = estado === 'teste' ? textoDoPlanoNoTeste(tenant.assinaturaEstadoEm, hojeNoFuso(FUSO_DA_COBRANCA)) : null;
   const comPreco = catalogo !== null && ESTADOS_COM_PRECO.includes(estado);
   return (
     <main className="mx-auto w-full max-w-[1360px] space-y-6 p-4 md:p-6">
@@ -41,6 +45,7 @@ export default async function PlanoECobrancaPage() {
         <h2 id="situacao" className="font-titulo text-lg font-semibold">
           {ROTULO_DO_ESTADO[estado] ?? 'Situação indisponível'}
         </h2>
+        {noTeste ? <p>{noTeste}</p> : null}
         {estado === 'isenta' ? <p>Seu consultório não paga pelo NutriDeby.</p> : null}
         {catalogo ? (
           <p>

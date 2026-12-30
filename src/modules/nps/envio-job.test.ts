@@ -114,6 +114,15 @@ describe('nps-pesquisas: criar (RN-NPS-02, RN-NPS-03, RN-NPS-09)', () => {
     expect(await pesquisasDe(p.id)).toEqual([]);
   });
 
+  it('E2-05: consultório em "só exportar" não manda pesquisa, como o suspenso', async () => {
+    const T = await cenario();
+    const { paciente: p } = await pacienteComConta(app.db, T);
+    await consultaRealizada(app.db, T.ctx, p.id, new Date(MEIO_DIA.getTime() - 30 * H));
+    await owner.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, T.tenantId));
+    expect(await rodar(T)).toMatchObject({ criadas: 0, falhas: 0 });
+    expect(await pesquisasDe(p.id)).toEqual([]);
+  });
+
   it('titular travado por outra transação (ex.: o bloqueio em curso): a rodada não espera — pula e tenta na próxima', async () => {
     const T = await cenario();
     const { paciente: p } = await pacienteComConta(app.db, T);

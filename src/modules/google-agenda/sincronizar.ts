@@ -11,7 +11,7 @@ import { STATUS_OCUPA } from '@/modules/agenda/status';
 import { inicioDoDia } from '@/modules/agenda/fuso';
 import { hojeNoFuso, somarDias } from '@/modules/pacientes/datas';
 import { recordAudit } from '@/modules/plataforma/audit';
-import { listarTenantsParaVarredura, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { listarTenantsParaVarredura, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { criarApi, type ApiGoogle, type ErroGoogle } from './api';
 import { CAMINHO_DA_TELA } from './ambiente';
 import { AVISO_RECONECTAR_HORAS, JANELA_FUTURO_DIAS, JANELA_PASSADO_DIAS, MAX_CHAMADAS_POR_RODADA, PRAZO_DA_RODADA_MS, type EnderecosGoogle } from './constantes';
@@ -340,11 +340,11 @@ async function pedirReconexao(db: Db, tenantId: string, calendarioId: string, mo
 /**
  * A varredura de 2 em 2 min (job `google-agenda-varredura`): percorre os consultórios — um `withTenant` `worker` por consultório,
  * porque com FORCE RLS uma consulta sem tenant devolve 0 linhas — e enfileira `google-agenda` de cada um com a conexão `ativa`
- * (`singletonKey` = tenantId). Consultório suspenso é pulado (RN-630). Devolve quantos enfileirou.
+ * (`singletonKey` = tenantId). Consultório suspenso é pulado (RN-630); E2-05: também o fora de uso (só exportar, encerrada). Devolve quantos enfileirou.
  */
 export async function sincronizarTodos(db: Db, agora: Date, deps: { boss: PgBoss }): Promise<number> {
   void agora; // a varredura só enfileira; a janela de cada consultório é lida na rodada dele
-  const ativo = tenantIsActive;
+  const ativo = tenantEmUso;
   let n = 0;
   for (const t of await listarTenantsParaVarredura(db)) {
     if (!(await ativo(db, t.id))) continue;

@@ -4,6 +4,7 @@ import { getDb, type Db, type Tx } from '@/db/client';
 import { session, tenants, user } from '@/db/schema';
 import { getBoss } from '@/jobs/boss';
 import { logger } from '@/lib/logger';
+import { entrarEmTesteSeLigada } from './cobranca';
 import { ContaNaoEncontradaError } from './tenant-status';
 
 /** US-004 / P05-06: o worker troca os lembretes do tenant (o admin nunca toca tabela 🔒, CLAUDE.md regra 1). */
@@ -34,6 +35,8 @@ export async function reativarConta(tenantId: string, adminId: string, db: Db = 
   await db.transaction(async (tx) => {
     const r = await tx.update(tenants).set({ status: 'ativa', updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning({ id: tenants.id });
     if (!r.length) throw new ContaNaoEncontradaError();
+    // Planos e Cobrança, E2-08 (rev., Decisão 3): a conta suspensa no dia da ligação entra em teste na reativação
+    await entrarEmTesteSeLigada(tx, tenantId, new Date());
     await avisarAgenda(tx, tenantId, 'reativado'); // RN-05: lembretes das consultas futuras reagendados
   });
   logger.info({ tenantId, adminId }, 'conta reativada');

@@ -9,7 +9,8 @@ import * as authSchema from '@/db/schema/auth';
 import { tenants } from '@/db/schema';
 import { getEnv } from '@/env';
 import { lerMembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
-import { getTenantStatus, statusDe, type TenantStatus } from '@/modules/plataforma/tenant-status';
+import { acessoDoConsultorio, type AcessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { getAcessoDoConsultorio } from '@/modules/plataforma/tenant-status';
 import { clientIp } from './ip';
 import { validatePasswordPolicy } from './password-policy';
 import { commonPasswords, hashPassword, verifyPassword } from './password.server';
@@ -106,8 +107,9 @@ export function createAuth(
               | { appRole?: string; tenantId?: string | null }
               | null
               | undefined;
-            // RN-15: conta suspensa não abre sessão nova (login, 2FA, primeiro acesso)
-            if (u?.tenantId && (await getTenantStatus(db, u.tenantId)) === 'suspensa') {
+            // RN-15: conta suspensa não abre sessão nova (login, 2FA, primeiro acesso). E2-05: nem a encerrada, nem a recepção
+            // (ou outro papel que não a nutricionista) do consultório em "só exportar"
+            if (u?.tenantId && sessaoNovaRecusada(await getAcessoDoConsultorio(db, u.tenantId), u.appRole)) {
               throw new APIError('FORBIDDEN', { code: 'CONTA_SUSPENSA', message: 'Conta temporariamente indisponível' });
             }
             // P12-14: a sessão que SUBSTITUI a atual da mesma usuária (ativar ou desligar o 2FA, troca de senha com
@@ -125,7 +127,7 @@ export function createAuth(
           // G7: uma consulta só (usuária → tenant), sem repetir o findUserById do `before`.
           after: async (s, ctx) => {
             const u = await statusDoTenantDaUsuaria(db, s.userId);
-            if (u?.status === 'suspensa') {
+            if (u && sessaoNovaRecusada(u.acesso, u.appRole)) {
               await db.delete(authSchema.session).where(eq(authSchema.session.id, s.id));
               throw new APIError('FORBIDDEN', { code: 'CONTA_SUSPENSA', message: 'Conta temporariamente indisponível' });
             }
@@ -226,7 +228,15 @@ export function createAuth(
 }
 
 /**
- * M8/G7: status do tenant da usuária numa consulta só (`user` → `tenants`), com `FOR SHARE` só na
+ * RN-15 e E2-05: a sessão nova é recusada com a conta fechada (suspensa, encerrada) e, em "só exportar", para quem não é a
+ * nutricionista (a exportação completa é só dela). Sem consultório (admin): `null`, nunca recusa aqui.
+ */
+function sessaoNovaRecusada(acesso: AcessoDoConsultorio | null, appRole: string | undefined): boolean {
+  return acesso === 'fechado' || (acesso === 'so_exportar' && appRole !== 'nutri');
+}
+
+/**
+ * M8/G7: status do tenant da usuária (E2-05: o acesso, com a assinatura) numa consulta só (`user` → `tenants`), com `FOR SHARE` só na
  * linha de `tenants`: espera a suspensão em curso (UPDATE sem COMMIT) e devolve o status já
  * confirmado. `null` para quem não tem tenant (admin). Roda no hook `after`, que o Better Auth
  * chama depois da transação do endpoint — a linha da usuária já existia antes do login.
@@ -235,14 +245,21 @@ export function createAuth(
 async function statusDoTenantDaUsuaria(
   db: Db,
   userId: string,
-): Promise<{ status: TenantStatus | null; appRole: string; tenantId: string; twoFactorEnabled: boolean } | null> {
+): Promise<{ acesso: AcessoDoConsultorio; appRole: string; tenantId: string; twoFactorEnabled: boolean } | null> {
   const [row] = await db
-    .select({ status: tenants.status, appRole: authSchema.user.appRole, tenantId: tenants.id, twoFactorEnabled: authSchema.user.twoFactorEnabled })
+    .select({
+      status: tenants.status,
+      assinaturaEstado: tenants.assinaturaEstado,
+      dadosEliminadosEm: tenants.dadosEliminadosEm,
+      appRole: authSchema.user.appRole,
+      tenantId: tenants.id,
+      twoFactorEnabled: authSchema.user.twoFactorEnabled,
+    })
     .from(authSchema.user)
     .innerJoin(tenants, eq(tenants.id, authSchema.user.tenantId))
     .where(eq(authSchema.user.id, userId))
     .for('share', { of: tenants });
-  return row ? { status: statusDe(row), appRole: row.appRole, tenantId: row.tenantId, twoFactorEnabled: row.twoFactorEnabled === true } : null;
+  return row ? { acesso: acessoDoConsultorio(row), appRole: row.appRole, tenantId: row.tenantId, twoFactorEnabled: row.twoFactorEnabled === true } : null;
 }
 
 /**

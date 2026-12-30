@@ -112,6 +112,8 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('Lâminas com a marca', '/painel/conteudos/laminas', 'Conteúdos › Lâminas com a marca', ['lâmina', 'folheto', 'material educativo', 'material impresso', 'infográfico', 'orientação em PDF']),
   // menu da conta
   tela('Manual do NutriDeby', '/painel/ajuda', 'Menu da conta › Manual', ['ajuda', 'manual', 'tutorial', 'como usar', 'guia']),
+  // Planos e Cobrança (E2-06): a exportação completa do consultório, cartão do hub (só a nutricionista; fora do painel)
+  tela('Exportação completa', '/conta/exportacao-completa', `${HUB} › Exportação completa`, ['exportar tudo', 'baixar todos os dados', 'backup', 'cópia dos dados', 'exportação do consultório']),
 ];
 
 /**

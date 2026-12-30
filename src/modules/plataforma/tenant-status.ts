@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { tenants, type TenantRow } from '@/db/schema';
+import { acessoDoConsultorio, type AcessoDoConsultorio } from '@/modules/assinatura/acesso';
 
 export type TenantStatus = 'ativa' | 'suspensa';
 
@@ -48,6 +49,29 @@ export async function buscarTenantPorSlug(db: Db, slug: string): Promise<TenantR
 /** RN-15: jobs de um tenant suspenso não enviam nada. Tenant inexistente conta como inativo. */
 export async function tenantIsActive(db: Db, tenantId: string): Promise<boolean> {
   return (await getTenantStatus(db, tenantId)) === 'ativa';
+}
+
+/**
+ * E2-05: o acesso do consultório (`acessoDoConsultorio`: a suspensão manual, a assinatura e a eliminação), numa leitura por
+ * PK; `null` sem linha. `aguardarSuspensao`: o `FOR SHARE` de `getTenantStatus` (espera a suspensão ou a transição do motor
+ * em curso e devolve o valor já confirmado).
+ */
+export async function getAcessoDoConsultorio(db: Db, tenantId: string, opts: { aguardarSuspensao?: boolean } = {}): Promise<AcessoDoConsultorio | null> {
+  const q = db
+    .select({ status: tenants.status, assinaturaEstado: tenants.assinaturaEstado, dadosEliminadosEm: tenants.dadosEliminadosEm })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  const [row] = opts.aguardarSuspensao ? await q.for('share') : await q;
+  return row ? acessoDoConsultorio(row) : null;
+}
+
+/**
+ * E2-05: o consultório está em uso (acesso `aberto`). Os jobs que agem por conta própria para o paciente ou a equipe e os
+ * fluxos de paciente e públicos decidem por aqui; o e-mail, a redefinição de senha e a exportação do titular ficam em
+ * `tenantIsActive` (guarda `src/modules/assinatura/acesso-guarda.test.ts`). Tenant inexistente conta como fora de uso.
+ */
+export async function tenantEmUso(db: Db, tenantId: string, opts: { aguardarSuspensao?: boolean } = {}): Promise<boolean> {
+  return (await getAcessoDoConsultorio(db, tenantId, opts)) === 'aberto';
 }
 
 /** §4.1: varreduras do worker entre tenants partem de `tenants` (inclusive suspensos: obrigação legal não para). */

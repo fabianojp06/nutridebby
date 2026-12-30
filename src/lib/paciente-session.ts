@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import type { TenantRow } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import { getEnv } from '@/env';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { MSG_TERMO_NAO_ACEITO } from '@/modules/pacientes/termo-paciente';
 import { PARAM_VINCULO } from '@/modules/portal/link-portal';
 import { termoAceito } from '@/modules/portal/termo';
@@ -93,9 +94,9 @@ async function acessoDaConta(userId: string, o: { cookie: string | undefined; pe
     return { ok: false, motivo: 'trocar', tenantId: r.vinculo.tenantId };
   }
   const tenant = comConsultorio.find((c) => c.vinculo.tenantId === r.vinculo.tenantId)?.tenant;
-  // defesa: o consultório vem da mesma linha do vínculo, e escolherVinculo já barra o suspenso
+  // defesa: o consultório vem da mesma linha do vínculo, e escolherVinculo já barra o suspenso (E2-05: e o fora de uso)
   if (!tenant) return { ok: false, motivo: 'sem_acesso' };
-  if (tenant.status === 'suspensa') return { ok: false, motivo: 'suspensa' };
+  if (acessoDoConsultorio(tenant) !== 'aberto') return { ok: false, motivo: 'suspensa' };
   if (o.exigirTermo && !(await termoAceito(userId, tenant.id))) return { ok: false, motivo: 'termo' };
   return { ok: true, tenant, vinculo: r.vinculo, vinculos };
 }

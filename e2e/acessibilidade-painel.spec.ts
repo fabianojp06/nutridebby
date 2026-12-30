@@ -39,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
   errosCsp = vigiarCsp(nutri);
   ids = await prepararTelasComId(browser, nutri, '10.9.13.83', '10.9.29.51', 1);
   // a Segurança da conta fica fora do /painel, mas segue o tema da conta (D17, achado 9 do /code-review do PR #12)
-  rotas = [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca'];
+  rotas = [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca', '/conta/exportacao-completa']; // E2-06
 });
 test.afterAll(async () => {
   // Plano 19: a lista e a minha refeição do preparo saem pela tela (limites de 100 listas e 200 minhas refeições do consultório)

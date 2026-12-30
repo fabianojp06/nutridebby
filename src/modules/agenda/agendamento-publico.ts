@@ -1,3 +1,4 @@
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { TEXTO_AGENDAMENTO_ONLINE_INDISPONIVEL } from '@/modules/planos/catalogo';
 import { ehLimiteDePacientes, MENSAGEM_LIMITE_PACIENTES } from '@/modules/planos/limite';
 import { createHmac, hkdfSync, randomInt, randomUUID } from 'node:crypto';
@@ -142,7 +143,7 @@ export async function carregarPaginaPublica(slug: string, opts: { semana?: unkno
   const agora = opts.agora ?? new Date();
   const t = await buscarTenantPorSlug(db, slug);
   if (!t) return { estado: 'nao_encontrada' };
-  if (t.status !== 'ativa') return { estado: 'suspensa', nome: t.nomeExibicao }; // RN-15
+  if (acessoDoConsultorio(t) !== 'aberto') return { estado: 'suspensa', nome: t.nomeExibicao }; // RN-15; E2-05: também fora de uso
   if (!t.agendamentoPublicoAtivo) return { estado: 'desativada', nome: t.nomeExibicao };
   const { semana, primeira, ultima } = semanaDaJanela(opts.semana, hojeNoFuso(t.fuso, agora));
   const locais = await locaisDoAgendamento(t, { db });
@@ -194,7 +195,8 @@ async function abrir(slug: string, deps: DepsPublico): Promise<{ db: Db; agora: 
   const balde = deps.ipDoLimite ?? deps.ip ?? 'desconhecido'; // sem IP (não acontece atrás do proxy): um balde só
   if (!(await consumirLimite(db, chaveDoLimite('ip', balde), LIMITE_IP_HORA, 3600, agora))) throw new PublicoError(429, { geral: MSG_PUBLICO.muitasTentativas });
   const tenant = await buscarTenantPorSlug(db, slug);
-  if (!tenant || tenant.status !== 'ativa' || !tenant.agendamentoPublicoAtivo) throw new PublicoError(404, { geral: MSG_PUBLICO.indisponivel });
+  // E2-05: o POST direto (código, confirmação, outro horário) também não agenda com o consultório fora de uso
+  if (!tenant || acessoDoConsultorio(tenant) !== 'aberto' || !tenant.agendamentoPublicoAtivo) throw new PublicoError(404, { geral: MSG_PUBLICO.indisponivel });
   return { db, agora, tenant };
 }
 
