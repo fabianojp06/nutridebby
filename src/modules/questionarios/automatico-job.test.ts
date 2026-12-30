@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { consultaDireta, em, localPrincipal, SP, tenantAgenda } from '../../../test/agenda';
 import { makeDb } from '../../../test/db';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
 import { pacienteComConta } from '../../../test/portal';
 import { conexaoCom, esperarTravaDe, pedidoDoPaciente, SNAPSHOT } from '../../../test/questionarios';
 import { closeDb } from '@/db/client';
@@ -842,5 +843,32 @@ describe('questionarios-automaticos: fila, agenda e guarda de fonte', () => {
     expect(consulta.match(/\.for\([^)]*\)/g)).toEqual([`.for('key share', { skipLocked: true })`]);
     expect(consulta).toContain('.from(appointments)');
     for (const comando of comTrava) expect(comando).not.toMatch(/tenants|innerJoin|leftJoin/);
+  });
+});
+
+describe('questionarios-automaticos: plano do consultório (Planos e Cobrança, E1-03)', () => {
+  it('ativa/essencial: consulta elegível não recebe envio novo, mas o envio que já existia expira no prazo', async () => {
+    const C = await cenario('todas', 3);
+    const [p1, p2] = [await novoPaciente(app.db, C.ctx), await novoPaciente(app.db, C.ctx)];
+    const vaiPassar = await consulta(C, p1.id, 2 * DIA);
+    const deps = { db: app.db, appUrl: APP_URL };
+    const { id: antigo } = await enviarQuestionario(C.ctx, p1.id, { modeloId: C.modeloId, appointmentId: vaiPassar }, deps);
+    await withTenant(C.ctx, (tx) => tx.execute(sql`update appointments set inicio = now() - interval '2 hours', fim = now() - interval '1 hour' where id = ${vaiPassar}`), app.db);
+    await consulta(C, p2.id, 1 * DIA);
+    await definirAssinaturaDeTeste(owner.db, C.tenantId, 'ativa', 'essencial');
+    expect(await rodar(C)).toMatchObject({ criados: 0, expirados: 1, falhas: 0 });
+    expect(await enviosDoPaciente(p2.id)).toEqual([]);
+    expect((await lerEnvio(antigo)).situacao).toBe('expirado');
+  });
+
+  it('ativa/consultorio e isenta recebem o envio automático', async () => {
+    for (const [estado, plano] of [['ativa', 'consultorio'], ['isenta', null]] as const) {
+      const C = await cenario('todas', 3);
+      await definirAssinaturaDeTeste(owner.db, C.tenantId, estado, plano);
+      const p = await novoPaciente(app.db, C.ctx);
+      await consulta(C, p.id, 1 * DIA);
+      expect(await rodar(C)).toMatchObject({ criados: 1, falhas: 0 });
+      expect(await enviosDoPaciente(p.id)).toHaveLength(1);
+    }
   });
 });

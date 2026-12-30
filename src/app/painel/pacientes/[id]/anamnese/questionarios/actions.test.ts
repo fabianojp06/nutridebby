@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { consultaDireta, tenantAgenda } from '../../../../../../../test/agenda';
 import { makeDb } from '../../../../../../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../../../test/pacientes';
+import { ASSINATURA_ISENTA } from '../../../../../../../test/planos';
 
 /**
  * Plano 27, Tarefa 3 (RN-525, RN-539): a volta do "Reenviar". Do bloco da consulta, só volta à consulta quando o envio novo
@@ -22,7 +23,8 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-const { reenviarAction } = await import('./actions');
+const { enviarQuestionarioAction, reenviarAction } = await import('./actions');
+const { RecursoForaDoPlano } = await import('@/modules/planos/recursos');
 const { closeDb } = await import('@/db/client');
 const { appointments, questionarioEnvios } = await import('@/db/schema');
 const { withTenant } = await import('@/db/tenant');
@@ -52,7 +54,7 @@ const destino = (p: Promise<unknown>) =>
 let seq = 0;
 async function cenario() {
   const T = await novoTenant(app.db);
-  sessao.atual = { ctx: T.ctx, tenant: tenantAgenda(T) };
+  sessao.atual = { ctx: T.ctx, tenant: { ...tenantAgenda(T), ...ASSINATURA_ISENTA } };
   const [m] = await listarQuestionarios(T.ctx, app.db);
   const p = await novoPaciente(app.db, T.ctx);
   const c = await consultaDireta(app.db, T.ctx, p.id, new Date(Date.now() + 3 * DIA + ++seq * 2 * 3_600_000), 60);
@@ -75,5 +77,19 @@ describe('reenviarAction pelo bloco da consulta (RN-539)', () => {
     await withTenant(T.ctx, (tx) => tx.update(appointments).set({ status: 'cancelada', canceladoPor: 'nutri', canceladaEm: new Date() }).where(eq(appointments.id, c)), app.db);
     expect(await destino(reenviarAction(p, envioId, c))).toBe(`/painel/pacientes/${p}/anamnese/questionarios?ok=enviado`);
     expect(await envios(T, p)).toContainEqual({ appointmentId: null, situacao: 'enviado' });
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03)', () => {
+  it('ativa/essencial: enviar e reenviar recusam logo depois da sessão, sem gravar', async () => {
+    const { T, p, c, envioId } = await cenario();
+    const [m] = await listarQuestionarios(T.ctx, app.db);
+    sessao.atual = { ctx: T.ctx, tenant: { ...tenantAgenda(T), plano: 'essencial', assinaturaEstado: 'ativa' } };
+    const antes = (await envios(T, p)).length;
+    const form = new FormData();
+    form.set('modeloId', m.id);
+    await expect(enviarQuestionarioAction(p, c, {}, form)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    await expect(reenviarAction(p, envioId, c)).rejects.toBeInstanceOf(RecursoForaDoPlano);
+    expect(await envios(T, p)).toHaveLength(antes);
   });
 });

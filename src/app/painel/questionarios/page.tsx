@@ -4,6 +4,8 @@ import { Aviso } from '@/components/ui/aviso';
 import { BotaoLink } from '@/components/ui/botao';
 import { Cartao } from '@/components/ui/cartao';
 import { Selo } from '@/components/ui/selo';
+import { RecursoBloqueado } from '@/components/recurso-bloqueado';
+import { planoEfetivo, podeUsar } from '@/modules/planos/recursos';
 import { requireNutri } from '@/lib/tenant-session';
 import { MSG_QUESTIONARIO as M } from '@/modules/questionarios/constantes';
 import { envioAutomaticoAtual, listarQuestionarios } from '@/modules/questionarios/modelos';
@@ -14,7 +16,8 @@ export const dynamic = 'force-dynamic';
 
 /** Spec §4.1 e §6.2 (US-520, US-522): os modelos de questionário e o cartão "Envio automático". */
 export default async function QuestionariosPage({ searchParams }: PageProps<'/painel/questionarios'>) {
-  const { ctx } = await requireNutri('/painel/questionarios');
+  const { ctx, tenant } = await requireNutri('/painel/questionarios');
+  if (!podeUsar(tenant, 'questionarios_pre_consulta')) return <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6"><RecursoBloqueado recurso="questionarios_pre_consulta" planoAtual={planoEfetivo(tenant)} /></main>;
   const { ok } = await searchParams;
   const modelos = await listarQuestionarios(ctx);
   const automatico = await envioAutomaticoAtual(ctx);
