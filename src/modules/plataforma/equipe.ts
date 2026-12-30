@@ -9,6 +9,7 @@ import { enqueueEmail } from '@/email/queue';
 import { getEnv } from '@/env';
 import { logger } from '@/lib/logger';
 import { normalizeEmail } from '@/lib/text';
+import { COLUNAS_DA_ASSINATURA, exigirRecurso } from '@/modules/planos/recursos';
 import { recordAudit } from './audit';
 import { criarConvite, linkDoConvite } from './convites';
 import { LIMITE_DA_EQUIPE, MSG_EQUIPE } from './equipe-textos';
@@ -64,10 +65,19 @@ async function ativasDoConsultorio(tx: Tx, tenantId: string): Promise<number> {
  * curso (M8 de `getTenantStatus`); no reenvio, a leitura simples, como `reenviarConvite` da nutricionista.
  */
 async function consultorio(tx: Tx, tenantId: string, o: { aguardarSuspensao?: boolean } = {}): Promise<{ nome: string; suspensa: boolean }> {
-  const q = tx.select({ nome: tenants.nomeExibicao, status: tenants.status }).from(tenants).where(eq(tenants.id, tenantId));
+  const q = tx.select({ nome: tenants.nomeExibicao, status: tenants.status, ...COLUNAS_DA_ASSINATURA }).from(tenants).where(eq(tenants.id, tenantId));
   const [t] = o.aguardarSuspensao ? await q.for('share') : await q;
   if (!t) throw new EquipeError('nao_encontrado', { geral: 'Consultório não encontrado. Recarregue a página e tente de novo.' });
+  // Planos e Cobrança (E1-03): a recepção é do plano Completo; convidar e reenviar conferem na mesma leitura (desativar não passa por aqui)
+  exigirRecurso(t, 'recepcao');
   return { nome: t.nome, suspensa: t.status === 'suspensa' };
+}
+
+/** Planos e Cobrança (E1-03): a leitura do plano na transação, para as funções que não leem o consultório (permissão, reativar). */
+async function exigirRecepcaoNoPlano(tx: Tx, tenantId: string): Promise<void> {
+  const [t] = await tx.select(COLUNAS_DA_ASSINATURA).from(tenants).where(eq(tenants.id, tenantId)).for('share');
+  if (!t) throw new EquipeError('nao_encontrado', { geral: 'Consultório não encontrado. Recarregue a página e tente de novo.' });
+  exigirRecurso(t, 'recepcao');
 }
 
 const suspensa = () => new EquipeError('conta_suspensa', { geral: MSG_EQUIPE.erros.contaSuspensa });
@@ -200,6 +210,7 @@ export async function definirPermissaoFinanceiro(ctx: TenantContext, membroId: s
   await withTenant(
     ctx,
     async (tx) => {
+      await exigirRecepcaoNoPlano(tx, ctx.tenantId);
       const m = await travarMembro(tx, ctx.tenantId, membroId);
       await tx.update(equipeMembros).set({ financeiro, updatedAt: new Date() }).where(eq(equipeMembros.id, m.id));
       await recordAudit(tx, { acao: 'alterar', entidade: 'equipe', entidadeId: m.id, patientId: null });
@@ -240,6 +251,7 @@ export async function reativarRecepcao(ctx: TenantContext, membroId: string, dep
     ctx,
     async (tx) => {
       await travarEquipe(tx, ctx.tenantId);
+      await exigirRecepcaoNoPlano(tx, ctx.tenantId);
       const m = await travarMembro(tx, ctx.tenantId, membroId);
       if (!m.desativadaEm) return;
       if ((await ativasDoConsultorio(tx, ctx.tenantId)) >= LIMITE_DA_EQUIPE) throw limite();

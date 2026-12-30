@@ -1,5 +1,6 @@
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
+import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
 import { buscarTenant, statusDe } from '@/modules/plataforma/tenant-status';
 import { getAuth, slideSession } from './auth';
@@ -65,6 +66,7 @@ async function autenticarApi(req: Request, allowed: readonly AppRole[], deslizar
     tenantStatus: statusDe(tenant),
     prazos,
     equipe: membro,
+    recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,
   });
   switch (decision) {
     case 'ok':

@@ -13,6 +13,8 @@ import { logger } from '@/lib/logger';
 import { inspecionarConvite } from './convites';
 import { convidarRecepcao, definirPermissaoFinanceiro, desativarRecepcao, EquipeError, listarEquipe, reativarRecepcao, reenviarConviteRecepcao } from './equipe';
 import { MSG_EQUIPE } from './equipe-textos';
+import { definirAssinaturaDeTeste } from '../../../test/planos';
+import { RecursoForaDoPlano } from '@/modules/planos/recursos';
 
 /**
  * Plano 26 (RN-499, RN-502, RN-503, RN-516; US-488): a Equipe pelo módulo, com a constante `EQUIPE_LIGADA` desligada (o
@@ -306,5 +308,38 @@ describe('listarEquipe (§7.2, RN-516)', () => {
     const outro = await novoTenant(app.db);
     await convidar(outro);
     expect((await listarEquipe(t.ctx, deps)).membros).toEqual([]);
+  });
+});
+
+describe('recepção conferida pelo plano (E1-03, 3E)', () => {
+  const foraDoPlano = (p: Promise<unknown>) => expect(p).rejects.toBeInstanceOf(RecursoForaDoPlano);
+  it('ativa/consultório: não convida (nada gravado), não reenvia, não muda a permissão, não reativa; desativar continua liberado', async () => {
+    const t = await novoTenant(app.db);
+    const { membroId } = await convidar(t);
+    const { membroId: outro } = await convidar(t);
+    await desativarRecepcao(t.ctx, outro, deps);
+    await definirAssinaturaDeTeste(app.db, t.tenantId, 'ativa', 'consultorio');
+    const antes = (await listarEquipe(t.ctx, deps)).membros.length;
+    await foraDoPlano(convidar(t));
+    await foraDoPlano(reenviarConviteRecepcao(t.ctx, membroId, deps));
+    await foraDoPlano(definirPermissaoFinanceiro(t.ctx, membroId, true, deps));
+    await foraDoPlano(reativarRecepcao(t.ctx, outro, deps));
+    expect((await listarEquipe(t.ctx, deps)).membros.length).toBe(antes);
+    expect((await membro(t, membroId)).financeiro).toBe(false);
+    expect((await membro(t, outro)).desativadaEm).not.toBeNull();
+    await desativarRecepcao(t.ctx, membroId, deps);
+    expect((await membro(t, membroId)).desativadaEm).not.toBeNull();
+  });
+  it('ativa/completo e isenta: o mesmo fluxo passa', async () => {
+    for (const [estado, plano] of [['ativa', 'completo'], ['isenta', null]] as const) {
+      const t = await novoTenant(app.db);
+      await definirAssinaturaDeTeste(app.db, t.tenantId, estado, plano);
+      const { membroId } = await convidar(t);
+      await reenviarConviteRecepcao(t.ctx, membroId, deps);
+      await definirPermissaoFinanceiro(t.ctx, membroId, true, deps);
+      await desativarRecepcao(t.ctx, membroId, deps);
+      await reativarRecepcao(t.ctx, membroId, deps);
+      expect((await membro(t, membroId)).desativadaEm).toBeNull();
+    }
   });
 });

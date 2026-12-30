@@ -254,6 +254,19 @@ describe('Plano 26: papel recepcao (RN-498, RN-500, RN-501, RN-503)', () => {
     expect(recepcao({ allowed: ['nutri'] })).toBe('forbidden');
     expect(recepcao({ allowed: ['admin'], path: '/admin' })).toBe('forbidden');
   });
+  it('E1-03 (Review Focus 4): recepcaoNoPlano false → desativada em toda tela; só o aviso abre; true ou ausente não muda; nutricionista segue ok', () => {
+    const plano = (recepcaoNoPlano: boolean | undefined, o: Parameters<typeof recepcao>[0] = {}) => evaluateSession({
+      now, path: o.path ?? '/painel', allowed: o.allowed ?? ['nutri', 'recepcao'], session: ativa, user: { appRole: 'recepcao', twoFactorEnabled: o.doisFatores ?? true },
+      equipe: { ativo: true, termoAceito: true }, recepcaoNoPlano,
+    });
+    expect(plano(false)).toBe('desativada');
+    expect(plano(false, { path: '/conta/seguranca', allowed: ['admin', 'nutri', 'recepcao'] })).toBe('desativada');
+    expect(plano(false, { allowed: ['nutri'] })).toBe('desativada');
+    expect(plano(false, { path: ACESSO_DESATIVADO_PATH, allowed: ['recepcao'], doisFatores: false })).toBe('ok');
+    expect(plano(true)).toBe('ok');
+    expect(plano(undefined)).toBe('ok');
+    expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, recepcaoNoPlano: false })).toBe('ok');
+  });
   it('a linha da equipe não vale para os outros papéis', () => {
     expect(evaluateSession({ now, path: '/painel', allowed: ['nutri'], session: ativa, user: { appRole: 'nutri', twoFactorEnabled: true }, equipe: { ativo: false, termoAceito: false } })).toBe('ok');
   });
