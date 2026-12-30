@@ -418,7 +418,7 @@ describe('E3-04 (Task 6): compensação do boleto, renovação cancelada e a ass
       },
     });
 
-  async function boleto(tenantId: string, vencimento: string, status: 'pendente' | 'vencida' = 'pendente') {
+  async function boleto(tenantId: string, vencimento: string, status: 'pendente' | 'vencida' | 'cancelada' = 'pendente') {
     await withTenant(
       { tenantId, role: 'worker' },
       (tx) =>
@@ -450,6 +450,28 @@ describe('E3-04 (Task 6): compensação do boleto, renovação cancelada e a ass
     const r = await rodarE3(cx, '2027-02-13');
     expect(r.mudaram).toEqual([{ tenantId: A.tenantId, nome: A.nome, de: 'em_atraso', para: 'so_exportar' }]);
     expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+  });
+
+  it('(revisão final) o boleto pedido de novo não adia o só exportar além do primeiro do ciclo', async () => {
+    await liberar();
+    // em atraso com fim 29/01 (sem boleto, só exportar em 06/02). A: três pedidos, cada um cancelando o anterior; o 1º
+    // vence 02/02 (+ 3 dias úteis = 05/02, antes do dia 8): nenhum segura. B: dois pedidos; o 1º vence 04/02 (+ 3 dias
+    // úteis = 11/02, Carnaval em 08 e 09/02): segura até 11/02, não até o 2º (12/02 + 3 dias úteis = 17/02)
+    const A = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(A.tenantId, '2027-02-02', 'cancelada');
+    await boleto(A.tenantId, '2027-02-05', 'cancelada');
+    await boleto(A.tenantId, '2027-02-12');
+    const B = await conta({ estado: 'em_atraso', plano: 'consultorio', estadoEm: new Date('2027-01-30T11:00:00Z'), periodoFim: '2027-01-29' });
+    await boleto(B.tenantId, '2027-02-04', 'cancelada');
+    await boleto(B.tenantId, '2027-02-12');
+    const cx = caixa();
+    await rodarE3(cx, '2027-02-06');
+    expect((await linha(A.tenantId)).assinaturaEstado).toBe('so_exportar');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-11');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('em_atraso');
+    await rodarE3(cx, '2027-02-12');
+    expect((await linha(B.tenantId)).assinaturaEstado).toBe('so_exportar');
   });
 
   it('sem o boleto, a conta em atraso vai a só exportar no dia 8; sem o Asaas (ambiente nulo), o boleto não segura', async () => {

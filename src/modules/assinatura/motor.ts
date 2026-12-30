@@ -164,7 +164,7 @@ async function processarConta(
 
       // E3-04: a renovação cancelada (Task 4, Ruling 2: lida desde o estorno) e o boleto ainda na compensação (§12.5)
       const renovacaoCancelada = t.renovacaoCanceladaEm !== null;
-      const compensacaoAte = o.ambiente ? await compensacaoDoBoleto(tx, o.ambiente) : null;
+      const compensacaoAte = o.ambiente ? await compensacaoDoBoleto(tx, o.ambiente, t.cicloRef) : null;
       const regras = { bloqueioLiberado: o.liberado, compensacaoAte };
       const s: SituacaoDoCiclo = { estado: t.estado as EstadoAssinatura, estadoEm: t.estadoEm, periodoFim: t.periodoFim, cicloRef: t.cicloRef, renovacaoCancelada };
       const passo = proximoPasso(s, hoje, regras, await registrados(tx, conta.id, referenciaDoAviso(s)));

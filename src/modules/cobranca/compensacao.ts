@@ -1,32 +1,40 @@
 /**
  * Planos e Cobrança, Entrega 3 (E3-04, §12.5, Review Focus 4): com um boleto emitido e ainda no prazo, o bloqueio espera o
- * vencimento dele mais 3 dias úteis bancários (Decisão 18). O motor da E2 chama esta leitura dentro da transação de cada
+ * vencimento dele mais 3 dias úteis bancários (Decisão 18), uma vez por ciclo (revisão final). O motor da E2 chama esta leitura dentro da transação de cada
  * conta (`withTenant` com o papel `worker`) e passa o resultado a `proximoPasso` como `compensacaoAte`.
  */
-import { and, eq, gte, inArray, isNotNull, max, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, min, notInArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { cobrancas } from '@/db/schema';
 import type { AmbienteAsaas } from './asaas/config';
 import { DIAS_UTEIS_DE_COMPENSACAO, somarDiasUteis } from './regras/dias-uteis';
 
 /**
- * O maior vencimento dos boletos `pendente` ou `vencida` do consultório da transação (no ambiente do Asaas), mais
- * `DIAS_UTEIS_DE_COMPENSACAO` dias úteis; sem boleto aberto, `null`. O consultório é o da sessão (`app_current_tenant()`),
- * além da RLS.
+ * Com um boleto `pendente` ou `vencida` do consultório da transação (no ambiente do Asaas), o vencimento do **primeiro**
+ * boleto emitido no ciclo mais `DIAS_UTEIS_DE_COMPENSACAO` dias úteis; sem boleto aberto, `null`. O consultório é o da
+ * sessão (`app_current_tenant()`), além da RLS.
+ *
+ * Revisão final (importante 2): cada boleto pedido de novo cancela o anterior e vence em hoje + 3; contado pelo maior
+ * vencimento, o pedido repetido adiaria o só exportar sem fim. O adiamento é um por ciclo: o do menor vencimento entre os
+ * boletos emitidos (fora `criando` e `falhou`, os cancelados inclusive) que vencem a partir de `cicloRef` (no atraso, o
+ * fim do período; no teste, o início) ou ainda abertos. O boleto da renovação (que vence no fim do período) e o pedido
+ * no atraso e pago no prazo (Conta B da simulação) seguem compensados como antes.
  */
-export async function compensacaoDoBoleto(tx: Tx, ambiente: AmbienteAsaas): Promise<string | null> {
+export async function compensacaoDoBoleto(tx: Tx, ambiente: AmbienteAsaas, cicloRef: string | null): Promise<string | null> {
+  const aberta = inArray(cobrancas.status, ['pendente', 'vencida']);
   const [r] = await tx
-    .select({ vencimento: max(cobrancas.vencimento) })
+    .select({ vencimento: min(cobrancas.vencimento), aberto: sql<boolean>`coalesce(bool_or(${aberta}), false)` })
     .from(cobrancas)
     .where(
       and(
         sql`${cobrancas.tenantId} = app_current_tenant()`,
         eq(cobrancas.ambiente, ambiente),
         eq(cobrancas.forma, 'boleto'),
-        inArray(cobrancas.status, ['pendente', 'vencida']),
+        notInArray(cobrancas.status, ['criando', 'falhou']),
+        cicloRef ? or(aberta, gte(cobrancas.vencimento, cicloRef)) : undefined,
       ),
     );
-  return r?.vencimento ? somarDiasUteis(r.vencimento, DIAS_UTEIS_DE_COMPENSACAO) : null;
+  return r?.aberto && r.vencimento ? somarDiasUteis(r.vencimento, DIAS_UTEIS_DE_COMPENSACAO) : null;
 }
 
 /**
