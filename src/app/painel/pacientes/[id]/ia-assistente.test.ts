@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASSINATURA_ISENTA } from '../../../../../test/planos';
 import type { TenantRow } from '@/db/schema';
 import type { TenantContext } from '@/db/tenant';
 import type { SituacaoAutorizacao } from '@/modules/ia/autorizacao';
@@ -29,7 +30,7 @@ const VIGENTE_11: SituacaoAutorizacao = {
   usos: ['leitura_laudos', 'resumo_historico', 'rascunho_plano'], faltamUsos: [],
 };
 const tenant = (t: Partial<TenantRow> = {}) =>
-  ({ status: 'ativa', iaLiberada: true, iaAtivadaEm: new Date('2026-10-10T12:00:00Z'), iaAditivoVersao: '1.1', fuso: 'America/Sao_Paulo', iaCotaMensalUsd: 10, ...t }) as TenantRow;
+  ({ status: 'ativa', iaLiberada: true, iaAtivadaEm: new Date('2026-10-10T12:00:00Z'), iaAditivoVersao: '1.1', fuso: 'America/Sao_Paulo', iaCotaMensalUsd: 10, ...ASSINATURA_ISENTA, ...t }) as TenantRow;
 
 describe('iaDoAssistente: quando a seção de IA e o aviso aparecem (manual do usuário, itens 17 e 18)', () => {
   beforeEach(() => {
@@ -83,5 +84,13 @@ describe('iaDoAssistente: quando a seção de IA e o aviso aparecem (manual do u
     expect(await iaDoAssistente(CTX, tenant(), { ...PACIENTE, status: 'bloqueado' }, 'resumo_historico')).toBeNull();
     estado.env = {};
     expect(await iaDoAssistente(CTX, tenant(), PACIENTE, 'resumo_historico')).toBeNull();
+  });
+});
+
+describe('iaDoAssistente e o plano (Planos e Cobrança, E1-03)', () => {
+  it('ativa/essencial: o link do recurso não some (leva ao convite da página), sem consultar autorização nem cota', async () => {
+    const t = tenant({ plano: 'essencial', assinaturaEstado: 'ativa' });
+    const paciente = { id: 'p1', status: 'ativo', anonimizadoEm: null } as never;
+    for (const uso of ['resumo_historico', 'rascunho_plano'] as const) expect(await iaDoAssistente(CTX, t, paciente, uso)).toEqual({ podePedir: true, aviso: null });
   });
 });
