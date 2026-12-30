@@ -28,7 +28,7 @@ export function TabelaDoHistorico({ linhas }: { linhas: LinhaDoHistorico[] }) {
       {linhas.length === 0 ? (
         <p>{M.historicoVazio}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-labelledby="historico-de-cobrancas" tabIndex={0} className="overflow-x-auto p-2 focus-visible:outline-offset-[-3px]">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{M.historicoTitulo}</caption>
             <thead className="text-suave">
@@ -53,7 +53,7 @@ export function TabelaDoHistorico({ linhas }: { linhas: LinhaDoHistorico[] }) {
                     {l.status === 'pendente' && l.linkFatura && (
                       <>
                         {' '}
-                        <a href={l.linkFatura} target="_blank" rel="noopener noreferrer" className="underline">
+                        <a href={l.linkFatura} target="_blank" rel="noopener noreferrer" className="underline focus-visible:outline-offset-[-3px]">
                           {M.pagar}
                         </a>
                       </>
@@ -61,7 +61,7 @@ export function TabelaDoHistorico({ linhas }: { linhas: LinhaDoHistorico[] }) {
                   </td>
                   <td className="py-2">
                     {l.notaStatus === 'autorizada' && l.notaUrl && (
-                      <a href={l.notaUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                      <a href={l.notaUrl} target="_blank" rel="noopener noreferrer" className="underline focus-visible:outline-offset-[-3px]">
                         {M.verNota}
                       </a>
                     )}
