@@ -6,6 +6,7 @@ import { eq, sql } from 'drizzle-orm';
 import { consultaDireta } from '../../../../../../test/agenda';
 import { makeDb } from '../../../../../../test/db';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../../../../test/pacientes';
+import { ASSINATURA_ISENTA } from '../../../../../../test/planos';
 
 /**
  * Plano 27, Tarefa 3 (RN-539; spec §6.2): o bloco "Questionário pré-consulta" da página da consulta, um caso por estado —
@@ -49,7 +50,7 @@ async function cenario() {
   return { T, p, modeloId: m.id };
 }
 const render = async (T: TenantDeTeste, consultaId: string, aviso?: string) => {
-  const el = await QuestionarioDaConsulta({ ctx: T.ctx, fuso: FUSO, consultaId, paciente: 'Ana Souza', aviso });
+  const el = await QuestionarioDaConsulta({ ctx: T.ctx, fuso: FUSO, assinatura: ASSINATURA_ISENTA, consultaId, paciente: 'Ana Souza', aviso });
   return el ? renderToStaticMarkup(el) : '';
 };
 const responder = (T: TenantDeTeste, patientId: string, envioId: string) =>
@@ -193,5 +194,18 @@ describe('prefetch (revisão da T3, feita na T4)', () => {
     );
     expect(links.length).toBe(4); // dois na lista (tabela e cartões) e dois no bloco (respondido e respondido na remarcada)
     for (const [f, l] of links) expect(l, f).toContain('prefetch={false}');
+  });
+});
+
+describe('plano do consultório (Planos e Cobrança, E1-03/E1-05)', () => {
+  it('ativa/essencial: o bloco vira o convite, sem ler nem mostrar o envio da consulta', async () => {
+    const { T, p, modeloId } = await cenario();
+    const c = await consulta(T, p.id, 3);
+    await enviarQuestionario(T.ctx, p.id, { modeloId, appointmentId: c }, deps);
+    const el = await QuestionarioDaConsulta({ ctx: T.ctx, fuso: FUSO, assinatura: { plano: 'essencial', assinaturaEstado: 'ativa' }, consultaId: c, paciente: 'Ana Souza', aviso: undefined });
+    const h = renderToStaticMarkup(el);
+    expect(h).toContain('Este recurso faz parte do plano Consultório');
+    expect(h).not.toContain('Aguardando resposta');
+    expect(h).not.toContain('Cancelar envio');
   });
 });
