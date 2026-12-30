@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeDb, getDb } from '@/db/client';
 import { account, session, tenants, user } from '@/db/schema';
+import { EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
 import { makeDb } from '../../test/db';
 import { criarEEntrar } from '../../test/sessao';
 import { getAuth, slideSession } from './auth';
@@ -293,6 +294,17 @@ describe('conta suspensa (RN-15)', () => {
     const n = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id });
     await db.update(tenants).set({ status: 'suspensa' }).where(eq(tenants.id, t.id)); // sem revogar: simula a corrida
     expect(await redirectDe(requireComo(n.cookie, ['nutri'], '/painel'))).toBe('/indisponivel');
+  });
+});
+
+describe('"só exportar" (E2-05, Review Focus 3)', () => {
+  it('sessão aberta da nutricionista: o painel leva à exportação completa (sem laço); a página da exportação e a Segurança abrem', async () => {
+    const [t] = await db.insert(tenants).values({ slug: `sexp-${randomUUID().slice(0, 8)}`, nomeExibicao: 'Sexp' }).returning();
+    const n = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id });
+    await db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, t.id));
+    expect(await redirectDe(requireComo(n.cookie, ['nutri'], '/painel'))).toBe(EXPORTACAO_COMPLETA_PATH);
+    await expect(requireComo(n.cookie, ['nutri'], EXPORTACAO_COMPLETA_PATH)).resolves.toMatchObject({ user: { id: n.id } });
+    await expect(requireComo(n.cookie, ['admin', 'nutri'], '/conta/seguranca')).resolves.toMatchObject({ user: { id: n.id } });
   });
 });
 

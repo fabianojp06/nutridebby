@@ -12,6 +12,7 @@ import { logger } from '@/lib/logger';
 import { confirmarPresenca, ConsultaMudouError, pedirRemarcacao } from '@/modules/agenda/cancelamento';
 import type { ConsultaTravada } from '@/modules/agenda/consultas';
 import { chaveDoLimite, consumirLimite } from '@/modules/agenda/limite-ip';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { buscarTenant } from '@/modules/plataforma/tenant-status';
 import { dispararEnvio, fallbackPorEmail } from '../agendar';
 import { atualizarEstadoConexao, tenantDaInstancia } from './conexao';
@@ -214,7 +215,7 @@ export function respostasDevidas(o: {
 
 async function tratarResposta(tenantId: string, ev: Extract<EventoWhatsapp, { tipo: 'resposta' }>, db: Db, agora: Date, appUrl: string): Promise<void> {
   const tenant = await buscarTenant(db, tenantId); // antes de abrir transação (uma conexão por vez)
-  if (!tenant || tenant.status !== 'ativa') return; // RN-15
+  if (!tenant || acessoDoConsultorio(tenant) !== 'aberto') return; // RN-15; E2-05: também fora de uso (como o link da consulta)
   const candidatos = await withTenant(
     { tenantId, role: 'worker' },
     (tx) =>

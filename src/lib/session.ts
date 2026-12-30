@@ -5,9 +5,10 @@ import { redirect } from 'next/navigation';
 import { getSessionCookie } from 'better-auth/cookies';
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
+import { acessoDoConsultorio, EXPORTACAO_COMPLETA_PATH } from '@/modules/assinatura/acesso';
 import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
-import { buscarTenant, statusDe } from '@/modules/plataforma/tenant-status';
+import { buscarTenant } from '@/modules/plataforma/tenant-status';
 import { getAuth, slideSession, type Auth } from './auth';
 import { logger, nomeDoErro } from './logger';
 import { CURRENT_PATH_HEADER, safeReturnPath } from './safe-return';
@@ -88,7 +89,7 @@ export async function requireUserComTenant(
     now,
     path,
     hasSessionCookie: getSessionCookie(h, { cookiePrefix: 'nd' }) !== null,
-    tenantStatus: statusDe(tenant),
+    acesso: tenant ? acessoDoConsultorio(tenant) : null,
     prazos,
     equipe: membro,
     recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,
@@ -112,6 +113,9 @@ export async function requireUserComTenant(
       redirect(SECURITY_PATH);
     case 'suspended':
       redirect(SUSPENDED_PATH);
+    case 'so-exportar':
+      // E2-05: a nutricionista do consultório em "só exportar" só abre a exportação completa (fora do layout do painel)
+      redirect(EXPORTACAO_COMPLETA_PATH);
     case 'desativada':
       // Plano 26 (RN-503, RE-D45): a conta da recepção desativada não abre nada; a página do aviso tem o "Sair"
       redirect(ACESSO_DESATIVADO_PATH);

@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { closeDb, getDb } from '@/db/client';
 import { session, tenants } from '@/db/schema';
 import { criarEEntrar } from '../../test/sessao';
+import { MSG_ASSINATURA } from '@/modules/assinatura/textos';
 import { lerSessaoApi, requireApiUser } from './api-auth';
 import { getAuth } from './auth';
 import { CABECALHO_CONSULTA } from './consulta-automatica';
@@ -58,6 +59,25 @@ describe('requireApiUser', () => {
       expect(r.response.status).toBe(403);
       expect(await r.response.json()).toEqual({ erro: 'Conta temporariamente indisponível' });
     }
+  });
+
+  it('E2-05 (Review Focus 3): com a sessão aberta, a conta vai a "só exportar" — a API do painel dá 403 com o motivo; a da exportação passa', async () => {
+    const [t] = await db.insert(tenants).values({ slug: `apx-${randomUUID().slice(0, 8)}`, nomeExibicao: 'Apx' }).returning();
+    const n = await criarEEntrar(db, auth, { appRole: 'nutri', tenantId: t.id });
+    expect((await requireApiUser(req(n.cookie), ['nutri'])).ok).toBe(true);
+    await db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, t.id));
+    const r = await requireApiUser(req(n.cookie), ['nutri']);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.response.status).toBe(403);
+      expect(await r.response.json()).toEqual({ erro: MSG_ASSINATURA.soExportarApi });
+    }
+    const exportacao = new Request('http://localhost:3000/api/painel/exportacao-completa/x/y', { headers: { cookie: n.cookie } });
+    expect((await requireApiUser(exportacao, ['nutri'])).ok).toBe(true);
+    await db.update(tenants).set({ assinaturaEstado: 'encerrada' }).where(eq(tenants.id, t.id));
+    const fechada = await requireApiUser(exportacao, ['nutri']);
+    expect(fechada.ok).toBe(false);
+    if (!fechada.ok) expect(await fechada.response.json()).toEqual({ erro: 'Conta temporariamente indisponível' });
   });
 
   it('atividade de API desliza a sessão da equipe para agora + 30 min (T7-R2b, P12-14) e devolve os valores gravados', async () => {

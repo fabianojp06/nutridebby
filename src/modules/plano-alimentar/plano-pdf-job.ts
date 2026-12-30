@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { CotaEsgotadaError, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
-import { buscarTenant, listarTenantsParaVarredura, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { buscarTenant, listarTenantsParaVarredura, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { lerPlanoNaTransacao } from './carregar';
 import { renderizarPlano } from './plano-pdf';
 
@@ -35,7 +35,7 @@ export async function gerarPdfDoPlano(data: DadosJobPdf, deps: DepsJobPdf): Prom
   const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
   const marcarFalhou = () =>
     withTenant(ctx, (tx) => tx.update(mealPlans).set({ pdfStatus: 'falhou', updatedAt: now }).where(and(eq(mealPlans.id, data.planId), eq(mealPlans.pdfStatus, 'pendente'))), db);
-  if (!(await tenantIsActive(db, data.tenantId))) {
+  if (!(await tenantEmUso(db, data.tenantId))) {
     await marcarFalhou();
     return 'ignorado';
   }

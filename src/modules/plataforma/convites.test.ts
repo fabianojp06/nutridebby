@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
 import { makeDb } from '../../../test/db';
+import { bancoProprioParaDdl } from '../../../test/ddl';
+import type { Db } from '@/db/client';
+import * as schema from '@/db/schema';
 import { emailsNaFila, novoTenant } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
 import { account, consents, invites, tenants, user } from '@/db/schema';
@@ -130,5 +135,50 @@ describe('convite da recepção conferido pelo plano (E1-03, 3E)', () => {
     const c = await conviteDaRecepcao();
     await definirAssinaturaDeTeste(app.db, c.tenantId, 'ativa', 'completo');
     expect(await aceite(c.token)).toEqual({ email: c.email });
+  });
+});
+
+// E2-08 (Decisão 4): a conta nova depois da ligação entra em teste no aceite do convite da nutricionista. A chave da cobrança
+// é global: estes casos rodam num banco clonado (test/ddl.ts), para não pôr em teste as contas dos outros arquivos.
+describe('aceite do convite da nutricionista e a cobrança (E2-08)', () => {
+  const banco = bancoProprioParaDdl();
+  let clone: { pool: Pool; db: Db };
+  let dono: Db;
+  beforeAll(() => {
+    clone = makeDb(banco.appUrl);
+    dono = drizzle({ client: banco.pool, schema }) as unknown as Db;
+  });
+  afterAll(async () => {
+    await clone.pool.end();
+  });
+  // 23:30 de 09/03 em Brasília: o dia 0 do teste é o 09/03
+  const AGORA = new Date('2027-03-10T02:30:00Z');
+  const ligar = (em: Date | null) => dono.execute(sql`update cobranca_config set ligada_em = ${em?.toISOString() ?? null}`);
+  const aceitarNoClone = async (t: Awaited<ReturnType<typeof novoTenant>>) => {
+    const { token } = await criarConvite(clone.db, t.nutriId, AGORA, { tipo: 'nutri' });
+    await aceitarConvite({ token, senha: 'Nutri2026segura', confirmacao: 'Nutri2026segura', aceitouDpa: true, ip: '203.0.113.36' }, { db: clone.db, now: AGORA });
+    return (await dono.select().from(tenants).where(eq(tenants.id, t.tenantId)))[0];
+  };
+
+  it('antes da ligação, a conta continua `isenta`', async () => {
+    await ligar(null);
+    const t = await aceitarNoClone(await novoTenant(clone.db));
+    expect(t.assinaturaEstado).toBe('isenta');
+    expect(t.dpaAceitoEm?.toISOString()).toBe(AGORA.toISOString());
+  });
+
+  it('depois da ligação, o aceite põe a conta em `teste` com a data do aceite e o dia em Brasília', async () => {
+    await ligar(new Date('2027-03-01T12:00:00Z'));
+    const t = await aceitarNoClone(await novoTenant(clone.db));
+    expect([t.assinaturaEstado, t.assinaturaEstadoEm.toISOString(), t.assinaturaCicloRef]).toEqual(['teste', AGORA.toISOString(), '2027-03-09']);
+    await ligar(null);
+  });
+
+  it('depois da ligação, a conta isenta pela admin continua `isenta`', async () => {
+    await ligar(new Date('2027-03-01T12:00:00Z'));
+    const T = await novoTenant(clone.db);
+    await dono.update(tenants).set({ assinaturaIsentaPelaAdmin: true }).where(eq(tenants.id, T.tenantId));
+    expect((await aceitarNoClone(T)).assinaturaEstado).toBe('isenta');
+    await ligar(null);
   });
 });

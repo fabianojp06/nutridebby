@@ -30,10 +30,10 @@ const { DPA_VERSAO } = await import('@/modules/plataforma/dpa');
 const { contarTarefasDoDia } = await import('@/modules/tarefas/tarefas');
 
 const TENANT = '0b8f2a3c-1d2e-4f50-8a9b-0c1d2e3f4a5b';
-function entrar(o: { role?: string; dpa?: string }) {
+function entrar(o: { role?: string; dpa?: string; estado?: string }) {
   sessao.atual = {
     data: { user: { id: 'u1', name: 'Debby Silva', email: 'debby@ex.com', tema: 'claro' } },
-    tenant: { id: TENANT, dpaVersao: o.dpa ?? DPA_VERSAO, examesPacienteAtivadoEm: null, iaNutriAtivadaEm: null },
+    tenant: { id: TENANT, dpaVersao: o.dpa ?? DPA_VERSAO, examesPacienteAtivadoEm: null, iaNutriAtivadaEm: null, assinaturaEstado: o.estado ?? 'isenta', assinaturaEstadoEm: new Date(), assinaturaPeriodoFim: '2027-01-01' },
     ctx: { tenantId: TENANT, role: o.role ?? 'nutri', actorUserId: 'u1', ip: '203.0.113.20' },
     papel: o.role ?? 'nutri',
     financeiro: false,
@@ -66,5 +66,20 @@ describe('layout do painel: contador de Tarefas (RN-600, RN-606)', () => {
     expect(await renderizar()).toContain('conteúdo da tela');
     expect(contarTarefasDoDia).not.toHaveBeenCalled();
     expect(cabecalho.props?.tarefas).toEqual({ mostrar: false, pendentes: 0 });
+  });
+});
+
+describe('layout do painel: faixa da assinatura (E2-03)', () => {
+  it('em atraso: a nutricionista vê a faixa (role="status") e a recepção não', async () => {
+    entrar({ estado: 'em_atraso' });
+    const nutri = await renderizar();
+    expect(nutri).toContain('role="status"');
+    expect(nutri).toContain('O pagamento do NutriDeby está em atraso.');
+    entrar({ estado: 'em_atraso', role: 'recepcao' });
+    expect(await renderizar()).not.toContain('O pagamento do NutriDeby está em atraso.');
+  });
+  it('isenta: sem faixa', async () => {
+    entrar({});
+    expect(await renderizar()).not.toContain('role="status"');
   });
 });

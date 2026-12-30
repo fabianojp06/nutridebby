@@ -4,6 +4,7 @@ import { appointments, notifications, npsEnvios, patients, tenants } from '@/db/
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
 import { partesNoFuso } from '@/modules/agenda/fuso';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { dispararEnvio } from '@/modules/notificacoes/agendar';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { DIAS_ENTRE_PESQUISAS, LOTE_POR_TENANT } from './constantes';
@@ -109,8 +110,12 @@ export function consultasDoLote(tx: Tx, ativadoEm: Date, agora: Date) {
 /** (1) RN-NPS-02: as pesquisas que faltam, só no consultório `ativa` com a pesquisa ligada. */
 async function criar(tx: Tx, tenantId: string, agora: Date, r: ResultadoNps, falha: Falha): Promise<void> {
   // leitura comum, sem trava: o consultório suspenso (ou com a pesquisa desligada) não manda nada
-  const [t] = await tx.select({ status: tenants.status, ativadoEm: tenants.npsAtivadoEm }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.status !== 'ativa' || !t.ativadoEm) return;
+  // E2-05: nem o consultório fora de uso (só exportar, encerrada)
+  const [t] = await tx
+    .select({ status: tenants.status, assinaturaEstado: tenants.assinaturaEstado, dadosEliminadosEm: tenants.dadosEliminadosEm, ativadoEm: tenants.npsAtivadoEm })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  if (!t || acessoDoConsultorio(t) !== 'aberto' || !t.ativadoEm) return;
   const lote = await consultasDoLote(tx, t.ativadoEm, agora);
   const noventa = new Date(agora.getTime() - DIAS_ENTRE_PESQUISAS * DIA_MS);
   for (const c of lote) {

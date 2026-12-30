@@ -6,7 +6,7 @@ import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger } from '@/lib/logger';
 import { apagarArquivo, CotaEsgotadaError, motivoDoErro, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
-import { listarTenantsParaVarredura, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { listarTenantsParaVarredura, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { ARQUIVADO_MAX_MS, ORFAO_MAX_MS, PENDENTE_MAX_MS } from './constantes';
 import { folhaDeAvaliacao } from './folha-avaliacao';
 import { renderizarFormulario, type EntradaDoPdf } from './formulario-pdf';
@@ -68,7 +68,7 @@ export async function gerarFormularioPdf(d: DadosJobFormulario, deps: DepsJobFor
           .where(and(eq(formulariosImpressao.id, d.formularioId), eq(formulariosImpressao.status, 'pendente'), chave === undefined ? undefined : eq(formulariosImpressao.chave, chave))),
       db,
     );
-  if (!(await tenantIsActive(db, d.tenantId))) {
+  if (!(await tenantEmUso(db, d.tenantId))) {
     await marcar('falhou');
     return 'ignorado';
   }

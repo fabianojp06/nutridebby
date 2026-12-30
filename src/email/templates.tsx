@@ -10,10 +10,24 @@ import { MSG_EQUIPE } from '@/modules/plataforma/equipe-textos';
 import { TEXTOS_AVISO } from '@/modules/mensagens/constantes';
 import { MSG_NPS } from '@/modules/nps/constantes';
 import { MSG_ENVIO } from '@/modules/questionarios/constantes';
+import { MSG_ASSINATURA, preencher } from '@/modules/assinatura/textos';
+import { formatarBytes } from '@/lib/format';
+import type { EstadoAssinatura } from '@/modules/planos/catalogo';
 import type { EmailMessage, RenderedEmail } from './types';
 
 // Só o worker importa este arquivo (react-dom/server fora do grafo do Next).
 const COR = '#047857';
+
+/** E2-02: o estado no resumo aos admins (a Task 5 fecha o texto). */
+const ESTADO_NO_RESUMO: Record<EstadoAssinatura, string> = {
+  teste: 'em teste',
+  ativa: 'ativa',
+  em_atraso: 'em atraso',
+  so_exportar: 'só exportar',
+  encerrada: 'encerrada',
+  isenta: 'isenta',
+  pausada: 'pausada',
+};
 
 function Layout({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -550,6 +564,40 @@ export function renderEmail(msg: EmailMessage): RenderedEmail {
           'Suas consultas continuam normais no NutriDeby.',
         ],
         { href: msg.link, rotulo: 'Abrir as configurações do Google Agenda' },
+      );
+    // Planos e Cobrança, Entrega 2 (E2-02): os modelos nascem aqui; os textos finais vêm das Tasks 4 (avisos), 5 (resumo),
+    // 7 (exportação) e 8 (inventário), sempre de MSG_ASSINATURA
+    case 'assinatura_aviso': {
+      const a = MSG_ASSINATURA.avisos[msg.aviso];
+      const linhas = [preencher(a.frase, { consultorio: msg.consultorio, ate: msg.ate })];
+      return simples(a.assunto, linhas, msg.link ? { href: msg.link, rotulo: 'Abrir o NutriDeby' } : undefined, a.guarda ? [MSG_ASSINATURA.fraseDaGuarda] : []);
+    }
+    case 'resumo_assinaturas': {
+      const secoes: string[] = [];
+      if (msg.mudaram.length) secoes.push(['Mudaram de situação', ...msg.mudaram.map((m) => `${m.nome}: ${ESTADO_NO_RESUMO[m.de]} → ${ESTADO_NO_RESUMO[m.para]}`)].join('\n'));
+      if (msg.seguradas.length)
+        secoes.push(['Seriam bloqueadas hoje, mas o motor só está avisando', ...msg.seguradas.map((m) => `${m.nome}: iria para ${ESTADO_NO_RESUMO[m.para]}`)].join('\n'));
+      if (msg.aguardandoEliminacao.length) secoes.push(['Aguardando a sua confirmação para eliminar os dados', ...msg.aguardandoEliminacao.map((m) => m.nome)].join('\n'));
+      if (msg.falhas.length) secoes.push(['Falhas', ...msg.falhas.map((m) => `${m.nome}: o motor não conseguiu processar; tenta de novo amanhã`)].join('\n'));
+      if (!secoes.length) secoes.push('Nada mudou hoje.');
+      const rodape = msg.modo === 'bloqueio' ? 'Modo: bloqueio automático ligado' : 'Modo: só avisa';
+      return simples(`NutriDeby: resumo das assinaturas de ${msg.data}`, secoes, { href: msg.painelUrl, rotulo: 'Abrir o painel da administração' }, [rodape]);
+    }
+    case 'eliminacao_pendente': {
+      // E2-07: só o nome do consultório e as contagens do inventário (nenhum dado de paciente)
+      const i = msg.inventario;
+      return simples(
+        preencher(MSG_ASSINATURA.eliminacaoPendenteAssunto, { consultorio: msg.consultorio }),
+        [preencher(MSG_ASSINATURA.eliminacaoPendenteCorpo, { consultorio: msg.consultorio, pacientes: i.pacientes, consultas: i.consultas, arquivos: i.arquivos, tamanho: formatarBytes(i.bytes), lancamentos: i.lancamentos })],
+        { href: msg.link, rotulo: 'Abrir a conta' },
+      );
+    }
+    case 'exportacao_consultorio_pronta':
+      return simples(
+        'A exportação completa do NutriDeby está pronta',
+        [`A exportação completa do consultório está pronta. Os arquivos ficam disponíveis até ${msg.validoAte}.`],
+        { href: msg.link, rotulo: 'Baixar a exportação' },
+        [MSG_ASSINATURA.fraseDaGuarda],
       );
     default: {
       const nunca: never = msg;

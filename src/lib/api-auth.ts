@@ -1,8 +1,10 @@
 import { getDb } from '@/db/client';
 import type { TenantRow } from '@/db/schema';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { MSG_ASSINATURA } from '@/modules/assinatura/textos';
 import { podeUsar } from '@/modules/planos/recursos';
 import { lerMembroDaEquipe, type MembroDaEquipe } from '@/modules/plataforma/membro-da-equipe';
-import { buscarTenant, statusDe } from '@/modules/plataforma/tenant-status';
+import { buscarTenant } from '@/modules/plataforma/tenant-status';
 import { getAuth, slideSession } from './auth';
 import { ehConsultaAutomatica } from './consulta-automatica';
 import { logger, nomeDoErro } from './logger';
@@ -12,7 +14,7 @@ import { evaluateSession, MSG_SESSAO_EXPIRADA, type AppRole } from './session-ru
 
 /**
  * Por que a sessão foi recusada, sem ler a resposta: `sem_sessao` é o 401 (sem sessão ou expirada); `papel`, qualquer 403
- * (papel errado, conta suspensa, 2FA do admin ou da recepção, recepção desativada). `requireApiNutri` repassa (o download do CSV responde com redirect).
+ * (papel errado, conta suspensa, 2FA do admin ou da recepção, recepção desativada, "só exportar" fora da exportação). `requireApiNutri` repassa (o download do CSV responde com redirect).
  */
 export type MotivoDaSessaoRecusada = 'sem_sessao' | 'papel';
 
@@ -63,7 +65,7 @@ async function autenticarApi(req: Request, allowed: readonly AppRole[], deslizar
     allowed,
     now,
     path: new URL(req.url).pathname,
-    tenantStatus: statusDe(tenant),
+    acesso: tenant ? acessoDoConsultorio(tenant) : null,
     prazos,
     equipe: membro,
     recepcaoNoPlano: tenant ? podeUsar(tenant, 'recepcao') : undefined,
@@ -85,6 +87,9 @@ async function autenticarApi(req: Request, allowed: readonly AppRole[], deslizar
       return { ...recusaApi(401, MSG_SESSAO_EXPIRADA), motivo: 'sem_sessao' };
     case 'suspended':
       return { ...recusaApi(403, 'Conta temporariamente indisponível'), motivo: 'papel' };
+    case 'so-exportar':
+      // E2-05: fora das rotas da exportação completa, a nutricionista em "só exportar" recebe o 403 com o motivo
+      return { ...recusaApi(403, MSG_ASSINATURA.soExportarApi), motivo: 'papel' };
     case 'setup-2fa':
     case 'forbidden':
     case 'desativada':

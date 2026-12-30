@@ -33,7 +33,8 @@ export async function escolherTema(page: Page, tema: TemaDoPainel): Promise<void
 /** Todas as telas do painel (ROTAS_DO_PAINEL, conferida pela guarda rotas-axe.test.ts) e a Segurança da conta. */
 export function rotasDoPainel(ids: IdsDoPainel): string[] {
   // a Segurança da conta fica fora do /painel, mas segue o tema da conta (D17, achado 9 do /code-review do PR #12)
-  return [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca'];
+  // E2-06: a exportação completa do consultório também fica fora do /painel e segue o tema da conta
+  return [...Object.values(ROTAS_DO_PAINEL).map((f) => f(ids)), '/conta/seguranca', '/conta/exportacao-completa'];
 }
 
 const temaDaTela = (page: Page) => page.evaluate(() => document.querySelector('[data-tema]')?.getAttribute('data-tema') ?? null);

@@ -141,6 +141,8 @@ export const ENTIDADE_ROTULO: Record<string, string> = {
   google_agenda: 'Google Agenda',
   // PD-134 (15/12/2026): "Avisar por WhatsApp" do plano publicado (recordAudit do módulo; entidade_id = o plano)
   plano_aviso_whatsapp: 'Plano alimentar',
+  // E2-06: o download de cada arquivo da exportação completa (entidade_id = o pedido; o ZIP com o paciente)
+  exportacao_consultorio: 'Exportação completa do consultório',
 };
 
 export type AccessHistoryItem = {

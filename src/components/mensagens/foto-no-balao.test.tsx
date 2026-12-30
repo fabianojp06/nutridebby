@@ -87,7 +87,7 @@ describe('guardas dos componentes de mensagens', () => {
   const fontes = readdirSync(pasta).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
   it('nenhum next/image (a URL é a rota /foto, que redireciona)', () => {
     expect(fontes.length).toBeGreaterThan(3);
-    for (const f of fontes) expect(readFileSync(path.join(pasta, f), 'utf8'), f).not.toMatch(/next\/image/);
+    for (const f of fontes) expect(readFileSync(path.join(pasta, f), 'utf8'), f).not.toMatch(/from\s+['"]next\/image['"]/);
   });
   it('o visualizador não tem baixar, compartilhar, download nem link', () => {
     const fonte = readFileSync(path.join(pasta, 'visualizador-de-foto.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

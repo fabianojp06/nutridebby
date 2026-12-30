@@ -9,6 +9,7 @@ import { logger } from '@/lib/logger';
 import { urlDoApp } from '@/lib/url-do-app';
 import { chaveDoLimite, consumirLimite } from '@/modules/agenda/limite-ip';
 import { normalizarEmailDoLink } from '@/modules/agenda/link-consulta';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { auditRead } from '@/modules/plataforma/audit';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import type { TipoDocumento } from './constantes';
@@ -114,7 +115,10 @@ async function abrirLink(token: unknown, deps: DepsLink) {
     withTenant(
       ctxDo(ids, deps.ip),
       async (tx) => {
-        const [t] = await tx.select({ status: tenants.status, liberado: tenants.documentosLiberados }).from(tenants).where(eq(tenants.id, ids.tenantId));
+        const [t] = await tx
+          .select({ status: tenants.status, assinaturaEstado: tenants.assinaturaEstado, dadosEliminadosEm: tenants.dadosEliminadosEm, liberado: tenants.documentosLiberados })
+          .from(tenants)
+          .where(eq(tenants.id, ids.tenantId));
         const [p] = await tx.select({ email: patients.email, status: patients.status, anonimizadoEm: patients.anonimizadoEm }).from(patients).where(eq(patients.id, ids.patientId));
         const [d] = await tx
           .select({ status: signedDocuments.status, assinadoEm: signedDocuments.assinadoEm, pdf: signedDocuments.pdfPath, tipoDoc: signedDocuments.tipo, versao: signedDocuments.versao })
@@ -125,7 +129,8 @@ async function abrirLink(token: unknown, deps: DepsLink) {
         // indisponível, nenhum código é enviado (linkUtilizavel) e a sessão já aberta não abre o PDF nem confirma
         // Plano 22 (DEP-E7): sem a linha do documento, o tipo é nulo (nunca "receita" por falta) e o link fica indisponível
         const tipoDoc = d ? (d.tipoDoc as TipoDocumento) : null;
-        const disponivel = t?.status === 'ativa' && !!t.liberado && p.status === 'ativo' && !p.anonimizadoEm && d?.status === 'assinado' && !!d.pdf && !!tipoDoc;
+        // E2-05: o consultório fora de uso (só exportar, encerrada) fica como o suspenso
+        const disponivel = !!t && acessoDoConsultorio(t) === 'aberto' && !!t.liberado && p.status === 'ativo' && !p.anonimizadoEm && d?.status === 'assinado' && !!d.pdf && !!tipoDoc;
         return {
           email: p.email, disponivel, assinadoEm: d?.assinadoEm ?? null, pdf: d?.pdf ?? null,
           tipoDoc, versao: d?.versao ?? 1,
