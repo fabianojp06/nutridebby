@@ -316,6 +316,45 @@ describe('aplicarSituacaoDaCobranca: o pagamento move a assinatura', () => {
       expect([(await tenant(B)).assinaturaEstado, (await tenant(B)).assinaturaPeriodoFim]).toEqual(['ativa', '2027-04-01']);
       expect(await cobranca(cb.id)).toMatchObject({ status: 'paga', duplicidade: false });
     });
+
+    it('(revisão final) corrida com o cancelamento da renovação: o passo 2 leva a linha a `cancelada` entre a leitura e o UPDATE da aplicação → o pagamento não se perde (vira duplicidade, Decisão 9)', async () => {
+      const m = mundo();
+      const T = await conta(m, { estado: 'ativa', plano: 'essencial', periodoInicio: '2027-02-10', periodoFim: '2027-03-10', ciclo: 'mensal', forma: 'pix' });
+      const c = await cobrancaPix(m, T, { valor: 4990, vencimento: '2027-03-10' });
+      m.sim.pagar(c.asaasId, '2027-03-05');
+      const lida = await m.asaas.lerCobranca(c.asaasId);
+      await dono.update(tenants).set({ assinaturaRenovacaoCanceladaEm: em('2027-03-05') }).where(eq(tenants.id, T.tenantId));
+
+      // o passo 2 de cancelarRenovacao (sessão nutri) segura a linha `cancelada` sem commit…
+      let soltar!: () => void;
+      const solta = new Promise<void>((r) => (soltar = r));
+      let travou!: () => void;
+      const travada = new Promise<void>((r) => (travou = r));
+      const passo2 = withTenant(
+        T.ctx,
+        async (tx) => {
+          await tx.update(cobrancas).set({ status: 'cancelada', updatedAt: em('2027-03-05') }).where(eq(cobrancas.id, c.id));
+          travou();
+          await solta;
+        },
+        app.db,
+      );
+      await travada;
+      // …a aplicação começa e espera uma trava (na leitura da linha ou no UPDATE)…
+      const aplicacao = aplicar(T, lida, em('2027-03-05'), caixa());
+      let esperando = false;
+      for (let i = 0; i < 200 && !esperando; i++) {
+        const r = await dono.execute(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%cobrancas%'`);
+        esperando = (r.rows[0] as { n: number }).n > 0;
+        if (!esperando) await new Promise((r) => setTimeout(r, 25));
+      }
+      expect(esperando, 'a aplicação devia estar esperando a trava da linha').toBe(true);
+      // …e o passo 2 faz o commit
+      soltar();
+      await passo2;
+      expect(await aplicacao).toBe('duplicidade');
+      expect(await cobranca(c.id)).toMatchObject({ status: 'paga', duplicidade: true });
+    });
   });
 
   it('renovação em atraso: em_atraso com fim 10/02, pago em 14/02 → fim 10/03 (a data se mantém)', async () => {

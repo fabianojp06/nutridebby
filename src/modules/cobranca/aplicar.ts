@@ -90,17 +90,22 @@ async function travarConta(tx: Tx, tenantId: string) {
  * A linha da cobrança: (rev. 9) pelo parcelamento quando há um (o `asaas_id` da 1ª parcela não é sobrescrito, Decisão 3),
  * senão pelo id do Asaas, senão pela referência (= `cobrancas.id`, a linha `criando` da tela ou da renovação que ainda não
  * gravou o id), e então grava os ids do Asaas.
+ *
+ * (revisão final) A linha é lida `FOR UPDATE` (a conta já está travada antes: a ordem tenants → cobrancas se mantém): sem a
+ * trava, o passo 2 de `cancelarRenovacao` podia levá-la a `cancelada` entre esta leitura e o UPDATE condicional, que não
+ * pegava linha, e o pagamento se perdia (`sem_mudanca`, evento ignorado, a conciliação não relê a `cancelada`). Com a trava,
+ * ou o passo 2 espera e já encontra a linha `paga`, ou ela é lida `cancelada` e o pagamento segue a Decisão 9.
  */
 async function acharLinha(tx: Tx, tenantId: string, ambiente: AmbienteAsaas, c: CobrancaAsaas): Promise<Linha | null> {
   const doConsultorio = and(eq(cobrancas.tenantId, tenantId), eq(cobrancas.ambiente, ambiente));
   if (c.parcelamentoId) {
-    const [l] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.asaasParcelamentoId, c.parcelamentoId))).limit(1);
+    const [l] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.asaasParcelamentoId, c.parcelamentoId))).limit(1).for('update');
     if (l) return l;
   }
-  const [porId] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.asaasId, c.id))).limit(1);
+  const [porId] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.asaasId, c.id))).limit(1).for('update');
   if (porId) return porId;
   if (!c.referencia || !UUID.test(c.referencia)) return null;
-  const [porRef] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.id, c.referencia))).limit(1);
+  const [porRef] = await tx.select().from(cobrancas).where(and(doConsultorio, eq(cobrancas.id, c.referencia))).limit(1).for('update');
   // A linha já ligada a outra cobrança do Asaas só vale se for o mesmo parcelamento (a outra parcela). As cobranças de uma
   // assinatura repetem a referência dela (a linha da 1ª fatura): a do mês seguinte não pode cair na linha da 1ª (Task 6)
   if (!porRef) return null;
