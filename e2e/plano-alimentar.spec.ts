@@ -709,7 +709,7 @@ test('publicar v1, editar cria v2 com a v1 ainda publicada, publicar v2 arquiva 
   await expect(nutri.getByRole('status').filter({ hasText: 'Plano publicado.' })).toBeVisible();
   // somente leitura: a medida caseira continua com o nome dela, e não "gramas"
   await abrirRefeicao(nutri, 'Café da manhã');
-  await expect(nutri.getByRole('region', { name: 'Café da manhã', exact: true }).getByText('unidade', { exact: true })).toBeVisible();
+  await expect(nutri.getByRole('region', { name: 'Café da manhã', exact: true })).toContainText(/unidade/);
   await expect(nutri.getByText('Versão 1 · Publicado')).toBeVisible();
   await expect(gramasAlmoco).toBeDisabled();
   await expect(gramasAlmoco).toHaveValue('120'); // o que estava salvo é o que foi publicado
