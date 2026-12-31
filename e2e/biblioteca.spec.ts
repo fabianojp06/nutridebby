@@ -247,6 +247,13 @@ test('360 px sem rolagem lateral e axe: claro e escuro no painel e no portal, cl
         for (const texto of textos) await expect(page.getByText(texto).first()).toBeVisible();
         await page.waitForLoadState('networkidle');
         if (temTema) expect(await corDoTexto(page), `${aparelho} ${url}`).toBe(TEXTO_DO_TEMA[aparelho]);
+        // A barra "Seções" do portal é `sticky` no rodapé: o alvo que a rolagem deixa meio coberto por ela perde área no axe
+        // (target-size, "partially obscured"), e qual alvo fica ali muda com a hora (a próxima refeição abre sozinha). Com a
+        // janela da altura da página, a barra fica no fim e o axe mede todos os alvos inteiros; nenhuma regra sai.
+        if (await page.locator('[data-nav-inferior]').count()) {
+          const altura = await page.evaluate(() => document.documentElement.scrollHeight);
+          await page.setViewportSize({ width: largura, height: Math.max(800, altura) });
+        }
         for (const v of await violacoes(page, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${aparelho} ${largura} px ${url} — ${v}`);
         if (largura === 360 && !(await semRolagemLateral(page))) falhas.push(`${aparelho} 360 px ${url} — rola na horizontal`);
       }
