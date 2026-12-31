@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../test/biblioteca';
 import { makeDb } from '../../test/db';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../test/pacientes';
-import { idTaco } from '@/modules/alimentos/taco';
+import { GRUPOS_TACO } from '@/modules/alimentos/grupos';
 import { withTenant, type TenantContext } from './tenant';
 
 // Biblioteca NutriDeby (BB-06): tabelas da plataforma (sem tenant_id). A aplicação lê o conteúdo e só o conta; a carga é da
@@ -95,7 +95,24 @@ describe('conteúdo da biblioteca: a aplicação só lê', () => {
   });
 
   it('o alimento usado na biblioteca não se apaga', async () => {
-    await expect(owner.db.execute(sql`delete from foods where id = ${idTaco(53)}`)).rejects.toSatisfy(viola('biblioteca_itens_food_id_foods_id_fk'));
+    // alimento próprio do teste, usado só por um item da biblioteca: os da TACO também estão em planos de outros arquivos,
+    // e a restrição que recusaria primeiro seria a deles
+    const alimento = randomUUID();
+    const itemId = randomUUID();
+    await owner.pool.query(
+      `insert into foods (id, tenant_id, nome, grupo, kcal, proteina_g, carboidrato_g, lipidio_g, fibra_g) values ($1, $2, 'Alimento fictício da biblioteca', $3, 1, 1, 1, 1, 1)`,
+      [alimento, T.tenantId, GRUPOS_TACO[0]],
+    );
+    try {
+      await owner.pool.query(
+        `insert into biblioteca_itens (id, refeicao_id, ordem, food_id, quantidade_g) select $1, id, 99, $2, 1 from biblioteca_refeicoes where plano_id = $3 order by ordem limit 1`,
+        [itemId, alimento, planoId],
+      );
+      await expect(owner.db.execute(sql`delete from foods where id = ${alimento}`)).rejects.toSatisfy(viola('biblioteca_itens_food_id_foods_id_fk'));
+    } finally {
+      await owner.pool.query(`delete from biblioteca_itens where id = $1`, [itemId]);
+      await owner.pool.query(`delete from foods where id = $1`, [alimento]);
+    }
   });
 });
 
