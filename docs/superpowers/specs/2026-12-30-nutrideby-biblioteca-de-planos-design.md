@@ -181,8 +181,17 @@ A recepção e o paciente não acessam nenhuma dessas telas.
   não ao paciente. Mudar ou retirar o plano da biblioteca não altera cópias.
 - **Selo de IA [dono].** O plano de paciente que veio da biblioteca leva o selo que já existe, "Elaborado com apoio de IA e revisado
   pela nutricionista", no PDF e no app (RN-117; art. 37 da Res. CFN 856/2026), inclusive quando passou por "Meus modelos" ou foi
-  salvo de novo como modelo. Hoje a marca não existe em modelo nem é repassada por ele: a construção precisa tratar isso. O selo
-  de modelos da IA já existentes não muda.
+  salvo de novo como modelo. Hoje a marca não existe em modelo nem é repassada por ele: a construção precisa tratar isso.
+- **Selo nos modelos sugeridos pela IA [dono, 31/12/2026].** O modelo sugerido pela IA tem apoio de IA mesmo depois de
+  aprovado pela nutricionista: o plano de paciente criado dele leva o selo, e a cópia para "Meus modelos" e a refeição salva a
+  partir dele ficam marcadas. **Esta decisão prevalece** sobre o que diz a spec da IA
+  (`2026-10-03-nutridebby-ia-nutricionista-design.md`): RN-117 ("`salvarComoModelo` e `criarDeModelo` não copiam"), US-123 (f) e
+  RN-126 ("plano de paciente criado de modelo aprovado não leva selo"). RN-125 (só usar depois de aprovado) não muda.
+- **O que já existia [dono, 31/12/2026]** (migration `0179`, só dados, sempre dentro do mesmo consultório). Parte das raízes
+  (plano com a marca de IA ou modelo sugerido pela IA) e segue a origem das cópias, passando por modelos e planos de paciente:
+  o modelo descendente fica marcado, e o plano de paciente descendente (rascunho, publicado ou arquivado) sem marca passa a
+  tê-la, com a data de criação do próprio plano. Ficam de fora as refeições salvas (não guardam a origem) e o que veio de um
+  plano ou modelo já excluído no meio do caminho (não há como ligar). O PDF já gerado não muda com essa migration.
 - **Selo nas refeições salvas [dono, 31/12/2026].** A refeição salva em "Minhas refeições" a partir de um plano com origem na biblioteca
   ou com a marca de IA guarda essa origem. O plano de paciente que a carregar recebe o selo; o modelo que a carregar repassa a
   marca aos planos de paciente criados dele. Editar a refeição salva não tira a marca. Refeições salvas antes desta regra ficam sem marca.
