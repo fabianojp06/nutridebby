@@ -183,6 +183,24 @@ export async function copiarParaModelos(ctx: TenantContext, codigo: string, deps
 - [ ] **Step 4:** rodar → FAIL; implementar. `cabecalhoDaCopia` passa a devolver `bibliotecaPlanoId` e `bibliotecaVersao` (cobre salvar como modelo, criar de modelo e editar publicado); `criarDeModelo` grava `iaOrigemEm: m.bibliotecaPlanoId ? agora : null`. Contagem por `INSERT … ON CONFLICT DO UPDATE` na mesma transação da cópia, com `dia` em America/Sao_Paulo. Travas na ordem paciente → plano, como em `criarDeModelo`.
 - [ ] **Step 5:** `pnpm vitest run src/modules/biblioteca src/modules/plano-alimentar src/db` → PASS; commits separados para banco, consulta e uso.
 
+### Task 15 (BB-17): Selo de IA nas refeições salvas
+
+Acrescentada em 31/12/2026, a pedido do dono (spec §7). Executada antes da Task 11.
+
+**Files:** Modify `src/db/schema/{biblioteca-plano,plano-alimentar}.ts`, `src/modules/plano-alimentar/{refeicoes-modelo,modelos,rascunho,publicacao}.ts` e testes, `src/app/painel/planos/refeicoes/actions.ts`, `src/app/painel/planos/editor/minhas-refeicoes.tsx`; Create uma migration gerada.
+
+**Banco:** `refeicoes_modelo.com_apoio_ia` e `meal_plans.com_apoio_ia`, `boolean NOT NULL DEFAULT false`. Em `meal_plans` a coluna existe para o modelo, que não pode ter `ia_origem_em`.
+
+**Regra:** um plano tem apoio de IA se `ia_origem_em`, `biblioteca_plano_id` ou `com_apoio_ia` estiver preenchido. A origem é sempre lida do banco pelo id do plano; nunca vem do navegador.
+
+- [ ] **Step 1: testes que falham:**
+  - refeição salva de rascunho da biblioteca, de plano com `ia_origem_em` e de modelo com `com_apoio_ia` → `com_apoio_ia` `true`; de plano feito à mão → `false`; alterar a refeição mantém a marca;
+  - carregar refeição marcada no rascunho de outro paciente → `ia_origem_em` preenchido (e mantido se já havia) e selo no portal e no PDF depois de publicar; refeição sem marca → nada muda;
+  - carregar em modelo → `com_apoio_ia` `true`, `ia_origem_em` nulo; paciente criado desse modelo → `ia_origem_em` preenchido; plano marcado salvo como modelo e reaproveitado → a marca continua;
+  - id de plano ausente, inválido ou de outro consultório → recusa, nada gravado; plano publicado ou arquivado nunca é alterado;
+  - carregar e salvar em seguida pelo salvamento automático não gera conflito de versão.
+- [ ] **Step 2:** rodar → FAIL; implementar; rodar → PASS; commit `feat(plano): selo de IA acompanha as refeições salvas (BB-17)`.
+
 ### Task 7 (BB-09): Alergias registradas do paciente
 
 **Files:** Create `src/modules/biblioteca/alergias.ts` e teste.
@@ -291,7 +309,8 @@ qualidade da revisão. A data de lançamento quase não muda, porque depende da 
 | BB-14 Carga do lote 1 | 30 min + CI | |
 | BB-15 Conferência em produção | 20 min | |
 | BB-16 Carga do lote 2 | 30 min + CI | |
-| **Total** | **10h15** | **9h10** |
+| BB-17 Selo nas refeições salvas | 30 min | |
+| **Total** | **10h45** | **9h10** |
 
 Base: a Entrega 1 de Planos e Cobrança levou de 5 a 25 minutos por etapa de código. Cada CI conta 1h30 (três: 4h30). O tempo da Debby é
 suposição, 15 minutos por ficha e 20 por plano, a confirmar com ela. O calendário depende dela e dos OKs de merge.

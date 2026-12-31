@@ -183,6 +183,9 @@ A recepção e o paciente não acessam nenhuma dessas telas.
   pela nutricionista", no PDF e no app (RN-117; art. 37 da Res. CFN 856/2026), inclusive quando passou por "Meus modelos" ou foi
   salvo de novo como modelo. Hoje a marca não existe em modelo nem é repassada por ele: a construção precisa tratar isso. O selo
   de modelos da IA já existentes não muda.
+- **Selo nas refeições salvas [dono, 31/12/2026].** A refeição salva em "Minhas refeições" a partir de um plano com origem na biblioteca
+  ou com a marca de IA guarda essa origem. O plano de paciente que a carregar recebe o selo; o modelo que a carregar repassa a
+  marca aos planos de paciente criados dele. Editar a refeição salva não tira a marca. Refeições salvas antes desta regra ficam sem marca.
 - Contador por plano, dia e ação (usado em paciente, copiado para modelos), **sem consultório, usuária ou paciente**. É gravado
   junto com a cópia: se ela falha, não conta. A ordem "mais usados" soma as duas ações.
 - O admin mostra só esses totais por plano.
