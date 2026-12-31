@@ -101,7 +101,12 @@
             "ref": 171269
           },
           "gramas": 200,
-          "medida": null,
+          "medida": {
+            "nome": "xícara de chá",
+            "plural": "xícaras de chá",
+            "gramas": 200,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -201,7 +206,12 @@
                 "ref": 449
               },
               "gramas": 250,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 200,
+                "qtd": 1.25
+              }
             },
             {
               "alimento": {
@@ -232,7 +242,12 @@
                 "ref": 214
               },
               "gramas": 225,
-              "medida": null
+              "medida": {
+                "nome": "unidade média",
+                "plural": "unidades médias",
+                "gramas": 180,
+                "qtd": 1.25
+              }
             },
             {
               "alimento": {
@@ -319,7 +334,12 @@
                 "ref": 129
               },
               "gramas": 120,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa cheia (picada)",
+                "plural": "colheres de sopa cheias (picada)",
+                "gramas": 30,
+                "qtd": 4
+              }
             }
           ]
         },
@@ -365,7 +385,12 @@
             "ref": 584
           },
           "gramas": 80,
-          "medida": null,
+          "medida": {
+            "nome": "pedaço médio",
+            "plural": "pedaços médios",
+            "gramas": 20,
+            "qtd": 4
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -383,7 +408,12 @@
             "ref": 100
           },
           "gramas": 80,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia (picado)",
+            "plural": "colheres de sopa cheias (picado)",
+            "gramas": 10,
+            "qtd": 8
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -414,7 +444,12 @@
                 "ref": 97
               },
               "gramas": 65,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa cheia",
+                "plural": "colheres de sopa cheias",
+                "gramas": 20,
+                "qtd": 3.25
+              }
             }
           ]
         },
@@ -452,7 +487,12 @@
             "ref": 260
           },
           "gramas": 8,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -460,7 +500,12 @@
                 "ref": 268
               },
               "gramas": 8,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa",
+                "plural": "colheres de sopa",
+                "gramas": 8,
+                "qtd": 1
+              }
             }
           ]
         },
@@ -544,7 +589,12 @@
             "ref": 171269
           },
           "gramas": 200,
-          "medida": null,
+          "medida": {
+            "nome": "xícara de chá",
+            "plural": "xícaras de chá",
+            "gramas": 200,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -578,7 +628,12 @@
                 "ref": 587
               },
               "gramas": 15,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 1,
+                "qtd": 15
+              }
             }
           ]
         }
@@ -631,7 +686,12 @@
             "ref": 577
           },
           "gramas": 120,
-          "medida": null,
+          "medida": {
+            "nome": "concha média cheia",
+            "plural": "conchas médias cheias",
+            "gramas": 160,
+            "qtd": 0.75
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -703,7 +763,12 @@
             "ref": 116
           },
           "gramas": 50,
-          "medida": null,
+          "medida": {
+            "nome": "folha média",
+            "plural": "folhas médias",
+            "gramas": 25,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -735,7 +800,12 @@
             "ref": 260
           },
           "gramas": 5,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sobremesa",
+            "plural": "colheres de sobremesa",
+            "gramas": 5,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -743,7 +813,12 @@
                 "ref": 269
               },
               "gramas": 5,
-              "medida": null
+              "medida": {
+                "nome": "colher de sobremesa",
+                "plural": "colheres de sobremesa",
+                "gramas": 5,
+                "qtd": 1
+              }
             }
           ]
         },

@@ -37,7 +37,12 @@
             "ref": 171269
           },
           "gramas": 180,
-          "medida": null,
+          "medida": {
+            "nome": "copo de requeijão",
+            "plural": "copos de requeijão",
+            "gramas": 240,
+            "qtd": 0.75
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -45,7 +50,12 @@
                 "ref": 449
               },
               "gramas": 150,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 200,
+                "qtd": 0.75
+              }
             }
           ]
         },
@@ -107,7 +117,12 @@
                 "ref": 260
               },
               "gramas": 10,
-              "medida": null
+              "medida": {
+                "nome": "colher de sobremesa",
+                "plural": "colheres de sobremesa",
+                "gramas": 5,
+                "qtd": 2
+              }
             }
           ]
         },
@@ -224,7 +239,12 @@
                 "ref": 587
               },
               "gramas": 14,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 1,
+                "qtd": 14
+              }
             }
           ]
         }
@@ -382,7 +402,12 @@
             "ref": 260
           },
           "gramas": 12,
-          "medida": null,
+          "medida": {
+            "nome": "colher de chá",
+            "plural": "colheres de chá",
+            "gramas": 2,
+            "qtd": 6
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -390,7 +415,12 @@
                 "ref": 268
               },
               "gramas": 12,
-              "medida": null
+              "medida": {
+                "nome": "colher de chá",
+                "plural": "colheres de chá",
+                "gramas": 2,
+                "qtd": 6
+              }
             }
           ]
         }
@@ -407,7 +437,12 @@
             "ref": 449
           },
           "gramas": 150,
-          "medida": null,
+          "medida": {
+            "nome": "unidade",
+            "plural": "unidades",
+            "gramas": 200,
+            "qtd": 0.75
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -415,7 +450,12 @@
                 "ref": 171269
               },
               "gramas": 180,
-              "medida": null
+              "medida": {
+                "nome": "copo de requeijão",
+                "plural": "copos de requeijão",
+                "gramas": 240,
+                "qtd": 0.75
+              }
             }
           ]
         },
@@ -474,7 +514,12 @@
                 "ref": 589
               },
               "gramas": 8,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 4,
+                "qtd": 2
+              }
             }
           ]
         }
@@ -579,7 +624,12 @@
                 "ref": 112
               },
               "gramas": 80,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa cheia",
+                "plural": "colheres de sopa cheias",
+                "gramas": 20,
+                "qtd": 4
+              }
             }
           ]
         },
@@ -589,7 +639,12 @@
             "ref": 97
           },
           "gramas": 80,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 20,
+            "qtd": 4
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -607,7 +662,12 @@
             "ref": 260
           },
           "gramas": 11,
-          "medida": null,
+          "medida": {
+            "nome": "colher de chá",
+            "plural": "colheres de chá",
+            "gramas": 2,
+            "qtd": 5.5
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -615,7 +675,12 @@
                 "ref": 268
               },
               "gramas": 11,
-              "medida": null
+              "medida": {
+                "nome": "colher de chá",
+                "plural": "colheres de chá",
+                "gramas": 2,
+                "qtd": 5.5
+              }
             }
           ]
         }
@@ -632,7 +697,12 @@
             "ref": 171269
           },
           "gramas": 100,
-          "medida": null,
+          "medida": {
+            "nome": "xícara de chá",
+            "plural": "xícaras de chá",
+            "gramas": 200,
+            "qtd": 0.5
+          },
           "substituicoes": [
             {
               "alimento": {

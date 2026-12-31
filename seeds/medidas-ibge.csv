@@ -1,45 +1,135 @@
-taco_id,nome,plural,gramas,referencia_ibge
-1,colher de sopa cheia,colheres de sopa cheias,20,Arroz integral cozido - colher de sopa cheia
-1,colher de arroz cheia,colheres de arroz cheias,63,Arroz integral cozido - colher de arroz cheia
-1,escumadeira média cheia,escumadeiras médias cheias,59,Arroz integral cozido - escumadeira média cheia
-3,colher de sopa cheia,colheres de sopa cheias,25,Arroz cozido - colher de sopa cheia
-3,colher de arroz cheia,colheres de arroz cheias,45,Arroz cozido - colher de arroz cheia
-3,escumadeira média cheia,escumadeiras médias cheias,85,Arroz cozido - escumadeira média cheia
-7,colher de sopa cheia,colheres de sopa cheias,15,Aveia flocos - colher de sopa cheia
-13,unidade,unidades,5,Biscoito cream cracker - unidade
-53,unidade,unidades,50,Pão francês - unidade
-78,folha média,folhas médias,10,Alface - folha média
-91,colher de sopa cheia,colheres de sopa cheias,30,Batata inglesa cozida - colher de sopa cheia
-91,unidade pequena,unidades pequenas,70,Batata inglesa cozida - unidade pequena
-91,escumadeira média cheia,escumadeiras médias cheias,80,Batata inglesa cozida - escumadeira média cheia
-100,colher de sopa cheia (picado),colheres de sopa cheias (picado),10,Brócolis cozido - colher de sopa cheia picado
-110,unidade média,unidades médias,120,Cenoura crua - unidade média
-110,colher de sopa cheia (ralada),colheres de sopa cheias (ralada),12,Cenoura crua - colher de sopa cheia ralada
-122,colher de sopa cheia,colheres de sopa cheias,16,Farinha de mandioca - colher de sopa cheia
-122,colher de sobremesa cheia,colheres de sobremesa cheias,10,Farinha de mandioca - colher de sobremesa cheia
-157,fatia média,fatias médias,15,Tomate - fatia média
-163,colher de sopa cheia (picado),colheres de sopa cheias (picado),45,Abacate - colher de sopa cheio picado
-182,unidade,unidades,75,Banana prata - unidade
-214,unidade média,unidades médias,180,Laranja - unidade média
-222,unidade média,unidades médias,150,Maçã - unidade média
-222,unidade pequena,unidades pequenas,90,Maçã - unidade pequena
-226,colher de sopa cheia,colheres de sopa cheias,40,Mamão papaya - colher de sopa cheia
-226,unidade pequena,unidades pequenas,270,Mamão papaya - unidade pequena
-261,colher de chá cheia,colheres de chá cheias,8,Manteiga - colher de chá cheia
-261,ponta de faca,pontas de faca,5,Manteiga - ponta de faca
-272,colher de sopa,colheres de sopa,8,Óleo - colher de sopa
-377,bife médio,bifes médios,100,Bife bovino - unidade média
-448,unidade,unidades,200,Iogurte natural - unidade
-461,fatia média,fatias médias,30,Queijo minas frescal - fatia média
-463,fatia média,fatias médias,20,Queijo mussarela - fatia média
-468,colher de sopa cheia,colheres de sopa cheias,30,Requeijão cremoso - colher de sopa cheia
-488,unidade média,unidades médias,45,Ovo de galinha cozido - unidade média
-494,colher de chá cheia,colheres de chá cheias,5,Açúcar refinado - colher de chá cheia
-494,colher de sopa cheia,colheres de sopa cheias,24,Açúcar refinado - colher de sopa cheia
-533,pedaço médio,pedaços médios,135,Cuscuz de milho - pedaço médio
-561,colher de sopa cheia,colheres de sopa cheias,17,Feijão branco cozido - colher de sopa cheia
-561,colher de arroz cheia,colheres de arroz cheias,35,Feijão branco cozido - colher de arroz cheia
-561,concha média cheia,conchas médias cheias,140,Feijão branco cozido - concha média cheia
-567,colher de sopa cheia,colheres de sopa cheias,17,Feijão branco cozido - colher de sopa cheia
-567,colher de arroz cheia,colheres de arroz cheias,35,Feijão branco cozido - colher de arroz cheia
-567,concha média cheia,conchas médias cheias,140,Feijão branco cozido - concha média cheia
+taco_id,nome,plural,gramas,referencia_ibge,usda_id
+1,colher de sopa cheia,colheres de sopa cheias,20,Arroz integral cozido - colher de sopa cheia,
+1,colher de arroz cheia,colheres de arroz cheias,63,Arroz integral cozido - colher de arroz cheia,
+1,escumadeira média cheia,escumadeiras médias cheias,59,Arroz integral cozido - escumadeira média cheia,
+3,colher de sopa cheia,colheres de sopa cheias,25,Arroz cozido - colher de sopa cheia,
+3,colher de arroz cheia,colheres de arroz cheias,45,Arroz cozido - colher de arroz cheia,
+3,escumadeira média cheia,escumadeiras médias cheias,85,Arroz cozido - escumadeira média cheia,
+7,colher de sopa cheia,colheres de sopa cheias,15,Aveia flocos - colher de sopa cheia,
+13,unidade,unidades,5,Biscoito cream cracker - unidade,
+53,unidade,unidades,50,Pão francês - unidade,
+78,folha média,folhas médias,10,Alface - folha média,
+91,colher de sopa cheia,colheres de sopa cheias,30,Batata inglesa cozida - colher de sopa cheia,
+91,unidade pequena,unidades pequenas,70,Batata inglesa cozida - unidade pequena,
+91,escumadeira média cheia,escumadeiras médias cheias,80,Batata inglesa cozida - escumadeira média cheia,
+100,colher de sopa cheia (picado),colheres de sopa cheias (picado),10,Brócolis cozido - colher de sopa cheia picado,
+110,unidade média,unidades médias,120,Cenoura crua - unidade média,
+110,colher de sopa cheia (ralada),colheres de sopa cheias (ralada),12,Cenoura crua - colher de sopa cheia ralada,
+122,colher de sopa cheia,colheres de sopa cheias,16,Farinha de mandioca - colher de sopa cheia,
+122,colher de sobremesa cheia,colheres de sobremesa cheias,10,Farinha de mandioca - colher de sobremesa cheia,
+157,fatia média,fatias médias,15,Tomate - fatia média,
+163,colher de sopa cheia (picado),colheres de sopa cheias (picado),45,Abacate - colher de sopa cheio picado,
+182,unidade,unidades,75,Banana prata - unidade,
+214,unidade média,unidades médias,180,Laranja - unidade média,
+222,unidade média,unidades médias,150,Maçã - unidade média,
+222,unidade pequena,unidades pequenas,90,Maçã - unidade pequena,
+226,colher de sopa cheia,colheres de sopa cheias,40,Mamão papaya - colher de sopa cheia,
+226,unidade pequena,unidades pequenas,270,Mamão papaya - unidade pequena,
+261,colher de chá cheia,colheres de chá cheias,8,Manteiga - colher de chá cheia,
+261,ponta de faca,pontas de faca,5,Manteiga - ponta de faca,
+272,colher de sopa,colheres de sopa,8,Óleo - colher de sopa,
+377,bife médio,bifes médios,100,Bife bovino - unidade média,
+448,unidade,unidades,200,Iogurte natural - unidade,
+461,fatia média,fatias médias,30,Queijo minas frescal - fatia média,
+463,fatia média,fatias médias,20,Queijo mussarela - fatia média,
+468,colher de sopa cheia,colheres de sopa cheias,30,Requeijão cremoso - colher de sopa cheia,
+488,unidade média,unidades médias,45,Ovo de galinha cozido - unidade média,
+494,colher de chá cheia,colheres de chá cheias,5,Açúcar refinado - colher de chá cheia,
+494,colher de sopa cheia,colheres de sopa cheias,24,Açúcar refinado - colher de sopa cheia,
+533,pedaço médio,pedaços médios,135,Cuscuz de milho - pedaço médio,
+561,colher de sopa cheia,colheres de sopa cheias,17,Feijão branco cozido - colher de sopa cheia,
+561,colher de arroz cheia,colheres de arroz cheias,35,Feijão branco cozido - colher de arroz cheia,
+561,concha média cheia,conchas médias cheias,140,Feijão branco cozido - concha média cheia,
+567,colher de sopa cheia,colheres de sopa cheias,17,Feijão branco cozido - colher de sopa cheia,
+567,colher de arroz cheia,colheres de arroz cheias,35,Feijão branco cozido - colher de arroz cheia,
+567,concha média cheia,conchas médias cheias,140,Feijão branco cozido - concha média cheia,
+48,unidade,unidades,25,Pão de forma de aveia - unidade,
+61,xícara de chá,xícaras de chá,6,Pipoca - xícara de chá,
+64,colher de sopa cheia,colheres de sopa cheias,36,Abóbora cozida - colher de sopa cheia,
+64,pedaço médio,pedaços médios,50,Abóbora cozida - pedaço médio,
+64,pedaço pequeno,pedaços pequenos,30,Abóbora cozida - pedaço pequeno,
+68,colher de sopa cheia,colheres de sopa cheias,30,Abóbora refogada - colher de sopa cheia,
+68,escumadeira média cheia,escumadeiras médias cheias,105,Abóbora refogada - escumadeira média cheia,
+70,colher de sopa cheia,colheres de sopa cheias,30,Abobrinha cozida - colher de sopa cheia,
+70,colher de arroz cheia,colheres de arroz cheias,70,Abobrinha cozida - colher de arroz cheia,
+70,escumadeira média cheia,escumadeiras médias cheias,90,Abobrinha cozida - escumadeira média cheia,
+75,colher de sopa cheia (picado),colheres de sopa cheias (picado),7,Agrião - colher de sopa cheia picado,
+75,ramo médio,ramos médios,5,Agrião - ramo médio,
+79,folha média,folhas médias,10,Alface - folha média,
+86,colher de sopa cheia,colheres de sopa cheias,35,Batata baroa cozida - colher de sopa cheia,
+86,unidade média,unidades médias,80,Batata baroa cozida - unidade média,
+88,colher de sopa cheia,colheres de sopa cheias,42,Batata doce cozida - colher de sopa cheia,
+88,fatia média,fatias médias,70,Batata doce cozida - fatia média,
+88,unidade média,unidades médias,355,Batata doce cozida - unidade média,
+95,pires de chá cheio,pires de chá cheio,110,Berinjela cozida - pires de chá cheio,
+97,colher de sopa cheia,colheres de sopa cheias,20,Beterraba cozida - colher de sopa cheia,
+97,fatia média,fatias médias,12,Beterraba cozida - fatia média,
+97,unidade pequena,unidades pequenas,75,Beterraba cozida - unidade pequena,
+97,unidade média,unidades médias,125,Beterraba cozida - unidade média,
+109,colher de sopa cheia (picada),colheres de sopa cheias (picada),25,Cenoura cozida - colher de sopa cheia picada,
+109,unidade média,unidades médias,100,Cenoura cozida - unidade média,
+111,folha média,folhas médias,12,Chicória crua - folha média,
+112,colher de sopa cheia,colheres de sopa cheias,20,Chuchu cozido - colher de sopa cheia,
+112,escumadeira média cheia,escumadeiras médias cheias,110,Chuchu cozido - escumadeira média cheia,
+115,folha média,folhas médias,20,Couve crua - folha média,
+116,colher de sopa cheia (picada),colheres de sopa cheias (picada),20,Couve refogada - colher de sopa cheia picada,
+116,folha média,folhas médias,25,Couve refogada - folha média,
+118,colher de sopa cheia,colheres de sopa cheias,25,Couve flor cozida - colher de sopa cheia,
+118,ramo médio,ramos médios,60,Couve flor cozida - ramo médio,
+118,ramo pequeno,ramos pequenos,30,Couve flor cozida - ramo pequeno,
+129,colher de sopa cheia (picada),colheres de sopa cheias (picada),30,Aipim cozido - colher de sopa cheia picado,
+129,pedaço médio,pedaços médios,100,Aipim cozido - pedaço médio,
+129,pedaço pequeno,pedaços pequenos,50,Aipim cozido - pedaço pequeno,
+142,fatia,fatias,7,Pepino - fatia,
+142,colher de sopa cheia (picado),colheres de sopa cheias (picado),18,Pepino - colher de sopa cheia picado,
+142,unidade média,unidades médias,100,Pepino - unidade média,
+152,ramo,ramos,6,Rúcula - ramo,
+164,fatia média,fatias médias,75,Abacaxi - fatia média,
+200,unidade média,unidades médias,170,Goiaba - unidade média,
+200,unidade pequena,unidades pequenas,50,Goiaba - unidade pequena,
+207,unidade média,unidades médias,94,Kiwi - unidade média,
+225,fatia média,fatias médias,170,Mamão - fatia média,
+228,fatia,fatias,22,Manga hadden - fatia,
+236,fatia média,fatias médias,90,Melão - fatia média,
+239,unidade média,unidades médias,12,Morango - unidade média,
+242,unidade média,unidades médias,130,Pêra - unidade média,
+243,unidade média,unidades médias,130,Pêra - unidade média,
+251,unidade média,unidades médias,135,Tangerina - unidade média,
+260,colher de sopa,colheres de sopa,8,Óleo vegetal - colher de sopa,
+260,colher de sobremesa,colheres de sobremesa,5,Óleo vegetal - colher de sobremesa,
+260,colher de chá,colheres de chá,2,Óleo vegetal - colher de chá,
+268,colher de sopa,colheres de sopa,8,Óleo vegetal - colher de sopa,
+268,colher de sobremesa,colheres de sobremesa,5,Óleo vegetal - colher de sobremesa,
+268,colher de chá,colheres de chá,2,Óleo vegetal - colher de chá,
+269,colher de sopa,colheres de sopa,8,Óleo vegetal - colher de sopa,
+269,colher de sobremesa,colheres de sobremesa,5,Óleo vegetal - colher de sobremesa,
+269,colher de chá,colheres de chá,2,Óleo vegetal - colher de chá,
+346,bife médio,bifes médios,100,Bife bovino - unidade média,
+413,sobrecoxa média,sobrecoxas médias,65,Frango assado - sobrecoxa média,
+432,fatia,fatias,190,Porco lombo assado - fatia,
+449,unidade,unidades,200,Iogurte desnatado - unidade,
+469,fatia média,fatias médias,35,Ricota Marília - fatia média,
+558,colher de sopa,colheres de sopa,17,Amendoim torrado com sal - colher de sopa,
+558,punhado,punhados,30,Amendoim torrado com sal - punhado,
+573,colher de sopa cheia,colheres de sopa cheias,17,Feijão branco cozido - colher de sopa cheia,
+573,colher de arroz cheia,colheres de arroz cheias,35,Feijão branco cozido - colher de arroz cheia,
+573,concha média cheia,conchas médias cheias,140,Feijão branco cozido - concha média cheia,
+577,colher de sopa,colheres de sopa,18,Lentilha cozida - colher de sopa,
+577,colher de arroz,colheres de arroz,32,Lentilha cozida - colher de arroz,
+577,concha média cheia,conchas médias cheias,160,Lentilha cozida - concha média cheia,
+584,pedaço médio,pedaços médios,20,Queijo Tofu - pedaço médio,
+587,unidade,unidades,1,Amendoa - unidade,
+588,unidade média,unidades médias,2.5,Castanha de caju torrada - unidade média,
+588,punhado,punhados,40,Castanha de caju torrada - punhado,
+589,unidade,unidades,4,Castanha-do-pará - unidade,
+594,colher de sopa,colheres de sopa,13,Semente de linhaça - colher de sopa,
+594,colher de sobremesa,colheres de sobremesa,3,Semente de linhaça - colher de sobremesa,
+597,unidade,unidades,5,Noz - unidade,
+,copo americano,copos americanos,150,Copo americano,171265
+,xícara de chá,xícaras de chá,200,xícara de chá,171265
+,copo de requeijão,copos de requeijão,240,Copo de requeijão,171265
+,copo grande,copos grandes,300,copo grande,171265
+,copo americano,copos americanos,150,Copo americano,171269
+,xícara de chá,xícaras de chá,200,xícara de chá,171269
+,copo de requeijão,copos de requeijão,240,Copo de requeijão,171269
+,copo grande,copos grandes,300,copo grande,171269

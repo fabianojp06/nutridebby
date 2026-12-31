@@ -93,7 +93,12 @@
             "ref": 171265
           },
           "gramas": 250,
-          "medida": null,
+          "medida": {
+            "nome": "x\u00edcara de ch\u00e1",
+            "plural": "x\u00edcaras de ch\u00e1",
+            "gramas": 200,
+            "qtd": 1.25
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -213,7 +218,12 @@
                 "ref": 200
               },
               "gramas": 170,
-              "medida": null
+              "medida": {
+                "nome": "unidade m\u00e9dia",
+                "plural": "unidades m\u00e9dias",
+                "gramas": 170,
+                "qtd": 1
+              }
             }
           ]
         }
@@ -359,7 +369,12 @@
                 "ref": 142
               },
               "gramas": 90,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa cheia (picado)",
+                "plural": "colheres de sopa cheias (picado)",
+                "gramas": 18,
+                "qtd": 5
+              }
             }
           ]
         },
@@ -369,7 +384,12 @@
             "ref": 260
           },
           "gramas": 12,
-          "medida": null,
+          "medida": {
+            "nome": "colher de ch\u00e1",
+            "plural": "colheres de ch\u00e1",
+            "gramas": 2,
+            "qtd": 6
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -430,7 +450,12 @@
                 "ref": 129
               },
               "gramas": 100,
-              "medida": null
+              "medida": {
+                "nome": "peda\u00e7o pequeno",
+                "plural": "peda\u00e7os pequenos",
+                "gramas": 50,
+                "qtd": 2
+              }
             }
           ]
         },
@@ -589,7 +614,12 @@
                 "ref": 97
               },
               "gramas": 75,
-              "medida": null
+              "medida": {
+                "nome": "unidade pequena",
+                "plural": "unidades pequenas",
+                "gramas": 75,
+                "qtd": 1
+              }
             }
           ]
         },
@@ -612,7 +642,12 @@
                 "ref": 111
               },
               "gramas": 30,
-              "medida": null
+              "medida": {
+                "nome": "folha m\u00e9dia",
+                "plural": "folhas m\u00e9dias",
+                "gramas": 12,
+                "qtd": 2.5
+              }
             }
           ]
         },
@@ -622,7 +657,12 @@
             "ref": 260
           },
           "gramas": 8,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -652,7 +692,12 @@
             "ref": 171265
           },
           "gramas": 200,
-          "medida": null,
+          "medida": {
+            "nome": "x\u00edcara de ch\u00e1",
+            "plural": "x\u00edcaras de ch\u00e1",
+            "gramas": 200,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -670,7 +715,12 @@
             "ref": 588
           },
           "gramas": 15,
-          "medida": null,
+          "medida": {
+            "nome": "unidade m\u00e9dia",
+            "plural": "unidades m\u00e9dias",
+            "gramas": 2.5,
+            "qtd": 6
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -678,7 +728,12 @@
                 "ref": 597
               },
               "gramas": 15,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 5,
+                "qtd": 3
+              }
             }
           ]
         }

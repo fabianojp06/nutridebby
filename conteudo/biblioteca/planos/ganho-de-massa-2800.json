@@ -39,7 +39,12 @@
             "ref": 171265
           },
           "gramas": 300,
-          "medida": null,
+          "medida": {
+            "nome": "copo americano",
+            "plural": "copos americanos",
+            "gramas": 150,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -187,7 +192,12 @@
                 "ref": 214
               },
               "gramas": 225,
-              "medida": null
+              "medida": {
+                "nome": "unidade média",
+                "plural": "unidades médias",
+                "gramas": 180,
+                "qtd": 1.25
+              }
             }
           ]
         }
@@ -230,7 +240,12 @@
                 "ref": 129
               },
               "gramas": 200,
-              "medida": null
+              "medida": {
+                "nome": "pedaço médio",
+                "plural": "pedaços médios",
+                "gramas": 100,
+                "qtd": 2
+              }
             }
           ]
         },
@@ -287,7 +302,12 @@
                 "ref": 346
               },
               "gramas": 100,
-              "medida": null
+              "medida": {
+                "nome": "bife médio",
+                "plural": "bifes médios",
+                "gramas": 100,
+                "qtd": 1
+              }
             }
           ]
         },
@@ -297,7 +317,12 @@
             "ref": 64
           },
           "gramas": 100,
-          "medida": null,
+          "medida": {
+            "nome": "pedaço médio",
+            "plural": "pedaços médios",
+            "gramas": 50,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -315,7 +340,12 @@
             "ref": 115
           },
           "gramas": 40,
-          "medida": null,
+          "medida": {
+            "nome": "folha média",
+            "plural": "folhas médias",
+            "gramas": 20,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -338,7 +368,12 @@
             "ref": 260
           },
           "gramas": 13,
-          "medida": null,
+          "medida": {
+            "nome": "colher de chá",
+            "plural": "colheres de chá",
+            "gramas": 2,
+            "qtd": 6.5
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -361,7 +396,12 @@
             "ref": 164
           },
           "gramas": 150,
-          "medida": null,
+          "medida": {
+            "nome": "fatia média",
+            "plural": "fatias médias",
+            "gramas": 75,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -399,7 +439,12 @@
                 "ref": 88
               },
               "gramas": 210,
-              "medida": null
+              "medida": {
+                "nome": "fatia média",
+                "plural": "fatias médias",
+                "gramas": 70,
+                "qtd": 3
+              }
             }
           ]
         },
@@ -491,7 +536,12 @@
                 "ref": 129
               },
               "gramas": 175,
-              "medida": null
+              "medida": {
+                "nome": "pedaço pequeno",
+                "plural": "pedaços pequenos",
+                "gramas": 50,
+                "qtd": 3.5
+              }
             }
           ]
         },
@@ -596,7 +646,12 @@
             "ref": 260
           },
           "gramas": 13,
-          "medida": null,
+          "medida": {
+            "nome": "colher de chá",
+            "plural": "colheres de chá",
+            "gramas": 2,
+            "qtd": 6.5
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -667,7 +722,12 @@
             "ref": 588
           },
           "gramas": 20,
-          "medida": null,
+          "medida": {
+            "nome": "unidade média",
+            "plural": "unidades médias",
+            "gramas": 2.5,
+            "qtd": 8
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -675,7 +735,12 @@
                 "ref": 597
               },
               "gramas": 20,
-              "medida": null
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 5,
+                "qtd": 4
+              }
             }
           ]
         }

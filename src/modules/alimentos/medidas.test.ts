@@ -4,6 +4,7 @@ import { novoTenant } from '../../../test/pacientes';
 import { gramasDaMedida, gramasDaMedidaTexto, MSG_MEDIDA, textoMedida } from './medidas-constantes';
 import { cadastrarMedida, excluirMedida, MedidaError, medidasDoAlimento } from './medidas';
 import { idTaco } from './taco';
+import { idUsda } from './usda';
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(() => app.pool.end());
@@ -46,15 +47,21 @@ describe('medidas do alimento', () => {
     expect(ms).toContainEqual({ id: null, origem: 'IBGE', nome: 'colher de sopa cheia', plural: 'colheres de sopa cheias', gramas: 25 });
   });
 
+  it('biblioteca (BB-04): cenoura cozida e o leite integral da USDA aparecem com as medidas do IBGE no editor', async () => {
+    const T = await novoTenant(app.db);
+    expect(await medidasDoAlimento(T.ctx, idTaco(109), app.db)).toContainEqual({ id: null, origem: 'IBGE', nome: 'colher de sopa cheia (picada)', plural: 'colheres de sopa cheias (picada)', gramas: 25 });
+    expect(await medidasDoAlimento(T.ctx, idUsda(171265), app.db)).toContainEqual({ id: null, origem: 'IBGE', nome: 'copo de requeijão', plural: 'copos de requeijão', gramas: 240 });
+  });
+
   it('"Alimento sem medida caseira": lista vazia; a medida cadastrada vale só para o tenant que cadastrou', async () => {
     const A = await novoTenant(app.db);
     const B = await novoTenant(app.db);
-    const chuchu = idTaco(112); // Chuchu, cozido — sem medida no seed
-    expect(await medidasDoAlimento(A.ctx, chuchu, app.db)).toEqual([]);
-    const m = await cadastrarMedida(A.ctx, chuchu, { nome: ' pires  pequeno ', plural: 'pires pequenos', gramas: '60' }, { db: app.db });
+    const gergelim = idTaco(593); // Gergelim, semente — sem medida no IBGE
+    expect(await medidasDoAlimento(A.ctx, gergelim, app.db)).toEqual([]);
+    const m = await cadastrarMedida(A.ctx, gergelim, { nome: ' pires  pequeno ', plural: 'pires pequenos', gramas: '60' }, { db: app.db });
     expect(m).toMatchObject({ origem: 'Minha medida', nome: 'pires pequeno', plural: 'pires pequenos', gramas: 60 });
-    expect(await medidasDoAlimento(A.ctx, chuchu, app.db)).toEqual([m]);
-    expect(await medidasDoAlimento(B.ctx, chuchu, app.db)).toEqual([]);
+    expect(await medidasDoAlimento(A.ctx, gergelim, app.db)).toEqual([m]);
+    expect(await medidasDoAlimento(B.ctx, gergelim, app.db)).toEqual([]);
     expect(await excluirMedida(B.ctx, m.id!, app.db)).toBe(false);
     expect(await excluirMedida(A.ctx, m.id!, app.db)).toBe(true);
   });
@@ -75,7 +82,7 @@ describe('medidas do alimento', () => {
     for (const nome of ['colher de sopa cheia', ' colher  de sopa cheia '])
       expect(await erros(cadastrarMedida(A.ctx, arroz, { nome, plural: 'colheres de sopa cheias', gramas: '30' }, { db: app.db })), nome).toEqual({ nome: MSG_MEDIDA.duplicada });
     expect(await cadastrarMedida(A.ctx, arroz, { nome: 'colher de sopa bem cheia', plural: 'colheres de sopa bem cheias', gramas: '30' }, { db: app.db })).toMatchObject({ origem: 'Minha medida', gramas: 30 });
-    expect(await cadastrarMedida(A.ctx, idTaco(112), { nome: 'colher de sopa cheia', plural: 'colheres de sopa cheias', gramas: '30' }, { db: app.db })).toMatchObject({ origem: 'Minha medida' }); // o chuchu não tem essa medida do IBGE
+    expect(await cadastrarMedida(A.ctx, idTaco(593), { nome: 'colher de sopa cheia', plural: 'colheres de sopa cheias', gramas: '30' }, { db: app.db })).toMatchObject({ origem: 'Minha medida' }); // o gergelim não tem essa medida do IBGE
     expect(await erros(cadastrarMedida(A.ctx, '00000000-0000-4000-8000-999999999999', { nome: 'xícara', plural: 'xícaras', gramas: '1' }, { db: app.db }))).toEqual({
       geral: MSG_MEDIDA.alimento,
     });

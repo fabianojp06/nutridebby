@@ -48,7 +48,7 @@ const DO_GRUPO: Record<string, Alergenico> = { 'Leite e derivados': 'leite', 'Ov
 export function montarBase(textos: { taco: string; usda: string; medidas: string; alergenicos: Record<string, string[]> }): BaseDeAlimentos {
   const medidas = new Map<string, MedidaCaseira[]>();
   for (const m of lerCsv(textos.medidas)) {
-    const chave = `taco:${m.taco_id}`;
+    const chave = m.usda_id ? `usda:${m.usda_id}` : `taco:${m.taco_id}`;
     medidas.set(chave, [...(medidas.get(chave) ?? []), { nome: m.nome, plural: m.plural, gramas: Number(m.gramas) }]);
   }
 

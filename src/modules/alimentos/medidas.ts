@@ -19,6 +19,9 @@ export const MEDIDAS_FONTE = {
   aba: 'Tab_Medidas Caseiras',
   csv: 'seeds/medidas-ibge.csv',
   migration: 'drizzle/0042_seed_medidas_ibge.sql',
+  /** O CSV só cresce no fim: estas primeiras linhas são o lote da 0042; o resto é o da biblioteca (BB-04). */
+  linhasIniciais: 44,
+  migrationBiblioteca: 'drizzle/0178_seed_medidas_biblioteca.sql',
 } as const;
 
 export class MedidaError extends Error {
@@ -28,24 +31,40 @@ export class MedidaError extends Error {
   }
 }
 
-type LinhaMedida = { taco_id: string; nome: string; plural: string; gramas: string; referencia_ibge: string };
+/** Cada linha tem um só código: `taco_id` ou `usda_id` (os leites líquidos, que na TACO não têm kcal). */
+type LinhaMedida = { taco_id: string; usda_id?: string; nome: string; plural: string; gramas: string; referencia_ibge: string };
+
+function alimentoDaLinha(l: LinhaMedida): { fonte: 'taco' | 'usda'; ref: number } {
+  if (!!l.taco_id === !!l.usda_id) throw new Error(`informe taco_id ou usda_id, um só: ${l.nome} (${l.referencia_ibge})`);
+  const fonte = l.taco_id ? 'taco' : 'usda';
+  const texto = l.taco_id || l.usda_id!;
+  const ref = Number(texto);
+  if (!/^\d+$/.test(texto) || ref < 1 || (fonte === 'taco' && ref > 597)) throw new Error(`${fonte}_id inválido: ${texto}`);
+  return { fonte, ref };
+}
 
 /**
- * Migration de dados (D3): substitui medidas_caseiras de cada alimento do CSV. Roda com a RLS de foods
- * desligada para o dono (com FORCE, tenant_id nulo não passa em app_current_tenant()); foods não é auditada.
+ * Migration de dados (D3) das medidas dos alimentos do CSV. Roda com a RLS de foods desligada para o dono (com FORCE,
+ * tenant_id nulo não passa em app_current_tenant()); foods não é auditada. `formatoInicial` reproduz a 0042 (substitui
+ * por taco_id); sem ele, o alimento público é achado por fonte + fonte_ref e só recebe as medidas se ainda não tiver
+ * nenhuma, então reaplicar não muda nada.
  */
-export function sqlSeedMedidas(linhas: LinhaMedida[]): string {
-  const porAlimento = new Map<number, MedidaCaseira[]>();
+export function sqlSeedMedidas(linhas: LinhaMedida[], opcoes: { formatoInicial?: boolean } = {}): string {
+  const porAlimento = new Map<string, { fonte: string; ref: number; medidas: MedidaCaseira[] }>();
   for (const l of linhas) {
-    const id = Number(l.taco_id);
-    if (!Number.isInteger(id) || id < 1 || id > 597) throw new Error(`taco_id inválido: ${l.taco_id}`);
+    const { fonte, ref } = alimentoDaLinha(l);
     const gramas = Number(l.gramas);
     if (!(gramas > 0)) throw new Error(`gramas inválido: ${l.gramas}`);
-    porAlimento.set(id, [...(porAlimento.get(id) ?? []), { nome: l.nome, plural: l.plural, gramas }]);
+    const a = porAlimento.get(`${fonte}:${ref}`) ?? { fonte, ref, medidas: [] };
+    a.medidas.push({ nome: l.nome, plural: l.plural, gramas });
+    porAlimento.set(`${fonte}:${ref}`, a);
   }
-  const updates = [...porAlimento].map(
-    ([id, ms]) => `UPDATE "foods" SET "medidas_caseiras" = '${JSON.stringify(ms).replace(/'/g, "''")}'::jsonb WHERE "taco_id" = ${id};`,
-  );
+  const updates = [...porAlimento.values()].map(({ fonte, ref, medidas }) => {
+    const set = `UPDATE "foods" SET "medidas_caseiras" = '${JSON.stringify(medidas).replace(/'/g, "''")}'::jsonb`;
+    if (!opcoes.formatoInicial) return `${set} WHERE "fonte" = '${fonte}' AND "fonte_ref" = '${ref}' AND "tenant_id" IS NULL AND "medidas_caseiras" = '[]'::jsonb;`;
+    if (fonte !== 'taco') throw new Error('o formato inicial só tem taco_id');
+    return `${set} WHERE "taco_id" = ${ref};`;
+  });
   return [
     '-- Gerado por `pnpm seed:medidas` a partir de seeds/medidas-ibge.csv (IBGE, POF 2008–2009). Não editar.',
     'ALTER TABLE "foods" NO FORCE ROW LEVEL SECURITY;',

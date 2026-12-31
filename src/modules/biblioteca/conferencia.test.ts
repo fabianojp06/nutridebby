@@ -17,6 +17,13 @@ const com = (mudar: (p: PlanoConteudo) => void, p = planoFicticioA()) => {
 /** Primeiro item do almoço: trocar o alimento principal, sem substituição. */
 const noAlmoco = (alimento: ReturnType<typeof taco>) => com((p) => p.refeicoes[2].itens.push(item(alimento)));
 
+describe('montarBase: medidas caseiras', () => {
+  it('a medida do leite da USDA (coluna usda_id) entra no leite certo (BB-04)', () => {
+    expect(base.get('usda:171265')!.medidas).toContainEqual({ nome: 'copo americano', plural: 'copos americanos', gramas: 150 });
+    expect(base.get('usda:171269')!.medidas).toContainEqual({ nome: 'copo de requeijão', plural: 'copos de requeijão', gramas: 240 });
+  });
+});
+
 describe('conferirPlano', () => {
   it('os dois planos fictícios passam sem erro', () => {
     expect(conferir(planoFicticioA()).erros).toEqual([]);

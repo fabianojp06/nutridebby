@@ -45,7 +45,12 @@
             "ref": 171269
           },
           "gramas": 200,
-          "medida": null,
+          "medida": {
+            "nome": "xícara de chá",
+            "plural": "xícaras de chá",
+            "gramas": 200,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -91,7 +96,12 @@
             "ref": 129
           },
           "gramas": 120,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia (picada)",
+            "plural": "colheres de sopa cheias (picada)",
+            "gramas": 30,
+            "qtd": 4
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -259,7 +269,12 @@
                 "ref": 577
               },
               "gramas": 90,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa",
+                "plural": "colheres de sopa",
+                "gramas": 18,
+                "qtd": 5
+              }
             }
           ]
         },
@@ -295,7 +310,12 @@
             "ref": 116
           },
           "gramas": 70,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia (picada)",
+            "plural": "colheres de sopa cheias (picada)",
+            "gramas": 20,
+            "qtd": 3.5
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -313,7 +333,12 @@
             "ref": 97
           },
           "gramas": 100,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 20,
+            "qtd": 5
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -321,7 +346,12 @@
                 "ref": 109
               },
               "gramas": 100,
-              "medida": null
+              "medida": {
+                "nome": "unidade média",
+                "plural": "unidades médias",
+                "gramas": 100,
+                "qtd": 1
+              }
             }
           ]
         },
@@ -345,7 +375,12 @@
             "ref": 260
           },
           "gramas": 8,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -375,7 +410,12 @@
             "ref": 449
           },
           "gramas": 200,
-          "medida": null,
+          "medida": {
+            "nome": "unidade",
+            "plural": "unidades",
+            "gramas": 200,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -383,7 +423,12 @@
                 "ref": 171269
               },
               "gramas": 240,
-              "medida": null
+              "medida": {
+                "nome": "copo de requeijão",
+                "plural": "copos de requeijão",
+                "gramas": 240,
+                "qtd": 1
+              }
             }
           ]
         },
@@ -424,7 +469,12 @@
             "ref": 589
           },
           "gramas": 8,
-          "medida": null,
+          "medida": {
+            "nome": "unidade",
+            "plural": "unidades",
+            "gramas": 4,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -475,7 +525,12 @@
                 "ref": 88
               },
               "gramas": 140,
-              "medida": null
+              "medida": {
+                "nome": "fatia média",
+                "plural": "fatias médias",
+                "gramas": 70,
+                "qtd": 2
+              }
             }
           ]
         },
@@ -534,7 +589,12 @@
             "ref": 64
           },
           "gramas": 100,
-          "medida": null,
+          "medida": {
+            "nome": "pedaço médio",
+            "plural": "pedaços médios",
+            "gramas": 50,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -570,7 +630,12 @@
             "ref": 260
           },
           "gramas": 8,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1
+          },
           "substituicoes": [
             {
               "alimento": {
