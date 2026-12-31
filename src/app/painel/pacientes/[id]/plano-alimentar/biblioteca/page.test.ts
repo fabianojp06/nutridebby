@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../../../../../../../test/biblioteca';
+import { aprovadoComCodigo, carregarBiblioteca, esvaziarBiblioteca, planoFicticioA, planoFicticioB } from '../../../../../../../test/biblioteca';
 import { bancoProprioParaDdl } from '../../../../../../../test/ddl';
 import { recepcaoComLogin } from '../../../../../../../test/equipe';
 import { nutriComDpa } from '../../../../../../../test/nutri';
@@ -51,6 +51,7 @@ vi.mock('../metas/secao', () => ({ SecaoMetas: () => null }));
 vi.mock('../lembretes/secao', () => ({ SecaoLembretes: () => null }));
 
 const owner = bancoProprioParaDdl();
+beforeAll(() => esvaziarBiblioteca(owner.pool));
 beforeAll(() => {
   process.env.DATABASE_URL = owner.appUrl; // antes do primeiro getDb()
 });

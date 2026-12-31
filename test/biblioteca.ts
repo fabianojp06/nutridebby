@@ -109,3 +109,13 @@ export async function carregarBiblioteca(owner: Pool, planos: PlanoConteudo[]): 
     c.release();
   }
 }
+
+/**
+ * Tira os planos que as migrations de carga já trazem (BB-14). Só em banco próprio (bancoProprioParaDdl): os testes que olham a
+ * biblioteca inteira partem dela vazia e carregam os planos fictícios.
+ */
+export async function esvaziarBiblioteca(owner: Pool): Promise<void> {
+  const { banco } = (await owner.query('select current_database() as banco')).rows[0] as { banco: string };
+  if (!banco.startsWith('ddl_')) throw new Error(`esvaziarBiblioteca: só em banco próprio (bancoProprioParaDdl), não em ${banco}`);
+  await owner.query('delete from biblioteca_planos');
+}

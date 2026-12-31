@@ -1,11 +1,12 @@
-import { afterAll, describe, expect, it } from 'vitest';
-import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { aprovadoComCodigo, carregarBiblioteca, esvaziarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
 import { makeDb } from '../../../test/db';
 import { bancoProprioParaDdl } from '../../../test/ddl';
 import { totaisDaBiblioteca } from './totais';
 
 // Banco próprio (clone): os totais olham a biblioteca inteira.
 const owner = bancoProprioParaDdl();
+beforeAll(() => esvaziarBiblioteca(owner.pool));
 const app = makeDb(owner.appUrl);
 afterAll(() => app.pool.end());
 

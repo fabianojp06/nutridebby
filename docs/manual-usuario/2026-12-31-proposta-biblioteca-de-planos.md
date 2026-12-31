@@ -1,9 +1,9 @@
 # Manual do usuário e Central de Ajuda — Biblioteca NutriDeby (planos alimentares prontos)
 
-Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda. **Nada foi
-publicado**, e só vale publicar quando houver planos no ar: sem eles, nada disto aparece na tela. Os textos entre aspas são os
-da tela. Os guias do sistema "Modelos de plano" e "Plano alimentar" já ganharam a seção "Biblioteca NutriDeby" (sem subir a
-versão: subir reabre o aviso do guia, decisão do dono).
+Texto pronto para quem orquestra aplicar no documento "NutriDeby — Manual do sistema" e na Central de Ajuda, **depois do deploy
+da primeira carga (BB-14, 20 planos)**: antes dela nada disto aparece na tela. Os textos entre aspas são os da tela. Os guias do
+sistema "Modelos" e "Plano alimentar" já têm a seção "Biblioteca NutriDeby", com a versão nova desde a carga (o guia volta a
+aparecer para quem já o tinha visto).
 
 ## Configurações › Modelos de plano › "Biblioteca NutriDeby"
 

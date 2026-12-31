@@ -77,6 +77,9 @@ test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros
   await nutri.getByRole('link', { name: 'Biblioteca NutriDeby', exact: true }).click();
   await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
   for (const t of [A, B, C]) await expect(nutri.getByRole('heading', { name: t })).toBeVisible();
+  const todos = nutri.getByRole('link', { name: /^Ver prévia/ }); // os fictícios e os da carga (BB-14); `titulos` só vê os fictícios
+  const total = await todos.count();
+  expect(total).toBeGreaterThan(3);
 
   await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('ficticio teste');
   await nutri.getByLabel('Condição').selectOption({ label: 'Hipertensão' });
@@ -102,8 +105,8 @@ test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros
   await limpar.focus();
   await nutri.keyboard.press('Enter');
   await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
-  await expect(titulos(nutri)).toHaveCount(3);
-  await expect(quantidade).toHaveText('3 planos');
+  await expect(todos).toHaveCount(total);
+  await expect(quantidade).toHaveText(`${total} planos`);
   await expect(limpar).toBeFocused();
   await expect(nutri.getByLabel('Condição')).toHaveValue('');
   await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('nada disso existe');
@@ -128,6 +131,8 @@ test('no paciente: filtro só na tela, usar, rascunho existente, adaptar, public
   await nutri.goto(plano);
   await nutri.getByRole('link', { name: 'Usar plano da biblioteca' }).click();
   await expect(nutri.getByRole('heading', { name: 'Biblioteca NutriDeby para o paciente' })).toBeVisible();
+  const busca = nutri.getByRole('searchbox', { name: 'Buscar' });
+  await busca.fill('ficticio teste'); // só os fictícios: os da carga (BB-14) também têm vegano e hipertensão
   await expect(titulos(nutri)).toHaveCount(3);
 
   // o filtro não vai à URL (ao lado do id do paciente, "condição" seria dado de saúde no log de acesso)
@@ -140,6 +145,7 @@ test('no paciente: filtro só na tela, usar, rascunho existente, adaptar, public
   await expect(nutri.getByText('Nenhum plano encontrado com esses filtros.').first()).toBeVisible();
   await nutri.getByRole('searchbox', { name: 'Buscar' }).press('Enter'); // sem formulário: nada é enviado
   await nutri.getByRole('button', { name: 'Limpar filtros' }).click();
+  await busca.fill('ficticio teste');
   await nutri.getByLabel('Condição').selectOption({ label: 'Hipertensão' });
   await expect(titulos(nutri)).toHaveText([C]);
   expect(nutri.url()).toBe(url);

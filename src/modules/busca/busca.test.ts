@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { count } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, describe, expect, inject, it } from 'vitest';
-import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
+import { aprovadoComCodigo, carregarBiblioteca, esvaziarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
 import { novoConteudo } from '../../../test/conteudos';
 import { bancoProprioParaDdl } from '../../../test/ddl';
 import { makeDb } from '../../../test/db';
@@ -386,6 +386,7 @@ describe('telas: a Biblioteca NutriDeby só com plano no ar', () => {
   const owner = bancoProprioParaDdl();
 
   it('sem plano não aparece; com plano aparece; retirado, some de novo', async () => {
+    await esvaziarBiblioteca(owner.pool);
     const proprio = makeDb(owner.appUrl);
     try {
       const T = await novoTenant(proprio.db);
