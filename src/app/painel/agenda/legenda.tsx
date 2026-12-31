@@ -40,7 +40,7 @@ export function LegendaDaAgenda() {
           <li key={i.rotulo} className="flex items-center gap-2">
             {i.marca && <span aria-hidden="true" className={`inline-block h-4 w-5 rounded-sm ${i.marca}`} />}
             {i.sinal && <span aria-hidden="true" className={SINAL}>{i.sinal}</span>}
-            {i.rotulo}
+            <span>{i.rotulo}</span>
           </li>
         ))}
       </ul>
