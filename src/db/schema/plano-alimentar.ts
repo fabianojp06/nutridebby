@@ -88,7 +88,7 @@ export const mealPlans = pgTable(
     bibliotecaVersao: integer('biblioteca_versao'),
     /**
      * Selo de IA (BB-17): o plano recebeu conteúdo com apoio de IA. Existe para o modelo, que não pode ter `iaOrigemEm`;
-     * tem apoio de IA o plano com `iaOrigemEm`, `bibliotecaPlanoId` ou esta coluna. Nunca vai para o paciente.
+     * tem apoio de IA o plano com `iaOrigemEm`, `bibliotecaPlanoId`, `iaGeracaoId` ou esta coluna. Nunca vai para o paciente.
      */
     comApoioIa: boolean('com_apoio_ia').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

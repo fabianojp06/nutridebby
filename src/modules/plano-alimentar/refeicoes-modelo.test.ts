@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
+import { geracaoNoBanco } from '../../../test/ia';
 import { makeDb } from '../../../test/db';
 import { textoDoPdf } from '../../../test/pdf';
 import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
@@ -20,7 +21,7 @@ import { carregarPlano, paraCliente } from './carregar';
 import { MAX_ITENS, MAX_REFEICOES, MSG_PLANO } from './constantes';
 import { TODOS_OS_DIAS } from './dias';
 import { travarConsultorio } from './biblioteca';
-import { criarDeModelo, criarModelo, salvarComoModelo } from './modelos';
+import { aprovarModeloPlano, criarDeModelo, criarModelo, salvarComoModelo } from './modelos';
 import { publicarPlano } from './publicacao';
 import { criarRascunho, criarRascunhoTx, salvarRascunho } from './rascunho';
 import { renderizarPlano } from './plano-pdf';
@@ -412,6 +413,19 @@ describe('selo de IA nas refeições salvas (BB-17, spec §7)', () => {
       const { id: denovo } = await salvarComoModelo(T.ctx, id, 'Do paciente', deps);
       expect(await marcas(T, denovo)).toMatchObject({ ia: null, apoio: true });
     }
+  });
+
+  it('de modelo sugerido pela IA, ainda não aprovado ou aprovado, a refeição salva fica marcada e leva o selo ao paciente', async () => {
+    const T = await novoTenant(app.db);
+    const g = await geracaoNoBanco(app.db, T.ctx, { status: 'pronta' });
+    const [sugerido] = await withTenant({ tenantId: T.tenantId, role: 'worker' }, (tx) => tx.insert(mealPlans).values({ tenantId: T.tenantId, isTemplate: true, titulo: 'Sugestão', iaGeracaoId: g }).returning({ id: mealPlans.id }), app.db);
+    const antes = await salvarDe(T, sugerido.id); // o editor deixa salvar a refeição da sugestão ainda não aprovada
+    expect(await marcaDaRefeicao(T, antes)).toBe(true);
+    await aprovarModeloPlano(T.ctx, sugerido.id, deps);
+    expect(await marcaDaRefeicao(T, await salvarDe(T, sugerido.id))).toBe(true);
+    const { id } = await rascunhoDe(T);
+    await carregarEm(T, antes, id);
+    expect((await marcas(T, id)).ia).not.toBeNull();
   });
 
   it('plano ausente, inválido ou de outro consultório: recusa, nada gravado; plano publicado ou arquivado nunca é alterado; paciente bloqueado, nada', async () => {

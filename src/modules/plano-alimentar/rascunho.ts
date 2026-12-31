@@ -427,9 +427,12 @@ async function itensGravadosComoTexto(tx: Tx, itens: (typeof mealItems.$inferSel
   );
 }
 
-/** Selo de IA (BB-17, spec §7): o plano tem apoio de IA por qualquer das três origens. */
-export function temApoioIa(p: Pick<MealPlanRow, 'iaOrigemEm' | 'bibliotecaPlanoId' | 'comApoioIa'>): boolean {
-  return p.iaOrigemEm !== null || p.bibliotecaPlanoId !== null || p.comApoioIa;
+/**
+ * Selo de IA (BB-17, spec §7): o plano tem apoio de IA por qualquer das quatro origens. A quarta é o modelo sugerido pela
+ * IA (`iaGeracaoId`): a aprovação da nutricionista não tira o selo (decisão do dono de 31/12/2026).
+ */
+export function temApoioIa(p: Pick<MealPlanRow, 'iaOrigemEm' | 'bibliotecaPlanoId' | 'comApoioIa' | 'iaGeracaoId'>): boolean {
+  return p.iaOrigemEm !== null || p.bibliotecaPlanoId !== null || p.comApoioIa || p.iaGeracaoId !== null;
 }
 
 /**
