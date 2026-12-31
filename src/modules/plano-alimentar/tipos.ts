@@ -130,6 +130,11 @@ export type PlanoCompleto = {
    * com apoio de IA"; publicado, o PDF e o portal mostram o selo. "Editar" o copia; modelos nunca o têm.
    */
   iaOrigemEm: string | null;
+  /**
+   * Biblioteca NutriDeby: a cópia veio deste plano, nesta versão (o título é o atual da biblioteca). Ausente no que não
+   * veio dela. Para a nutricionista; o portal não a repassa ao paciente.
+   */
+  biblioteca?: { codigo: string; titulo: string; versao: number };
 };
 
 export type OrigemIaDoModelo = { sugestao: boolean; aprovadoEm: string | null; descartados: number };

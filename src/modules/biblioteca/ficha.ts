@@ -55,3 +55,5 @@ export type FichaDeCriterios = {
   fontes: string[];
   aprovacao: PlanoConteudo['aprovacao'];
 };
+
+export const MSG_BIBLIOTECA = { saiu: 'Este plano saiu da biblioteca. Escolha outro.' };

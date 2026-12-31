@@ -55,12 +55,22 @@ export async function criarRascunhoTx(
   tx: Tx,
   tenantId: string,
   patientId: string,
-  o: { titulo?: string; metaKcal?: number | null; orientacoes?: string; iaOrigemEm?: Date | null } = {},
+  o: {
+    titulo?: string;
+    metaKcal?: number | null;
+    energyCalcId?: string | null;
+    orientacoes?: string;
+    iaOrigemEm?: Date | null;
+    /** Biblioteca NutriDeby: de qual plano e versão a cópia veio (as duas ou nenhuma). */
+    bibliotecaPlanoId?: string;
+    bibliotecaVersao?: number;
+  } = {},
 ): Promise<string> {
   const [p] = await tx
     .insert(mealPlans)
     .values({
       tenantId, patientId, titulo: o.titulo ?? 'Plano alimentar', metaKcal: o.metaKcal ?? null, orientacoes: o.orientacoes ?? '', iaOrigemEm: o.iaOrigemEm ?? null,
+      energyCalcId: o.energyCalcId ?? null, bibliotecaPlanoId: o.bibliotecaPlanoId ?? null, bibliotecaVersao: o.bibliotecaVersao ?? null,
       modo: 'calculado', // RN-243: o rascunho da IA ("Usar como rascunho") é sempre com alimentos e quantidades
       versao: await proximaVersao(tx, patientId),
     })
@@ -431,7 +441,10 @@ export async function cabecalhoDaCopia(tx: Tx, p: MealPlanRow) {
     const [r] = await tx.select({ id: referenciasNutrientes.id }).from(referenciasNutrientes).where(eq(referenciasNutrientes.id, congelada)).for('key share');
     referenciaId = r?.id ?? null;
   }
-  return { modo: p.modo, nutrientesExibidos: p.nutrientesExibidos, macrosPrescritos: p.macrosPrescritos, mostrarMicrosPdf: p.mostrarMicrosPdf, referenciaId };
+  return {
+    modo: p.modo, nutrientesExibidos: p.nutrientesExibidos, macrosPrescritos: p.macrosPrescritos, mostrarMicrosPdf: p.mostrarMicrosPdf, referenciaId,
+    bibliotecaPlanoId: p.bibliotecaPlanoId, bibliotecaVersao: p.bibliotecaVersao, // a origem na Biblioteca NutriDeby segue em toda cópia
+  };
 }
 
 /**

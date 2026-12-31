@@ -124,7 +124,7 @@ export async function salvarComoModelo(ctx: TenantContext, planId: string, titul
 }
 
 /** US-024 "Criar a partir de modelo": rascunho novo do paciente (D11: só se ele não tiver rascunho). */
-export async function criarDeModelo(ctx: TenantContext, modeloId: string, patientId: string, deps: Deps = {}): Promise<{ id: string }> {
+export async function criarDeModelo(ctx: TenantContext, modeloId: string, patientId: string, deps: Deps & { now?: Date } = {}): Promise<{ id: string }> {
   if (!idValido(modeloId)) throw new PlanoNaoEncontradoError();
   return withTenant(
     ctx,
@@ -140,6 +140,7 @@ export async function criarDeModelo(ctx: TenantContext, modeloId: string, patien
         .values({
           tenantId: ctx.tenantId, patientId, titulo: m.titulo, metaKcal: m.metaKcal, orientacoes: m.orientacoes, origemPlanId: m.id,
           ...(await cabecalhoDaCopia(tx, m)), // RN-256 (Plano 19)
+          iaOrigemEm: m.bibliotecaPlanoId ? (deps.now ?? new Date()) : null, // RN-117: modelo nunca tem a marca; a origem na biblioteca a devolve ao paciente
           versao: await proximaVersao(tx, patientId),
         })
         .returning({ id: mealPlans.id });

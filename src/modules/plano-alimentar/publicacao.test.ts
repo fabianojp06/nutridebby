@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { apagarPublicos, inserirPublicos } from '../../../test/alimentos-publicos';
+import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
 import { makeDb } from '../../../test/db';
 import { ctxPaciente, emailsNaFila, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { pacienteComConta } from '../../../test/portal';
@@ -13,9 +14,11 @@ import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { criarAlimento, duplicarComoMeu, editarAlimento, excluirAlimento } from '@/modules/alimentos/alimentos';
 import { MSG_ALIMENTO } from '@/modules/alimentos/alimentos-constantes';
+import { copiarParaModelos } from '@/modules/biblioteca/usar';
 import { FONTES, temMarcador } from '@/modules/alimentos/fontes';
 import { idTaco } from '@/modules/alimentos/taco';
 import { carregarPacienteParaEscrita, PacienteBloqueadoError } from '@/modules/pacientes/base';
+import { planoDoPaciente } from '@/modules/portal/plano';
 import { carregarPlano } from './carregar';
 import { lerCongelados } from './congelados';
 import { MSG_PLANO, MSG_TEXTO_LIVRE } from './constantes';
@@ -115,6 +118,40 @@ describe('publicação e versionamento (US-025, RN-01)', () => {
     const { p: semIa, id: manual } = await publicado(T);
     const { id: manual2 } = await editarPublicado(T.ctx, semIa.id, manual, deps);
     expect((await carregarPlano(T.ctx, manual2, app.db))?.iaOrigemEm).toBeNull();
+  });
+
+  it('Biblioteca NutriDeby (Review Focus 5): o selo segue em toda a cadeia; o modelo nunca tem iaOrigemEm e o paciente não vê a origem', async () => {
+    const T = await novoTenant(app.db);
+    const codigo = 'ficticio-cadeia';
+    await carregarBiblioteca(owner.pool, [aprovadoComCodigo(planoFicticioA(), codigo)]);
+    const marca = deps.now.toISOString();
+    const biblioteca = { codigo, versao: 1 };
+    const ler = async (id: string) => (await carregarPlano(T.ctx, id, app.db))!;
+    const semSeloNoModelo = async (id: string) => expect(await ler(id)).toMatchObject({ isTemplate: true, iaOrigemEm: null, biblioteca });
+    const comSelo = async (id: string) => expect(await ler(id)).toMatchObject({ isTemplate: false, iaOrigemEm: marca, biblioteca });
+
+    const { id: copiado } = await copiarParaModelos(T.ctx, codigo, deps);
+    await semSeloNoModelo(copiado);
+    const p = await pacienteComConta(app.db, T);
+    const { id: v1 } = await criarDeModelo(T.ctx, copiado, p.paciente.id, deps);
+    await comSelo(v1);
+    await salvarRascunho(T.ctx, v1, corpo((await ler(v1)).revisao), deps);
+    await publicarPlano(T.ctx, p.paciente.id, v1, deps);
+    await comSelo(v1);
+    const { id: v2 } = await editarPublicado(T.ctx, p.paciente.id, v1, deps);
+    await comSelo(v2);
+    const { id: doPublicado } = await salvarComoModelo(T.ctx, v1, 'Do publicado', deps);
+    await semSeloNoModelo(doPublicado);
+    const { id: doRascunho } = await salvarComoModelo(T.ctx, v2, 'Do rascunho', deps);
+    await semSeloNoModelo(doRascunho);
+    const outro = await novoPaciente(app.db, T.ctx);
+    const { id: final } = await criarDeModelo(T.ctx, doRascunho, outro.id, deps);
+    await comSelo(final);
+
+    const noApp = await planoDoPaciente({ ...ctxPaciente(T.tenantId, p.paciente.id), actorUserId: p.userId }, T.tenant.fuso, { db: app.db });
+    expect(noApp).not.toBeNull();
+    expect(JSON.stringify(noApp)).not.toContain(codigo);
+    expect(JSON.stringify(noApp)).not.toContain('biblioteca');
   });
 
   it('"o banco nunca tem 2 planos publicados para P": o índice único parcial recusa', async () => {
