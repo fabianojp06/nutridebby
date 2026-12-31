@@ -56,7 +56,7 @@ const CODIGO = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const noAr = isNull(bibliotecaPlanos.retiradoEm);
 
 /** A biblioteca só aparece nas telas com pelo menos um plano no ar. */
-export async function bibliotecaAberta(db: Db = getDb()): Promise<boolean> {
+export async function bibliotecaAberta(db: Db | Tx = getDb()): Promise<boolean> {
   const r = await db.select({ id: bibliotecaPlanos.id }).from(bibliotecaPlanos).where(noAr).limit(1);
   return r.length > 0;
 }

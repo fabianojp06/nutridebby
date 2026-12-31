@@ -11,7 +11,7 @@ import type { ItemDaBusca } from './busca';
  */
 export type PapelDaBusca = 'nutri' | 'recepcao';
 /** As condições do menu (`itensDoMenu`): a tela só aparece com o recurso ligado. */
-export type CondicaoDaTela = 'exames' | 'duvidas';
+export type CondicaoDaTela = 'exames' | 'duvidas' | 'biblioteca';
 export type TelasLigadas = Readonly<Record<CondicaoDaTela, boolean>>;
 
 export type TelaDoPainel = {
@@ -62,6 +62,7 @@ const TELAS_BASE: readonly TelaDoPainel[] = [
   tela('WhatsApp', '/painel/whatsapp', `${HUB} › WhatsApp`, ['zap', 'número do consultório', 'conectar WhatsApp', 'QR code']),
   tela('Alimentos', '/painel/alimentos', `${HUB} › Alimentos`, ['TACO', 'tabela de alimentos', 'tabela nutricional', 'meus alimentos']),
   tela('Modelos de plano', '/painel/planos/modelos', `${HUB} › Modelos de plano`, ['plano alimentar', 'modelo de dieta', 'dieta', 'cardápio']),
+  tela('Biblioteca NutriDeby', '/painel/planos/biblioteca', `${HUB} › Modelos de plano › Biblioteca NutriDeby`, ['planos prontos', 'biblioteca de planos', 'plano pronto', 'dieta pronta'], 'biblioteca'),
   tela('Modelos de anamnese', '/painel/anamnese/modelos', `${HUB} › Modelos de anamnese`, ['anamnese', 'primeira consulta', 'perguntas da primeira consulta']),
   tela('Segurança', '/conta/seguranca', `${HUB} › Segurança`, ['senha', 'trocar senha', 'verificação em duas etapas', '2FA', 'autenticação']),
   // Plano 22 PR 1 e PR 2 (já na main): cartão "Exames" e as duas seções dele

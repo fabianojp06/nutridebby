@@ -1,19 +1,22 @@
 import Link from 'next/link';
 import { requireNutri } from '@/lib/tenant-session';
+import { bibliotecaAberta } from '@/modules/biblioteca/consulta';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { MSG_MODELO_IA } from '@/modules/plano-alimentar/constantes';
 import { listarModelos } from '@/modules/plano-alimentar/modelos';
+import { AbasDeModelos } from '../abas-de-modelos';
 import { NovoModelo } from './novo-modelo';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ModelosPage() {
   const { ctx, tenant } = await requireNutri('/painel/planos/modelos');
-  const modelos = await listarModelos(ctx);
+  const [modelos, biblioteca] = await Promise.all([listarModelos(ctx), bibliotecaAberta()]);
   return (
     <>
       <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6">
         <h1 className="font-titulo text-2xl font-semibold">Modelos de plano</h1>
+        {biblioteca && <AbasDeModelos atual="meus" />}
         <NovoModelo />
         {modelos.length === 0 ? (
           <p>Nenhum modelo ainda. Crie um aqui ou use &quot;Salvar como modelo&quot; em um plano.</p>

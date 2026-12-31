@@ -24,6 +24,7 @@ describe('menu do painel (D20)', () => {
     ['/painel/whatsapp', '/painel/configuracoes'],
     ['/painel/alimentos/novo', '/painel/configuracoes'],
     ['/painel/planos/modelos', '/painel/configuracoes'],
+    ['/painel/planos/biblioteca/has-1800', '/painel/configuracoes'],
     ['/painel/anamnese/modelos/novo', '/painel/configuracoes'],
     ['/painel/configuracoes/perfil', '/painel/configuracoes'],
     ['/painel/ajuda', null],

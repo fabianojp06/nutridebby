@@ -112,6 +112,9 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/privacidade': (i) => `/painel/pacientes/${i.paciente}/privacidade`,
   '/painel/pacientes/[id]/privacidade/termo-ia': (i) => `/painel/pacientes/${i.paciente}/privacidade/termo-ia`,
   '/painel/pacientes/[id]/resumo-ia': (i) => `/painel/pacientes/${i.paciente}/resumo-ia`, // Plano 14B (US-120)
+  // Biblioteca NutriDeby: sem plano no ar (o E2E não carrega conteúdo), as duas rotas são a página de "não encontrado"
+  '/painel/planos/biblioteca': () => '/painel/planos/biblioteca',
+  '/painel/planos/biblioteca/[codigo]': () => '/painel/planos/biblioteca/nao-existe',
   '/painel/planos/modelos': () => '/painel/planos/modelos',
   '/painel/planos/modelos/[id]': (i) => `/painel/planos/modelos/${i.modeloPlano}`,
   '/painel/whatsapp': () => '/painel/whatsapp',
