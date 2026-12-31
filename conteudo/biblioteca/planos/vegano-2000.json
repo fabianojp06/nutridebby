@@ -28,7 +28,7 @@
     {
       "nome": "Café da manhã",
       "horario": "07:00",
-      "observacao": "Aveia com bebida de soja, banana e linhaça, sem açúcar. Linhaça: use moída na hora.",
+      "observacao": "Aveia com bebida de soja, banana e linhaça, sem açúcar. Linhaça: use moída na hora. Se trocar a bebida por tofu, coma a aveia com a fruta e o tofu à parte.",
       "itens": [
         {
           "alimento": {

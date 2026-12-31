@@ -156,7 +156,7 @@
     {
       "nome": "Lanche da manhã",
       "horario": "10:00",
-      "observacao": "Pode levar pronto.",
+      "observacao": "Pode levar pronto. Se trocar a aveia, coma a batata-doce \u00e0 parte.",
       "itens": [
         {
           "alimento": {

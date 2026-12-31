@@ -2,7 +2,7 @@
   "codigo": "diabetes-2-1800",
   "tipo": "diabetes-2",
   "titulo": "Diabetes tipo 2 1800 kcal",
-  "descricao": "Seis refeições com integrais, feijões, carnes magras, peixe e frutas inteiras, sem açúcar.",
+  "descricao": "Seis refeições com integrais, feijões, carnes magras e frutas inteiras, sem açúcar.",
   "objetivo": "reeducacao",
   "condicao": "diabetes_2",
   "padrao": "onivoro",
@@ -530,14 +530,6 @@
                 "ref": 301
               },
               "gramas": 65,
-              "medida": null
-            },
-            {
-              "alimento": {
-                "fonte": "taco",
-                "ref": 377
-              },
-              "gramas": 35,
               "medida": null
             }
           ]

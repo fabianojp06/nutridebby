@@ -276,14 +276,6 @@
               },
               "gramas": 65,
               "medida": null
-            },
-            {
-              "alimento": {
-                "fonte": "taco",
-                "ref": 377
-              },
-              "gramas": 35,
-              "medida": null
             }
           ]
         },
