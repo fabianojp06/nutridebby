@@ -42,6 +42,17 @@ function horarioDoItem(c: ItemDaAgenda, fuso: string): string {
   return c.fim.getTime() - c.inicio.getTime() > 3_600_000 ? M.ate(ini, fim) : `${ini}–${fim}`;
 }
 export const marcaDoItem = (c: ItemDaAgenda) => (c.status === 'solicitada' ? MARCA.pedido : c.selos.includes(SELO_PRESENCA_A_REGISTRAR) ? MARCA.presenca : MARCA[c.tipoConsulta]);
+/** O que pede ação, em texto curto no começo: cabe no bloco de 15 min e no Mês. O leitor de tela lê o selo inteiro. */
+export function AvisoDoItem({ c }: { c: ItemDaAgenda }) {
+  const aviso = c.status === 'solicitada' ? M.avisos.pedido : c.selos.includes(SELO_PRESENCA_A_REGISTRAR) ? M.avisos.presenca : c.pedidoRemarcacaoEm ? M.avisos.remarcar : null;
+  return aviso && <span aria-hidden="true" className="mr-1 rounded border border-aviso bg-aviso-fundo px-1 text-xs font-semibold text-aviso">{aviso}</span>;
+}
+/** "2 consultas · 1 pedido a responder": o pedido ainda não é consulta (o mesmo critério do resumo da página). */
+export function contagem(cs: ItemDaAgenda[]): string {
+  const pedidos = cs.filter((c) => c.status === 'solicitada').length;
+  const n = cs.length - pedidos;
+  return [...(n || !pedidos ? [n ? M.consultas(n) : M.nenhuma] : []), ...(pedidos ? [M.resumo.pedidos(pedidos)] : [])].join(' · ');
+}
 const detalheDoItem = (c: ItemDaAgenda) => [ROTULO_TIPO_CONSULTA[c.tipoConsulta], ...(c.local ? [c.local.nome] : [])].join(' · ');
 
 /** O cartão da lista do celular: horário à esquerda, alvo de 44 px. */
@@ -171,8 +182,8 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                             <span className="font-medium tabular-nums">{b.bloqueio.horario}</span> <span className={b.curto ? '' : 'block'}>{b.bloqueio.texto}</span>
                           </p>
                         ) : (
-                          <Link key={b.id} href={`/painel/agenda/consultas/${b.consulta.id}`} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs text-texto hover:underline focus-visible:z-2 ${b.curto ? 'whitespace-nowrap' : ''} ${marcaDoItem(b.consulta)}`}>
-                            <span className={`tabular-nums ${b.curto ? '' : 'block'}`}>{horarioDoItem(b.consulta, fuso)}</span>{' '}
+                          <Link key={b.id} href={`/painel/agenda/consultas/${b.consulta.id}`} style={b.estilo} title={[horarioDoItem(b.consulta, fuso), b.consulta.paciente, detalheDoItem(b.consulta), ...b.consulta.selos].join(' · ')} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs text-texto hover:underline focus-visible:z-2 ${b.curto ? 'whitespace-nowrap' : ''} ${marcaDoItem(b.consulta)}`}>
+                            <span className={`tabular-nums ${b.curto ? '' : 'block'}`}><AvisoDoItem c={b.consulta} />{horarioDoItem(b.consulta, fuso)}</span>{' '}
                             <span className={`font-semibold ${b.curto ? '' : 'block text-sm'}`}>{b.consulta.paciente}</span>{' '}
                             <span className="block">{detalheDoItem(b.consulta)}</span>{' '}
                             <span className="block text-suave">{b.consulta.selos.join(' · ')}</span>
@@ -180,7 +191,7 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                         ),
                       )}
                       {d === hoje && agoraMin !== null && Math.floor(agoraMin / 60) === h && (
-                        <span aria-hidden="true" className="absolute inset-x-0 z-1 border-t-2 border-erro" style={{ top: `${((agoraMin % 60) / 60) * REM_POR_HORA}rem` }} />
+                        <span aria-hidden="true" className="absolute inset-x-0 z-0 border-t-2 border-erro" style={{ top: `${((agoraMin % 60) / 60) * REM_POR_HORA}rem` }} />
                       )}
                     </td>
                   ))}
@@ -199,7 +210,7 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                 return (
                   <li key={d}>
                     <a href={`#lista-dia-${d}`} className="flex min-h-14 flex-col items-center rounded-xl py-1 text-texto hover:bg-linha">
-                      <span className="sr-only">{`${titulo(d)}, ${n === 0 ? M.nenhuma : M.consultas(n)}`}</span>
+                      <span className="sr-only">{`${titulo(d)}, ${contagem(doDia(d))}`}</span>
                       <span aria-hidden="true" className="text-xs text-suave">{SEMANA_CURTA(d)}</span>
                       <span aria-hidden="true" className={`inline-flex size-7 items-center justify-center rounded-full font-semibold ${d === hoje ? 'bg-destaque text-white' : ''}`}>{NUMERO(d)}</span>
                       <span aria-hidden="true" className="text-xs tabular-nums text-suave">{n || '–'}</span>

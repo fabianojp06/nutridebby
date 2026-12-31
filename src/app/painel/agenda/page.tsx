@@ -41,12 +41,13 @@ export default async function AgendaPage({ searchParams }: PageProps<'/painel/ag
   const marcadores = { aniversarios: a.aniversarios, retornos: a.retornos };
   const agora = partesNoFuso(new Date(), tenant.fuso);
   // o resumo do período: o que está marcado (a cancelada não conta) e o que espera a equipe
-  const marcadas = a.itens.filter((c) => c.status !== 'cancelada' && c.status !== 'solicitada').length;
-  const presencas = a.itens.filter((c) => c.selos.includes(SELO_PRESENCA_A_REGISTRAR)).length;
-  const pedidos = a.itens.filter((c) => c.status === 'solicitada').length;
+  // na grade e no Mês, só o que começa nos dias mostrados (a da véspera que cruza a meia-noite não aparece neles)
+  const doPeriodo = f.visao === 'lista' ? a.itens : a.itens.filter((c) => p.dias.includes(partesNoFuso(c.inicio, tenant.fuso).data));
+  const marcadas = doPeriodo.filter((c) => c.status !== 'cancelada' && c.status !== 'solicitada').length;
+  const presencas = doPeriodo.filter((c) => c.selos.includes(SELO_PRESENCA_A_REGISTRAR)).length;
+  const pedidos = doPeriodo.filter((c) => c.status === 'solicitada').length;
   const resumo = [marcadas === 0 ? M.nenhuma : M.consultas(marcadas), ...(presencas ? [M.resumo.presencas(presencas)] : []), ...(pedidos ? [M.resumo.pedidos(pedidos)] : [])].join(' · ');
   const faixa = () => {
-    const doPeriodo = a.itens.filter((c) => p.dias.includes(partesNoFuso(c.inicio, tenant.fuso).data));
     const minutos = doPeriodo.map((c) => {
       const ini = partesNoFuso(c.inicio, tenant.fuso);
       const fim = partesNoFuso(c.fim, tenant.fuso);
@@ -61,8 +62,8 @@ export default async function AgendaPage({ searchParams }: PageProps<'/painel/ag
         <Link data-guia="nova-consulta" href={`/painel/agenda/nova?data=${f.data}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Nova consulta</Link>
       </div>
       <AbasDaAgenda atual="agenda" solicitacoes={solicitacoes} papel={papel} />
-      <div className="rounded-2xl border border-borda bg-cartao p-3 md:p-4">
-        <nav aria-label="Período da agenda" data-guia="periodo-agenda" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div data-guia="periodo-agenda" className="rounded-2xl border border-borda bg-cartao p-3 md:p-4">
+        <nav aria-label="Período da agenda" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1">
             <Link href={hrefDaAgenda({ ...f, data: p.anterior })} className={SETA}><Seta d="m10 3-5 5 5 5" /><span className="sr-only">{`${M.anterior} (${M.vizinhos[f.visao].anterior})`}</span></Link>
             <Link href={hrefDaAgenda({ ...f, data: hoje })} className="inline-flex min-h-11 items-center rounded-full border border-campo px-4 text-texto hover:bg-linha">{M.hoje}</Link>

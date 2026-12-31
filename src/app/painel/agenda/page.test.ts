@@ -186,11 +186,11 @@ describe('/painel/agenda (US-404, US-405)', () => {
     expect(sem).toMatch(/<details data-guia="filtros-agenda" class="[^"]*">/); // sem `open`
     expect(texto(sem)).not.toContain('Limpar filtros');
     const com = await html({ visao: 'semana', data: hoje, local: clinica, paciente: ana, aniversario: '1' });
-    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(com)?.[0] ?? '')).toContain('Filtros: Clínica Centro · Ana Souza · Aniversários');
+    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(com)?.[0] ?? '')).toContain('Filtros e data: Clínica Centro · Ana Souza · Aniversários');
     expect(texto(com)).toContain('1 consulta');
     expect(texto(com)).toContain('Limpar filtros');
     // a marca que não vale na Lista não conta como filtro ligado
-    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(await html({ visao: 'lista', data: hoje, aniversario: '1' }))?.[0] ?? '').trim()).toBe('Filtros');
+    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(await html({ visao: 'lista', data: hoje, aniversario: '1' }))?.[0] ?? '').trim()).toBe('Filtros e data');
   });
 
   it('tela nova: o bloco começa no minuto e tem a altura da duração; o Mês leva à consulta', async () => {
@@ -201,7 +201,25 @@ describe('/painel/agenda (US-404, US-405)', () => {
     expect(bloco).toContain('height:calc(5rem - 1px)'); // 50 min
     const mes = await html({ visao: 'mes', data: quarta });
     const gradeMes = /<table[^>]*data-testid="agenda-mes"[\s\S]*?<\/table>/.exec(mes)?.[0] ?? '';
-    expect(gradeMes).toMatch(/<a [^>]*href="\/painel\/agenda\/consultas\/[^>]*><span class="tabular-nums">13:00<\/span> Dani<\/a>/);
+// a quarta desta semana pode já ter passado ("Presença" no começo): o que importa é a hora, o nome e o tipo
+    const dani = [...gradeMes.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => texto(m[0])).find((t) => t.includes('Dani')) ?? '';
+    expect(dani).toMatch(/13:00 Dani ?, Primeira consulta, Agendada/);
+  });
+
+  it('RN-415: o que pede ação vem em texto no começo, também no bloco de 15 min e no Mês; o pedido não conta como consulta', async () => {
+    const passada = somarDias(segunda, -7);
+    const nina = (await novoPaciente(app.db, T.ctx, { nome: 'Nina Reis' })).id;
+    await consultaDireta(app.db, T.ctx, nina, em(passada, '08:00'), 15);
+    const link = (h: string) => [...h.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => texto(m[0]).trim()).filter((t) => t.includes('Nina Reis'));
+    const sem = await html({ visao: 'semana', data: passada });
+    expect(link(sem)[0]).toMatch(/^Presença 08:00–08:15 Nina Reis .*Presença a registrar$/);
+    expect(texto(sem)).toContain('1 consulta · 1 com presença a registrar');
+    for (const l of link(await html({ visao: 'mes', data: passada }))) expect(l).toMatch(/Presença.*, Primeira consulta, .*Presença a registrar$/);
+    const { contagem } = await import('./grade-semana');
+    const itens = (...status: string[]) => status.map((x) => ({ status: x })) as never;
+    expect(contagem(itens('agendada', 'solicitada', 'confirmada'))).toBe('2 consultas · 1 pedido a responder');
+    expect(contagem(itens('solicitada'))).toBe('1 pedido a responder');
+    expect(contagem(itens())).toBe('nenhuma consulta');
   });
 
   it('Lista: o ItemConsulta de sempre, com o local e o tipo; data inválida volta para hoje', async () => {

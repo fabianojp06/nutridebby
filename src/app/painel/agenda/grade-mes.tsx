@@ -1,9 +1,13 @@
 import Link from 'next/link';
 import { MSG_VISOES as M } from '@/modules/agenda/constantes';
 import { diaCurto, partesNoFuso } from '@/modules/agenda/fuso';
+import { ROTULO_TIPO_CONSULTA } from '@/modules/agenda/status';
 import type { ItemDaAgenda, Marcador } from '@/modules/agenda/visoes';
-import { hrefDoRetorno, marcaDoItem } from './grade-semana';
+import { AvisoDoItem, contagem, hrefDoRetorno, marcaDoItem } from './grade-semana';
 import { MARCA } from './legenda';
+
+/** O tipo e a situação no nome do link: no Mês só cabem a hora e o nome (a cor da marca só reforça). */
+const Situacao = ({ c }: { c: ItemDaAgenda }) => <span className="sr-only">{`, ${[ROTULO_TIPO_CONSULTA[c.tipoConsulta], ...c.selos].join(', ')}`}</span>;
 
 /**
  * Plano 23 (US-404, RN-413, spec §7): o Mês. A partir de 768 px, `table` de segunda a domingo com `caption` "{mês} de
@@ -65,12 +69,12 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
                     </Link>
                     {cs.length > 0 && (
                       <>
-                        <p className="ml-1 inline text-xs text-suave">{M.consultas(cs.length)}</p>
+                        <p className="ml-1 inline text-xs text-suave">{contagem(cs)}</p>
                         <ul className="mt-1 space-y-1">
                           {cs.slice(0, MAX_NOMES).map((c) => (
                             <li key={c.id}>
-                              <Link href={`/painel/agenda/consultas/${c.id}`} className={`block min-h-6 truncate rounded px-1.5 py-0.5 text-xs text-texto hover:underline ${marcaDoItem(c)}`}>
-                                <span className="tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> {c.paciente}
+                              <Link href={`/painel/agenda/consultas/${c.id}`} className={`relative block min-h-6 truncate rounded px-1.5 py-0.5 text-xs text-texto hover:underline ${marcaDoItem(c)}`}>
+                                <AvisoDoItem c={c} /><span className="tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> {c.paciente}<Situacao c={c} />
                               </Link>
                             </li>
                           ))}
@@ -102,13 +106,13 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
                 <h2 id={`mes-dia-${d}`} className="font-semibold">
                   <Link href={hrefDoDia(d)} className={`inline-flex min-h-11 items-center underline ${d === hoje ? 'text-ok' : 'text-link'}`}>{`${diaCurto(d)}${d === hoje ? ` ${M.hojeMarca}` : ''}`}</Link>
                 </h2>
-                {cs.length > 0 && <p>{M.consultas(cs.length)}</p>}
+                {cs.length > 0 && <p>{contagem(cs)}</p>}
                 {cs.length > 0 && (
                   <ul className="space-y-2">
                     {cs.map((c) => (
                       <li key={c.id}>
-                        <Link href={`/painel/agenda/consultas/${c.id}`} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-texto hover:underline ${marcaDoItem(c)}`}>
-                          <span className="font-medium tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> <span className="min-w-0 wrap-break-word">{c.paciente}</span>
+                        <Link href={`/painel/agenda/consultas/${c.id}`} className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-texto hover:underline ${marcaDoItem(c)}`}>
+                          <span className="font-medium tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> <span className="min-w-0 wrap-break-word"><AvisoDoItem c={c} />{c.paciente}<Situacao c={c} /></span>
                         </Link>
                       </li>
                     ))}

@@ -103,7 +103,7 @@ test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "
   await expect(nutri).toHaveURL(new RegExp(`data=${SEGUNDA}&local=${local}`));
 
   // tela nova: o filtro ligado aparece em texto no botão recolhido, e o bloco tem a altura da duração (45 min a 6rem por hora)
-  await expect(nutri.locator('details[data-guia="filtros-agenda"] > summary')).toHaveText('Filtros: Clínica Centro E2E');
+  await expect(nutri.locator('details[data-guia="filtros-agenda"] > summary')).toHaveText('Filtros e data: Clínica Centro E2E');
   expect((await grade.getByRole('link', { name: new RegExp(LIA.nome) }).boundingBox())!.height).toBeCloseTo(71, 0);
 
   // "Mostrar 24 horas" e "Aniversários": a grade vai de 00h a 23h; "Aniversário: {nome}" na quarta, sem idade

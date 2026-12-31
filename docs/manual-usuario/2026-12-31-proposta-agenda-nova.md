@@ -9,11 +9,13 @@ Os textos entre aspas são os da tela. O guia "Agenda" do sistema já traz a mud
 |---|---|
 | Ir ao período anterior ou ao próximo | Setas ao lado de "Hoje" |
 | Saber quantas consultas há no período | Logo abaixo da data, com as que faltam registrar a presença e os pedidos a responder |
-| Escolher um local, um paciente, aniversários, previsões de retorno ou 24 horas | Botão "Filtros", que mostra o que está ligado |
-| Ir para uma data | "Filtros" › "Ir para data" |
+| Escolher um local, um paciente, aniversários, previsões de retorno ou 24 horas | Botão "Filtros e data", que mostra o que está ligado |
+| Ir para uma data | "Filtros e data" › "Ir para data" |
 | Voltar a ver tudo | "Limpar filtros", que aparece quando há filtro ligado |
 | Abrir só um dia | Toque no dia, no alto da Semana ou no Mês |
 | Abrir uma consulta pelo Mês | Toque no nome do paciente |
+
+O que pede ação leva um aviso no começo: "Pedido", "Presença" (falta registrar) ou "Remarcar".
 
 No Dia e na Semana, cada consulta ocupa a altura do tempo que dura, e uma linha marca a hora de agora. No celular, toque em um
 dos sete dias do alto para ir direto a ele.
@@ -25,6 +27,6 @@ horário: o escolhido fica marcado.
 
 ## Central de Ajuda — perguntas curtas
 
-**Onde estão os filtros da agenda?** No botão "Filtros", abaixo da data.
+**Onde estão os filtros da agenda?** No botão "Filtros e data", abaixo da data.
 
 **Por que não vejo todas as consultas?** Pode haver um filtro ligado: o botão diz qual, e "Limpar filtros" mostra tudo.
