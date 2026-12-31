@@ -13,6 +13,7 @@ import { lerGuia } from '@/modules/plataforma/preferencias';
 import { ehTema } from '@/modules/plataforma/preferencias-tipos';
 import { contarTarefasDoDia } from '@/modules/tarefas/tarefas';
 import { CabecalhoPainel } from './cabecalho';
+import { FaixaDaAssinatura } from './faixa-da-assinatura';
 
 export const metadata: Metadata = METADADOS_DO_PAINEL;
 
@@ -54,6 +55,7 @@ export default async function PainelLayout({ children }: LayoutProps<'/painel'>)
   return (
     <div data-tema={tema} style={cores} className={`${FONTES_DO_PAINEL} min-h-dvh bg-fundo font-sans text-texto`}>
       <CabecalhoPainel marca={marca} nome={data.user.name} email={data.user.email} tema={tema} completo={completo} progresso={progresso} exames={exames} mensagens={mensagens} tarefas={tarefas} busca papel={papel} financeiro={financeiro} />
+      {completo ? <FaixaDaAssinatura papel={papel} tenant={tenant} /> : null}
       {children}
       {/* P12-14: aviso de inatividade e saída automática (30 min sem uso, 8 h de limite) */}
       <VigiaDeSessao />

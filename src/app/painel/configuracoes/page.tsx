@@ -11,6 +11,7 @@ import { IaSecao } from './ia-secao';
 import { NpsSecao } from './nps-secao';
 import { RETORNOS_IA_NUTRI } from './ia-nutri-secao';
 import { TemaForm } from './tema-form';
+import { MSG_ASSINATURA } from '@/modules/assinatura/textos';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,8 @@ const CARTOES = [
   { href: '/painel/configuracoes/google-agenda', titulo: MSG_GOOGLE.cartao.titulo, texto: MSG_GOOGLE.cartao.texto },
   // Planos e Cobrança (E1-06): no fim
   { href: '/painel/configuracoes/plano', titulo: 'Plano e cobrança', texto: 'O plano do consultório e o que ele inclui.' },
+  // Planos e Cobrança (E2-06): no fim
+  { href: '/conta/exportacao-completa', titulo: MSG_ASSINATURA.exportacaoCartaoTitulo, texto: MSG_ASSINATURA.exportacaoCartaoDescricao },
 ];
 
 /** D20: hub de Configurações. */

@@ -163,6 +163,10 @@ describe.skipIf(!temRclone)('backup diário no host (RNF-05)', () => {
     await rcat('data/historico/2026-08-01/velho.txt', 'x');
     mkdirSync(path.join(dados, 't1', 'exportacao'), { recursive: true });
     writeFileSync(path.join(dados, 't1', 'exportacao', 'e.zip'), 'zip');
+    // E2-09 (revisão): a exportação completa do consultório (DATA_DIR/exportacoes-consultorio/<tenant>/<pedido>/) também
+    // é refeita a partir do banco e não pode sobreviver 30 dias no histórico
+    mkdirSync(path.join(dados, 'exportacoes-consultorio', 't1', 'e1'), { recursive: true });
+    writeFileSync(path.join(dados, 'exportacoes-consultorio', 't1', 'e1', 'agenda.csv'), 'csv');
     // Plano 12 (PM-11, D8): as imagens de página e os originais do exame enviado pelo paciente são temporários
     for (const pasta of ['exame_pagina', 'exame_original']) {
       mkdirSync(path.join(dados, 't1', pasta), { recursive: true });
@@ -179,6 +183,8 @@ describe.skipIf(!temRclone)('backup diário no host (RNF-05)', () => {
     expect(await lsf('data/historico/2026-10-05/t1/')).not.toContain('exportacao/');
     expect(await lsf('data/historico/2026-10-05/t1/')).not.toContain('exame_pagina/');
     expect(await lsf('data/historico/2026-10-05/t1/')).not.toContain('exame_original/');
+    expect(await lsf('data/atual/')).not.toContain('exportacoes-consultorio/');
+    expect(await lsf('data/historico/2026-10-05/')).not.toContain('exportacoes-consultorio/');
   });
 
   it('falha no dump: registra ok=false, não deixa arquivo parcial, ainda copia /data e sai com erro', async () => {

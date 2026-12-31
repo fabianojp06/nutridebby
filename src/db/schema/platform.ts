@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { jsonbSeguro } from '../jsonb-seguro';
 
 export const tenants = pgTable(
   'tenants',
@@ -72,6 +73,44 @@ export const tenants = pgTable(
     /** Estado da assinatura; as contas atuais nascem `isenta` (nada muda para elas). O plano efetivo sai de `app_plano_efetivo`/`planoEfetivo`. */
     assinaturaEstado: text('assinatura_estado').notNull().default('isenta'),
     assinaturaEstadoEm: timestamp('assinatura_estado_em', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Planos e Cobrança, Entrega 2 (E2-01): as colunas do ciclo. Todas só mudam pela admin (contexto vazio) e pelo worker com o
+     * marcador local `app.assinatura_motor` (gatilho `tenants_assinatura_da_admin`, refeito na 0172).
+     * Vencimento do período pago (gravado pela Entrega 3); o atraso conta a partir dele.
+     */
+    assinaturaPeriodoFim: date('assinatura_periodo_fim', { mode: 'string' }),
+    /** Na pausa: o estado de onde a conta veio (volta para ele na retomada) e os dias que faltavam do prazo. Nulos fora de `pausada`. */
+    assinaturaPausaDe: text('assinatura_pausa_de'),
+    assinaturaPausaDias: integer('assinatura_pausa_dias'),
+    /** A isenção escolhida pela admin (Decisão 3 do plano da Entrega 2); a isenção padrão da Entrega 1 fica falsa. */
+    assinaturaIsentaPelaAdmin: boolean('assinatura_isenta_pela_admin').notNull().default(false),
+    /**
+     * Referência dos avisos do ciclo atual (dia no fuso de Brasília): gravada na entrada de cada estado do ciclo (motor, ligação,
+     * aceite do convite, reativação) e mantida na pausa e na retomada; no atraso, o vencimento.
+     */
+    assinaturaCicloRef: date('assinatura_ciclo_ref', { mode: 'string' }),
+    /** Conta encerrada: quando os admins receberam o inventário e o próprio inventário (só contagens, nenhum dado de paciente). */
+    eliminacaoAvisadaEm: timestamp('eliminacao_avisada_em', { withTimezone: true }),
+    eliminacaoInventario: jsonbSeguro('eliminacao_inventario').$type<Record<string, number>>(),
+    /** Quando os dados do consultório foram eliminados (entrega própria da eliminação; nulo nesta). */
+    dadosEliminadosEm: timestamp('dados_eliminados_em', { withTimezone: true }),
+    /**
+     * Planos e Cobrança, Entrega 3 (E3-01a): o ciclo e a forma contratados e os agendados para a renovação (Decisão 13), a
+     * renovação cancelada pela nutricionista, o primeiro pagamento (prazo do reembolso, §8), o início do período pago (o
+     * denominador do proporcional) e o cliente e a assinatura no Asaas, por ambiente (Decisões 6 e 19). Todas nulas; só a
+     * admin (contexto vazio) e o worker com o marcador `app.assinatura_motor` mudam (tenants_assinatura_da_admin, refeita na 0174).
+     */
+    assinaturaCiclo: text('assinatura_ciclo'),
+    assinaturaForma: text('assinatura_forma'),
+    assinaturaPlanoProximo: text('assinatura_plano_proximo'),
+    assinaturaCicloProximo: text('assinatura_ciclo_proximo'),
+    assinaturaFormaProxima: text('assinatura_forma_proxima'),
+    assinaturaRenovacaoCanceladaEm: timestamp('assinatura_renovacao_cancelada_em', { withTimezone: true }),
+    assinaturaPrimeiroPagamentoEm: timestamp('assinatura_primeiro_pagamento_em', { withTimezone: true }),
+    assinaturaPeriodoInicio: date('assinatura_periodo_inicio', { mode: 'string' }),
+    asaasAmbiente: text('asaas_ambiente'),
+    asaasClienteId: text('asaas_cliente_id'),
+    asaasAssinaturaId: text('asaas_assinatura_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -79,6 +118,16 @@ export const tenants = pgTable(
     check('tenants_plano_valido', sql`${t.plano} is null or ${t.plano} in ('essencial', 'consultorio', 'completo')`),
     check('tenants_assinatura_estado_valido', sql`${t.assinaturaEstado} in ('teste', 'ativa', 'em_atraso', 'so_exportar', 'encerrada', 'isenta', 'pausada')`),
     check('tenants_assinatura_plano_coerente', sql`${t.assinaturaEstado} not in ('ativa', 'em_atraso') or ${t.plano} is not null`),
+    check('tenants_pausa_coerente', sql`${t.assinaturaEstado} = 'pausada' or (${t.assinaturaPausaDe} is null and ${t.assinaturaPausaDias} is null)`),
+    check('tenants_pausa_de_valida', sql`${t.assinaturaPausaDe} is null or ${t.assinaturaPausaDe} in ('teste', 'ativa', 'em_atraso', 'so_exportar')`),
+    check('tenants_assinatura_ciclo_valido', sql`${t.assinaturaCiclo} is null or ${t.assinaturaCiclo} in ('mensal', 'anual')`),
+    check('tenants_assinatura_forma_valida', sql`${t.assinaturaForma} is null or ${t.assinaturaForma} in ('cartao', 'pix', 'boleto')`),
+    check('tenants_assinatura_plano_proximo_valido', sql`${t.assinaturaPlanoProximo} is null or ${t.assinaturaPlanoProximo} in ('essencial', 'consultorio', 'completo')`),
+    check('tenants_assinatura_ciclo_proximo_valido', sql`${t.assinaturaCicloProximo} is null or ${t.assinaturaCicloProximo} in ('mensal', 'anual')`),
+    check('tenants_assinatura_forma_proxima_valida', sql`${t.assinaturaFormaProxima} is null or ${t.assinaturaFormaProxima} in ('cartao', 'pix', 'boleto')`),
+    check('tenants_asaas_ambiente_valido', sql`${t.asaasAmbiente} is null or ${t.asaasAmbiente} in ('sandbox', 'producao')`),
+    check('tenants_asaas_coerente', sql`(${t.asaasAmbiente} is null) = (${t.asaasClienteId} is null)`),
+    unique('tenants_asaas_cliente_unico').on(t.asaasAmbiente, t.asaasClienteId),
     check('tenants_slug_formato', sql`${t.slug} ~ '^[a-z0-9-]{3,40}$'`),
     check('tenants_status_valido', sql`${t.status} in ('ativa', 'suspensa')`),
     check('tenants_cor_formato', sql`${t.corPrimaria} is null or ${t.corPrimaria} ~ '^#[0-9a-fA-F]{6}$'`),
@@ -204,12 +253,12 @@ export const adminActions = pgTable(
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('admin_actions_acao_valida', sql`${t.acao} in ('reiniciar_2fa', 'codigo_2fa_recusado', 'liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura')`),
+    check('admin_actions_acao_valida', sql`${t.acao} in ('reiniciar_2fa', 'codigo_2fa_recusado', 'liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura', 'ligar_cobranca', 'ligar_bloqueio', 'desligar_bloqueio', 'configurar_nota_fiscal', 'definir_consultorios_teste')`),
     check(
       'admin_actions_alvo_coerente',
       sql`((${t.acao} = 'reiniciar_2fa') = (${t.alvoUserId} is not null and ${t.alvoPapel} is not null))
           and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'definir_assinatura')) = (${t.alvoTenantId} is not null))
-          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura')) <= (${t.alvoUserId} is null and ${t.alvoPapel} is null))`,
+          and ((${t.acao} in ('liberar_ia', 'bloquear_ia', 'ajustar_cota_ia', 'ajustar_cota_ia_nutri', 'pausar_ia_nutri', 'retomar_ia_nutri', 'definir_assinatura', 'ligar_cobranca', 'ligar_bloqueio', 'desligar_bloqueio', 'configurar_nota_fiscal', 'definir_consultorios_teste')) <= (${t.alvoUserId} is null and ${t.alvoPapel} is null))`,
     ),
     check('admin_actions_origem_valida', sql`${t.origem} in ('admin', 'cli')`),
     check('admin_actions_autor_coerente', sql`(${t.origem} = 'cli') = (${t.adminUserId} is null)`),

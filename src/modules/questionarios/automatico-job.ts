@@ -4,6 +4,7 @@ import type { Db, Tx } from '@/db/client';
 import { appointments, consultations, patients, questionarioEnvios, tenants, UM_POR_CONSULTA } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { logger, nomeDoErro, sqlstateDoErro } from '@/lib/logger';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
 import { COLUNAS_DA_ASSINATURA, podeUsar } from '@/modules/planos/recursos';
 import { listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { ENVIO_VISIVEL, impedimentoDoPaciente } from './constantes';
@@ -181,8 +182,8 @@ export function consultaDoLote(tx: Tx, modelo: ModeloAutomatico, agora: Date) {
 /** (a) RN-533: os envios que faltam, só no consultório `ativa` com modelo automático. */
 async function criar(tx: Tx, tenantId: string, agora: Date, appUrl: string, r: ResultadoAutomatico, falha: Falha): Promise<void> {
   // leitura comum, sem trava (QP-D52): o consultório suspenso não manda e-mail em nome de ninguém
-  const [t] = await tx.select({ status: tenants.status, ...COLUNAS_DA_ASSINATURA }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.status !== 'ativa') return;
+  const [t] = await tx.select({ status: tenants.status, dadosEliminadosEm: tenants.dadosEliminadosEm, ...COLUNAS_DA_ASSINATURA }).from(tenants).where(eq(tenants.id, tenantId));
+  if (!t || acessoDoConsultorio(t) !== 'aberto') return; // E2-05: nem o consultório fora de uso
   // Planos e Cobrança (E1-03): só o criar pula; a manutenção dos envios já feitos segue no mesmo laço
   if (!podeUsar(t, 'questionarios_pre_consulta')) return;
   const modelo = await modeloAutomaticoNaTransacao(tx);

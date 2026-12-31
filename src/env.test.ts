@@ -583,3 +583,96 @@ describe('Plano 21B (T8, LB-D39) — E2E_LIBERAR_BIA (só teste), no app e no wo
     expect(() => parseWorkerEnv({ ...prodWorker, E2E_LIBERAR_BIA: '1' })).toThrow(/E2E_LIBERAR_BIA só fora de produção/);
   });
 });
+
+describe('Entrega 3 (Decisão 19, Review Focus 5): Asaas', () => {
+  const worker = { ...base, EMAIL_FROM: 'NutriDeby <a@b.co>', EMAIL_TRANSPORT: 'mailpit', MAILPIT_URL: 'http://localhost:8025' };
+  const prod = { ...base, NODE_ENV: 'production', APP_URL: 'https://app.exemplo.com', TRUSTED_PROXIES: '10.0.0.0/8', TURNSTILE_SITE_KEY: '0x4AAAAAAAreal', TURNSTILE_SECRET_KEY: 'segredo-real-xyz' };
+  const prodWorker = { ...worker, NODE_ENV: 'production', APP_URL: 'https://app.exemplo.com', RESEND_API_KEY: 're_x', EMAIL_TRANSPORT: 'resend' };
+  // valores inventados, só de teste (nenhuma chave real)
+  const CHAVE_SANDBOX = '$aact_hmlg_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OnRlc3Rl';
+  const CHAVE_PROD = '$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OnRlc3Rl';
+  const TOKEN = 't'.repeat(32);
+  const app = (ambiente: string, chave: string) => ({ ASAAS_AMBIENTE: ambiente, ASAAS_API_KEY: chave, ASAAS_WEBHOOK_TOKEN: TOKEN });
+  const MSG_PROD = 'ASAAS_API_KEY não é uma chave de produção do Asaas (deve começar com $aact_prod_; confira se o painel não removeu o $)';
+  const MSG_SANDBOX = 'ASAAS_API_KEY não é uma chave de sandbox do Asaas (deve começar com $aact_hmlg_; confira se o painel não removeu o $)';
+  const MSG_JUNTAS = 'Configure ASAAS_AMBIENTE, ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN juntas (ou nenhuma)';
+  const MSG_BASE = 'ASAAS_BASE_TESTE só fora de produção (troca o Asaas pelo simulador do E2E)';
+  const erroDe = (f: () => unknown): string => {
+    try {
+      f();
+    } catch (e) {
+      return (e as Error).message;
+    }
+    return '';
+  };
+
+  it('sem nenhuma, o Asaas fica desligado (app e worker); vazias contam como ausentes', () => {
+    expect(parseEnv(base).ASAAS_AMBIENTE).toBeUndefined();
+    expect(parseEnv({ ...base, ASAAS_AMBIENTE: '', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', ASAAS_BASE_TESTE: '' }).ASAAS_API_KEY).toBeUndefined();
+    expect(parseWorkerEnv(worker).ASAAS_AMBIENTE).toBeUndefined();
+  });
+
+  it('aceita a chave do prefixo do ambiente, no app e no worker', () => {
+    expect(parseEnv({ ...base, ...app('sandbox', CHAVE_SANDBOX) })).toMatchObject({ ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: CHAVE_SANDBOX, ASAAS_WEBHOOK_TOKEN: TOKEN });
+    expect(parseEnv({ ...prod, ...app('producao', CHAVE_PROD) }).ASAAS_AMBIENTE).toBe('producao');
+    // Decisão 28: o sandbox pode rodar no servidor de produção (o teste da entrega dos webhooks)
+    expect(parseEnv({ ...prod, ...app('sandbox', CHAVE_SANDBOX) }).ASAAS_AMBIENTE).toBe('sandbox');
+    expect(parseWorkerEnv({ ...worker, ASAAS_AMBIENTE: 'producao', ASAAS_API_KEY: CHAVE_PROD }).ASAAS_API_KEY).toBe(CHAVE_PROD);
+    expect(() => parseEnv({ ...base, ...app('homologacao', CHAVE_SANDBOX) })).toThrow(/ASAAS_AMBIENTE deve ser sandbox ou producao/);
+  });
+
+  it('produção com a chave do sandbox, ou sem o $ do começo, derruba o boot com a mensagem de produção', () => {
+    for (const chave of [CHAVE_SANDBOX, CHAVE_PROD.slice(1)]) {
+      expect(erroDe(() => parseEnv({ ...prod, ...app('producao', chave) }))).toContain(MSG_PROD);
+      expect(erroDe(() => parseWorkerEnv({ ...prodWorker, ASAAS_AMBIENTE: 'producao', ASAAS_API_KEY: chave }))).toContain(MSG_PROD);
+    }
+  });
+
+  it('sandbox com a chave de produção (ou sem o $) dá a mensagem do sandbox', () => {
+    for (const chave of [CHAVE_PROD, CHAVE_SANDBOX.slice(1)]) {
+      expect(erroDe(() => parseEnv({ ...base, ...app('sandbox', chave) }))).toContain(MSG_SANDBOX);
+      expect(erroDe(() => parseWorkerEnv({ ...worker, ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: chave }))).toContain(MSG_SANDBOX);
+    }
+  });
+
+  it('ASAAS_BASE_TESTE é recusada em produção de verdade e passa em localhost e no dev (app e worker)', () => {
+    const falso = { ASAAS_BASE_TESTE: 'http://127.0.0.1:4598/v3' };
+    expect(erroDe(() => parseEnv({ ...prod, ...app('sandbox', CHAVE_SANDBOX), ...falso }))).toContain(MSG_BASE);
+    expect(erroDe(() => parseWorkerEnv({ ...prodWorker, ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: CHAVE_SANDBOX, ...falso }))).toContain(MSG_BASE);
+    expect(parseEnv({ ...prod, APP_URL: 'http://localhost:3100', ...app('sandbox', CHAVE_SANDBOX), ...falso }).ASAAS_BASE_TESTE).toBe(falso.ASAAS_BASE_TESTE);
+    expect(parseWorkerEnv({ ...worker, ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: CHAVE_SANDBOX, ...falso }).ASAAS_BASE_TESTE).toBe(falso.ASAAS_BASE_TESTE);
+    expect(() => parseEnv({ ...base, ASAAS_BASE_TESTE: 'nao-e-url' })).toThrow(/ASAAS_BASE_TESTE deve ser uma URL/);
+  });
+
+  it('no app, as três juntas ou nenhuma; no worker, o ambiente e a chave juntos (o token é só do app)', () => {
+    const tres = app('sandbox', CHAVE_SANDBOX);
+    for (const falta of ['ASAAS_AMBIENTE', 'ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN'] as const) {
+      expect(erroDe(() => parseEnv({ ...base, ...tres, [falta]: undefined }))).toContain(MSG_JUNTAS);
+    }
+    expect(erroDe(() => parseWorkerEnv({ ...worker, ASAAS_API_KEY: CHAVE_SANDBOX }))).toContain('Configure ASAAS_AMBIENTE e ASAAS_API_KEY juntas (ou nenhuma)');
+    expect(erroDe(() => parseWorkerEnv({ ...worker, ASAAS_AMBIENTE: 'sandbox' }))).toContain('Configure ASAAS_AMBIENTE e ASAAS_API_KEY juntas (ou nenhuma)');
+    expect(parseWorkerEnv({ ...worker, ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: CHAVE_SANDBOX })).not.toHaveProperty('ASAAS_WEBHOOK_TOKEN');
+  });
+
+  it('o token do webhook precisa de pelo menos 32 caracteres', () => {
+    expect(erroDe(() => parseEnv({ ...base, ...app('sandbox', CHAVE_SANDBOX), ASAAS_WEBHOOK_TOKEN: 'x'.repeat(31) }))).toContain('ASAAS_WEBHOOK_TOKEN precisa de pelo menos 32 caracteres');
+    expect(parseEnv({ ...base, ...app('sandbox', CHAVE_SANDBOX), ASAAS_WEBHOOK_TOKEN: 'x'.repeat(32) }).ASAAS_WEBHOOK_TOKEN).toHaveLength(32);
+  });
+
+  it('nenhuma mensagem repete o valor da chave nem do token', () => {
+    const curto = 'segredo-curto-do-token-31-chars';
+    const mensagens = [
+      erroDe(() => parseEnv({ ...prod, ...app('producao', CHAVE_SANDBOX) })),
+      erroDe(() => parseEnv({ ...prod, ...app('producao', CHAVE_PROD.slice(1)) })),
+      erroDe(() => parseEnv({ ...base, ...app('sandbox', CHAVE_PROD) })),
+      erroDe(() => parseEnv({ ...base, ASAAS_API_KEY: CHAVE_SANDBOX })),
+      erroDe(() => parseEnv({ ...base, ...app('sandbox', CHAVE_SANDBOX), ASAAS_WEBHOOK_TOKEN: curto })),
+      erroDe(() => parseWorkerEnv({ ...prodWorker, ASAAS_AMBIENTE: 'producao', ASAAS_API_KEY: CHAVE_SANDBOX })),
+      erroDe(() => parseWorkerEnv({ ...worker, ASAAS_API_KEY: CHAVE_PROD })),
+    ];
+    for (const m of mensagens) {
+      expect(m).not.toBe('');
+      for (const segredo of [CHAVE_SANDBOX, CHAVE_PROD, CHAVE_PROD.slice(1), curto, 'MzkwODA2MWY2OGM3']) expect(m).not.toContain(segredo);
+    }
+  });
+});

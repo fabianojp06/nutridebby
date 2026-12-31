@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderEmail } from './templates';
+import type { EmailMessage } from './types';
 import { MSG_FINANCEIRO } from '@/modules/financeiro/constantes';
 
 describe('modelos de e-mail (INT-02)', () => {
@@ -509,5 +510,130 @@ describe('google_agenda_reconectar (Plano 29, RN-619, §6.2)', () => {
     expect(r.text).toContain(`Abrir as configurações do Google Agenda: ${link}`);
     expect(r.html).toContain(`href="${link}"`);
     expect(r.html).toContain('Abrir as configurações do Google Agenda');
+  });
+});
+
+describe('e-mails da assinatura (Planos e Cobrança, Entrega 2, E2-02)', () => {
+  const semIndefinido = (r: { subject: string; html: string; text: string }) => {
+    expect(r.subject.length).toBeGreaterThan(0);
+    expect(r.text.length).toBeGreaterThan(0);
+    for (const s of [r.subject, r.html, r.text]) {
+      expect(s).not.toContain('undefined');
+      expect(s).not.toContain('null');
+      expect(s).not.toMatch(/\{\w+\}/); // nenhum marcador sem valor
+    }
+  };
+  it('assinatura_aviso: cada tipo de aviso renderiza assunto e corpo, com o consultório, a data e o link', () => {
+    for (const aviso of ['teste_20', 'teste_27', 'teste_30', 'atraso_1', 'atraso_3', 'atraso_6', 'exportar_0', 'exportar_23', 'exportar_29', 'encerrada_0'] as const) {
+      const r = renderEmail({ tipo: 'assinatura_aviso', para: 'n@x.dev', aviso, consultorio: 'Consultório Debby', ate: '20/03/2027', link: 'https://x.dev/painel/configuracoes/plano' });
+      semIndefinido(r);
+      expect(r.text).toContain('Consultório Debby');
+      expect(r.text).toContain('https://x.dev/painel/configuracoes/plano');
+    }
+  });
+  it('(E2-09) assinatura_aviso sem link (encerrada_0): sem botão nem link de reserva, e nada indefinido', () => {
+    const r = renderEmail({ tipo: 'assinatura_aviso', para: 'n@x.dev', aviso: 'encerrada_0', consultorio: 'Consultório Debby', ate: '20/03/2027' });
+    semIndefinido(r);
+    expect(r.text).toContain('Consultório Debby');
+    expect(r.text).not.toContain('Abrir o NutriDeby');
+    expect(r.html).not.toContain('Abrir o NutriDeby');
+    expect(r.html).not.toContain('href=');
+  });
+  it('resumo_assinaturas: com as quatro listas e vazio', () => {
+    const cheio = renderEmail({
+      tipo: 'resumo_assinaturas',
+      para: 'admin@x.dev',
+      data: '10/03/2027',
+      modo: 'so_avisa',
+      mudaram: [{ nome: 'Consultório A', de: 'ativa', para: 'em_atraso' }],
+      seguradas: [{ nome: 'Consultório B', para: 'so_exportar' }],
+      aguardandoEliminacao: [{ nome: 'Consultório C' }],
+      falhas: [{ nome: 'Consultório D' }],
+      pagaram: [],
+      falhasDaCobranca: [],
+      painelUrl: 'https://x.dev/admin',
+    });
+    semIndefinido(cheio);
+    expect(cheio.subject).toBe('NutriDeby: resumo das assinaturas de 10/03/2027');
+    for (const n of ['Consultório A', 'Consultório B', 'Consultório C', 'Consultório D']) expect(cheio.text).toContain(n);
+    const vazio = renderEmail({ tipo: 'resumo_assinaturas', para: 'admin@x.dev', data: '10/03/2027', modo: 'bloqueio', mudaram: [], seguradas: [], aguardandoEliminacao: [], falhas: [], pagaram: [], falhasDaCobranca: [], painelUrl: 'https://x.dev/admin' });
+    semIndefinido(vazio);
+    expect(vazio.text).toContain('Nada mudou hoje.');
+    // E3: com `pagaram` e `falhasDaCobranca` vazias, as seções não aparecem
+    for (const r of [vazio, cheio]) {
+      expect(r.text).not.toContain('Pagaram ontem');
+      expect(r.text).not.toContain('Falhas da cobrança');
+    }
+  });
+  it('(E3) resumo_assinaturas com pagaram e falhasDaCobranca: as seções vêm depois de "Mudaram de situação"', () => {
+    const r = renderEmail({
+      tipo: 'resumo_assinaturas',
+      para: 'admin@x.dev',
+      data: '10/03/2027',
+      modo: 'bloqueio',
+      mudaram: [{ nome: 'Consultório A', de: 'em_atraso', para: 'ativa' }],
+      seguradas: [],
+      aguardandoEliminacao: [],
+      falhas: [],
+      pagaram: [{ nome: 'Consultório E', valor: 'R$ 49,90', forma: 'PIX' }],
+      falhasDaCobranca: [{ nome: 'Consultório F', motivo: 'estorno registrado: conferir' }],
+      painelUrl: 'https://x.dev/admin',
+    });
+    semIndefinido(r);
+    expect(r.text).toContain('Pagaram ontem\nConsultório E: R$ 49,90 (PIX)');
+    expect(r.text).toContain('Falhas da cobrança\nConsultório F: estorno registrado: conferir');
+    expect(r.text.indexOf('Mudaram de situação')).toBeLessThan(r.text.indexOf('Pagaram ontem'));
+    expect(r.text.indexOf('Pagaram ontem')).toBeLessThan(r.text.indexOf('Falhas da cobrança'));
+  });
+  it('eliminacao_pendente: o consultório e as contagens do inventário', () => {
+    const r = renderEmail({
+      tipo: 'eliminacao_pendente',
+      para: 'admin@x.dev',
+      consultorio: 'Consultório C',
+      inventario: { pacientes: 12, consultas: 40, arquivos: 7, bytes: 2_097_152, lancamentos: 30 },
+      link: 'https://x.dev/admin/contas/1',
+    });
+    semIndefinido(r);
+    expect(r.subject).toContain('Consultório C');
+    for (const n of ['12 pacientes', '40 consultas', '7 arquivos', '30 lançamentos', '2 MB']) expect(r.text).toContain(n);
+    // E2-07: o corpo é o texto fixo de MSG_ASSINATURA, com cada contagem no seu lugar
+    expect(r.text).toContain(
+      'O prazo de exportação do consultório Consultório C terminou e a conta foi encerrada. Nada foi apagado. O que seria eliminado: 12 pacientes, 40 consultas, 7 arquivos (2 MB), 30 lançamentos. A eliminação dos dados entra numa entrega própria do NutriDeby.',
+    );
+    expect(r.subject).toBe('NutriDeby: o consultório Consultório C foi encerrado');
+  });
+  it('exportacao_consultorio_pronta: o link e a validade', () => {
+    const r = renderEmail({ tipo: 'exportacao_consultorio_pronta', para: 'n@x.dev', link: 'https://x.dev/conta/exportacao-completa', validoAte: '17/03/2027' });
+    semIndefinido(r);
+    expect(r.text).toContain('https://x.dev/conta/exportacao-completa');
+    expect(r.text).toContain('17/03/2027');
+  });
+});
+
+describe('e-mails da cobrança (Planos e Cobrança, Entrega 3, Task 4)', () => {
+  const LINK = 'https://x.dev/conta/pagamento';
+  const casos = [
+    { m: { tipo: 'cobranca_gerada', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 49,90', vencimento: '10/03/2027', forma: 'boleto', link: LINK }, assunto: 'Sua cobrança do NutriDeby está disponível', tem: ['R$ 49,90', '10/03/2027', 'Boleto', LINK] },
+    { m: { tipo: 'pagamento_confirmado', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 89,90', periodoAte: '10/04/2027', link: LINK }, assunto: 'Pagamento do NutriDeby confirmado', tem: ['R$ 89,90', '10/04/2027', LINK] },
+    { m: { tipo: 'cobranca_estornada', para: 'n@x.dev', consultorio: 'Consultório Debby', valor: 'R$ 139,90' }, assunto: 'Estorno registrado no NutriDeby', tem: ['R$ 139,90'] },
+    {
+      m: { tipo: 'troca_nao_aplicada', para: 'n@x.dev', consultorio: 'Consultório Debby', plano: 'Essencial', motivo: 'O consultório tem 31 pacientes ativos, e o plano Essencial permite 30.', ate: '10/03/2027' },
+      assunto: 'A troca de plano do NutriDeby não foi feita',
+      tem: ['Essencial', '31 pacientes', '10/03/2027'],
+    },
+    { m: { tipo: 'renovacao_cancelada', para: 'n@x.dev', consultorio: 'Consultório Debby', ate: '10/03/2027' }, assunto: 'A renovação do NutriDeby foi cancelada', tem: ['10/03/2027'] },
+  ] as const;
+  it('cada tipo novo renderiza o assunto e o corpo, sem nada indefinido nem marcador sem valor', () => {
+    for (const c of casos) {
+      const r = renderEmail(c.m as EmailMessage);
+      expect(r.subject).toBe(c.assunto);
+      for (const s of [r.subject, r.html, r.text]) {
+        expect(s).not.toContain('undefined');
+        expect(s).not.toContain('null');
+        expect(s).not.toMatch(/\{\w+\}/);
+      }
+      expect(r.text).toContain('Consultório Debby');
+      for (const t of c.tem) expect(r.text).toContain(t);
+    }
   });
 });

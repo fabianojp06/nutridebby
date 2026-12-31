@@ -1,7 +1,13 @@
+import { PAGAMENTO_PATH, ROTAS_DO_SO_EXPORTAR, type AcessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { SECURITY_PATH } from './caminhos-da-conta';
+
 /** Plano 26 (RN-498): `recepcao` — a pessoa da recepção de um consultório (linha em `equipe_membros`). */
 export type AppRole = 'admin' | 'nutri' | 'paciente' | 'recepcao';
-/** `desativada` (Plano 26, RN-503): a conta da recepção sem linha ativa em `equipe_membros` — recusada em toda tela. */
-export type SessionDecision = 'ok' | 'login' | 'expired' | 'setup-2fa' | 'forbidden' | 'suspended' | 'desativada';
+/**
+ * `desativada` (Plano 26, RN-503): a conta da recepção sem linha ativa em `equipe_membros` — recusada em toda tela.
+ * `so-exportar` (E2-05): a nutricionista de um consultório em "só exportar" fora das rotas dele (vai à exportação completa).
+ */
+export type SessionDecision = 'ok' | 'login' | 'expired' | 'setup-2fa' | 'forbidden' | 'suspended' | 'desativada' | 'so-exportar';
 
 /**
  * RNF-06 (decisão do dono 07/10/2026, P12-14; boa prática SBIS NGS1 — bloqueio de sessão por inatividade): a equipe
@@ -51,7 +57,7 @@ export const ROTULO_CONTINUAR = 'Continuar na sessão';
 const ms = (d: Date | string) => new Date(d).getTime();
 const ehEquipe = (role: string | null | undefined) => role !== 'paciente';
 
-export const SECURITY_PATH = '/conta/seguranca';
+export { SECURITY_PATH };
 /** RN-15: tela mostrada a quem é de uma conta suspensa. */
 export const SUSPENDED_PATH = '/indisponivel';
 /** 401 das rotas de API (e o que o editor do plano mostra quando o salvamento recebe 401). */
@@ -163,7 +169,13 @@ export function evaluateSession(input: {
   path: string;
   /** O navegador mandou cookie de sessão (sessão nula + cookie = sessão que expirou). */
   hasSessionCookie?: boolean;
-  tenantStatus?: 'ativa' | 'suspensa' | null;
+  /**
+   * E2-05: o acesso do consultório (`acessoDoConsultorio` da linha já lida; nulo sem consultório). `fechado` recusa todos;
+   * `so_exportar` deixa só a nutricionista, só nas `ROTAS_DO_SO_EXPORTAR`.
+   */
+  acesso?: AcessoDoConsultorio | null;
+  /** (integração, UC-11) `soPagamento` do consultório: com `fechado`, a nutricionista ainda abre o pagamento e a Segurança. */
+  soPagamento?: boolean;
   /** Os prazos da equipe (os encurtados só no E2E). */
   prazos?: PrazosDaEquipe;
   /**
@@ -178,7 +190,7 @@ export function evaluateSession(input: {
    */
   recepcaoNoPlano?: boolean;
 }): SessionDecision {
-  const { session, user, allowed, now, path, hasSessionCookie, tenantStatus, prazos } = input;
+  const { session, user, allowed, now, path, hasSessionCookie, acesso, prazos } = input;
   if (!session || !user) return hasSessionCookie ? 'expired' : 'login';
   const role = user.appRole as AppRole;
   const desativada = role === 'recepcao' && (input.equipe?.ativo !== true || input.equipe.termoAceito !== true || input.recepcaoNoPlano === false);
@@ -189,7 +201,15 @@ export function evaluateSession(input: {
   if (ehEquipe(role) && fimDaSessao(session, now, prazos)) return 'expired';
   // RN-503 (RE-D45): só a própria página do aviso abre (sem pedir o 2FA: não há o que proteger nela)
   if (desativada) return path === ACESSO_DESATIVADO_PATH && allowed.includes(role) ? 'ok' : 'desativada';
-  if (tenantStatus === 'suspensa') return 'suspended';
+  if (acesso === 'fechado') {
+    const rotas = [PAGAMENTO_PATH, SECURITY_PATH];
+    if (!(input.soPagamento === true && role === 'nutri' && rotas.some((r) => path === r || path.startsWith(`${r}/`)))) return 'suspended';
+  }
+  // E2-05 (spec §6): em "só exportar" o uso fecha para todos; a nutricionista só abre a exportação completa e a Segurança
+  if (acesso === 'so_exportar') {
+    if (role !== 'nutri') return 'suspended';
+    if (!ROTAS_DO_SO_EXPORTAR.some((r) => path === r || path.startsWith(`${r}/`))) return 'so-exportar';
+  }
   // RE-D20 (Plano 26): a recepção tem o 2FA obrigatório, como o admin. Segurança (16/12/2026, decisão do dono): a
   // nutricionista também — é a conta que lê todos os prontuários do consultório, e o limite de login é só por IP
   if ((role === 'admin' || role === 'recepcao' || role === 'nutri') && !user.twoFactorEnabled && path !== SECURITY_PATH) return 'setup-2fa';

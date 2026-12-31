@@ -138,6 +138,28 @@ export const QUEUES = {
   'google-agenda': { retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 3_600 },
   // Plano 29 (RN-620, TN-D44): apaga a agenda no Google, revoga o token e apaga a conexão (payload { tenantId }); 3 tentativas
   'google-agenda-desconectar': { retryLimit: 2, retryDelay: 60 },
+  // Planos e Cobrança, Entrega 2 (E2-02, spec §12.4): o motor da assinatura, todo dia às 08:00 de Brasília. Idempotente (avisos
+  // com chave única, uma transição por dia): a nova tentativa depois de uma queda no meio da varredura não repete nada
+  'assinaturas-motor': { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800 },
+  // E2-04: o resumo diário aos admins, às 08:30, num job próprio (uma falha do resumo nunca faz o motor rodar de novo); o
+  // resumo sai do que o motor gravou (`assinatura_historico`) e uma vez por dia (`assinatura_resumos`)
+  'assinaturas-resumo': { retryLimit: 3, retryDelay: 600, expireInSeconds: 900 },
+  // E2-06: a exportação completa do consultório (todos os pacientes, a agenda e o financeiro), pedida pela nutricionista.
+  // Payload só com ids; o handler vem na Task 7
+  'exportacao-consultorio': { retryLimit: 2, retryDelay: 300, expireInSeconds: 3600, deleteAfterSeconds: 86_400 },
+  // Planos e Cobrança, Entrega 3 (E3-02, Decisão 8): o evento do webhook do Asaas. Payload só `{ eventoId }`; o job relê a
+  // cobrança no Asaas (a verdade) e aplica. Idempotente (`asaas_eventos.processado_em` e a transição condicional da
+  // cobrança): 5 novas tentativas (1, 2, 4, 8, 16 min + sorteio) cobrem o Asaas fora do ar
+  'asaas-evento': { retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // E3: a nota fiscal da cobrança paga (`{ tenantId, cobrancaId }`; o handler vem na Task 9), o valor novo da assinatura do
+  // cartão depois da diferença (`{ tenantId }`) e o cancelamento de uma assinatura do Asaas (`{ tenantId, assinaturaId }`)
+  'asaas-nota': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'asaas-assinatura-valor': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'asaas-assinatura-cancelar': { retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // E3: a renovação (gera a cobrança 10 dias antes do fim) e a conciliação diária com o Asaas; os agendamentos e os handlers
+  // vêm nas Tasks 6 e 10 (sem o Asaas configurado, o worker os desagenda)
+  'cobranca-renovacao': { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800 },
+  'cobranca-conciliacao': { retryLimit: 1, retryDelay: 300, expireInSeconds: 1500 },
 } satisfies Record<string, QueueConfig>;
 
 export type QueueName = keyof typeof QUEUES;

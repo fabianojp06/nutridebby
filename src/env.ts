@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import { z } from 'zod';
 import { lerE2eAgora, MENSAGEM_E2E_AGORA } from '@/lib/agora';
+import { AMBIENTES_ASAAS, PREFIXO_DA_CHAVE_ASAAS } from '@/modules/cobranca/asaas/config';
 import { GEOS_IA, MODELOS_BEDROCK_EU, MODELOS_DA_NUTRICIONISTA, MODELOS_IA, PROVEDORES_IA, REGIOES_BEDROCK_EU } from '@/modules/ia/constantes';
 
 /*
@@ -93,6 +94,41 @@ function conferirGoogle(e: { NODE_ENV: string; APP_URL: string; GOOGLE_OAUTH_CLI
   }
   if (e.GOOGLE_BASE_TESTE !== undefined && emProducao(e)) {
     ctx.addIssue({ code: 'custom', path: ['GOOGLE_BASE_TESTE'], message: 'GOOGLE_BASE_TESTE só fora de produção (troca o endereço do Google pelo servidor falso do E2E)' });
+  }
+}
+/**
+ * Entrega 3 (Decisão 19, Review Focus 5): o Asaas — opcional; sem as variáveis, "Pagamento indisponível no momento" e os jobs
+ * da cobrança não rodam. App: ambiente, chave e token do webhook juntos (ou nenhum); worker: ambiente e chave juntos (o token é
+ * só do app). A chave precisa do prefixo do ambiente (`$aact_hmlg_` no sandbox, `$aact_prod_` na produção; o painel pode
+ * engolir o `$`). `ASAAS_BASE_TESTE` só fora de produção. Nenhuma mensagem repete o valor (regra 3 do CLAUDE.md).
+ */
+const asaasAmbiente = opcional(z.enum(AMBIENTES_ASAAS, { message: 'ASAAS_AMBIENTE deve ser sandbox ou producao' }).optional());
+const asaasApiKey = opcional(z.string().optional());
+const asaasWebhookToken = opcional(z.string().min(32, { message: 'ASAAS_WEBHOOK_TOKEN precisa de pelo menos 32 caracteres' }).optional());
+const asaasBaseTeste = opcional(z.url({ message: 'ASAAS_BASE_TESTE deve ser uma URL' }).optional());
+const NOME_DO_AMBIENTE_ASAAS = { sandbox: 'sandbox', producao: 'produção' } as const;
+function conferirAsaas(
+  e: { NODE_ENV: string; APP_URL: string; ASAAS_AMBIENTE?: (typeof AMBIENTES_ASAAS)[number]; ASAAS_API_KEY?: string; ASAAS_WEBHOOK_TOKEN?: string; ASAAS_BASE_TESTE?: string },
+  ctx: z.RefinementCtx,
+  processo: 'app' | 'worker',
+): void {
+  const juntas = processo === 'app' ? [e.ASAAS_AMBIENTE, e.ASAAS_API_KEY, e.ASAAS_WEBHOOK_TOKEN] : [e.ASAAS_AMBIENTE, e.ASAAS_API_KEY];
+  if (juntas.some(Boolean) && !juntas.every(Boolean)) {
+    const message = processo === 'app' ? 'Configure ASAAS_AMBIENTE, ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN juntas (ou nenhuma)' : 'Configure ASAAS_AMBIENTE e ASAAS_API_KEY juntas (ou nenhuma)';
+    ctx.addIssue({ code: 'custom', path: ['ASAAS_AMBIENTE'], message });
+  }
+  if (e.ASAAS_AMBIENTE && e.ASAAS_API_KEY) {
+    const prefixo = PREFIXO_DA_CHAVE_ASAAS[e.ASAAS_AMBIENTE];
+    if (!e.ASAAS_API_KEY.startsWith(prefixo)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ASAAS_API_KEY'],
+        message: `ASAAS_API_KEY não é uma chave de ${NOME_DO_AMBIENTE_ASAAS[e.ASAAS_AMBIENTE]} do Asaas (deve começar com ${prefixo}; confira se o painel não removeu o $)`,
+      });
+    }
+  }
+  if (e.ASAAS_BASE_TESTE !== undefined && emProducao(e)) {
+    ctx.addIssue({ code: 'custom', path: ['ASAAS_BASE_TESTE'], message: 'ASAAS_BASE_TESTE só fora de produção (troca o Asaas pelo simulador do E2E)' });
   }
 }
 const whatsappSandbox = opcional(z.enum(['0', '1'], { message: 'WHATSAPP_SANDBOX deve ser 0 ou 1' }).optional());
@@ -240,6 +276,10 @@ const appSchema = serverSchema
     GOOGLE_OAUTH_CLIENT_ID: googleClientId,
     GOOGLE_OAUTH_CLIENT_SECRET: googleClientSecret,
     GOOGLE_BASE_TESTE: googleBaseTeste,
+    ASAAS_AMBIENTE: asaasAmbiente,
+    ASAAS_API_KEY: asaasApiKey,
+    ASAAS_WEBHOOK_TOKEN: asaasWebhookToken,
+    ASAAS_BASE_TESTE: asaasBaseTeste,
     // D7 (Plano 06): a chave PÚBLICA do VAPID vai para o navegador (inscrição de push). A privada fica só no worker.
     VAPID_PUBLIC_KEY: opcional(z.string().regex(VAPID_PUBLICA, { message: 'VAPID_PUBLIC_KEY deve ser a chave pública em base64url (87 caracteres)' }).optional()),
     // P08-05 (D7): vazio = CSP valendo; "relatorio" = só Report-Only (emergência). O proxy lê process.env direto.
@@ -263,6 +303,7 @@ const appSchema = serverSchema
     conferirE2eAgora(e, ctx);
     conferirE2eLiberarBia(e, ctx);
     conferirGoogle(e, ctx);
+    conferirAsaas(e, ctx, 'app');
     if (e.SESSAO_TESTE_MS !== undefined && emProducao(e)) {
       ctx.addIssue({ code: 'custom', path: ['SESSAO_TESTE_MS'], message: 'SESSAO_TESTE_MS só fora de produção (encurta a sessão; é só do E2E)' });
     }
@@ -351,6 +392,9 @@ const workerSchema = serverSchema
     GOOGLE_OAUTH_CLIENT_ID: googleClientId,
     GOOGLE_OAUTH_CLIENT_SECRET: googleClientSecret,
     GOOGLE_BASE_TESTE: googleBaseTeste,
+    ASAAS_AMBIENTE: asaasAmbiente,
+    ASAAS_API_KEY: asaasApiKey,
+    ASAAS_BASE_TESTE: asaasBaseTeste,
     IA_PROVEDOR: iaProvedor, IA_DESLIGADA: iaDesligada, IA_MODELO_LEITURA: iaModelo, IA_MODELO_ASSISTENTE: iaModeloAssistente, IA_MODELO_PACIENTE: iaModeloPaciente, IA_NUTRI_DESLIGADA: iaNutriDesligada, IA_TETO_RASCUNHO_USD: iaTetoRascunho, IA_INFERENCE_GEO: iaGeo, IA_TETO_GLOBAL_MENSAL_USD: iaTeto, IA_RETENCAO_ZERO: iaRetencaoZero, IA_RETENCAO_ACEITA_30_DIAS: iaRetencao30Dias, IA_BEDROCK_REGIAO: iaBedrockRegiao,
     // Plano 11 (RNF-103): a chave do provedor só existe no worker; o app nunca a declara (o schema dele a descarta)
     ANTHROPIC_API_KEY: opcional(z.string().regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/, { message: 'ANTHROPIC_API_KEY em formato inválido (confira se foi colada inteira)' }).optional()),
@@ -385,6 +429,7 @@ const workerSchema = serverSchema
     conferirE2eAgora(e, ctx);
     conferirE2eLiberarBia(e, ctx);
     conferirGoogle(e, ctx);
+    conferirAsaas(e, ctx, 'worker');
     if (Boolean(e.AWS_ACCESS_KEY_ID) !== Boolean(e.AWS_SECRET_ACCESS_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['AWS_ACCESS_KEY_ID'], message: 'Configure AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY juntas (ou nenhuma)' });
     }

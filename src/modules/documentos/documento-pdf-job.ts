@@ -9,7 +9,7 @@ import { urlDoApp } from '@/lib/url-do-app';
 import { formatarData, hojeNoFuso } from '@/modules/pacientes/datas';
 import { apagarArquivo, CotaEsgotadaError, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { COR_PADRAO } from '@/modules/plataforma/marca-constantes';
-import { buscarTenant, listarTenantsParaVarredura, tenantIsActive } from '@/modules/plataforma/tenant-status';
+import { buscarTenant, listarTenantsParaVarredura, tenantEmUso } from '@/modules/plataforma/tenant-status';
 import { soltarArquivosDoPreparo, travarDocumentoAntesDaCota } from './arquivos-do-preparo';
 import { AREA_ASSINATURA, EMITIDOS } from './constantes';
 import { renderizarDocumento } from './documento-pdf';
@@ -41,7 +41,7 @@ export async function gerarPdfDoDocumento(data: { tenantId: string; documentoId:
   const daVersao = and(eq(signedDocuments.id, data.documentoId), eq(signedDocuments.status, 'preparando'), eq(signedDocuments.pdfStatus, 'pendente'), eq(signedDocuments.codigo, lido.codigo));
   const marcarFalhou = (pdfStatus: 'falhou' | 'sem_cota' = 'falhou') =>
     withTenant(ctx, (tx) => tx.update(signedDocuments).set({ pdfStatus, updatedAt: now }).where(daVersao), db);
-  if (!(await tenantIsActive(db, data.tenantId))) {
+  if (!(await tenantEmUso(db, data.tenantId))) {
     await marcarFalhou();
     return 'ignorado';
   }

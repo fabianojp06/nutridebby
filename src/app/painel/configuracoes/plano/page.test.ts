@@ -12,10 +12,18 @@ const sessao = vi.hoisted(() => ({ atual: null as null | { ctx: unknown; tenant:
 vi.mock('server-only', () => ({}));
 const requireNutri = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/tenant-session', () => ({ requireNutri }));
+// E3-03: o Asaas do app (padrão: não configurado, como no CI); o teste do link troca por um sandbox inventado
+const doApp = vi.hoisted(() => ({ atual: null as null | { cfg: unknown; asaas: null; emProducao: boolean } }));
+vi.mock('@/modules/cobranca/pagamento', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/modules/cobranca/pagamento')>();
+  return { ...real, asaasDoApp: () => doApp.atual ?? { cfg: null, asaas: null, emProducao: false } };
+});
 
 const { default: PlanoPage } = await import('./page');
 const { closeDb } = await import('@/db/client');
 const { CATALOGO } = await import('@/modules/planos/catalogo');
+const { FUSO_DA_COBRANCA } = await import('@/modules/assinatura/maquina');
+const { formatarData, hojeNoFuso, somarDias } = await import('@/modules/pacientes/datas');
 
 const app = makeDb(inject('appDatabaseUrl'));
 afterAll(async () => {
@@ -31,12 +39,12 @@ requireNutri.mockImplementation(async () => {
 type Estado = Parameters<typeof definirAssinaturaDeTeste>[2];
 type PlanoId = Parameters<typeof definirAssinaturaDeTeste>[3];
 
-async function tenant(estado: Estado, plano: PlanoId, ativos = 0): Promise<TenantDeTeste> {
+async function tenant(estado: Estado, plano: PlanoId, ativos = 0, estadoEm?: Date): Promise<TenantDeTeste> {
   const T = await novoTenant(app.db);
   await definirAssinaturaDeTeste(app.db, T.tenantId, estado, plano);
   for (let i = 0; i < ativos; i++) await novoPaciente(app.db, T.ctx);
   sessao.recusa = false;
-  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado } };
+  sessao.atual = { ctx: T.ctx, tenant: { id: T.tenantId, ...T.tenant, plano, assinaturaEstado: estado, ...(estadoEm ? { assinaturaEstadoEm: estadoEm } : {}) } };
   return T;
 }
 const html = async () => renderToStaticMarkup(await PlanoPage());
@@ -91,6 +99,47 @@ describe('/painel/configuracoes/plano (E1-06)', () => {
     expect(t).toContain('Somente exportar');
     expect(t).not.toContain('Agenda');
     expect(t).not.toContain('R$');
+  });
+
+  it('teste no dia 18: "Teste até {dia 30}. Faltam 12 dias."', async () => {
+    const hoje = hojeNoFuso(FUSO_DA_COBRANCA);
+    const inicio = new Date(`${somarDias(hoje, -18)}T15:00:00Z`);
+    await tenant('teste', null, 0, inicio);
+    expect(texto(await html())).toContain(`Teste até ${formatarData(somarDias(hoje, 12))}. Faltam 12 dias.`);
+  });
+
+  // E2-09 (revisão, rev1 nº3): o singular, o último dia e o fim do teste, como a faixa do painel
+  it.each([
+    [0, (hoje: string) => `Teste até ${formatarData(somarDias(hoje, 30))}. Faltam 30 dias.`],
+    [29, (hoje: string) => `Teste até ${formatarData(somarDias(hoje, 1))}. Falta 1 dia.`],
+    [30, () => 'Hoje é o último dia do teste.'],
+    [31, (hoje: string) => `O teste terminou em ${formatarData(somarDias(hoje, -1))}.`],
+  ])('teste no dia %i', async (dia, esperado) => {
+    const hoje = hojeNoFuso(FUSO_DA_COBRANCA);
+    await tenant('teste', null, 0, new Date(`${somarDias(hoje, -dia)}T15:00:00Z`));
+    const t = texto(await html());
+    expect(t).toContain(esperado(hoje));
+    expect(t).not.toMatch(/Faltam [01] dias/);
+  });
+
+  it('E3-03: com o pagamento liberado, o link "Pagar ou trocar de plano" no lugar do suporte; isenta e sandbox em produção fora da lista, não', async () => {
+    const sandbox = { ambiente: 'sandbox', apiKey: 'x', baseUrl: 'http://127.0.0.1:1' };
+    doApp.atual = { cfg: sandbox, asaas: null, emProducao: false };
+    try {
+      await tenant('ativa', 'essencial', 1);
+      let h = await html();
+      expect(h).toMatch(/<a[^>]*href="\/conta\/pagamento"[^>]*>Pagar ou trocar de plano<\/a>/);
+      expect(texto(h)).not.toContain('fale com o suporte');
+      await tenant('isenta', null);
+      expect(await html()).not.toContain('Pagar ou trocar de plano');
+      doApp.atual = { cfg: sandbox, asaas: null, emProducao: true };
+      await tenant('ativa', 'essencial', 1);
+      h = await html();
+      expect(h).not.toContain('Pagar ou trocar de plano');
+      expect(texto(h)).toContain('Para mudar de plano, fale com o suporte do NutriDeby.');
+    } finally {
+      doApp.atual = null;
+    }
   });
 
   it('a recepção não abre: o requireNutri recusa e a página propaga', async () => {

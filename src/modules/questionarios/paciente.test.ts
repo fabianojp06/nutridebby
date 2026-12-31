@@ -107,6 +107,15 @@ describe('abrirParaResponder e suasRespostas (US-523, RN-530)', () => {
     expect(await leiturasDo(owner.db, C.p.id)).toEqual([{ entidade: 'questionario', entidade_id: id, ator: C.userId, ip: '198.51.100.9' }]);
   });
 
+  it('E2-05: consultório em "só exportar" → fechado, como o suspenso (RN-527); a resposta é recusada e nada grava', async () => {
+    const C = await cenario();
+    const id = await envioDireto(app.db, C.T, C.p.id);
+    await owner.db.execute(sql`update tenants set assinatura_estado = 'so_exportar' where id = ${C.T.tenantId}`);
+    expect(await abrirParaResponder(C.ctx, id, { db: app.db })).toEqual({ estado: 'fechado' });
+    expect(await responderQuestionario(C.ctx, id, RESPOSTAS_OK, { db: app.db })).toEqual({ ok: false, estado: 'fechado' });
+    expect(await respostasNoBanco(id)).toBe(0);
+  });
+
   it('respondido: abrirParaResponder só diz o estado (sem leitura); "Suas respostas" devolve e grava um auditRead com o id', async () => {
     const C = await cenario();
     const id = await envioDireto(app.db, C.T, C.p.id);

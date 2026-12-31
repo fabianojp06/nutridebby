@@ -52,6 +52,7 @@ import {
   type MacrosPrescritos,
   type PlanoConteudoRow,
   type ValoresDaReferencia,
+  type TenantRow,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { enqueueEmail } from '@/email/queue';
@@ -1433,6 +1434,45 @@ async function lerAnexos(
   return arquivos;
 }
 
+/**
+ * E2-06 (rev.): o ZIP de um paciente (`dados.json`, `prontuario.pdf` e os anexos que cabem no teto), montado no contexto
+ * `worker` do tenant. Cada chamador grava do seu jeito: `gerarExportacao` por `salvarArquivo` (trava do paciente e cota) e
+ * a exportação completa do consultório na pasta dela. `escopo` padrão `equipe` (a exportação completa); `conferir` roda na
+ * transação da leitura, antes de montar os dados; `renderizar` e `limiteLaudosBytes` são trocados pelos testes.
+ */
+export async function zipDoPaciente(
+  db: Db,
+  tenant: Pick<TenantRow, 'id' | 'fuso' | 'nomeExibicao'>,
+  patientId: string,
+  deps: {
+    dataDir: string;
+    now: Date;
+    escopo?: EscopoExportacao;
+    conferir?: (tx: Tx) => Promise<void>;
+    renderizar?: typeof renderizarProntuario;
+    limiteLaudosBytes?: number;
+  },
+): Promise<Buffer> {
+  const ctx: TenantContext = { tenantId: tenant.id, role: 'worker' };
+  const { dados, laudos } = await withTenant(
+    ctx,
+    async (tx) => {
+      await deps.conferir?.(tx);
+      return montarDados(tx, patientId, deps.now, tenant.fuso, deps.escopo ?? 'equipe');
+    },
+    db,
+  );
+  const arquivosDosLaudos = await lerAnexos(dados, laudos, deps.dataDir, deps.limiteLaudosBytes ?? LIMITE_LAUDOS_BYTES, tenant.id);
+  const pdf = await (deps.renderizar ?? renderizarProntuario)(dados, tenant.nomeExibicao);
+  const zip = zipSync({
+    'dados.json': strToU8(JSON.stringify(dados, null, 2)),
+    'prontuario.pdf': new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.length),
+    // Laudo (PDF/JPEG/PNG) já vem comprimido: guardado sem recomprimir, para poupar CPU do worker
+    ...Object.fromEntries(Object.entries(arquivosDosLaudos).map(([nome, u8]) => [nome, [u8, { level: 0 }] as const])),
+  });
+  return Buffer.from(zip.buffer, zip.byteOffset, zip.length);
+}
+
 type DadosJob = { tenantId: string; exportId: string };
 type DepsJob = {
   db: Db;
@@ -1498,45 +1538,32 @@ export async function gerarExportacao(
   if (!pedido) return 'ignorada';
   try {
     const tenant = await buscarTenant(db, data.tenantId);
-    const { dados, laudos } = await withTenant(
-      ctx,
-      async (tx) => {
+    const zip = await zipDoPaciente(
+      db,
+      { id: data.tenantId, fuso: tenant?.fuso ?? 'America/Sao_Paulo', nomeExibicao: tenant?.nomeExibicao ?? 'NutriDeby' },
+      pedido.patientId,
+      {
+        dataDir: deps.dataDir,
+        now,
+        escopo: pedido.escopo as EscopoExportacao,
         // L-2 (achado 8 do /code-review): conferência barata antes de montar o PDF e o ZIP inteiros; a definitiva, com o
         // paciente travado, continua em antesDaReserva
-        if (pedido.escopo === 'titular') {
+        conferir: async (tx) => {
+          if (pedido.escopo !== 'titular') return;
           const [p] = await tx.select({ status: patients.status }).from(patients).where(eq(patients.id, pedido.patientId));
           if (p?.status !== 'ativo') throw new TitularSemAcessoError();
-        }
-        return montarDados(tx, pedido.patientId, now, tenant?.fuso ?? 'America/Sao_Paulo', pedido.escopo as EscopoExportacao);
+        },
+        renderizar: deps.renderizar,
+        limiteLaudosBytes: deps.limiteLaudosBytes,
       },
-      db,
     );
-    const arquivosDosLaudos = await lerAnexos(
-      dados,
-      laudos,
-      deps.dataDir,
-      deps.limiteLaudosBytes ?? LIMITE_LAUDOS_BYTES,
-      data.tenantId,
-    );
-    const pdf = await (deps.renderizar ?? renderizarProntuario)(
-      dados,
-      tenant?.nomeExibicao ?? 'NutriDeby',
-    );
-    const zip = zipSync({
-      'dados.json': strToU8(JSON.stringify(dados, null, 2)),
-      'prontuario.pdf': new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.length),
-      // Laudo (PDF/JPEG/PNG) já vem comprimido: guardado sem recomprimir, para poupar CPU do worker
-      ...Object.fromEntries(
-        Object.entries(arquivosDosLaudos).map(([nome, u8]) => [nome, [u8, { level: 0 }] as const]),
-      ),
-    });
     const boss = deps.boss ?? (await getBoss());
     const expiraEm = new Date(now.getTime() + EXPORTACAO_VALIDADE_MS);
     await salvarArquivo(
       ctx,
       {
         tipo: 'exportacao',
-        conteudo: Buffer.from(zip.buffer, zip.byteOffset, zip.length),
+        conteudo: zip,
         permitidos: ['zip'],
         naoBarrarPelaCota: true,
         patientId: pedido.patientId,

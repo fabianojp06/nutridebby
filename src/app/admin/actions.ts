@@ -6,15 +6,27 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getDb } from '@/db/client';
 import { emProducao, getEnv } from '@/env';
+import { configDoAsaas } from '@/modules/cobranca/asaas/config';
+import { MSG_COBRANCA } from '@/modules/cobranca/textos';
 import { requireUser } from '@/lib/session';
 import { ContaError, criarContaNutri, definirDocumentosLiberados, definirIaLiberada, IaProvisoriaError, reenviarConvite, type ErrosDeCampo } from '@/modules/plataforma/contas';
-import { definirAssinatura, ESTADOS_DA_ADMIN, type EstadoDaAdmin } from '@/modules/plataforma/assinatura';
+import { definirAssinatura, ESTADOS_DA_ADMIN, MANTER_A_SITUACAO, retomarCiclo, type EstadoDaAdmin } from '@/modules/plataforma/assinatura';
+import { definirBloqueio, definirConsultoriosDeTeste, definirNotaFiscal, ligarCobranca } from '@/modules/plataforma/cobranca';
 import { PLANOS, type Plano } from '@/modules/planos/catalogo';
 import { pausarIaNutri, retomarIaNutri } from '@/modules/plataforma/ia-nutri-pausa';
 import { ajustarCotaIa, ajustarCotaIaNutri, ajustarCotaWhatsapp, CotaIaAdminError, CotaWhatsappError, MSG_METRICAS, salvarMetricasBase } from '@/modules/plataforma/metricas';
 import { mensagemDoReinicio, Reiniciar2faError, reiniciarPeloAdmin } from '@/modules/plataforma/reiniciar-2fa';
 import { reativarConta, suspenderConta } from '@/modules/plataforma/suspensao';
 import { ContaNaoEncontradaError, MSG_CONTA_NAO_ENCONTRADA } from '@/modules/plataforma/tenant-status';
+import { MSG_ASSINATURA } from '@/modules/assinatura/textos';
+
+/** E2-08: o aviso da lista para cada recusa de `ligarCobranca` (a "já ligada" tem a data e cai no padrão). */
+const AVISO_DA_LIGACAO: Record<string, string> = {
+  [MSG_ASSINATURA.erroPagamentoIndisponivel]: 'cobranca_sem_pagamento',
+  [MSG_ASSINATURA.erroNenhumaIsenta]: 'cobranca_sem_isentas',
+  [MSG_COBRANCA.admin.ligarSoComProducao]: 'cobranca_so_producao',
+  [MSG_COBRANCA.admin.configureANota]: 'cobranca_sem_nota',
+};
 
 export type CriarContaState = { erros?: ErrosDeCampo; valores?: Record<string, string> };
 
@@ -118,24 +130,89 @@ export async function definirIaAction(tenantId: string, liberar: boolean): Promi
   revalidarAdmin();
 }
 
-/** Planos e Cobrança (E1-07): a admin marca situação e plano da conta (isenta, ativa, pausada). */
+/** Planos e Cobrança (E1-07): a admin marca situação e plano da conta (isenta, ativa, pausada; E2-09: ou "manter" a do ciclo). */
 export async function definirAssinaturaAction(tenantId: string, form: FormData): Promise<void> {
   const { user } = await requireUser(['admin'], '/admin');
   if (!uuid.safeParse(tenantId).success) redirect(NAO_ENCONTRADA);
   const estado = String(form.get('estado') ?? '');
   const plano = String(form.get('plano') ?? '');
-  if (!(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) redirect(paginaDaConta(tenantId, 'assinatura_invalida'));
+  if (estado !== MANTER_A_SITUACAO && !(ESTADOS_DA_ADMIN as readonly string[]).includes(estado)) redirect(paginaDaConta(tenantId, 'assinatura_invalida'));
   const r = await definirAssinatura(getDb(), {
     adminUserId: user.id,
     tenantId,
-    estado: estado as EstadoDaAdmin,
+    estado: estado as EstadoDaAdmin | typeof MANTER_A_SITUACAO,
     plano: (PLANOS as readonly string[]).includes(plano) ? (plano as Plano) : null,
   });
   if ('erro' in r) {
     if (r.erro === MSG_CONTA_NAO_ENCONTRADA) redirect(NAO_ENCONTRADA);
+    // E2-08: a recusa do Essencial (a página monta o texto com a contagem atual dos pacientes ativos)
+    if (r.codigo === 'essencial') redirect(paginaDaConta(tenantId, 'assinatura_essencial'));
     redirect(paginaDaConta(tenantId, 'assinatura_sem_plano'));
   }
   revalidarAdmin();
+}
+
+/** E2-08: retoma o ciclo da conta pausada (o estado e o dia de antes da pausa). */
+export async function retomarCicloAction(tenantId: string): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  if (!uuid.safeParse(tenantId).success) redirect(NAO_ENCONTRADA);
+  const r = await retomarCiclo(getDb(), { adminUserId: user.id, tenantId, agora: new Date() });
+  if ('erro' in r) redirect(r.erro === MSG_CONTA_NAO_ENCONTRADA ? NAO_ENCONTRADA : paginaDaConta(tenantId, 'retomar_sem_pausa'));
+  revalidarAdmin();
+  redirect(paginaDaConta(tenantId, 'ciclo_retomado'));
+}
+
+/**
+ * E2-08 (Decisão 3): liga a cobrança em lote. Volta para a lista com o aviso: os erros são o da cobrança já ligada, o do
+ * pagamento ainda indisponível (rev.) e o de nenhuma conta isenta pela admin (rev.).
+ */
+export async function ligarCobrancaAction(): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  // E3-09a: a ligação só vale com o Asaas de produção configurado (`prontoParaCobrar`) e a nota fiscal
+  const r = await ligarCobranca(getDb(), { adminUserId: user.id, agora: new Date() }, { asaas: configDoAsaas(getEnv()) });
+  revalidarAdmin();
+  if ('erro' in r) redirect(`/admin?aviso=${AVISO_DA_LIGACAO[r.erro] ?? 'cobranca_ja_ligada'}`);
+  redirect('/admin?aviso=cobranca_ligada');
+}
+
+/** E3-09a: liga ou desliga o bloqueio automático. O erro volta à lista com o texto da recusa (a data vem do módulo). */
+export async function definirBloqueioAction(ligado: boolean): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  const r = await definirBloqueio(getDb(), { adminUserId: user.id, ligado: ligado === true, agora: new Date() });
+  revalidarAdmin();
+  if ('erro' in r) redirect(`/admin?aviso=${r.erro === MSG_COBRANCA.admin.ligueACobranca ? 'bloqueio_sem_cobranca' : 'bloqueio_antes_da_semana'}`);
+  redirect(`/admin?aviso=${ligado ? 'bloqueio_ligado' : 'bloqueio_desligado'}`);
+}
+
+/** E3-09a: os dados fiscais da nota (formulário sem JS). A alíquota aceita vírgula ("2,5"). */
+export async function definirNotaFiscalAction(form: FormData): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  const aliquota = campo(form, 'aliquotaIss').trim().replace(',', '.');
+  const r = await definirNotaFiscal(getDb(), {
+    adminUserId: user.id,
+    servicoId: campo(form, 'servicoId'),
+    servicoCodigo: campo(form, 'servicoCodigo'),
+    servicoNome: campo(form, 'servicoNome'),
+    aliquotaIss: aliquota === '' ? Number.NaN : Number(aliquota),
+    descricao: campo(form, 'descricao'),
+  });
+  revalidarAdmin();
+  if ('erro' in r) redirect(`/admin?aviso=nota_${AVISO_DA_NOTA[r.erro] ?? 'invalida'}`);
+  redirect('/admin?aviso=nota_salva');
+}
+const AVISO_DA_NOTA: Record<string, string> = {
+  [MSG_COBRANCA.admin.notaAliquotaInvalida]: 'aliquota',
+  [MSG_COBRANCA.admin.notaNomeObrigatorio]: 'nome',
+  [MSG_COBRANCA.admin.notaDescricaoObrigatoria]: 'descricao',
+  [MSG_COBRANCA.admin.notaServicoObrigatorio]: 'servico',
+};
+
+/** E3-09a (Decisão 28): os consultórios de teste do sandbox (`<input type="checkbox" name="consultorio" value="{id}">`). */
+export async function definirConsultoriosDeTesteAction(form: FormData): Promise<void> {
+  const { user } = await requireUser(['admin'], '/admin');
+  const r = await definirConsultoriosDeTeste(getDb(), { adminUserId: user.id, tenantIds: form.getAll('consultorio').map(String) });
+  revalidarAdmin();
+  redirect(`/admin?aviso=${'erro' in r ? 'teste_inexistente' : 'teste_salvo'}`);
 }
 
 export type CotaState = { erro?: string; ok?: boolean };

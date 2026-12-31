@@ -27,6 +27,13 @@ const baseURL = process.env.APP_URL ?? (process.env.CI ? 'http://localhost:3000'
 const googlePorta = process.env.GOOGLE_FALSO_PORTA ?? '4599';
 const GOOGLE_DO_E2E = { GOOGLE_OAUTH_CLIENT_ID: 'e2e', GOOGLE_OAUTH_CLIENT_SECRET: 'e2e-segredo', GOOGLE_BASE_TESTE: `http://127.0.0.1:${googlePorta}`, GOOGLE_FALSO_PORTA: googlePorta };
 
+// Entrega 3 (E3-01): o "Asaas" falso do E2E (e2e/asaas-falso.ts, o simulador em HTTP) e as variáveis que apontam o app e o worker
+// para ele. A chave e o token são só de teste (nenhuma credencial do Asaas existe aqui); `ASAAS_BASE_TESTE` é recusada em produção.
+// O token do webhook é só do app; o falso o usa para mandar o webhook de `/teste/pagar`.
+const asaasPorta = process.env.ASAAS_FALSO_PORTA ?? '4598';
+const ASAAS_DO_E2E = { ASAAS_AMBIENTE: 'sandbox', ASAAS_API_KEY: '$aact_hmlg_e2e-do-nutrideby-sem-valor-real', ASAAS_BASE_TESTE: `http://127.0.0.1:${asaasPorta}/v3` };
+const ASAAS_WEBHOOK_TOKEN_DO_E2E = 'e2e-token-do-webhook-do-asaas-com-mais-de-32-caracteres';
+
 // SUS-117: os specs do portal do paciente que rodam também no WebKit (Safari do iPhone). Lista explícita, por arquivo:
 // entra o spec cujo assunto é o portal (entrar, Hoje, diário, plano, PWA e offline); os do painel ficam só no Chromium.
 // Fora, de propósito: `lembretes.spec.ts` (3 dos 4 testes são o axe do painel, com o tema da conta da nutricionista),
@@ -81,14 +88,14 @@ export default defineConfig({
       // Plano 14A (A-D4): retenção zero só no E2E/dev, com o sandbox (também no worker, abaixo: app e worker iguais)
       // IA_PROVEDOR=sandbox aqui também (R9, manual técnico 10.10): fora do CI, o .env.local não traz a IA — sem ela, a IA Nutri
       // fica `ausente` e /p/plano/ia/autorizar volta ao plano (o beforeAll do acessibilidade e do acessibilidade-painel)
-      env: { SESSAO_TESTE_MS: '60000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
+      env: { SESSAO_TESTE_MS: '60000', IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E, ...ASAAS_DO_E2E, ASAAS_WEBHOOK_TOKEN: ASAAS_WEBHOOK_TOKEN_DO_E2E },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
       // e-mails (Mailpit) são enviados pelo worker
       command: 'pnpm worker',
-      env: { IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E },
+      env: { IA_PROVEDOR: 'sandbox', IA_RETENCAO_ZERO: '1', ...GOOGLE_DO_E2E, ...ASAAS_DO_E2E },
       wait: { stdout: /worker iniciado/ },
       reuseExistingServer: false,
       timeout: 60_000,
@@ -99,6 +106,20 @@ export default defineConfig({
       command: 'node_modules/.bin/tsx e2e/google-falso.ts',
       env: { GOOGLE_FALSO_PORTA: googlePorta },
       url: `http://127.0.0.1:${googlePorta}/teste/estado`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+    },
+    {
+      // Entrega 3 (E3-01): o Asaas falso, em memória; `/teste/pagar/{id}` manda o webhook ao app com o token do E2E
+      command: 'node_modules/.bin/tsx e2e/asaas-falso.ts',
+      env: {
+        ASAAS_FALSO_PORTA: asaasPorta,
+        ASAAS_API_KEY: ASAAS_DO_E2E.ASAAS_API_KEY,
+        ASAAS_WEBHOOK_TOKEN: ASAAS_WEBHOOK_TOKEN_DO_E2E,
+        ASAAS_WEBHOOK_URL: `${baseURL}/api/webhooks/asaas`,
+      },
+      url: `http://127.0.0.1:${asaasPorta}/teste/estado`,
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },

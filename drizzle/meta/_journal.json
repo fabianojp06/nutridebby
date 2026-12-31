@@ -1198,6 +1198,34 @@
       "when": 1798587941327,
       "tag": "0170_planos_gatilhos",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798634201426,
+      "tag": "0171_perpetual_multiple_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798634209679,
+      "tag": "0172_assinatura_motor",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798651147917,
+      "tag": "0173_shocking_callisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798651157986,
+      "tag": "0174_cobranca_asaas",
+      "breakpoints": true
     }
   ]
 }

@@ -103,9 +103,17 @@ describe('plano e assinatura em tenants', () => {
     await nutri(sql`update tenants set plano = plano where id = ${A.tenantId}`); // UPDATE sem mudança passa
   });
 
-  it('o worker e o contexto vazio mudam a assinatura', async () => {
+  // E2-01 (0172): o worker só com o marcador local do motor (o caso sem marcador está em assinatura-banco.test.ts)
+  it('o worker (com o marcador do motor) e o contexto vazio mudam a assinatura', async () => {
     const A = await novoTenant(app.db);
-    await withTenant({ tenantId: A.tenantId, role: 'worker' }, (tx) => tx.execute(sql`update tenants set assinatura_estado = 'pausada' where id = ${A.tenantId}`), app.db);
+    await withTenant(
+      { tenantId: A.tenantId, role: 'worker' },
+      async (tx) => {
+        await tx.execute(sql`select set_config('app.assinatura_motor', 'on', true)`);
+        await tx.execute(sql`update tenants set assinatura_estado = 'pausada' where id = ${A.tenantId}`);
+      },
+      app.db,
+    );
     await assinatura(A.tenantId, 'ativa', 'consultorio');
     const r = (await app.db.execute(sql`select plano, assinatura_estado from tenants where id = ${A.tenantId}`)).rows[0];
     expect(r).toEqual({ plano: 'consultorio', assinatura_estado: 'ativa' });

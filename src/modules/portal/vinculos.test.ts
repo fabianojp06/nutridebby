@@ -69,6 +69,28 @@ describe('vínculos da conta (D2, §3, RN-08)', () => {
     expect((await vinculosDaConta(userId, { db: app.db }))[0].tenantStatus).toBe('suspensa');
   });
 
+  it('E2-05: consultório em "só exportar" ou encerrado volta como suspenso; o outro, aberto, continua ativa (Review Focus 3)', async () => {
+    const A = await novoTenant(app.db, 'Ana Exporta');
+    const B = await novoTenant(app.db, 'Bia Aberta');
+    const C = await novoTenant(app.db, 'Cida Encerrada');
+    const { userId } = await pacienteComConta(app.db, A);
+    await pacienteComConta(app.db, B, { userId });
+    await pacienteComConta(app.db, C, { userId });
+    await app.db.update(tenants).set({ assinaturaEstado: 'so_exportar' }).where(eq(tenants.id, A.tenantId));
+    await app.db.update(tenants).set({ assinaturaEstado: 'encerrada' }).where(eq(tenants.id, C.tenantId));
+    const v = await vinculosDaConta(userId, { db: app.db });
+    expect(v.map((x) => [x.nomeNutri, x.tenantStatus])).toEqual([
+      ['Ana Exporta', 'suspensa'],
+      ['Bia Aberta', 'ativa'],
+      ['Cida Encerrada', 'suspensa'],
+    ]);
+    expect((await vinculosComConsultorio(userId, app.db)).map((c) => c.vinculo)).toEqual(v);
+    // com o cookie no consultório em só exportar, a escolha não o aceita: entra o aberto só se for o único ativo pedido
+    expect(escolherVinculo(v, A.tenantId)).toEqual({ tipo: 'escolher' });
+    expect(escolherVinculo(v, B.tenantId)).toEqual({ tipo: 'ok', vinculo: v[1] });
+    expect(escolherVinculo([v[0]], A.tenantId)).toEqual({ tipo: 'suspensa' });
+  });
+
   it('escolherVinculo: 0 → sem acesso; 1 → entra; 2+ → o do cookie, se ainda for vínculo; senão escolher', () => {
     const a: Vinculo = { tenantId: '00000000-0000-4000-8000-00000000000a', patientId: '00000000-0000-4000-8000-0000000000a1', nomeNutri: 'A', tenantStatus: 'ativa' };
     const b: Vinculo = { ...a, tenantId: '00000000-0000-4000-8000-00000000000b', patientId: '00000000-0000-4000-8000-0000000000b1', nomeNutri: 'B' };

@@ -2419,3 +2419,76 @@ describe('Spec 25 v0.5 (CH-D85): app_audit_ler_na_janela com dono NOBYPASSRLS', 
     expect(await linhas(S.t, S.m)).toEqual([]);
   });
 });
+
+/**
+ * Planos e Cobrança E2-01 (0172): app_pacientes_ativos_do_tenant com o dono NOBYPASSRLS, como em produção — a RLS (FORCE)
+ * vale também dentro dela, então só a troca para o `worker` do tenant pedido deixa a contagem enxergar `patients`. Conta só
+ * os ativos do consultório pedido, no contexto vazio (admin) e no worker de outro consultório, e devolve o contexto.
+ */
+describe('Planos e Cobrança E2-01: app_pacientes_ativos_do_tenant com dono NOBYPASSRLS', () => {
+  const novoTenant = async () =>
+    (await app.query(`insert into tenants (slug, nome_exibicao) values ($1, 'E2') returning id`, [`e2-${randomUUID().slice(0, 8)}`])).rows[0].id as string;
+  /** Transação com o contexto dado; `tenant` vazio e `role` vazio = contexto da admin. */
+  const em = async <R>(tenant: string, role: string, fn: (c: PoolClient) => Promise<R>): Promise<R> => {
+    const c = await app.connect();
+    try {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true), set_config('app.role', $2, true), set_config('app.user_id', $3, true)`, [
+        tenant,
+        role,
+        role === 'nutri' ? randomUUID() : '',
+      ]);
+      const r = await fn(c);
+      await c.query('commit');
+      return r;
+    } catch (e) {
+      await c.query('rollback').catch(() => undefined);
+      throw e;
+    } finally {
+      c.release();
+    }
+  };
+  const pacientes = (t: string, n: number, status: string) =>
+    em(t, 'worker', (c) =>
+      c.query(
+        `insert into patients (tenant_id, nome, data_nascimento, sexo, email, status)
+           select $1, 'Pac ' || g, '1990-01-01', 'F', 'e2-' || g || '-' || $3 || '@ex.dev', $2 from generate_series(1, $4::int) g`,
+        [t, status, randomUUID().slice(0, 8), n],
+      ),
+    );
+  const contexto = `select current_setting('app.tenant_id', true) as t, current_setting('app.role', true) as r`;
+
+  it('é SECURITY DEFINER do migrator, com search_path fixo, sem EXECUTE para PUBLIC e com EXECUTE para o app', async () => {
+    const { rows } = await owner.query(
+      `select pg_get_userbyid(p.proowner) as dono, p.prosecdef as definer, p.proconfig as config,
+              exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as publico,
+              has_function_privilege('nutri_app_role', p.oid, 'EXECUTE') as app
+         from pg_proc p where p.proname = 'app_pacientes_ativos_do_tenant'`,
+    );
+    expect(rows).toEqual([{ dono: 'nutri_owner', definer: true, config: ['search_path=public, pg_temp'], publico: false, app: true }]);
+  });
+
+  it('conta só os ativos do tenant pedido (admin e worker de outro consultório), devolve o contexto e recusa nutri e publico', async () => {
+    const A = await novoTenant();
+    const B = await novoTenant();
+    await pacientes(A, 3, 'ativo');
+    await pacientes(A, 2, 'arquivado');
+    await pacientes(B, 4, 'ativo');
+    const contar = 'select app_pacientes_ativos_do_tenant($1) as n';
+    expect(await em('', '', async (c) => ({ n: (await c.query(contar, [A])).rows[0].n, ctx: (await c.query(contexto)).rows[0] }))).toEqual({ n: 3, ctx: { t: '', r: '' } });
+    expect(await em(B, 'worker', async (c) => ({ n: (await c.query(contar, [A])).rows[0].n, ctx: (await c.query(contexto)).rows[0] }))).toEqual({ n: 3, ctx: { t: B, r: 'worker' } });
+    for (const role of ['nutri', 'publico', 'recepcao', 'paciente']) {
+      await expect(em(A, role, (c) => c.query(contar, [A])), role).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it('a admin não põe no Essencial o consultório com 31 ativos (P0001) e põe o com 30', async () => {
+    const A = await novoTenant();
+    const B = await novoTenant();
+    await pacientes(A, 31, 'ativo');
+    await pacientes(B, 30, 'ativo');
+    const essencial = `update tenants set assinatura_estado = 'ativa', plano = 'essencial' where id = $1`;
+    await expect(app.query(essencial, [A])).rejects.toMatchObject({ code: 'P0001' });
+    await expect(app.query(essencial, [B])).resolves.toMatchObject({ rowCount: 1 });
+  });
+});

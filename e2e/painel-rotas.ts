@@ -206,3 +206,10 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   // Planos e Cobrança (E1-06): a tela "Plano e cobrança" (hub Configurações); o consultório do E2E é isento
   '/painel/configuracoes/plano': () => '/painel/configuracoes/plano',
 };
+
+/**
+ * As telas de /conta que seguem o tema da conta (fora do /painel e da guarda rotas-axe.test.ts, que só lê src/app/painel):
+ * a Segurança (D17), a exportação completa (E2-06) e, desde a E3-03, "Plano e cobrança" (`/conta/pagamento`; no E2E, o
+ * Asaas falso em sandbox, e o consultório do E2E é isento: a tela mostra a frase da isenta).
+ */
+export const ROTAS_DA_CONTA = ['/conta/seguranca', '/conta/exportacao-completa', '/conta/pagamento'] as const;

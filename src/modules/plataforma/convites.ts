@@ -6,6 +6,7 @@ import { COLUNAS_DA_ASSINATURA, podeUsar } from '@/modules/planos/recursos';
 import { randomToken, sha256 } from '@/lib/crypto';
 import { validatePasswordPolicy } from '@/lib/password-policy';
 import { commonPasswords, hashPassword } from '@/lib/password.server';
+import { entrarEmTesteSeLigada } from './cobranca';
 import { DPA_NAO_ACEITO, registrarAceiteDpa } from './dpa';
 import { urlDoApp } from '@/lib/url-do-app';
 import { MSG_EQUIPE } from './equipe-textos';
@@ -153,6 +154,8 @@ export async function aceitarConvite(
       await registrarAceiteDoSigilo(tx, { userId: antes.userId, tenantId: u.tenantId, ip: input.ip, now });
     } else {
       await registrarAceiteDpa(tx, { userId: antes.userId, tenantId: u.tenantId, ip: input.ip, now });
+      // Planos e Cobrança, E2-08 (Decisão 4): com a cobrança ligada, a conta nova entra em teste no aceite do DPA
+      await entrarEmTesteSeLigada(tx, u.tenantId, now);
     }
     return { email: u.email };
   });

@@ -9,7 +9,8 @@ import { vencerSolicitacoes } from '@/modules/agenda/solicitacoes';
 import { elegivel } from '@/modules/agenda/aniversarios';
 import { diaDoAniversario } from '@/modules/agenda/calendario';
 import { partesNoFuso } from '@/modules/agenda/fuso';
-import { buscarTenant, getTenantStatus, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
+import { acessoDoConsultorio } from '@/modules/assinatura/acesso';
+import { buscarTenant, getAcessoDoConsultorio, listarTenantsParaVarredura } from '@/modules/plataforma/tenant-status';
 import { adiarLembrete, ANTECEDENCIA_MS, emHorarioSilencioso, fallbackPorEmail, ignorarPendentesDoTenant, lembreteFazSentido } from './agendar';
 import { emailDaNotificacao, pushDaNotificacao, textoWhatsapp } from './mensagens';
 import type { ProvedorPush } from './push';
@@ -310,7 +311,8 @@ async function reservar(ctx: TenantContext, tenant: TenantRow, deps: DepsEnvio, 
     async (tx) => {
       // RN-15: relido sob trava — uma suspensão confirmada depois da leitura do tenant (processarTenant) não deixa nada
       // sair; o que ficou pendente vira "tenant_suspenso" no job "suspenso" ou na próxima volta
-      if ((await getTenantStatus(tx, tenant.id, { aguardarSuspensao: true })) !== 'ativa') return [];
+      // E2-05: nem com o consultório fora de uso (só exportar, encerrada), relido sob a mesma trava
+      if ((await getAcessoDoConsultorio(tx, tenant.id, { aguardarSuspensao: true })) !== 'aberto') return [];
       await segurarAtrasados(tx, tenant, agora);
       const devidas: Devidas = async (canais, max, tipos) =>
         max <= 0
@@ -498,6 +500,9 @@ async function processarTenant(tenantId: string, deps: DepsEnvio, limite: number
     await ignorarPendentesDoTenant(deps.db, tenantId, agora); // RN-15 / US-004
     return 0;
   }
+  // E2-05: em "só exportar" (ou encerrada) nada sai, mas o pendente fica pendente (sem "tenant_suspenso"): se o pagamento
+  // reabrir a conta, o que ainda faz sentido sai e o vencido vira "prazo_passado" em segurarAtrasados
+  if (acessoDoConsultorio(tenant) !== 'aberto') return 0;
   const ctx: TenantContext = { tenantId, role: 'worker' };
   await destravar(ctx, deps, agora);
   const lote = await reservar(ctx, tenant, deps, agora, limite);
