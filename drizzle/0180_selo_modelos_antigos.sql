@@ -9,6 +9,8 @@
 -- trava exclusiva em audit_log) e a RLS garante o isolamento; o filtro de tenant nas junções fica. O gatilho
 -- audit_row_change fica LIGADO (regra 8): uma linha "alterar" por linha marcada, ator nulo = Sistema. Todos os consultórios,
 -- inclusive suspensos e encerrados (a marca é obrigação de transparência).
+-- O plano publicado ou arquivado que ELA marca e que já tem PDF (ou um pedido em andamento, que um worker antigo pode gerar
+-- sem o selo) ganha pdf_refazer = 3: o worker novo gera outro PDF depois do deploy (fila refazer-plano-pdf).
 DO $$
 DECLARE
   t record;
@@ -26,7 +28,8 @@ BEGIN
     )
     UPDATE meal_plans m
        SET com_apoio_ia = m.com_apoio_ia OR m.is_template,
-           ia_origem_em = CASE WHEN m.is_template THEN m.ia_origem_em ELSE coalesce(m.ia_origem_em, m.created_at) END
+           ia_origem_em = CASE WHEN m.is_template THEN m.ia_origem_em ELSE coalesce(m.ia_origem_em, m.created_at) END,
+           pdf_refazer = CASE WHEN m.status IN ('publicado', 'arquivado') AND m.pdf_status IN ('pronto', 'pendente') THEN 3 END
       FROM alcancados a
      WHERE m.tenant_id = a.tenant_id AND m.id = a.id
        AND ((m.is_template AND NOT m.com_apoio_ia AND m.ia_geracao_id IS NULL) OR (NOT m.is_template AND m.ia_origem_em IS NULL));

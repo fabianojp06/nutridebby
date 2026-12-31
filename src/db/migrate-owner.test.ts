@@ -2552,7 +2552,7 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
     return em(t, async (q) => {
       const paciente = async () =>
         (await q(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, 'Fictício', '1990-01-01', 'F', $2) returning id`, [t, `${randomUUID()}@selo.dev`]))[0].id as string;
-      const plano = async (o: { paciente?: string; origem?: string | null; status?: string; versao?: number; ia?: string } = {}) => {
+      const plano = async (o: { paciente?: string; origem?: string | null; status?: string; versao?: number; ia?: string; pdfStatus?: string | null } = {}) => {
         const pid = o.paciente ?? (await paciente());
         const status = o.status ?? 'rascunho';
         const pdf = status === 'rascunho' ? null : `${t}/plano_pdf/${randomUUID()}.pdf`;
@@ -2560,7 +2560,7 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
         const [m] = await q(
           `insert into meal_plans (tenant_id, patient_id, titulo, origem_plan_id, status, versao, revisao, ia_origem_em, pdf_status, pdf_path, pdf_pedido_em, publicado_em, created_at, updated_at)
            values ($1, $2, 'Plano', $3, $4, $5, 3, $6, $7, $8, $9, $9, '2026-05-01T12:00Z', '2026-05-02T12:00Z') returning id`,
-          [t, pid, o.origem ?? null, status, o.versao ?? 1, o.ia ?? null, pdf ? 'pronto' : null, pdf, pdf ? '2026-05-02T12:00Z' : null],
+          [t, pid, o.origem ?? null, status, o.versao ?? 1, o.ia ?? null, o.pdfStatus !== undefined ? o.pdfStatus : pdf ? 'pronto' : null, pdf, pdf ? '2026-05-02T12:00Z' : null],
         );
         return { id: m.id as string, paciente: pid };
       };
@@ -2582,6 +2582,10 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
       const copiaDaIa = await modelo(modeloDaIa);
       const daCopiaDaIa = await plano({ origem: copiaDaIa, status: 'publicado' });
       const salvoDoPaciente = await modelo(arquivado.id);
+      // PDF por fazer: o 'pendente' entra (um worker antigo pode estar gerando sem o selo); 'falhou' e sem pedido, não
+      const pendente = await plano({ origem: modeloDaIa, status: 'publicado', pdfStatus: 'pendente' });
+      const falhou = await plano({ origem: modeloDaIa, status: 'publicado', pdfStatus: 'falhou' });
+      const semPedido = await plano({ origem: modeloDaIa, status: 'arquivado', pdfStatus: null });
       // quem já tinha a marca continua com a data que tinha
       const jaMarcado = await plano({ origem: modeloDaIa, ia: '2026-04-15T12:00Z' });
       // sem relação com IA
@@ -2605,13 +2609,14 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
         modeloDaIa,
         jaMarcado: jaMarcado.id,
         modelos: [salvo, copia, copiaDaCopia, copiaDaIa, salvoDoPaciente, modeloNoCiclo],
-        planos: [doSalvo, publicado, novaVersao, arquivado, daCopiaDaIa],
+        planos: [doSalvo, publicado, novaVersao, arquivado, daCopiaDaIa, pendente, falhou, semPedido],
+        refazer: [publicado.id, arquivado.id, daCopiaDaIa.id, pendente.id],
       };
     });
   }
 
   const retrato = (t: string) =>
-    em(t, (q) => q(`select id, is_template, status, com_apoio_ia, ia_origem_em, ia_geracao_id, revisao, created_at, updated_at, pdf_status, pdf_path, pdf_pedido_em from meal_plans order by id`));
+    em(t, (q) => q(`select id, is_template, status, com_apoio_ia, ia_origem_em, ia_geracao_id, revisao, created_at, updated_at, pdf_status, pdf_path, pdf_pedido_em, pdf_refazer from meal_plans order by id`));
 
   it('marca modelos e planos de paciente descendentes de plano com selo ou de modelo da IA, nos dois consultórios, sem tocar no resto; repetir não muda nada', async () => {
     const A = await consultorio('selo-a');
@@ -2642,6 +2647,7 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
         ...l,
         com_apoio_ia: c.modelos.includes(l.id as string) || (l.com_apoio_ia as boolean),
         ia_origem_em: planos.includes(l.id as string) ? l.created_at : l.ia_origem_em,
+        pdf_refazer: c.refazer.includes(l.id as string) ? 3 : null, // nunca o que já tinha a marca, rascunho ou modelo
       })));
       expect(d.find((l) => l.id === c.jaMarcado)!.ia_origem_em).toEqual(new Date('2026-04-15T12:00Z'));
     }
