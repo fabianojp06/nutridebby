@@ -77,7 +77,8 @@ test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros
   await nutri.getByRole('link', { name: 'Biblioteca NutriDeby', exact: true }).click();
   await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
   for (const t of [A, B, C]) await expect(nutri.getByRole('heading', { name: t })).toBeVisible();
-  const total = await titulos(nutri).count(); // os fictícios e os da carga (BB-14)
+  const todos = nutri.getByRole('link', { name: /^Ver prévia/ }); // os fictícios e os da carga (BB-14); `titulos` só vê os fictícios
+  const total = await todos.count();
   expect(total).toBeGreaterThan(3);
 
   await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('ficticio teste');
@@ -104,7 +105,7 @@ test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros
   await limpar.focus();
   await nutri.keyboard.press('Enter');
   await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
-  await expect(titulos(nutri)).toHaveCount(total);
+  await expect(todos).toHaveCount(total);
   await expect(quantidade).toHaveText(`${total} planos`);
   await expect(limpar).toBeFocused();
   await expect(nutri.getByLabel('Condição')).toHaveValue('');

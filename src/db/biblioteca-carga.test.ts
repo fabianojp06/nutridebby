@@ -19,27 +19,50 @@ describe('carga da Biblioteca NutriDeby (BB-14)', () => {
   let app: ReturnType<typeof makeDb> | undefined;
   afterAll(async () => { await app?.pool.end(); });
 
-  it('todo plano aprovado está no banco, com o hash, a versão e todas as refeições e itens aprovados', async () => {
+  it('todo plano aprovado está no banco como a nutricionista aprovou: textos, refeições, alimentos, gramas, medidas e trocas', async () => {
     expect(aprovados.length).toBeGreaterThanOrEqual(20);
-    const { rows } = await owner.pool.query(
-      `select p.codigo, p.hash, p.versao, p.energia_kcal, p.contem, p.orientacoes, p.retirado_em, count(distinct r.id)::int refeicoes, count(i.id)::int itens
-         from biblioteca_planos p join biblioteca_refeicoes r on r.plano_id = p.id join biblioteca_itens i on i.refeicao_id = r.id
-        group by p.id order by p.codigo`,
-    );
-    expect(rows).toEqual(
-      aprovados
-        .map((p) => ({
-          codigo: p.codigo, hash: p.aprovacao!.hash, versao: p.versao, energia_kcal: p.energiaKcal, contem: p.contem, orientacoes: p.orientacoes, retirado_em: null,
-          refeicoes: p.refeicoes.length, itens: p.refeicoes.flatMap((r) => r.itens.flatMap((i) => [i, ...i.substituicoes])).length,
-        }))
-        .sort((a, b) => (a.codigo < b.codigo ? -1 : 1)),
-    );
+    // `retirado_em` fica fora: retirar um plano (migration própria) não muda o que foi aprovado
+    const planos = (
+      await owner.pool.query(
+        `select id, codigo, tipo, titulo, descricao, objetivo, condicao, padrao, publico, energia_kcal, contem, orientacoes, fontes, versao, hash, revisado_por, crn, revisado_em::text
+           from biblioteca_planos order by codigo collate "C"`,
+      )
+    ).rows;
+    const itens = (
+      await owner.pool.query(
+        `select r.plano_id, r.ordem as refeicao, r.nome, to_char(r.horario, 'HH24:MI') as horario, r.observacao, f.fonte, f.fonte_ref, i.quantidade_g::float8 as gramas, i.medida, pr.ordem as troca_de, i.ordem
+           from biblioteca_refeicoes r join biblioteca_itens i on i.refeicao_id = r.id join foods f on f.id = i.food_id left join biblioteca_itens pr on pr.id = i.substitui_item_id
+          order by r.plano_id, r.ordem, i.ordem`,
+      )
+    ).rows;
+    const noBanco = planos.map(({ id, ...p }) => ({ ...p, itens: itens.filter((i) => i.plano_id === id).map(({ plano_id, ...i }) => (void plano_id, i)) }));
+
+    const esperado = [...aprovados]
+      .sort((a, b) => (a.codigo < b.codigo ? -1 : 1))
+      .map((p) => ({
+        codigo: p.codigo, tipo: p.tipo, titulo: p.titulo, descricao: p.descricao, objetivo: p.objetivo, condicao: p.condicao, padrao: p.padrao, publico: p.publico,
+        energia_kcal: p.energiaKcal, contem: p.contem, orientacoes: p.orientacoes, fontes: p.fontes, versao: p.versao,
+        hash: p.aprovacao!.hash, revisado_por: p.aprovacao!.por, crn: p.aprovacao!.crn, revisado_em: p.aprovacao!.em,
+        itens: p.refeicoes.flatMap((r, refeicao) => {
+          let ordem = 0;
+          return r.itens.flatMap((principal) => {
+            const daTroca = ordem;
+            return [principal, ...principal.substituicoes].map((i, k) => ({
+              refeicao, nome: r.nome, horario: r.horario, observacao: r.observacao, fonte: i.alimento.fonte, fonte_ref: String(i.alimento.ref),
+              gramas: i.gramas, medida: i.medida, troca_de: k === 0 ? null : daTroca, ordem: ordem++,
+            }));
+          });
+        }),
+      }));
+    expect(noBanco).toEqual(esperado);
   });
 
-  it('a biblioteca abre para a nutricionista com todos eles', async () => {
+  it('a biblioteca abre para a nutricionista com todos os que não foram retirados', async () => {
     app = makeDb(owner.appUrl);
+    const noAr = (await owner.pool.query('select codigo from biblioteca_planos where retirado_em is null')).rows.map((r) => r.codigo as string);
+    expect(noAr.length).toBeGreaterThan(0);
     expect(await bibliotecaAberta(app.db)).toBe(true);
-    expect((await buscarNaBiblioteca({}, {}, app.db)).length).toBe(aprovados.length);
+    expect((await buscarNaBiblioteca({}, {}, app.db)).map((p) => p.codigo).sort()).toEqual(noAr.sort());
   });
 
   it('as cargas repetidas, na ordem das migrations, deixam as mesmas linhas', async () => {
