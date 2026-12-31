@@ -74,6 +74,24 @@ describe('busca e prévia', () => {
     expect(await codigos({})).toEqual(['veg-1400', 'has-2000', 'has-1800']);
   });
 
+  it('empate em uso e título: a energia decide, mesmo com os códigos na ordem contrária', async () => {
+    await carregarBiblioteca(owner.pool, [variante('empate-a', { titulo: 'Empate', energiaKcal: 1900 }), variante('empate-z', { titulo: 'Empate', energiaKcal: 1500 })]);
+    expect(await codigos({ texto: 'empate' })).toEqual(['empate-z', 'empate-a']);
+    await owner.pool.query(`update biblioteca_planos set retirado_em = now() where codigo like 'empate-%'`);
+  });
+
+  it('prévia: o valor que a fonte não tem vem marcado, com a fonte, e não como zero medido', async () => {
+    const p = (await previaDaBiblioteca('has-1800', app.db))!;
+    const itens = p.refeicoes.flatMap((r) => r.itens.flatMap((i) => [i, ...i.substituicoes]));
+    for (const i of itens) {
+      expect(i.fonte).toMatch(/^(taco|usda)$/);
+      expect(i.semValor).toEqual((['kcal', 'proteinaG', 'carboidratoG', 'lipidioG', 'fibraG'] as const).filter((c) => i.porCem[c] === null));
+    }
+    // o leite do USDA e o óleo da TACO: há item com valor faltando na própria base
+    expect(itens.some((i) => i.semValor.length > 0)).toBe(true);
+    expect(new Set(itens.map((i) => i.fonte))).toEqual(new Set(['taco', 'usda']));
+  });
+
   it('com a meta do paciente, a energia mais próxima vem antes e nenhum plano some', async () => {
     expect(await codigos({}, { metaKcal: 1850 })).toEqual(['has-1800', 'has-2000', 'veg-1400']);
     expect(await codigos({}, { metaKcal: 1450 })).toEqual(['veg-1400', 'has-1800', 'has-2000']);

@@ -6,6 +6,7 @@ import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { bibliotecaItens, bibliotecaPlanos, bibliotecaRefeicoes, foods, type MedidaDoItem } from '@/db/schema';
 import { literal, palavrasDaBusca, type Nutrientes100 } from '@/modules/alimentos/busca';
+import type { Fonte } from '@/modules/alimentos/fontes';
 import { textoMedida } from '@/modules/alimentos/medidas-constantes';
 import { nutrientesDoItem, totalDoDia, totalDosItens, type ItemCalculo, type Nutrientes } from '@/modules/plano-alimentar/calculo';
 import { CONDICOES, OBJETIVOS, PADROES, type Alergenico, type Condicao, type Objetivo, type Padrao } from './ficha';
@@ -24,10 +25,13 @@ export type PlanoNaLista = {
 
 export type ItemDaPrevia = {
   nome: string;
+  fonte: Fonte;
   quantidadeG: number;
   medidaCaseiraTxt: string | null;
   porCem: Nutrientes100;
   totais: Nutrientes;
+  /** O que a fonte não informa: conta 0 nos totais e nunca aparece como valor medido (RN-02). */
+  semValor: (keyof Nutrientes)[];
 };
 export type RefeicaoDaPrevia = {
   nome: string;
@@ -107,7 +111,7 @@ export async function lerDaBiblioteca(db: Db | Tx, codigo: string) {
       plano: bibliotecaPlanos,
       refeicao: bibliotecaRefeicoes,
       item: bibliotecaItens,
-      alimento: { nome: foods.nome, kcal: foods.kcal, proteinaG: foods.proteinaG, carboidratoG: foods.carboidratoG, lipidioG: foods.lipidioG, fibraG: foods.fibraG },
+      alimento: { nome: foods.nome, fonte: foods.fonte, kcal: foods.kcal, proteinaG: foods.proteinaG, carboidratoG: foods.carboidratoG, lipidioG: foods.lipidioG, fibraG: foods.fibraG },
     })
     .from(bibliotecaPlanos)
     .innerJoin(bibliotecaRefeicoes, eq(bibliotecaRefeicoes.planoId, bibliotecaPlanos.id))
@@ -130,10 +134,9 @@ export async function previaDaBiblioteca(codigo: string, db: Db = getDb()): Prom
   const calculo = (itens: (typeof lido.refeicoes)[number]['itens']): ItemCalculo[] =>
     itens.map((i) => ({ id: i.id, quantidadeG: i.quantidadeG, porCem: i.alimento, substituiItemId: i.substituiItemId }));
   const item = (i: (typeof lido.refeicoes)[number]['itens'][number]): ItemDaPrevia => {
-    const { nome, ...porCem } = i.alimento;
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { nome, fonte, ...porCem } = i.alimento;
     const { semValor, ...totais } = nutrientesDoItem(porCem, i.quantidadeG);
-    return { nome, quantidadeG: i.quantidadeG, medidaCaseiraTxt: textoDaMedida(i.medida), porCem, totais };
+    return { nome, fonte: fonte as Fonte, quantidadeG: i.quantidadeG, medidaCaseiraTxt: textoDaMedida(i.medida), porCem, totais, semValor };
   };
   return {
     codigo: p.codigo,

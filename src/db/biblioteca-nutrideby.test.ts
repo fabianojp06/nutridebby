@@ -95,7 +95,7 @@ describe('conteúdo da biblioteca: a aplicação só lê', () => {
   });
 
   it('o alimento usado na biblioteca não se apaga', async () => {
-    await expect(owner.db.execute(sql`delete from foods where id = ${idTaco(53)}`)).rejects.toSatisfy((e: unknown) => ['23503', '23001'].includes(causa(e).code!));
+    await expect(owner.db.execute(sql`delete from foods where id = ${idTaco(53)}`)).rejects.toSatisfy(viola('biblioteca_itens_food_id_foods_id_fk'));
   });
 });
 

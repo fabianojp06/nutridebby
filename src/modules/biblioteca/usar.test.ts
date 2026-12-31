@@ -13,6 +13,7 @@ import { totalDoDia } from '@/modules/plano-alimentar/calculo';
 import { carregarPlano } from '@/modules/plano-alimentar/carregar';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { PlanoError } from '@/modules/plano-alimentar/erros';
+import { contextoDoPaciente } from '@/modules/plano-alimentar/meta';
 import { criarRascunho, salvarRascunho } from '@/modules/plano-alimentar/rascunho';
 import { previaDaBiblioteca } from './consulta';
 import { MSG_BIBLIOTECA } from './ficha';
@@ -85,11 +86,20 @@ describe('usar no paciente', () => {
     const p = await paciente();
     await salvarCalculo(T.ctx, T.tenant, p.id, { formula: 'mifflin', pesoKg: '90', alturaCm: '180', fator: '1,55' }, { db: app.db, now: new Date('2026-09-01T12:00:00Z') });
     const recente = await salvarCalculo(T.ctx, T.tenant, p.id, { formula: 'mifflin', pesoKg: '60', alturaCm: '165', fator: '1,55' }, { db: app.db });
+    const [oferecido] = (await contextoDoPaciente(T.ctx, p.id, FUSO, app.db)).calculos;
     const { id } = await usarNoPaciente(T.ctx, CODIGO, p.id, FUSO, deps);
-    expect(await carregarPlano(T.ctx, id, app.db)).toMatchObject({ energyCalcId: recente.id, metaKcal: expect.any(Number) });
-    const m = (await carregarPlano(T.ctx, id, app.db))!.metaKcal!;
-    expect(m).not.toBe(1320);
-    expect(m).toBeLessThan(2100);
+    expect(await carregarPlano(T.ctx, id, app.db)).toMatchObject({ energyCalcId: recente.id, metaKcal: oferecido.kcal });
+    expect(oferecido.kcal).not.toBe(1320);
+  });
+
+  it('com objetivo no cálculo, a meta é a energia para o objetivo, não o gasto total', async () => {
+    const p = await paciente();
+    const calculo = await salvarCalculo(T.ctx, T.tenant, p.id, { formula: 'mifflin', pesoKg: '60', alturaCm: '165', fator: '1,55', objetivo: { pesoDesejadoKg: '55', prazoDias: '90' } }, { db: app.db });
+    const [oferecido] = (await contextoDoPaciente(T.ctx, p.id, FUSO, app.db)).calculos;
+    expect(oferecido.kcal).toBe(calculo.objetivo);
+    expect(oferecido.kcal).not.toBe(calculo.get);
+    const { id } = await usarNoPaciente(T.ctx, CODIGO, p.id, FUSO, deps);
+    expect(await carregarPlano(T.ctx, id, app.db)).toMatchObject({ energyCalcId: calculo.id, metaKcal: oferecido.kcal });
   });
 
   it('com rascunho existente recusa e não conta', async () => {
@@ -148,6 +158,26 @@ describe('usar no paciente', () => {
     expect(await planosDe(p.id)).toEqual([]);
     expect(await modelos()).toBe(antes);
     expect(await usos('uso-retirado')).toEqual([]);
+  });
+
+  it('falha ao contar o uso desfaz a cópia: não fica rascunho nem modelo', async () => {
+    await carregarBiblioteca(owner.pool, [aprovadoComCodigo(comMedida(), 'uso-falha')]);
+    const p = await paciente();
+    const contar = async (tabela: string) => Number((await owner.pool.query(`select count(*)::int as n from ${tabela}`)).rows[0].n);
+    const antes = [await contar('meal_plans'), await contar('meals'), await contar('meal_items')];
+    await owner.pool.query(`create function falha_no_contador() returns trigger language plpgsql as $$ begin raise exception 'falha no contador'; end $$`);
+    await owner.pool.query(`create trigger falha_no_contador before insert on biblioteca_usos for each row execute function falha_no_contador()`);
+    try {
+      const falha = { cause: { message: 'falha no contador' } };
+      await expect(usarNoPaciente(T.ctx, 'uso-falha', p.id, FUSO, deps)).rejects.toMatchObject(falha);
+      await expect(copiarParaModelos(T.ctx, 'uso-falha', deps)).rejects.toMatchObject(falha);
+    } finally {
+      await owner.pool.query(`drop trigger falha_no_contador on biblioteca_usos`);
+      await owner.pool.query(`drop function falha_no_contador()`);
+    }
+    expect(await planosDe(p.id)).toEqual([]);
+    expect([await contar('meal_plans'), await contar('meals'), await contar('meal_items')]).toEqual(antes);
+    expect(await usos('uso-falha')).toEqual([]);
   });
 
   it('só a sessão nutri usa e copia', async () => {
