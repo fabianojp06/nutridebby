@@ -97,15 +97,20 @@ export function avaliarCriterios(p: PlanoConteudo, ficha: FichaDeCriterios, base
 export const faixaTexto = (c: Criterio): string =>
   [c.min === null ? null : `mínimo ${um(c.min)}`, c.max === null ? null : `máximo ${um(c.max)}`].filter(Boolean).join(', ') || 'sem limite';
 
+/** De "Alimentos preparados" não se sabe a receita: fora de vegetariano e vegano, sem exceção. */
+const naoVegetariano = (a: AlimentoDaBase) =>
+  a.deAnimalAbatido || a.grupo === 'Alimentos preparados' || !!a.alergenicos?.some((x) => x === 'peixe' || x === 'crustaceos');
+
 const incompativel: Record<Padrao, (a: AlimentoDaBase) => boolean> = {
   onivoro: () => false,
-  vegetariano: (a) => a.temCarne || !!a.alergenicos?.some((x) => x === 'peixe' || x === 'crustaceos'),
+  vegetariano: naoVegetariano,
   vegano: (a) =>
-    a.temCarne ||
+    naoVegetariano(a) ||
     a.grupo === 'Leite e derivados' ||
     a.grupo === 'Ovos e derivados' ||
     a.nome.startsWith('Mel,') ||
-    !!a.alergenicos?.some((x) => x === 'leite' || x === 'ovo' || x === 'peixe' || x === 'crustaceos'),
+    (a.micros.colesterol_mg ?? 0) > 0 ||
+    !!a.alergenicos?.some((x) => x === 'leite' || x === 'ovo'),
   sem_lactose: (a) => !!a.alergenicos?.includes('leite'),
   sem_gluten: (a) => !!a.alergenicos?.includes('gluten'),
 };
@@ -259,6 +264,9 @@ function sqlDoPlano(p: PlanoConteudo): string[] {
   ];
 }
 
+/** Primeira linha de toda carga: é por ela que se sabe se a biblioteca já foi carregada. */
+export const CABECALHO_DA_CARGA = '-- Gerado por `pnpm seed:biblioteca` a partir de conteudo/biblioteca/planos. Não editar.\n';
+
 /**
  * Migration de dados da biblioteca. Aqui: formato, código repetido e aprovação. As regras que dependem da ficha e das
  * tabelas (`conferirPlano`) rodam antes, no `seed:biblioteca`.
@@ -272,6 +280,5 @@ export function sqlSeedBiblioteca(planos: PlanoConteudo[]): string {
     if (!aprovacaoValida(p)) throw new Error(`${p.codigo}: sem aprovação válida (o conteúdo mudou ou não foi aprovado)`);
     if (i > 0 && ordenados[i - 1].codigo === p.codigo) throw new Error(`Código repetido: ${p.codigo}`);
   });
-  const cab = '-- Gerado por `pnpm seed:biblioteca` a partir de conteudo/biblioteca/planos. Não editar.\n';
-  return `${cab}${ordenados.flatMap((p) => sqlDoPlano(p)).join('\n--> statement-breakpoint\n')}\n`;
+  return `${CABECALHO_DA_CARGA}${ordenados.flatMap((p) => sqlDoPlano(p)).join('\n--> statement-breakpoint\n')}\n`;
 }

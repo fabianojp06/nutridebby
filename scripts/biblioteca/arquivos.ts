@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { montarBase, type BaseDeAlimentos } from '../../src/modules/biblioteca/base';
 import type { FichaDeCriterios, PlanoConteudo } from '../../src/modules/biblioteca/ficha';
 import { errosDeFormato, schemaFicha, schemaPlano } from '../../src/modules/biblioteca/formato';
+import type { Arquivo } from '../../src/modules/biblioteca/selecao';
 
 const PASTA = 'conteudo/biblioteca';
 
@@ -24,8 +25,13 @@ export function lerBase(): BaseDeAlimentos {
   });
 }
 
-/** `conteudo` é nulo quando o formato está errado. O nome do arquivo é o código do plano ou o tipo da ficha. */
-export type Arquivo<T> = { arquivo: string; conteudo: T | null; erros: string[] };
+/** As migrations do Drizzle, para saber se já houve carga. */
+export const lerMigrations = () =>
+  readdirSync('drizzle')
+    .filter((f) => f.endsWith('.sql'))
+    .map((f) => ({ arquivo: `drizzle/${f}`, conteudo: readFileSync(`drizzle/${f}`, 'utf8') }));
+
+/** O nome do arquivo é o código do plano ou o tipo da ficha. */
 
 function lerPasta<T>(pasta: string, schema: typeof schemaPlano | typeof schemaFicha, campo: 'codigo' | 'tipo'): Arquivo<T>[] {
   const dir = `${PASTA}/${pasta}`;

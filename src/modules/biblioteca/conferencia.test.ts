@@ -77,6 +77,47 @@ describe('conferirPlano', () => {
     expect(conferirPlano(p, fichaFicticia(), b).erros.join('\n')).toMatch(/vegano.*Feijoada/);
   });
 
+  const comNoMapaVazio = (ref: number, padrao: 'vegetariano' | 'vegano') => {
+    const textos = lerTextosDaBase();
+    const b = montarBase({ ...textos, alergenicos: { ...textos.alergenicos, [`taco:${ref}`]: [] } });
+    const p = com((x) => {
+      x.padrao = padrao;
+      x.refeicoes[1].itens.push(item(taco(ref, 20)));
+    }, planoFicticioB());
+    return conferirPlano(p, fichaFicticia(), b)
+      .erros.filter((e) => e.includes('incompatível'))
+      .join('\n');
+  };
+
+  it.each([
+    ['maria mole (gelatina)', 504, 'Maria mole'],
+    ['maria mole com coco', 505, 'Maria mole, coco queimado'],
+    ['acarajé (camarão seco)', 525, 'Acarajé'],
+    ['baião de dois', 527, 'Baião de dois'],
+    ['pastel de carne, fora do grupo de carnes', 55, 'Pastel, de carne'],
+    ['macarrão instantâneo (tempero pronto)', 39, 'Macarrão, instantâneo'],
+    ['prato preparado só de legumes: receita desconhecida', 546, 'Salada, de legumes, cozida'],
+  ])('vegetariano e vegano recusam %s mesmo sem alergênico no mapa', (_, ref, nome) => {
+    expect(comNoMapaVazio(ref, 'vegetariano')).toContain(nome);
+    expect(comNoMapaVazio(ref, 'vegano')).toContain(nome);
+  });
+
+  it.each([
+    [41, 'Macarrão, trigo, cru, com ovos'],
+    [140, 'Pão, de queijo'],
+  ])('vegano recusa alimento com colesterol na tabela, mesmo sem alergênico no mapa (%i)', (ref, nome) => {
+    expect(comNoMapaVazio(ref, 'vegano')).toContain(nome);
+    expect(comNoMapaVazio(ref, 'vegetariano')).toBe('');
+  });
+
+  it('pescado no mapa sem "peixe" nem "crustaceos" é erro na montagem da base', () => {
+    const textos = lerTextosDaBase();
+    const montar = (lista: string[]) => () => montarBase({ ...textos, alergenicos: { ...textos.alergenicos, 'taco:317': lista } });
+    expect(montar([])).toThrow(/taco:317.*peixe.*crustaceos/);
+    expect(montar(['leite'])).toThrow(/taco:317/);
+    expect(montar(['crustaceos'])).not.toThrow();
+  });
+
   it('alimento ausente do mapa de alergênicos é erro', () => {
     expect(erros(noAlmoco(taco(4, 10)))).toContain('alergenicos.json');
   });
@@ -194,6 +235,31 @@ describe('sqlSeedBiblioteca', () => {
     expect(sql).toContain('--> statement-breakpoint');
     // nome e CRN de quem aprovou vão para a tabela; a substituição aponta para o principal
     expect(sql).toContain("'Pessoa Fictícia de Teste'");
+  });
+
+  it('a linha da substituição leva o id do principal, e os DELETEs vêm antes dos INSERTs', () => {
+    const sql = sqlSeedBiblioteca([aprovar(planoFicticioA())]);
+    // primeira refeição: pão (principal) e banana (substituição dele)
+    const linha = (ordem: number, ref: number) => sql.match(new RegExp(`\\('([0-9a-f-]{36})', '[0-9a-f-]{36}', ${ordem}, '${idTaco(ref)}', [^\\n]*, (NULL|'[0-9a-f-]{36}')\\)`))!;
+    const [, idPrincipal, doPrincipal] = linha(0, 53);
+    const [, , daSubstituicao] = linha(1, 182);
+    expect(doPrincipal).toBe('NULL');
+    expect(daSubstituicao).toBe(`'${idPrincipal}'`);
+
+    const pos = (t: string) => sql.indexOf(t);
+    const ultimoDelete = Math.max(pos('DELETE FROM "biblioteca_itens"'), pos('DELETE FROM "biblioteca_refeicoes"'));
+    expect(pos('DELETE FROM "biblioteca_itens"')).toBeGreaterThan(-1);
+    expect(pos('DELETE FROM "biblioteca_itens"')).toBeLessThan(pos('DELETE FROM "biblioteca_refeicoes"'));
+    expect(ultimoDelete).toBeLessThan(pos('INSERT INTO "biblioteca_refeicoes"'));
+    expect(ultimoDelete).toBeLessThan(pos('INSERT INTO "biblioteca_itens"'));
+  });
+
+  it.each(['por', 'crn'] as const)('recusa marcador do migrator e NUL em aprovacao.%s', (campo) => {
+    for (const ruim of ['a\n--> statement-breakpoint\nb', 'a\0b']) {
+      const p = aprovar(planoFicticioA());
+      p.aprovacao![campo] = ruim;
+      expect(() => sqlSeedBiblioteca([p])).toThrow(`aprovacao.${campo}`);
+    }
   });
 
   it('escapa aspas e recusa o marcador de instrução do migrator', () => {

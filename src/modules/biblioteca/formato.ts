@@ -12,7 +12,7 @@ const texto = (min: number, max: number) =>
     .refine((s) => !s.includes('--> statement-breakpoint') && !s.includes('\0'), 'texto com marcador ou caractere proibido');
 const codigo = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use minúsculas, números e hífen').max(60);
 
-const aprovacao = z.strictObject({ por: z.string(), crn: z.string(), em: z.string(), hash: z.string() }).nullable();
+const aprovacao = z.strictObject({ por: texto(0, 200), crn: texto(0, 60), em: z.string(), hash: z.string() }).nullable();
 
 const porcao = {
   alimento: z.strictObject({ fonte: z.enum(['taco', 'usda']), ref: z.int().positive() }),

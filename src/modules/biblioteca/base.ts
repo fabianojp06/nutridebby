@@ -10,14 +10,16 @@ import { ALERGENICOS, type Alergenico, type Alimento } from './ficha';
 export const LEITES_USDA = [171265, 171269] as const;
 
 /**
- * Pratos e produtos da TACO com carne, peixe ou derivado de animal abatido fora dos grupos "Carnes" e "Pescados": o grupo
- * sozinho deixaria uma feijoada passar num plano vegetariano.
+ * Alimentos da TACO de origem animal (ou com tempero pronto que a tabela não detalha) fora dos grupos "Carnes" e
+ * "Pescados". Os de "Alimentos preparados" não entram aqui: a receita é desconhecida e o grupo inteiro é recusado em
+ * plano vegetariano e vegano.
  */
-const COM_CARNE_FORA_DO_GRUPO = new Set([
+const DE_ANIMAL_FORA_DO_GRUPO = new Set([
+  39, // macarrão instantâneo (sachê de tempero)
   55, 56, // pastel de carne
-  502, 515, // geleia de mocotó, gelatina
-  526, 528, 529, 531, 532, 534, 535, 536, 537, 538, 540, 541, 542, 543, 544, 547, 548, 550, 553, 554, 555, 556,
-  539, // feijão tropeiro
+  502, // geleia de mocotó
+  504, 505, // maria mole (gelatina)
+  515, // gelatina
 ]);
 
 export type AlimentoDaBase = {
@@ -26,11 +28,12 @@ export type AlimentoDaBase = {
   grupo: string;
   porCem: Nutrientes100;
   /** `null`/ausente = sem valor na tabela (a TACO não tem gordura saturada). */
-  micros: { sodio_mg: number | null; gordura_saturada_g: number | null };
+  micros: { sodio_mg: number | null; gordura_saturada_g: number | null; colesterol_mg: number | null };
   medidas: MedidaCaseira[];
   /** `null` = o alimento não está no mapa: nunca presumir que não contém. */
   alergenicos: Alergenico[] | null;
-  temCarne: boolean;
+  /** Carne, pescado ou outro derivado de animal abatido. */
+  deAnimalAbatido: boolean;
 };
 
 export type BaseDeAlimentos = ReadonlyMap<string, AlimentoDaBase>;
@@ -50,7 +53,7 @@ export function montarBase(textos: { taco: string; usda: string; medidas: string
   }
 
   const base = new Map<string, AlimentoDaBase>();
-  const incluir = (chave: string, id: string, l: Record<string, string>, temCarne: boolean) => {
+  const incluir = (chave: string, id: string, l: Record<string, string>, deAnimalAbatido: boolean) => {
     const mapa = textos.alergenicos[chave];
     const doGrupo = DO_GRUPO[l.grupo];
     base.set(chave, {
@@ -58,15 +61,21 @@ export function montarBase(textos: { taco: string; usda: string; medidas: string
       nome: l.nome,
       grupo: l.grupo,
       porCem: { kcal: num(l.kcal), proteinaG: num(l.proteina_g), carboidratoG: num(l.carboidrato_g), lipidioG: num(l.lipidio_g), fibraG: num(l.fibra_g) },
-      micros: { sodio_mg: num(l.sodio_mg), gordura_saturada_g: num(l.gordura_saturada_g) },
+      micros: { sodio_mg: num(l.sodio_mg), gordura_saturada_g: num(l.gordura_saturada_g), colesterol_mg: num(l.colesterol_mg) },
       medidas: medidas.get(chave) ?? [],
       alergenicos: mapa ? ALERGENICOS.filter((a) => a === doGrupo || mapa.includes(a)) : null,
-      temCarne,
+      deAnimalAbatido,
     });
   };
   for (const l of lerCsv(textos.taco)) {
     const n = Number(l.taco_id);
-    incluir(`taco:${n}`, idTaco(n), l, l.grupo === 'Carnes e derivados' || l.grupo === 'Pescados e frutos do mar' || COM_CARNE_FORA_DO_GRUPO.has(n));
+    const pescado = l.grupo === 'Pescados e frutos do mar';
+    // o grupo não diz se é peixe ou crustáceo (a TACO não traz moluscos): quem diz é o mapa, que não pode omitir
+    const mapa = textos.alergenicos[`taco:${n}`];
+    if (pescado && mapa && !mapa.includes('peixe') && !mapa.includes('crustaceos')) {
+      throw new Error(`alergenicos.json: taco:${n} é pescado e precisa de "peixe" ou "crustaceos"`);
+    }
+    incluir(`taco:${n}`, idTaco(n), l, l.grupo === 'Carnes e derivados' || pescado || DE_ANIMAL_FORA_DO_GRUPO.has(n));
   }
   for (const l of lerCsv(textos.usda)) {
     const n = Number(l.fdc_id);
