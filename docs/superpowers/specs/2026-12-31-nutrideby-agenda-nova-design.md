@@ -15,7 +15,7 @@
 - **Barra única:** setas, "Hoje", o período em destaque com o resumo ("7 consultas · 2 com presença a registrar · 1 pedido a responder") e Dia, Semana, Mês e Lista num seletor.
 - **Filtros recolhidos** em "Filtros e data", que diz o que está ligado ("Filtros e data: Clínica Centro · Ana Souza"). "Limpar filtros" só com filtro, sempre à vista. Continuam formulários GET, sem JavaScript.
 - **Dia e Semana:** cada consulta começa no seu minuto e tem a altura da duração (6 rem por hora, 15 min = 24 px). O que se encontra fica lado a lado (`posicoes.ts`). Linha de "agora" em hoje. O dia do cabeçalho abre a visão Dia.
-- **O que pede ação** ("Pedido", "Presença", "Remarcar") vem em texto no começo do bloco, também nos curtos e no Mês.
+- **O que pede ação** ("Pedido", "Presença", "Remarcar") vem em texto no começo do bloco; nos blocos curtos e na grade do Mês, em sinal ("?", "!", "↻"), explicado na legenda.
 - **Mês:** até 3 consultas por dia com hora e nome, e cada uma abre a consulta. "Hoje" em círculo e em texto para o leitor de tela.
 - **Celular e tablet:** tira dos sete dias com a contagem, que leva ao dia; consultas em cartões; dia vazio em uma linha. A grade da Semana aparece a partir de 1024 px, a do Dia a partir de 768.
 - **Legenda** no fim, em uma linha que quebra.

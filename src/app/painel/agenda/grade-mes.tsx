@@ -74,7 +74,7 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
                           {cs.slice(0, MAX_NOMES).map((c) => (
                             <li key={c.id}>
                               <Link href={`/painel/agenda/consultas/${c.id}`} className={`relative block min-h-6 truncate rounded px-1.5 py-0.5 text-xs text-texto hover:underline ${marcaDoItem(c)}`}>
-                                <AvisoDoItem c={c} /><span className="tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> {c.paciente}<Situacao c={c} />
+                                <AvisoDoItem c={c} curto /><span className="tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> {c.paciente}<Situacao c={c} />
                               </Link>
                             </li>
                           ))}

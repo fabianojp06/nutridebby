@@ -16,11 +16,15 @@ export const MARCA = {
   aniversario: 'border-l-4 border-dotted border-aviso bg-cartao',
 } as const;
 
-const ITENS: { rotulo: string; marca: string }[] = [
+/** O aviso do que pede ação (`AvisoDoItem`), igual na grade e na legenda. */
+export const SINAL = 'mr-1 rounded border border-aviso bg-aviso-fundo px-1 text-xs font-semibold text-aviso';
+
+const ITENS: { rotulo: string; marca?: string; sinal?: string }[] = [
   { rotulo: ROTULO_TIPO_CONSULTA.primeira, marca: MARCA.primeira },
   { rotulo: ROTULO_TIPO_CONSULTA.retorno, marca: MARCA.retorno },
-  ...(PEDIDOS_NA_AGENDA ? [{ rotulo: M.pedidoAResponder, marca: MARCA.pedido }] : []),
-  { rotulo: SELO_PRESENCA_A_REGISTRAR, marca: MARCA.presenca },
+  ...(PEDIDOS_NA_AGENDA ? [{ rotulo: M.pedidoAResponder, marca: MARCA.pedido, sinal: M.sinais.pedido }] : []),
+  { rotulo: SELO_PRESENCA_A_REGISTRAR, marca: MARCA.presenca, sinal: M.sinais.presenca },
+  { rotulo: M.pedidoParaRemarcar, sinal: M.sinais.remarcar },
   { rotulo: M.bloqueio, marca: MARCA.bloqueio },
   ...(MARCADOR_RETORNO_LIGADO ? [{ rotulo: M.retornoPrevisto, marca: MARCA.retornoPrevisto }] : []),
   { rotulo: M.aniversario, marca: MARCA.aniversario },
@@ -34,7 +38,8 @@ export function LegendaDaAgenda() {
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {ITENS.map((i) => (
           <li key={i.rotulo} className="flex items-center gap-2">
-            <span aria-hidden="true" className={`inline-block h-4 w-5 rounded-sm ${i.marca}`} />
+            {i.marca && <span aria-hidden="true" className={`inline-block h-4 w-5 rounded-sm ${i.marca}`} />}
+            {i.sinal && <span aria-hidden="true" className={SINAL}>{i.sinal}</span>}
             {i.rotulo}
           </li>
         ))}

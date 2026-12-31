@@ -15,7 +15,8 @@ Os textos entre aspas são os da tela. O guia "Agenda" do sistema já traz a mud
 | Abrir só um dia | Toque no dia, no alto da Semana ou no Mês |
 | Abrir uma consulta pelo Mês | Toque no nome do paciente |
 
-O que pede ação leva um aviso no começo: "Pedido", "Presença" (falta registrar) ou "Remarcar".
+O que pede ação leva um aviso no começo: "Pedido", "Presença" (falta registrar) ou "Remarcar". Onde a palavra não cabe, aparece o sinal: "?" para pedido, "!" para presença e "↻" para
+remarcar. A "Legenda", no fim da tela, explica cada um.
 
 No Dia e na Semana, cada consulta ocupa a altura do tempo que dura, e uma linha marca a hora de agora. No celular, toque em um
 dos sete dias do alto para ir direto a ele.

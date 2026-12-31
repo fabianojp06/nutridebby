@@ -212,9 +212,9 @@ describe('/painel/agenda (US-404, US-405)', () => {
     await consultaDireta(app.db, T.ctx, nina, em(passada, '08:00'), 15);
     const link = (h: string) => [...h.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => texto(m[0]).trim()).filter((t) => t.includes('Nina Reis'));
     const sem = await html({ visao: 'semana', data: passada });
-    expect(link(sem)[0]).toMatch(/^Presença 08:00–08:15 Nina Reis .*Presença a registrar$/);
+    expect(link(sem)[0]).toMatch(/^! 08:00–08:15 Nina Reis .*Presença a registrar$/);
     expect(texto(sem)).toContain('1 consulta · 1 com presença a registrar');
-    for (const l of link(await html({ visao: 'mes', data: passada }))) expect(l).toMatch(/Presença.*, Primeira consulta, .*Presença a registrar$/);
+    for (const l of link(await html({ visao: 'mes', data: passada }))) expect(l).toMatch(/(!|Presença) .*, Primeira consulta, .*Presença a registrar$/);
     const { contagem } = await import('./grade-semana');
     const itens = (...status: string[]) => status.map((x) => ({ status: x })) as never;
     expect(contagem(itens('agendada', 'solicitada', 'confirmada'))).toBe('2 consultas · 1 pedido a responder');
