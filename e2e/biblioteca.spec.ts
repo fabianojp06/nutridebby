@@ -7,7 +7,7 @@ import { pacienteNoPortal } from './portal';
 /**
  * Biblioteca NutriDeby (BB-13), de ponta a ponta, com os planos FICTÍCIOS da semente (test/biblioteca.ts): busca, prévia,
  * cópia para os modelos, uso no paciente até o selo no portal, refeição salva que leva a marca de IA a outro paciente, recepção
- * sem acesso, 360 px sem rolagem lateral e axe nos dois temas. IPs: bloco 10.9.44.x. Credenciais copiadas (importar o seed roda
+ * sem acesso, 360 px sem rolagem lateral e axe (claro e escuro no painel e no portal; o /admin só tem o claro). IPs: bloco 10.9.44.x. Credenciais copiadas (importar o seed roda
  * o seed).
  */
 const NUTRI = { email: 'nutri-biblioteca-e2e@nutridebby.test', senha: 'Nutri2026segura' };
@@ -28,7 +28,7 @@ const MINHA = `Café da biblioteca ${sufixo}`;
 let nutri: Page;
 let paciente: Awaited<ReturnType<typeof pacienteNoPortal>> | undefined;
 let outro = '';
-let minha = '';
+let editor = '';
 let modelo = '';
 
 const titulos = (p: Page) => p.getByRole('heading', { name: /^PLANO FICTÍCIO DE TESTE / });
@@ -42,19 +42,31 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-  // a minha refeição e o modelo saem pela tela (o consultório do E2E tem limite e o banco é reaproveitado)
-  try {
-    if (minha) await excluirPelaTela(nutri, minha, /\/painel\/planos\/refeicoes$/);
-    if (modelo) {
-      await nutri.goto(modelo);
-      nutri.once('dialog', (d) => void d.accept());
-      await nutri.getByRole('button', { name: 'Excluir modelo' }).click();
-      await expect(nutri).toHaveURL(/\/painel\/planos\/modelos$/);
+  // a minha refeição e o modelo saem pela tela (o consultório do E2E tem limite e o banco é reaproveitado). A refeição é
+  // procurada pelo nome: ela existe desde o teste que a salva, mesmo que o seguinte nem rode. Uma falha não pula a outra.
+  const falhas: unknown[] = [];
+  const tentar = async (limpar: () => Promise<void>) => {
+    try {
+      await limpar();
+    } catch (e) {
+      falhas.push(e);
     }
-  } finally {
-    await paciente?.page.context().close();
-    await nutri?.context().close();
-  }
+  };
+  await tentar(async () => {
+    await nutri.goto('/painel/planos/refeicoes');
+    const link = nutri.getByRole('link', { name: MINHA });
+    if (await link.count()) await excluirPelaTela(nutri, (await link.getAttribute('href'))!, /\/painel\/planos\/refeicoes$/);
+  });
+  await tentar(async () => {
+    if (!modelo) return;
+    await nutri.goto(modelo);
+    nutri.once('dialog', (d) => void d.accept());
+    await nutri.getByRole('button', { name: 'Excluir modelo' }).click();
+    await expect(nutri).toHaveURL(/\/painel\/planos\/modelos$/);
+  });
+  await paciente?.page.context().close();
+  await nutri?.context().close();
+  expect(falhas).toEqual([]);
 });
 
 test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros', async () => {
@@ -128,7 +140,7 @@ test('no paciente: filtro só na tela, usar, rascunho existente, adaptar, public
   await expect(nutri.getByText('Confira a ficha: o sistema não compara alergias automaticamente.')).toBeVisible();
   await nutri.getByRole('button', { name: 'Usar neste paciente' }).click();
   await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 1' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
-  const editor = new URL(nutri.url()).pathname;
+  editor = new URL(nutri.url()).pathname;
   await expect(nutri.getByText(MARCA_IA, { exact: true })).toBeVisible();
   await expect(nutri.getByText(ORIGEM)).toBeVisible();
 
@@ -164,7 +176,6 @@ test('a refeição salva do rascunho da biblioteca marca o plano de outro pacien
   await nutri.goto('/painel/planos/refeicoes');
   await nutri.getByRole('link', { name: MINHA }).click();
   await expect(nutri).toHaveURL(/\/painel\/planos\/refeicoes\/[0-9a-f-]{36}$/);
-  minha = new URL(nutri.url()).pathname;
 
   outro = await criarPacientePeloFormulario(nutri, { nome: `Paciente Refeição ${sufixo}`, email: `refeicao-${sufixo}@nutridebby.test` });
   await nutri.goto(`${outro}/plano-alimentar`);
@@ -194,34 +205,51 @@ test('recepção não alcança a biblioteca', async ({ browser }) => {
   await recepcao.context().close();
 });
 
-test('360 px sem rolagem lateral e axe nos temas claro e escuro (painel e admin)', async ({ browser }) => {
-  test.setTimeout(180_000);
+/** A cor do texto do contêiner do tema: prova que o escuro (ou o claro) foi mesmo aplicado antes do axe. */
+const corDoTexto = (p: Page) => p.evaluate(() => getComputedStyle(document.querySelector('[data-tema]')!).color);
+const TEXTO_DO_TEMA = { light: 'rgb(20, 33, 29)', dark: 'rgb(230, 238, 234)' };
+
+test('360 px sem rolagem lateral e axe: claro e escuro no painel e no portal, claro no admin', async ({ browser }) => {
+  test.setTimeout(240_000);
   const admin = await entrarComo(browser, ADMIN.email, ADMIN.senha, '10.9.44.30');
   await expect(admin).not.toHaveURL(/\/entrar/, { timeout: ESPERA_DO_SERVIDOR });
   const p = paciente!.prontuario;
-  const telas: [Page, string, string][] = [
-    [nutri, BIBLIOTECA, A],
-    [nutri, `${BIBLIOTECA}/ficticio-teste-a`, A],
-    [nutri, modelo, ORIGEM],
-    [nutri, `${p}/plano-alimentar/biblioteca`, 'Biblioteca NutriDeby para o paciente'],
-    [nutri, `${p}/plano-alimentar/biblioteca/ficticio-teste-a`, 'Alergias e intolerâncias'], // com "Usar neste paciente"
-    [nutri, `${outro}/plano-alimentar/biblioteca/ficticio-teste-a`, 'Já existe um rascunho para este paciente.'],
-    [admin, '/admin/biblioteca', 'Usos por plano'],
-  ];
+  const portal = paciente!.page;
   const falhas: string[] = [];
-  for (const aparelho of ['light', 'dark'] as const) {
-    for (const largura of [1280, 360]) {
-      for (const [page, url, texto] of telas) {
+
+  /** `textos`: o que precisa estar na tela antes do axe. `temTema` falso: o /admin, que só tem o claro. */
+  const conferir = async (page: Page, url: string, textos: string[], temTema = true) => {
+    for (const aparelho of temTema ? (['light', 'dark'] as const) : (['light'] as const)) {
+      for (const largura of [1280, 360]) {
         await page.emulateMedia({ colorScheme: aparelho });
         await page.setViewportSize({ width: largura, height: 800 });
         await page.goto(url);
-        await expect(page.getByText(texto).first()).toBeVisible();
+        for (const texto of textos) await expect(page.getByText(texto).first()).toBeVisible();
         await page.waitForLoadState('networkidle');
+        if (temTema) expect(await corDoTexto(page), `${aparelho} ${url}`).toBe(TEXTO_DO_TEMA[aparelho]);
         for (const v of await violacoes(page, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${aparelho} ${largura} px ${url} — ${v}`);
         if (largura === 360 && !(await semRolagemLateral(page))) falhas.push(`${aparelho} 360 px ${url} — rola na horizontal`);
       }
     }
-  }
+  };
+
+  await conferir(nutri, BIBLIOTECA, [A]);
+  await conferir(nutri, `${BIBLIOTECA}/ficticio-teste-a`, [A]);
+  await conferir(nutri, modelo, [ORIGEM]);
+  await conferir(nutri, `${p}/plano-alimentar/biblioteca`, ['Biblioteca NutriDeby para o paciente']);
+  await conferir(nutri, `${p}/plano-alimentar/biblioteca/ficticio-teste-a`, ['Alergias e intolerâncias']); // com "Usar neste paciente"
+  await conferir(nutri, `${outro}/plano-alimentar/biblioteca/ficticio-teste-a`, ['Já existe um rascunho para este paciente.']);
+  await conferir(admin, '/admin/biblioteca', ['Usos por plano'], false);
+  await conferir(portal, '/p/plano', [SELO]);
+
+  // o editor com a origem e a marca: a versão 2 (rascunho) do plano publicado, criada só agora para as prévias acima não
+  // verem um rascunho
+  await nutri.goto(editor);
+  await nutri.getByRole('button', { name: 'Editar', exact: true }).click();
+  await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 2' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  await expect(nutri.getByRole('button', { name: 'Publicar' })).toBeVisible();
+  await conferir(nutri, new URL(nutri.url()).pathname, [ORIGEM, MARCA_IA]);
+
   await nutri.emulateMedia({ colorScheme: null });
   await nutri.setViewportSize({ width: 1280, height: 720 });
   await admin.context().close();
