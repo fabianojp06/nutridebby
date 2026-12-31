@@ -6,7 +6,11 @@ import { closeDb, getDb } from '@/db/client';
 import { stopBoss } from '@/jobs/boss';
 import { getAuth } from '@/lib/auth';
 import { carregarPlano } from '@/modules/plano-alimentar/carregar';
+import { recepcaoComLogin } from '../../../../../test/equipe';
 import { nutriComDpa } from '../../../../../test/nutri';
+import { criarEEntrar } from '../../../../../test/sessao';
+import { previaDaBiblioteca } from '@/modules/biblioteca/consulta';
+import { kcalTexto } from '@/modules/plano-alimentar/calculo';
 
 // As telas e a action pelo caminho real (requireNutri → Postgres), num banco próprio: a biblioteca é da plataforma inteira.
 const req = vi.hoisted(() => ({ headers: new Headers() }));
@@ -38,9 +42,11 @@ const { default: Modelos } = await import('../modelos/page');
 const { copiarParaModelosAction } = await import('./actions');
 
 const lista = async (sp: Record<string, string | string[]> = {}) => renderToStaticMarkup(await Biblioteca({ searchParams: Promise.resolve(sp) } as never));
-const previa = async (codigo: string) => renderToStaticMarkup(await Previa({ params: Promise.resolve({ codigo }) } as never));
+const previa = async (codigo: string, sp: Record<string, string> = {}) =>
+  renderToStaticMarkup(await Previa({ params: Promise.resolve({ codigo }), searchParams: Promise.resolve(sp) } as never));
+const voltar = (h: string) => /<a [^>]*>Voltar à biblioteca<\/a>/.exec(h)![0].match(/href="([^"]*)"/)![1].replaceAll('&amp;', '&');
 const modelos = async () => renderToStaticMarkup(await Modelos());
-const titulos = (h: string) => [...h.matchAll(/<a [^>]*>Ver prévia<\/a>/g)].map((m) => /href="\/painel\/planos\/biblioteca\/([a-z0-9-]+)"/.exec(m[0])![1]);
+const titulos = (h: string) => [...h.matchAll(/<a [^>]*>Ver prévia<\/a>/g)].map((m) => /href="\/painel\/planos\/biblioteca\/([a-z0-9-]+)[?"]/.exec(m[0])![1]);
 const abas = (h: string) => /<nav aria-label="Seções dos modelos de plano"[\s\S]*?<\/nav>/.exec(h)?.[0] ?? '';
 
 let N: Awaited<ReturnType<typeof nutriComDpa>>;
@@ -105,7 +111,8 @@ describe('com a biblioteca aberta', () => {
     const h = await previa('has-1800');
     expect(h).toContain('>Hipertensão 1800</h1>');
     expect(h).toContain('Contém: Leite, Glúten, Ovo, Peixe');
-    expect(h).toContain('Total do dia');
+    const { totais } = (await previaDaBiblioteca('has-1800'))!;
+    expect(h).toContain(`<strong>Total do dia:</strong> ${kcalTexto(totais.kcal)} kcal · `);
     expect(h).toContain('Fonte fictícia de teste');
     expect(h).toContain('Fonte: TACO 4ª ed. — NEPA/UNICAMP.');
     expect(h).toContain('Fonte: U.S. Department of Agriculture');
@@ -114,6 +121,13 @@ describe('com a biblioteca aberta', () => {
     expect(h).not.toMatch(/Pessoa Fictícia|CRN-0/);
     expect((await owner.pool.query('select count(*)::int as n from meal_plans')).rows[0].n).toBe(antes);
     await expect(previa('nao-existe')).rejects.toThrow('notFound');
+  });
+
+  it('os filtros validados vão no link da prévia e voltam no "Voltar à biblioteca"; o resto não passa', async () => {
+    expect(await lista({ padrao: 'vegano', energia: '1400', volta: 'https://exemplo.invalido' })).toContain('href="/painel/planos/biblioteca/veg-1400?padrao=vegano&amp;energia=1400"');
+    expect(voltar(await previa('veg-1400'))).toBe('/painel/planos/biblioteca');
+    expect(voltar(await previa('veg-1400', { padrao: 'vegano', energia: '1400' }))).toBe('/painel/planos/biblioteca?padrao=vegano&energia=1400');
+    expect(voltar(await previa('veg-1400', { objetivo: 'https://exemplo.invalido', energia: '9', volta: '//exemplo.invalido' }))).toBe('/painel/planos/biblioteca');
   });
 
   it('"Copiar para meus modelos" cria o modelo e vai para ele', async () => {
@@ -127,6 +141,19 @@ describe('com a biblioteca aberta', () => {
   it('plano retirado entre a prévia e o clique: a mensagem volta para a tela', async () => {
     await owner.pool.query(`update biblioteca_planos set retirado_em = now() where codigo = 'sai'`);
     expect(await copiarParaModelosAction('sai')).toEqual({ erro: 'Este plano saiu da biblioteca. Escolha outro.' });
+  });
+
+  it('recepção e paciente conectados não veem as telas nem copiam', async () => {
+    const antes = (await owner.pool.query('select count(*)::int as n from meal_plans')).rows[0].n;
+    const recepcao = await recepcaoComLogin(getDb(), getAuth(), N.tenantId);
+    const paciente = await criarEEntrar(getDb(), getAuth(), { appRole: 'paciente' });
+    for (const [quem, destino] of [[recepcao, /redirect \/painel\/sem-permissao/], [paciente, /redirect \/conta\/outro-papel/]] as const) {
+      req.headers = new Headers({ cookie: quem.cookie });
+      await expect(lista()).rejects.toThrow(destino);
+      await expect(previa('has-1800')).rejects.toThrow(destino);
+      await expect(copiarParaModelosAction('has-1800')).rejects.toThrow(destino);
+    }
+    expect((await owner.pool.query('select count(*)::int as n from meal_plans')).rows[0].n).toBe(antes);
   });
 
   it('sem sessão da nutricionista, as telas e a action não consultam nada', async () => {

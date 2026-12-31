@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { FiltrosBiblioteca, filtroDaUrl } from '@/components/biblioteca/filtros';
+import { FiltrosBiblioteca, filtroDaUrl, queryDoFiltro } from '@/components/biblioteca/filtros';
 import { ListaBiblioteca } from '@/components/biblioteca/lista';
 import { requireNutri } from '@/lib/tenant-session';
 import { buscarNaBiblioteca } from '@/modules/biblioteca/consulta';
@@ -22,7 +22,7 @@ export default async function BibliotecaPage({ searchParams }: PageProps<'/paine
       <h1 className="font-titulo text-2xl font-semibold">Modelos de plano</h1>
       <AbasDeModelos atual="biblioteca" />
       <FiltrosBiblioteca base={BASE} filtro={filtro} energias={energias} />
-      <ListaBiblioteca planos={planos} base={BASE} />
+      <ListaBiblioteca planos={planos} base={BASE} query={queryDoFiltro(filtro)} />
     </main>
   );
 }

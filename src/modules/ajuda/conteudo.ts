@@ -671,7 +671,6 @@ export const GUIAS: readonly Guia[] = [
     ajuda: {
       resumo: 'Modelos de plano alimentar e de anamnese para começar mais rápido. Usar um modelo copia o conteúdo; mudar o modelo depois não muda o que já foi criado.',
       secoes: [
-        { titulo: 'Biblioteca NutriDeby', itens: ['Quando há planos prontos publicados, "Modelos de plano" mostra a "Biblioteca NutriDeby". Na prévia de um plano, "Copiar para meus modelos" cria um modelo seu, para editar.'] },
         { titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".'] },
         // Plano 29 (US-603)
         { titulo: 'Ficha em branco', itens: ['No editor de um modelo de anamnese, "Imprimir em branco" abre "Formulários para imprimir" na linha do modelo, para gerar a ficha em PDF. Não aparece em sugestão da IA ainda não aprovada.'] },

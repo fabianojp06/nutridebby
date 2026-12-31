@@ -17,6 +17,12 @@ export function filtroDaUrl(sp: ParametrosDaUrl, energias: number[]): FiltroBibl
   return { ...(texto && { texto }), ...(objetivo && { objetivo }), ...(condicao && { condicao }), ...(padrao && { padrao }), ...(energiaKcal && { energiaKcal }) };
 }
 
+/** O filtro já validado de volta à URL (nunca o que veio nela): a prévia o carrega para o "Voltar à biblioteca". */
+export function queryDoFiltro({ energiaKcal, ...f }: FiltroBiblioteca): string {
+  const q = new URLSearchParams({ ...f, ...(energiaKcal && { energia: String(energiaKcal) }) }).toString();
+  return q && `?${q}`;
+}
+
 const CAMPO = 'min-h-11 w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 
 /** Busca e filtros por GET, na própria rota (`base`, para o "Limpar filtros"). Só termo de busca e opções: nada de paciente. */
