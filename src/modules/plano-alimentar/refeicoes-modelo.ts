@@ -10,7 +10,7 @@ import { carregarPacienteParaEscrita, idValido, PacienteBloqueadoError } from '@
 import { alimentosInvisiveis, itensComValoresAtuais, lerItem, travarConsultorio, type ItemLido } from './biblioteca';
 import { MAX_ITENS_MINHA_REFEICAO, MAX_MINHAS_REFEICOES, MSG_MINHAS_REFEICOES, NOME_MINHA_REFEICAO_MAX, type MinhaRefeicaoDaLista } from './biblioteca-constantes';
 import { itensComoTexto, totalDosItens, type ItemCalculo } from './calculo';
-import { MAX_TEXTO, MSG_PLANO } from './constantes';
+import { MAX_ITENS, MAX_REFEICOES, MAX_TEXTO, MSG_PLANO } from './constantes';
 import { TODOS_OS_DIAS } from './dias';
 import { temApoioIa } from './rascunho';
 import { TIPOS_DE_REFEICAO, type TipoDeRefeicao } from './tipos-de-refeicao';
@@ -126,9 +126,11 @@ function alimentoSaiu(e: unknown): never {
 
 /**
  * BB-17: o plano aberto no editor, lido do banco pelo id que o navegador mandou (só o id: a marca de IA nunca vem de
- * fora). Id ausente, inválido ou de outro consultório (RLS) → recusa.
+ * fora). Id inválido ou de outro consultório (RLS) → recusa. Sem id (aba aberta antes desta versão) → pede para
+ * atualizar a página.
  */
 async function lerPlanoDoEditor(tx: Tx, planId: unknown) {
+  if (planId === undefined || planId === null) throw new RefeicaoModeloError({ geral: MSG_PLANO.atualizePagina });
   const [p] = idValido(planId) ? await tx.select().from(mealPlans).where(eq(mealPlans.id, planId)) : [];
   if (!p) throw new RefeicaoModeloError({ geral: MSG_PLANO.naoEncontrado });
   return p;
@@ -299,27 +301,50 @@ async function marcarApoioIa(tx: Tx, p: MealPlanRow): Promise<void> {
   else if (!p.iaOrigemEm) await tx.update(mealPlans).set({ iaOrigemEm: new Date() }).where(eq(mealPlans.id, p.id));
 }
 
+/** O que a tela do editor já tem (o salvamento automático pode estar atrasado em relação a ela). */
+export type ContagemDaTela = { refeicoes: number; itens: number };
+
+/**
+ * RN-249: a refeição carregada cabe na tela? Conferido antes de marcar: um "Carregar" que o editor recusaria não pode
+ * deixar o plano marcado. A contagem vem do navegador e só decide a recusa, nunca a marca.
+ */
+function exigirQueCaiba(tela: ContagemDaTela, itens: number): void {
+  const contagem = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  if (!contagem(tela?.refeicoes) || !contagem(tela?.itens)) throw new RefeicaoModeloError({ geral: MSG_PLANO.invalido });
+  if (tela.refeicoes + 1 > MAX_REFEICOES || tela.itens + itens > MAX_ITENS) throw new RefeicaoModeloError({ geral: MSG_PLANO.limite });
+}
+
 /**
  * US-237 "Carregar": a refeição como entra no rascunho — ids novos (refeição e itens, com as substituições apontando
  * para os principais novos), os 7 dias, o horário e a observação salvos e os valores atuais dos alimentos. Num plano
  * em texto livre, os itens viram o texto (`itensComoTexto`, RN-245). A refeição em texto livre não entra num plano com
  * alimentos (`soNoLivre`): o texto não vira alimentos. O editor grava pelo salvamento automático de sempre (D7); a
- * marca de IA da refeição vai para o plano `planId` já aqui, na mesma transação da leitura (BB-17).
+ * marca de IA da refeição vai para o plano `planId` já aqui, na mesma transação da leitura (BB-17), depois de conferir
+ * que ela cabe na `tela`. `marcaIa`: o plano de paciente ficou marcado (o editor mostra a linha na hora; o modelo não a
+ * mostra).
  */
-export async function refeicaoParaPlano(ctx: TenantContext, id: string, modo: ModoPlano, planId: string, db: Db = getDb()): Promise<RefeicaoPlano> {
+export async function refeicaoParaPlano(
+  ctx: TenantContext,
+  id: string,
+  modo: ModoPlano,
+  planId: string,
+  tela: ContagemDaTela,
+  db: Db = getDb(),
+): Promise<{ refeicao: RefeicaoPlano; marcaIa: boolean }> {
   if (!MODOS.includes(modo)) throw new RefeicaoModeloError({ geral: MSG_PLANO.invalido });
-  let r: MinhaRefeicao;
+  let lido: { r: MinhaRefeicao; marcaIa: boolean };
   try {
-    r = await withTenant(
+    lido = await withTenant(
       ctx,
       async (tx) => {
         const destino = await travarDestino(tx, planId);
         const [lida] = idValido(id) ? await lerRefeicoes(tx, [id]) : [];
         if (!lida) throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.naoEncontrada });
         if (lida.modo === 'livre' && modo === 'calculado') throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.soNoLivre });
+        exigirQueCaiba(tela, modo === 'livre' ? 0 : lida.itens.length);
         const [marca] = await tx.select({ comApoioIa: refeicoesModelo.comApoioIa }).from(refeicoesModelo).where(eq(refeicoesModelo.id, id));
         if (marca?.comApoioIa) await marcarApoioIa(tx, destino);
-        return lida;
+        return { r: lida, marcaIa: Boolean(marca?.comApoioIa) && !destino.isTemplate };
       },
       db,
     );
@@ -327,12 +352,10 @@ export async function refeicaoParaPlano(ctx: TenantContext, id: string, modo: Mo
     if (e instanceof PacienteBloqueadoError) throw new RefeicaoModeloError({ geral: e.message });
     throw e;
   }
+  const { r, marcaIa } = lido;
   const base = { id: randomUUID(), nome: r.nome, horario: r.horario, observacao: r.observacao, diasSemana: [...TODOS_OS_DIAS] };
-  if (modo === 'livre') return { ...base, descricaoLivre: r.modo === 'livre' ? r.descricaoLivre : itensComoTexto(r.itens), itens: [] };
+  if (modo === 'livre') return { marcaIa, refeicao: { ...base, descricaoLivre: r.modo === 'livre' ? r.descricaoLivre : itensComoTexto(r.itens), itens: [] } };
   const novoId = new Map(r.itens.map((i) => [i.id, randomUUID()]));
-  return {
-    ...base,
-    descricaoLivre: null,
-    itens: r.itens.map((i) => ({ ...i, id: novoId.get(i.id)!, substituiItemId: i.substituiItemId ? (novoId.get(i.substituiItemId) ?? null) : null })),
-  };
+  const itens = r.itens.map((i) => ({ ...i, id: novoId.get(i.id)!, substituiItemId: i.substituiItemId ? (novoId.get(i.substituiItemId) ?? null) : null }));
+  return { marcaIa, refeicao: { ...base, descricaoLivre: null, itens } };
 }

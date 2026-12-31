@@ -10,7 +10,8 @@ vi.mock('../refeicoes/actions', () => ({ carregarMinhaRefeicaoAction: vi.fn(), s
 const { estadoInicial, reduzir } = await import('./estado');
 const { NutrientesDoPaciente } = await import('./nutrientes-do-paciente');
 const { DialogoBuscaAlimento } = await import('./dialogo-busca');
-const { DialogoSalvar } = await import('./minhas-refeicoes');
+const { MSG_PLANO } = await import('@/modules/plano-alimentar/constantes');
+const { AvisoMarcaIa, DialogoSalvar } = await import('./minhas-refeicoes');
 
 const plano: PlanoDoCliente = {
   id: 'p', patientId: 'pac', isTemplate: false, titulo: 'Plano alimentar', metaKcal: null, energyCalcId: null, status: 'rascunho', versao: 1, revisao: 0,
@@ -60,5 +61,13 @@ describe('"Salvar refeição": aviso da observação num status sempre montado (
     const html = renderToStaticMarkup(createElement(DialogoSalvar, { planId: 'p1', refeicao, modo: 'calculado', aoFechar: () => {} }));
     expect(html).toMatch(/<p id="[^"]*-obs-aviso" role="status"[^>]*><\/p>/);
     expect(html).not.toContain(MSG_MINHAS_REFEICOES.avisoObservacao);
+  });
+});
+
+describe('"Carregar minha refeição": a linha da marca de IA (BB-17)', () => {
+  const linha = (mostrar: boolean) => renderToStaticMarkup(createElement(AvisoMarcaIa, { mostrar }));
+  it('o status fica montado e o texto só entra quando o plano é marcado', () => {
+    expect(linha(false)).toMatch(/^<p role="status"[^>]*><\/p>$/);
+    expect(linha(true)).toMatch(new RegExp(`^<p role="status"[^>]*>${MSG_PLANO.marcaIa}</p>$`));
   });
 });

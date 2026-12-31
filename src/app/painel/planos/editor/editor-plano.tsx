@@ -19,7 +19,7 @@ import { casasDecimais, formatarDecimal, lerDecimal } from '@/lib/numero';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import {
   errosSemCampo, estadoInicial, gramasDoItem, legendaDosDias, medidaDaOpcao, nomesAcessiveis, opcaoDaMedida, opcoesDeMedida, paraEnvio, podeAdicionarItem, podeAdicionarRefeicao, podeCarregar, reduzir,
-  referenciaDosEquivalentes, refeicoesDoFiltro, totaisDoFiltro, totalDaRefeicao, trocaPerdeAlgo, type Acao, type EstadoEditor, type FiltroDia, type ItemEstado, type MacrosTexto, type RefeicaoEstado,
+  referenciaDosEquivalentes, refeicoesDoFiltro, totaisDoFiltro, totalDeItens, totalDaRefeicao, trocaPerdeAlgo, type Acao, type EstadoEditor, type FiltroDia, type ItemEstado, type MacrosTexto, type RefeicaoEstado,
 } from './estado';
 import { CarregarMinhaRefeicao, SalvarComoMinhaRefeicao } from './minhas-refeicoes';
 import { DialogoBuscaAlimento, type DestinoDaBusca } from './dialogo-busca';
@@ -307,6 +307,8 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
       {biblioteca && (
         <CarregarMinhaRefeicao
           planId={plano.id}
+          tela={{ refeicoes: estado.refeicoes.length, itens: totalDeItens(estado) }}
+          jaMarcado={Boolean(plano.iaOrigemEm)}
           minhas={minhas}
           modo={estado.modo}
           cabe={(itens) => podeCarregar(estado, itens)}

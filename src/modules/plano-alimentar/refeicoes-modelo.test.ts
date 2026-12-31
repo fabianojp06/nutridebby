@@ -17,7 +17,7 @@ import { idTaco } from '@/modules/alimentos/taco';
 import { MAX_ITENS_MINHA_REFEICAO, MAX_MINHAS_REFEICOES, MSG_MINHAS_REFEICOES } from './biblioteca-constantes';
 import { itensComoTexto, totalDosItens } from './calculo';
 import { carregarPlano, paraCliente } from './carregar';
-import { MSG_PLANO } from './constantes';
+import { MAX_ITENS, MAX_REFEICOES, MSG_PLANO } from './constantes';
 import { TODOS_OS_DIAS } from './dias';
 import { travarConsultorio } from './biblioteca';
 import { criarDeModelo, criarModelo, salvarComoModelo } from './modelos';
@@ -44,7 +44,9 @@ const modeloDe = (ctx: TenantContext) => {
   return modelos.get(ctx.tenantId)!;
 };
 const salvar = async (ctx: TenantContext, entrada: object, d: typeof deps) => salvarComoMinhaRefeicao(ctx, { planId: await modeloDe(ctx), ...entrada }, d);
-const carregarNoPlano = async (ctx: TenantContext, id: string, modo: 'calculado' | 'livre', db: typeof app.db) => refeicaoParaPlano(ctx, id, modo, await modeloDe(ctx), db);
+/** A contagem da tela de um plano vazio. */
+const VAZIO = { refeicoes: 0, itens: 0 };
+const carregarNoPlano = async (ctx: TenantContext, id: string, modo: 'calculado' | 'livre', db: typeof app.db) => (await refeicaoParaPlano(ctx, id, modo, await modeloDe(ctx), VAZIO, db)).refeicao;
 
 const erros = async (p: Promise<unknown>) => {
   try {
@@ -257,9 +259,9 @@ describe('carregar minha refeição (US-237 "Carregar" e "Modo do plano")', () =
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
     const { id: planId } = await criarRascunho(T.ctx, p.id, deps);
-    const { id } = await salvar(T.ctx, almoco(), deps);
+    const { id } = await salvarComoMinhaRefeicao(T.ctx, { ...almoco(), planId }, deps);
     const plano = paraCliente((await carregarPlano(T.ctx, planId, app.db))!);
-    const refeicao = await carregarNoPlano(T.ctx, id, 'calculado', app.db);
+    const { refeicao } = await refeicaoParaPlano(T.ctx, id, 'calculado', planId, VAZIO, app.db);
     const estado = reduzir(estadoInicial(plano), { tipo: 'carregarRefeicao', refeicao });
     await salvarRascunho(T.ctx, planId, { ...paraEnvio(estado, plano.revisao), envio: randomUUID() }, deps);
     const gravado = (await carregarPlano(T.ctx, planId, app.db))!;
@@ -323,7 +325,7 @@ describe('selo de IA nas refeições salvas (BB-17, spec §7)', () => {
   const marcas = async (T: TenantDeTeste, id: string) =>
     (await withTenant(T.ctx, (tx) => tx.select({ ia: mealPlans.iaOrigemEm, apoio: mealPlans.comApoioIa, revisao: mealPlans.revisao }).from(mealPlans).where(eq(mealPlans.id, id)), app.db))[0];
   const salvarDe = async (T: TenantDeTeste, planId: string) => (await salvarComoMinhaRefeicao(T.ctx, { ...almoco(), planId }, deps)).id;
-  const carregarEm = (T: TenantDeTeste, id: string, planId: string) => refeicaoParaPlano(T.ctx, id, 'calculado', planId, app.db);
+  const carregarEm = async (T: TenantDeTeste, id: string, planId: string) => (await refeicaoParaPlano(T.ctx, id, 'calculado', planId, VAZIO, app.db)).refeicao;
 
   async function rascunhoDe(T: TenantDeTeste, iaOrigemEm: Date | null = null) {
     const p = await novoPaciente(app.db, T.ctx);
@@ -336,7 +338,7 @@ describe('selo de IA nas refeições salvas (BB-17, spec §7)', () => {
     return (await usarNoPaciente(T.ctx, CODIGO, p.id, T.tenant.fuso, deps)).id;
   }
   /** O salvamento automático do editor, com a refeição carregada no fim do rascunho. */
-  async function gravarNoRascunho(T: TenantDeTeste, planId: string, refeicao: Awaited<ReturnType<typeof refeicaoParaPlano>>, revisao?: number) {
+  async function gravarNoRascunho(T: TenantDeTeste, planId: string, refeicao: Awaited<ReturnType<typeof carregarEm>>, revisao?: number) {
     const plano = (await carregarPlano(T.ctx, planId, app.db))!;
     const estado = reduzir(estadoInicial(paraCliente(plano)), { tipo: 'carregarRefeicao', refeicao });
     return salvarRascunho(T.ctx, planId, { ...paraEnvio(estado, revisao ?? plano.revisao), envio: randomUUID() }, deps);
@@ -419,9 +421,16 @@ describe('selo de IA nas refeições salvas (BB-17, spec §7)', () => {
     const total = (await linhas(T)).length;
     const { id: alheio } = await criarModelo(O.ctx, 'De outro', deps);
     const nada = { geral: MSG_PLANO.naoEncontrado };
-    for (const planId of [undefined, 'x', randomUUID(), alheio]) {
+    for (const planId of ['x', '', randomUUID(), alheio]) {
       expect(await erros(salvarComoMinhaRefeicao(T.ctx, { ...almoco(), planId }, deps))).toEqual(nada);
-      expect(await erros(refeicaoParaPlano(T.ctx, marcada, 'calculado', planId as string, app.db))).toEqual(nada);
+      expect(await erros(refeicaoParaPlano(T.ctx, marcada, 'calculado', planId, VAZIO, app.db))).toEqual(nada);
+    }
+    // aba aberta antes da publicação desta versão: não manda o plano (nem a contagem da tela)
+    const atualize = { geral: MSG_PLANO.atualizePagina };
+    expect(MSG_PLANO.atualizePagina).toBe('Atualize a página e tente de novo.');
+    for (const planId of [undefined, null]) {
+      expect(await erros(salvarComoMinhaRefeicao(T.ctx, { ...almoco(), planId }, deps))).toEqual(atualize);
+      expect(await erros(refeicaoParaPlano(T.ctx, marcada, 'calculado', planId as unknown as string, undefined as never, app.db))).toEqual(atualize);
     }
     expect(await linhas(T)).toHaveLength(total);
     expect(await marcas(O, alheio)).toMatchObject({ ia: null, apoio: false });
@@ -439,5 +448,87 @@ describe('selo de IA nas refeições salvas (BB-17, spec §7)', () => {
     await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado' }).where(eq(patients.id, bloqueado.p.id)), app.db);
     await expect(carregarEm(T, marcada, bloqueado.id)).rejects.toThrow(RefeicaoModeloError);
     expect((await marcas(T, bloqueado.id)).ia).toBeNull();
+  });
+
+  it('a refeição que não cabe na tela é recusada antes de marcar o plano; no texto livre os itens não contam', async () => {
+    const T = await novoTenant(app.db);
+    const marcada = await salvarDe(T, (await rascunhoDe(T, new Date('2026-10-14T12:00:00Z'))).id);
+    const { id } = await rascunhoDe(T);
+    const carregar = (tela: { refeicoes: number; itens: number }, modo: 'calculado' | 'livre' = 'calculado') => refeicaoParaPlano(T.ctx, marcada, modo, id, tela, app.db);
+    for (const tela of [{ refeicoes: MAX_REFEICOES, itens: 0 }, { refeicoes: 0, itens: MAX_ITENS - 1 }])
+      expect(await erros(carregar(tela))).toEqual({ geral: MSG_PLANO.limite });
+    for (const tela of [undefined, { refeicoes: -1, itens: 0 }, { refeicoes: 0, itens: 1.5 }])
+      expect(await erros(carregar(tela as never))).toEqual({ geral: MSG_PLANO.invalido });
+    expect((await marcas(T, id)).ia).toBeNull();
+    expect(await carregar({ refeicoes: MAX_REFEICOES - 1, itens: MAX_ITENS - 2 })).toMatchObject({ marcaIa: true });
+    expect(await carregar({ refeicoes: 0, itens: MAX_ITENS }, 'livre')).toMatchObject({ refeicao: { itens: [] } });
+  });
+
+  it('diz se o plano de paciente ficou marcado; em modelo e com refeição sem marca, não', async () => {
+    const T = await novoTenant(app.db);
+    const marcada = await salvarDe(T, (await rascunhoDe(T, new Date('2026-10-14T12:00:00Z'))).id);
+    const semMarca = await salvarDe(T, (await rascunhoDe(T)).id);
+    const { id } = await rascunhoDe(T);
+    const { id: modelo } = await criarModelo(T.ctx, 'Sem linha de marca', deps);
+    const carregar = (refeicao: string, planId: string) => refeicaoParaPlano(T.ctx, refeicao, 'calculado', planId, VAZIO, app.db);
+    expect(await carregar(semMarca, id)).toMatchObject({ marcaIa: false });
+    expect(await carregar(marcada, id)).toMatchObject({ marcaIa: true });
+    expect(await carregar(marcada, modelo)).toMatchObject({ marcaIa: false });
+  });
+
+  it('refeição em texto livre recusada num plano com alimentos não marca o destino', async () => {
+    const T = await novoTenant(app.db);
+    const { id: origem } = await rascunhoDe(T, new Date('2026-10-14T12:00:00Z'));
+    const { id: sopa } = await salvarComoMinhaRefeicao(T.ctx, { planId: origem, nome: 'Sopa', tipo: 'Jantar', horario: '', observacao: '', modo: 'livre', descricaoLivre: 'Sopa', itens: [] }, deps);
+    const { id } = await rascunhoDe(T);
+    expect(await erros(carregarEm(T, sopa, id))).toEqual({ geral: MSG_MINHAS_REFEICOES.soNoLivre });
+    expect((await marcas(T, id)).ia).toBeNull();
+  });
+
+  const esperandoTrava = () =>
+    expect.poll(async () => Number((await owner.pool.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows[0].n), { timeout: 10_000 });
+
+  it('carregar enquanto publica: o "Carregar" espera a trava do paciente, vem depois da publicação e é recusado sem marcar', async () => {
+    const T = await novoTenant(app.db);
+    const marcada = await salvarDe(T, (await rascunhoDe(T, new Date('2026-10-14T12:00:00Z'))).id);
+    const { p, id } = await rascunhoDe(T);
+    await gravarNoRascunho(T, id, await carregarEm(T, await salvarDe(T, id), id));
+    const trava = await owner.pool.connect();
+    let resultados: Promise<PromiseSettledResult<unknown>[]>;
+    try {
+      await trava.query('begin');
+      await trava.query('select 1 from patients where id = $1 for update', [p.id]);
+      const publicacao = publicarPlano(T.ctx, p.id, id, deps);
+      await esperandoTrava().toBe(1);
+      const carga = carregarEm(T, marcada, id);
+      resultados = Promise.allSettled([publicacao, carga]);
+      await esperandoTrava().toBe(2);
+    } finally {
+      await trava.query('commit');
+      trava.release();
+    }
+    const [publicacao, carga] = await resultados;
+    expect(publicacao.status).toBe('fulfilled');
+    expect(carga).toMatchObject({ status: 'rejected', reason: { erros: { geral: MSG_PLANO.naoEditavel } } });
+    expect((await marcas(T, id)).ia).toBeNull();
+  });
+
+  it('o plano que deixa de ser rascunho enquanto o "Carregar" espera a linha dele não é marcado', async () => {
+    const T = await novoTenant(app.db);
+    const marcada = await salvarDe(T, (await rascunhoDe(T, new Date('2026-10-14T12:00:00Z'))).id);
+    const { id } = await rascunhoDe(T);
+    const trava = await owner.pool.connect();
+    let carga: Promise<PromiseSettledResult<unknown>[]>;
+    try {
+      await trava.query('begin');
+      await trava.query(`update meal_plans set status = 'arquivado' where id = $1`, [id]);
+      carga = Promise.allSettled([carregarEm(T, marcada, id)]);
+      await esperandoTrava().toBe(1);
+    } finally {
+      await trava.query('commit');
+      trava.release();
+    }
+    expect((await carga)[0]).toMatchObject({ status: 'rejected', reason: { erros: { geral: MSG_PLANO.naoEditavel } } });
+    expect((await marcas(T, id)).ia).toBeNull();
   });
 });

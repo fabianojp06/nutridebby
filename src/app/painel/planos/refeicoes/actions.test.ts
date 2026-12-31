@@ -37,6 +37,7 @@ beforeEach(() => revalidatePath.mockClear());
 
 /** O plano aberto no editor (um modelo do consultório da sessão), de onde se salva e onde se carrega. */
 let planId = '';
+const VAZIO = { refeicoes: 0, itens: 0 };
 async function nutri() {
   const N = await nutriComDpa(db, auth);
   req.headers = new Headers({ cookie: N.cookie });
@@ -87,12 +88,13 @@ describe('carregarMinhaRefeicaoAction (US-237 "Carregar")', () => {
   it('devolve a refeição com ids novos e os 7 dias; de outro consultório → "Refeição não encontrada."', async () => {
     await nutri();
     const { refeicao } = await salvarComoMinhaRefeicaoAction(almoco());
-    const r = await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId);
+    const r = await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId, VAZIO);
     expect(r.refeicao).toMatchObject({ nome: 'Almoço leve', horario: '12:00', diasSemana: [0, 1, 2, 3, 4, 5, 6] });
     expect(r.refeicao!.id).not.toBe(refeicao!.id);
-    expect((await carregarMinhaRefeicaoAction(refeicao!.id, 'livre', planId)).refeicao).toMatchObject({ itens: [], descricaoLivre: expect.stringMatching(/ — 120 g$/) });
+    expect(r.marcaIa).toBe(false);
+    expect((await carregarMinhaRefeicaoAction(refeicao!.id, 'livre', planId, VAZIO)).refeicao).toMatchObject({ itens: [], descricaoLivre: expect.stringMatching(/ — 120 g$/) });
     await nutri();
-    expect(await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId)).toEqual({ erro: MSG_MINHAS_REFEICOES.naoEncontrada });
+    expect(await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId, VAZIO)).toEqual({ erro: MSG_MINHAS_REFEICOES.naoEncontrada });
   });
 });
 

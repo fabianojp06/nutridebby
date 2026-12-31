@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireNutri } from '@/lib/tenant-session';
 import { MSG_MINHAS_REFEICOES, type MinhaRefeicaoDaLista } from '@/modules/plano-alimentar/biblioteca-constantes';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
-import { alterarMinhaRefeicao, excluirMinhaRefeicao, RefeicaoModeloError, refeicaoParaPlano, salvarComoMinhaRefeicao } from '@/modules/plano-alimentar/refeicoes-modelo';
+import { alterarMinhaRefeicao, excluirMinhaRefeicao, RefeicaoModeloError, refeicaoParaPlano, salvarComoMinhaRefeicao, type ContagemDaTela } from '@/modules/plano-alimentar/refeicoes-modelo';
 import type { ModoPlano, RefeicaoPlano } from '@/modules/plano-alimentar/tipos';
 
 const LISTA = '/painel/planos/refeicoes';
@@ -40,10 +40,15 @@ export async function salvarComoMinhaRefeicaoAction(entrada: unknown): Promise<M
 }
 
 /** US-237 "Carregar": a refeição com ids novos para o editor pôr no plano `planId` (o salvamento automático grava, D7). */
-export async function carregarMinhaRefeicaoAction(id: string, modo: ModoPlano, planId: string): Promise<{ refeicao?: RefeicaoPlano; erro?: string }> {
+export async function carregarMinhaRefeicaoAction(
+  id: string,
+  modo: ModoPlano,
+  planId: string,
+  tela: ContagemDaTela,
+): Promise<{ refeicao?: RefeicaoPlano; marcaIa?: boolean; erro?: string }> {
   const { ctx } = await requireNutri(LISTA);
   try {
-    return { refeicao: await refeicaoParaPlano(ctx, id, modo, planId) };
+    return await refeicaoParaPlano(ctx, id, modo, planId, tela);
   } catch (e) {
     if (e instanceof RefeicaoModeloError) return { erro: e.erros.geral ?? MSG_PLANO.invalido };
     throw e;

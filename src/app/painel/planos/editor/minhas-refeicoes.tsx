@@ -149,13 +149,22 @@ export function DialogoSalvar({ planId, refeicao, modo, aoFechar }: { planId: st
   );
 }
 
+/** BB-17: a linha da marca de IA assim que o "Carregar" marca o plano; o status fica montado para o texto ser lido. */
+export function AvisoMarcaIa({ mostrar }: { mostrar: boolean }) {
+  return <p role="status" className="text-sm text-suave">{mostrar ? MSG_PLANO.marcaIa : ''}</p>;
+}
+
 /**
  * US-237 "Carregar": escolhe uma das minhas refeições e a põe no fim do plano (ids novos, os 7 dias, o horário salvo e
  * os valores de hoje; no texto livre, os alimentos como texto). Num plano com alimentos só aparecem as refeições com
  * alimentos (a de texto livre não vira alimentos). `cabe`: a refeição e os itens dela cabem no plano (RN-249).
  */
-export function CarregarMinhaRefeicao({ planId, minhas, modo, cabe, aoCarregar }: {
+export function CarregarMinhaRefeicao({ planId, tela, jaMarcado, minhas, modo, cabe, aoCarregar }: {
   planId: string;
+  /** Refeições e itens na tela: o servidor recusa o que não cabe antes de marcar o plano (BB-17). */
+  tela: { refeicoes: number; itens: number };
+  /** O plano já abriu com a marca de IA (a página mostra a linha): não repetir. */
+  jaMarcado: boolean;
   minhas: MinhaRefeicaoDaLista[];
   modo: ModoPlano;
   cabe: (itens: number) => boolean;
@@ -168,6 +177,7 @@ export function CarregarMinhaRefeicao({ planId, minhas, modo, cabe, aoCarregar }
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [pendente, setPendente] = useState(false);
+  const [marcado, setMarcado] = useState(false);
   if (!opcoes.length) return null;
   const valor = opcoes.some((o) => o.id === escolhida) ? escolhida : opcoes[0].id;
 
@@ -176,7 +186,8 @@ export function CarregarMinhaRefeicao({ planId, minhas, modo, cabe, aoCarregar }
     setErro('');
     setAviso('');
     try {
-      const r = await carregarMinhaRefeicaoAction(valor, modo, planId);
+      const r = await carregarMinhaRefeicaoAction(valor, modo, planId, tela);
+      if (r.marcaIa) setMarcado(true); // o servidor já gravou a marca, mesmo que a tela recuse a refeição abaixo
       if (!r.refeicao) setErro(r.erro ?? MSG_PLANO.invalido);
       else if (!cabe(r.refeicao.itens.length)) setErro(MSG_PLANO.limite);
       else {
@@ -211,6 +222,7 @@ export function CarregarMinhaRefeicao({ planId, minhas, modo, cabe, aoCarregar }
       </div>
       {erro && <p role="alert" className="text-sm text-erro">{erro}</p>}
       <p role="status" className="text-sm text-ok">{aviso}</p>
+      <AvisoMarcaIa mostrar={marcado && !jaMarcado} />
     </div>
   );
 }
