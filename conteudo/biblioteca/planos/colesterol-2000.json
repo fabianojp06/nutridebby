@@ -761,5 +761,5 @@
       ]
     }
   ],
-  "aprovacao": null
+  "aprovacao": { "por": "Debora Oliver", "crn": "CRN-4 18101276", "em": "2026-12-31", "hash": "fd4913ffefd67849bdf4a527d1423e6afe9e936b5529c2557a98976aa13ba529" }
 }

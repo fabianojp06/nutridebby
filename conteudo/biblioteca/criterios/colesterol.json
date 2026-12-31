@@ -55,5 +55,5 @@
     "Sal de preparo de 2 g/dia, sem sal à mesa: convenção do projeto NutriDeby, a confirmar pela nutricionista; não vem de diretriz. Fator de 393 mg de sódio por g de sal: adotado pelo projeto; a OMS arredonda para 400 mg (diferença de 14 mg em 2 g): OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
     "Diferença máxima de 15% de energia entre item e substituição: convenção do projeto NutriDeby, não vem de diretriz."
   ],
-  "aprovacao": null
+  "aprovacao": { "por": "Debora Oliver", "crn": "CRN-4 18101276", "em": "2026-12-31", "hash": "022e14bfcaa434fb132b6c84a30f676bc206caf3c15163156b5606c165f35b2c" }
 }
