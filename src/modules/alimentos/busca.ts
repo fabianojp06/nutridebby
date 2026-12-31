@@ -55,7 +55,7 @@ export function palavrasDaBusca(termo: unknown): string[] {
  */
 const CURINGAS_DO_LIKE = '([\\\\%_])';
 const CURINGA_ESCAPADO = '\\\\\\1';
-const literal = (w: string) => sql`regexp_replace(app_unaccent(${w}), ${CURINGAS_DO_LIKE}, ${CURINGA_ESCAPADO}, 'g')`;
+export const literal = (w: string) => sql`regexp_replace(app_unaccent(${w}), ${CURINGAS_DO_LIKE}, ${CURINGA_ESCAPADO}, 'g')`;
 
 /** RN-232: a TBCA fica fora de toda busca enquanto a carga não for autorizada (mesmo pedida no filtro). */
 export const fontesPermitidas = (pedidas: readonly Fonte[] = FONTES_DE_ALIMENTO): Fonte[] => FONTES_DE_ALIMENTO.filter((f) => pedidas.includes(f) && (f !== 'tbca' || TBCA_AUTORIZADA));

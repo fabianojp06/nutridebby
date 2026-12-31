@@ -19,6 +19,10 @@ vi.mock('@/modules/cobranca/pagamento', async (importOriginal) => {
   return { ...real, asaasDoApp: () => doApp.atual ?? { cfg: null, asaas: null, emProducao: false } };
 });
 
+// BB-12: com ou sem plano no ar na Biblioteca NutriDeby (o banco é partilhado entre os arquivos, por isso o mock)
+const biblioteca = vi.hoisted(() => ({ aberta: true }));
+vi.mock('@/modules/biblioteca/consulta', () => ({ bibliotecaAberta: async () => biblioteca.aberta }));
+
 const { default: PlanoPage } = await import('./page');
 const { closeDb } = await import('@/db/client');
 const { CATALOGO } = await import('@/modules/planos/catalogo');
@@ -74,6 +78,18 @@ describe('/painel/configuracoes/plano (E1-06)', () => {
     expect(t).toContain('R$ 49,90 por mês ou R$ 499 por ano');
     expect(t).not.toContain('Seu consultório não paga');
     expect(t).toContain('Para mudar de plano, fale com o suporte do NutriDeby.'); // o convite das telas bloqueadas chega a um caminho
+  });
+
+  it.each([[true], [false]])('BB-12: biblioteca aberta = %s decide se o Essencial anuncia a biblioteca; o resto da lista fica', async (aberta) => {
+    biblioteca.aberta = aberta;
+    try {
+      await tenant('ativa', 'essencial');
+      const itens = [...(await html()).matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
+      expect(itens).toEqual(CATALOGO.essencial.inclui.filter((i) => aberta || i !== 'Biblioteca de planos alimentares'));
+      expect(itens.includes('Biblioteca de planos alimentares')).toBe(aberta);
+    } finally {
+      biblioteca.aberta = true;
+    }
   });
 
   it('ativa/consultorio: sem teto de pacientes, a lista do Consultório e o preço dele', async () => {

@@ -38,6 +38,8 @@ export type IdsDoPainel = {
   recordatorio: string;
   /** Plano 21 (T5): a avaliação física criada pela UI (avaliar). */
   avaliacao: string;
+  /** Biblioteca NutriDeby: o id do plano fictício A (muda por banco), que a rota do paciente leva no lugar do código. */
+  planoBiblioteca: string;
 };
 
 /**
@@ -108,10 +110,16 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/ia-nutri': (i) => `/painel/pacientes/${i.paciente}/ia-nutri`, // Plano 15 (US-170, US-175)
   '/painel/pacientes/[id]/plano-alimentar': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar`,
   '/painel/pacientes/[id]/plano-alimentar/[planId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/${i.plano}`, // o editor
+  // Biblioteca NutriDeby no paciente: a semente carrega os planos fictícios (BB-13)
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca`,
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[bibliotecaId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/${i.planoBiblioteca}`,
   '/painel/pacientes/[id]/plano-alimentar/rascunho-ia': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/rascunho-ia`, // Plano 14B (US-121)
   '/painel/pacientes/[id]/privacidade': (i) => `/painel/pacientes/${i.paciente}/privacidade`,
   '/painel/pacientes/[id]/privacidade/termo-ia': (i) => `/painel/pacientes/${i.paciente}/privacidade/termo-ia`,
   '/painel/pacientes/[id]/resumo-ia': (i) => `/painel/pacientes/${i.paciente}/resumo-ia`, // Plano 14B (US-120)
+  // Biblioteca NutriDeby: a busca e a prévia de um plano fictício da semente
+  '/painel/planos/biblioteca': () => '/painel/planos/biblioteca',
+  '/painel/planos/biblioteca/[codigo]': () => '/painel/planos/biblioteca/ficticio-teste-a',
   '/painel/planos/modelos': () => '/painel/planos/modelos',
   '/painel/planos/modelos/[id]': (i) => `/painel/planos/modelos/${i.modeloPlano}`,
   '/painel/whatsapp': () => '/painel/whatsapp',

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 import { useStatusSalvamento } from '@/app/painel/planos/editor/salvamento-contexto';
 import { Carregando } from '@/components/ui/carregando';
@@ -22,6 +23,7 @@ export function BotaoAcao({ acao, rotulo, nome, confirmar, principal = true, exi
       <span aria-live="polite" className="sr-only">{pendente ? (emAndamento ?? rotulo) : ''}</span>
       {aguardando && salvamento !== 'salvando' && <p className="text-sm text-suave">Só dá para continuar com as alterações salvas.</p>}
       {state.erro && <p role="alert" className="text-sm text-erro">{state.erro}</p>}
+      {state.continuar && <Link href={state.continuar.href} className="inline-flex min-h-11 items-center text-link underline">{state.continuar.rotulo}</Link>}
     </form>
   );
 }

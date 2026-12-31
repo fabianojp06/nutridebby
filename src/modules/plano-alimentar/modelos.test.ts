@@ -215,7 +215,7 @@ describe('modelos sugeridos pela IA (US-123, RN-125, RN-126)', () => {
     expect(planos).toEqual([]); // nada criado
   });
 
-  it('aprovar grava quem e quando; depois o modelo é usável e o plano criado não leva origem nem selo', async () => {
+  it('aprovar grava quem e quando; depois o modelo é usável e o plano criado não leva a origem, mas leva o selo', async () => {
     const T = await novoTenant(app.db);
     const id = await modeloSugerido(T);
     await aprovarModeloPlano(T.ctx, id, { db: app.db, agora: new Date('2026-10-10T13:00:00Z') });
@@ -227,6 +227,7 @@ describe('modelos sugeridos pela IA (US-123, RN-125, RN-126)', () => {
     const { id: planId } = await criarDeModelo(T.ctx, id, p.id, { db: app.db });
     const [plano] = await withTenant(T.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.id, planId)), app.db);
     expect(plano).toMatchObject({ iaGeracaoId: null, aprovadoEm: null }); // a origem fica só no modelo (US-123 (f))
+    expect(plano.iaOrigemEm).not.toBeNull(); // dono, 31/12/2026: a aprovação não tira o selo
     await aprovarModeloPlano(T.ctx, id, { db: app.db }); // aprovar de novo: nada muda, sem erro (idempotente)
     const [depois] = await withTenant(T.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.id, id)), app.db);
     expect(depois).toMatchObject({ aprovadoPor: T.nutriId, aprovadoEm: new Date('2026-10-10T13:00:00Z') });
@@ -242,7 +243,17 @@ describe('modelos sugeridos pela IA (US-123, RN-125, RN-126)', () => {
     await aprovarModeloPlano(T.ctx, sugerido, { db: app.db });
     const { id: copia } = await salvarComoModelo(T.ctx, sugerido, 'Cópia do sugerido', { db: app.db });
     const [c] = await withTenant(T.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.id, copia)), app.db);
-    expect(c).toMatchObject({ iaGeracaoId: null, aprovadoEm: null, aprovadoPor: null });
+    expect(c).toMatchObject({ iaGeracaoId: null, aprovadoEm: null, aprovadoPor: null, comApoioIa: true, iaOrigemEm: null });
+    const p = await novoPaciente(app.db, T.ctx);
+    const { id: daCopia } = await criarDeModelo(T.ctx, copia, p.id, { db: app.db });
+    expect((await carregarPlano(T.ctx, daCopia, app.db))!.iaOrigemEm).not.toBeNull();
+    // o modelo feito à mão continua sem selo, na cópia e no paciente
+    const { id: copiaAMao } = await salvarComoModelo(T.ctx, id, 'Cópia à mão', { db: app.db });
+    const [m] = await withTenant(T.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.id, copiaAMao)), app.db);
+    expect(m.comApoioIa).toBe(false);
+    const outro = await novoPaciente(app.db, T.ctx);
+    const { id: aMao } = await criarDeModelo(T.ctx, copiaAMao, outro.id, { db: app.db });
+    expect((await carregarPlano(T.ctx, aMao, app.db))!.iaOrigemEm).toBeNull();
   });
 
   it('aprovar: só modelo de origem IA do próprio consultório; id inválido, plano de paciente, modelo à mão ou de outro tenant → não encontrado', async () => {

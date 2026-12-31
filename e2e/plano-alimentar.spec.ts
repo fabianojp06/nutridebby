@@ -89,7 +89,7 @@ test('meu alimento: cadastro com selo, TACO só com "Duplicar como meu alimento"
   await expect(nutri.getByRole('heading', { name: `Pão low carb ${sufixo}` })).toBeVisible();
   await expect(nutri.getByText('Meu alimento', { exact: true })).toBeVisible();
 
-  await nutri.goto('/painel/alimentos/00000000-0000-4000-8000-000000000112'); // Chuchu, cozido (TACO, sem medida)
+  await nutri.goto('/painel/alimentos/00000000-0000-4000-8000-000000000127'); // Jiló, cru (TACO, sem medida do IBGE)
   await expect(nutri.getByRole('button', { name: 'Duplicar como meu alimento' })).toBeVisible();
   await expect(nutri.getByRole('link', { name: 'Editar' })).toHaveCount(0);
   const excluirMedida = nutri.getByRole('button', { name: 'Excluir a medida pires pequeno' });

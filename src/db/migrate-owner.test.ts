@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool, type PoolClient } from 'pg';
 import { runMigrations } from './migrate';
-import { novoPostgres, uriDoPostgres } from '../../test/postgres-teste';
+import { novoPostgres, uriDoPostgres, urlDoBanco } from '../../test/postgres-teste';
 
 // Tarefa 13 (Ruling R49): em produção o migrator é um role dono do banco SEM superusuário.
 // Cluster próprio, montado como no runbook, para provar que as migrations rodam assim.
@@ -2490,5 +2490,178 @@ describe('Planos e Cobrança E2-01: app_pacientes_ativos_do_tenant com dono NOBY
     const essencial = `update tenants set assinatura_estado = 'ativa', plano = 'essencial' where id = $1`;
     await expect(app.query(essencial, [A])).rejects.toMatchObject({ code: 'P0001' });
     await expect(app.query(essencial, [B])).resolves.toMatchObject({ rowCount: 1 });
+  });
+});
+
+// Selo de IA (BB-17, dono em 31/12/2026): a custom marca o que veio, antes da regra, de plano com selo ou de modelo da IA.
+// meal_plans e audit_log têm FORCE RLS e o dono de produção é NOBYPASSRLS; só aqui o UPDATE sem o set_config aparece.
+describe('selo de IA: a custom que marca os planos e modelos antigos, com dono NOBYPASSRLS', () => {
+  const ARQUIVO = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) => f.endsWith('_selo_modelos_antigos.sql'));
+  const migrar = async () => {
+    const sqlDaCustom = readFileSync(new URL(`../../drizzle/${ARQUIVO}`, import.meta.url), 'utf8');
+    const o = await owner.connect();
+    try {
+      await o.query('begin');
+      await o.query(`set local statement_timeout = '20s'`); // recursão que não termina (ciclo) falha aqui
+      for (const st of sqlDaCustom.split('--> statement-breakpoint')) await o.query(st);
+      // o contexto do último consultório não sobra para a migration seguinte (mesma transação)
+      const { rows } = await o.query(`select current_setting('app.tenant_id') as t, current_setting('app.role') as r, current_setting('app.patient_id') as p`);
+      expect(rows[0]).toEqual({ t: '', r: '', p: '' });
+      await o.query('commit');
+    } finally {
+      await o.query('rollback').catch(() => undefined);
+      o.release();
+    }
+  };
+  type Q = (texto: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+  const em = async <R>(tenant: string, f: (q: Q) => Promise<R>, papel = 'nutri'): Promise<R> => {
+    const c = await app.connect();
+    try {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true), set_config('app.role', $2, true)`, [tenant, papel]);
+      const r = await f(async (texto, params) => (await c.query(texto, params)).rows);
+      await c.query('commit');
+      return r;
+    } finally {
+      await c.query('rollback').catch(() => undefined);
+      c.release();
+    }
+  };
+
+  /** A consulta só de leitura de docs/operacao/selo-de-ia.md, como o superusuário a roda (ignora a RLS). */
+  const consultaDePendentes = async () => {
+    const doc = readFileSync(new URL('../../docs/operacao/selo-de-ia.md', import.meta.url), 'utf8');
+    const su = new Pool({ connectionString: urlDoBanco(uriDoPostgres(container), 'nutri'), max: 1 });
+    try {
+      return (await su.query(/```sql\n([\s\S]*?)```/.exec(doc)![1])).rows as { tenant_id: string; modelos: number; planos: number }[];
+    } finally {
+      await su.end();
+    }
+  };
+
+  /** Um consultório com cada caso; `modelos` e `planos` = o que a custom tem de marcar. */
+  async function consultorio(slug: string) {
+    const t = (await app.query(`insert into tenants (slug, nome_exibicao) values ($1, 'A') returning id`, [slug])).rows[0].id as string;
+    const ia = await em(t, async (q) => {
+      const [g] = await q(`insert into ia_geracoes_modelos (tenant_id, area, status, pedido_por, modelo, prompt_versao, reserva_micro_usd)
+                           values ($1, 'diabetes', 'na_fila', $2, 'm', 'teste', 0) returning id`, [t, randomUUID()]);
+      return g.id as string;
+    });
+    const modeloDaIa = await em(t, async (q) => (await q(`insert into meal_plans (tenant_id, is_template, titulo, ia_geracao_id) values ($1, true, 'Sugestão', $2) returning id`, [t, ia]))[0].id as string, 'worker');
+
+    return em(t, async (q) => {
+      const paciente = async () =>
+        (await q(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, 'Fictício', '1990-01-01', 'F', $2) returning id`, [t, `${randomUUID()}@selo.dev`]))[0].id as string;
+      const plano = async (o: { paciente?: string; origem?: string | null; status?: string; versao?: number; ia?: string; pdfStatus?: string | null } = {}) => {
+        const pid = o.paciente ?? (await paciente());
+        const status = o.status ?? 'rascunho';
+        const pdf = status === 'rascunho' ? null : `${t}/plano_pdf/${randomUUID()}.pdf`;
+        if (pdf) await q(`insert into stored_files (tenant_id, tipo, caminho, bytes, mime, patient_id) values ($1, 'plano_pdf', $2, 10, 'application/pdf', $3)`, [t, pdf, pid]);
+        const [m] = await q(
+          `insert into meal_plans (tenant_id, patient_id, titulo, origem_plan_id, status, versao, revisao, ia_origem_em, pdf_status, pdf_path, pdf_pedido_em, publicado_em, created_at, updated_at)
+           values ($1, $2, 'Plano', $3, $4, $5, 3, $6, $7, $8, $9, $9, '2026-05-01T12:00Z', '2026-05-02T12:00Z') returning id`,
+          [t, pid, o.origem ?? null, status, o.versao ?? 1, o.ia ?? null, o.pdfStatus !== undefined ? o.pdfStatus : pdf ? 'pronto' : null, pdf, pdf ? '2026-05-02T12:00Z' : null],
+        );
+        return { id: m.id as string, paciente: pid };
+      };
+      const modelo = async (origem: string | null, id: string = randomUUID()) => {
+        await q(`insert into meal_plans (id, tenant_id, is_template, titulo, origem_plan_id, updated_at) values ($1, $2, true, 'Modelo', $3, '2026-05-02T12:00Z')`, [id, t, origem]);
+        return id;
+      };
+
+      // plano com selo -> modelo salvo -> cópia -> cópia da cópia; e os pacientes criados deles
+      const comSelo = await plano({ ia: '2026-04-01T12:00Z' });
+      const salvo = await modelo(comSelo.id);
+      const copia = await modelo(salvo);
+      const copiaDaCopia = await modelo(copia);
+      const doSalvo = await plano({ origem: copiaDaCopia });
+      // modelo da IA: publicado, arquivado, "Editar" deles, cópia antiga e o plano dela, modelo salvo do paciente
+      const publicado = await plano({ origem: modeloDaIa, status: 'publicado' });
+      const novaVersao = await plano({ paciente: publicado.paciente, origem: publicado.id, versao: 2 });
+      const arquivado = await plano({ origem: modeloDaIa, status: 'arquivado' });
+      const copiaDaIa = await modelo(modeloDaIa);
+      const daCopiaDaIa = await plano({ origem: copiaDaIa, status: 'publicado' });
+      const salvoDoPaciente = await modelo(arquivado.id);
+      // PDF por fazer: o 'pendente' entra (um worker antigo pode estar gerando sem o selo); 'falhou' e sem pedido, não
+      const pendente = await plano({ origem: modeloDaIa, status: 'publicado', pdfStatus: 'pendente' });
+      const falhou = await plano({ origem: modeloDaIa, status: 'publicado', pdfStatus: 'falhou' });
+      const semPedido = await plano({ origem: modeloDaIa, status: 'arquivado', pdfStatus: null });
+      // quem já tinha a marca continua com a data que tinha
+      const jaMarcado = await plano({ origem: modeloDaIa, ia: '2026-04-15T12:00Z' });
+      // sem relação com IA
+      const aMao = await plano({ status: 'publicado' });
+      const modeloAMao = await modelo(aMao.id);
+      await plano({ origem: modeloAMao });
+      await modelo(await modelo(null));
+      await modelo(randomUUID()); // origem apagada
+      await plano({ origem: randomUUID() });
+      const [x, y] = [randomUUID(), randomUUID()]; // ciclo entre modelos, sem raiz
+      await modelo(y, x);
+      await modelo(x, y);
+      // ciclo COM raiz: o plano com selo tem origem num modelo cuja origem é ele
+      const modeloNoCiclo = randomUUID();
+      const noCiclo = await plano({ ia: '2026-04-02T12:00Z', origem: modeloNoCiclo });
+      await modelo(noCiclo.id, modeloNoCiclo);
+
+      return {
+        t,
+        comSelo: comSelo.id,
+        modeloDaIa,
+        jaMarcado: jaMarcado.id,
+        modelos: [salvo, copia, copiaDaCopia, copiaDaIa, salvoDoPaciente, modeloNoCiclo],
+        planos: [doSalvo, publicado, novaVersao, arquivado, daCopiaDaIa, pendente, falhou, semPedido],
+        refazer: [publicado.id, arquivado.id, daCopiaDaIa.id, pendente.id],
+      };
+    });
+  }
+
+  const retrato = (t: string) =>
+    em(t, (q) => q(`select id, is_template, status, com_apoio_ia, ia_origem_em, ia_geracao_id, revisao, created_at, updated_at, pdf_status, pdf_path, pdf_pedido_em, pdf_refazer from meal_plans order by id`));
+
+  it('marca modelos e planos de paciente descendentes de plano com selo ou de modelo da IA, nos dois consultórios, sem tocar no resto; repetir não muda nada', async () => {
+    const A = await consultorio('selo-a');
+    const B = await consultorio('selo-b');
+    // origem em OUTRO consultório não marca (nem modelo nem plano de paciente)
+    const alheios = await em(B.t, async (q) => {
+      const [p] = await q(`insert into patients (tenant_id, nome, data_nascimento, sexo, email) values ($1, 'Fictício', '1990-01-01', 'F', 'alheio@selo.dev') returning id`, [B.t]);
+      const [m] = await q(`insert into meal_plans (tenant_id, is_template, titulo, origem_plan_id) values ($1, true, 'Alheio', $2) returning id`, [B.t, A.comSelo]);
+      const [pl] = await q(`insert into meal_plans (tenant_id, patient_id, titulo, origem_plan_id) values ($1, $2, 'Alheio', $3) returning id`, [B.t, p.id, A.modeloDaIa]);
+      return [m.id, pl.id] as string[];
+    });
+    // consultório suspenso ou encerrado também é marcado (um de cada)
+    await app.query(`update tenants set status = 'suspensa' where id = $1`, [A.t]);
+    await owner.query(`update tenants set assinatura_estado = 'encerrada' where id = $1`, [B.t]);
+    const antes = { a: await retrato(A.t), b: await retrato(B.t) };
+    const pendentes = await consultaDePendentes();
+    expect(pendentes.filter((l) => l.tenant_id === A.t || l.tenant_id === B.t)).toEqual(
+      [A, B].map((c) => ({ tenant_id: c.t, modelos: c.modelos.length, planos: c.planos.length })).sort((x, y) => x.tenant_id.localeCompare(y.tenant_id)));
+    const auditoria = () => Promise.all([A, B].map((c) => em(c.t, (q) => q(`select entidade_id, actor_user_id, patient_id from audit_log where acao = 'alterar' and entidade = 'plano_alimentar' order by entidade_id`))));
+    expect(await auditoria()).toEqual([[], []]);
+
+    await migrar();
+    const depois = { a: await retrato(A.t), b: await retrato(B.t) };
+    for (const [c, a, d] of [[A, antes.a, depois.a], [B, antes.b, depois.b]] as const) {
+      const planos = c.planos.map((p) => p.id);
+      // o retrato inteiro: só a marca dos esperados muda (updated_at, revisao, pdf_*, status e as raízes ficam)
+      expect(d).toEqual(a.map((l) => ({
+        ...l,
+        com_apoio_ia: c.modelos.includes(l.id as string) || (l.com_apoio_ia as boolean),
+        ia_origem_em: planos.includes(l.id as string) ? l.created_at : l.ia_origem_em,
+        pdf_refazer: c.refazer.includes(l.id as string) ? 3 : null, // nunca o que já tinha a marca, rascunho ou modelo
+      })));
+      expect(d.find((l) => l.id === c.jaMarcado)!.ia_origem_em).toEqual(new Date('2026-04-15T12:00Z'));
+    }
+    for (const id of alheios) expect(depois.b.find((l) => l.id === id)).toMatchObject({ com_apoio_ia: false, ia_origem_em: null });
+    // regra 8: cada linha marcada fica no audit_log, sem ator (Sistema), com o titular no plano de paciente
+    const linhas = await auditoria();
+    expect(linhas).toEqual([A, B].map((c) =>
+      [...c.modelos.map((id) => ({ entidade_id: id, actor_user_id: null, patient_id: null as string | null })), ...c.planos.map((p) => ({ entidade_id: p.id, actor_user_id: null, patient_id: p.paciente }))]
+        .sort((x, y) => x.entidade_id.localeCompare(y.entidade_id))));
+
+    expect(await consultaDePendentes()).toEqual([]);
+
+    await migrar();
+    expect({ a: await retrato(A.t), b: await retrato(B.t) }).toEqual(depois);
+    expect(await auditoria()).toEqual(linhas);
   });
 });

@@ -5,6 +5,7 @@ import { stopBoss } from '@/jobs/boss';
 import { getAuth } from '@/lib/auth';
 import { idTaco } from '@/modules/alimentos/taco';
 import { MSG_MINHAS_REFEICOES } from '@/modules/plano-alimentar/biblioteca-constantes';
+import { criarModelo } from '@/modules/plano-alimentar/modelos';
 import { carregarMinhaRefeicao, listarMinhasRefeicoes } from '@/modules/plano-alimentar/refeicoes-modelo';
 import { nutriComDpa } from '../../../../../test/nutri';
 
@@ -34,13 +35,17 @@ afterAll(async () => {
 });
 beforeEach(() => revalidatePath.mockClear());
 
+/** O plano aberto no editor (um modelo do consultório da sessão), de onde se salva e onde se carrega. */
+let planId = '';
+const VAZIO = { refeicoes: 0, itens: 0 };
 async function nutri() {
   const N = await nutriComDpa(db, auth);
   req.headers = new Headers({ cookie: N.cookie });
+  planId = (await criarModelo(N.ctx, 'Base', { db })).id;
   return N;
 }
 const almoco = (incluirObservacao?: boolean) => ({
-  nome: 'Almoço leve', tipo: 'Almoço', horario: '12:00', observacao: 'Sem lactose', modo: 'calculado', descricaoLivre: null,
+  planId, nome: 'Almoço leve', tipo: 'Almoço', horario: '12:00', observacao: 'Sem lactose', modo: 'calculado', descricaoLivre: null,
   ...(incluirObservacao === undefined ? {} : { incluirObservacao }),
   itens: [{ id: randomUUID(), foodId: idTaco(3), quantidadeG: '120', medida: null, substituiItemId: null }],
 });
@@ -83,12 +88,13 @@ describe('carregarMinhaRefeicaoAction (US-237 "Carregar")', () => {
   it('devolve a refeição com ids novos e os 7 dias; de outro consultório → "Refeição não encontrada."', async () => {
     await nutri();
     const { refeicao } = await salvarComoMinhaRefeicaoAction(almoco());
-    const r = await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado');
+    const r = await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId, VAZIO);
     expect(r.refeicao).toMatchObject({ nome: 'Almoço leve', horario: '12:00', diasSemana: [0, 1, 2, 3, 4, 5, 6] });
     expect(r.refeicao!.id).not.toBe(refeicao!.id);
-    expect((await carregarMinhaRefeicaoAction(refeicao!.id, 'livre')).refeicao).toMatchObject({ itens: [], descricaoLivre: expect.stringMatching(/ — 120 g$/) });
+    expect(r.marcaIa).toBe(false);
+    expect((await carregarMinhaRefeicaoAction(refeicao!.id, 'livre', planId, VAZIO)).refeicao).toMatchObject({ itens: [], descricaoLivre: expect.stringMatching(/ — 120 g$/) });
     await nutri();
-    expect(await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado')).toEqual({ erro: MSG_MINHAS_REFEICOES.naoEncontrada });
+    expect(await carregarMinhaRefeicaoAction(refeicao!.id, 'calculado', planId, VAZIO)).toEqual({ erro: MSG_MINHAS_REFEICOES.naoEncontrada });
   });
 });
 

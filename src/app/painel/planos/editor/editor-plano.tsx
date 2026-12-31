@@ -19,7 +19,7 @@ import { casasDecimais, formatarDecimal, lerDecimal } from '@/lib/numero';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import {
   errosSemCampo, estadoInicial, gramasDoItem, legendaDosDias, medidaDaOpcao, nomesAcessiveis, opcaoDaMedida, opcoesDeMedida, paraEnvio, podeAdicionarItem, podeAdicionarRefeicao, podeCarregar, reduzir,
-  referenciaDosEquivalentes, refeicoesDoFiltro, totaisDoFiltro, totalDaRefeicao, trocaPerdeAlgo, type Acao, type EstadoEditor, type FiltroDia, type ItemEstado, type MacrosTexto, type RefeicaoEstado,
+  referenciaDosEquivalentes, refeicoesDoFiltro, totaisDoFiltro, totalDeItens, totalDaRefeicao, trocaPerdeAlgo, type Acao, type EstadoEditor, type FiltroDia, type ItemEstado, type MacrosTexto, type RefeicaoEstado,
 } from './estado';
 import { CarregarMinhaRefeicao, SalvarComoMinhaRefeicao } from './minhas-refeicoes';
 import { DialogoBuscaAlimento, type DestinoDaBusca } from './dialogo-busca';
@@ -283,7 +283,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
 
       {filtro !== 'todos' && visiveis.length === 0 && <p className="text-suave">{MSG_DIAS.semRefeicoes(DIA_CURTO[filtro])}</p>}
       {visiveis.map((r) => (
-        <Refeicao key={r.id} r={r} nome={nomes.get(r.id) ?? r.nome} livre={livre} filtroDia={filtro === 'todos' ? null : filtro} despachar={despacharNaTela} somenteLeitura={somenteLeitura} erro={erro} podeAdicionarItem={podeItem} receitas={receitas} abrirBusca={abrirBusca} aoSalvarMinha={biblioteca ? aoSalvarMinha : null} />
+        <Refeicao key={r.id} r={r} nome={nomes.get(r.id) ?? r.nome} livre={livre} filtroDia={filtro === 'todos' ? null : filtro} despachar={despacharNaTela} somenteLeitura={somenteLeitura} erro={erro} podeAdicionarItem={podeItem} receitas={receitas} abrirBusca={abrirBusca} planId={plano.id} aoSalvarMinha={biblioteca ? aoSalvarMinha : null} />
       ))}
       {busca && !somenteLeitura && !livre && (
         <DialogoBuscaAlimento
@@ -306,6 +306,9 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
       )}
       {biblioteca && (
         <CarregarMinhaRefeicao
+          planId={plano.id}
+          tela={{ refeicoes: estado.refeicoes.length, itens: totalDeItens(estado) }}
+          jaMarcado={Boolean(plano.iaOrigemEm)}
           minhas={minhas}
           modo={estado.modo}
           cabe={(itens) => podeCarregar(estado, itens)}
@@ -328,7 +331,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, receitas = [],
   );
 }
 
-function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, podeAdicionarItem, receitas, abrirBusca, aoSalvarMinha }: {
+function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, podeAdicionarItem, receitas, abrirBusca, planId, aoSalvarMinha }: {
   r: RefeicaoEstado;
   /** O nome único na tela (`nomesAcessiveis`): "Almoço (seg a sex)" quando o nome se repete. */
   nome: string;
@@ -341,6 +344,7 @@ function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, 
   podeAdicionarItem: boolean;
   receitas: ReceitaParaPlano[];
   abrirBusca: AbrirBusca;
+  planId: string;
   /** US-237: com a biblioteca (rascunho ou modelo editável), "Salvar como minha refeição"; null = sem o botão. */
   aoSalvarMinha: ((m: MinhaRefeicaoDaLista) => void) | null;
 }) {
@@ -462,7 +466,7 @@ function Refeicao({ r, nome, livre, filtroDia, despachar, somenteLeitura, erro, 
         />
         {erro(`${chave}:observacao`) && <p id={`${r.id}-obs-erro`} role="alert" className="text-sm text-erro">{erro(`${chave}:observacao`)}</p>}
       </div>
-      {aoSalvarMinha && <SalvarComoMinhaRefeicao refeicao={r} nome={nome} modo={livre ? 'livre' : 'calculado'} aoSalvar={aoSalvarMinha} />}
+      {aoSalvarMinha && <SalvarComoMinhaRefeicao planId={planId} refeicao={r} nome={nome} modo={livre ? 'livre' : 'calculado'} aoSalvar={aoSalvarMinha} />}
       {!somenteLeitura && (
         <button type="button" onClick={() => { if (window.confirm(`Remover ${r.nome || 'esta refeição'}?`)) despachar({ tipo: 'removerRefeicao', id: r.id }); }} className="text-sm underline">
           Remover refeição

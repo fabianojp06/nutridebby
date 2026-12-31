@@ -4,6 +4,7 @@ import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { anamnesisTemplates, contents, examesModelosSolicitacao, mealPlans, metasModelos, patientCadastro, patients, prescricaoItensSalvos, prescricaoModelos, tenants } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { normalizarTexto } from '@/lib/text';
+import { bibliotecaAberta } from '@/modules/biblioteca/consulta';
 import { semAcento, telasDaBusca, type PapelDaBusca } from './telas';
 import { MSG_BUSCA } from './textos';
 
@@ -224,9 +225,9 @@ async function modelosDaBusca(tx: Tx, termo: string, limite: number): Promise<It
  * Financeiro depende da permissão da sessão (`financeiro`).
  */
 async function telasDoConsultorio(tx: Tx, c: ContextoDaFonte): Promise<ItemDaBusca[]> {
-  if (c.ctx.role === 'recepcao') return telasDaBusca(c.termo, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: c.limite, financeiro: c.financeiro });
+  if (c.ctx.role === 'recepcao') return telasDaBusca(c.termo, { papel: 'recepcao', ligadas: { exames: false, duvidas: false, biblioteca: false }, limite: c.limite, financeiro: c.financeiro });
   const [t] = await tx.select({ exames: tenants.examesPacienteAtivadoEm, duvidas: tenants.iaNutriAtivadaEm }).from(tenants).where(eq(tenants.id, c.ctx.tenantId));
-  return telasDaBusca(c.termo, { papel: 'nutri', ligadas: { exames: !!t?.exames, duvidas: !!t?.duvidas }, limite: c.limite });
+  return telasDaBusca(c.termo, { papel: 'nutri', ligadas: { exames: !!t?.exames, duvidas: !!t?.duvidas, biblioteca: await bibliotecaAberta(tx) }, limite: c.limite });
 }
 
 type ContextoDaFonte = { ctx: TenantContext; termo: string; limite: number; financeiro: boolean };

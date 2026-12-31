@@ -10,6 +10,9 @@ export type EstadoAssinatura = (typeof ESTADOS_ASSINATURA)[number];
 /** Pacientes `ativo` do Essencial. Replicado no gatilho `patients_limite_do_plano` (0170): mudou aqui, muda lá. */
 export const LIMITE_PACIENTES_ESSENCIAL = 30;
 
+/** BB-12: o item da biblioteca em `inclui`; "Plano e cobrança" só o mostra com plano no ar. */
+export const ITEM_BIBLIOTECA = 'Biblioteca de planos alimentares';
+
 export const CATALOGO: Record<
   Plano,
   { nome: string; paraQuem: string; mensalCentavos: number; anualCentavos: number; limitePacientesAtivos: number | null; inclui: readonly string[] }
@@ -20,7 +23,7 @@ export const CATALOGO: Record<
     mensalCentavos: 4990,
     anualCentavos: 49900,
     limitePacientesAtivos: LIMITE_PACIENTES_ESSENCIAL,
-    inclui: ['Agenda', 'Plano alimentar', 'Exames', 'Financeiro', 'App do paciente'],
+    inclui: ['Agenda', 'Plano alimentar', ITEM_BIBLIOTECA, 'Exames', 'Financeiro', 'App do paciente'],
   },
   consultorio: {
     nome: 'Consultório',

@@ -4,6 +4,7 @@ import { EditorPlano } from '@/app/painel/planos/editor/editor-plano';
 import { salvarComoModeloAction } from '@/app/painel/planos/modelos/actions';
 import { SalvarComoModelo } from '@/app/painel/planos/salvar-como-modelo';
 import { referenciasParaPlano } from '@/modules/alimentos/referencias';
+import { MSG_BIBLIOTECA } from '@/modules/biblioteca/ficha';
 import { listarReceitasPublicadas } from '@/modules/conteudo/receitas';
 import { MSG_RASCUNHO_IA } from '@/modules/ia/constantes';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
@@ -50,6 +51,9 @@ export default async function PlanoPage({ params, searchParams }: PageProps<'/pa
       <h2 className="text-xl font-semibold">Plano alimentar — versão {plano.versao}</h2>
       {/* RN-117 (Plano 14B, D16): a marca do rascunho que nasceu de "Usar como rascunho"; publicado, vira o selo do PDF e do app */}
       {plano.iaOrigemEm && <p className="text-sm text-suave">{MSG_PLANO.marcaIa}</p>}
+      {plano.biblioteca && (
+        <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(plano.biblioteca.versao) + (rascunho ? ` · ${MSG_BIBLIOTECA.adaptar}` : '')}</p>
+      )}
       {publicado === '1' && plano.status === 'publicado' && <Aviso tipo="ok">Plano publicado.</Aviso>}
       {ia === 'criado' && rascunho && (
         <Aviso tipo="ok">

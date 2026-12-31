@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
-import { contents, foods, iaGeracoesModelos, mealItems, mealPlans, meals } from '@/db/schema';
+import { bibliotecaPlanos, contents, foods, iaGeracoesModelos, mealItems, mealPlans, meals } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { seloDaFonte, type Fonte } from '@/modules/alimentos/fontes';
 import { medidasDeVarios } from '@/modules/alimentos/medidas';
@@ -69,6 +69,10 @@ export async function lerPlanoNaTransacao(tx: Tx, planId: string, opts: { audita
     const [g] = await tx.select({ descartados: iaGeracoesModelos.itensDescartados }).from(iaGeracoesModelos).where(eq(iaGeracoesModelos.id, p.iaGeracaoId));
     origemIa = { sugestao: p.aprovadoEm === null, aprovadoEm: p.aprovadoEm?.toISOString() ?? null, descartados: g?.descartados ?? 0 };
   }
+  // Biblioteca NutriDeby: de qual plano e versão a cópia veio (só o editor mostra; o portal monta a própria projeção)
+  const [daBiblioteca] = p.bibliotecaPlanoId
+    ? await tx.select({ codigo: bibliotecaPlanos.codigo, titulo: bibliotecaPlanos.titulo }).from(bibliotecaPlanos).where(eq(bibliotecaPlanos.id, p.bibliotecaPlanoId))
+    : [];
   // RN-252/RN-253: a lista ligada é a cópia; o conteúdo ligado, com o título e a situação que esta sessão enxerga
   const ligados = opts.comLigados === false ? { listas: [], conteudos: [] } : await ligadosNaTransacao(tx, p.id);
   if (opts.auditar !== false && p.patientId) await auditRead(tx, { entidade: 'plano_alimentar', entidadeId: p.id, patientId: p.patientId });
@@ -132,6 +136,7 @@ export async function lerPlanoNaTransacao(tx: Tx, planId: string, opts: { audita
     conteudos: ligados.conteudos,
     origemIa,
     iaOrigemEm: p.iaOrigemEm?.toISOString() ?? null,
+    ...(daBiblioteca ? { biblioteca: { ...daBiblioteca, versao: p.bibliotecaVersao! } } : {}),
   };
 }
 

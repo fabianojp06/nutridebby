@@ -31,7 +31,7 @@ const tipoDoNome = (nome: string): TipoDeRefeicao => TIPOS_DE_REFEICAO.find((t) 
  * "Incluir a observação" desmarcada, o aviso de dados do paciente). Grava a refeição como está na tela (sem esperar o
  * salvamento automático) e, ao salvar, fecha com "Refeição salva em Minhas refeições." no cartão.
  */
-export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { refeicao: RefeicaoEstado; nome: string; modo: ModoPlano; aoSalvar: (r: MinhaRefeicaoDaLista) => void }) {
+export function SalvarComoMinhaRefeicao({ planId, refeicao, nome, modo, aoSalvar }: { planId: string; refeicao: RefeicaoEstado; nome: string; modo: ModoPlano; aoSalvar: (r: MinhaRefeicaoDaLista) => void }) {
   const [aberto, setAberto] = useState(false);
   const [aviso, setAviso] = useState('');
   const botao = useRef<HTMLButtonElement>(null);
@@ -51,6 +51,7 @@ export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { re
       <p role="status" className="text-sm text-ok">{aviso}</p>
       {aberto && (
         <DialogoSalvar
+          planId={planId}
           refeicao={refeicao}
           modo={modo}
           aoFechar={(salva) => {
@@ -68,7 +69,7 @@ export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { re
 }
 
 /** Exportado para o teste da montagem (`componentes.test.ts`); o editor usa `SalvarComoMinhaRefeicao`. */
-export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: RefeicaoEstado; modo: ModoPlano; aoFechar: (salva: MinhaRefeicaoDaLista | null) => void }) {
+export function DialogoSalvar({ planId, refeicao, modo, aoFechar }: { planId: string; refeicao: RefeicaoEstado; modo: ModoPlano; aoFechar: (salva: MinhaRefeicaoDaLista | null) => void }) {
   const id = useId();
   const dialogo = useRef<HTMLDialogElement>(null);
   const salva = useRef<MinhaRefeicaoDaLista | null>(null);
@@ -84,8 +85,8 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
 
   const salvar = async () => {
     setPendente(true);
-    const entrada: MinhaRefeicaoEnviada & { incluirObservacao: boolean } = {
-      nome, tipo, horario: refeicao.horario, observacao: refeicao.observacao, modo, incluirObservacao: incluir,
+    const entrada: MinhaRefeicaoEnviada & { planId: string; incluirObservacao: boolean } = {
+      planId, nome, tipo, horario: refeicao.horario, observacao: refeicao.observacao, modo, incluirObservacao: incluir,
       descricaoLivre: modo === 'livre' ? refeicao.descricao : null,
       itens: modo === 'livre' ? [] : refeicao.itens.map(itemParaEnvio),
     };
@@ -148,12 +149,22 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
   );
 }
 
+/** BB-17: a linha da marca de IA assim que o "Carregar" marca o plano; o status fica montado para o texto ser lido. */
+export function AvisoMarcaIa({ mostrar }: { mostrar: boolean }) {
+  return <p role="status" className="text-sm text-suave">{mostrar ? MSG_PLANO.marcaIa : ''}</p>;
+}
+
 /**
  * US-237 "Carregar": escolhe uma das minhas refeições e a põe no fim do plano (ids novos, os 7 dias, o horário salvo e
  * os valores de hoje; no texto livre, os alimentos como texto). Num plano com alimentos só aparecem as refeições com
  * alimentos (a de texto livre não vira alimentos). `cabe`: a refeição e os itens dela cabem no plano (RN-249).
  */
-export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
+export function CarregarMinhaRefeicao({ planId, tela, jaMarcado, minhas, modo, cabe, aoCarregar }: {
+  planId: string;
+  /** Refeições e itens na tela: o servidor recusa o que não cabe antes de marcar o plano (BB-17). */
+  tela: { refeicoes: number; itens: number };
+  /** O plano já abriu com a marca de IA (a página mostra a linha): não repetir. */
+  jaMarcado: boolean;
   minhas: MinhaRefeicaoDaLista[];
   modo: ModoPlano;
   cabe: (itens: number) => boolean;
@@ -166,6 +177,7 @@ export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [pendente, setPendente] = useState(false);
+  const [marcado, setMarcado] = useState(false);
   if (!opcoes.length) return null;
   const valor = opcoes.some((o) => o.id === escolhida) ? escolhida : opcoes[0].id;
 
@@ -174,7 +186,8 @@ export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
     setErro('');
     setAviso('');
     try {
-      const r = await carregarMinhaRefeicaoAction(valor, modo);
+      const r = await carregarMinhaRefeicaoAction(valor, modo, planId, tela);
+      if (r.marcaIa) setMarcado(true); // o servidor já gravou a marca, mesmo que a tela recuse a refeição abaixo
       if (!r.refeicao) setErro(r.erro ?? MSG_PLANO.invalido);
       else if (!cabe(r.refeicao.itens.length)) setErro(MSG_PLANO.limite);
       else {
@@ -209,6 +222,7 @@ export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
       </div>
       {erro && <p role="alert" className="text-sm text-erro">{erro}</p>}
       <p role="status" className="text-sm text-ok">{aviso}</p>
+      <AvisoMarcaIa mostrar={marcado && !jaMarcado} />
     </div>
   );
 }

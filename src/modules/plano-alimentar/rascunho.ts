@@ -55,12 +55,22 @@ export async function criarRascunhoTx(
   tx: Tx,
   tenantId: string,
   patientId: string,
-  o: { titulo?: string; metaKcal?: number | null; orientacoes?: string; iaOrigemEm?: Date | null } = {},
+  o: {
+    titulo?: string;
+    metaKcal?: number | null;
+    energyCalcId?: string | null;
+    orientacoes?: string;
+    iaOrigemEm?: Date | null;
+    /** Biblioteca NutriDeby: de qual plano e versão a cópia veio (as duas ou nenhuma). */
+    bibliotecaPlanoId?: string;
+    bibliotecaVersao?: number;
+  } = {},
 ): Promise<string> {
   const [p] = await tx
     .insert(mealPlans)
     .values({
       tenantId, patientId, titulo: o.titulo ?? 'Plano alimentar', metaKcal: o.metaKcal ?? null, orientacoes: o.orientacoes ?? '', iaOrigemEm: o.iaOrigemEm ?? null,
+      energyCalcId: o.energyCalcId ?? null, bibliotecaPlanoId: o.bibliotecaPlanoId ?? null, bibliotecaVersao: o.bibliotecaVersao ?? null,
       modo: 'calculado', // RN-243: o rascunho da IA ("Usar como rascunho") é sempre com alimentos e quantidades
       versao: await proximaVersao(tx, patientId),
     })
@@ -418,6 +428,14 @@ async function itensGravadosComoTexto(tx: Tx, itens: (typeof mealItems.$inferSel
 }
 
 /**
+ * Selo de IA (BB-17, spec §7): o plano tem apoio de IA por qualquer das quatro origens. A quarta é o modelo sugerido pela
+ * IA (`iaGeracaoId`): a aprovação da nutricionista não tira o selo (decisão do dono de 31/12/2026).
+ */
+export function temApoioIa(p: Pick<MealPlanRow, 'iaOrigemEm' | 'bibliotecaPlanoId' | 'comApoioIa' | 'iaGeracaoId'>): boolean {
+  return p.iaOrigemEm !== null || p.bibliotecaPlanoId !== null || p.comApoioIa || p.iaGeracaoId !== null;
+}
+
+/**
  * RN-256: o que as cópias do plano ("Editar", "Salvar como modelo", "Criar a partir de modelo") levam do cabeçalho além do
  * que cada uma já levava; `referencia_congelada` não (é da publicação). O perfil é o do rascunho ou modelo; de um
  * publicado ou arquivado (sem `referencia_id`, RN-238), o da cópia congelada, se o perfil ainda existe e é visível (RLS
@@ -431,7 +449,11 @@ export async function cabecalhoDaCopia(tx: Tx, p: MealPlanRow) {
     const [r] = await tx.select({ id: referenciasNutrientes.id }).from(referenciasNutrientes).where(eq(referenciasNutrientes.id, congelada)).for('key share');
     referenciaId = r?.id ?? null;
   }
-  return { modo: p.modo, nutrientesExibidos: p.nutrientesExibidos, macrosPrescritos: p.macrosPrescritos, mostrarMicrosPdf: p.mostrarMicrosPdf, referenciaId };
+  return {
+    modo: p.modo, nutrientesExibidos: p.nutrientesExibidos, macrosPrescritos: p.macrosPrescritos, mostrarMicrosPdf: p.mostrarMicrosPdf, referenciaId,
+    bibliotecaPlanoId: p.bibliotecaPlanoId, bibliotecaVersao: p.bibliotecaVersao, // a origem na Biblioteca NutriDeby segue em toda cópia
+    comApoioIa: temApoioIa(p), // BB-17: a marca de IA segue para o modelo, que não pode ter `ia_origem_em`
+  };
 }
 
 /**

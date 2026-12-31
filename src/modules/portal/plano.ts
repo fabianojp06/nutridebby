@@ -62,7 +62,8 @@ export type PlanoDoPaciente = {
   /** RN-247 (d): a próxima refeição e o texto ("Próxima, daqui a 2 h", "Próxima: amanhã às 07:30", "Próxima: seg às 07:30"). */
   proxima: { id: string; texto: string } | null;
   pdf: 'pronto' | 'pendente' | 'indisponivel';
-  /** RN-117 / A-D13 (Plano 14B): o plano nasceu do rascunho da IA ("Elaborado com apoio de IA e revisado pela nutricionista"). */
+  /** RN-117 / A-D13 (Plano 14B): o plano de paciente tem a marca de IA, `ia_origem_em` ("Elaborado com apoio de IA e revisado pela nutricionista"):
+   * rascunho da IA, Biblioteca NutriDeby, modelo sugerido pela IA ou conteúdo marcado (BB-17). */
   seloIa: boolean;
   listas: ListaDoPaciente[];
   conteudos: ConteudoDoPlano[];
@@ -163,19 +164,21 @@ export async function planoDoPaciente(ctx: TenantContext, fuso: string, o: { db?
 
 /**
  * D6 (Plano 06) + US-054 + RN-247/RN-253: versão da cópia offline de "Meu plano" = id do plano + resumo das sugestões de
- * receita (id E título: o cartão some quando a receita é despublicada e muda quando ela é renomeada), dos conteúdos
+ * receita (id E título: o cartão some quando a receita é despublicada e muda quando ela é renomeada), do selo de IA
+ * (BB-17: pode ser marcado depois da publicação), dos conteúdos
  * ligados (id e título; só os publicados chegam à projeção, então despublicar ou excluir muda o resumo) e das listas
  * ligadas. Resumo de 16 caracteres (sha256 em base64url): 36 + 1 + 16 = 53, dentro do limite de 100 do service worker
  * (`textoCurto`, `src/app/sw-regras.ts`) com qualquer número de refeições, conteúdos e listas.
  */
 export function versaoDaCopiaOffline(
-  plano: { id: string; refeicoes: { receita?: { id: string; titulo: string } }[]; conteudos?: { id: string; titulo: string }[]; listas?: unknown[] } | null,
+  plano: { id: string; refeicoes: { receita?: { id: string; titulo: string } }[]; conteudos?: { id: string; titulo: string }[]; listas?: unknown[]; seloIa?: boolean } | null,
 ): string {
   if (!plano) return 'sem-plano';
   const resumo = JSON.stringify([
     plano.refeicoes.map((r) => (r.receita ? [r.receita.id, r.receita.titulo] : null)),
     (plano.conteudos ?? []).map((c) => [c.id, c.titulo]),
     plano.listas ?? [],
+    plano.seloIa ?? false,
   ]);
   return `${plano.id}:${createHash('sha256').update(resumo).digest('base64url').slice(0, 16)}`;
 }

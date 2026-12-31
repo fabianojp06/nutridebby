@@ -727,8 +727,10 @@ recusa a variável em produção (`emProducao`, o mesmo critério do `SESSAO_TES
 As senhas dessas contas são fictícias e fixas no arquivo (o GitGuardian acusou; o backlog manda marcar como
 credencial de teste). Nunca reaproveite essas contas fora do E2E.
 
-**Cuidado:** o seed escreve no banco de `DATABASE_URL`. Ele apaga dados do tenant `e2e-consultorio`. Nunca rode
-apontado para produção.
+**Cuidado:** o seed escreve no banco de `DATABASE_URL` (e, com `DATABASE_URL_MIGRATOR`, a biblioteca). Ele apaga dados do
+tenant `e2e-consultorio`. Nunca rode apontado para produção.
+
+**Trava (BB-13, `test/destino-do-seed.ts`):** antes de qualquer conexão, o seed exige `DATABASE_URL` e `DATABASE_URL_MIGRATOR` (o dono carrega os planos fictícios), as duas em `localhost`, `127.0.0.1` ou `postgres`, com o mesmo host, porta e banco, e sem parâmetro na query além de `sslmode`. Fora disso recusa sem gravar nada e diz só o nome da variável.
 
 ### Convenções dos specs
 
@@ -852,7 +854,7 @@ Os números são de chamadas `test(` no arquivo; laços geram mais casos na exec
 ### Rodar localmente
 
 ```bash
-pnpm e2e:seed            # banco de DEV (DATABASE_URL do .env.local)
+pnpm e2e:seed            # banco de DEV (DATABASE_URL e DATABASE_URL_MIGRATOR do .env.local; só banco local, ver a trava acima)
 pnpm build
 pnpm test:e2e            # sobe next start na 3100 e o worker; o webkit só existe com CI ou E2E_WEBKIT=1
 pnpm test:e2e e2e/agenda.spec.ts   # um spec
@@ -1543,3 +1545,18 @@ Comando do PR 2 (o E2E de `formularios.spec.ts` precisa do worker do E2E rodando
 `webServer` do `playwright.config.ts`, porta `GOOGLE_FALSO_PORTA`, padrão 4599; app e worker sobem com `GOOGLE_OAUTH_CLIENT_ID=e2e`,
 `GOOGLE_OAUTH_CLIENT_SECRET=e2e-segredo` e `GOOGLE_BASE_TESTE`). A semente apaga conexão e eventos do consultório principal (a `nutri` leva a
 `desconectando`, o `worker` apaga) e cria os dois consultórios do Google a cada execução. Roteiro: `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/google-agenda.spec.ts e2e/acessibilidade-painel.spec.ts e2e/agenda.spec.ts`.
+
+## 7.17 Testes da Biblioteca NutriDeby
+
+| Arquivo | O que prova |
+|---|---|
+| `src/modules/biblioteca/{conferencia,selecao,consulta,alergias,usar,totais}.test.ts` | Regras do conteúdo, carga, busca e ordem, alergias, uso e contador, totais |
+| `src/modules/biblioteca/sem-ia.test.ts` | Pelo grafo de imports, `src/modules/biblioteca/**` não alcança a fila nem o cliente da IA |
+| `test/destino-do-seed.test.ts` | A trava do seed do E2E |
+| `src/db/biblioteca-nutrideby.test.ts` | Privilégios, gatilho do contador e restrições |
+| `e2e/biblioteca.spec.ts` | Busca, prévia e volta com filtros; foco e quantidade anunciada em "Limpar filtros"; id (nunca o código) na URL do paciente; cópia para modelos; uso no paciente, rascunho existente, publicação e selo no portal; refeição salva que marca outro paciente; recepção sem acesso; 360 px e axe nos dois temas (IPs 10.9.44.x, contas `E2E_NUTRI_BIBLIOTECA` e `E2E_ADMIN_BIBLIOTECA`) |
+
+O conteúdo de teste é **fictício** (`test/biblioteca.ts`), nunca o de `conteudo/biblioteca/`. A semente
+(`scripts/e2e-seed.ts`) o carrega pelo dono do banco (`DATABASE_URL_MIGRATOR`; a trava do seed está em "Dados do E2E"),
+então no E2E a biblioteca fica **aberta** para todas as specs (abas em "Modelos de plano" e o botão no plano do paciente);
+`e2e/painel-rotas.ts` leva o axe do painel às telas de verdade.

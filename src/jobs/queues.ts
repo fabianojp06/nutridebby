@@ -36,6 +36,9 @@ export const QUEUES = {
   'expirar-diario-foto': { retryLimit: 1, retryDelay: 60, expireInSeconds: 300 },
   // US-026: pendente esquecido (worker caiu na última tentativa, job expirado) vira "falhou" para o painel oferecer nova tentativa
   'expirar-plano-pdf': { retryLimit: 1, retryDelay: 60, expireInSeconds: 120 },
+  // BB-17: refaz os PDFs de plano gerados sem o selo de IA, até 20 por rodada, a cada 5 min. O estado fica no banco
+  // (meal_plans.pdf_refazer), então não há retry do job.
+  'refazer-plano-pdf': { retryLimit: 0, expireInSeconds: 600, deleteAfterSeconds: 3_600 },
   // Plano 03 (c): .tmp órfãos de salvarArquivo (queda no meio da gravação), todo dia às 04h
   'limpar-tmp': { retryLimit: 1, retryDelay: 600, expireInSeconds: 300 },
   // RN-05 / D6: varredura das notificações a cada minuto, e `{ tenantId }` para envio imediato. O estado fica no

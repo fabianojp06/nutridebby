@@ -632,6 +632,7 @@ export const FUNCOES_COM_PAPEL: Record<string, { decisao: DecisaoDaRecepcao; mot
   app_cobranca_config_da_admin: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: cobranca_config só muda fora de contexto (admin); toda sessão com papel, 42501' },
   app_cobrancas_regras: { decisao: 'recusa', motivo: 'Planos e Cobrança E3-01: nutri só cria e liga a própria cobrança; o worker aplica o pagamento; cobrancas negada à recepção (recepcao_negada), o gatilho devolve NEW para ela e a RLS recusa' },
   app_asaas_eventos_sem_papel: { decisao: 'recusa', motivo: 'Planos e Cobrança E3-01: asaas_eventos (sem tenant_id) só pelo contexto vazio; toda sessão com papel, inclusive a recepção, 42501' },
+  app_biblioteca_usos_da_nutri: { decisao: 'recusa', motivo: 'Biblioteca NutriDeby (BB-06): biblioteca_usos (sem tenant_id) só conta na sessão nutri; toda outra, inclusive a recepção, 42501' },
   app_pacientes_ativos_do_tenant: { decisao: 'recusa', motivo: 'Planos e Cobrança E2-01: SECURITY DEFINER (molde 0083), só o contexto vazio e o worker; a recepção recebe 42501' },
   app_tenants_por_sessao: { decisao: 'recusa', motivo: 'INSERT/DELETE recusados a toda sessão; o UPDATE da recepção, por tenants_so_nutri' },
   // T5b (bloco 4 e 5 da rls_recepcao)

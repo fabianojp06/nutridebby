@@ -6,8 +6,8 @@ import { secoesPermitidas } from '@/modules/relatorios/acesso';
 import { ROTAS_DA_RECEPCAO } from '@/app/painel/rotas-da-recepcao';
 import { FORA_DA_BUSCA, hrefsSemDecisao, semAcento, TELAS_DA_RECEPCAO, TELAS_DO_PAINEL, telasDaBusca } from './telas';
 
-const TODAS = { exames: true, duvidas: true };
-const NENHUMA = { exames: false, duvidas: false };
+const TODAS = { exames: true, duvidas: true, biblioteca: true };
+const NENHUMA = { exames: false, duvidas: false, biblioteca: false };
 const achar = (termo: string, ligadas = TODAS, limite = 20) => telasDaBusca(termo, { papel: 'nutri', ligadas, limite });
 
 /** `/painel/x` → `src/app/painel/x/page.tsx` (o painel não tem grupos de rota; `/conta/seguranca` mora fora dele). */
@@ -77,13 +77,18 @@ describe('TELAS_DO_PAINEL (RN-590, SP-D35)', () => {
     expect(achar('configurações')[0].rotulo).toBe('Configurações');
   });
 
+  it('a Biblioteca NutriDeby só com plano no ar', () => {
+    expect(achar('biblioteca', NENHUMA).map((i) => i.href)).not.toContain('/painel/planos/biblioteca');
+    expect(achar('planos prontos').map((i) => i.href)).toContain('/painel/planos/biblioteca');
+  });
+
   it('condições como itensDoMenu: "Exames recebidos" e "Dúvidas dos pacientes" só ligadas', () => {
     expect(achar('exames recebidos', NENHUMA).map((i) => i.href)).not.toContain('/painel/exames-recebidos');
-    expect(achar('exames recebidos', { exames: true, duvidas: false }).map((i) => i.href)).toContain('/painel/exames-recebidos');
+    expect(achar('exames recebidos', { exames: true, duvidas: false, biblioteca: false }).map((i) => i.href)).toContain('/painel/exames-recebidos');
     expect(achar('dúvidas', NENHUMA).map((i) => i.href)).not.toContain('/painel/duvidas');
-    expect(achar('dúvidas', { exames: false, duvidas: true }).map((i) => i.href)).toContain('/painel/duvidas');
+    expect(achar('dúvidas', { exames: false, duvidas: true, biblioteca: false }).map((i) => i.href)).toContain('/painel/duvidas');
     const comCondicao = TELAS_DO_PAINEL.filter((t) => t.condicao).map((t) => [t.href, t.condicao]);
-    expect(comCondicao).toEqual([['/painel/exames-recebidos', 'exames'], ['/painel/duvidas', 'duvidas']]);
+    expect(comCondicao).toEqual([['/painel/exames-recebidos', 'exames'], ['/painel/duvidas', 'duvidas'], ['/painel/planos/biblioteca', 'biblioteca']]);
   });
 
   it('limite e termo sem nada', () => {
@@ -120,7 +125,7 @@ describe('guarda inversa do catálogo (SP-D71)', () => {
 });
 
 describe('telas da recepção (T10b, RN-596, RE-D15)', () => {
-  const daRecepcao = (termo: string, financeiro?: boolean) => telasDaBusca(termo, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro }).map((i) => i.href);
+  const daRecepcao = (termo: string, financeiro?: boolean) => telasDaBusca(termo, { papel: 'recepcao', ligadas: NENHUMA, limite: 20, financeiro }).map((i) => i.href);
 
   it('toda tela com `recepcao` em papeis tem o href em ROTAS_DA_RECEPCAO (e a lista de telas está toda no catálogo)', () => {
     const comRecepcao = TELAS_DO_PAINEL.filter((t) => t.papeis.includes('recepcao')).map((t) => t.href);
@@ -188,7 +193,7 @@ describe('guarda de página do catálogo (T10d)', () => {
   });
 
   it('as abas dos Relatórios: a recepção acha a da Agenda (e a de receitas só com o Financeiro); Atendimentos, Planos e Ranking são só da nutricionista', () => {
-    const rec = (q: string, financeiro?: boolean) => telasDaBusca(q, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro }).map((i) => i.href);
+    const rec = (q: string, financeiro?: boolean) => telasDaBusca(q, { papel: 'recepcao', ligadas: NENHUMA, limite: 20, financeiro }).map((i) => i.href);
     expect(rec('faltas')).toContain('/painel/relatorios/agenda');
     expect(rec('receita por período')).toEqual([]);
     expect(rec('receita por período', true)).toContain('/painel/relatorios/financeiro');
@@ -201,13 +206,13 @@ describe('guarda de página do catálogo (T10d)', () => {
     expect(rec('imprimir')).toContain('/painel/agenda/imprimir');
   });
   it('revisão da Fase B: os sinônimos de prontuário, ficha, convite do app, cobrança e ranking não levam a recepção a tela nenhuma; a nutricionista os acha', () => {
-    const rec = (q: string) => telasDaBusca(q, { papel: 'recepcao', ligadas: { exames: false, duvidas: false }, limite: 20, financeiro: true }).map((i) => i.href);
+    const rec = (q: string) => telasDaBusca(q, { papel: 'recepcao', ligadas: NENHUMA, limite: 20, financeiro: true }).map((i) => i.href);
     expect(rec('prontuário')).not.toContain('/painel/pacientes');
     expect(rec('ficha')).not.toContain('/painel/pacientes');
     expect(rec('convidar paciente')).not.toContain('/painel/pacientes/novo');
     expect(rec('cobrança')).not.toContain('/painel/financeiro/pendencias');
     expect(rec('ranking')).not.toContain('/painel/relatorios');
-    const nutri = (q: string) => telasDaBusca(q, { papel: 'nutri', ligadas: { exames: false, duvidas: false }, limite: 20 }).map((i) => i.href);
+    const nutri = (q: string) => telasDaBusca(q, { papel: 'nutri', ligadas: NENHUMA, limite: 20 }).map((i) => i.href);
     expect(nutri('prontuário')).toContain('/painel/pacientes');
     expect(nutri('convidar paciente')).toContain('/painel/pacientes/novo');
     expect(nutri('cobrança')).toContain('/painel/financeiro/pendencias');

@@ -22,6 +22,7 @@ import {
   privacyRequests,
   pushSubscriptions,
   questionarioEnvios,
+  storedFiles,
   tarefas,
 } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
@@ -552,12 +553,15 @@ export async function anexosDoPaciente(tx: Tx, patientId: string): Promise<strin
     .from(examSubmissions)
     .where(and(eq(examSubmissions.patientId, patientId), isNotNull(examSubmissions.arquivoPath)));
   const arquivosDeEnvios = await tx.select({ c: examSubmissionFiles.arquivoPath }).from(examSubmissionFiles).where(eq(examSubmissionFiles.patientId, patientId));
-  return [
+  // BB-17: o PDF de plano refeito troca `pdf_path` e o anterior fica guardado, sem ponteiro — sai pelo dono em stored_files
+  const pdfsDePlano = await tx.select({ c: storedFiles.caminho }).from(storedFiles).where(and(eq(storedFiles.patientId, patientId), eq(storedFiles.tipo, 'plano_pdf')));
+  return [...new Set([
     ...[...deExames, ...deExportacoes, ...dePlanos].map((e) => e.c!),
     ...(await fotosDoDiario(tx, patientId)).map((f) => f.caminho),
     ...deEnvios.map((e) => e.c!),
     ...arquivosDeEnvios.map((e) => e.c),
-  ];
+    ...pdfsDePlano.map((f) => f.c),
+  ])];
 }
 
 /**

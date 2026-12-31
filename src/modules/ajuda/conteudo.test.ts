@@ -130,7 +130,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const modelos = GUIAS.find((x) => x.id === 'modelos')!;
     expect(modelos.versao).toBeGreaterThanOrEqual(2); // 3 desde o Plano 29 ("Imprimir em branco", abaixo)
     const textosModelos = [...modelos.ajuda.secoes.flatMap((s) => s.itens), ...modelos.passos.map((p) => p.texto)];
-    expect(textosModelos).toContain('Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".');
+    expect(textosModelos).toContain('Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo". O plano criado deles mostra o selo de IA ao paciente.');
     // revisão da T5F: o paciente nunca vê um modelo; aprovar só o libera para uso com pacientes
     expect(textosModelos.join(' ')).not.toMatch(/aparece\w* para os pacientes/);
     const config = GUIAS.find((x) => x.id === 'configuracoes')!;
@@ -916,5 +916,53 @@ describe('PD-134 (Opção A, 15/12/2026): "Avisar por WhatsApp" no guia do plano
     expect(item).toContain('6 horas');
     expect(item).toContain('sem nenhum dado de saúde');
     expect(g.passos.map((p) => p.alvo)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano', 'lembretes-app']);
+  });
+});
+
+describe('BB-12: a Biblioteca NutriDeby no manual guiado', () => {
+  const secao = (id: string) => GUIAS.find((x) => x.id === id)!.ajuda.secoes.find((s) => s.titulo === 'Biblioteca NutriDeby')?.itens.join(' ') ?? '';
+
+  it('as rotas da biblioteca caem nos guias que a explicam', () => {
+    for (const r of ['/painel/planos/biblioteca', '/painel/planos/biblioteca/has-1800']) expect(guiaDaRota(r)?.id, r).toBe('modelos');
+    for (const r of [`/painel/pacientes/${UUID}/plano-alimentar/biblioteca`, `/painel/pacientes/${UUID}/plano-alimentar/biblioteca/${UUID}`]) {
+      expect(guiaDaRota(r)?.id, r).toBe('plano-alimentar');
+    }
+  });
+
+  it('modelos: o primeiro passo do tour serve às duas abas (na biblioteca não se cria modelo "aqui")', () => {
+    const passo = GUIAS.find((x) => x.id === 'modelos')!.passos[0].texto;
+    expect(passo).toContain('"Meus modelos"');
+    expect(passo).not.toMatch(/um modelo aqui/);
+  });
+
+  it('não apresenta a biblioteca como disponível enquanto não há plano no ar', () => {
+    for (const id of ['modelos', 'plano-alimentar']) expect(secao(id), id).toMatch(/^Quando a Biblioteca NutriDeby tiver planos no ar,/);
+  });
+
+  it('modelos: as abas, a prévia e a cópia', () => {
+    for (const t of ['"Biblioteca NutriDeby"', '"Meus modelos"', '"Ver prévia"', '"Copiar para meus modelos"']) expect(secao('modelos')).toContain(t);
+  });
+
+  it('paciente: rascunho a adaptar, alergias sem comparação automática, selo de IA, meta do cálculo e ordem que não esconde', () => {
+    const t = secao('plano-alimentar');
+    for (const trecho of [
+      '"Usar plano da biblioteca"',
+      '"Usar neste paciente"',
+      'sempre um rascunho: adapte ao paciente',
+      'O sistema não compara alergias',
+      '"Elaborado com apoio de IA e revisado pela nutricionista"',
+      'A meta vem do último cálculo de energia do paciente',
+      'ordena pela energia mais próxima da meta e não esconde nenhum plano',
+    ]) expect(t).toContain(trecho);
+  });
+
+  it('paciente com rascunho ou bloqueado: o que a tela oferece no lugar de usar', () => {
+    const t = secao('plano-alimentar');
+    expect(t).toContain('Se o paciente já tem um rascunho, a prévia oferece "Continuar o rascunho" no lugar de "Usar neste paciente".');
+    expect(t).toContain('Para paciente bloqueado, "Usar plano da biblioteca" não aparece.');
+  });
+
+  it('modelos: o plano de paciente criado da cópia leva o selo de IA', () => {
+    expect(secao('modelos')).toContain('O plano de paciente criado dessa cópia leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".');
   });
 });

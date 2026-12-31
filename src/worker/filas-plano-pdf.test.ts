@@ -25,4 +25,10 @@ describe('filas do PDF do plano (R-244)', () => {
     // nenhum outro registro de fila do PDF do plano por nome (a varredura `expirar-plano-pdf` é outra fila)
     expect(fonte).not.toMatch(/work\(\s*'plano-pdf(-2)?'/);
   });
+
+  it('BB-17: o worker agenda `refazer-plano-pdf` a cada 5 min e chama a varredura', () => {
+    expect(QUEUES['refazer-plano-pdf']).toBeDefined();
+    expect(fonte).toContain(`boss.schedule('refazer-plano-pdf', '*/5 * * * *', {}, { tz: 'America/Sao_Paulo' })`);
+    expect(fonte).toMatch(/work\('refazer-plano-pdf', async \(\) => \{\s*await refazerPdfsDePlano\(getDb\(\), \{ dataDir: env\.DATA_DIR \}\);/);
+  });
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { symmetricEncrypt } from 'better-auth/crypto';
 import { and, eq, inArray, isNotNull, isNull, like, notInArray, sql } from 'drizzle-orm';
+import { Pool } from 'pg';
 import { closeDb, getDb } from '@/db/client';
 import {
   account,
@@ -66,6 +67,8 @@ import { TERMO_FITOTERAPIA } from '@/modules/documentos/perfil-profissional';
 import { validarItem, validarItensDoModelo } from '@/modules/documentos/prescricao';
 import { AUTORIZACAO_OPINIAO_VERSAO } from '@/modules/site/constantes';
 import { removerFotoDoSite } from '@/modules/site/foto';
+import { aprovar, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../test/biblioteca';
+import { exigirBancoDoSeed } from '../test/destino-do-seed';
 
 export const E2E_ADMIN = { email: 'admin-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_NUTRI = { email: 'nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -158,6 +161,17 @@ export const E2E_SITE_PORTAL = {
   paciente: pacienteDoSite('portal', 'Paciente Portal Opinião'),
 };
 export const E2E_SITE_MEDIA = [1, 2, 3, 4, 5].map((n) => pacienteDoSite(`media-${n}`, `Paciente Site Média ${n}`));
+
+/**
+ * Biblioteca NutriDeby (BB-13): contas só do e2e/biblioteca.spec.ts. A nutricionista fica no consultório do E2E, com o tema em
+ * "Igual ao aparelho" que ninguém troca (o axe da spec alterna claro e escuro pelo aparelho); o admin já vem com o 2FA ativo (o
+ * segredo da E2E_DOCS), para a spec rodar de novo sem passar pela ativação. As specs copiam as credenciais.
+ */
+export const E2E_NUTRI_BIBLIOTECA = { email: 'nutri-biblioteca-e2e@nutridebby.test', password: 'Nutri2026segura' };
+export const E2E_ADMIN_BIBLIOTECA = { email: 'admin-biblioteca-e2e@nutridebby.test', password: 'Nutri2026segura' };
+
+// BB-13: antes de qualquer conexão ou escrita (nenhum import acima conecta ao ser carregado). Recusa banco que não seja local.
+const { urlDoDono } = exigirBancoDoSeed(process.env);
 
 const db = getDb();
 
@@ -316,13 +330,26 @@ await db.insert(twoFactor).values({
   secret: await symmetricEncrypt({ key: chave, data: E2E_DOCS.totp }),
   backupCodes: await symmetricEncrypt({ key: chave, data: JSON.stringify([]) }),
 });
+for (const [cred, nome, appRole] of [
+  [E2E_NUTRI_BIBLIOTECA, 'Nutri Biblioteca E2E', 'nutri'],
+  [E2E_ADMIN_BIBLIOTECA, 'Admin Biblioteca E2E', 'admin'],
+] as const) {
+  await db.delete(user).where(eq(user.email, cred.email));
+  const id = randomUUID();
+  await db.insert(user).values({ id, name: nome, email: cred.email, emailVerified: true, appRole, tenantId: appRole === 'nutri' ? consultorio.id : null, twoFactorEnabled: appRole === 'admin' });
+  await db.insert(account).values({ id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: await hashPassword(cred.password) });
+  // o da nutricionista é ativado no fim do seed, com o de todas as contas `nutri`
+  if (appRole === 'admin') {
+    await db.insert(twoFactor).values({ id: randomUUID(), userId: id, verified: true, secret: await symmetricEncrypt({ key: chave, data: E2E_DOCS.totp }), backupCodes: await symmetricEncrypt({ key: chave, data: JSON.stringify([]) }) });
+  }
+}
 // RN-156: as consultas da verificação pública do E2E (documentos.spec e acessibilidade.spec, 10.9.14.77 a .80; parecer.spec, 10.9.17.48)
 // começam zeradas
 for (const ip of ['10.9.14.77', '10.9.14.78', '10.9.14.79', '10.9.14.80', '10.9.17.48']) await liberarLimite(db, chaveDoLimite('verificacao-ip', ip));
 
 // P08-10 (D27): as contas do E2E não esbarram no tour nem no aviso "Primeira vez aqui?"; a conta do manual.spec começa zerada
 const TUDO_VISTO = Object.fromEntries(GUIAS.map((g) => [g.id, { v: g.versao, estado: 'concluido' as const }]));
-await db.update(user).set({ guia: TUDO_VISTO, tema: 'sistema' }).where(inArray(user.email, [E2E_NUTRI.email, E2E_RECUPERA.email, E2E_DOCS.email, E2E_NUTRI_BASE_AXE.email]));
+await db.update(user).set({ guia: TUDO_VISTO, tema: 'sistema' }).where(inArray(user.email, [E2E_NUTRI.email, E2E_RECUPERA.email, E2E_DOCS.email, E2E_NUTRI_BASE_AXE.email, E2E_NUTRI_BIBLIOTECA.email]));
 await db.delete(user).where(eq(user.email, E2E_MANUAL.email));
 const manualId = randomUUID();
 await db.insert(user).values({ id: manualId, name: 'Manual E2E', email: E2E_MANUAL.email, emailVerified: true, appRole: 'nutri', tenantId: consultorio.id });
@@ -1795,6 +1822,24 @@ for (const { id } of nutrisSem2fa) {
     backupCodes: await symmetricEncrypt({ key: chave, data: JSON.stringify([]) }),
   });
   await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, id));
+}
+
+// Biblioteca NutriDeby (BB-13): planos FICTÍCIOS de test/biblioteca.ts (nunca os de conteudo/biblioteca), para o
+// e2e/biblioteca.spec.ts e o axe verem as telas de verdade. A aplicação só lê essas tabelas: a carga é pelo dono do banco, como na
+// migration. O banco já foi conferido por exigirBancoDoSeed (local ou do CI). Repetível:
+// o código é único (ON CONFLICT DO UPDATE) e as refeições são regravadas; o contador de usos das execuções anteriores fica.
+const dono = new Pool({ connectionString: urlDoDono, max: 1 });
+try {
+  await carregarBiblioteca(
+    dono,
+    [
+      planoFicticioA(),
+      planoFicticioB(),
+      { ...planoFicticioA(), codigo: 'ficticio-teste-c', titulo: 'PLANO FICTÍCIO DE TESTE C (não usar)', objetivo: 'reeducacao' as const, condicao: 'hipertensao' as const },
+    ].map(aprovar),
+  );
+} finally {
+  await dono.end();
 }
 
 await stopBoss(); // a publicação do plano enfileira o PDF

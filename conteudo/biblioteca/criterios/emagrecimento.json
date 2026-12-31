@@ -1,0 +1,58 @@
+{
+  "tipo": "emagrecimento",
+  "criterios": [
+    {
+      "nutriente": "proteina_pct",
+      "min": 15,
+      "max": 20
+    },
+    {
+      "nutriente": "carboidrato_pct",
+      "min": 45,
+      "max": 60
+    },
+    {
+      "nutriente": "lipidio_pct",
+      "min": 20,
+      "max": 30
+    },
+    {
+      "nutriente": "fibra_g",
+      "min": 25,
+      "max": null
+    },
+    {
+      "nutriente": "sodio_mg",
+      "min": null,
+      "max": 1214
+    },
+    {
+      "nutriente": "gordura_saturada_pct",
+      "min": null,
+      "max": 10
+    }
+  ],
+  "difMaxSubstituicaoPct": 15,
+  "salDePreparo": "Convenção do projeto, a confirmar: 2 g de sal de cozinha por dia, somando todas as preparações. Sódio do sal: 2 x 393 = 786 mg. Limite do dia: 2.000 mg (OMS: 5 g de sal). Para os alimentos do plano: 2.000 - 786 = 1.214 mg no máximo. Total: 1.214 + 786 = 2.000 mg. Sem sal à mesa, caldo pronto nem tempero industrializado com sal; usar ervas, alho, cebola e limão.",
+  "naoCalculados": [
+    "Gordura saturada: a TACO do sistema não tem essa coluna. Ao redigir: preferir carnes magras, aves sem pele, peixes e laticínios desnatados; evitar manteiga, creme de leite, coco, embutidos e frituras. A nutricionista confere a olho.",
+    "Açúcar adicionado (OMS: açúcares livres abaixo de 10% da energia): a tabela não separa. Ao redigir: não usar açúcar, mel, doces nem bebidas açucaradas; fruta inteira no lugar de suco.",
+    "Sódio e fibra sem valor em óleos e em alguns alimentos de origem animal: o total calculado pode ficar abaixo do real. Ao redigir: deixar folga no sódio, evitar industrializados salgados e garantir a fibra com vegetais.",
+    "Sal de preparo e temperos: não entram na conta do sistema. Orientar a medida diária do sal e usar ervas, alho, cebola e limão.",
+    "Gordura trans (OMS: até 1% da energia): não calculada. Ao redigir: não usar ultraprocessados.",
+    "Déficit de energia: depende do gasto de cada paciente, que o plano pronto não conhece. A nutricionista escolhe 1.500 ou 1.800 kcal e ajusta.",
+    "Saciedade e densidade energética: não calculadas. Ao redigir: verduras e legumes no almoço e no jantar, frutas inteiras, proteína em todas as refeições principais e porções definidas."
+  ],
+  "fontes": [
+    "Proteína 15 a 20%, gordura 20 a 30% e máximo de carboidrato 60% (a diretriz indica carboidrato de 55 a 60%): ABESO, Diretrizes Brasileiras de Obesidade, 2016, cap. Tratamento dietético, recomendação 5D, p. 85, https://abeso.org.br/wp-content/uploads/2019/12/Diretrizes-Download-Diretrizes-Brasileiras-de-Obesidade-2016.pdf, acesso em 30/12/2026",
+    "As faixas de 2016 são ponto de partida: para perder peso, a restrição de calorias pesa mais que a divisão dos macronutrientes: ABESO, Posicionamento sobre o tratamento nutricional do sobrepeso e da obesidade, 2022, p. 12, https://abeso.org.br/wp-content/uploads/2022/11/posicionamento_2022-alterado-nov-22-1.pdf, acesso em 30/12/2026",
+    "Mínimo de carboidrato 45% (mais amplo que os 55% da ABESO 2016; escolha do rascunho, a confirmar): Health Canada, Dietary reference intakes tables: reference values for macronutrients (DRI), página atualizada em 03/11/2026, tabela AMDR, 19 anos ou mais, https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html, acesso em 30/12/2026",
+    "Energia de 1.500 e 1.800 kcal (déficit de 500 a 750 kcal: 1.200 a 1.500 para mulheres e 1.500 a 1.800 para homens): ABESO, Posicionamento sobre o tratamento nutricional do sobrepeso e da obesidade, 2022, cap. 5.9, p. 119 a 122, https://abeso.org.br/wp-content/uploads/2022/11/posicionamento_2022-alterado-nov-22-1.pdf, acesso em 30/12/2026",
+    "Fibra mínima 25 g/dia: OMS/WHO, Healthy diet (ficha informativa, 26/01/2026), seção Carbohydrates, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Gordura saturada máxima 10% e açúcares livres abaixo de 10%: OMS/WHO, Healthy diet (ficha informativa, 26/01/2026), seção Fats e Sugars, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Sódio 2.000 mg/dia (5 g de sal), antes de descontar o sal de preparo: OMS/WHO, Healthy diet (ficha informativa, 26/01/2026), seção Salt/sodium and potassium, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Sal de preparo de 2 g/dia, sem sal à mesa: convenção do projeto NutriDeby, a confirmar pela nutricionista; não vem de diretriz. Fator de 393 mg de sódio por g de sal: adotado pelo projeto; a OMS arredonda para 400 mg (diferença de 14 mg em 2 g): OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
+    "Diferença máxima de 15% de energia entre item e substituição: convenção do projeto NutriDeby, não vem de diretriz."
+  ],
+  "aprovacao": { "por": "Debora Oliver", "crn": "CRN-4 18101276", "em": "2026-12-31", "hash": "004c939aa8021a8f7bb5651cc864c13c377b4d92859c77093a0e9b17a41afe6b" }
+}

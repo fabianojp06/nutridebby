@@ -10,6 +10,7 @@ const ARQUIVOS_DO_ADMIN = [
   ...readdirSync(path.resolve('src/app/admin'), { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !/\.test\.tsx?$/.test(d.name))
     .map((d) => path.join(d.parentPath, d.name)),
+  path.resolve('src/modules/biblioteca/totais.ts'),
   path.resolve('src/modules/plataforma/assinatura.ts'),
   path.resolve('src/modules/plataforma/cobranca.ts'),
   path.resolve('src/modules/plataforma/contas.ts'),

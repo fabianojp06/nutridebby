@@ -25,6 +25,7 @@ const PAPEIS_FORA_DO_PAINEL: Record<string, Decisao> = {
   'admin/contas/[id]/page.tsx': 'recusa',
   'admin/servidor/page.tsx': 'recusa',
   'admin/seguranca/page.tsx': 'recusa',
+  'admin/biblioteca/page.tsx': 'recusa',
   // portal e convite do paciente: só o paciente
   'p/escolher/page.tsx': 'recusa',
   'p/escolher/actions.ts': 'recusa',

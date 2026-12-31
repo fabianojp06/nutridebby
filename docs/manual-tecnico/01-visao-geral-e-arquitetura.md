@@ -238,6 +238,7 @@ Agendamentos (todos no fuso `America/Sao_Paulo`; a VPS roda em UTC):
 | `monitor-backup` | 07:00 | Confere em `backup_runs` se o backup do host rodou e alerta os admins | `:149` |
 | `monitor-disco` | a cada hora | Alerta com o disco de `/data` em 70% (RNF-13) | `:159` |
 | `expirar-diario-foto`, `expirar-plano-pdf` | a cada 15 min | Recupera fotos e PDFs presos em "processando"/"pendente" | `:219`, `:223` |
+| `refazer-plano-pdf` | a cada 5 min | Refaz, com o selo de IA, os PDFs de plano antigos marcados em `pdf_refazer` (BB-17) | `src/worker/index.ts` |
 | `limpar-tmp` | 04:00 | Remove `.tmp` órfãos de `DATA_DIR` | `:322` |
 | `expirar-documento-pdf`, `expirar-ia` | a cada 15 min | Recupera PDFs de documento presos (Plano 10A); tarefas de IA paradas, esquecidas na fila ou com sugestão vencida (Plano 11, [§10.3](10-ia.md#103-fluxo)) | `:235`, `:256` |
 

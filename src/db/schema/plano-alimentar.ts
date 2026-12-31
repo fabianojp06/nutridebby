@@ -4,6 +4,7 @@ import type { Fonte } from '../../modules/alimentos/fontes'; // relativo: o driz
 import type { ChaveNutriente } from '../../modules/alimentos/nutrientes';
 import { jsonbSeguro } from '../jsonb-seguro';
 import { foods } from './alimentos';
+import { bibliotecaPlanos } from './biblioteca-nutrideby';
 import type { ValoresDaReferencia } from './biblioteca-plano';
 import { iaGeracoesModelos } from './ia';
 import { patients } from './pacientes';
@@ -82,6 +83,19 @@ export const mealPlans = pgTable(
     macrosPrescritos: jsonbSeguro('macros_prescritos').$type<MacrosPrescritos>(),
     /** Plano 19 (RN-239, D12): o PDF mostra os nutrientes escolhidos (só com `mostrar_calorias` também ligado). */
     mostrarMicrosPdf: boolean('mostrar_micros_pdf').notNull().default(false),
+    /** Biblioteca NutriDeby: de qual plano e versão a cópia veio (as duas ou nenhuma). Toda cópia repassa. */
+    bibliotecaPlanoId: uuid('biblioteca_plano_id').references(() => bibliotecaPlanos.id, { onDelete: 'restrict' }),
+    bibliotecaVersao: integer('biblioteca_versao'),
+    /**
+     * Selo de IA (BB-17): o plano recebeu conteúdo com apoio de IA. Existe para o modelo, que não pode ter `iaOrigemEm`;
+     * tem apoio de IA o plano com `iaOrigemEm`, `bibliotecaPlanoId`, `iaGeracaoId` ou esta coluna. Nunca vai para o paciente.
+     */
+    comApoioIa: boolean('com_apoio_ia').notNull().default(false),
+    /**
+     * Selo de IA (BB-17): o PDF foi gerado sem o selo e o worker o refaz; o número é o de tentativas que restam (nulo =
+     * nada a refazer; 0 = desistiu). Só a migration de dados preenche. Nunca vai para o paciente nem para as cópias.
+     */
+    pdfRefazer: smallint('pdf_refazer'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -110,6 +124,9 @@ export const mealPlans = pgTable(
     // RN-238 / D30: só o rascunho (e o modelo, sempre rascunho) aponta para o perfil; o publicado guarda só a cópia
     check('meal_plans_referencia_so_rascunho', sql`${t.referenciaId} is null or ${t.status} = 'rascunho'`),
     check('meal_plans_referencia_congelada_publicada', sql`${t.referenciaCongelada} is null or ${t.status} <> 'rascunho'`),
+    check('meal_plans_biblioteca_coerente', sql`(${t.bibliotecaPlanoId} is null) = (${t.bibliotecaVersao} is null)`),
+    check('meal_plans_pdf_refazer_faixa', sql`${t.pdfRefazer} is null or ${t.pdfRefazer} between 0 and 3`),
+    index('meal_plans_pdf_refazer_idx').on(t.tenantId).where(sql`${t.pdfRefazer} > 0`),
     check('meal_plans_macros_so_livre', sql`${t.macrosPrescritos} is null or ${t.modo} = 'livre'`),
   ],
 );

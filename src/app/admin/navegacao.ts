@@ -1,8 +1,9 @@
-/** P16-17: as três abas da administração. Puro (as `AbasDoAdmin` são cliente). */
+/** P16-17: as abas da administração. Puro (as `AbasDoAdmin` são cliente). */
 export const ABAS_DO_ADMIN = [
   { href: '/admin', rotulo: 'Contas' },
   { href: '/admin/servidor', rotulo: 'Servidor' },
   { href: '/admin/seguranca', rotulo: 'Segurança' },
+  { href: '/admin/biblioteca', rotulo: 'Biblioteca' },
 ] as const;
 
 const dentro = (caminho: string, base: string) => caminho === base || caminho.startsWith(`${base}/`);

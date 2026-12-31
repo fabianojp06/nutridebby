@@ -543,7 +543,7 @@ stateDiagram-v2
 | `apagarFotosDoDiario(ctx, id)` | Remove fotos do diário (original e JPEG) com `removerAntesDoCommit`; o registro fica com `foto_status = 'removida'` | `lgpd.ts:236` |
 | `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:370` |
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:425` |
-| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:445` |
+| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano (inclusive os substituídos, BB-17) e fotos do diário do paciente | `lgpd.ts:445` |
 | `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`). Plano 22 (PR 1, RN-399): depois do `UPDATE` que grava `anonimizado_em`, `app_anonimizar_exames_textos(tenant, paciente)` (0128, `SECURITY DEFINER`, contexto `worker`) anula a `justificativa` de `exam_versoes` e o `texto` de `exam_interpretacoes` — os exames, as versões e as notas ficam como prontuário; cada linha anulada aparece no Histórico como "Sistema · Alterou" ([cap. 2, §2.5.13](02-banco-de-dados.md#2513-exames-do-consultório-e-filhas-do-exame-exames-catalogots-exames-filhasts-plano-22)). A solicitação de exames sai com os outros documentos (`app_anonimizar_documentos`, [cap. 9, §9.12.3](09-documentos-assinados.md#9123-solicitação-de-exames-laboratoriais-t8-us-376-us-377-rn-388-a-rn-391-ep-d1-a-ep-d7)) | `lgpd.ts:502` |
 | `arquivarPaciente(ctx, id)` | `ativo` → `arquivado`; apaga convites pendentes. Prontuário mantido (RN-08) | `lgpd.ts:61` |
 | `desarquivarPaciente(ctx, id)` | `arquivado` → `ativo`; bloqueado lança erro | `lgpd.ts:81` |
@@ -551,7 +551,7 @@ stateDiagram-v2
 | `apagarFotosDoDiario(ctx, id)` | Remove fotos do diário (original e JPEG) com `removerAntesDoCommit`; o registro fica com `foto_status = 'removida'` | `lgpd.ts:250` |
 | `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:384` |
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:439` |
-| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:459` |
+| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano (inclusive os substituídos, BB-17) e fotos do diário do paciente | `lgpd.ts:459` |
 | `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:565`) | `lgpd.ts:516` |
 | `arquivarPaciente(ctx, id)` | `ativo` → `arquivado`; apaga convites pendentes. Prontuário mantido (RN-08) | `lgpd.ts:62` |
 | `desarquivarPaciente(ctx, id)` | `arquivado` → `ativo`; bloqueado lança erro | `lgpd.ts:82` |
@@ -559,7 +559,7 @@ stateDiagram-v2
 | `apagarFotosDoDiario(ctx, id)` | Remove fotos do diário (original e JPEG) com `removerAntesDoCommit`; o registro fica com `foto_status = 'removida'` | `lgpd.ts:262` |
 | `concluirExclusaoAtendida(data, deps)` | Job: apaga as fotos e **só depois** envia o e-mail "pedido atendido" (F-13). Na última tentativa o e-mail sai mesmo com erro de disco. Plano 15: antes do e-mail, as conversas da IA Nutri e a participação (`apagarIaNutriDoTitular`), menos a pergunta com risco não aberta, que fica até 30 dias (D22); o e-mail cita "as conversas com a IA Nutri" e essa guarda ([§10.14.7](10-ia.md#10147-retenção-exclusão-anonimização-e-exportação-rn-181-d8--180-dias-d22-76-133)) | `lgpd.ts:396` |
 | `pedidosDoTitularAbertos(ctx)` | Quadro "Pedidos do titular" do Início, prazo mais curto primeiro | `lgpd.ts:451` |
-| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano e fotos do diário do paciente | `lgpd.ts:471` |
+| `anexosDoPaciente(tx, id)` | Laudos, exportações, PDFs de plano (inclusive os substituídos, BB-17) e fotos do diário do paciente | `lgpd.ts:471` |
 | `anonimizarVencidos(db, now)` | Job diário: por tenant (inclusive suspensos), rede de segurança das fotos, depois anonimiza cada bloqueado vencido. Plano 15: `app_anonimizar_consentimentos_ia_nutri` (tira IP, user-agent e conta do consentimento da IA Nutri) e `limparIaNutriNaAnonimizacao` (o que restou da conversa e a participação). Plano 18 (RN-283): apaga a linha de `patient_cadastro` e, no início de cada tenant, roda a rede `apagarCadastrosDosAnonimizados`. Plano 20: `app_anonimizar_financeiro`, só se o paciente tem lançamento (`:591`) | `lgpd.ts:528` |
 | `contaSemOutroVinculo(tx, userId)` / `anonimizarContaSemVinculo(tx, userId, now)` | P06-08: a conta de login sem outro vínculo é anonimizada; sessões, senha, 2FA e `verification` ligados a ela saem; só conta `paciente` | `conta-titular.ts:10,29` |
 
@@ -2019,7 +2019,7 @@ desligada até a autorização dos coordenadores (RN-232, D7).
 
 **Arquivos:** `medidas.ts`, `medidas-constantes.ts`, `seeds/medidas-ibge.csv`, `drizzle/0042_seed_medidas_ibge.sql`. **Tabela:** `food_measures` 🔒 (`UNIQUE (tenant_id, food_id, nome)`, gramas 0,1–5000).
 
-- Seed IBGE (POF 2008–2009): 44 medidas de 28 alimentos em `foods.medidas_caseiras` (`MEDIDAS_FONTE`, `medidas.ts:15`). A migration desliga `FORCE ROW LEVEL SECURITY` só durante o `UPDATE` (`sqlSeedMedidas`, `medidas.ts:37`).
+- Seed IBGE (POF 2008–2009): 139 medidas de 80 alimentos em `foods.medidas_caseiras`, sendo 44 de 28 alimentos da `0042` e o resto da `0178` (alimentos da Biblioteca NutriDeby, BB-04; `MEDIDAS_FONTE`, `medidas.ts`). O CSV aceita `usda_id` no lugar de `taco_id` (um só por linha; 2 alimentos, os leites líquidos). As migrations desligam `FORCE ROW LEVEL SECURITY` só durante o `UPDATE` (`sqlSeedMedidas`); a `0178` acha o alimento por `fonte` + `fonte_ref` e não mexe em quem já tem medida.
 - `medidasDeVarios(tx, ids)`: IBGE primeiro, depois as do tenant (`medidas.ts:63`).
 - `cadastrarMedida(ctx, foodId, input)`: nome e plural 2–60; recusa nome igual ao de uma medida IBGE do mesmo alimento (o seletor mostraria dois rótulos iguais) (`medidas.ts:85`).
 - `excluirMedida` (`medidas.ts:121`).
@@ -2252,7 +2252,7 @@ rascunho por `criarRascunhoTx` + `gravarConteudoRascunhoTx` na mesma transação
 paciente mostra "Criado com apoio de IA" (`MSG_PLANO.marcaIa`, `[planId]/page.tsx:38`) quando há `iaOrigemEm`
 (`PlanoCompleto.iaOrigemEm`, `carregar.ts`); publicado, o PDF (`plano-pdf.tsx`) e o app (`/p/plano`,
 `PlanoDoPaciente.seloIa`) mostram "Elaborado com apoio de IA e revisado pela nutricionista" (`MSG_PLANO.seloIa`).
-`salvarComoModelo` e `criarDeModelo` não levam a marca (o `INSERT` deles é explícito; teste em `publicacao.test.ts`).
+A marca segue o conteúdo por modelos e refeições salvas (`meal_plans.com_apoio_ia`, `temApoioIa`; BB-17, [§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16) e §4.8); testes em `publicacao.test.ts` e `refeicoes-modelo.test.ts`.
 
 ### 4.4.4 Modelos (US-024)
 
@@ -2265,7 +2265,7 @@ paciente mostra "Criado com apoio de IA" (`MSG_PLANO.marcaIa`, `[planId]/page.ts
 | `listarModelosUsaveis(ctx)` | Plano 14B-1 (RN-125): só os próprios e os sugeridos **aprovados** — "Criar a partir de modelo" na página do plano do paciente | `modelos.ts:53` |
 | `aprovarModeloPlano(ctx, id)` | Plano 14B-1: "Aprovar modelo" com o modelo travado; grava `aprovado_por` (= `actorUserId`) e `aprovado_em`; sem origem IA → `PlanoNaoEncontradoError` | `modelos.ts:74` |
 | `salvarComoModelo(ctx, planId, titulo)` | Copia refeições e itens; audita a leitura do plano do paciente; paciente bloqueado não gera modelo. Plano 19 (RN-256): leva o cabeçalho (`cabecalhoDaCopia`), os dias, o texto livre e as ligações; a tela mostra "Observações e textos das refeições vão para o modelo. Retire dados do paciente antes de salvar." (`MSG_PLANO.modeloComTextos`, `salvar-como-modelo.tsx`) | `modelos.ts:101` |
-| `criarDeModelo(ctx, modeloId, patientId)` | Rascunho novo do paciente; recusa se já houver rascunho ("Já existe um rascunho para este paciente.") e, desde o Plano 14B-1, o sugerido pela IA sem aprovação ("Aprove o modelo antes de usá-lo com pacientes."); o plano criado não leva marca de IA; desde o Plano 19, copia cabeçalho, dias, texto livre e ligações (RN-256) | `modelos.ts:127` |
+| `criarDeModelo(ctx, modeloId, patientId)` | Rascunho novo do paciente; recusa se já houver rascunho ("Já existe um rascunho para este paciente.") e, desde o Plano 14B-1, o sugerido pela IA sem aprovação ("Aprove o modelo antes de usá-lo com pacientes."); o plano criado leva o selo de IA se o modelo tem apoio de IA (`temApoioIa`, BB-17; inclui o sugerido pela IA aprovado, decisão do dono de 31/12/2026); desde o Plano 19, copia cabeçalho, dias, texto livre e ligações (RN-256) | `modelos.ts:127` |
 | `excluirModelo(ctx, id)` | Apaga o modelo | `modelos.ts:153` |
 
 Modelo não se publica: `publicarPlano` filtra por `patient_id` e devolve "não encontrado" (`doPaciente`, `publicacao.ts:58`). Modelos não mostram g/kg (D15).
@@ -2374,7 +2374,7 @@ menu (D27): três cartões novos em Configurações ("Perfis de referência", "M
 |---|---|---|
 | `salvarComoMinhaRefeicao` | "Salvar como minha refeição" no editor (diálogo "Salvar refeição"): nome 1–60, tipo de `TIPOS_DE_REFEICAO` (`tipos-de-refeicao.ts:5`: "Café da manhã" … "Outra"), horário opcional, itens (até 40) ou texto; a observação **só** com "Incluir a observação" (LGPD art. 6º, III); aviso "Confira o nome e os itens: retire dados do paciente antes de salvar."; até 200 por consultório | `refeicoes-modelo.ts:129` |
 | `alterarMinhaRefeicao`, `excluirMinhaRefeicao`, `listarMinhasRefeicoes`, `carregarMinhaRefeicao` | Página `/painel/planos/refeicoes` (filtro por tipo, "Cerca de {kcal} kcal" com os valores atuais) e `/painel/planos/refeicoes/[id]`; excluir não muda planos | `refeicoes-modelo.ts:155,180,222,231` |
-| `refeicaoParaPlano(ctx, id, modo)` | "Carregar minha refeição": ids novos, os 7 dias, horário e observação salvos, valores atuais; num plano livre os itens viram texto (`itensComoTexto`); refeição em texto livre num plano calculado → "Esta refeição é em texto livre: carregue-a num plano em texto livre." O editor grava pelo salvamento de sempre | `refeicoes-modelo.ts:243` |
+| `refeicaoParaPlano(ctx, id, modo, planId, tela)` | "Carregar minha refeição": ids novos, os 7 dias, horário e observação salvos, valores atuais; num plano livre os itens viram texto (`itensComoTexto`); refeição em texto livre num plano calculado → "Esta refeição é em texto livre: carregue-a num plano em texto livre." O editor grava pelo salvamento de sempre. BB-17: trava o plano de destino, recusa o que não cabe (`tela`) e, se a refeição salva tem `com_apoio_ia`, marca o plano na mesma transação (`marcaIa`: o editor mostra "Criado com apoio de IA" na hora) | `refeicoes-modelo.ts` |
 | `salvarLista`, `excluirLista`, `listarListas`, `carregarLista` | `/painel/planos/listas` e `/painel/planos/listas/[id]` (`novo` = "Nova lista"): nome 1–80 único ("Já existe uma lista com este nome."), orientação até 1000, até 20 grupos (nome 1–60) × 30 itens (quantidade 0,1–5000 g, medida caseira opcional), até 100 listas; "Sugerir equivalentes" usa o primeiro item do grupo (RN-242) | `listas.ts:99,132,139,154` |
 | `alimentosInvisiveis`, `travarConsultorio` | RN-258: a FK `food_id` (RESTRICT) não passa pela RLS, então cada alimento é conferido **visível** antes de gravar; os limites por consultório contam com o tenant travado `FOR NO KEY UPDATE` (nunca `FOR UPDATE`: o KEY SHARE das FKs) | `biblioteca.ts:26,38` |
 
@@ -2417,7 +2417,7 @@ com o conteúdo ligado, inclusive em plano publicado (aceito, como a RN-238 regi
 ## 4.5 Jobs do worker deste capítulo
 
 Filas usadas pelos módulos deste capítulo: `monitor-backup`, `monitor-disco`, `retencao-lgpd`, `exclusao-atendida`,
-`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `plano-pdf-2` (Plano 19, §4.4.5), `expirar-plano-pdf`, `limpar-tmp` e, desde o Plano 27,
+`exportacao-paciente`, `expirar-exportacao`, `plano-pdf`, `plano-pdf-2` (Plano 19, §4.4.5), `expirar-plano-pdf`, `refazer-plano-pdf` (BB-17, §10.13.4), `limpar-tmp` e, desde o Plano 27,
 `questionarios-automaticos` (`src/jobs/queues.ts`, `src/worker/index.ts`). Gatilho, função, novas tentativas, expiração e payload de cada uma
 estão na tabela única de [§6.2.3 Filas](06-worker-seguranca-operacao.md#623-filas). Todas as agendas em `America/Sao_Paulo`.
 
@@ -3282,3 +3282,49 @@ O sandbox pode rodar no servidor de produção, para testar a entrega dos webhoo
 **O que o CI não prova** (a confirmar no sandbox, Task 11 do plano): se as mensalidades seguintes do cartão são debitadas sozinhas, se o e-mail da nota continua saindo com as notificações do Asaas desligadas, o valor mínimo de cobrança, o comportamento do boleto cancelado e os nomes de alguns status. Eles estão marcados no plano.
 
 **Glossário e índice:** termos novos (cobrança, diferença, agendada, conciliação) no [README](README.md).
+
+## 4.8 Biblioteca NutriDeby (planos alimentares prontos)
+
+Spec: `docs/superpowers/specs/2026-12-30-nutrideby-biblioteca-de-planos-design.md`; plano:
+`docs/superpowers/plans/2026-12-30-nutrideby-biblioteca-de-planos.md`. Planos prontos da plataforma, iguais para todos os
+consultórios, revisados por nutricionista. **Sem IA em execução** (`src/modules/biblioteca/sem-ia.test.ts`: pelo grafo de
+imports, nada alcança a fila nem o cliente da IA). Só a nutricionista; a recepção e o paciente não acessam. Não confundir com
+a "biblioteca do consultório" (§4.4.9).
+
+**Sem nenhum plano no ar a biblioteca não aparece:** sem abas, sem botão, sem item em "Plano e cobrança", rotas do painel
+"não encontrado" (`bibliotecaAberta`).
+
+### Conteúdo e carga
+
+| Peça | O que é |
+|---|---|
+| `conteudo/biblioteca/criterios/*.json` | Ficha de critérios por tipo (faixas de nutrientes, diferença máxima da substituição, fontes, aprovação) |
+| `conteudo/biblioteca/planos/*.json` | Um plano por arquivo (nome = `codigo`), 5 ou 6 refeições, só TACO e os leites da USDA |
+| `conteudo/biblioteca/alergenicos.json` | Alérgenos por alimento; o "Contém" do plano é conferido contra ele |
+| `pnpm biblioteca:conferir` | Formato, critérios, energia (±5%), "Contém", padrão alimentar e substituições |
+| `pnpm biblioteca:folha` | Folha HTML de cada ficha e plano para a revisão da nutricionista |
+| `pnpm seed:biblioteca <migration>` | Gera a migration de dados (custom) só com planos e fichas **aprovados** (hash do conteúdo); a primeira carga exige 10 |
+
+A carga é idempotente por `codigo`. `retirado_em` fica fora do upsert: uma nova carga não traz de volta um plano retirado.
+Tirar um plano do ar é `retirado_em` numa migration; a app não grava nessas tabelas. O nome e o CRN de quem revisou ficam no
+banco e não saem em tela nenhuma.
+
+### Peças e telas
+
+| Peça | O que faz |
+|---|---|
+| `consulta.ts` | `buscarNaBiblioteca` (texto sem acento, filtros; ordem: mais usados, título, energia; no paciente, antes disso a energia mais próxima da meta), `previaDaBiblioteca`, `bibliotecaAberta` |
+| `alergias.ts` | `alergiasRegistradas`: respostas não vazias de anamneses e questionários que falem de alergia ou intolerância, com origem e data; leitura auditada. O sistema não compara alergias; sem resposta, a tela nunca diz "sem alergias" |
+| `usar.ts` | `usarNoPaciente` (rascunho; meta = a do último cálculo ou vazia, nunca a do plano; um rascunho por paciente; paciente bloqueado não) e `copiarParaModelos` (modelo sem meta); o uso é contado na mesma transação |
+| `totais.ts` | Somas por plano para o admin |
+| `/painel/planos/biblioteca[/codigo]` | Abas "Biblioteca NutriDeby" e "Meus modelos"; busca por GET (só termos e opções); Objetivo, Condição, Padrão e Energia só oferecem o que algum plano no ar tem; a quantidade de resultados fica numa região de status fixa; prévia com o aviso de adaptar; "Copiar para meus modelos" |
+| `/painel/pacientes/[id]/plano-alimentar/biblioteca[/bibliotecaId]` | "Usar plano da biblioteca"; o filtro é **no navegador**, sem URL (ao lado do id do paciente, a condição seria dado de saúde no log de acesso); a prévia leva o **id** (uuid) do plano da biblioteca, nunca o código, que diz a condição (`lerDaBiblioteca` com `{ id }`; código ou id inválido → não encontrado); aviso de adaptar; respostas de alergia; "Usar neste paciente" ou "Continuar o rascunho" |
+| `/admin/biblioteca` | "Em pacientes" e "Em modelos" por plano, sem consultório, usuária ou paciente |
+
+O aviso "Este plano é um ponto de partida: adapte ao paciente antes de publicar." (`MSG_BIBLIOTECA.adaptar`, spec §3) é
+texto fixo da interface: aparece nas duas prévias, junto das ações, e na linha de origem do editor do plano do paciente
+enquanto é rascunho. Não vai ao plano, ao app nem ao PDF. As `orientacoes` dos planos são copiadas e chegam ao paciente.
+
+A cópia é independente (mudar ou retirar o plano não a altera), guarda `biblioteca_plano_id` e `biblioteca_versao`, que o
+editor da nutricionista mostra ("Criado a partir da Biblioteca NutriDeby (versão N)") e o app e o PDF não. O plano de
+paciente leva o selo de IA ([§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16)). Banco: [cap. 2, §2.bb](02-banco-de-dados.md).

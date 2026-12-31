@@ -138,7 +138,7 @@ export async function publicarPlano(
       if (congelados.rowCount !== completo.refeicoes.reduce((n, r) => n + r.itens.length, 0)) throw new Error('Não foi possível congelar os valores dos alimentos do plano');
       await tx
         .update(mealPlans)
-        .set({ status: 'publicado', publicadoEm: now, pdfStatus: 'pendente', pdfPedidoEm: now, pdfPath: null, referenciaId: null, referenciaCongelada, updatedAt: now })
+        .set({ status: 'publicado', publicadoEm: now, pdfStatus: 'pendente', pdfPedidoEm: now, pdfPath: null, pdfRefazer: null, referenciaId: null, referenciaCongelada, updatedAt: now })
         .where(eq(mealPlans.id, planId));
       const job = await boss.send(FILA_DO_PDF_DO_PLANO, { tenantId: ctx.tenantId, planId }, { db: fromDrizzle(tx, sql) });
       if (!job) throw new Error('A fila recusou o PDF do plano');

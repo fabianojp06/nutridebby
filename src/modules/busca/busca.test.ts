@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { count } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, describe, expect, inject, it } from 'vitest';
+import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA } from '../../../test/biblioteca';
 import { novoConteudo } from '../../../test/conteudos';
+import { bancoProprioParaDdl } from '../../../test/ddl';
 import { makeDb } from '../../../test/db';
 import { geracaoNoBanco } from '../../../test/ia';
 import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
@@ -376,5 +378,25 @@ describe('buscar na sessão da recepção (RN-596, CS-566, US-573)', () => {
     const B = await novoTenant(app.db);
     await paciente(B, 'Ana de Outro Consultório');
     expect((await buscar(rec, 'ana', { limite: 20 }, app.db)).pacientes).toEqual([]);
+  });
+});
+
+// Banco próprio (clone): a condição olha a biblioteca inteira da plataforma.
+describe('telas: a Biblioteca NutriDeby só com plano no ar', () => {
+  const owner = bancoProprioParaDdl();
+
+  it('sem plano não aparece; com plano aparece; retirado, some de novo', async () => {
+    const proprio = makeDb(owner.appUrl);
+    try {
+      const T = await novoTenant(proprio.db);
+      const achada = async () => (await buscar(T.ctx, 'planos prontos', { limite: 20 }, proprio.db)).telas.map((t) => t.href).includes('/painel/planos/biblioteca');
+      expect(await achada()).toBe(false);
+      await carregarBiblioteca(owner.pool, [aprovadoComCodigo(planoFicticioA(), 'na-busca')]);
+      expect(await achada()).toBe(true);
+      await owner.pool.query('update biblioteca_planos set retirado_em = now()');
+      expect(await achada()).toBe(false);
+    } finally {
+      await proprio.pool.end();
+    }
   });
 });

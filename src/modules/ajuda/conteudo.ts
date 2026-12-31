@@ -91,6 +91,18 @@ export const GUIAS: readonly Guia[] = [
       resumo: 'Monte o plano por refeições, com os alimentos da TACO ou os seus. O salvamento é automático; o paciente só vê depois de "Publicar".',
       secoes: [
         { titulo: 'Passo a passo', itens: ['Crie as refeições e adicione os alimentos com a quantidade em gramas ou medida caseira.', 'Confira os totais e a meta ao lado.', 'Clique em "Publicar": a versão anterior é arquivada e o paciente recebe o aviso no app.'] },
+        // BB-12: como no item da IA, sem subir a versão (só aparece com a biblioteca aberta)
+        {
+          titulo: 'Biblioteca NutriDeby',
+          itens: [
+            'Quando a Biblioteca NutriDeby tiver planos no ar, a aba do plano alimentar do paciente mostra "Usar plano da biblioteca". Abra a prévia de um plano e toque em "Usar neste paciente".',
+            'Se o paciente já tem um rascunho, a prévia oferece "Continuar o rascunho" no lugar de "Usar neste paciente". Para paciente bloqueado, "Usar plano da biblioteca" não aparece.',
+            'O plano da biblioteca é sempre um rascunho: adapte ao paciente antes de publicar.',
+            'O sistema não compara alergias. A prévia mostra o que o paciente respondeu sobre alergia, com a data: confira a ficha antes de usar.',
+            'A meta vem do último cálculo de energia do paciente, nunca da energia do plano da biblioteca; sem cálculo, fica vazia. Com cálculo, a lista ordena pela energia mais próxima da meta e não esconde nenhum plano.',
+            'O paciente vê no app e no PDF o selo "Elaborado com apoio de IA e revisado pela nutricionista". A marca continua quando o plano passa por "Meus modelos" ou por uma refeição salva em "Minhas refeições".',
+          ],
+        },
         {
           titulo: 'Perguntas comuns',
           itens: [
@@ -666,19 +678,28 @@ export const GUIAS: readonly Guia[] = [
   {
     id: 'modelos',
     versao: 3, // Plano 29: "Imprimir em branco" no editor do modelo de anamnese (+1 sobre a main); 2 = Plano 14B: modelos sugeridos pela IA (a marca e a aprovação; quem já viu o tour, vê de novo)
-    padrao: /^\/painel\/(planos\/modelos|anamnese\/modelos)(\/.*)?$/,
+    padrao: /^\/painel\/(planos\/modelos|planos\/biblioteca|anamnese\/modelos)(\/.*)?$/,
     titulo: 'Modelos',
     ajuda: {
       resumo: 'Modelos de plano alimentar e de anamnese para começar mais rápido. Usar um modelo copia o conteúdo; mudar o modelo depois não muda o que já foi criado.',
       secoes: [
-        { titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".'] },
+        { titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo". O plano criado deles mostra o selo de IA ao paciente.'] },
+        // BB-12: a biblioteca só abre com plano no ar (o manual não tem condição, por isso o "Quando"); sem subir a versão
+        {
+          titulo: 'Biblioteca NutriDeby',
+          itens: [
+            'Quando a Biblioteca NutriDeby tiver planos no ar, "Modelos de plano" mostra as abas "Biblioteca NutriDeby" e "Meus modelos". Na biblioteca, busque ou filtre, abra "Ver prévia" e use "Copiar para meus modelos".',
+            'A cópia vira um modelo seu: adapte como quiser. Mudar ou retirar o plano da biblioteca não altera a sua cópia.',
+            'O plano de paciente criado dessa cópia leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
+          ],
+        },
         // Plano 29 (US-603)
         { titulo: 'Ficha em branco', itens: ['No editor de um modelo de anamnese, "Imprimir em branco" abre "Formulários para imprimir" na linha do modelo, para gerar a ficha em PDF. Não aparece em sugestão da IA ainda não aprovada.'] },
       ],
     },
     passos: [
-      { titulo: 'Modelos', texto: 'Crie um modelo aqui ou salve um plano pronto como modelo pelo editor do plano.' },
-      { titulo: 'Modelos sugeridos pela IA', texto: 'Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".' },
+      { titulo: 'Modelos', texto: 'Crie um modelo na lista dos seus modelos (com a Biblioteca NutriDeby no ar, a aba "Meus modelos") ou salve um plano pronto como modelo pelo editor do plano.' },
+      { titulo: 'Modelos sugeridos pela IA', texto: 'Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo". O plano criado deles mostra o selo de IA ao paciente.' },
       // Plano 29 (US-603): o botão só existe no editor do modelo de anamnese; nas outras telas, o passo abre no centro, sem destaque
       { alvo: 'imprimir-em-branco', titulo: 'Imprimir em branco', texto: 'No editor de um modelo de anamnese, "Imprimir em branco" leva à ficha em PDF, com a sua marca e sem dado de paciente, para preencher à mão na consulta.' },
     ],
