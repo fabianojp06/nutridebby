@@ -98,7 +98,7 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
           comConteudo.map((d) => {
             const cs = doDia(d);
             return (
-              <section key={d} aria-labelledby={`mes-dia-${d}`} className="space-y-1 text-sm">
+              <section key={d} aria-labelledby={`mes-dia-${d}`} className="space-y-1 rounded-2xl border border-borda bg-cartao p-3 text-sm">
                 <h2 id={`mes-dia-${d}`} className="font-semibold">
                   <Link href={hrefDoDia(d)} className={`inline-flex min-h-11 items-center underline ${d === hoje ? 'text-ok' : 'text-link'}`}>{`${diaCurto(d)}${d === hoje ? ` ${M.hojeMarca}` : ''}`}</Link>
                 </h2>

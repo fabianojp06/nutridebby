@@ -263,7 +263,6 @@ test('Plano 23 (T11, US-415, RN-436): "Local" na lista de pacientes — combina 
   await nutri.goto(`/painel/pacientes?busca=${encodeURIComponent(`Visoes ${sufixo}`)}`);
   await expect(nutri.getByRole('link', { name: LIA.nome, exact: true })).toBeVisible();
   await expect(nutri.getByRole('link', { name: RUI.nome, exact: true })).toBeVisible();
-  await abrirFiltros();
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Clínica Centro E2E' });
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
   await expect(nutri).toHaveURL(/[?&]local=[0-9a-f-]{36}/);

@@ -48,7 +48,7 @@ const detalheDoItem = (c: ItemDaAgenda) => [ROTULO_TIPO_CONSULTA[c.tipoConsulta]
 function CartaoDaConsulta({ c, fuso }: { c: ItemDaAgenda; fuso: string }) {
   return (
     <Link href={`/painel/agenda/consultas/${c.id}`} className={`flex min-h-11 gap-3 rounded-xl p-3 text-texto hover:underline ${marcaDoItem(c)}`}>
-      <span className="w-24 shrink-0 font-medium tabular-nums">{horarioDoItem(c, fuso)}</span>{' '}
+      <span className="w-24 shrink-0 text-sm font-medium tabular-nums">{horarioDoItem(c, fuso)}</span>{' '}
       <span className="min-w-0 wrap-break-word">
         <span className="block font-semibold">{c.paciente}</span>{' '}
         <span className="block text-sm">{detalheDoItem(c)}</span>{' '}
@@ -139,7 +139,7 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className="w-14 border-b border-borda p-2 text-left align-bottom text-xs font-normal text-suave">{M.hora}</th>
+              <th scope="col" className="w-20 border-b border-borda p-2 text-left align-bottom text-xs font-normal text-suave">{M.hora}</th>
               {dias.map((d) => (
                 <th key={d} scope="col" className="border-b border-l border-borda p-2 text-center font-normal">
                   <Link href={hrefDoDia(d)} className="inline-flex min-h-11 flex-col items-center rounded-xl px-3 text-texto hover:bg-linha">
@@ -167,11 +167,11 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                     <td key={d} className={`relative border-l border-l-borda p-0 ${borda}`} style={{ height: `${REM_POR_HORA}rem` }}>
                       {porDia.get(d)!.filter((b) => b.hora === h).map((b) =>
                         b.bloqueio ? (
-                          <p key={b.id} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs ${MARCA.bloqueio}`}>
+                          <p key={b.id} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs ${b.curto ? 'whitespace-nowrap' : ''} ${MARCA.bloqueio}`}>
                             <span className="font-medium tabular-nums">{b.bloqueio.horario}</span> <span className={b.curto ? '' : 'block'}>{b.bloqueio.texto}</span>
                           </p>
                         ) : (
-                          <Link key={b.id} href={`/painel/agenda/consultas/${b.consulta.id}`} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs text-texto hover:underline focus-visible:z-2 ${marcaDoItem(b.consulta)}`}>
+                          <Link key={b.id} href={`/painel/agenda/consultas/${b.consulta.id}`} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs text-texto hover:underline focus-visible:z-2 ${b.curto ? 'whitespace-nowrap' : ''} ${marcaDoItem(b.consulta)}`}>
                             <span className={`tabular-nums ${b.curto ? '' : 'block'}`}>{horarioDoItem(b.consulta, fuso)}</span>{' '}
                             <span className={`font-semibold ${b.curto ? '' : 'block text-sm'}`}>{b.consulta.paciente}</span>{' '}
                             <span className="block">{detalheDoItem(b.consulta)}</span>{' '}
@@ -215,12 +215,12 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
           const bs = bloqueiosDoDia(bloqueios, d, fuso);
           const vazio = cs.length === 0 && bs.length === 0;
           return (
-            <section key={d} aria-labelledby={`lista-dia-${d}`} className={vazio ? 'flex flex-wrap items-baseline gap-x-3' : 'space-y-2'}>
+            <section key={d} aria-labelledby={`lista-dia-${d}`} className={vazio ? 'flex flex-wrap items-baseline gap-x-3 px-3' : 'space-y-2 rounded-2xl border border-borda bg-cartao p-3'}>
               <h2 id={`lista-dia-${d}`} tabIndex={-1} className={`scroll-mt-4 font-semibold ${d === hoje ? 'text-ok' : ''}`}>{titulo(d)}</h2>
               <MarcadoresDoDia dia={d} marcadores={marcadores} grande />
               {bs.map((b) => (
                 <p key={b.id} className={`flex gap-3 rounded-xl p-3 ${MARCA.bloqueio}`}>
-                  <span className="w-24 shrink-0 font-medium tabular-nums">{b.horario}</span>
+                  <span className="w-24 shrink-0 text-sm font-medium tabular-nums">{b.horario}</span>
                   <span className="min-w-0 wrap-break-word">{b.texto}</span>
                 </p>
               ))}
