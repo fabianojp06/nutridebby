@@ -7,7 +7,7 @@ import { carregarPacienteParaEscrita, idValido } from '@/modules/pacientes/base'
 import { auditRead } from '@/modules/plataforma/audit';
 import { MSG_MODELO_IA, MSG_PLANO } from './constantes';
 import { PlanoError, PlanoNaoEncontradoError } from './erros';
-import { cabecalhoDaCopia, copiarConteudo, proximaVersao } from './rascunho';
+import { cabecalhoDaCopia, copiarConteudo, proximaVersao, temApoioIa } from './rascunho';
 
 type Deps = { db?: Db };
 
@@ -140,7 +140,7 @@ export async function criarDeModelo(ctx: TenantContext, modeloId: string, patien
         .values({
           tenantId: ctx.tenantId, patientId, titulo: m.titulo, metaKcal: m.metaKcal, orientacoes: m.orientacoes, origemPlanId: m.id,
           ...(await cabecalhoDaCopia(tx, m)), // RN-256 (Plano 19)
-          iaOrigemEm: m.bibliotecaPlanoId ? (deps.now ?? new Date()) : null, // RN-117: modelo nunca tem a marca; a origem na biblioteca a devolve ao paciente
+          iaOrigemEm: temApoioIa(m) ? (deps.now ?? new Date()) : null, // RN-117: modelo nunca tem a marca; o apoio de IA dele a devolve ao paciente
           versao: await proximaVersao(tx, patientId),
         })
         .returning({ id: mealPlans.id });

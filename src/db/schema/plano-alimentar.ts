@@ -86,6 +86,11 @@ export const mealPlans = pgTable(
     /** Biblioteca NutriDeby: de qual plano e versão a cópia veio (as duas ou nenhuma). Toda cópia repassa. */
     bibliotecaPlanoId: uuid('biblioteca_plano_id').references(() => bibliotecaPlanos.id, { onDelete: 'restrict' }),
     bibliotecaVersao: integer('biblioteca_versao'),
+    /**
+     * Selo de IA (BB-17): o plano recebeu conteúdo com apoio de IA. Existe para o modelo, que não pode ter `iaOrigemEm`;
+     * tem apoio de IA o plano com `iaOrigemEm`, `bibliotecaPlanoId` ou esta coluna. Nunca vai para o paciente.
+     */
+    comApoioIa: boolean('com_apoio_ia').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

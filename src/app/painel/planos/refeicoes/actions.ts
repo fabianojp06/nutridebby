@@ -24,7 +24,7 @@ function lerDados(fd: FormData): unknown {
 
 /**
  * US-237 "Salvar do editor": chamada pelo diálogo "Salvar refeição" do editor do plano, com a refeição da tela (o
- * formato do item do PUT do editor) e `incluirObservacao`. Devolve a refeição para o "Carregar minha refeição" da
+ * formato do item do PUT do editor), `incluirObservacao` e o `planId` da tela (BB-17: a marca de IA é lida dele). Devolve a refeição para o "Carregar minha refeição" da
  * mesma tela já a oferecer.
  */
 export async function salvarComoMinhaRefeicaoAction(entrada: unknown): Promise<MinhaRefeicaoState & { refeicao?: MinhaRefeicaoDaLista }> {
@@ -39,11 +39,11 @@ export async function salvarComoMinhaRefeicaoAction(entrada: unknown): Promise<M
   }
 }
 
-/** US-237 "Carregar": a refeição com ids novos para o editor pôr no plano (o salvamento automático grava, D7). */
-export async function carregarMinhaRefeicaoAction(id: string, modo: ModoPlano): Promise<{ refeicao?: RefeicaoPlano; erro?: string }> {
+/** US-237 "Carregar": a refeição com ids novos para o editor pôr no plano `planId` (o salvamento automático grava, D7). */
+export async function carregarMinhaRefeicaoAction(id: string, modo: ModoPlano, planId: string): Promise<{ refeicao?: RefeicaoPlano; erro?: string }> {
   const { ctx } = await requireNutri(LISTA);
   try {
-    return { refeicao: await refeicaoParaPlano(ctx, id, modo) };
+    return { refeicao: await refeicaoParaPlano(ctx, id, modo, planId) };
   } catch (e) {
     if (e instanceof RefeicaoModeloError) return { erro: e.erros.geral ?? MSG_PLANO.invalido };
     throw e;

@@ -93,7 +93,7 @@ describe('publicação e versionamento (US-025, RN-01)', () => {
     expect(publicados).toHaveLength(1);
   });
 
-  it('RN-117 (Plano 14B, D16): "Editar" copia a marca da IA (ia_origem_em); salvar como modelo e criar de modelo não a levam', async () => {
+  it('RN-117 (Plano 14B, D16; BB-17): "Editar" copia a marca da IA (ia_origem_em); o modelo não a tem, mas a repassa ao paciente criado dele', async () => {
     const T = await novoTenant(app.db);
     const p = await novoPaciente(app.db, T.ctx);
     const marca = new Date('2026-10-14T12:00:00Z');
@@ -113,7 +113,7 @@ describe('publicação e versionamento (US-025, RN-01)', () => {
     expect(await carregarPlano(T.ctx, modelo, app.db)).toMatchObject({ isTemplate: true, iaOrigemEm: null });
     const outro = await novoPaciente(app.db, T.ctx);
     const { id: doModelo } = await criarDeModelo(T.ctx, modelo, outro.id, deps);
-    expect(await carregarPlano(T.ctx, doModelo, app.db)).toMatchObject({ status: 'rascunho', iaOrigemEm: null });
+    expect(await carregarPlano(T.ctx, doModelo, app.db)).toMatchObject({ status: 'rascunho', iaOrigemEm: deps.now.toISOString() });
     // sem a marca, "Editar" continua sem ela
     const { p: semIa, id: manual } = await publicado(T);
     const { id: manual2 } = await editarPublicado(T.ctx, semIa.id, manual, deps);

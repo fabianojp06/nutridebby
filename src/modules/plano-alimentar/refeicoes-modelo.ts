@@ -2,16 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { getDb, type Db, type Tx } from '@/db/client';
 import { fkViolation } from '@/db/errors';
-import { foods, refeicoesModelo, refeicoesModeloItens } from '@/db/schema';
+import { foods, mealPlans, refeicoesModelo, refeicoesModeloItens, type MealPlanRow } from '@/db/schema';
 import { withTenant, type TenantContext } from '@/db/tenant';
 import { caracteres, normalizarTexto } from '@/lib/text';
 import { semInvalidosNoBanco } from '@/lib/texto-seguro';
-import { idValido } from '@/modules/pacientes/base';
+import { carregarPacienteParaEscrita, idValido, PacienteBloqueadoError } from '@/modules/pacientes/base';
 import { alimentosInvisiveis, itensComValoresAtuais, lerItem, travarConsultorio, type ItemLido } from './biblioteca';
 import { MAX_ITENS_MINHA_REFEICAO, MAX_MINHAS_REFEICOES, MSG_MINHAS_REFEICOES, NOME_MINHA_REFEICAO_MAX, type MinhaRefeicaoDaLista } from './biblioteca-constantes';
 import { itensComoTexto, totalDosItens, type ItemCalculo } from './calculo';
 import { MAX_TEXTO, MSG_PLANO } from './constantes';
 import { TODOS_OS_DIAS } from './dias';
+import { temApoioIa } from './rascunho';
 import { TIPOS_DE_REFEICAO, type TipoDeRefeicao } from './tipos-de-refeicao';
 import type { ItemPlano, ModoPlano, RefeicaoPlano } from './tipos';
 
@@ -124,23 +125,36 @@ function alimentoSaiu(e: unknown): never {
 }
 
 /**
+ * BB-17: o plano aberto no editor, lido do banco pelo id que o navegador mandou (só o id: a marca de IA nunca vem de
+ * fora). Id ausente, inválido ou de outro consultório (RLS) → recusa.
+ */
+async function lerPlanoDoEditor(tx: Tx, planId: unknown) {
+  const [p] = idValido(planId) ? await tx.select().from(mealPlans).where(eq(mealPlans.id, planId)) : [];
+  if (!p) throw new RefeicaoModeloError({ geral: MSG_PLANO.naoEncontrado });
+  return p;
+}
+
+/**
  * US-237 "Salvar do editor": grava a refeição da tela como minha refeição. A observação só vai com "Incluir a
- * observação" marcado (`incluirObservacao: true`). Até 200 por consultório, contadas com o tenant travado.
+ * observação" marcado (`incluirObservacao: true`). Até 200 por consultório, contadas com o tenant travado. `planId` é o
+ * plano da tela: a refeição salva de um plano com apoio de IA fica marcada (BB-17).
  */
 export async function salvarComoMinhaRefeicao(ctx: TenantContext, entrada: unknown, deps: { db?: Db } = {}): Promise<MinhaRefeicaoDaLista> {
   const v = validar(entrada);
-  const incluir = (entrada as Record<string, unknown> | null)?.incluirObservacao === true;
+  const { incluirObservacao, planId } = entrada as Record<string, unknown>;
+  const incluir = incluirObservacao === true;
   try {
     return await withTenant(
       ctx,
       async (tx) => {
+        const comApoioIa = temApoioIa(await lerPlanoDoEditor(tx, planId));
         await conferirAlimentos(tx, v.itens);
         await travarConsultorio(tx, ctx.tenantId);
         const salvas = await tx.select({ id: refeicoesModelo.id }).from(refeicoesModelo);
         if (salvas.length >= MAX_MINHAS_REFEICOES) throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.limiteConsultorio });
         const [r] = await tx
           .insert(refeicoesModelo)
-          .values({ tenantId: ctx.tenantId, nome: v.nome, tipo: v.tipo, horario: v.horario, modo: v.modo, descricaoLivre: v.descricaoLivre, observacao: incluir ? v.observacao : '' })
+          .values({ tenantId: ctx.tenantId, nome: v.nome, tipo: v.tipo, horario: v.horario, modo: v.modo, descricaoLivre: v.descricaoLivre, observacao: incluir ? v.observacao : '', comApoioIa })
           .returning({ id: refeicoesModelo.id });
         await gravarItens(tx, ctx.tenantId, r.id, v.itens);
         return { id: r.id, nome: v.nome, tipo: v.tipo, horario: v.horario ?? '', modo: v.modo, kcal: await kcalDe(tx, r.id, v.modo) };
@@ -262,16 +276,57 @@ export async function carregarMinhaRefeicao(ctx: TenantContext, id: string, db: 
 }
 
 /**
+ * BB-17: trava o plano de destino do "Carregar" (paciente → plano, como no salvamento e na publicação) e confere que
+ * ainda é um rascunho ou modelo. Paciente bloqueado ou anonimizado é só leitura.
+ */
+async function travarDestino(tx: Tx, planId: string) {
+  const { patientId } = await lerPlanoDoEditor(tx, planId);
+  if (patientId) await carregarPacienteParaEscrita(tx, patientId);
+  const [p] = await tx.select().from(mealPlans).where(eq(mealPlans.id, planId)).for('update');
+  if (!p) throw new RefeicaoModeloError({ geral: MSG_PLANO.naoEncontrado }); // descartado entre a leitura e a trava
+  if (p.status !== 'rascunho') throw new RefeicaoModeloError({ geral: MSG_PLANO.naoEditavel });
+  return p;
+}
+
+/**
+ * BB-17 (spec §7): o plano que recebe uma refeição marcada passa a ter apoio de IA. No de paciente, `ia_origem_em` (o
+ * selo; a marca que já havia fica); no modelo, `com_apoio_ia`, que os planos criados dele herdam. A `revisao` não muda:
+ * o salvamento automático do editor segue sem conflito. Quem depois tira a refeição mantém a marca (selo a mais é
+ * preferível a selo a menos).
+ */
+async function marcarApoioIa(tx: Tx, p: MealPlanRow): Promise<void> {
+  if (p.isTemplate) await tx.update(mealPlans).set({ comApoioIa: true }).where(eq(mealPlans.id, p.id));
+  else if (!p.iaOrigemEm) await tx.update(mealPlans).set({ iaOrigemEm: new Date() }).where(eq(mealPlans.id, p.id));
+}
+
+/**
  * US-237 "Carregar": a refeição como entra no rascunho — ids novos (refeição e itens, com as substituições apontando
  * para os principais novos), os 7 dias, o horário e a observação salvos e os valores atuais dos alimentos. Num plano
  * em texto livre, os itens viram o texto (`itensComoTexto`, RN-245). A refeição em texto livre não entra num plano com
- * alimentos (`soNoLivre`): o texto não vira alimentos. O editor grava pelo salvamento automático de sempre (D7).
+ * alimentos (`soNoLivre`): o texto não vira alimentos. O editor grava pelo salvamento automático de sempre (D7); a
+ * marca de IA da refeição vai para o plano `planId` já aqui, na mesma transação da leitura (BB-17).
  */
-export async function refeicaoParaPlano(ctx: TenantContext, id: string, modo: ModoPlano, db: Db = getDb()): Promise<RefeicaoPlano> {
+export async function refeicaoParaPlano(ctx: TenantContext, id: string, modo: ModoPlano, planId: string, db: Db = getDb()): Promise<RefeicaoPlano> {
   if (!MODOS.includes(modo)) throw new RefeicaoModeloError({ geral: MSG_PLANO.invalido });
-  const r = await carregarMinhaRefeicao(ctx, id, db);
-  if (!r) throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.naoEncontrada });
-  if (r.modo === 'livre' && modo === 'calculado') throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.soNoLivre });
+  let r: MinhaRefeicao;
+  try {
+    r = await withTenant(
+      ctx,
+      async (tx) => {
+        const destino = await travarDestino(tx, planId);
+        const [lida] = idValido(id) ? await lerRefeicoes(tx, [id]) : [];
+        if (!lida) throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.naoEncontrada });
+        if (lida.modo === 'livre' && modo === 'calculado') throw new RefeicaoModeloError({ geral: MSG_MINHAS_REFEICOES.soNoLivre });
+        const [marca] = await tx.select({ comApoioIa: refeicoesModelo.comApoioIa }).from(refeicoesModelo).where(eq(refeicoesModelo.id, id));
+        if (marca?.comApoioIa) await marcarApoioIa(tx, destino);
+        return lida;
+      },
+      db,
+    );
+  } catch (e) {
+    if (e instanceof PacienteBloqueadoError) throw new RefeicaoModeloError({ geral: e.message });
+    throw e;
+  }
   const base = { id: randomUUID(), nome: r.nome, horario: r.horario, observacao: r.observacao, diasSemana: [...TODOS_OS_DIAS] };
   if (modo === 'livre') return { ...base, descricaoLivre: r.modo === 'livre' ? r.descricaoLivre : itensComoTexto(r.itens), itens: [] };
   const novoId = new Map(r.itens.map((i) => [i.id, randomUUID()]));
@@ -281,4 +336,3 @@ export async function refeicaoParaPlano(ctx: TenantContext, id: string, modo: Mo
     itens: r.itens.map((i) => ({ ...i, id: novoId.get(i.id)!, substituiItemId: i.substituiItemId ? (novoId.get(i.substituiItemId) ?? null) : null })),
   };
 }
-

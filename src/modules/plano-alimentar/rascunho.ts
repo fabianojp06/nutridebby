@@ -427,6 +427,11 @@ async function itensGravadosComoTexto(tx: Tx, itens: (typeof mealItems.$inferSel
   );
 }
 
+/** Selo de IA (BB-17, spec §7): o plano tem apoio de IA por qualquer das três origens. */
+export function temApoioIa(p: Pick<MealPlanRow, 'iaOrigemEm' | 'bibliotecaPlanoId' | 'comApoioIa'>): boolean {
+  return p.iaOrigemEm !== null || p.bibliotecaPlanoId !== null || p.comApoioIa;
+}
+
 /**
  * RN-256: o que as cópias do plano ("Editar", "Salvar como modelo", "Criar a partir de modelo") levam do cabeçalho além do
  * que cada uma já levava; `referencia_congelada` não (é da publicação). O perfil é o do rascunho ou modelo; de um
@@ -444,6 +449,7 @@ export async function cabecalhoDaCopia(tx: Tx, p: MealPlanRow) {
   return {
     modo: p.modo, nutrientesExibidos: p.nutrientesExibidos, macrosPrescritos: p.macrosPrescritos, mostrarMicrosPdf: p.mostrarMicrosPdf, referenciaId,
     bibliotecaPlanoId: p.bibliotecaPlanoId, bibliotecaVersao: p.bibliotecaVersao, // a origem na Biblioteca NutriDeby segue em toda cópia
+    comApoioIa: temApoioIa(p), // BB-17: a marca de IA segue para o modelo, que não pode ter `ia_origem_em`
   };
 }
 

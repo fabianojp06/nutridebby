@@ -57,7 +57,7 @@ describe('busca de alimentos: aba Equivalentes desabilitada (item 13)', () => {
 describe('"Salvar refeição": aviso da observação num status sempre montado (item 12)', () => {
   it('o contêiner role="status" existe com a caixa desmarcada e sem texto (o texto entra ao marcar)', () => {
     const refeicao = reduzir(estado, { tipo: 'novaRefeicao', id: 'r1' }).refeicoes[0];
-    const html = renderToStaticMarkup(createElement(DialogoSalvar, { refeicao, modo: 'calculado', aoFechar: () => {} }));
+    const html = renderToStaticMarkup(createElement(DialogoSalvar, { planId: 'p1', refeicao, modo: 'calculado', aoFechar: () => {} }));
     expect(html).toMatch(/<p id="[^"]*-obs-aviso" role="status"[^>]*><\/p>/);
     expect(html).not.toContain(MSG_MINHAS_REFEICOES.avisoObservacao);
   });

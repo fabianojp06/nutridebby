@@ -31,7 +31,7 @@ const tipoDoNome = (nome: string): TipoDeRefeicao => TIPOS_DE_REFEICAO.find((t) 
  * "Incluir a observação" desmarcada, o aviso de dados do paciente). Grava a refeição como está na tela (sem esperar o
  * salvamento automático) e, ao salvar, fecha com "Refeição salva em Minhas refeições." no cartão.
  */
-export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { refeicao: RefeicaoEstado; nome: string; modo: ModoPlano; aoSalvar: (r: MinhaRefeicaoDaLista) => void }) {
+export function SalvarComoMinhaRefeicao({ planId, refeicao, nome, modo, aoSalvar }: { planId: string; refeicao: RefeicaoEstado; nome: string; modo: ModoPlano; aoSalvar: (r: MinhaRefeicaoDaLista) => void }) {
   const [aberto, setAberto] = useState(false);
   const [aviso, setAviso] = useState('');
   const botao = useRef<HTMLButtonElement>(null);
@@ -51,6 +51,7 @@ export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { re
       <p role="status" className="text-sm text-ok">{aviso}</p>
       {aberto && (
         <DialogoSalvar
+          planId={planId}
           refeicao={refeicao}
           modo={modo}
           aoFechar={(salva) => {
@@ -68,7 +69,7 @@ export function SalvarComoMinhaRefeicao({ refeicao, nome, modo, aoSalvar }: { re
 }
 
 /** Exportado para o teste da montagem (`componentes.test.ts`); o editor usa `SalvarComoMinhaRefeicao`. */
-export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: RefeicaoEstado; modo: ModoPlano; aoFechar: (salva: MinhaRefeicaoDaLista | null) => void }) {
+export function DialogoSalvar({ planId, refeicao, modo, aoFechar }: { planId: string; refeicao: RefeicaoEstado; modo: ModoPlano; aoFechar: (salva: MinhaRefeicaoDaLista | null) => void }) {
   const id = useId();
   const dialogo = useRef<HTMLDialogElement>(null);
   const salva = useRef<MinhaRefeicaoDaLista | null>(null);
@@ -84,8 +85,8 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
 
   const salvar = async () => {
     setPendente(true);
-    const entrada: MinhaRefeicaoEnviada & { incluirObservacao: boolean } = {
-      nome, tipo, horario: refeicao.horario, observacao: refeicao.observacao, modo, incluirObservacao: incluir,
+    const entrada: MinhaRefeicaoEnviada & { planId: string; incluirObservacao: boolean } = {
+      planId, nome, tipo, horario: refeicao.horario, observacao: refeicao.observacao, modo, incluirObservacao: incluir,
       descricaoLivre: modo === 'livre' ? refeicao.descricao : null,
       itens: modo === 'livre' ? [] : refeicao.itens.map(itemParaEnvio),
     };
@@ -153,7 +154,8 @@ export function DialogoSalvar({ refeicao, modo, aoFechar }: { refeicao: Refeicao
  * os valores de hoje; no texto livre, os alimentos como texto). Num plano com alimentos só aparecem as refeições com
  * alimentos (a de texto livre não vira alimentos). `cabe`: a refeição e os itens dela cabem no plano (RN-249).
  */
-export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
+export function CarregarMinhaRefeicao({ planId, minhas, modo, cabe, aoCarregar }: {
+  planId: string;
   minhas: MinhaRefeicaoDaLista[];
   modo: ModoPlano;
   cabe: (itens: number) => boolean;
@@ -174,7 +176,7 @@ export function CarregarMinhaRefeicao({ minhas, modo, cabe, aoCarregar }: {
     setErro('');
     setAviso('');
     try {
-      const r = await carregarMinhaRefeicaoAction(valor, modo);
+      const r = await carregarMinhaRefeicaoAction(valor, modo, planId);
       if (!r.refeicao) setErro(r.erro ?? MSG_PLANO.invalido);
       else if (!cabe(r.refeicao.itens.length)) setErro(MSG_PLANO.limite);
       else {

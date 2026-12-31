@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, numeric, pgTable, smallint, text, time, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, numeric, pgTable, smallint, text, time, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { jsonbSeguro } from '../jsonb-seguro';
 import { TIPOS_DE_REFEICAO } from '../../modules/plano-alimentar/tipos-de-refeicao'; // relativo: o drizzle-kit não resolve o alias @/
 import { foods } from './alimentos';
@@ -54,6 +54,8 @@ export const refeicoesModelo = pgTable(
     modo: text('modo').notNull().default('calculado'),
     descricaoLivre: text('descricao_livre'),
     observacao: text('observacao').notNull().default(''),
+    /** Selo de IA (BB-17): salva de um plano com apoio de IA; o plano que a carregar herda a marca. Editar não a tira. */
+    comApoioIa: boolean('com_apoio_ia').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
