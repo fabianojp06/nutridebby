@@ -556,6 +556,22 @@ test('tela nova: menu fecha com Esc e devolve o foco, uma refeição por vez no 
   await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'false');
   await nutri.getByRole('button', { name: 'Ver resumo' }).click();
   await expect(nutri.getByRole('complementary', { name: 'Resumo do dia' })).toBeFocused();
+  // o "⋯" do alto abre inteiro dentro da tela
+  await abrirMenuDoPlano(nutri);
+  const campoDoModelo = (await nutri.getByLabel('Nome do modelo').boundingBox())!;
+  expect(campoDoModelo.x).toBeGreaterThanOrEqual(0);
+  expect(campoDoModelo.x + campoDoModelo.width).toBeLessThanOrEqual(390);
+  await nutri.getByLabel('Nome do modelo').press('Escape');
+  // a refeição que ficou aberta por causa de um erro continua aberta quando a digitação o corrige
+  await abrirRefeicao(nutri, 'Almoço');
+  const quantidade = nutri.getByRole('region', { name: 'Almoço', exact: true }).getByRole('textbox', { name: /^(Quantidade|Gramas) de / }).first();
+  const valorAntes = await quantidade.inputValue();
+  await quantidade.fill('');
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true'); // com erro, não fecha
+  await quantidade.fill(valorAntes);
+  await expect(quantidade).toBeFocused();
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true');
   await nutri.setViewportSize({ width: 1280, height: 720 });
 
   // a prévia: o que está na tela, com a substituição e sem calorias (a caixa está desmarcada)
@@ -691,6 +707,9 @@ test('publicar v1, editar cria v2 com a v1 ainda publicada, publicar v2 arquiva 
   nutri.once('dialog', (d) => void d.accept());
   await publicar.click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Plano publicado.' })).toBeVisible();
+  // somente leitura: a medida caseira continua com o nome dela, e não "gramas"
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(nutri.getByRole('region', { name: 'Café da manhã', exact: true }).getByText('unidade', { exact: true })).toBeVisible();
   await expect(nutri.getByText('Versão 1 · Publicado')).toBeVisible();
   await expect(gramasAlmoco).toBeDisabled();
   await expect(gramasAlmoco).toHaveValue('120'); // o que estava salvo é o que foi publicado

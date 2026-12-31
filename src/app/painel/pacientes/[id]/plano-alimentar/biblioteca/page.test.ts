@@ -45,7 +45,7 @@ vi.mock('@/modules/biblioteca/alergias', async (original) => {
   };
 });
 // o editor e as seções de metas e lembretes têm testes próprios
-vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: () => null }));
+vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: (p: { origem?: unknown }) => p.origem ?? null }));
 vi.mock('../aviso-whatsapp', () => ({ SecaoAvisoWhatsapp: () => null }));
 vi.mock('../metas/secao', () => ({ SecaoMetas: () => null }));
 vi.mock('../lembretes/secao', () => ({ SecaoLembretes: () => null }));
@@ -293,7 +293,7 @@ describe('com a biblioteca aberta', () => {
     const { planId } = (await usar(p.id, 'has-1800')) as { planId: string };
     const h = await editor(p.id, planId);
     expect(h).toContain('Criado a partir da Biblioteca NutriDeby (versão 1)');
-    expect(h).toContain(MSG_PLANO.marcaIa);
+    expect((await carregarPlano(N.ctx, planId, getDb()))!.iaOrigemEm).not.toBeNull(); // o editor (aqui, simulado) mostra a marca com ela
     expect(texto(h)).toContain(`Criado a partir da Biblioteca NutriDeby (versão 1) · ${ADAPTAR}`); // enquanto é rascunho
 
     // a nutricionista dá o título dela: o que sobrar de "Biblioteca" no app ou no PDF seria a origem

@@ -1,3 +1,4 @@
+import type { DiaDaSemana } from '@/modules/plano-alimentar/dias';
 import { gramasDoItem, type RefeicaoEstado } from './estado';
 
 /** Os três painéis do rodapé da refeição aberta. A chave de cada um na tela é `<refeição>:<painel>`. */
@@ -33,3 +34,18 @@ export const itemComErro = (i: RefeicaoEstado['itens'][number], erros: Record<st
 /** Algum erro na refeição (dela, de um item, ou sem dia nenhum): ela fica aberta enquanto o erro existir. */
 export const refeicaoComErro = (r: RefeicaoEstado, livre: boolean, erros: Record<string, string>): boolean =>
   r.diasSemana.length === 0 || Object.keys(erros).some((k) => k.startsWith(`refeicao:${r.id}:`)) || (!livre && r.itens.some((i) => itemComErro(i, erros)));
+
+/** Os painéis do rodapé com erro (ou com o aviso de que a refeição não vale no dia filtrado): não ficam escondidos. */
+export function paineisComErro(r: Pick<RefeicaoEstado, 'id' | 'diasSemana'>, erros: Record<string, string>, filtroDia: DiaDaSemana | null): PainelDaRefeicao[] {
+  const erro = (campo: string) => Boolean(erros[`refeicao:${r.id}:${campo}`]);
+  const paineis: PainelDaRefeicao[] = [];
+  if (erro('nome') || erro('horario') || erro('dias') || r.diasSemana.length === 0 || (filtroDia !== null && !r.diasSemana.includes(filtroDia))) paineis.push('dados');
+  if (erro('receita')) paineis.push('receita');
+  if (erro('observacao')) paineis.push('obs');
+  return paineis;
+}
+
+/** O conjunto com o que falta; o mesmo objeto quando não falta nada (dá para usar no render sem repetir). */
+export function comTodos(atual: ReadonlySet<string>, precisa: string[]): ReadonlySet<string> {
+  return precisa.every((x) => atual.has(x)) ? atual : new Set([...atual, ...precisa]);
+}

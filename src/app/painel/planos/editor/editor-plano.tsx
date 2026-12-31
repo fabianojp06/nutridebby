@@ -14,7 +14,7 @@ import type { ContextoPaciente } from '@/modules/plano-alimentar/meta';
 import type { ModoPlano, PlanoDoCliente } from '@/modules/plano-alimentar/tipos';
 import { lerDecimal } from '@/lib/numero';
 import { maxLengthPorCaracteres } from '@/lib/text';
-import { alternarRefeicao, chaveDoPainel, EVENTO_MOSTRAR_CAMPO, ondeFicaOCampo, refeicaoComErro, type PainelDaRefeicao } from './aberturas';
+import { alternarRefeicao, chaveDoPainel, comTodos, EVENTO_MOSTRAR_CAMPO, ondeFicaOCampo, paineisComErro, refeicaoComErro, type PainelDaRefeicao } from './aberturas';
 import {
   errosSemCampo, estadoInicial, legendaDosDias, nomesAcessiveis, paraEnvio, podeAdicionarItem, podeAdicionarRefeicao, podeCarregar, reduzir, refeicoesDoFiltro, totaisDoFiltro, totalDeItens, trocaPerdeAlgo,
   type Acao, type EstadoEditor, type FiltroDia, type MacrosTexto,
@@ -154,11 +154,18 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
   const [paineis, setPaineis] = useState<ReadonlySet<string>>(new Set());
   const [configurando, setConfigurando] = useState(!somenteLeitura && estado.refeicoes.length === 0);
   const [previa, setPrevia] = useState(false);
+  const [ligados, setLigados] = useState({ listas: plano.listas, conteudos: plano.conteudos });
   const resumo = useRef<HTMLElement>(null);
   const erroNaConfiguracao = Boolean(erro('titulo') || erro('metaKcal') || erro('macrosPrescritos'));
-  const configuracaoAberta = configurando || erroNaConfiguracao;
-  const estaAberta = (r: (typeof visiveis)[number]) => abertas.has(r.id) || refeicaoComErro(r, livre, salvamento.erros);
-  const todasAbertas = visiveis.every(estaAberta);
+  // O que tem erro entra no que está aberto (e não só aparece enquanto o erro existe): assim continua aberto quando a
+  // correção tira o erro, com o foco ainda no campo.
+  const filtroDia = filtro === 'todos' ? null : filtro;
+  const abertasComErro = comTodos(abertas, estado.refeicoes.filter((r) => refeicaoComErro(r, livre, salvamento.erros)).map((r) => r.id));
+  if (abertasComErro !== abertas) setAbertas(abertasComErro);
+  const paineisAbertos = comTodos(paineis, visiveis.flatMap((r) => paineisComErro(r, salvamento.erros, filtroDia).map((p) => chaveDoPainel(r.id, p))));
+  if (paineisAbertos !== paineis) setPaineis(paineisAbertos);
+  if (erroNaConfiguracao && !configurando) setConfigurando(true);
+  const todasAbertas = visiveis.every((r) => abertas.has(r.id));
   const abrirRefeicao = (id: string, painel?: PainelDaRefeicao | null) => {
     setAbertas((a) => (a.has(id) ? a : alternarRefeicao(a, id, telaEstreita())));
     if (painel) setPaineis((p) => new Set(p).add(chaveDoPainel(id, painel)));
@@ -174,11 +181,14 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
   // campo (EVENTO_MOSTRAR_CAMPO; a âncora #<id> faz o mesmo): o editor abre o que o esconde (a configuração, a refeição, o painel
   // dela), o filtro de dias volta para "Todos" se preciso e, depois do render, o foco vai ao campo.
   const focoPendente = useRef<string | null>(null);
+  // cada pedido renderiza, mesmo sem nada a abrir: o efeito do foco consome o alvo na hora, e não na próxima tecla
+  const [, pedirFoco] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const mostrar = (alvo: string) => {
       const onde = alvo ? ondeFicaOCampo(alvo, estado.refeicoes) : null;
       if (!onde) return;
       focoPendente.current = alvo;
+      pedirFoco();
       if (onde.tipo === 'configurar') setConfigurando(true);
       else {
         setAbertas((a) => new Set(a).add(onde.id));
@@ -217,7 +227,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
 
   return (
     <div data-guia="editor-plano" className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-2xl border border-borda bg-cartao p-4">
+      <header className="relative flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-2xl border border-borda bg-cartao p-4">
         <div className="min-w-0 flex-1 basis-80 space-y-1">
           {cabecalho}
           {cabecalho && <p className="font-titulo text-2xl font-semibold wrap-break-word">{estado.titulo}</p>}
@@ -235,23 +245,23 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
         </div>
         <SalvamentoContext value={salvamento.status}>
           <div className="flex flex-wrap items-start gap-2">
-            <button data-guia="modo-plano" type="button" aria-expanded={configuracaoAberta} aria-controls="configuracao-do-plano" onClick={() => setConfigurando(!configuracaoAberta)} className={BOTAO}>
+            <button data-guia="modo-plano" type="button" aria-expanded={configurando} aria-controls="configuracao-do-plano" onClick={() => setConfigurando(!configurando)} className={BOTAO}>
               Configurar
             </button>
             {comPaciente && <button type="button" onClick={() => setPrevia(true)} className={BOTAO}>Ver como paciente</button>}
             {acoes}
-            {maisAcoes && <MenuSuspenso rotulo="Mais ações do plano" largo>{() => maisAcoes}</MenuSuspenso>}
+            {maisAcoes && <MenuSuspenso rotulo="Mais ações do plano" largo manter>{() => maisAcoes}</MenuSuspenso>}
           </div>
         </SalvamentoContext>
       </header>
-      <Dialogo aberto={previa} titulo="Como o paciente vê" descricao="O plano como está agora na tela. O paciente só o recebe depois de publicado." aoFechar={() => setPrevia(false)}>
-        <PreviaDoPaciente estado={estado} seloIa={plano.iaOrigemEm !== null} />
+      <Dialogo aberto={previa} titulo="Como o paciente vê" descricao={plano.status === 'rascunho' ? 'O plano como está agora na tela. O paciente só o recebe depois de publicado.' : `Versão ${plano.versao} · ${ROTULO_STATUS[plano.status]}`} aoFechar={() => setPrevia(false)}>
+        <PreviaDoPaciente estado={estado} seloIa={plano.iaOrigemEm !== null} ligados={ligados} />
       </Dialogo>
       {avisos.map((m) => (
         <p key={m} role="alert" className="text-sm text-erro">{m}</p>
       ))}
 
-      <section id="configuracao-do-plano" aria-label="Configuração do plano" hidden={!configuracaoAberta} className="rounded-2xl border border-borda bg-cartao p-4">
+      <section id="configuracao-do-plano" aria-label="Configuração do plano" hidden={!configurando} className="rounded-2xl border border-borda bg-cartao p-4">
       <fieldset disabled={somenteLeitura} className="grid gap-3 sm:grid-cols-3">
         <fieldset className="space-y-1 sm:col-span-3">
           <legend className="font-medium">Como montar o plano</legend>
@@ -343,9 +353,13 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
               r={r}
               nome={nomes.get(r.id) ?? r.nome}
               livre={livre}
-              filtroDia={filtro === 'todos' ? null : filtro}
-              aberta={estaAberta(r)}
-              aoAlternar={() => setAbertas((a) => alternarRefeicao(a, r.id, telaEstreita()))}
+              filtroDia={filtroDia}
+              aberta={abertas.has(r.id)}
+              aoAlternar={() => {
+                setAbertas(alternarRefeicao(abertas, r.id, telaEstreita()));
+                // a que fechou acima encurta a página: a que abriu continua à vista
+                if (!abertas.has(r.id)) requestAnimationFrame(() => document.getElementById(`${r.id}-titulo`)?.scrollIntoView({ block: 'nearest' }));
+              }}
               paineis={paineis}
               aoAlternarPainel={(p) => alternarPainel(r.id, p)}
               despachar={despacharNaTela}
@@ -387,9 +401,9 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
       )}
           </div>
           {/* no celular o resumo fica abaixo das refeições: o total acompanha a edição nesta barra */}
-          {!livre && totais.perfis.length <= 1 && (
+          {!livre && (
             <div data-barra-do-total className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-borda bg-cartao px-4 py-2 md:-mx-6 md:px-6 lg:hidden">
-              <p><strong className="tabular-nums">{kcalTexto(totais.total.kcal)} kcal</strong>{meta !== null && ` de ${kcalTexto(meta)}`}</p>
+              {totais.perfis.length > 0 ? <p className="text-sm">O total muda conforme o dia.</p> : <p><strong className="tabular-nums">{kcalTexto(totais.total.kcal)} kcal</strong>{meta !== null && ` de ${kcalTexto(meta)}`}</p>}
               <button
                 type="button"
                 className={BOTAO}
@@ -439,7 +453,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
         {erro('orientacoes') && <p id="orientacoes-erro" role="alert" className="text-sm text-erro">{erro('orientacoes')}</p>}
       </div>
 
-      <LigadoAoPlano planId={plano.id} patientId={plano.patientId} listas={plano.listas} conteudos={plano.conteudos} fuso={fuso} biblioteca={somenteLeitura ? undefined : ligaveis} />
+      <LigadoAoPlano planId={plano.id} patientId={plano.patientId} listas={plano.listas} conteudos={plano.conteudos} fuso={fuso} biblioteca={somenteLeitura ? undefined : ligaveis} aoMudar={setLigados} />
     </div>
   );
 }

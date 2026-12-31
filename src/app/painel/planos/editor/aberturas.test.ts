@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternarRefeicao, itemComErro, ondeFicaOCampo, refeicaoComErro } from './aberturas';
+import { alternarRefeicao, comTodos, itemComErro, ondeFicaOCampo, paineisComErro, refeicaoComErro } from './aberturas';
 import type { RefeicaoEstado } from './estado';
 
 const R1 = '00000000-0000-4000-8000-0000000000a1';
@@ -43,5 +43,20 @@ describe('o que tem erro não fica escondido', () => {
     const ruim = refeicao({ itens: [{ ...item, quantidadeTexto: '' }] });
     expect(refeicaoComErro(ruim, false, {})).toBe(true);
     expect(refeicaoComErro(ruim, true, {})).toBe(false);
+  });
+});
+
+describe('o que abre por causa de um erro', () => {
+  it('cada erro da refeição abre o painel do campo; fora do dia filtrado, o dos dias', () => {
+    expect(paineisComErro(refeicao(), {}, null)).toEqual([]);
+    expect(paineisComErro(refeicao(), { [`refeicao:${R1}:horario`]: 'x', [`refeicao:${R1}:receita`]: 'x', [`refeicao:${R1}:observacao`]: 'x' }, null)).toEqual(['dados', 'receita', 'obs']);
+    expect(paineisComErro(refeicao({ diasSemana: [] }), {}, null)).toEqual(['dados']);
+    expect(paineisComErro(refeicao({ diasSemana: [1] }), {}, 1)).toEqual([]);
+    expect(paineisComErro(refeicao({ diasSemana: [1] }), {}, 2)).toEqual(['dados']);
+  });
+  it('entra no conjunto do que está aberto; sem nada a somar, o mesmo objeto (não repete o render)', () => {
+    const abertas = new Set([R1]);
+    expect(comTodos(abertas, [R1])).toBe(abertas);
+    expect([...comTodos(abertas, [R2])]).toEqual([R1, R2]);
   });
 });

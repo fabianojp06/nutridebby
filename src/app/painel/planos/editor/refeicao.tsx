@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { BuscaAlimento, Selo } from '@/app/painel/alimentos/busca-alimento';
-import { casasDecimais, formatarDecimal } from '@/lib/numero';
+import { casasDecimais, formatarDecimal, lerDecimal } from '@/lib/numero';
 import { maxLengthPorCaracteres } from '@/lib/text';
 import { MSG_BUSCA } from '@/modules/alimentos/busca-avancada-constantes';
 import { MSG_RECEITA } from '@/modules/conteudo/constantes';
@@ -12,7 +12,7 @@ import type { MinhaRefeicaoDaLista } from '@/modules/plano-alimentar/biblioteca-
 import { diferencaKcalDoItem, kcalTexto, nutrientesDoItem } from '@/modules/plano-alimentar/calculo';
 import { MAX_TEXTO, MSG_DIAS, MSG_PLANO, MSG_TEXTO_LIVRE } from '@/modules/plano-alimentar/constantes';
 import { DIA_CURTO, ORDEM_DIAS, rotuloDosDias, type DiaDaSemana } from '@/modules/plano-alimentar/dias';
-import { chaveDoPainel, itemComErro, type PainelDaRefeicao } from './aberturas';
+import { chaveDoPainel, comTodos, itemComErro, type PainelDaRefeicao } from './aberturas';
 import type { DestinoDaBusca } from './dialogo-busca';
 import { gramasDoItem, medidaDaOpcao, opcaoDaMedida, opcoesDeMedida, referenciaDosEquivalentes, totalDaRefeicao, type Acao, type ItemEstado, type RefeicaoEstado } from './estado';
 import { ITEM_DO_MENU, MenuSuspenso } from './menu-suspenso';
@@ -27,7 +27,7 @@ export type AbrirBusca = (destino: DestinoDaBusca, abridor: HTMLElement) => void
 const novoId = () => crypto.randomUUID(); // D8: gerado no evento, nunca no render
 const LINK_PEQUENO = 'inline-flex min-h-11 items-center text-sm underline disabled:opacity-50';
 /** As colunas do alimento: no celular, nome e menu na 1ª linha e medida, quantidade e energia na 2ª. */
-const COLUNAS = 'grid grid-cols-[minmax(0,1fr)_4.5rem_5rem] items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(0,1fr)_14rem_5rem_4rem_5.5rem_2.75rem]';
+const COLUNAS = 'grid grid-cols-[minmax(0,1fr)_4.5rem_5rem] items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(0,1fr)_9rem_5rem_4rem_5.5rem_2.75rem] xl:grid-cols-[minmax(0,1fr)_14rem_5rem_4rem_5.5rem_2.75rem]';
 
 const Seta = ({ aberta }: { aberta: boolean }) => (
   <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 motion-safe:transition-transform ${aberta ? 'rotate-90' : ''}`}><path d="m6 3 5 5-5 5" /></svg>
@@ -64,6 +64,9 @@ type Props = {
 export function Refeicao({ r, nome, livre, filtroDia, aberta, aoAlternar, paineis, aoAlternarPainel, despachar, somenteLeitura, erros, podeAdicionarItem, receitas, abrirBusca, planId, aoSalvarMinha }: Props) {
   const totalRefeicao = totalDaRefeicao(r); // guardado por refeição (PM-PA9): só a editada é recalculada
   const [trocas, setTrocas] = useState<ReadonlySet<string>>(new Set());
+  // a substituição com erro aparece e continua à vista depois de corrigida (o foco está nela)
+  const trocasComErro = comTodos(trocas, r.itens.flatMap((i) => (i.substituiItemId && itemComErro(i, erros) ? [i.substituiItemId] : [])));
+  if (trocasComErro !== trocas) setTrocas(trocasComErro);
   const chave = `refeicao:${r.id}`;
   const erro = (campo: string): string | undefined => erros[`${chave}:${campo}`];
   // RN-246: sem dia nenhum o servidor recusa (CHECK); o aviso já aparece ao desmarcar o último
@@ -72,8 +75,7 @@ export function Refeicao({ r, nome, livre, filtroDia, aberta, aoAlternar, painei
   const foraDoFiltro = filtroDia !== null && !r.diasSemana.includes(filtroDia);
   const dias = rotuloDosDias(r.diasSemana);
   const diasNaLinha = r.diasSemana.length > 0 && r.diasSemana.length < ORDEM_DIAS.length && !nome.includes(dias);
-  const comErro: Record<PainelDaRefeicao, boolean> = { dados: Boolean(erro('nome') || erro('horario') || erroDias || foraDoFiltro), receita: Boolean(erro('receita')), obs: Boolean(erro('observacao')) };
-  const painelAberto = (p: PainelDaRefeicao) => comErro[p] || paineis.has(chaveDoPainel(r.id, p));
+  const painelAberto = (p: PainelDaRefeicao) => paineis.has(chaveDoPainel(r.id, p));
   const mostrarTrocas = (id: string, mostrar: boolean) => setTrocas((t) => new Set(mostrar ? [...t, id] : [...t].filter((x) => x !== id)));
   const botaoDoPainel = (p: PainelDaRefeicao, texto: string) => (
     <button type="button" aria-expanded={painelAberto(p)} aria-controls={`${r.id}-painel-${p}`} onClick={() => aoAlternarPainel(p)} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full px-3 text-left font-medium text-link hover:bg-linha">
@@ -127,7 +129,7 @@ export function Refeicao({ r, nome, livre, filtroDia, aberta, aoAlternar, painei
             <ul className="divide-y divide-borda md:border-t md:border-borda">
               {r.itens.map((i) => {
                 const principal = r.itens.find((x) => x.id === i.substituiItemId) ?? null;
-                if (principal && !trocas.has(principal.id) && !itemComErro(i, erros)) return null;
+                if (principal && !trocas.has(principal.id)) return null;
                 return (
                   <ItemLinha
                     key={i.id}
@@ -172,7 +174,7 @@ export function Refeicao({ r, nome, livre, filtroDia, aberta, aoAlternar, painei
           {botaoDoPainel('obs', r.observacao ? 'Observação (preenchida)' : 'Observação')}
           {!somenteLeitura && (
             <div className="ml-auto">
-              <MenuSuspenso rotulo={`Mais ações de ${nome}`}>
+              <MenuSuspenso rotulo={`Mais ações de ${nome}`} manter>
                 {({ fechar }) => (
                   <>
                     {aoSalvarMinha && <SalvarComoMinhaRefeicao planId={planId} refeicao={r} nome={nome} modo={livre ? 'livre' : 'calculado'} aoSalvar={aoSalvarMinha} />}
@@ -291,6 +293,7 @@ type ItemLinhaProps = {
 
 function ItemLinha({ i, refeicaoId, refeicao, principal, trocas, trocasAbertas, mostrarTrocas, despachar, somenteLeitura, erros, podeAdicionarItem, limiteId, abrirBusca }: ItemLinhaProps) {
   const id = useId();
+  const linha = useRef<HTMLLIElement>(null);
   const [substituindo, setSubstituindo] = useState(false);
   const g = gramasDoItem(i);
   const n = g === null ? null : nutrientesDoItem(i.porCem, g);
@@ -305,7 +308,7 @@ function ItemLinha({ i, refeicaoId, refeicao, principal, trocas, trocasAbertas, 
   // com a medida gravada fora da lista (medida própria excluída), o select aparece mesmo sem outras medidas
   const comMedidas = i.medidas.length > 0 || Boolean(i.medida && !somenteLeitura);
   return (
-    <li className={`px-4 py-2 ${principal ? 'bg-linha pl-8' : ''}`}>
+    <li ref={linha} className={`px-4 py-2 ${principal ? 'bg-linha pl-8' : ''}`}>
       <div className={COLUNAS}>
         <div className="col-span-2 md:col-span-1">
           <p className="wrap-break-word">{principal && <span className="text-sm text-suave">ou </span>}<span className="font-medium">{i.nome}</span> <Selo fonte={i.fonte} /></p>
@@ -326,7 +329,8 @@ function ItemLinha({ i, refeicaoId, refeicao, principal, trocas, trocasAbertas, 
                 </select>
               </>
             ) : (
-              <span aria-hidden="true" className="px-3 text-suave">gramas</span>
+              // publicado ou arquivado: a medida do alimento em texto (a lista de medidas não vem com o plano)
+              i.medida ? <span className="block px-3 wrap-break-word">{(lerDecimal(i.qtdTexto) ?? 1) < 2 ? i.medida.nome : i.medida.plural}</span> : <span aria-hidden="true" className="px-3 text-suave">gramas</span>
             )}
           </div>
           <div className="max-md:row-start-2">
@@ -352,7 +356,7 @@ function ItemLinha({ i, refeicaoId, refeicao, principal, trocas, trocasAbertas, 
           {i.medida && ' '}
           {i.medida && <span className="block text-suave md:hidden">{peso}</span>}
         </p>
-        <div className="justify-self-end max-md:col-start-3 max-md:row-start-1">
+        <div data-menu-do-item className="justify-self-end max-md:col-start-3 max-md:row-start-1">
           {!somenteLeitura && (
             <MenuSuspenso rotulo={`Mais ações de ${i.nome}`}>
               {({ fechar, gatilho }) => (
@@ -413,7 +417,10 @@ function ItemLinha({ i, refeicaoId, refeicao, principal, trocas, trocasAbertas, 
               setSubstituindo(false);
             }}
           />
-          <button type="button" className={LINK_PEQUENO} onClick={() => setSubstituindo(false)}>Cancelar<span className="sr-only"> a substituição para {i.nome}</span></button>
+          <button type="button" className={LINK_PEQUENO} onClick={() => {
+              setSubstituindo(false);
+              linha.current?.querySelector<HTMLElement>('[data-menu-do-item] > div > button')?.focus();
+            }}>Cancelar<span className="sr-only"> a substituição para {i.nome}</span></button>
         </div>
       )}
     </li>

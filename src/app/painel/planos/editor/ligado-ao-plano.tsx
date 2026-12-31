@@ -27,6 +27,8 @@ type Props = {
   fuso: string;
   /** Rascunho editável: com a biblioteca do consultório para ligar; sem ela (publicado, arquivado, bloqueado), só leitura. */
   biblioteca?: { listas: ListaDaBiblioteca[]; conteudos: ConteudoParaLigar[] };
+  /** O que está ligado agora, a cada mudança ("Ver como paciente" mostra o estado atual, não o de quando a página abriu). */
+  aoMudar?: (ligados: { listas: ListaLigada[]; conteudos: ConteudoLigado[] }) => void;
 };
 
 /**
@@ -37,12 +39,13 @@ type Props = {
  * O sucesso é lido pela região `role="status"` sempre montada, e o foco vai ao título do item ligado ou atualizado (o
  * painel de "Ligar" se esconde, e o próprio seletor some quando acaba o que ligar) ou, depois de "Remover", ao da seção.
  */
-export function LigadoAoPlano({ planId, patientId, listas: listasIniciais, conteudos: conteudosIniciais, fuso, biblioteca }: Props) {
+export function LigadoAoPlano({ planId, patientId, listas: listasIniciais, conteudos: conteudosIniciais, fuso, biblioteca, aoMudar }: Props) {
   const id = useId();
   const dono = { planId, patientId };
   const editavel = biblioteca !== undefined;
   const [listas, setListas] = useState(listasIniciais);
   const [conteudos, setConteudos] = useState(conteudosIniciais);
+  useEffect(() => aoMudar?.({ listas, conteudos }), [aoMudar, listas, conteudos]);
   const [erroListas, setErroListas] = useState('');
   const [erroConteudos, setErroConteudos] = useState('');
   const [pendente, setPendente] = useState(false);
