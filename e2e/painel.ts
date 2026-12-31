@@ -299,6 +299,14 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
     paciente: p.split('/').pop()!,
     plano,
     consulta,
+    // o id do plano fictício muda por banco: vem do link "Ver prévia" da lista do paciente
+    planoBiblioteca: await (async () => {
+      await nutri.goto(`${p}/plano-alimentar/biblioteca`);
+      const href = await nutri.getByRole('link', { name: 'Ver prévia de PLANO FICTÍCIO DE TESTE A (não usar)', exact: true }).getAttribute('href');
+      const id = new RegExp(`/plano-alimentar/biblioteca/(${UUID})$`).exec(href ?? '');
+      expect(id, `link "Ver prévia" do plano fictício A: ${href}`).not.toBeNull();
+      return id![1];
+    })(),
     anamnese: await idDoLink(nutri, `${p}/anamnese`, new RegExp(`/anamnese/(${UUID})$`)),
     atendimento: await idDoLink(nutri, `${p}/atendimentos`, new RegExp(`/atendimentos/(${UUID})$`)),
     exportacao,

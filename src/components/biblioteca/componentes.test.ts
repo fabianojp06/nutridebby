@@ -1,14 +1,14 @@
-import { createElement } from 'react';
+import { createElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PlanoNaLista, PreviaBiblioteca } from '@/modules/biblioteca/consulta';
-import { filtroDaUrl, queryDoFiltro } from './filtros';
+import { FiltrosBiblioteca, filtroDaUrl, queryDoFiltro } from './filtros';
 import { ListaBiblioteca } from './lista';
 import { PreviaDoPlano } from './previa';
 
 // As duas telas (modelos e, depois, o paciente) usam os mesmos componentes: base dos links, conteúdo extra e ações.
 const BASE = '/painel/pacientes/p1/plano-alimentar/biblioteca';
-const plano: PlanoNaLista = { codigo: 'x-1', titulo: 'Plano X', descricao: 'Descrição.', objetivo: 'emagrecimento', condicao: null, padrao: 'vegano', energiaKcal: 1800, refeicoes: 1, contem: [] };
+const plano: PlanoNaLista = { id: '00000000-0000-4000-8000-000000000001', codigo: 'x-1', titulo: 'Plano X', descricao: 'Descrição.', objetivo: 'emagrecimento', condicao: null, padrao: 'vegano', energiaKcal: 1800, refeicoes: 1, contem: [] };
 const semKcal = {
   nome: 'Alimento sem energia', fonte: 'taco' as const, quantidadeG: 30, medidaCaseiraTxt: null,
   porCem: { kcal: null, proteinaG: 1, carboidratoG: 1, lipidioG: 1, fibraG: null },
@@ -44,6 +44,51 @@ const render = (p: PreviaBiblioteca, extra: Partial<Parameters<typeof PreviaDoPl
 const texto = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const item = (semValor: (keyof typeof totais)[]) => ({ ...semKcal, semValor, substituicoes: [] });
 const com = (...itens: ReturnType<typeof item>[]): PreviaBiblioteca => ({ ...previa, refeicoes: [{ nome: 'Almoço', horario: '12:00', observacao: '', itens, totais }] });
+
+describe('o aviso de que o plano precisa ser adaptado', () => {
+  it('é da interface: aparece junto das ações, antes das refeições, mesmo sem orientações', () => {
+    const h = render(previa, { acoes: createElement('button', null, 'AÇÃO') });
+    const aviso = h.indexOf('Este plano é um ponto de partida: adapte ao paciente antes de publicar.');
+    expect(aviso).toBeGreaterThan(0);
+    expect(aviso).toBeLessThan(h.indexOf('>AÇÃO<'));
+    expect(h.indexOf('>AÇÃO<')).toBeLessThan(h.indexOf('>Almoço'));
+  });
+});
+
+describe('FiltrosBiblioteca', () => {
+  const planos: PlanoNaLista[] = [plano, { ...plano, codigo: 'x-2', objetivo: 'ganho_de_massa', condicao: 'hipertensao', padrao: 'onivoro', energiaKcal: 2400 }];
+  const opcoes = (h: string, nome: string) => [...new RegExp(`<select[^>]*name="${nome}"[\\s\\S]*?</select>`).exec(h)![0].matchAll(/value="([^"]+)"/g)].map((m) => m[1]);
+  const filtros = (filtro = {}) => renderToStaticMarkup(createElement(FiltrosBiblioteca, { base: BASE, filtro, planos }));
+
+  it('só oferece o que algum plano carregado tem, na ordem das listas fechadas', () => {
+    const h = filtros();
+    expect(opcoes(h, 'objetivo')).toEqual(['emagrecimento', 'ganho_de_massa']);
+    expect(opcoes(h, 'condicao')).toEqual(['hipertensao']);
+    expect(opcoes(h, 'padrao')).toEqual(['onivoro', 'vegano']);
+    expect(opcoes(h, 'energia')).toEqual(['1800', '2400']);
+  });
+
+  it('valor válido da URL sem nenhum plano continua escolhido no campo', () => {
+    const h = filtros({ objetivo: 'manutencao' });
+    expect(opcoes(h, 'objetivo')).toEqual(['emagrecimento', 'ganho_de_massa', 'manutencao']);
+    expect(h).toMatch(/<option value="manutencao" selected="">/);
+  });
+
+  it('"Limpar filtros" não é remontado quando a URL muda (o foco fica nele); os campos são', () => {
+    type El = ReactElement<{ children?: ReactNode; href?: string }>;
+    const caminho = (no: ReactNode, acima: El[] = []): El[] | null => {
+      if (Array.isArray(no)) return no.reduce<El[] | null>((r, f) => r ?? caminho(f, acima), null);
+      if (!no || typeof no !== 'object') return null;
+      const el = no as El;
+      return el.props.href === BASE ? [...acima, el] : caminho(el.props.children, [...acima, el]);
+    };
+    const arvore = FiltrosBiblioteca({ base: BASE, filtro: { condicao: 'hipertensao' }, planos });
+    expect(caminho(arvore)!.map((e) => e.key)).toEqual(caminho(arvore)!.map(() => null));
+    const chaves = (no: ReactNode): (string | null)[] =>
+      Array.isArray(no) ? no.flatMap(chaves) : no && typeof no === 'object' ? [(no as El).key, ...chaves((no as El).props.children)] : [];
+    expect(chaves(arvore)).toContain(JSON.stringify({ condicao: 'hipertensao' }));
+  });
+});
 
 describe('totais com valor que a tabela não tem', () => {
   it('nenhum item principal com o valor: "sem valor na tabela", nunca zero; na refeição e no dia', () => {
@@ -95,7 +140,8 @@ describe('lista e prévia reaproveitáveis', () => {
   it('os links usam a base dada e o cartão aceita conteúdo extra; sem alergênico, não afirma nada', () => {
     const h = renderToStaticMarkup(createElement(ListaBiblioteca, { planos: [plano], base: BASE, extra: (p: PlanoNaLista) => createElement('span', null, `extra ${p.codigo}`) }));
     expect(h).toContain(`href="${BASE}/x-1"`);
-    expect(h).toContain('aria-label="Ver prévia de Plano X, 1800 kcal"');
+    // o título dos planos reais já traz a energia: o nome do link não a repete
+    expect(h).toContain('aria-label="Ver prévia de Plano X"');
     expect(h).toContain('extra x-1');
     expect(h).toContain('Emagrecimento · Vegano · 1800 kcal · 1 refeição');
     expect(h).toContain('Nenhum dos 8 alergênicos conferidos foi marcado');

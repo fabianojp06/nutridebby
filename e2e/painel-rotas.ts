@@ -38,6 +38,8 @@ export type IdsDoPainel = {
   recordatorio: string;
   /** Plano 21 (T5): a avaliação física criada pela UI (avaliar). */
   avaliacao: string;
+  /** Biblioteca NutriDeby: o id do plano fictício A (muda por banco), que a rota do paciente leva no lugar do código. */
+  planoBiblioteca: string;
 };
 
 /**
@@ -110,7 +112,7 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/plano-alimentar/[planId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/${i.plano}`, // o editor
   // Biblioteca NutriDeby no paciente: a semente carrega os planos fictícios (BB-13)
   '/painel/pacientes/[id]/plano-alimentar/biblioteca': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca`,
-  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[codigo]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/ficticio-teste-a`,
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[bibliotecaId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/${i.planoBiblioteca}`,
   '/painel/pacientes/[id]/plano-alimentar/rascunho-ia': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/rascunho-ia`, // Plano 14B (US-121)
   '/painel/pacientes/[id]/privacidade': (i) => `/painel/pacientes/${i.paciente}/privacidade`,
   '/painel/pacientes/[id]/privacidade/termo-ia': (i) => `/painel/pacientes/${i.paciente}/privacidade/termo-ia`,

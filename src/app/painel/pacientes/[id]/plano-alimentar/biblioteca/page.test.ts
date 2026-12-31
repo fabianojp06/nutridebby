@@ -46,6 +46,7 @@ vi.mock('@/modules/biblioteca/alergias', async (original) => {
 });
 // o editor e as seções de metas e lembretes têm testes próprios
 vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: () => null }));
+vi.mock('../aviso-whatsapp', () => ({ SecaoAvisoWhatsapp: () => null }));
 vi.mock('../metas/secao', () => ({ SecaoMetas: () => null }));
 vi.mock('../lembretes/secao', () => ({ SecaoLembretes: () => null }));
 
@@ -59,21 +60,35 @@ afterAll(async () => {
 });
 
 const { default: Lista } = await import('./page');
-const { default: Previa } = await import('./[codigo]/page');
+const { default: Previa } = await import('./[bibliotecaId]/page');
 const { default: Aba } = await import('../page');
 const { default: Editor } = await import('../[planId]/page');
 const { usarNoPacienteAction } = await import('./actions');
 
 const html = async (el: Promise<React.ReactNode>) => renderToStaticMarkup(await el);
 const lista = (id: string) => html(Lista({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) } as never));
-const previa = (id: string, codigo: string) => html(Previa({ params: Promise.resolve({ id, codigo }), searchParams: Promise.resolve({}) } as never));
+const previaNaRota = (id: string, bibliotecaId: string) => html(Previa({ params: Promise.resolve({ id, bibliotecaId }), searchParams: Promise.resolve({}) } as never));
+// os testes falam em código; a rota do paciente leva o id do plano da biblioteca
+const ids = new Map<string, string>();
+const idDe = async (codigo: string) => {
+  const r = (await owner.pool.query('select id from biblioteca_planos where codigo = $1', [codigo])).rows[0];
+  const id = r?.id ?? randomUUID();
+  ids.set(id, codigo);
+  return id as string;
+};
+const previa = async (id: string, codigo: string) => previaNaRota(id, await idDe(codigo));
 const aba = (id: string) => html(Aba({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) } as never));
 const editor = (id: string, planId: string) => html(Editor({ params: Promise.resolve({ id, planId }), searchParams: Promise.resolve({}) } as never));
 const texto = (h: string) => h.replace(/<[^>]*>/g, ' ').replaceAll('&quot;', '"').replace(/\s+/g, ' ');
-const codigos = (h: string) => [...h.matchAll(/<a [^>]*>Ver prévia<\/a>/g)].map((m) => /href="\/painel\/pacientes\/[0-9a-f-]+\/plano-alimentar\/biblioteca\/([a-z0-9-]+)"/.exec(m[0])![1]);
+const idsDaLista = (h: string) => [...h.matchAll(/<a [^>]*>Ver prévia<\/a>/g)].map((m) => /href="\/painel\/pacientes\/[0-9a-f-]+\/plano-alimentar\/biblioteca\/([0-9a-f-]{36})"/.exec(m[0])![1]);
+const codigos = async (h: string) => {
+  const r = (await owner.pool.query('select id, codigo from biblioteca_planos')).rows as { id: string; codigo: string }[];
+  return idsDaLista(h).map((id) => r.find((p) => p.id === id)!.codigo);
+};
 const baseDe = (id: string) => `/painel/pacientes/${id}/plano-alimentar/biblioteca`;
 const AVISO = 'Confira a ficha: o sistema não compara alergias automaticamente.';
 const SEM_ALERGIA = 'Nenhuma informação de alergia encontrada na anamnese nem nos questionários. Confirme com o paciente.';
+const ADAPTAR = 'Este plano é um ponto de partida: adapte ao paciente antes de publicar.';
 const BOTAO = 'Usar plano da biblioteca';
 const USAR = '>Usar neste paciente</button>';
 
@@ -91,8 +106,9 @@ const bloquear = (id: string) => withTenant(N.ctx, (tx) => tx.update(patients).s
 const leituras = (id: string) => withTenant(N.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.patientId, id)), getDb());
 const planosDe = (id: string) => withTenant(N.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.patientId, id)), getDb());
 const usar = async (id: string, codigo: string) => {
+  const bibliotecaId = await idDe(codigo);
   try {
-    return await usarNoPacienteAction(id, codigo);
+    return await usarNoPacienteAction(id, bibliotecaId);
   } catch (e) {
     const m = new RegExp(`^redirect /painel/pacientes/${id}/plano-alimentar/([0-9a-f-]{36})$`).exec((e as Error).message);
     if (!m) throw e;
@@ -143,8 +159,9 @@ describe('com a biblioteca aberta', () => {
     const h = await lista(p.id);
     expect(h).toContain('>Biblioteca NutriDeby para o paciente</h2>');
     expect(h).not.toContain('<h1');
-    expect(codigos(h)[0]).toBe('veg-1400');
-    expect(codigos(h)).toHaveLength(4);
+    expect((await codigos(h))[0]).toBe('veg-1400');
+    expect(idsDaLista(h)).toHaveLength(4);
+    for (const c of ['has-1800', 'veg-1400', 'out-2600']) expect(h).not.toContain(c); // o código diz a condição
     expect(h).not.toContain('Meta do último cálculo');
     expect(h).not.toContain('Ordenado pela energia');
     expect(h).not.toContain('<form');
@@ -161,7 +178,7 @@ describe('com a biblioteca aberta', () => {
     expect(texto(h)).toContain(`Meta do último cálculo: ${meta} kcal`); // sem separador de milhar (AF-D72)
     expect(h).toContain('Ordenado pela energia mais próxima');
     // nem crescente nem decrescente por energia: 1800, 2600, 1400, 1320
-    expect(codigos(h)).toEqual(['has-1800', 'out-2600', 'veg-1400', 'sai']);
+    expect(await codigos(h)).toEqual(['has-1800', 'out-2600', 'veg-1400', 'sai']);
   });
 
   it('prévia sem nada registrado: "Contém", o texto de lista vazia, o aviso fixo e "Usar neste paciente"', async () => {
@@ -239,9 +256,18 @@ describe('com a biblioteca aberta', () => {
       await expect(lista(id)).rejects.toThrow('notFound');
       await expect(previa(id, 'has-1800')).rejects.toThrow('notFound');
     }
-    await expect(usarNoPacienteAction(alheio.id, 'has-1800')).rejects.toThrow('notFound');
+    await expect(usarNoPacienteAction(alheio.id, await idDe('has-1800'))).rejects.toThrow('notFound');
     const p = await paciente();
     await expect(previa(p.id, 'nao-existe')).rejects.toThrow('notFound');
+  });
+
+  it('código descritivo ou id que não é uuid: não encontrado, sem erro de banco, e nada é criado', async () => {
+    const p = await paciente();
+    for (const x of ['has-1800', 'x', '00000000-0000-0000-0000-00000000000', "'; drop", `${await idDe('has-1800')}x`]) {
+      await expect(previaNaRota(p.id, x), x).rejects.toThrow('notFound');
+      expect(await usarNoPacienteAction(p.id, x), x).toEqual({ erro: 'Este plano saiu da biblioteca. Escolha outro.' });
+    }
+    expect(await planosDe(p.id)).toEqual([]);
   });
 
   it('plano retirado entre a prévia e o clique: a mensagem volta para a tela e nada é criado', async () => {
@@ -258,7 +284,7 @@ describe('com a biblioteca aberta', () => {
       req.headers = new Headers(cookie ? { cookie } : {});
       await expect(lista(p.id)).rejects.toThrow(destino);
       await expect(previa(p.id, 'has-1800')).rejects.toThrow(destino);
-      await expect(usarNoPacienteAction(p.id, 'has-1800')).rejects.toThrow(destino);
+      await expect(usarNoPacienteAction(p.id, await idDe('has-1800'))).rejects.toThrow(destino);
     }
     expect(await planosDe(p.id)).toEqual([]);
   });
@@ -269,6 +295,7 @@ describe('com a biblioteca aberta', () => {
     const h = await editor(p.id, planId);
     expect(h).toContain('Criado a partir da Biblioteca NutriDeby (versão 1)');
     expect(h).toContain(MSG_PLANO.marcaIa);
+    expect(texto(h)).toContain(`Criado a partir da Biblioteca NutriDeby (versão 1) · ${ADAPTAR}`); // enquanto é rascunho
 
     // a nutricionista dá o título dela: o que sobrar de "Biblioteca" no app ou no PDF seria a origem
     const rascunho = (await carregarPlano(N.ctx, planId, getDb()))!;
@@ -291,12 +318,15 @@ describe('com a biblioteca aberta', () => {
     );
     await publicarPlano(N.ctx, p.id, planId, { db: getDb() });
     const app = await planoDoPaciente(ctxPaciente(N.tenantId, p.id), 'America/Sao_Paulo', { db: getDb() });
+    expect(await editor(p.id, planId)).not.toContain(ADAPTAR); // publicado, a frase sai da linha de origem
+    expect(JSON.stringify(app)).not.toContain(ADAPTAR);
     expect(app!.seloIa).toBe(true);
     expect(JSON.stringify(app)).not.toMatch(/biblioteca|has-1800|Hipertensão 1800/i);
     const publicado = (await carregarPlano(N.ctx, planId, getDb()))!;
     expect(publicado.biblioteca).toMatchObject({ codigo: 'has-1800' });
     const pdf = textoDoPdf(await renderizarPlano({ plano: publicado, nutricionista: { nome: 'Debby Silva', crn: null }, paciente: p.nome, data: '01/10/2026', cor: '#047857', logo: null }));
     expect(pdf).toContain('apoio de IA');
+    expect(pdf).not.toContain('ponto de partida');
     expect(pdf).not.toMatch(/Biblioteca|has-1800|Hipertensão 1800/i);
   });
 });

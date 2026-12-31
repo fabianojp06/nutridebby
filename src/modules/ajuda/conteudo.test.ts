@@ -924,9 +924,15 @@ describe('BB-12: a Biblioteca NutriDeby no manual guiado', () => {
 
   it('as rotas da biblioteca caem nos guias que a explicam', () => {
     for (const r of ['/painel/planos/biblioteca', '/painel/planos/biblioteca/has-1800']) expect(guiaDaRota(r)?.id, r).toBe('modelos');
-    for (const r of [`/painel/pacientes/${UUID}/plano-alimentar/biblioteca`, `/painel/pacientes/${UUID}/plano-alimentar/biblioteca/has-1800`]) {
+    for (const r of [`/painel/pacientes/${UUID}/plano-alimentar/biblioteca`, `/painel/pacientes/${UUID}/plano-alimentar/biblioteca/${UUID}`]) {
       expect(guiaDaRota(r)?.id, r).toBe('plano-alimentar');
     }
+  });
+
+  it('modelos: o primeiro passo do tour serve às duas abas (na biblioteca não se cria modelo "aqui")', () => {
+    const passo = GUIAS.find((x) => x.id === 'modelos')!.passos[0].texto;
+    expect(passo).toContain('"Meus modelos"');
+    expect(passo).not.toMatch(/um modelo aqui/);
   });
 
   it('não apresenta a biblioteca como disponível enquanto não há plano no ar', () => {

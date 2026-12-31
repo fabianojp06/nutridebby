@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FONTES, textoDaCitacao, type FontePublica } from '@/modules/alimentos/fontes';
 import type { ItemDaPrevia, PreviaBiblioteca } from '@/modules/biblioteca/consulta';
-import { ALERGENICOS, ROTULOS } from '@/modules/biblioteca/ficha';
+import { ALERGENICOS, MSG_BIBLIOTECA, ROTULOS } from '@/modules/biblioteca/ficha';
 import { formatarData } from '@/modules/pacientes/datas';
 import { gTexto, kcalTexto, quantidadeDoItem, type Nutrientes } from '@/modules/plano-alimentar/calculo';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
@@ -86,6 +86,7 @@ export function PreviaDoPlano({
         </p>
       </header>
       {extra}
+      <p className="font-medium">{MSG_BIBLIOTECA.adaptar}</p>
       {acoes}
       <Totais rotulo={<strong>Total do dia:</strong>} n={p.totais} itens={p.refeicoes.flatMap((r) => r.itens)} className="rounded-2xl border border-borda bg-cartao p-3" />
       {p.refeicoes.map((r, n) => (

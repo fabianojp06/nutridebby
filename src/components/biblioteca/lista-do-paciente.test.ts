@@ -8,9 +8,9 @@ import { filtrarPlanos, ListaDoPaciente } from './lista-do-paciente';
 // Dentro do paciente o filtro não vai à URL (condição é dado de saúde ao lado do id): é feito sobre a lista já carregada.
 const base = { objetivo: 'emagrecimento', condicao: null, padrao: 'onivoro', energiaKcal: 1800, refeicoes: 5, contem: [] } as const;
 const planos: PlanoNaLista[] = [
-  { ...base, contem: [], codigo: 'has', titulo: 'Hipertensão 1800', descricao: 'Com menos sal.', condicao: 'hipertensao' },
-  { ...base, contem: [], codigo: 'veg', titulo: 'Vegano 1400', descricao: 'Sem produtos animais.', padrao: 'vegano', energiaKcal: 1400 },
-  { ...base, contem: [], codigo: 'gan', titulo: 'Ganho de massa', descricao: 'Mais proteína.', objetivo: 'ganho_de_massa', energiaKcal: 2400 },
+  { ...base, contem: [], id: 'id-has', codigo: 'has', titulo: 'Hipertensão 1800', descricao: 'Com menos sal.', condicao: 'hipertensao' },
+  { ...base, contem: [], id: 'id-veg', codigo: 'veg', titulo: 'Vegano 1400', descricao: 'Sem produtos animais.', padrao: 'vegano', energiaKcal: 1400 },
+  { ...base, contem: [], id: 'id-gan', codigo: 'gan', titulo: 'Ganho de massa', descricao: 'Mais proteína.', objetivo: 'ganho_de_massa', energiaKcal: 2400 },
 ];
 const codigos = (f: Parameters<typeof filtrarPlanos>[1]) => filtrarPlanos(planos, f).map((p) => p.codigo);
 
@@ -50,8 +50,18 @@ describe('pacote do navegador e anúncio', () => {
 describe('ListaDoPaciente', () => {
   const h = renderToStaticMarkup(createElement(ListaDoPaciente, { planos, base: '/painel/pacientes/p1/plano-alimentar/biblioteca' }));
 
-  it('o servidor já entrega a lista inteira, com o link só do código', () => {
-    for (const c of ['has', 'veg', 'gan']) expect(h).toContain(`href="/painel/pacientes/p1/plano-alimentar/biblioteca/${c}"`);
+  it('o servidor já entrega a lista inteira; o link leva o id opaco, nunca o código (que diz a condição)', () => {
+    for (const c of ['has', 'veg', 'gan']) {
+      expect(h).toContain(`href="/painel/pacientes/p1/plano-alimentar/biblioteca/id-${c}"`);
+      expect(h).not.toContain(`href="/painel/pacientes/p1/plano-alimentar/biblioteca/${c}"`);
+    }
+  });
+
+  it('só oferece o que algum plano tem', () => {
+    const opcoes = (nome: string) => [...new RegExp(`<select id="biblioteca-${nome}"[\\s\\S]*?</select>`).exec(h)![0].matchAll(/value="([^"]+)"/g)].map((m) => m[1]);
+    expect(opcoes('objetivo')).toEqual(['emagrecimento', 'ganho_de_massa']);
+    expect(opcoes('condicao')).toEqual(['hipertensao']);
+    expect(opcoes('padrao')).toEqual(['onivoro', 'vegano']);
   });
 
   it('nenhum formulário nem campo com nome: nada pode ir à URL', () => {

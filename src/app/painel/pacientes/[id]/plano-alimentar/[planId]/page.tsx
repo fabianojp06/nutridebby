@@ -51,7 +51,9 @@ export default async function PlanoPage({ params, searchParams }: PageProps<'/pa
       <h2 className="text-xl font-semibold">Plano alimentar — versão {plano.versao}</h2>
       {/* RN-117 (Plano 14B, D16): a marca do rascunho que nasceu de "Usar como rascunho"; publicado, vira o selo do PDF e do app */}
       {plano.iaOrigemEm && <p className="text-sm text-suave">{MSG_PLANO.marcaIa}</p>}
-      {plano.biblioteca && <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(plano.biblioteca.versao)}</p>}
+      {plano.biblioteca && (
+        <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(plano.biblioteca.versao) + (rascunho ? ` · ${MSG_BIBLIOTECA.adaptar}` : '')}</p>
+      )}
       {publicado === '1' && plano.status === 'publicado' && <Aviso tipo="ok">Plano publicado.</Aviso>}
       {ia === 'criado' && rascunho && (
         <Aviso tipo="ok">

@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import type { FiltroBiblioteca } from '@/modules/biblioteca/consulta';
-import { CONDICOES, OBJETIVOS, PADROES, ROTULOS } from '@/modules/biblioteca/ficha';
+import type { FiltroBiblioteca, PlanoNaLista } from '@/modules/biblioteca/consulta';
+import { CONDICOES, OBJETIVOS, PADROES } from '@/modules/biblioteca/ficha';
 import { kcalTexto } from '@/modules/plano-alimentar/calculo';
+import { opcoesDosFiltros } from './lista';
 
 export type ParametrosDaUrl = Record<string, string | string[] | undefined>;
 
@@ -26,7 +27,9 @@ export function queryDoFiltro({ energiaKcal, ...f }: FiltroBiblioteca): string {
 const CAMPO = 'min-h-11 w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 
 /** Busca e filtros por GET, na própria rota (`base`, para o "Limpar filtros"). Só termo de busca e opções: nada de paciente. */
-export function FiltrosBiblioteca({ base, filtro, energias }: { base: string; filtro: FiltroBiblioteca; energias: number[] }) {
+export function FiltrosBiblioteca({ base, filtro, planos }: { base: string; filtro: FiltroBiblioteca; planos: PlanoNaLista[] }) {
+  const energias = [...new Set(planos.map((p) => p.energiaKcal))].sort((a, b) => a - b);
+  const opcoes = opcoesDosFiltros(planos, filtro);
   const select = (nome: string, rotulo: string, todos: string, valor: string | number | undefined, opcoes: [string | number, string][]) => (
     <div className="min-w-0 space-y-1">
       <label htmlFor={`biblioteca-${nome}`} className="block font-medium">{rotulo}</label>
@@ -37,16 +40,19 @@ export function FiltrosBiblioteca({ base, filtro, energias }: { base: string; fi
     </div>
   );
   return (
-    // campos não controlados: a chave remonta o formulário quando a URL muda (ex.: "Limpar filtros")
-    <form key={JSON.stringify(filtro)} method="get" role="search" aria-label="Buscar na biblioteca" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="space-y-1 sm:col-span-2 lg:col-span-4">
-        <label htmlFor="biblioteca-texto" className="block font-medium">Buscar</label>
-        <input id="biblioteca-texto" name="texto" type="search" maxLength={100} defaultValue={filtro.texto ?? ''} className={CAMPO} />
+    <form method="get" role="search" aria-label="Buscar na biblioteca" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* campos não controlados: a chave os remonta quando a URL muda (ex.: "Limpar filtros"). Os botões ficam fora dela,
+          senão o link focado sairia da tela e o foco iria para o começo da página */}
+      <div key={JSON.stringify(filtro)} className="contents">
+        <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+          <label htmlFor="biblioteca-texto" className="block font-medium">Buscar</label>
+          <input id="biblioteca-texto" name="texto" type="search" maxLength={100} defaultValue={filtro.texto ?? ''} className={CAMPO} />
+        </div>
+        {select('objetivo', 'Objetivo', 'Todos', filtro.objetivo, opcoes.objetivo)}
+        {select('condicao', 'Condição', 'Todas', filtro.condicao, opcoes.condicao)}
+        {select('padrao', 'Padrão', 'Todos', filtro.padrao, opcoes.padrao)}
+        {select('energia', 'Energia', 'Todas', filtro.energiaKcal, energias.map((v) => [v, `${kcalTexto(v)} kcal`]))}
       </div>
-      {select('objetivo', 'Objetivo', 'Todos', filtro.objetivo, OBJETIVOS.map((v) => [v, ROTULOS.objetivo[v]]))}
-      {select('condicao', 'Condição', 'Todas', filtro.condicao, CONDICOES.map((v) => [v, ROTULOS.condicao[v]]))}
-      {select('padrao', 'Padrão', 'Todos', filtro.padrao, PADROES.map((v) => [v, ROTULOS.padrao[v]]))}
-      {select('energia', 'Energia', 'Todas', filtro.energiaKcal, energias.map((v) => [v, `${kcalTexto(v)} kcal`]))}
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-4">
         <button className="inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha">Filtrar</button>
         <Link href={base} className="inline-flex min-h-11 items-center text-link underline">Limpar filtros</Link>

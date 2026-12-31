@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { semAcento } from '@/lib/sem-acento';
 import type { FiltroBiblioteca, PlanoNaLista } from '@/modules/biblioteca/consulta';
-import { CONDICOES, MSG_BIBLIOTECA, OBJETIVOS, PADROES, ROTULOS } from '@/modules/biblioteca/ficha';
+import { CONDICOES, OBJETIVOS, PADROES } from '@/modules/biblioteca/ficha';
 import { kcalTexto } from '@/modules/plano-alimentar/calculo';
-import { ListaBiblioteca } from './lista';
+import { contagemDePlanos, ListaBiblioteca, opcoesDosFiltros } from './lista';
 
 /**
  * A lista da biblioteca dentro do paciente. O filtro é feito aqui, sobre os planos já carregados, e não vai à URL: ao lado
@@ -35,6 +35,7 @@ export function ListaDoPaciente({ planos, base }: { planos: PlanoNaLista[]; base
   const [campos, setCampos] = useState(VAZIO);
   const mudar = (nome: keyof typeof VAZIO, valor: string) => setCampos((c) => ({ ...c, [nome]: valor }));
   const energias = [...new Set(planos.map((p) => p.energiaKcal))].sort((a, b) => a - b);
+  const opcoes = opcoesDosFiltros(planos);
   const achados = filtrarPlanos(planos, {
     texto: campos.texto,
     objetivo: OBJETIVOS.find((v) => v === campos.objetivo),
@@ -58,17 +59,17 @@ export function ListaDoPaciente({ planos, base }: { planos: PlanoNaLista[]; base
           <label htmlFor="biblioteca-texto" className="block font-medium">Buscar</label>
           <input id="biblioteca-texto" type="search" maxLength={100} autoComplete="off" value={campos.texto} onChange={(e) => mudar('texto', e.target.value)} className={CAMPO} />
         </div>
-        {select('objetivo', 'Objetivo', 'Todos', OBJETIVOS.map((v) => [v, ROTULOS.objetivo[v]]))}
-        {select('condicao', 'Condição', 'Todas', CONDICOES.map((v) => [v, ROTULOS.condicao[v]]))}
-        {select('padrao', 'Padrão', 'Todos', PADROES.map((v) => [v, ROTULOS.padrao[v]]))}
+        {select('objetivo', 'Objetivo', 'Todos', opcoes.objetivo)}
+        {select('condicao', 'Condição', 'Todas', opcoes.condicao)}
+        {select('padrao', 'Padrão', 'Todos', opcoes.padrao)}
         {select('energia', 'Energia', 'Todas', energias.map((v) => [v, `${kcalTexto(v)} kcal`]))}
         <div className="sm:col-span-2 lg:col-span-4">
           <button type="button" onClick={() => setCampos(VAZIO)} className="inline-flex min-h-11 items-center text-link underline">Limpar filtros</button>
         </div>
       </div>
       {/* um anúncio só, numa região que já está na tela quando o texto muda */}
-      <p aria-live="polite" className="sr-only">{achados.length ? `${achados.length} ${achados.length === 1 ? 'plano' : 'planos'}` : MSG_BIBLIOTECA.nenhum}</p>
-      <ListaBiblioteca planos={achados} base={base} nivelDoTitulo={3} anunciarVazio={false} />
+      <p aria-live="polite" className="sr-only">{contagemDePlanos(achados.length)}</p>
+      <ListaBiblioteca planos={achados} base={base} porId nivelDoTitulo={3} anunciarVazio={false} />
     </div>
   );
 }

@@ -107,6 +107,13 @@ describe('com a biblioteca aberta', () => {
     expect(titulos(await lista({ energia: '1234' }))).toHaveLength(3);
   });
 
+  it('a quantidade de resultados está sempre numa região de status, uma só', async () => {
+    for (const [sp, texto] of [[{}, '3 planos'], [{ condicao: 'hipertensao' }, '1 plano'], [{ texto: 'inexistente' }, 'Nenhum plano encontrado com esses filtros.']] as const) {
+      const h = await lista(sp);
+      expect([...h.matchAll(/<p role="status"[^>]*>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual([texto]);
+    }
+  });
+
   it('sem resultado: a mensagem e "Limpar filtros"', async () => {
     const h = await lista({ texto: 'inexistente' });
     expect(h).toContain('Nenhum plano encontrado com esses filtros.');

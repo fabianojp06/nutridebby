@@ -10,11 +10,11 @@ import { PlanoError } from '@/modules/plano-alimentar/erros';
 import type { AcaoPlanoState } from '../actions';
 
 /** "Usar neste paciente" (com `useActionState`, `BotaoAcao`): cria o rascunho e abre o editor. */
-export async function usarNoPacienteAction(patientId: string, codigo: string): Promise<AcaoPlanoState> {
+export async function usarNoPacienteAction(patientId: string, bibliotecaId: string): Promise<AcaoPlanoState> {
   const { ctx, tenant } = await requireNutri(`/painel/pacientes/${patientId}/plano-alimentar`);
   let id: string;
   try {
-    ({ id } = await usarNoPaciente(ctx, codigo, patientId, tenant.fuso));
+    ({ id } = await usarNoPaciente(ctx, { id: bibliotecaId }, patientId, tenant.fuso));
   } catch (e) {
     // rascunho que já existe ou plano retirado entre a prévia e o clique: a tela fica e mostra o motivo
     if (e instanceof PlanoError) {

@@ -13,6 +13,7 @@ import { CONDICOES, OBJETIVOS, PADROES, type Alergenico, type Condicao, type Obj
 
 export type FiltroBiblioteca = { texto?: string; objetivo?: Objetivo; condicao?: Condicao; padrao?: Padrao; energiaKcal?: number };
 export type PlanoNaLista = {
+  id: string;
   codigo: string;
   titulo: string;
   descricao: string;
@@ -53,6 +54,9 @@ export type PreviaBiblioteca = Omit<PlanoNaLista, 'refeicoes'> & {
 };
 
 const CODIGO = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** O código, ou `{ id }` onde ele não pode aparecer (rota do paciente: o código diz a condição de saúde). */
+export type ChaveDoPlano = string | { id: string };
 const noAr = isNull(bibliotecaPlanos.retiradoEm);
 
 /** A biblioteca só aparece nas telas com pelo menos um plano no ar. */
@@ -79,6 +83,7 @@ export async function buscarNaBiblioteca(f: FiltroBiblioteca, o: { metaKcal?: nu
   const meta = Number.isInteger(o.metaKcal) ? o.metaKcal! : null;
   const r = await db
     .select({
+      id: bibliotecaPlanos.id,
       codigo: bibliotecaPlanos.codigo,
       titulo: bibliotecaPlanos.titulo,
       descricao: bibliotecaPlanos.descricao,
@@ -105,8 +110,10 @@ export async function buscarNaBiblioteca(f: FiltroBiblioteca, o: { metaKcal?: nu
  * O plano no ar com refeições, itens e alimentos, numa instrução só: a app não pode travar linha dessas tabelas (sem
  * UPDATE), e uma carga que termine no meio não mistura duas versões. Retirado ou inexistente → null.
  */
-export async function lerDaBiblioteca(db: Db | Tx, codigo: string) {
-  if (!CODIGO.test(codigo)) return null;
+export async function lerDaBiblioteca(db: Db | Tx, chave: ChaveDoPlano) {
+  // as duas formas são conferidas antes da consulta (um uuid também passaria pelo formato de código: nunca se adivinha)
+  const porCodigo = typeof chave === 'string';
+  if (porCodigo ? !CODIGO.test(chave) : !UUID.test(chave.id)) return null;
   const linhas = await db
     .select({
       plano: bibliotecaPlanos,
@@ -118,7 +125,7 @@ export async function lerDaBiblioteca(db: Db | Tx, codigo: string) {
     .innerJoin(bibliotecaRefeicoes, eq(bibliotecaRefeicoes.planoId, bibliotecaPlanos.id))
     .innerJoin(bibliotecaItens, eq(bibliotecaItens.refeicaoId, bibliotecaRefeicoes.id))
     .innerJoin(foods, eq(foods.id, bibliotecaItens.foodId))
-    .where(and(eq(bibliotecaPlanos.codigo, codigo), noAr))
+    .where(and(porCodigo ? eq(bibliotecaPlanos.codigo, chave) : eq(bibliotecaPlanos.id, chave.id), noAr))
     .orderBy(asc(bibliotecaRefeicoes.ordem), asc(bibliotecaItens.ordem));
   if (!linhas.length) return null;
   const refeicoes = new Map(linhas.map((l) => [l.refeicao.id, { ...l.refeicao, itens: [] as (typeof bibliotecaItens.$inferSelect & { alimento: (typeof linhas)[number]['alimento'] })[] }]));
@@ -128,8 +135,8 @@ export async function lerDaBiblioteca(db: Db | Tx, codigo: string) {
 
 const textoDaMedida = (m: MedidaDoItem | null) => (m ? textoMedida(m.qtd, m) : null);
 
-export async function previaDaBiblioteca(codigo: string, db: Db = getDb()): Promise<PreviaBiblioteca | null> {
-  const lido = await lerDaBiblioteca(db, codigo);
+export async function previaDaBiblioteca(chave: ChaveDoPlano, db: Db = getDb()): Promise<PreviaBiblioteca | null> {
+  const lido = await lerDaBiblioteca(db, chave);
   if (!lido) return null;
   const { plano: p } = lido;
   const calculo = (itens: (typeof lido.refeicoes)[number]['itens']): ItemCalculo[] =>
@@ -140,6 +147,7 @@ export async function previaDaBiblioteca(codigo: string, db: Db = getDb()): Prom
     return { nome, fonte: fonte as Fonte, quantidadeG: i.quantidadeG, medidaCaseiraTxt: textoDaMedida(i.medida), porCem, totais, semValor };
   };
   return {
+    id: p.id,
     codigo: p.codigo,
     titulo: p.titulo,
     descricao: p.descricao,

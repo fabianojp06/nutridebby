@@ -36,10 +36,10 @@ function Alergias({ respostas }: { respostas: AlergiaRegistrada[] }) {
   );
 }
 
-export default async function PreviaDoPacientePage({ params }: PageProps<'/painel/pacientes/[id]/plano-alimentar/biblioteca/[codigo]'>) {
-  const { id, codigo } = await params;
+export default async function PreviaDoPacientePage({ params }: PageProps<'/painel/pacientes/[id]/plano-alimentar/biblioteca/[bibliotecaId]'>) {
+  const { id, bibliotecaId } = await params; // id opaco: o código diz a condição de saúde e a URL fica em log
   const { ctx, paciente } = await carregarProntuario(id);
-  const previa = await previaDaBiblioteca(codigo); // retirado, inexistente ou biblioteca fechada → null
+  const previa = await previaDaBiblioteca({ id: bibliotecaId }); // retirado, inexistente, não uuid ou biblioteca fechada → null
   if (!previa) notFound();
   // a falha ao ler as alergias derruba a tela: nunca vira "nada encontrado"
   const [respostas, planos] = await Promise.all([alergiasRegistradas(ctx, paciente.id), listarPlanosDoPaciente(ctx, paciente.id)]);
@@ -60,7 +60,7 @@ export default async function PreviaDoPacientePage({ params }: PageProps<'/paine
             <Link href={`${base}/${rascunho.id}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">{MSG_PLANO.continuarRascunho(rascunho.versao)}</Link>
           </div>
         ) : (
-          <BotaoAcao acao={usarNoPacienteAction.bind(null, paciente.id, previa.codigo)} rotulo="Usar neste paciente" emAndamento={MSG_CRIANDO.plano} />
+          <BotaoAcao acao={usarNoPacienteAction.bind(null, paciente.id, previa.id)} rotulo="Usar neste paciente" emAndamento={MSG_CRIANDO.plano} />
         )
       }
     />

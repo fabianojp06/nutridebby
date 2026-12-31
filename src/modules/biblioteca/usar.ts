@@ -13,7 +13,7 @@ import { META_MAX, META_MIN, MSG_PLANO } from '@/modules/plano-alimentar/constan
 import { PlanoError } from '@/modules/plano-alimentar/erros';
 import { contextoDoPaciente } from '@/modules/plano-alimentar/meta';
 import { criarRascunhoTx } from '@/modules/plano-alimentar/rascunho';
-import { lerDaBiblioteca } from './consulta';
+import { lerDaBiblioteca, type ChaveDoPlano } from './consulta';
 import { MSG_BIBLIOTECA } from './ficha';
 
 type Deps = { db?: Db; now?: Date };
@@ -26,8 +26,8 @@ function soNutri(ctx: TenantContext): void {
   if (ctx.role !== 'nutri') throw new Error('biblioteca: só a sessão nutri');
 }
 
-async function planoNoAr(tx: Tx, codigo: string): Promise<DaBiblioteca> {
-  const lido = await lerDaBiblioteca(tx, codigo);
+async function planoNoAr(tx: Tx, chave: ChaveDoPlano): Promise<DaBiblioteca> {
+  const lido = await lerDaBiblioteca(tx, chave);
   if (!lido) throw new PlanoError({ geral: MSG_BIBLIOTECA.saiu });
   return lido;
 }
@@ -73,7 +73,7 @@ export async function metaDoPaciente(ctx: TenantContext, patientId: string, fuso
  * Rascunho novo do paciente a partir da biblioteca (D11: só se não houver rascunho). A meta é a do cálculo mais recente do
  * paciente (ou nenhuma), nunca a energia de referência do plano. Travas: paciente → plano.
  */
-export async function usarNoPaciente(ctx: TenantContext, codigo: string, patientId: string, fuso: string, deps: Deps = {}): Promise<{ id: string }> {
+export async function usarNoPaciente(ctx: TenantContext, chave: ChaveDoPlano, patientId: string, fuso: string, deps: Deps = {}): Promise<{ id: string }> {
   soNutri(ctx);
   const db = deps.db ?? getDb();
   const agora = deps.now ?? new Date();
@@ -85,7 +85,7 @@ export async function usarNoPaciente(ctx: TenantContext, codigo: string, patient
       await carregarPacienteParaEscrita(tx, patientId);
       const [existe] = await tx.select({ id: mealPlans.id }).from(mealPlans).where(and(eq(mealPlans.patientId, patientId), eq(mealPlans.status, 'rascunho')));
       if (existe) throw new PlanoError({ geral: MSG_PLANO.rascunhoExiste });
-      const lido = await planoNoAr(tx, codigo);
+      const lido = await planoNoAr(tx, chave);
       const id = await criarRascunhoTx(tx, ctx.tenantId, patientId, {
         titulo: lido.plano.titulo,
         orientacoes: lido.plano.orientacoes,
