@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-30-nutrideby-biblioteca-de-planos-design.md` (aprovado pelo dono em 30/12/2026). Código conferido em `origin/main` `344c783f`.
 
-**Situação: aprovado pelo dono em 30/12/2026. Só começa quando as atividades da sessão 19d90269 (Planos e Cobrança) terminarem e o dono der o OK. Execução: spec §10.1 (um agente por etapa, com revisão; ultracode/workflow em BB-02, BB-03 e BB-13).**
+**Situação: aprovado e em construção desde 30/12/2026, com o OK do dono. Execução: spec §10.1 (um agente por etapa, com revisão; ultracode/workflow em BB-02, BB-03 e BB-13).**
 
 ## Global Constraints
 

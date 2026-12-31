@@ -1,6 +1,6 @@
 # Biblioteca NutriDeby de planos alimentares — design
 
-Data: 30/12/2026. Dono: Fabiano. Situação: **aprovado pelo dono em 30/12/2026; nada construído**.
+Data: 30/12/2026. Dono: Fabiano. Situação: **aprovado pelo dono em 30/12/2026; construção iniciada em 30/12/2026**.
 Origem: `docs/ideias/2026-12-30-biblioteca-de-planos-alimentares.md`. Código conferido em `origin/main` `344c783f`.
 
 Marcação: **[dono]** = decidido por Fabiano em 30/12/2026. **[proposta]** = escolha de quem escreveu, sujeita a correção.
