@@ -2019,7 +2019,7 @@ desligada até a autorização dos coordenadores (RN-232, D7).
 
 **Arquivos:** `medidas.ts`, `medidas-constantes.ts`, `seeds/medidas-ibge.csv`, `drizzle/0042_seed_medidas_ibge.sql`. **Tabela:** `food_measures` 🔒 (`UNIQUE (tenant_id, food_id, nome)`, gramas 0,1–5000).
 
-- Seed IBGE (POF 2008–2009): 44 medidas de 28 alimentos em `foods.medidas_caseiras` (`MEDIDAS_FONTE`, `medidas.ts:15`). A migration desliga `FORCE ROW LEVEL SECURITY` só durante o `UPDATE` (`sqlSeedMedidas`, `medidas.ts:37`).
+- Seed IBGE (POF 2008–2009): 139 medidas de 80 alimentos em `foods.medidas_caseiras`, sendo 44 de 28 alimentos da `0042` e o resto da `0178` (alimentos da Biblioteca NutriDeby, BB-04; `MEDIDAS_FONTE`, `medidas.ts`). O CSV aceita `usda_id` no lugar de `taco_id` (um só por linha; 2 alimentos, os leites líquidos). As migrations desligam `FORCE ROW LEVEL SECURITY` só durante o `UPDATE` (`sqlSeedMedidas`); a `0178` acha o alimento por `fonte` + `fonte_ref` e não mexe em quem já tem medida.
 - `medidasDeVarios(tx, ids)`: IBGE primeiro, depois as do tenant (`medidas.ts:63`).
 - `cadastrarMedida(ctx, foodId, input)`: nome e plural 2–60; recusa nome igual ao de uma medida IBGE do mesmo alimento (o seletor mostraria dois rótulos iguais) (`medidas.ts:85`).
 - `excluirMedida` (`medidas.ts:121`).
