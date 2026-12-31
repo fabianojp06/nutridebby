@@ -21,7 +21,7 @@ import { logger } from '@/lib/logger';
 import { idTaco } from '@/modules/alimentos/taco';
 import { carregarPacienteParaEscrita, PacienteBloqueadoError } from '@/modules/pacientes/base';
 import { anexosDoPaciente, anonimizarVencidos } from '@/modules/pacientes/lgpd';
-import { COTA_BYTES, resolverCaminho } from '@/modules/plataforma/armazenamento';
+import { COTA_BYTES, resolverCaminho, salvarArquivo } from '@/modules/plataforma/armazenamento';
 import { gTexto, totalDoDia } from './calculo';
 import { carregarPlano } from './carregar';
 import { PdfEmPreparoError, PlanoNaoEncontradoError } from './erros';
@@ -281,6 +281,27 @@ describe('PDF do plano (US-026)', () => {
     expect(await job(T2, b.id)).toBe('ignorado');
     expect((await owner.pool.query(`select pdf_status, pdf_path from meal_plans where id = $1`, [b.id])).rows[0]).toEqual({ pdf_status: 'falhou', pdf_path: null });
     expect(await withTenant(T2.ctx, (tx) => tx.select().from(storedFiles), app.db)).toEqual([]);
+  });
+
+  it('anonimização: o PDF substituído (que o plano não aponta mais) também sai do disco e do registro; o de outro paciente fica', async () => {
+    const T = await novoTenant(app.db);
+    const a = await planoPublicado(T);
+    const b = await planoPublicado(T);
+    expect(await job(T, a.id)).toBe('pronto');
+    expect(await job(T, b.id)).toBe('pronto');
+    const caminhoDe = async (id: string) => (await carregarPlano(T.ctx, id, app.db))!.pdfPath!;
+    const [antigo, deOutro] = [await caminhoDe(a.id), await caminhoDe(b.id)];
+    const novo = await salvarArquivo(T.ctx, { tipo: 'plano_pdf', conteudo: Buffer.from('%PDF-1.4 novo'), permitidos: ['pdf'], patientId: a.p.id }, { db: app.db, dataDir });
+    await owner.pool.query(`update meal_plans set pdf_path = $2 where id = $1`, [a.id, novo.caminho]);
+    const anexos = await withTenant(T.ctx, (tx) => anexosDoPaciente(tx, a.p.id), app.db);
+    expect(anexos.sort()).toEqual([antigo, novo.caminho].sort()); // cada caminho uma vez
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado', anonimizarApos: '2026-09-30' }).where(eq(patients.id, a.p.id)), app.db);
+    await anonimizarSo(T);
+    const [visto] = await withTenant(T.ctx, (tx) => tx.select().from(patients).where(eq(patients.id, a.p.id)), app.db);
+    expect(visto.anonimizadoEm).not.toBeNull();
+    for (const c of [antigo, novo.caminho]) expect(existsSync(resolverCaminho(dataDir, c)), c).toBe(false);
+    expect((await withTenant(T.ctx, (tx) => tx.select({ c: storedFiles.caminho }).from(storedFiles), app.db)).map((f) => f.c)).toEqual([deOutro]);
+    expect(existsSync(resolverCaminho(dataDir, deOutro))).toBe(true);
   });
 
   it('marca (D14): logo PNG do tenant e cor primária entram no PDF', async () => {
