@@ -58,11 +58,20 @@ describe('/admin/biblioteca', () => {
       aprovadoComCodigo({ ...planoFicticioA(), titulo: 'Plano antigo', energiaKcal: 1600 }, 'antigo'),
     ]);
     await owner.pool.query(`update biblioteca_planos set retirado_em = now() where codigo = 'antigo'`);
+    // valores diferentes por plano e por ação: cada um tem de cair no seu lugar
+    for (const [codigo, acao, total] of [['no-ar', 'paciente', 7], ['no-ar', 'modelo', 3], ['antigo', 'paciente', 2], ['antigo', 'modelo', 5]] as const) {
+      await owner.pool.query(
+        // o gatilho do contador só aceita a sessão nutri: o dono liga o papel na própria instrução
+        `with papel as (select set_config('app.role', 'nutri', true)) insert into biblioteca_usos (plano_id, dia, acao, total)
+         select p.id, '2000-01-01', $2, $3 from biblioteca_planos p, papel where p.codigo = $1`,
+        [codigo, acao, total],
+      );
+    }
     como(admin);
     const itens = [...(await pagina()).matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
     expect(itens).toEqual([
-      'Plano antigo 1600 kcal · antigo · Retirado Em pacientes 0 Em modelos 0',
-      'Plano no ar 1800 kcal · no-ar Em pacientes 0 Em modelos 0',
+      'Plano no ar 1800 kcal · no-ar Em pacientes 7 Em modelos 3',
+      'Plano antigo 1600 kcal · antigo · Retirado Em pacientes 2 Em modelos 5',
     ]);
   });
 });

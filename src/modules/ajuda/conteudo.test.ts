@@ -949,4 +949,14 @@ describe('BB-12: a Biblioteca NutriDeby no manual guiado', () => {
       'ordena pela energia mais próxima da meta e não esconde nenhum plano',
     ]) expect(t).toContain(trecho);
   });
+
+  it('paciente com rascunho ou bloqueado: o que a tela oferece no lugar de usar', () => {
+    const t = secao('plano-alimentar');
+    expect(t).toContain('Se o paciente já tem um rascunho, a prévia oferece "Continuar o rascunho" no lugar de "Usar neste paciente".');
+    expect(t).toContain('Para paciente bloqueado, "Usar plano da biblioteca" não aparece.');
+  });
+
+  it('modelos: o plano de paciente criado da cópia leva o selo de IA', () => {
+    expect(secao('modelos')).toContain('O plano de paciente criado dessa cópia leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".');
+  });
 });

@@ -96,6 +96,7 @@ export const GUIAS: readonly Guia[] = [
           titulo: 'Biblioteca NutriDeby',
           itens: [
             'Quando a Biblioteca NutriDeby tiver planos no ar, a aba do plano alimentar do paciente mostra "Usar plano da biblioteca". Abra a prévia de um plano e toque em "Usar neste paciente".',
+            'Se o paciente já tem um rascunho, a prévia oferece "Continuar o rascunho" no lugar de "Usar neste paciente". Para paciente bloqueado, "Usar plano da biblioteca" não aparece.',
             'O plano da biblioteca é sempre um rascunho: adapte ao paciente antes de publicar.',
             'O sistema não compara alergias. A prévia mostra o que o paciente respondeu sobre alergia, com a data: confira a ficha antes de usar.',
             'A meta vem do último cálculo de energia do paciente, nunca da energia do plano da biblioteca; sem cálculo, fica vazia. Com cálculo, a lista ordena pela energia mais próxima da meta e não esconde nenhum plano.',
@@ -689,6 +690,7 @@ export const GUIAS: readonly Guia[] = [
           itens: [
             'Quando a Biblioteca NutriDeby tiver planos no ar, "Modelos de plano" mostra as abas "Biblioteca NutriDeby" e "Meus modelos". Na biblioteca, busque ou filtre, abra "Ver prévia" e use "Copiar para meus modelos".',
             'A cópia vira um modelo seu: adapte como quiser. Mudar ou retirar o plano da biblioteca não altera a sua cópia.',
+            'O plano de paciente criado dessa cópia leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
           ],
         },
         // Plano 29 (US-603)

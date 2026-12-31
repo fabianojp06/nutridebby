@@ -1,9 +1,10 @@
 import type { EstadoAssinatura } from '@/modules/planos/catalogo';
-import { CATALOGO, formatarPreco } from '@/modules/planos/catalogo';
+import { CATALOGO, formatarPreco, ITEM_BIBLIOTECA } from '@/modules/planos/catalogo';
 import { limiteDePacientes, planoEfetivo } from '@/modules/planos/recursos';
 import { pacientesAtivos } from '@/modules/planos/limite';
 import Link from 'next/link';
 import { withTenant } from '@/db/tenant';
+import { bibliotecaAberta } from '@/modules/biblioteca/consulta';
 import { requireNutri } from '@/lib/tenant-session';
 import { PAGAMENTO_PATH } from '@/modules/assinatura/acesso';
 import { FUSO_DA_COBRANCA } from '@/modules/assinatura/maquina';
@@ -42,6 +43,9 @@ export default async function PlanoECobrancaPage() {
   const ativos = await withTenant(ctx, (tx) => pacientesAtivos(tx, ctx.tenantId));
   const estado = tenant.assinaturaEstado as EstadoAssinatura;
   const catalogo = plano ? CATALOGO[plano] : null;
+  // BB-12: sem plano no ar, a biblioteca não é anunciada
+  const semBiblioteca = catalogo?.inclui.includes(ITEM_BIBLIOTECA) && !(await bibliotecaAberta());
+  const inclui = catalogo?.inclui.filter((item) => !(semBiblioteca && item === ITEM_BIBLIOTECA)) ?? [];
   const noTeste = estado === 'teste' ? textoDoPlanoNoTeste(tenant.assinaturaEstadoEm, hojeNoFuso(FUSO_DA_COBRANCA)) : null;
   const comPreco = catalogo !== null && ESTADOS_COM_PRECO.includes(estado);
   const { cfg, emProducao } = asaasDoApp();
@@ -80,7 +84,7 @@ export default async function PlanoECobrancaPage() {
             O que o plano inclui
           </h2>
           <ul className="mt-2 list-disc space-y-1 pl-5">
-            {catalogo.inclui.map((item) => (
+            {inclui.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
