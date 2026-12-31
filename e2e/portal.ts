@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
@@ -35,6 +35,14 @@ export async function pacienteNoPortal(
   return { page, nome, email, senha, prontuario };
 }
 
+/**
+ * O alimento com medida caseira entra no editor em "1 medida" (BB-04 deu medidas ao chuchu, entre outros): volta para
+ * gramas antes de preencher "Gramas de …".
+ */
+export async function emGramas(escopo: Page | Locator, alimento: string) {
+  await escopo.getByLabel(`Medida de ${alimento}`).selectOption('');
+}
+
 /** Rascunho com "Almoço 12:00 · Chuchu, cozido 100 g" publicado pela nutricionista (US-022, US-025). */
 export async function publicarPlanoSimples(nutri: Page, prontuario: string) {
   await nutri.goto(`${prontuario}/plano-alimentar`);
@@ -45,6 +53,7 @@ export async function publicarPlanoSimples(nutri: Page, prontuario: string) {
   await nutri.getByLabel('Horário de Almoço').fill('12:00');
   await nutri.getByLabel('Adicionar alimento em Almoço').fill('chuchu cozido');
   await nutri.getByRole('option', { name: /Chuchu, cozido/ }).click();
+  await emGramas(nutri, 'Chuchu, cozido');
   await nutri.getByLabel('Gramas de Chuchu, cozido').fill('100');
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 10_000 });
   nutri.once('dialog', (d) => void d.accept());
@@ -75,6 +84,7 @@ export async function publicarPlanoDoDia(nutri: Page, prontuario: string, horari
   if (textos.orientacoes) await nutri.getByLabel('Orientações gerais').fill(textos.orientacoes);
   await nutri.getByLabel('Adicionar alimento em Almoço').fill('chuchu cozido');
   await nutri.getByRole('option', { name: /Chuchu, cozido/ }).click();
+  await emGramas(nutri, 'Chuchu, cozido');
   await nutri.getByLabel('Gramas de Chuchu, cozido').fill('100');
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 10_000 });
   nutri.once('dialog', (d) => void d.accept());

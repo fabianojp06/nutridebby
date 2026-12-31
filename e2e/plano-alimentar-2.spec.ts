@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { entrarComo, excluirPelaTela } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
-import { pacienteNoPortal } from './portal';
+import { emGramas, pacienteNoPortal } from './portal';
 
 // Plano 19 (T11; RNF-234 c, RNF-230): o fluxo principal do plano por dia da semana — a nutricionista monta "Almoço" de
 // segunda a sexta e "Almoço" de sábado e domingo, liga a lista de substituição e a orientação (fora da audiência da
@@ -114,6 +114,7 @@ test('editor: "Almoço" de segunda a sexta e "Almoço" de sábado e domingo, a l
   for (const [refeicao, gramas] of [['Almoço (seg a sex)', '100'], ['Almoço (sáb e dom)', '200']] as const) {
     await nutri.getByLabel(`Adicionar alimento em ${refeicao}`).fill('chuchu cozido');
     await nutri.getByRole('option', { name: /Chuchu, cozido/ }).click();
+    await emGramas(nutri.getByRole('region', { name: refeicao }), 'Chuchu, cozido');
     await nutri.getByRole('region', { name: refeicao }).getByLabel('Gramas de Chuchu, cozido').fill(gramas);
   }
   await expect(nutri.getByRole('group', { name: 'Dias de Almoço (seg a sex)' })).toBeVisible();
@@ -243,6 +244,7 @@ test('RNF-230: digitar a quantidade num plano de 50 refeições não trava (Even
   await nutri.getByLabel('Refeição', { exact: true }).fill('Almoço');
   await nutri.getByLabel('Adicionar alimento em Almoço').fill('chuchu cozido');
   await nutri.getByRole('option', { name: /Chuchu, cozido/ }).click();
+  await emGramas(nutri, 'Chuchu, cozido');
   await nutri.getByLabel('Gramas de Chuchu, cozido').fill('100');
   // a mesma refeição carregada 49 vezes pela biblioteca ("Minhas refeições", US-237)
   const minha = `Almoço cinquenta ${sufixo}`;
