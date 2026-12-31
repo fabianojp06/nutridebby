@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { PlanoNaLista } from '@/modules/biblioteca/consulta';
-import { ALERGENICOS, ROTULOS } from '@/modules/biblioteca/ficha';
+import { ALERGENICOS, MSG_BIBLIOTECA, ROTULOS } from '@/modules/biblioteca/ficha';
 import { kcalTexto } from '@/modules/plano-alimentar/calculo';
 
 /** "Hipertensão · Vegano · 1800 kcal · 6 refeições": condição (ou objetivo), padrão se não for onívoro, energia e quantidade. */
@@ -15,9 +15,9 @@ export function resumoDoPlano(p: Pick<PlanoNaLista, 'condicao' | 'objetivo' | 'p
 }
 
 /** Os planos achados. `base`: a rota da lista (a prévia é `base/codigo` + `query`); `extra`: conteúdo a mais em cada linha; `nivelDoTitulo`: 3 quando a lista fica sob um h2. */
-export function ListaBiblioteca({ planos, base, query = '', extra, nivelDoTitulo = 2 }: { planos: PlanoNaLista[]; base: string; query?: string; extra?: (p: PlanoNaLista) => ReactNode; nivelDoTitulo?: 2 | 3 }) {
+export function ListaBiblioteca({ planos, base, query = '', extra, nivelDoTitulo = 2, anunciarVazio = true }: { planos: PlanoNaLista[]; base: string; query?: string; extra?: (p: PlanoNaLista) => ReactNode; nivelDoTitulo?: 2 | 3; anunciarVazio?: boolean }) {
   const Titulo = nivelDoTitulo === 2 ? 'h2' : 'h3';
-  if (!planos.length) return <p role="status">Nenhum plano encontrado com esses filtros.</p>;
+  if (!planos.length) return <p role={anunciarVazio ? 'status' : undefined}>{MSG_BIBLIOTECA.nenhum}</p>;
   return (
     <ul className="divide-y divide-linha rounded-2xl border border-borda bg-cartao">
       {planos.map((p) => (

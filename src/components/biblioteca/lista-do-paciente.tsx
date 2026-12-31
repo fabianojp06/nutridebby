@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { semAcento } from '@/lib/sem-acento';
 import type { FiltroBiblioteca, PlanoNaLista } from '@/modules/biblioteca/consulta';
-import { CONDICOES, OBJETIVOS, PADROES, ROTULOS } from '@/modules/biblioteca/ficha';
-import { semAcento } from '@/modules/busca/telas';
+import { CONDICOES, MSG_BIBLIOTECA, OBJETIVOS, PADROES, ROTULOS } from '@/modules/biblioteca/ficha';
 import { kcalTexto } from '@/modules/plano-alimentar/calculo';
 import { ListaBiblioteca } from './lista';
 
@@ -66,8 +66,9 @@ export function ListaDoPaciente({ planos, base }: { planos: PlanoNaLista[]; base
           <button type="button" onClick={() => setCampos(VAZIO)} className="inline-flex min-h-11 items-center text-link underline">Limpar filtros</button>
         </div>
       </div>
-      <p aria-live="polite" className="sr-only">{`${achados.length} ${achados.length === 1 ? 'plano' : 'planos'}`}</p>
-      <ListaBiblioteca planos={achados} base={base} nivelDoTitulo={3} />
+      {/* um anúncio só, numa região que já está na tela quando o texto muda */}
+      <p aria-live="polite" className="sr-only">{achados.length ? `${achados.length} ${achados.length === 1 ? 'plano' : 'planos'}` : MSG_BIBLIOTECA.nenhum}</p>
+      <ListaBiblioteca planos={achados} base={base} nivelDoTitulo={3} anunciarVazio={false} />
     </div>
   );
 }

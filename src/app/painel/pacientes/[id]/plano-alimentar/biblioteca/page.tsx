@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListaDoPaciente } from '@/components/biblioteca/lista-do-paciente';
-import { buscarNaBiblioteca } from '@/modules/biblioteca/consulta';
+import { bibliotecaAberta, buscarNaBiblioteca } from '@/modules/biblioteca/consulta';
 import { metaDoPaciente } from '@/modules/biblioteca/usar';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
+import { kcalTexto } from '@/modules/plano-alimentar/calculo';
 import { carregarProntuario } from '../../prontuario';
 
 export const dynamic = 'force-dynamic';
@@ -15,9 +16,9 @@ export const dynamic = 'force-dynamic';
 export default async function BibliotecaDoPacientePage({ params }: PageProps<'/painel/pacientes/[id]/plano-alimentar/biblioteca'>) {
   const { id } = await params;
   const { ctx, tenant, paciente } = await carregarProntuario(id); // nutricionista e paciente do consultório
+  if (!(await bibliotecaAberta())) notFound(); // antes do cálculo: sem biblioteca, o prontuário não é lido à toa
   const meta = await metaDoPaciente(ctx, paciente.id, tenant.fuso);
   const planos = await buscarNaBiblioteca({}, { metaKcal: meta?.kcal });
-  if (!planos.length) notFound();
   const voltar = `/painel/pacientes/${paciente.id}/plano-alimentar`;
   return (
     <section aria-labelledby="biblioteca-do-paciente" className="space-y-4">
@@ -26,7 +27,7 @@ export default async function BibliotecaDoPacientePage({ params }: PageProps<'/p
       {paciente.status === 'bloqueado' && <p role="status">{MSG_BLOQUEADO}</p>}
       {meta && (
         <p className="flex flex-wrap justify-between gap-x-4">
-          <span>Meta do último cálculo: {meta.kcal.toLocaleString('pt-BR')} kcal</span>
+          <span>Meta do último cálculo: {kcalTexto(meta.kcal)} kcal</span>
           <span className="text-suave">Ordenado pela energia mais próxima</span>
         </p>
       )}

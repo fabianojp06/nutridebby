@@ -58,6 +58,7 @@ export type FichaDeCriterios = {
 
 export const MSG_BIBLIOTECA = {
   saiu: 'Este plano saiu da biblioteca. Escolha outro.',
+  nenhum: 'Nenhum plano encontrado com esses filtros.',
   /** Só para a nutricionista, no editor: o app e o PDF do paciente não mostram a origem. */
   origem: (versao: number) => `Criado a partir da Biblioteca NutriDeby (versão ${versao})`,
 };

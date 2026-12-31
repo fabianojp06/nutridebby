@@ -12,7 +12,8 @@ import { PdfEmPreparoError, PlanoError, PlanoNaoEditavelError, PlanoNaoEncontrad
 import { editarPublicado, pedirNovoPdf, publicarPlano } from '@/modules/plano-alimentar/publicacao';
 import { criarRascunho, descartarRascunho } from '@/modules/plano-alimentar/rascunho';
 
-export type AcaoPlanoState = { erro?: string };
+/** `continuar`: a saída junto do erro, quando a recusa é porque já existe um rascunho. */
+export type AcaoPlanoState = { erro?: string; continuar?: { href: string; rotulo: string } };
 /**
  * D31 (Plano 19): o "Publicar" (`BotaoPublicar`) recebe também os avisos que não barram ("Publicar mesmo assim") e,
  * no erro de um campo, a chave dele (o erro vira link para o campo).

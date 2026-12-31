@@ -38,6 +38,7 @@ export const MSG_PLANO = {
   naoPublicado: 'Esta versão não está mais publicada. Recarregue a página.',
   pdfPreparando: 'O PDF já está sendo preparado.',
   rascunhoExiste: 'Já existe um rascunho para este paciente.',
+  continuarRascunho: (versao: number) => `Continuar o rascunho (versão ${versao})`,
   publicarVazio: 'Inclua pelo menos uma refeição com um alimento para publicar.',
   publicarHorario: 'Informe o horário de todas as refeições.',
   publicarRefeicaoVazia: (nome: string) => `A refeição "${nome}" não tem alimentos.`,

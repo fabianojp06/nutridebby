@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../../../../../test/biblioteca';
 import { bancoProprioParaDdl } from '../../../../../test/ddl';
 import { closeDb, getDb } from '@/db/client';
+import { mealPlans } from '@/db/schema';
+import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { getAuth } from '@/lib/auth';
 import { carregarPlano } from '@/modules/plano-alimentar/carregar';
@@ -27,6 +29,8 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: () => null }));
+
 const owner = bancoProprioParaDdl();
 beforeAll(() => {
   process.env.DATABASE_URL = owner.appUrl; // antes do primeiro getDb()
@@ -40,6 +44,9 @@ const { default: Biblioteca } = await import('./page');
 const { default: Previa } = await import('./[codigo]/page');
 const { default: Modelos } = await import('../modelos/page');
 const { copiarParaModelosAction } = await import('./actions');
+const { default: Modelo } = await import('../modelos/[id]/page');
+
+const modelo = async (id: string) => renderToStaticMarkup(await Modelo({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) } as never));
 
 const lista = async (sp: Record<string, string | string[]> = {}) => renderToStaticMarkup(await Biblioteca({ searchParams: Promise.resolve(sp) } as never));
 const previa = async (codigo: string, sp: Record<string, string> = {}) =>
@@ -136,6 +143,14 @@ describe('com a biblioteca aberta', () => {
     const m = await carregarPlano(N.ctx, id);
     expect(m).toMatchObject({ isTemplate: true, metaKcal: null, biblioteca: { codigo: 'has-1800' } });
     expect(revalidatePath).toHaveBeenCalledWith('/painel/planos/modelos');
+    expect(await modelo(id)).toContain('Criado a partir da Biblioteca NutriDeby (versão 1)');
+  });
+
+  it('modelo feito pela nutricionista: o editor não mostra origem', async () => {
+    const [m] = await withTenant(N.ctx, (tx) => tx.insert(mealPlans).values({ tenantId: N.tenantId, isTemplate: true, titulo: 'Modelo meu' }).returning({ id: mealPlans.id }), getDb());
+    const h = await modelo(m.id);
+    expect(h).toContain('Modelo: Modelo meu');
+    expect(h).not.toContain('Criado a partir da Biblioteca');
   });
 
   it('plano retirado entre a prévia e o clique: a mensagem volta para a tela', async () => {

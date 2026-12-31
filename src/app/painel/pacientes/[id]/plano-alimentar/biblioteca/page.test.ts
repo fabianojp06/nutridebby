@@ -88,6 +88,7 @@ beforeEach(() => {
 
 const paciente = () => novoPaciente(getDb(), N.ctx);
 const bloquear = (id: string) => withTenant(N.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado' }).where(eq(patients.id, id)), getDb());
+const leituras = (id: string) => withTenant(N.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.patientId, id)), getDb());
 const planosDe = (id: string) => withTenant(N.ctx, (tx) => tx.select().from(mealPlans).where(eq(mealPlans.patientId, id)), getDb());
 const usar = async (id: string, codigo: string) => {
   try {
@@ -105,6 +106,15 @@ describe('biblioteca fechada (nenhum plano no ar)', () => {
     expect(await aba(p.id)).not.toContain(BOTAO);
     await expect(lista(p.id)).rejects.toThrow('notFound');
     await expect(previa(p.id, 'has-1800')).rejects.toThrow('notFound');
+  });
+
+  it('nem chega a ler (e a auditar) o cálculo do paciente', async () => {
+    const p = await paciente();
+    await salvarCalculo(N.ctx, (await getDb().select().from(tenants).where(eq(tenants.id, N.tenantId)))[0], p.id, { formula: 'mifflin', pesoKg: '60', alturaCm: '165', fator: '1,55' }, { db: getDb() });
+    const doCalculo = async () => (await leituras(p.id)).filter((l) => l.entidade === 'gasto_energetico').length; // a gravação também audita
+    const antes = await doCalculo();
+    await expect(lista(p.id)).rejects.toThrow('notFound');
+    expect(await doCalculo()).toBe(antes);
   });
 });
 
@@ -142,18 +152,19 @@ describe('com a biblioteca aberta', () => {
 
   it('com cálculo: a meta que o rascunho vai receber e a ordem pela energia mais próxima', async () => {
     const p = await paciente();
-    await salvarCalculo(N.ctx, (await getDb().select().from(tenants).where(eq(tenants.id, N.tenantId)))[0], p.id, { formula: 'mifflin', pesoKg: '90', alturaCm: '185', fator: '1,725' }, { db: getDb() });
+    await salvarCalculo(N.ctx, (await getDb().select().from(tenants).where(eq(tenants.id, N.tenantId)))[0], p.id, { formula: 'mifflin', pesoKg: '60', alturaCm: '165', fator: '1,55' }, { db: getDb() });
     const h = await lista(p.id);
     const r = await usar(p.id, 'veg-1400');
     const meta = (await carregarPlano(N.ctx, (r as { planId: string }).planId, getDb()))!.metaKcal!;
-    expect(meta).toBeGreaterThan(2600);
-    expect(texto(h)).toContain(`Meta do último cálculo: ${meta.toLocaleString('pt-BR')} kcal`);
-    expect(texto(h)).toMatch(/Meta do último cálculo: \d\.\d{3} kcal/);
+    expect(meta).toBeGreaterThan(1900);
+    expect(meta).toBeLessThan(2100);
+    expect(texto(h)).toContain(`Meta do último cálculo: ${meta} kcal`); // sem separador de milhar (AF-D72)
     expect(h).toContain('Ordenado pela energia mais próxima');
-    expect(codigos(h)).toEqual(['out-2600', 'has-1800', 'veg-1400', 'sai']); // 2600, 1800, 1400 e 1320 kcal
+    // nem crescente nem decrescente por energia: 1800, 2600, 1400, 1320
+    expect(codigos(h)).toEqual(['has-1800', 'out-2600', 'veg-1400', 'sai']);
   });
 
-  it('prévia sem nada registrado: "Contém", o texto de lista vazia, o aviso fixo e "Usar neste paciente"; lê com auditoria', async () => {
+  it('prévia sem nada registrado: "Contém", o texto de lista vazia, o aviso fixo e "Usar neste paciente"', async () => {
     const p = await paciente();
     const h = await previa(p.id, 'has-1800');
     expect(h).toContain('>Hipertensão 1800</h2>');
@@ -164,12 +175,10 @@ describe('com a biblioteca aberta', () => {
     expect(h).toContain(USAR);
     expect(h).not.toMatch(/sem alergias/i);
     expect(h).toContain(`href="${baseDe(p.id)}"`);
-    const lidos = await withTenant(N.ctx, (tx) => tx.select().from(auditLog).where(eq(auditLog.patientId, p.id)), getDb());
-    expect(lidos.length).toBeGreaterThan(0);
     expect(await planosDe(p.id)).toEqual([]);
   });
 
-  it('prévia com respostas de alergia: origem e data, e o aviso continua', async () => {
+  it('prévia com respostas de alergia: origem e data, o aviso continua; a leitura da anamnese é auditada', async () => {
     const p = await paciente();
     const q = randomUUID();
     await withTenant(
@@ -188,6 +197,7 @@ describe('com a biblioteca aberta', () => {
     expect(texto(h)).toContain('Alergias/intolerâncias (anamnese de 12/12/2026): "castanha de caju"');
     expect(h).not.toContain(SEM_ALERGIA);
     expect(h).toContain(AVISO);
+    expect((await leituras(p.id)).map((l) => l.entidade)).toContain('anamnese');
   });
 
   it('se a leitura das alergias falha, a prévia não aparece como se nada tivesse sido achado', async () => {
@@ -205,7 +215,7 @@ describe('com a biblioteca aberta', () => {
     expect(h).toMatch(new RegExp(`<a [^>]*href="/painel/pacientes/${p.id}/plano-alimentar/${id}"[^>]*>Continuar o rascunho \\(versão 1\\)</a>`));
     expect(h).toContain(AVISO);
     // outra aba aberta antes do rascunho: o servidor recusa e a mensagem volta
-    expect(await usar(p.id, 'has-1800')).toEqual({ erro: MSG_PLANO.rascunhoExiste });
+    expect(await usar(p.id, 'has-1800')).toEqual({ erro: MSG_PLANO.rascunhoExiste, continuar: { href: `/painel/pacientes/${p.id}/plano-alimentar/${id}`, rotulo: 'Continuar o rascunho (versão 1)' } });
     expect(await planosDe(p.id)).toHaveLength(1);
   });
 

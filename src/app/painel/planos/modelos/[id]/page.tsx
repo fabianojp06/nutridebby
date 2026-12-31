@@ -4,6 +4,7 @@ import { ConfirmarBotao } from '@/components/confirmar-botao';
 import { Aviso } from '@/components/ui/aviso';
 import { requireNutri } from '@/lib/tenant-session';
 import { referenciasParaPlano } from '@/modules/alimentos/referencias';
+import { MSG_BIBLIOTECA } from '@/modules/biblioteca/ficha';
 import { listarReceitasPublicadas } from '@/modules/conteudo/receitas';
 import { formatarDataNoFuso } from '@/modules/pacientes/datas';
 import { carregarPlano, paraCliente } from '@/modules/plano-alimentar/carregar';
@@ -36,6 +37,7 @@ export default async function ModeloPage({ params }: PageProps<'/painel/planos/m
       <main className="mx-auto w-full max-w-[1360px] space-y-4 p-4 md:p-6">
         <Link href="/painel/planos/modelos" className="text-sm underline">Voltar aos modelos</Link>
         <h1 className="font-titulo text-2xl font-semibold">Modelo: {modelo.titulo}</h1>
+        {modelo.biblioteca && <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(modelo.biblioteca.versao)}</p>}
         {origem?.sugestao && (
           <>
             <Aviso tipo="aviso">{MSG_MODELO_IA.faixa}</Aviso>

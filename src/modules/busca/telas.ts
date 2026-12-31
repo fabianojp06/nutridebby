@@ -1,3 +1,4 @@
+import { semAcento } from '@/lib/sem-acento';
 import type { ItemDaBusca } from './busca';
 
 /**
@@ -177,7 +178,7 @@ export const FORA_DA_BUSCA: Readonly<Record<string, string>> = {
 };
 
 /** Sem acento e sem diferença de maiúsculas, como o `unaccent(…) ilike` do banco (aqui, para o catálogo em código). */
-export const semAcento = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export { semAcento };
 
 /** Um espaço antes de cada palavra: `' ' + termo` dentro dele = alguma palavra começa com o termo. */
 const palavras = (s: string) => ` ${s.replace(/[^\p{L}\p{N}]+/gu, ' ')}`;

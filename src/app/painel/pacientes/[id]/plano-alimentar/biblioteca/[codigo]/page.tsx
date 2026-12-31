@@ -57,7 +57,7 @@ export default async function PreviaDoPacientePage({ params }: PageProps<'/paine
         ) : rascunho ? (
           <div className="space-y-2">
             <p>{MSG_PLANO.rascunhoExiste}</p>
-            <Link href={`${base}/${rascunho.id}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">Continuar o rascunho (versão {rascunho.versao})</Link>
+            <Link href={`${base}/${rascunho.id}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-destaque px-5 font-semibold text-white hover:brightness-95">{MSG_PLANO.continuarRascunho(rascunho.versao)}</Link>
           </div>
         ) : (
           <BotaoAcao acao={usarNoPacienteAction.bind(null, paciente.id, previa.codigo)} rotulo="Usar neste paciente" emAndamento={MSG_CRIANDO.plano} />

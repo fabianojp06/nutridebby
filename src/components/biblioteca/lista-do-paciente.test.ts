@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +32,18 @@ describe('filtrarPlanos', () => {
     expect(codigos({ objetivo: 'emagrecimento', padrao: 'vegano' })).toEqual(['veg']);
     expect(codigos({ condicao: 'hipertensao', energiaKcal: 1800, texto: 'sal' })).toEqual(['has']);
     expect(codigos({ condicao: 'hipertensao', energiaKcal: 1400 })).toEqual([]);
+  });
+});
+
+describe('pacote do navegador e anúncio', () => {
+  it('não importa o catálogo de telas do painel', () => {
+    expect(readFileSync('src/components/biblioteca/lista-do-paciente.tsx', 'utf8')).not.toContain('@/modules/busca');
+  });
+
+  it('lista vazia: um anúncio só', () => {
+    const h = renderToStaticMarkup(createElement(ListaDoPaciente, { planos: [], base: '/b' }));
+    expect(h.match(/role="status"|aria-live/g)).toHaveLength(1);
+    expect(h).toMatch(/<p aria-live="polite" class="sr-only">Nenhum plano encontrado com esses filtros\.<\/p>/);
   });
 });
 
