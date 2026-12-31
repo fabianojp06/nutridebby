@@ -36,7 +36,7 @@ partir da Biblioteca NutriDeby (versão N)". O paciente não vê de qual plano d
 ## Bom saber
 
 - A cópia é sua: se o plano da biblioteca mudar ou sair do ar, os seus planos e modelos não mudam.
-- O NutriDeby conta quantas vezes cada plano foi usado, sem registrar quem usou nem em qual paciente.
+- O NutriDeby conta quantas vezes cada plano foi usado. Essa contagem não guarda quem usou nem em qual paciente; a origem fica só no plano, visível para você.
 - Só a nutricionista vê a biblioteca; a recepção não tem acesso.
 - Os planos são para adultos. Revise sempre para o caso de quem vai seguir o plano.
 
