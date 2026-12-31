@@ -9,9 +9,9 @@ import { novoConteudo } from '../../../test/conteudos';
 import { makeDb } from '../../../test/db';
 import { paginasDoPdf, textoDoPdf, textosPorPagina } from '../../../test/pdf';
 import { varreduraSo } from '../../../test/varredura';
-import { novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
+import { ctxPaciente, novoPaciente, novoTenant, type TenantDeTeste } from '../../../test/pacientes';
 import { closeDb } from '@/db/client';
-import { contents, patients, storedFiles, tenants } from '@/db/schema';
+import { contents, notifications, patients, storedFiles, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import { stopBoss } from '@/jobs/boss';
 import { duplicarComoMeu } from '@/modules/alimentos/alimentos';
@@ -26,7 +26,9 @@ import { gTexto, totalDoDia } from './calculo';
 import { carregarPlano } from './carregar';
 import { PdfEmPreparoError, PlanoNaoEncontradoError } from './erros';
 import { renderizarPlano } from './plano-pdf';
-import { expirarPdfsPendentes, gerarPdfDoPlano } from './plano-pdf-job';
+import { expirarPdfsPendentes, gerarPdfDoPlano, PDF_REFAZER_POR_RODADA, refazerPdfsDePlano } from './plano-pdf-job';
+import { salvarComoModelo } from './modelos';
+import { caminhoDoPdf } from '@/modules/portal/plano';
 import { editarPublicado, pedirNovoPdf, publicarPlano } from './publicacao';
 import { ligarConteudo, ligarLista } from './ligados';
 import { salvarLista } from './listas';
@@ -453,6 +455,183 @@ describe('PDF do plano (US-026)', () => {
       erro.mockRestore();
     }
     expect((await owner.pool.query(`select pdf_status from meal_plans where id = $1`, [esquecido.id])).rows[0].pdf_status).toBe('falhou');
+  });
+});
+
+describe('PDF antigo refeito com o selo de IA (BB-17; fila refazer-plano-pdf)', () => {
+  const linha = async (id: string) => (await owner.pool.query('select * from meal_plans where id = $1', [id])).rows[0];
+  const arquivos = async (T: TenantDeTeste) => (await withTenant(T.ctx, (tx) => tx.select({ c: storedFiles.caminho }).from(storedFiles), app.db)).map((f) => f.c).sort();
+  const rodada = (ts: TenantDeTeste[], extra: Partial<Parameters<typeof refazerPdfsDePlano>[1]> = {}) => {
+    varreduraSo(...ts);
+    return refazerPdfsDePlano(app.db, { dataDir, now, ...extra });
+  };
+  const naoRenderiza = async () => {
+    throw new Error('não era para gerar');
+  };
+  /** O que a migration 0180 deixa: publicado com o PDF antigo (sem selo), depois marcado. */
+  async function marcado(T: TenantDeTeste) {
+    const { p, id } = await planoPublicado(T);
+    expect(await job(T, id)).toBe('pronto');
+    await owner.pool.query('update meal_plans set ia_origem_em = created_at, pdf_refazer = 3 where id = $1', [id]);
+    return { p, id, antigo: (await linha(id)).pdf_path as string };
+  }
+
+  it('troca o PDF por um com o selo; o download serve o antigo até a troca; nada mais muda, nada é avisado; a rodada seguinte não refaz', async () => {
+    const T = await novoTenant(app.db);
+    const { p, id, antigo } = await marcado(T);
+    const antes = await linha(id);
+    const paciente = ctxPaciente(T.tenantId, p.id);
+    const avisos = async () => ({
+      notificacoes: (await withTenant(T.ctx, (tx) => tx.select().from(notifications), app.db)).length,
+      jobs: (await owner.pool.query(`select count(*)::int as n from pgboss.job where data->>'tenantId' = $1`, [T.tenantId])).rows[0].n as number,
+    });
+    const avisosAntes = await avisos();
+    let pdf: Buffer | null = null;
+    let durante: unknown;
+    expect(await rodada([T], { renderizar: async (d) => {
+      durante = await caminhoDoPdf(paciente, app.db);
+      return (pdf = await renderizarPlano(d));
+    } })).toEqual({ refeitos: 1, falhas: 0 });
+    expect(durante).toEqual({ estado: 'pronto', caminho: antigo });
+    const depois = await linha(id);
+    expect(depois.pdf_path).not.toBe(antigo);
+    expect(await caminhoDoPdf(paciente, app.db)).toEqual({ estado: 'pronto', caminho: depois.pdf_path });
+    expect(textoDoPdf(pdf!)).toContain('Elaborado com apoio de IA');
+    expect({ ...depois, pdf_path: antigo, pdf_refazer: 3 }).toEqual(antes); // status, pedido, publicação, updated_at, revisao
+    expect(depois.pdf_refazer).toBeNull();
+    for (const c of [antigo, depois.pdf_path]) expect(existsSync(resolverCaminho(dataDir, c))).toBe(true); // o antigo não é apagado
+    expect(await arquivos(T)).toEqual([antigo, depois.pdf_path].sort());
+    expect(await avisos()).toEqual(avisosAntes);
+    expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
+  });
+
+  it('erro na geração: o antigo fica intacto e "pronto"; para na terceira tentativa, com o aviso; o log leva só plano, consultório e motivo', async () => {
+    const T = await novoTenant(app.db);
+    const { id, antigo } = await marcado(T);
+    const aviso = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      for (const restam of [2, 1, 0]) {
+        expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 1 });
+        expect(await linha(id)).toMatchObject({ pdf_refazer: restam, pdf_status: 'pronto', pdf_path: antigo });
+      }
+      const dados = { planId: id, tenantId: T.tenantId };
+      expect(aviso.mock.calls.filter(([, m]) => m === 'PDF do plano não refeito: o anterior continua')).toEqual(Array(3).fill([{ ...dados, motivo: 'erro' }, expect.any(String)]));
+      expect(aviso.mock.calls.filter(([, m]) => String(m).includes('tentativas esgotadas'))).toEqual([[dados, expect.any(String)]]);
+      expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
+    } finally {
+      aviso.mockRestore();
+    }
+    expect(existsSync(resolverCaminho(dataDir, antigo))).toBe(true);
+    expect(await arquivos(T)).toEqual([antigo]);
+  });
+
+  it('cota esgotada: gasta a tentativa, avisa e o antigo fica', async () => {
+    const T = await novoTenant(app.db);
+    const { id, antigo } = await marcado(T);
+    await app.db.update(tenants).set({ armazenamentoBytes: COTA_BYTES }).where(eq(tenants.id, T.tenantId));
+    const aviso = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(await rodada([T])).toEqual({ refeitos: 0, falhas: 1 });
+      expect(aviso).toHaveBeenCalledWith({ planId: id, tenantId: T.tenantId, motivo: 'cota' }, 'PDF do plano não refeito: o anterior continua');
+    } finally {
+      aviso.mockRestore();
+    }
+    expect(await linha(id)).toMatchObject({ pdf_refazer: 2, pdf_status: 'pronto', pdf_path: antigo });
+    expect(await arquivos(T)).toEqual([antigo]);
+  });
+
+  it('paciente bloqueado (antes da rodada ou durante a geração): não gera PDF novo e não há mais o que refazer', async () => {
+    const bloquear = (T: TenantDeTeste, patientId: string) =>
+      withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado' }).where(eq(patients.id, patientId)), app.db);
+    const T = await novoTenant(app.db);
+    const a = await marcado(T);
+    await bloquear(T, a.p.id);
+    expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
+    expect(await linha(a.id)).toMatchObject({ pdf_refazer: null, pdf_status: 'pronto', pdf_path: a.antigo });
+
+    const b = await marcado(T);
+    expect(await rodada([T], { renderizar: async (d) => {
+      await bloquear(T, b.p.id);
+      return renderizarPlano(d);
+    } })).toEqual({ refeitos: 0, falhas: 0 });
+    expect(await linha(b.id)).toMatchObject({ pdf_refazer: null, pdf_status: 'pronto', pdf_path: b.antigo });
+    expect(await arquivos(T)).toEqual([a.antigo, b.antigo].sort());
+  });
+
+  it('consultório suspenso: pula sem gastar tentativa', async () => {
+    const T = await novoTenant(app.db);
+    const { id } = await marcado(T);
+    await app.db.update(tenants).set({ status: 'suspensa' }).where(eq(tenants.id, T.tenantId));
+    expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
+    expect((await linha(id)).pdf_refazer).toBe(3);
+  });
+
+  it('plano arquivado por uma versão nova no meio: o antigo arquivado é refeito; a versão nova e as cópias não levam pdf_refazer', async () => {
+    const T = await novoTenant(app.db);
+    const { p, id, antigo } = await marcado(T);
+    let v2 = '';
+    let modelo = '';
+    expect(await rodada([T], { renderizar: async (d) => {
+      v2 = (await editarPublicado(T.ctx, p.id, id, deps)).id;
+      await owner.pool.query('update meal_plans set pdf_refazer = 3 where id = $1', [v2]); // rascunho com sobra: publicar limpa
+      modelo = (await salvarComoModelo(T.ctx, id, 'Cópia', deps)).id;
+      await publicarPlano(T.ctx, p.id, v2, deps);
+      return renderizarPlano(d);
+    } })).toEqual({ refeitos: 1, falhas: 0 });
+    expect(await linha(id)).toMatchObject({ status: 'arquivado', pdf_refazer: null, pdf_status: 'pronto' });
+    expect((await linha(id)).pdf_path).not.toBe(antigo);
+    expect((await linha(v2)).pdf_refazer).toBeNull();
+    expect((await linha(modelo)).pdf_refazer).toBeNull();
+  });
+
+  it('o ponteiro mudou no meio: nada é trocado e o PDF gerado não sobra', async () => {
+    const T = await novoTenant(app.db);
+    const { p, id, antigo } = await marcado(T);
+    const outro = await salvarArquivo(T.ctx, { tipo: 'plano_pdf', conteudo: Buffer.from('%PDF-1.4 outro'), permitidos: ['pdf'], patientId: p.id }, { db: app.db, dataDir });
+    expect(await rodada([T], { renderizar: async (d) => {
+      await owner.pool.query('update meal_plans set pdf_path = $2 where id = $1', [id, outro.caminho]);
+      return renderizarPlano(d);
+    } })).toEqual({ refeitos: 0, falhas: 0 });
+    expect((await linha(id)).pdf_path).toBe(outro.caminho);
+    expect(await arquivos(T)).toEqual([antigo, outro.caminho].sort());
+  });
+
+  it('pendente espera sem gastar tentativa; a geração normal (já com o selo) encerra o que havia a refazer', async () => {
+    const T = await novoTenant(app.db);
+    const { id } = await planoPublicado(T);
+    await owner.pool.query('update meal_plans set ia_origem_em = created_at, pdf_refazer = 3 where id = $1', [id]);
+    expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
+    expect((await linha(id)).pdf_refazer).toBe(3);
+    expect(await job(T, id)).toBe('pronto');
+    expect((await linha(id)).pdf_refazer).toBeNull();
+  });
+
+  it('limite por rodada no total dos consultórios, publicados antes de arquivados; um consultório com erro não para os outros', async () => {
+    expect(PDF_REFAZER_POR_RODADA).toBe(20);
+    const A = await novoTenant(app.db);
+    const B = await novoTenant(app.db);
+    const arquivado = await marcado(A);
+    await owner.pool.query(`update meal_plans set status = 'arquivado' where id = $1`, [arquivado.id]);
+    const deA = await marcado(A);
+    const deB = await marcado(B);
+    const pendentes = async () => (await Promise.all([arquivado, deA, deB].map(async (x) => (await linha(x.id)).pdf_refazer)));
+    const erro = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      varreduraSo({ id: 'nao-e-uuid', fuso: 'America/Sao_Paulo' }, A, B);
+      expect(await refazerPdfsDePlano(app.db, { dataDir, now, limite: 2 })).toEqual({ refeitos: 2, falhas: 0 });
+      expect(erro).toHaveBeenCalledTimes(1);
+    } finally {
+      erro.mockRestore();
+    }
+    expect(await pendentes()).toEqual([3, null, null]);
+    expect(await rodada([A, B], { limite: 2 })).toEqual({ refeitos: 1, falhas: 0 });
+    expect(await pendentes()).toEqual([null, null, null]);
+    // isolamento: cada consultório só com os seus arquivos
+    for (const [T, n] of [[A, 4], [B, 2]] as const) {
+      const c = await arquivos(T);
+      expect(c).toHaveLength(n);
+      expect(c.every((x) => x.startsWith(`${T.tenantId}/`))).toBe(true);
+    }
   });
 });
 

@@ -50,7 +50,7 @@ import {
   verificarDisco,
 } from '@/modules/plataforma/monitoramento';
 import { tenantEmUso, tenantIsActive } from '@/modules/plataforma/tenant-status';
-import { expirarPdfsPendentes, gerarPdfDoPlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
+import { expirarPdfsPendentes, gerarPdfDoPlano, refazerPdfsDePlano, type DadosJobPdf } from '@/modules/plano-alimentar/plano-pdf-job';
 import { limparAcessosAntigos } from '@/modules/portal/acesso';
 import { converterFotoDoDiario, expirarFotosPendentes, type DadosFotoDiario } from '@/modules/portal/diario-foto-job';
 import { credenciaisDoGoogle } from '@/modules/google-agenda/ambiente';
@@ -247,6 +247,11 @@ export async function startWorker(env: WorkerEnv, sinal?: AbortSignal): Promise<
   await boss.schedule('expirar-plano-pdf', '*/15 * * * *', {}, { tz: 'America/Sao_Paulo' });
   await work('expirar-plano-pdf', async () => {
     await expirarPdfsPendentes(getDb(), new Date());
+  });
+  // BB-17: os PDFs antigos sem o selo de IA (marcados pela migration), aos poucos; sem nada a refazer, a rodada é só a leitura
+  await boss.schedule('refazer-plano-pdf', '*/5 * * * *', {}, { tz: 'America/Sao_Paulo' });
+  await work('refazer-plano-pdf', async () => {
+    await refazerPdfsDePlano(getDb(), { dataDir: env.DATA_DIR });
   });
   // Plano 10A (US-143): PDF preparado da receita; a cada 15 min, pendente esquecido (PDF ou digitalização) → falhou e PDF base/fotos órfãos apagados
   // Plano 22 (EP-D34): o app novo enfileira em `documento-pdf-2`, que só este worker registra; `documento-pdf` continua
