@@ -105,18 +105,41 @@ describe('conferirPlano', () => {
     expect(erros(semAzeite, ficha)).toMatch(/sódio \(mg\): .* fora do critério \(máximo 10,0\)/);
   });
 
-  it('nutriente vazio na tabela vira aviso com o nome do alimento, sem erro e sem contar zero', () => {
-    const ficha = {
+  describe('nutriente vazio na tabela (o que tem valor é o mínimo garantido)', () => {
+    const so = (nutriente: 'sodio_mg' | 'fibra_g' | 'gordura_saturada_pct', min: number | null, max: number | null) => ({
       ...fichaFicticia(),
-      criterios: [
-        { nutriente: 'fibra_g' as const, min: 1000, max: null },
-        { nutriente: 'gordura_saturada_pct' as const, min: null, max: 0 },
-      ],
-    };
-    const r = conferir(planoFicticioA(), ficha);
-    expect(r.erros).toEqual([]);
-    expect(r.avisos[0]).toMatch(/fibra.*não calculado.*Frango, peito/);
-    expect(r.avisos[1]).toMatch(/gordura saturada.*não calculado.*Pão, trigo, francês/);
+      criterios: [{ nutriente, min, max }],
+    });
+
+    it('o que já passa do máximo é erro, mesmo com alimento sem valor', () => {
+      const r = conferir(planoFicticioA(), so('sodio_mg', null, 10));
+      expect(r.erros).toEqual([expect.stringMatching(/sódio \(mg\): pelo menos 598,0.*máximo 10,0.*Azeite/)]);
+      expect(r.avisos).toEqual([]);
+    });
+
+    it('abaixo do máximo, o total fica em aberto: aviso com o parcial e os alimentos sem valor', () => {
+      const r = conferir(planoFicticioA(), so('sodio_mg', null, 2000));
+      expect(r.erros).toEqual([]);
+      expect(r.avisos).toEqual([expect.stringMatching(/sódio \(mg\): não calculado \(pelo menos 598,0; sem valor na tabela: Azeite/)]);
+    });
+
+    it('mínimo já atingido e sem máximo: dentro, sem aviso nem erro', () => {
+      expect(conferir(planoFicticioA(), so('fibra_g', 10, null))).toEqual({ erros: [], avisos: [] });
+    });
+
+    it('mínimo ainda não atingido: aviso com o parcial, sem erro', () => {
+      const r = conferir(planoFicticioA(), so('fibra_g', 1000, null));
+      expect(r.erros).toEqual([]);
+      expect(r.avisos[0]).toMatch(/fibra \(g\): não calculado \(pelo menos 16,5; sem valor na tabela: .*Frango, peito/);
+    });
+
+    it('nenhum alimento com o dado: aviso sem número', () => {
+      // plano B não usa leite da USDA; a TACO não tem gordura saturada
+      const r = conferir(planoFicticioB(), so('gordura_saturada_pct', null, 0));
+      expect(r.erros).toEqual([]);
+      expect(r.avisos[0]).toMatch(/gordura saturada.*não calculado \(sem valor na tabela: Pão, trigo, francês/);
+      expect(r.avisos[0]).not.toContain('pelo menos');
+    });
   });
 
   it('formato: campo desconhecido, lista fechada, ficha de outro tipo e medida que não existe são erros', () => {
@@ -195,6 +218,21 @@ describe('folha de revisão', () => {
     for (const t of ['Café da manhã', 'Pão, trigo, francês', '50 g', 'Salmão', 'dentro', 'não calculado', 'açúcar (fictício)', 'Glúten', 'Fonte fictícia', 'ficticio-teste-a', hashDoConteudo(p), 'FoodData Central']) {
       expect(html).toContain(t);
     }
+  });
+
+  it('mostra o parcial e avisa que o sódio não inclui o sal de preparo, com o texto do sal ao lado', () => {
+    const html = htmlDoPlano(planoFicticioA(), fichaFicticia(), base);
+    expect(html).toContain('pelo menos 598,0');
+    expect(html).toContain('O sódio dos alimentos não inclui o sal de preparo. Sal de preparo: Texto fictício de teste.');
+  });
+
+  it('lista os alergênicos mapeados de cada alimento, principal ou substituição, e "nenhum" quando não há', () => {
+    const html = htmlDoPlano(planoFicticioA(), fichaFicticia(), base);
+    const secao = html.slice(html.indexOf('Alergênicos por alimento'), html.indexOf('<h2>Orientações'));
+    expect(secao).toContain('<td>Pão, trigo, francês</td><td>Glúten</td>');
+    expect(secao).toContain('<td>Salmão, sem pele, fresco, grelhado</td><td>Peixe</td>');
+    expect(secao).toContain('<td>Banana, prata, crua</td><td>nenhum</td>');
+    expect(secao.match(/Arroz, tipo 1, cozido/g)).toHaveLength(1);
   });
 
   it('ficha: critérios e hash, escapados', () => {

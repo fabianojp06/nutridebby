@@ -31,9 +31,16 @@ export function htmlDoPlano(p: PlanoConteudo, ficha: FichaDeCriterios, base: Bas
   const criterios = avaliarCriterios(p, ficha, base).map((c) => [
     NOME_DO_CRITERIO[c.nutriente],
     faixaTexto(c),
-    c.valor === null ? '—' : gTexto(c.valor),
-    c.situacao === 'nao_calculado' ? `não calculado (sem valor: ${c.semValor.join('; ')})` : c.situacao,
+    c.valor !== null ? gTexto(c.valor) : c.parcial !== null ? `pelo menos ${gTexto(c.parcial)}` : '—',
+    `${c.situacao === 'nao_calculado' ? 'não calculado' : c.situacao}${c.semValor.length ? ` (sem valor: ${c.semValor.join('; ')})` : ''}`,
   ]);
+  // cada alimento uma vez, principal ou substituição, para a nutricionista conferir o mapa de alergênicos
+  const chaves = new Set(p.refeicoes.flatMap((r) => r.itens.flatMap((i) => [i, ...i.substituicoes].map((x) => chaveDoAlimento(x.alimento)))));
+  const alergenicos = [...chaves].map((c) => {
+    const a = base.get(c);
+    const doMapa = a?.alergenicos;
+    return [a?.nome ?? `alimento desconhecido (${c})`, !doMapa ? 'sem mapa' : doMapa.map((x) => ROTULOS.alergenico[x]).join(', ') || 'nenhum'];
+  });
   return pagina(
     p.titulo,
     [
@@ -53,10 +60,13 @@ export function htmlDoPlano(p: PlanoConteudo, ficha: FichaDeCriterios, base: Bas
         tabela(['Energia', 'Proteína', 'Carboidrato', 'Gordura', 'Fibra*'], [[`${kcalTexto(t.kcal)} kcal`, `${gTexto(t.proteinaG)} g`, `${gTexto(t.carboidratoG)} g`, `${gTexto(t.lipidioG)} g`, `${gTexto(t.fibraG)} g`]]) +
           '<p>* Alimento sem valor de fibra na tabela fica fora da soma.</p>',
       ),
-      secao('Critérios', tabela(['Critério', 'Faixa', 'Calculado', 'Situação'], criterios)),
+      secao(
+        'Critérios',
+        `${tabela(['Critério', 'Faixa', 'Calculado', 'Situação'], criterios)}<p>O sódio dos alimentos não inclui o sal de preparo. Sal de preparo: ${esc(ficha.salDePreparo)}</p>`,
+      ),
       secao('Não calculados pelo sistema', lista(ficha.naoCalculados)),
-      secao('Sal de preparo', `<p>${esc(ficha.salDePreparo)}</p>`),
       secao('Contém', lista(p.contem.map((x) => ROTULOS.alergenico[x] ?? x), 'Nenhum dos alergênicos da lista.')),
+      secao('Alergênicos por alimento', tabela(['Alimento', 'Alergênicos mapeados'], alergenicos)),
       secao('Orientações', `<p style="white-space:pre-wrap">${esc(p.orientacoes)}</p>`),
       secao('Fontes', lista([...p.fontes, FONTES.taco.citacao, ...(usaUsda ? [FONTES.usda.citacao] : [])])),
       assinatura(p),

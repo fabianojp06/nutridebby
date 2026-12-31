@@ -44,7 +44,8 @@ const itemCalculo = (i: Porcao, base: BaseDeAlimentos): ItemCalculo[] => {
 export const totaisDoPlano = (p: PlanoConteudo, base: BaseDeAlimentos): Nutrientes =>
   totalDoDia(p.refeicoes.map((r) => ({ itens: r.itens.flatMap((i) => itemCalculo(i, base)) })));
 
-export type CriterioAvaliado = Criterio & { valor: number | null; situacao: 'dentro' | 'fora' | 'nao_calculado'; semValor: string[] };
+/** `valor` só com todos os alimentos preenchidos; `parcial` é o mínimo garantido quando algum está vazio. */
+export type CriterioAvaliado = Criterio & { valor: number | null; parcial: number | null; situacao: 'dentro' | 'fora' | 'nao_calculado'; semValor: string[] };
 
 const POR_CEM: Record<NutrienteDeCriterio, (a: AlimentoDaBase) => number | null> = {
   proteina_pct: (a) => porCemDaBiblioteca(a).proteinaG,
@@ -55,29 +56,41 @@ const POR_CEM: Record<NutrienteDeCriterio, (a: AlimentoDaBase) => number | null>
   gordura_saturada_pct: (a) => a.micros.gordura_saturada_g,
 };
 
-/** Um alimento principal sem o valor deixa o critério como não calculado: vazio nunca conta como zero. */
+/** Nestes, a soma do que tem valor só pode crescer. Macro vazio é erro do alimento. */
+const COM_PARCIAL: NutrienteDeCriterio[] = ['fibra_g', 'sodio_mg', 'gordura_saturada_pct'];
+
+/** Vazio nunca conta como zero: a soma dos preenchidos é um mínimo, que decide só o que não pode mais mudar. */
 export function avaliarCriterios(p: PlanoConteudo, ficha: FichaDeCriterios, base: BaseDeAlimentos): CriterioAvaliado[] {
   const total = totaisDoPlano(p, base);
   const macros = distribuicaoMacros(total, null);
   return ficha.criterios.map((c) => {
     const semValor = new Set<string>();
+    let comValor = 0;
     let soma = 0;
     for (const i of principais(p)) {
       const a = base.get(chaveDoAlimento(i.alimento));
       const v = a ? POR_CEM[c.nutriente](a) : null;
       if (v === null) semValor.add(a?.nome ?? chaveDoAlimento(i.alimento));
-      else soma += (v * i.gramas) / 100;
+      else {
+        comValor++;
+        soma += (v * i.gramas) / 100;
+      }
     }
-    let valor: number | null = null;
-    if (!semValor.size) {
-      if (c.nutriente === 'proteina_pct') valor = macros.proteina.pctVet;
-      else if (c.nutriente === 'carboidrato_pct') valor = macros.carboidrato.pctVet;
-      else if (c.nutriente === 'lipidio_pct') valor = macros.lipidio.pctVet;
-      else if (c.nutriente === 'gordura_saturada_pct') valor = total.kcal > 0 ? arredondar(((soma * 9) / total.kcal) * 100, 6) : null;
-      else valor = arredondar(soma, 6);
-    }
-    const situacao = valor === null ? 'nao_calculado' : (c.min !== null && valor < c.min) || (c.max !== null && valor > c.max) ? 'fora' : 'dentro';
-    return { ...c, valor, situacao, semValor: [...semValor] };
+    let somado: number | null = null;
+    if (c.nutriente === 'proteina_pct') somado = macros.proteina.pctVet;
+    else if (c.nutriente === 'carboidrato_pct') somado = macros.carboidrato.pctVet;
+    else if (c.nutriente === 'lipidio_pct') somado = macros.lipidio.pctVet;
+    else if (c.nutriente === 'gordura_saturada_pct') somado = total.kcal > 0 ? arredondar(((soma * 9) / total.kcal) * 100, 6) : null;
+    else somado = arredondar(soma, 6);
+
+    const valor = semValor.size ? null : somado;
+    const parcial = semValor.size && comValor && COM_PARCIAL.includes(c.nutriente) ? somado : null;
+    const acima = (n: number) => c.max !== null && n > c.max;
+    let situacao: CriterioAvaliado['situacao'] = 'nao_calculado';
+    if (valor !== null) situacao = acima(valor) || (c.min !== null && valor < c.min) ? 'fora' : 'dentro';
+    else if (parcial !== null && acima(parcial)) situacao = 'fora';
+    else if (parcial !== null && c.max === null && (c.min === null || parcial >= c.min)) situacao = 'dentro';
+    return { ...c, valor, parcial, situacao, semValor: [...semValor] };
   });
 }
 
@@ -159,8 +172,12 @@ export function conferirPlano(p: PlanoConteudo, ficha: FichaDeCriterios, base: B
   }
 
   for (const c of avaliarCriterios(p, ficha, base)) {
-    if (c.situacao === 'nao_calculado') avisos.push(`${NOME_DO_CRITERIO[c.nutriente]}: não calculado (sem valor na tabela: ${c.semValor.join('; ')})`);
-    else if (c.situacao === 'fora') erros.add(`${NOME_DO_CRITERIO[c.nutriente]}: ${um(c.valor!)} fora do critério (${faixaTexto(c)})`);
+    const nome = NOME_DO_CRITERIO[c.nutriente];
+    const sem = `sem valor na tabela: ${c.semValor.join('; ')}`;
+    const parcial = c.parcial === null ? '' : `pelo menos ${um(c.parcial)}`;
+    if (c.situacao === 'nao_calculado') avisos.push(`${nome}: não calculado (${parcial ? `${parcial}; ` : ''}${sem})`);
+    else if (c.situacao === 'fora' && c.valor !== null) erros.add(`${nome}: ${um(c.valor)} fora do critério (${faixaTexto(c)})`);
+    else if (c.situacao === 'fora') erros.add(`${nome}: ${parcial}, acima do critério (${faixaTexto(c)}); ${sem}`);
   }
   return { erros: [...erros], avisos };
 }
