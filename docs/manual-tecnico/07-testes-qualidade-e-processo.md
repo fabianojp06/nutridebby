@@ -1554,7 +1554,7 @@ Comando do PR 2 (o E2E de `formularios.spec.ts` precisa do worker do E2E rodando
 | `src/modules/biblioteca/sem-ia.test.ts` | Pelo grafo de imports, `src/modules/biblioteca/**` não alcança a fila nem o cliente da IA |
 | `test/destino-do-seed.test.ts` | A trava do seed do E2E |
 | `src/db/biblioteca-nutrideby.test.ts` | Privilégios, gatilho do contador e restrições |
-| `e2e/biblioteca.spec.ts` | Busca, prévia e volta com filtros; cópia para modelos; uso no paciente, rascunho existente, publicação e selo no portal; refeição salva que marca outro paciente; recepção sem acesso; 360 px e axe nos dois temas (IPs 10.9.44.x, contas `E2E_NUTRI_BIBLIOTECA` e `E2E_ADMIN_BIBLIOTECA`) |
+| `e2e/biblioteca.spec.ts` | Busca, prévia e volta com filtros; foco e quantidade anunciada em "Limpar filtros"; id (nunca o código) na URL do paciente; cópia para modelos; uso no paciente, rascunho existente, publicação e selo no portal; refeição salva que marca outro paciente; recepção sem acesso; 360 px e axe nos dois temas (IPs 10.9.44.x, contas `E2E_NUTRI_BIBLIOTECA` e `E2E_ADMIN_BIBLIOTECA`) |
 
 O conteúdo de teste é **fictício** (`test/biblioteca.ts`), nunca o de `conteudo/biblioteca/`. A semente
 (`scripts/e2e-seed.ts`) o carrega pelo dono do banco (`DATABASE_URL_MIGRATOR`; a trava do seed está em "Dados do E2E"),

@@ -3317,9 +3317,13 @@ banco e não saem em tela nenhuma.
 | `alergias.ts` | `alergiasRegistradas`: respostas não vazias de anamneses e questionários que falem de alergia ou intolerância, com origem e data; leitura auditada. O sistema não compara alergias; sem resposta, a tela nunca diz "sem alergias" |
 | `usar.ts` | `usarNoPaciente` (rascunho; meta = a do último cálculo ou vazia, nunca a do plano; um rascunho por paciente; paciente bloqueado não) e `copiarParaModelos` (modelo sem meta); o uso é contado na mesma transação |
 | `totais.ts` | Somas por plano para o admin |
-| `/painel/planos/biblioteca[/codigo]` | Abas "Biblioteca NutriDeby" e "Meus modelos"; busca por GET (só termos e opções); prévia; "Copiar para meus modelos" |
-| `/painel/pacientes/[id]/plano-alimentar/biblioteca[/codigo]` | "Usar plano da biblioteca"; o filtro é **no navegador**, sem URL (ao lado do id do paciente, a condição seria dado de saúde no log de acesso); respostas de alergia; "Usar neste paciente" ou "Continuar o rascunho" |
+| `/painel/planos/biblioteca[/codigo]` | Abas "Biblioteca NutriDeby" e "Meus modelos"; busca por GET (só termos e opções); Objetivo, Condição, Padrão e Energia só oferecem o que algum plano no ar tem; a quantidade de resultados fica numa região de status fixa; prévia com o aviso de adaptar; "Copiar para meus modelos" |
+| `/painel/pacientes/[id]/plano-alimentar/biblioteca[/bibliotecaId]` | "Usar plano da biblioteca"; o filtro é **no navegador**, sem URL (ao lado do id do paciente, a condição seria dado de saúde no log de acesso); a prévia leva o **id** (uuid) do plano da biblioteca, nunca o código, que diz a condição (`lerDaBiblioteca` com `{ id }`; código ou id inválido → não encontrado); aviso de adaptar; respostas de alergia; "Usar neste paciente" ou "Continuar o rascunho" |
 | `/admin/biblioteca` | "Em pacientes" e "Em modelos" por plano, sem consultório, usuária ou paciente |
+
+O aviso "Este plano é um ponto de partida: adapte ao paciente antes de publicar." (`MSG_BIBLIOTECA.adaptar`, spec §3) é
+texto fixo da interface: aparece nas duas prévias, junto das ações, e na linha de origem do editor do plano do paciente
+enquanto é rascunho. Não vai ao plano, ao app nem ao PDF. As `orientacoes` dos planos são copiadas e chegam ao paciente.
 
 A cópia é independente (mudar ou retirar o plano não a altera), guarda `biblioteca_plano_id` e `biblioteca_versao`, que o
 editor da nutricionista mostra ("Criado a partir da Biblioteca NutriDeby (versão N)") e o app e o PDF não. O plano de

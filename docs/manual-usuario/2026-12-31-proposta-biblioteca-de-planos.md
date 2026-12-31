@@ -11,9 +11,11 @@ Planos alimentares prontos, preparados com apoio de inteligência artificial e r
 "Biblioteca NutriDeby"; os seus modelos continuam em "Meus modelos".
 
 1. **Buscar.** Digite parte do título ou da descrição (não precisa de acento) e, se quiser, escolha "Objetivo", "Condição",
-   "Padrão" e "Energia". Clique em **Filtrar**; **Limpar filtros** volta à lista inteira. Os mais usados aparecem primeiro.
+   "Padrão" e "Energia". Clique em **Filtrar**; **Limpar filtros** volta à lista inteira. Os mais usados aparecem primeiro. Cada campo só oferece o que
+   algum plano da biblioteca tem.
 2. **Ver prévia.** Mostra as refeições, as quantidades, as substituições, a energia e os macronutrientes, o que o plano
-   "Contém", as orientações e as fontes. Ver a prévia não cria nada.
+   "Contém", as orientações e as fontes, e lembra: "Este plano é um ponto de partida: adapte ao paciente antes de
+   publicar." Ver a prévia não cria nada.
 3. **Copiar para meus modelos.** Cria um modelo seu, que você edita à vontade. A meta de calorias vem em branco.
 
 ## Ficha do paciente › Plano alimentar › "Usar plano da biblioteca"
@@ -23,7 +25,8 @@ Planos alimentares prontos, preparados com apoio de inteligência artificial e r
 2. Na prévia, confira **"Alergias e intolerâncias"**: aparecem as respostas da anamnese e dos questionários que falam do
    assunto, com a data. **O sistema não compara alergias com o plano.** Se não houver resposta, confirme com o paciente.
 3. Clique em **Usar neste paciente**. Nasce um rascunho, que só chega ao app depois que você publicar. Ajuste tudo o que for
-   preciso antes.
+   preciso antes: enquanto é rascunho, o editor repete "Este plano é um ponto de partida: adapte ao paciente antes de
+   publicar." As orientações do plano vão para o paciente; revise-as também.
 4. Se o paciente já tem um rascunho, a tela avisa e oferece **Continuar o rascunho**. Paciente bloqueado só pode ser consultado.
 
 ## Selo de inteligência artificial
