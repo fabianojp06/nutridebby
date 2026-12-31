@@ -488,8 +488,13 @@
             "fonte": "taco",
             "ref": 594
           },
-          "gramas": 10,
-          "medida": null,
+          "gramas": 9,
+          "medida": {
+            "nome": "colher de sobremesa",
+            "plural": "colheres de sobremesa",
+            "gramas": 3,
+            "qtd": 3
+          },
           "substituicoes": [
             {
               "alimento": {

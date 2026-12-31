@@ -139,8 +139,13 @@
             "fonte": "taco",
             "ref": 594
           },
-          "gramas": 10,
-          "medida": null,
+          "gramas": 9,
+          "medida": {
+            "nome": "colher de sobremesa",
+            "plural": "colheres de sobremesa",
+            "gramas": 3,
+            "qtd": 3
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -689,8 +694,13 @@
             "fonte": "taco",
             "ref": 157
           },
-          "gramas": 80,
-          "medida": null,
+          "gramas": 75,
+          "medida": {
+            "nome": "fatia média",
+            "plural": "fatias médias",
+            "gramas": 15,
+            "qtd": 5
+          },
           "substituicoes": []
         },
         {

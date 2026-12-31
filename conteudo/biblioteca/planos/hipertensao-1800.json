@@ -65,7 +65,12 @@
             "ref": 52
           },
           "gramas": 50,
-          "medida": null,
+          "medida": {
+            "nome": "fatia",
+            "plural": "fatias",
+            "gramas": 25,
+            "qtd": 2
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -403,10 +408,10 @@
           },
           "gramas": 12,
           "medida": {
-            "nome": "colher de chá",
-            "plural": "colheres de chá",
-            "gramas": 2,
-            "qtd": 6
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1.5
           },
           "substituicoes": [
             {
@@ -416,10 +421,10 @@
               },
               "gramas": 12,
               "medida": {
-                "nome": "colher de chá",
-                "plural": "colheres de chá",
-                "gramas": 2,
-                "qtd": 6
+                "nome": "colher de sopa",
+                "plural": "colheres de sopa",
+                "gramas": 8,
+                "qtd": 1.5
               }
             }
           ]
@@ -615,8 +620,13 @@
             "fonte": "taco",
             "ref": 70
           },
-          "gramas": 100,
-          "medida": null,
+          "gramas": 90,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 30,
+            "qtd": 3
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -661,12 +671,12 @@
             "fonte": "taco",
             "ref": 260
           },
-          "gramas": 11,
+          "gramas": 12,
           "medida": {
-            "nome": "colher de chá",
-            "plural": "colheres de chá",
-            "gramas": 2,
-            "qtd": 5.5
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1.5
           },
           "substituicoes": [
             {
@@ -674,12 +684,12 @@
                 "fonte": "taco",
                 "ref": 268
               },
-              "gramas": 11,
+              "gramas": 12,
               "medida": {
-                "nome": "colher de chá",
-                "plural": "colheres de chá",
-                "gramas": 2,
-                "qtd": 5.5
+                "nome": "colher de sopa",
+                "plural": "colheres de sopa",
+                "gramas": 8,
+                "qtd": 1.5
               }
             }
           ]

@@ -564,7 +564,12 @@
             "ref": 72
           },
           "gramas": 120,
-          "medida": null,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 30,
+            "qtd": 4
+          },
           "substituicoes": [
             {
               "alimento": {

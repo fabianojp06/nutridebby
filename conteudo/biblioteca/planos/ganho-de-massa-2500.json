@@ -168,8 +168,13 @@
             "fonte": "taco",
             "ref": 449
           },
-          "gramas": 170,
-          "medida": null,
+          "gramas": 150,
+          "medida": {
+            "nome": "unidade",
+            "plural": "unidades",
+            "gramas": 200,
+            "qtd": 0.75
+          },
           "substituicoes": [
             {
               "alimento": {
@@ -385,10 +390,10 @@
           },
           "gramas": 12,
           "medida": {
-            "nome": "colher de ch\u00e1",
-            "plural": "colheres de ch\u00e1",
-            "gramas": 2,
-            "qtd": 6
+            "nome": "colher de sopa",
+            "plural": "colheres de sopa",
+            "gramas": 8,
+            "qtd": 1.5
           },
           "substituicoes": [
             {

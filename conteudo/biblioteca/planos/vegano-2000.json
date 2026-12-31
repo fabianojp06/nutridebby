@@ -385,8 +385,13 @@
             "fonte": "taco",
             "ref": 157
           },
-          "gramas": 80,
-          "medida": null,
+          "gramas": 75,
+          "medida": {
+            "nome": "fatia média",
+            "plural": "fatias médias",
+            "gramas": 15,
+            "qtd": 5
+          },
           "substituicoes": []
         },
         {
@@ -640,7 +645,12 @@
                 "ref": 72
               },
               "gramas": 120,
-              "medida": null
+              "medida": {
+                "nome": "colher de sopa cheia",
+                "plural": "colheres de sopa cheias",
+                "gramas": 30,
+                "qtd": 4
+              }
             }
           ]
         },
