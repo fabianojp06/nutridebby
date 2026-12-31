@@ -578,7 +578,7 @@ test('tela nova: menu fecha com Esc e devolve o foco, uma refeição por vez no 
   await nutri.getByRole('button', { name: 'Ver como paciente' }).click();
   const previa = nutri.getByRole('dialog', { name: 'Como o paciente vê' });
   await expect(previa.getByText('1 unidade (50 g)', { exact: true })).toBeVisible();
-  await expect(previa.getByText(/ou Tapioca, com manteiga, 40 g/)).toBeVisible();
+  await expect(previa.getByText(/ou tapioca, com manteiga, 40 g/)).toBeVisible();
   await expect(previa.getByText(/kcal/)).toHaveCount(0);
   await previa.getByRole('button', { name: 'Fechar' }).click();
 
