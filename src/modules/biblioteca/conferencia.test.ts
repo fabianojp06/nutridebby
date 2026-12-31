@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { idTaco } from '@/modules/alimentos/taco';
+import { idUsda } from '@/modules/alimentos/usda';
+import { aprovar, baseDeTeste, fichaFicticia, item, lerTextosDaBase, planoFicticioA, planoFicticioB, taco, usda } from '../../../test/biblioteca';
+import { montarBase } from './base';
+import { aprovacaoValida, conferirPlano, hashDoConteudo, sqlSeedBiblioteca } from './conferencia';
+import type { FichaDeCriterios, PlanoConteudo } from './ficha';
+import { htmlDaFicha, htmlDoPlano } from './folha';
+
+const base = baseDeTeste();
+const conferir = (p: PlanoConteudo, ficha: FichaDeCriterios = fichaFicticia()) => conferirPlano(p, ficha, base);
+const erros = (p: PlanoConteudo, ficha?: FichaDeCriterios) => conferir(p, ficha).erros.join('\n');
+const com = (mudar: (p: PlanoConteudo) => void, p = planoFicticioA()) => {
+  mudar(p);
+  return p;
+};
+/** Primeiro item do almoço: trocar o alimento principal, sem substituição. */
+const noAlmoco = (alimento: ReturnType<typeof taco>) => com((p) => p.refeicoes[2].itens.push(item(alimento)));
+
+describe('conferirPlano', () => {
+  it('os dois planos fictícios passam sem erro', () => {
+    expect(conferir(planoFicticioA()).erros).toEqual([]);
+    expect(conferir(planoFicticioB()).erros).toEqual([]);
+  });
+
+  it('energia: 5,0% da referência passa; 5,1% é erro com os dois valores; substituições não contam', () => {
+    const comPao = (ultimo: number) =>
+      com((p) => {
+        p.contem = ['gluten'];
+        p.energiaKcal = 2000;
+        p.refeicoes = p.refeicoes.map((r, i) => ({ ...r, itens: [item(taco(53, i === 4 ? ultimo : 140), taco(53, 140))] }));
+      });
+    // 4 × 140 g + 140 g de pão (300 kcal/100 g) = 2.100 kcal
+    expect(erros(comPao(140))).not.toContain('Energia');
+    expect(erros(comPao(140.67))).toContain('Energia calculada de 2102 kcal está a 5,1% da referência de 2000 kcal');
+  });
+
+  it('leite da TACO sem kcal é erro; o da USDA passa; qualquer outro da USDA é erro', () => {
+    expect(erros(noAlmoco(taco(458, 100)))).toContain('sem kcal');
+    expect(erros(noAlmoco(usda(171269, 20)))).not.toContain('USDA');
+    expect(erros(noAlmoco(usda(167516, 20)))).toContain('usda:167516');
+    expect(erros(noAlmoco(taco(9999, 20)))).toContain('taco:9999');
+  });
+
+  it('óleo com proteína vazia conta zero; macro vazio em outro alimento é erro', () => {
+    const oleo = com((p) => {
+      p.contem.push('soja');
+      p.refeicoes[2].itens.push(item(taco(272, 2)));
+    });
+    expect(conferir(oleo).erros).toEqual([]);
+    const comAguardente = montarBase({ ...lerTextosDaBase(), alergenicos: { ...lerTextosDaBase().alergenicos, 'taco:472': [] } });
+    expect(conferirPlano(noAlmoco(taco(472, 5)), fichaFicticia(), comAguardente).erros.join('\n')).toMatch(/Cana, aguardente 1.*sem proteína, carboidrato, gordura/);
+  });
+
+  it('"contém" tem que bater com itens e substituições', () => {
+    // o peixe só está numa substituição
+    expect(erros(com((p) => (p.contem = ['leite', 'gluten', 'ovo'])))).toContain('falta "peixe"');
+    expect(erros(com((p) => p.contem.push('amendoim')))).toContain('"amendoim" sem alimento');
+  });
+
+  it('padrão alimentar recusa alimento incompatível', () => {
+    const a = (padrao: PlanoConteudo['padrao']) => erros(com((p) => (p.padrao = padrao)));
+    expect(a('sem_lactose')).toMatch(/sem lactose.*Leite/i);
+    expect(a('sem_gluten')).toMatch(/sem glúten.*Pão/i);
+    expect(a('vegetariano')).toMatch(/vegetariano.*Frango/i);
+    expect(a('vegetariano')).toMatch(/vegetariano.*Salmão/i);
+    expect(a('vegetariano')).not.toMatch(/vegetariano.*(Ovo|Queijo)/i);
+    expect(a('vegano')).toMatch(/vegano.*Ovo/i);
+    expect(a('vegano')).toMatch(/vegano.*Leite/i);
+    const comMel = com((p) => p.refeicoes[1].itens.push(item(taco(507, 10))), planoFicticioB());
+    expect(erros(comMel)).toMatch(/vegano.*Mel/);
+  });
+
+  it('prato preparado com carne, fora do grupo de carnes, não entra em vegetariano', () => {
+    const b = montarBase({ ...lerTextosDaBase(), alergenicos: { ...lerTextosDaBase().alergenicos, 'taco:540': [] } });
+    const p = com((x) => x.refeicoes[1].itens.push(item(taco(540, 50))), planoFicticioB());
+    expect(conferirPlano(p, fichaFicticia(), b).erros.join('\n')).toMatch(/vegano.*Feijoada/);
+  });
+
+  it('alimento ausente do mapa de alergênicos é erro', () => {
+    expect(erros(noAlmoco(taco(4, 10)))).toContain('alergenicos.json');
+  });
+
+  it('grupo da TACO completa o mapa: leite marcado como "não contém" continua leite', () => {
+    const b = montarBase({ ...lerTextosDaBase(), alergenicos: { ...lerTextosDaBase().alergenicos, 'taco:461': [] } });
+    expect(b.get('taco:461')?.alergenicos).toEqual(['leite']);
+  });
+
+  it('5 ou 6 refeições, com substituição em cada uma', () => {
+    expect(erros(com((p) => p.refeicoes.pop()))).toContain('5 ou 6 refeições');
+    expect(erros(com((p) => p.refeicoes.push(p.refeicoes[1], p.refeicoes[1])))).toContain('5 ou 6 refeições');
+    expect(erros(com((p) => (p.refeicoes[1].itens[0].substituicoes = [])))).toContain('Lanche da manhã: sem substituição');
+  });
+
+  it('substituição fora da diferença máxima da ficha é erro', () => {
+    const p = com((x) => (x.refeicoes[1].itens[0].substituicoes = [taco(179, 130)]));
+    expect(erros(p)).toMatch(/Lanche da manhã.*Banana, nanica.*22,0%/);
+    expect(erros(p, { ...fichaFicticia(), difMaxSubstituicaoPct: 25 })).not.toContain('Banana');
+  });
+
+  it('critério calculável fora da faixa é erro', () => {
+    const ficha = { ...fichaFicticia(), criterios: [{ nutriente: 'sodio_mg' as const, min: null, max: 10 }] };
+    // sem o azeite (a TACO não traz o sódio dele), o sódio dos dois planos é calculável
+    const semAzeite = com((x) => x.refeicoes[2].itens.pop());
+    expect(erros(semAzeite, ficha)).toMatch(/sódio \(mg\): .* fora do critério \(máximo 10,0\)/);
+  });
+
+  it('nutriente vazio na tabela vira aviso com o nome do alimento, sem erro e sem contar zero', () => {
+    const ficha = {
+      ...fichaFicticia(),
+      criterios: [
+        { nutriente: 'fibra_g' as const, min: 1000, max: null },
+        { nutriente: 'gordura_saturada_pct' as const, min: null, max: 0 },
+      ],
+    };
+    const r = conferir(planoFicticioA(), ficha);
+    expect(r.erros).toEqual([]);
+    expect(r.avisos[0]).toMatch(/fibra.*não calculado.*Frango, peito/);
+    expect(r.avisos[1]).toMatch(/gordura saturada.*não calculado.*Pão, trigo, francês/);
+  });
+
+  it('formato: campo desconhecido, lista fechada, ficha de outro tipo e medida que não existe são erros', () => {
+    expect(erros({ ...planoFicticioA(), extra: 1 } as PlanoConteudo)).toContain('extra');
+    expect(erros(com((p) => (p.padrao = 'carnivoro' as PlanoConteudo['padrao'])))).toContain('padrao');
+    expect(erros(planoFicticioA(), fichaFicticia('outro'))).toContain('ficha');
+    expect(erros(com((p) => (p.refeicoes[2].itens[0].medida = { nome: 'balde', plural: 'baldes', gramas: 150, qtd: 1 })))).toContain('medida');
+  });
+
+  it('medida do IBGE com os gramas certos passa', () => {
+    const [m] = base.get('taco:3')!.medidas;
+    const p = com((x) => {
+      x.refeicoes[2].itens[0].medida = { ...m, qtd: 6 };
+      x.refeicoes[2].itens[0].gramas = m.gramas * 6;
+    });
+    expect(erros(p)).not.toContain('medida');
+  });
+});
+
+describe('aprovação', () => {
+  it('cai quando o conteúdo muda, não quando muda só a ordem das chaves', () => {
+    const p = aprovar(planoFicticioA());
+    expect(aprovacaoValida(p)).toBe(true);
+    const reordenado = Object.fromEntries(Object.entries(p).reverse()) as PlanoConteudo;
+    expect(aprovacaoValida(reordenado)).toBe(true);
+    expect(hashDoConteudo(reordenado)).toBe(hashDoConteudo(p));
+    p.refeicoes[0].itens[0].gramas += 1;
+    expect(aprovacaoValida(p)).toBe(false);
+    expect(() => sqlSeedBiblioteca([p])).toThrow('ficticio-teste-a');
+  });
+
+  it('sem aprovação, ou sem nome e CRN, não vale', () => {
+    expect(aprovacaoValida(planoFicticioA())).toBe(false);
+    const p = aprovar(planoFicticioA());
+    expect(aprovacaoValida({ ...p, aprovacao: { ...p.aprovacao!, crn: ' ' } })).toBe(false);
+    expect(() => sqlSeedBiblioteca([planoFicticioA()])).toThrow('ficticio-teste-a');
+  });
+});
+
+describe('sqlSeedBiblioteca', () => {
+  const planos = () => [aprovar(planoFicticioA()), aprovar(planoFicticioB())];
+
+  it('faz upsert por código, troca refeições e itens e é determinístico', () => {
+    const sql = sqlSeedBiblioteca(planos());
+    expect(sql).toBe(sqlSeedBiblioteca(planos().reverse()));
+    expect(sql).toContain('ON CONFLICT ("codigo") DO UPDATE SET');
+    expect(sql).not.toContain('"retirado_em"');
+    expect(sql.match(/DELETE FROM "biblioteca_itens"/g)).toHaveLength(2);
+    expect(sql.match(/DELETE FROM "biblioteca_refeicoes"/g)).toHaveLength(2);
+    expect(sql).toContain(idTaco(53));
+    expect(sql).toContain(idUsda(171265));
+    expect(sql).toContain('--> statement-breakpoint');
+    // nome e CRN de quem aprovou vão para a tabela; a substituição aponta para o principal
+    expect(sql).toContain("'Pessoa Fictícia de Teste'");
+  });
+
+  it('escapa aspas e recusa o marcador de instrução do migrator', () => {
+    const p = com((x) => (x.descricao = "Copo d'água'); DROP TABLE x; --"));
+    expect(sqlSeedBiblioteca([aprovar(p)])).toContain("'Copo d''água''); DROP TABLE x; --'");
+    const q = com((x) => (x.descricao = 'a\n--> statement-breakpoint\nb'));
+    expect(() => sqlSeedBiblioteca([aprovar(q)])).toThrow('ficticio-teste-a');
+  });
+
+  it('recusa código repetido', () => {
+    expect(() => sqlSeedBiblioteca([aprovar(planoFicticioA()), aprovar(planoFicticioA())])).toThrow('repetido');
+  });
+});
+
+describe('folha de revisão', () => {
+  it('mostra refeições, totais, critérios, não calculados, contém, fontes, código, versão e hash, com HTML escapado', () => {
+    const p = com((x) => (x.titulo = '<script>alert(1)</script>'));
+    const ficha = { ...fichaFicticia(), criterios: [...fichaFicticia().criterios, { nutriente: 'gordura_saturada_pct' as const, min: null, max: 10 }] };
+    const html = htmlDoPlano(p, ficha, base);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    for (const t of ['Café da manhã', 'Pão, trigo, francês', '50 g', 'Salmão', 'dentro', 'não calculado', 'açúcar (fictício)', 'Glúten', 'Fonte fictícia', 'ficticio-teste-a', hashDoConteudo(p), 'FoodData Central']) {
+      expect(html).toContain(t);
+    }
+  });
+
+  it('ficha: critérios e hash, escapados', () => {
+    const f = { ...fichaFicticia(), salDePreparo: '<b>sal</b>' };
+    const html = htmlDaFicha(f);
+    expect(html).toContain('&lt;b&gt;sal');
+    expect(html).toContain(hashDoConteudo(f));
+  });
+});
