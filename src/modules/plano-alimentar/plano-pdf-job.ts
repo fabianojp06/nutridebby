@@ -88,8 +88,8 @@ export async function gerarPdfDoPlano(data: DadosJobPdf, deps: DepsJobPdf): Prom
   const { db } = deps;
   const now = deps.now ?? new Date();
   const ctx: TenantContext = { tenantId: data.tenantId, role: 'worker' };
-  const marcarFalhou = () =>
-    withTenant(ctx, (tx) => tx.update(mealPlans).set({ pdfStatus: 'falhou', updatedAt: now }).where(and(eq(mealPlans.id, data.planId), eq(mealPlans.pdfStatus, 'pendente'))), db);
+  const marcarFalhou = (extra: { pdfRefazer?: null } = {}) =>
+    withTenant(ctx, (tx) => tx.update(mealPlans).set({ pdfStatus: 'falhou', updatedAt: now, ...extra }).where(and(eq(mealPlans.id, data.planId), eq(mealPlans.pdfStatus, 'pendente'))), db);
   if (!(await tenantEmUso(db, data.tenantId))) {
     await marcarFalhou();
     return 'ignorado';
@@ -126,7 +126,7 @@ export async function gerarPdfDoPlano(data: DadosJobPdf, deps: DepsJobPdf): Prom
   } catch (e) {
     if (e instanceof JaProntoError) return 'ignorado';
     if (e instanceof TitularComExclusaoError) {
-      await marcarFalhou();
+      await marcarFalhou({ pdfRefazer: null }); // BB-17: não se gera mais PDF dele, então não há o que refazer
       return 'ignorado';
     }
     if (e instanceof CotaEsgotadaError || deps.ultimaTentativa) {
@@ -217,6 +217,13 @@ export async function refazerPdfsDePlano(db: Db, deps: DepsRefazerPdf): Promise<
   return r;
 }
 
+/** Só o código (ENOSPC, 23514…) ou o tipo do erro: a mensagem poderia levar dado de paciente ao log. */
+function codigoDoErro(e: unknown): string {
+  const causa = e instanceof Error && e.cause ? e.cause : e;
+  const { code, name } = (causa ?? {}) as { code?: unknown; name?: unknown };
+  return typeof code === 'string' ? code : typeof name === 'string' ? name : 'desconhecido';
+}
+
 async function refazerUm({ tenantId, planId, patientId }: ARefazer, deps: DepsRefazerPdf & { db: Db }): Promise<'refeito' | 'ignorado' | 'falhou'> {
   const ctx: TenantContext = { tenantId, role: 'worker' };
   const desistir = () => withTenant(ctx, (tx) => tx.update(mealPlans).set({ pdfRefazer: null }).where(eq(mealPlans.id, planId)), deps.db);
@@ -264,10 +271,11 @@ async function refazerUm({ tenantId, planId, patientId }: ARefazer, deps: DepsRe
   } catch (e) {
     if (e instanceof JaProntoError) return 'ignorado'; // o plano mudou no meio: a próxima rodada vê como ficou
     if (e instanceof TitularComExclusaoError) {
-      await desistir();
+      // falhou ao limpar: a próxima rodada vê o bloqueio e limpa; os outros planos desta rodada seguem
+      await desistir().catch(() => logger.warn({ planId, tenantId }, 'PDF do plano a refazer não foi limpo'));
       return 'ignorado';
     }
-    logger.warn({ planId, tenantId, motivo: e instanceof CotaEsgotadaError ? 'cota' : 'erro' }, 'PDF do plano não refeito: o anterior continua');
+    logger.warn({ planId, tenantId, motivo: e instanceof CotaEsgotadaError ? 'cota' : 'erro', codigo: codigoDoErro(e) }, 'PDF do plano não refeito: o anterior continua');
     if (restam === 0) logger.warn({ planId, tenantId }, 'PDF do plano ficou sem o selo de IA: tentativas esgotadas');
     return 'falhou';
   }

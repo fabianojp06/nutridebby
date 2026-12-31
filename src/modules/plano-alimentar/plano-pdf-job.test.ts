@@ -515,7 +515,7 @@ describe('PDF antigo refeito com o selo de IA (BB-17; fila refazer-plano-pdf)', 
         expect(await linha(id)).toMatchObject({ pdf_refazer: restam, pdf_status: 'pronto', pdf_path: antigo });
       }
       const dados = { planId: id, tenantId: T.tenantId };
-      expect(aviso.mock.calls.filter(([, m]) => m === 'PDF do plano não refeito: o anterior continua')).toEqual(Array(3).fill([{ ...dados, motivo: 'erro' }, expect.any(String)]));
+      expect(aviso.mock.calls.filter(([, m]) => m === 'PDF do plano não refeito: o anterior continua')).toEqual(Array(3).fill([{ ...dados, motivo: 'erro', codigo: 'Error' }, expect.any(String)]));
       expect(aviso.mock.calls.filter(([, m]) => String(m).includes('tentativas esgotadas'))).toEqual([[dados, expect.any(String)]]);
       expect(await rodada([T], { renderizar: naoRenderiza })).toEqual({ refeitos: 0, falhas: 0 });
     } finally {
@@ -532,7 +532,7 @@ describe('PDF antigo refeito com o selo de IA (BB-17; fila refazer-plano-pdf)', 
     const aviso = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     try {
       expect(await rodada([T])).toEqual({ refeitos: 0, falhas: 1 });
-      expect(aviso).toHaveBeenCalledWith({ planId: id, tenantId: T.tenantId, motivo: 'cota' }, 'PDF do plano não refeito: o anterior continua');
+      expect(aviso).toHaveBeenCalledWith({ planId: id, tenantId: T.tenantId, motivo: 'cota', codigo: expect.any(String) }, 'PDF do plano não refeito: o anterior continua');
     } finally {
       aviso.mockRestore();
     }
@@ -604,6 +604,26 @@ describe('PDF antigo refeito com o selo de IA (BB-17; fila refazer-plano-pdf)', 
     expect((await linha(id)).pdf_refazer).toBe(3);
     expect(await job(T, id)).toBe('pronto');
     expect((await linha(id)).pdf_refazer).toBeNull();
+  });
+
+  it('pendente de paciente bloqueado antes da geração: vira "falhou" e não fica contado como "a refazer"', async () => {
+    const T = await novoTenant(app.db);
+    const { p, id } = await planoPublicado(T);
+    await owner.pool.query('update meal_plans set ia_origem_em = created_at, pdf_refazer = 3 where id = $1', [id]);
+    await withTenant(T.ctx, (tx) => tx.update(patients).set({ status: 'bloqueado' }).where(eq(patients.id, p.id)), app.db);
+    expect(await job(T, id)).toBe('ignorado');
+    expect(await linha(id)).toMatchObject({ pdf_status: 'falhou', pdf_refazer: null });
+  });
+
+  it('duas rodadas ao mesmo tempo: uma só troca vence, o plano aponta para um PDF que existe e não sobra arquivo', async () => {
+    const T = await novoTenant(app.db);
+    const { id, antigo } = await marcado(T);
+    const rs = await Promise.all([rodada([T]), rodada([T])]);
+    expect(rs.reduce((n, x) => n + x.refeitos, 0)).toBe(1);
+    const { pdf_path: novo, pdf_refazer } = await linha(id);
+    expect(novo).not.toBe(antigo);
+    expect(pdf_refazer).toBeNull();
+    expect(await arquivos(T)).toEqual([antigo, novo].sort());
   });
 
   it('limite por rodada no total dos consultórios, publicados antes de arquivados; um consultório com erro não para os outros', async () => {

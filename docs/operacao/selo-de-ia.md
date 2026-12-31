@@ -43,3 +43,7 @@ SELECT tenant_id,
 
 "Desistiram" = 3 tentativas sem sucesso (o log diz "tentativas esgotadas"); o PDF antigo, sem o selo, continua no ar. O plano
 em `falhou` com `faltam` se resolve em "Gerar o PDF de novo".
+
+O motivo de cada falha sai no log do worker ("PDF do plano não refeito"), com `motivo` e `codigo`. "Gerar o PDF de novo" não
+age nos que desistiram, porque o PDF deles está `pronto`: depois de resolver a causa (cota cheia, disco), tentar de novo pede
+uma migration nova que volte `pdf_refazer` a 3, com o OK do dono.
