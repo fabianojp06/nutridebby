@@ -108,16 +108,16 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/ia-nutri': (i) => `/painel/pacientes/${i.paciente}/ia-nutri`, // Plano 15 (US-170, US-175)
   '/painel/pacientes/[id]/plano-alimentar': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar`,
   '/painel/pacientes/[id]/plano-alimentar/[planId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/${i.plano}`, // o editor
-  // Biblioteca NutriDeby no paciente: como as de "Modelos de plano", sem plano no ar são "não encontrado"
+  // Biblioteca NutriDeby no paciente: a semente carrega os planos fictícios (BB-13)
   '/painel/pacientes/[id]/plano-alimentar/biblioteca': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca`,
-  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[codigo]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/nao-existe`,
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[codigo]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/ficticio-teste-a`,
   '/painel/pacientes/[id]/plano-alimentar/rascunho-ia': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/rascunho-ia`, // Plano 14B (US-121)
   '/painel/pacientes/[id]/privacidade': (i) => `/painel/pacientes/${i.paciente}/privacidade`,
   '/painel/pacientes/[id]/privacidade/termo-ia': (i) => `/painel/pacientes/${i.paciente}/privacidade/termo-ia`,
   '/painel/pacientes/[id]/resumo-ia': (i) => `/painel/pacientes/${i.paciente}/resumo-ia`, // Plano 14B (US-120)
-  // Biblioteca NutriDeby: sem plano no ar (o E2E não carrega conteúdo), as duas rotas são a página de "não encontrado"
+  // Biblioteca NutriDeby: a busca e a prévia de um plano fictício da semente
   '/painel/planos/biblioteca': () => '/painel/planos/biblioteca',
-  '/painel/planos/biblioteca/[codigo]': () => '/painel/planos/biblioteca/nao-existe',
+  '/painel/planos/biblioteca/[codigo]': () => '/painel/planos/biblioteca/ficticio-teste-a',
   '/painel/planos/modelos': () => '/painel/planos/modelos',
   '/painel/planos/modelos/[id]': (i) => `/painel/planos/modelos/${i.modeloPlano}`,
   '/painel/whatsapp': () => '/painel/whatsapp',

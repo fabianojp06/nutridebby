@@ -1,0 +1,229 @@
+import { expect, test, type Page } from '@playwright/test';
+import { violacoes } from './acessibilidade-painel';
+import { entrarComo, ESPERA_DO_SERVIDOR, excluirPelaTela } from './helpers';
+import { criarPacientePeloFormulario } from './pacientes-form';
+import { pacienteNoPortal } from './portal';
+
+/**
+ * Biblioteca NutriDeby (BB-13), de ponta a ponta, com os planos FICTÍCIOS da semente (test/biblioteca.ts): busca, prévia,
+ * cópia para os modelos, uso no paciente até o selo no portal, refeição salva que leva a marca de IA a outro paciente, recepção
+ * sem acesso, 360 px sem rolagem lateral e axe nos dois temas. IPs: bloco 10.9.44.x. Credenciais copiadas (importar o seed roda
+ * o seed).
+ */
+const NUTRI = { email: 'nutri-biblioteca-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+const ADMIN = { email: 'admin-biblioteca-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+const RECEPCAO = { email: 'recepcao-e2e@nutridebby.test', senha: 'Nutri2026segura' };
+const A = 'PLANO FICTÍCIO DE TESTE A (não usar)';
+const B = 'PLANO FICTÍCIO DE TESTE B (não usar)';
+const C = 'PLANO FICTÍCIO DE TESTE C (não usar)';
+const BIBLIOTECA = '/painel/planos/biblioteca';
+const ORIGEM = 'Criado a partir da Biblioteca NutriDeby (versão 1)';
+const MARCA_IA = 'Criado com apoio de IA';
+const SELO = 'Elaborado com apoio de IA e revisado pela nutricionista';
+
+test.describe.configure({ mode: 'serial' });
+
+const sufixo = Date.now().toString(36);
+const MINHA = `Café da biblioteca ${sufixo}`;
+let nutri: Page;
+let paciente: Awaited<ReturnType<typeof pacienteNoPortal>> | undefined;
+let outro = '';
+let minha = '';
+let modelo = '';
+
+const titulos = (p: Page) => p.getByRole('heading', { name: /^PLANO FICTÍCIO DE TESTE / });
+const previaDe = (p: Page, titulo: string) => p.getByRole('link', { name: new RegExp(`^Ver prévia de ${titulo.replace(/[()]/g, '\\$&')}, `) });
+const salvo = (p: Page) => expect(p.getByRole('status').filter({ hasText: /^Salvo/ })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+const semRolagemLateral = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test.beforeAll(async ({ browser }) => {
+  nutri = await entrarComo(browser, NUTRI.email, NUTRI.senha, '10.9.44.1');
+  await expect(nutri).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
+});
+
+test.afterAll(async () => {
+  // a minha refeição e o modelo saem pela tela (o consultório do E2E tem limite e o banco é reaproveitado)
+  try {
+    if (minha) await excluirPelaTela(nutri, minha, /\/painel\/planos\/refeicoes$/);
+    if (modelo) {
+      await nutri.goto(modelo);
+      nutri.once('dialog', (d) => void d.accept());
+      await nutri.getByRole('button', { name: 'Excluir modelo' }).click();
+      await expect(nutri).toHaveURL(/\/painel\/planos\/modelos$/);
+    }
+  } finally {
+    await paciente?.page.context().close();
+    await nutri?.context().close();
+  }
+});
+
+test('busca sem acento, filtros, prévia e "Voltar à biblioteca" com os filtros', async () => {
+  await nutri.goto('/painel/planos/modelos');
+  await nutri.getByRole('link', { name: 'Biblioteca NutriDeby', exact: true }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
+  for (const t of [A, B, C]) await expect(nutri.getByRole('heading', { name: t })).toBeVisible();
+
+  await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('ficticio teste');
+  await nutri.getByLabel('Condição').selectOption({ label: 'Hipertensão' });
+  await nutri.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(nutri).toHaveURL(/condicao=hipertensao/);
+  await expect(titulos(nutri)).toHaveText([C]);
+  await previaDe(nutri, C).click();
+  await expect(nutri.getByRole('heading', { level: 1, name: C })).toBeVisible();
+  await expect(nutri.getByText('Contém: Leite, Glúten, Ovo, Peixe')).toBeVisible();
+  await expect(nutri.getByText(/^Preparado com apoio de IA e revisado por nutricionista em /)).toBeVisible();
+  await expect(nutri.getByText('Pessoa Fictícia de Teste')).toHaveCount(0); // quem revisou não aparece
+  await nutri.getByRole('link', { name: 'Voltar à biblioteca' }).click();
+  // só o filtro validado volta (sem os campos vazios que o formulário manda)
+  await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}\\?texto=ficticio\\+teste&condicao=hipertensao$`));
+  await expect(nutri.getByLabel('Condição')).toHaveValue('hipertensao');
+  await expect(nutri.getByRole('searchbox', { name: 'Buscar' })).toHaveValue('ficticio teste');
+  await expect(titulos(nutri)).toHaveText([C]);
+
+  await nutri.getByRole('link', { name: 'Limpar filtros' }).click();
+  await expect(nutri).toHaveURL(new RegExp(`${BIBLIOTECA}$`));
+  await expect(titulos(nutri)).toHaveCount(3);
+  await expect(nutri.getByLabel('Condição')).toHaveValue('');
+  await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('nada disso existe');
+  await nutri.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(nutri.getByText('Nenhum plano encontrado com esses filtros.')).toBeVisible();
+});
+
+test('"Copiar para meus modelos": o modelo mostra de onde veio', async () => {
+  await nutri.goto(`${BIBLIOTECA}/ficticio-teste-b`);
+  await nutri.getByRole('button', { name: 'Copiar para meus modelos' }).click();
+  await expect(nutri).toHaveURL(/\/painel\/planos\/modelos\/[0-9a-f-]{36}$/, { timeout: ESPERA_DO_SERVIDOR });
+  modelo = new URL(nutri.url()).pathname;
+  await expect(nutri.getByText(ORIGEM)).toBeVisible();
+  await expect(nutri.getByLabel('Refeição', { exact: true }).first()).toHaveValue('Café da manhã');
+  await expect(nutri.getByLabel('Meta (kcal)')).toHaveValue(''); // a energia de referência não vira meta
+});
+
+test('no paciente: filtro só na tela, usar, rascunho existente, adaptar, publicar e o selo no portal', async ({ browser }) => {
+  test.setTimeout(120_000);
+  paciente = await pacienteNoPortal(browser, nutri, '10.9.44.10');
+  const plano = `${paciente.prontuario}/plano-alimentar`;
+  await nutri.goto(plano);
+  await nutri.getByRole('link', { name: 'Usar plano da biblioteca' }).click();
+  await expect(nutri.getByRole('heading', { name: 'Biblioteca NutriDeby para o paciente' })).toBeVisible();
+  await expect(titulos(nutri)).toHaveCount(3);
+
+  // o filtro não vai à URL (ao lado do id do paciente, "condição" seria dado de saúde no log de acesso)
+  const url = nutri.url();
+  await nutri.getByLabel('Padrão').selectOption({ label: 'Vegano' });
+  await expect(titulos(nutri)).toHaveText([B]);
+  await expect(nutri.getByText('1 plano', { exact: true })).toBeAttached();
+  await nutri.getByRole('searchbox', { name: 'Buscar' }).fill('nada disso');
+  await expect(titulos(nutri)).toHaveCount(0);
+  await expect(nutri.getByText('Nenhum plano encontrado com esses filtros.').first()).toBeVisible();
+  await nutri.getByRole('searchbox', { name: 'Buscar' }).press('Enter'); // sem formulário: nada é enviado
+  await nutri.getByRole('button', { name: 'Limpar filtros' }).click();
+  await nutri.getByLabel('Condição').selectOption({ label: 'Hipertensão' });
+  await expect(titulos(nutri)).toHaveText([C]);
+  expect(nutri.url()).toBe(url);
+  await nutri.getByRole('button', { name: 'Limpar filtros' }).click();
+
+  await previaDe(nutri, A).click();
+  await expect(nutri.getByText('Nenhuma informação de alergia encontrada na anamnese nem nos questionários. Confirme com o paciente.')).toBeVisible();
+  await expect(nutri.getByText('Confira a ficha: o sistema não compara alergias automaticamente.')).toBeVisible();
+  await nutri.getByRole('button', { name: 'Usar neste paciente' }).click();
+  await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 1' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  const editor = new URL(nutri.url()).pathname;
+  await expect(nutri.getByText(MARCA_IA, { exact: true })).toBeVisible();
+  await expect(nutri.getByText(ORIGEM)).toBeVisible();
+
+  // com o rascunho, a prévia explica e leva a ele
+  await nutri.goto(`${plano}/biblioteca/ficticio-teste-a`);
+  await expect(nutri.getByText('Já existe um rascunho para este paciente.')).toBeVisible();
+  await expect(nutri.getByRole('button', { name: 'Usar neste paciente' })).toHaveCount(0);
+  await nutri.getByRole('link', { name: 'Continuar o rascunho (versão 1)' }).click();
+  await expect(nutri).toHaveURL(editor);
+
+  // a refeição do rascunho vira "minha refeição" (é o que o próximo teste carrega noutro paciente)
+  await nutri.getByRole('button', { name: /^Salvar como minha refeição.*Café da manhã/ }).click();
+  const dialogo = nutri.getByRole('dialog', { name: 'Salvar refeição' });
+  await dialogo.getByLabel('Nome').fill(MINHA);
+  await dialogo.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialogo).toBeHidden({ timeout: ESPERA_DO_SERVIDOR });
+
+  await nutri.getByLabel('Título').fill(`Plano adaptado ${sufixo}`);
+  await nutri.getByLabel('Orientações gerais').fill('Orientação adaptada para este paciente.');
+  await salvo(nutri);
+  nutri.once('dialog', (d) => void d.accept());
+  await nutri.getByRole('button', { name: 'Publicar' }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Plano publicado.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+
+  const portal = paciente.page;
+  await portal.goto('/p/plano');
+  await expect(portal.getByText(SELO)).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  await expect(portal.getByText('Orientação adaptada para este paciente.')).toBeVisible();
+  await expect(portal.getByText(/Biblioteca NutriDeby/)).toHaveCount(0); // a origem é só da nutricionista
+});
+
+test('a refeição salva do rascunho da biblioteca marca o plano de outro paciente, na hora e depois de recarregar', async () => {
+  await nutri.goto('/painel/planos/refeicoes');
+  await nutri.getByRole('link', { name: MINHA }).click();
+  await expect(nutri).toHaveURL(/\/painel\/planos\/refeicoes\/[0-9a-f-]{36}$/);
+  minha = new URL(nutri.url()).pathname;
+
+  outro = await criarPacientePeloFormulario(nutri, { nome: `Paciente Refeição ${sufixo}`, email: `refeicao-${sufixo}@nutridebby.test` });
+  await nutri.goto(`${outro}/plano-alimentar`);
+  await nutri.getByRole('button', { name: 'Criar plano' }).click();
+  await expect(nutri.getByRole('heading', { name: 'Plano alimentar — versão 1' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  await expect(nutri.getByText(MARCA_IA, { exact: true })).toHaveCount(0);
+  await nutri.getByRole('button', { name: 'Carregar minha refeição' }).click();
+  const escolha = nutri.getByLabel('Minha refeição');
+  const opcao = await escolha.locator('option', { hasText: MINHA }).getAttribute('value');
+  await escolha.selectOption(opcao!);
+  await nutri.getByRole('button', { name: 'Carregar', exact: true }).click();
+  await expect(nutri.getByRole('status').filter({ hasText: MARCA_IA })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
+  await salvo(nutri);
+  await nutri.reload();
+  await expect(nutri.getByText(MARCA_IA, { exact: true })).toBeVisible();
+  await expect(nutri.getByText(ORIGEM)).toHaveCount(0); // o plano não veio da biblioteca; só recebeu a refeição
+});
+
+test('recepção não alcança a biblioteca', async ({ browser }) => {
+  const recepcao = await entrarComo(browser, RECEPCAO.email, RECEPCAO.senha, '10.9.44.20');
+  await expect(recepcao).toHaveURL(/\/painel$/, { timeout: ESPERA_DO_SERVIDOR });
+  for (const url of [BIBLIOTECA, `${BIBLIOTECA}/ficticio-teste-a`, `${outro}/plano-alimentar/biblioteca`, `${outro}/plano-alimentar/biblioteca/ficticio-teste-a`, '/admin/biblioteca']) {
+    await recepcao.goto(url);
+    await expect(recepcao, url).toHaveURL(/\/painel\/sem-permissao|\/conta\/outro-papel/);
+    await expect(recepcao.getByText(/PLANO FICTÍCIO/)).toHaveCount(0);
+  }
+  await recepcao.context().close();
+});
+
+test('360 px sem rolagem lateral e axe nos temas claro e escuro (painel e admin)', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const admin = await entrarComo(browser, ADMIN.email, ADMIN.senha, '10.9.44.30');
+  await expect(admin).not.toHaveURL(/\/entrar/, { timeout: ESPERA_DO_SERVIDOR });
+  const p = paciente!.prontuario;
+  const telas: [Page, string, string][] = [
+    [nutri, BIBLIOTECA, A],
+    [nutri, `${BIBLIOTECA}/ficticio-teste-a`, A],
+    [nutri, modelo, ORIGEM],
+    [nutri, `${p}/plano-alimentar/biblioteca`, 'Biblioteca NutriDeby para o paciente'],
+    [nutri, `${p}/plano-alimentar/biblioteca/ficticio-teste-a`, 'Alergias e intolerâncias'], // com "Usar neste paciente"
+    [nutri, `${outro}/plano-alimentar/biblioteca/ficticio-teste-a`, 'Já existe um rascunho para este paciente.'],
+    [admin, '/admin/biblioteca', 'Usos por plano'],
+  ];
+  const falhas: string[] = [];
+  for (const aparelho of ['light', 'dark'] as const) {
+    for (const largura of [1280, 360]) {
+      for (const [page, url, texto] of telas) {
+        await page.emulateMedia({ colorScheme: aparelho });
+        await page.setViewportSize({ width: largura, height: 800 });
+        await page.goto(url);
+        await expect(page.getByText(texto).first()).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        for (const v of await violacoes(page, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${aparelho} ${largura} px ${url} — ${v}`);
+        if (largura === 360 && !(await semRolagemLateral(page))) falhas.push(`${aparelho} 360 px ${url} — rola na horizontal`);
+      }
+    }
+  }
+  await nutri.emulateMedia({ colorScheme: null });
+  await nutri.setViewportSize({ width: 1280, height: 720 });
+  await admin.context().close();
+  expect(falhas).toEqual([]);
+});
