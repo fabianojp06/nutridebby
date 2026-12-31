@@ -1,0 +1,59 @@
+{
+  "tipo": "colesterol",
+  "criterios": [
+    {
+      "nutriente": "proteina_pct",
+      "min": 13,
+      "max": 30
+    },
+    {
+      "nutriente": "carboidrato_pct",
+      "min": 50,
+      "max": 55
+    },
+    {
+      "nutriente": "lipidio_pct",
+      "min": 20,
+      "max": 35
+    },
+    {
+      "nutriente": "fibra_g",
+      "min": 25,
+      "max": null
+    },
+    {
+      "nutriente": "sodio_mg",
+      "min": null,
+      "max": 1214
+    },
+    {
+      "nutriente": "gordura_saturada_pct",
+      "min": null,
+      "max": 7
+    }
+  ],
+  "difMaxSubstituicaoPct": 15,
+  "salDePreparo": "Convenção do projeto, a confirmar: 2 g de sal de cozinha por dia, somando todas as preparações. Sódio do sal: 2 x 393 = 786 mg. Limite do dia: 2.000 mg (OMS: 5 g de sal). Para os alimentos do plano: 2.000 - 786 = 1.214 mg no máximo. Total: 1.214 + 786 = 2.000 mg. Sem sal à mesa, caldo pronto nem tempero industrializado com sal; usar ervas, alho, cebola e limão.",
+  "naoCalculados": [
+    "Gordura saturada (menos de 7%): a TACO do sistema não tem essa coluna. Usar carnes magras e sem pele, peixes, laticínios desnatados; evitar manteiga, creme de leite, queijos gordos, embutidos, frituras, coco e dendê.",
+    "Gordura trans (não ingerir): a TACO do sistema não calcula. Não usar ultraprocessados com gordura vegetal hidrogenada.",
+    "Gorduras monoinsaturada (cerca de 15%) e poli-insaturada (5 a 10%): não calculadas. Usar azeite, abacate, castanhas, sementes (linhaça) e peixes.",
+    "Fibra solúvel: não calculada. Incluir todos os dias aveia, leguminosas e frutas com casca.",
+    "Índice glicêmico e farinha refinada: não calculados. Preferir grãos integrais, leguminosas e frutas inteiras.",
+    "Álcool: a diretriz não recomenda; não incluir no cardápio.",
+    "Sódio e fibra: a TACO não traz esses valores para óleos e alguns alimentos de origem animal; o total calculado pode ficar abaixo do real. Conferir rótulos e escolher itens com pouco sódio.",
+    "Açúcar adicionado: a TACO não separa. Não usar açúcar, doces nem bebidas açucaradas no cardápio."
+  ],
+  "fontes": [
+    "Gordura total 20 a 35%: Sociedade Brasileira de Cardiologia, Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025, seção 6.1 (tabela de recomendações dietéticas), Arq Bras Cardiol 122(9):e20250640, https://www.scielo.br/j/abc/a/tRJrwGzKX6C4GvMqdJpZcGk/?lang=pt, acesso em 30/12/2026",
+    "Gordura saturada menor que 7%: Sociedade Brasileira de Cardiologia, Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025, seção 6.1 (tabela de recomendações dietéticas), Arq Bras Cardiol 122(9):e20250640, https://www.scielo.br/j/abc/a/tRJrwGzKX6C4GvMqdJpZcGk/?lang=pt, acesso em 30/12/2026",
+    "Carboidrato total 50 a 55%: Sociedade Brasileira de Cardiologia, Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025, seção 6.1 (tabela de recomendações dietéticas), Arq Bras Cardiol 122(9):e20250640, https://www.scielo.br/j/abc/a/tRJrwGzKX6C4GvMqdJpZcGk/?lang=pt, acesso em 30/12/2026",
+    "Fibra mínima 25 g/dia (recomendação condicional): Sociedade Brasileira de Cardiologia, Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025, seção 6.1 (tabela de recomendações dietéticas), Arq Bras Cardiol 122(9):e20250640, https://www.scielo.br/j/abc/a/tRJrwGzKX6C4GvMqdJpZcGk/?lang=pt, acesso em 30/12/2026",
+    "Proteína máxima de 30%: escolha do projeto, a confirmar. A diretriz de 2025 não fixa proteína. A faixa geral vai a 35%, mas os mínimos desta ficha deixam 30% (100 - 50 - 20). Health Canada, Reference values for macronutrients (DRI), página atualizada em 03/11/2026, tabela AMDR, https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html, acesso em 30/12/2026",
+    "Proteína mínima de 13% (DRI: 10%): escolha do projeto, a confirmar pela Debby, para cobrir a RDA de 56 g (homens) e 46 g (mulheres). 13% de 1.800 kcal = 58,5 g; de 2.000 kcal = 65 g. RDA: Health Canada, Reference values for macronutrients (DRI), página atualizada em 03/11/2026, 19 anos ou mais, https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html, acesso em 30/12/2026",
+    "Sódio: menos de 2.000 mg/dia para adultos (meta geral; não é específica para colesterol): OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
+    "Sal de preparo de 2 g/dia, sem sal à mesa: convenção do projeto NutriDeby, a confirmar pela nutricionista; não vem de diretriz. Fator de 393 mg de sódio por g de sal: adotado pelo projeto; a OMS arredonda para 400 mg (diferença de 14 mg em 2 g): OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
+    "Diferença máxima de 15% de energia entre item e substituição: convenção do projeto NutriDeby, não vem de diretriz."
+  ],
+  "aprovacao": null
+}

@@ -1,0 +1,62 @@
+{
+  "tipo": "sem-gluten",
+  "criterios": [
+    {
+      "nutriente": "proteina_pct",
+      "min": 13,
+      "max": 35
+    },
+    {
+      "nutriente": "carboidrato_pct",
+      "min": 45,
+      "max": 65
+    },
+    {
+      "nutriente": "lipidio_pct",
+      "min": 20,
+      "max": 30
+    },
+    {
+      "nutriente": "fibra_g",
+      "min": 25,
+      "max": null
+    },
+    {
+      "nutriente": "sodio_mg",
+      "min": null,
+      "max": 1214
+    },
+    {
+      "nutriente": "gordura_saturada_pct",
+      "min": null,
+      "max": 10
+    }
+  ],
+  "difMaxSubstituicaoPct": 15,
+  "salDePreparo": "Convenção do projeto, a confirmar: 2 g de sal de cozinha por dia, somando todas as preparações. Sódio do sal: 2 x 393 = 786 mg. Limite do dia: 2.000 mg (OMS: 5 g de sal). Para os alimentos do plano: 2.000 - 786 = 1.214 mg no máximo. Total: 1.214 + 786 = 2.000 mg. Sem sal à mesa, caldo pronto nem tempero industrializado com sal; usar ervas, alho, cebola e limão.",
+  "naoCalculados": [
+    "Glúten: a TACO não informa. Não usar trigo, centeio, cevada (inclui malte) e derivados. Conferir a lista de ingredientes e a frase \"não contém glúten\" no rótulo dos industrializados.",
+    "Contaminação cruzada: não é calculada. Não usar aveia comum; só aveia certificada sem contaminação, a critério da nutricionista, pois algumas pessoas reagem mesmo assim. Orientar a separar utensílios e aparelhos difíceis de lavar.",
+    "Alimentos a granel ou não industrializados (farinhas, grãos) podem ter contato com glúten: preferir os embalados com \"não contém glúten\".",
+    "Ferro, folato, vitaminas B12 e D, cálcio, zinco e cobre: podem faltar na doença celíaca e não são critérios do sistema. Variar feijões, verduras, carnes e frutas; exames e suplementos são individuais.",
+    "Gordura saturada: o sistema não tem essa coluna na TACO, então o limite de 10% não é conferido. Usar pouca gordura animal, cortes magros e óleos vegetais; conferir na revisão.",
+    "Açúcar adicionado (OMS: açúcares livres abaixo de 10% da energia): não é calculado. Não usar açúcar, mel, refrigerante nem doces nos itens do plano.",
+    "Sódio e fibra: óleos e alguns alimentos de origem animal não têm o dado na TACO, e o total pode ficar menor que o real. Evitar embutidos, conservas, caldos e temperos prontos."
+  ],
+  "fontes": [
+    "Proteína máxima 35%, carboidrato 45 a 65% e gordura mínima 20%: Health Canada, Dietary reference intakes tables: reference values for macronutrients (DRI), página atualizada em 03/11/2026, tabela AMDR, 19 anos ou mais, https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html, acesso em 30/12/2026",
+    "Proteína mínima de 13% (DRI: 10%): escolha do projeto, a confirmar pela Debby, para cobrir a RDA de 56 g (homens) e 46 g (mulheres). 13% de 1.800 kcal = 58,5 g; de 2.000 kcal = 65 g. RDA: Health Canada, Reference values for macronutrients (DRI), página atualizada em 03/11/2026, 19 anos ou mais, https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html, acesso em 30/12/2026",
+    "Gordura máxima 30% (mais restrita que os 35% do DRI) e gordura saturada máxima 10%: OMS, Healthy diet (ficha informativa), 26/01/2026, seção Fats, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Açúcares livres abaixo de 10% da energia: OMS, Healthy diet (ficha informativa), 26/01/2026, seção Sugars, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Fibra mínima de 25 g por dia: OMS, Healthy diet (fact sheet), 26/01/2026, seção Carbohydrates, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Sódio abaixo de 2000 mg por dia (5 g de sal): OMS, Healthy diet (fact sheet), 26/01/2026, seção Salt/sodium, https://www.who.int/news-room/fact-sheets/detail/healthy-diet, acesso em 30/12/2026",
+    "Excluir trigo, centeio e cevada por toda a vida: Ministério da Saúde, PCDT da Doença Celíaca, Portaria Conjunta SAES/SECTICS nº 8, 2025, item 6.1.1, p. 9, https://www.gov.br/saude/pt-br/assuntos/pcdt/d/doenca-celiaca/@@download/file, acesso em 30/12/2026",
+    "Aveia pode ser contaminada na produção; a não contaminada é segura para a maioria: Ministério da Saúde, PCDT da Doença Celíaca, Portaria Conjunta SAES/SECTICS nº 8, 2025, item 6.1.1, p. 10, https://www.gov.br/saude/pt-br/assuntos/pcdt/d/doenca-celiaca/@@download/file, acesso em 30/12/2026",
+    "Separar utensílios e aparelhos de difícil lavagem: Ministério da Saúde, PCDT da Doença Celíaca, Portaria Conjunta SAES/SECTICS nº 8, 2025, item 6.1, p. 9, https://www.gov.br/saude/pt-br/assuntos/pcdt/d/doenca-celiaca/@@download/file, acesso em 30/12/2026",
+    "Rótulo \"contém\" ou \"não contém glúten\" obrigatório (Lei 10.674/2003) e risco maior de contato cruzado em produtos não industriais: Ministério da Saúde, PCDT da Doença Celíaca, Portaria Conjunta SAES/SECTICS nº 8, 2025, item 6.1.1, p. 10, https://www.gov.br/saude/pt-br/assuntos/pcdt/d/doenca-celiaca/@@download/file, acesso em 30/12/2026",
+    "Dieta sem glúten costuma ter pouca fibra e pode faltar ferro, folato, B12, D, cálcio, zinco e cobre: Ministério da Saúde, PCDT da Doença Celíaca, Portaria Conjunta SAES/SECTICS nº 8, 2025, item 6.1.3, p. 10, https://www.gov.br/saude/pt-br/assuntos/pcdt/d/doenca-celiaca/@@download/file, acesso em 30/12/2026",
+    "Sal de preparo de 2 g/dia, sem sal à mesa: convenção do projeto NutriDeby, a confirmar pela nutricionista; não vem de diretriz. Fator de 393 mg de sódio por g de sal: adotado pelo projeto; a OMS arredonda para 400 mg (diferença de 14 mg em 2 g): OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
+    "Diferença máxima de 15% de energia entre item e substituição: convenção do projeto NutriDeby, não vem de diretriz."
+  ],
+  "aprovacao": null
+}
