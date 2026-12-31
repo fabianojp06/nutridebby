@@ -1,0 +1,671 @@
+{
+  "codigo": "colesterol-1800",
+  "tipo": "colesterol",
+  "titulo": "Colesterol alto 1800 kcal",
+  "descricao": "Modelo de 1800 kcal para pessoa adulta com colesterol alto: aveia, feijões, frutas, hortaliças, peixe, frango sem pele, laticínios desnatados e óleos vegetais.",
+  "objetivo": "reeducacao",
+  "condicao": "colesterol",
+  "padrao": "onivoro",
+  "publico": "adulto",
+  "energiaKcal": 1800,
+  "contem": [
+    "leite",
+    "gluten",
+    "castanhas",
+    "soja",
+    "peixe"
+  ],
+  "orientacoes": "Sal de cozinha: no máximo 2 g por dia (menos de meia colher de chá), somando todas as preparações. Não leve o saleiro à mesa. Não use caldo pronto nem tempero industrializado com sal; tempere com alho, cebola, limão e ervas.\nPrefira carnes magras sem pele, peixes e leite desnatado. Evite manteiga, creme de leite, queijos gordos, embutidos, frituras, coco e dendê.\nEvite produtos com gordura hidrogenada ou trans (leia o rótulo).\nTenha aveia, feijões e frutas (com casca quando der) todos os dias. Beba água ao longo do dia.\nEvite açúcar, doces, bebidas adoçadas e bebidas alcoólicas.\nPrefira cozidos, assados e grelhados.\nO plano tem bastante fibra: aumente as porções de feijões, verduras e frutas aos poucos e beba água ao longo do dia.\nEste plano tem gergelim entre os itens ou as trocas: não use em caso de alergia.\nEste plano é um modelo geral e precisa ser adaptado a cada pessoa pelo profissional de nutrição. Não substitui o acompanhamento de saúde.",
+  "fontes": [
+    "Sociedade Brasileira de Cardiologia, Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025, seção 6.1, Arq Bras Cardiol 122(9):e20250640, https://www.scielo.br/j/abc/a/tRJrwGzKX6C4GvMqdJpZcGk/?lang=pt, acesso em 30/12/2026",
+    "OMS, Sodium reduction (ficha informativa), 11/05/2026, https://www.who.int/news-room/fact-sheets/detail/sodium-reduction, acesso em 30/12/2026",
+    "NEPA/UNICAMP, Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada, Campinas, 2011: valores de energia e nutrientes dos alimentos.",
+    "USDA FoodData Central, SR Legacy, FDC ID 171269 (leite desnatado líquido), https://fdc.nal.usda.gov/, acesso em 31/12/2026: valores do leite."
+  ],
+  "versao": 1,
+  "refeicoes": [
+    {
+      "nome": "Café da manhã",
+      "horario": "07:00",
+      "observacao": "Mingau ou fruta com aveia, sem açúcar.",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "usda",
+            "ref": 171269
+          },
+          "gramas": 200,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 449
+              },
+              "gramas": 170,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 7
+          },
+          "gramas": 15,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 15,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 52
+              },
+              "gramas": 25,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 226
+          },
+          "gramas": 160,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 40,
+            "qtd": 4
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 182
+              },
+              "gramas": 75,
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 75,
+                "qtd": 1
+              }
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 52
+          },
+          "gramas": 50,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 88
+              },
+              "gramas": 160,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 163
+          },
+          "gramas": 45,
+          "medida": {
+            "nome": "colher de sopa cheia (picado)",
+            "plural": "colheres de sopa cheias (picado)",
+            "gramas": 45,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 597
+              },
+              "gramas": 7,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Lanche da manhã",
+      "horario": "10:00",
+      "observacao": "Comer a fruta com casca. Amêndoa: prefira sem sal.",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 222
+          },
+          "gramas": 150,
+          "medida": {
+            "nome": "unidade média",
+            "plural": "unidades médias",
+            "gramas": 150,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 242
+              },
+              "gramas": 140,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 182
+              },
+              "gramas": 75,
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 75,
+                "qtd": 1
+              }
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 597
+          },
+          "gramas": 18,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 587
+              },
+              "gramas": 19,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Almoço",
+      "horario": "12:30",
+      "observacao": "Temperar a salada com limão e o azeite.",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 3
+          },
+          "gramas": 75,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 25,
+            "qtd": 3
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 1
+              },
+              "gramas": 80,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 91
+              },
+              "gramas": 180,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 561
+          },
+          "gramas": 140,
+          "medida": {
+            "nome": "concha média cheia",
+            "plural": "conchas médias cheias",
+            "gramas": 140,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 567
+              },
+              "gramas": 140,
+              "medida": {
+                "nome": "concha média cheia",
+                "plural": "conchas médias cheias",
+                "gramas": 140,
+                "qtd": 1
+              }
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 577
+              },
+              "gramas": 105,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 408
+          },
+          "gramas": 75,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 294
+              },
+              "gramas": 120,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 377
+              },
+              "gramas": 55,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 116
+          },
+          "gramas": 60,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 85
+              },
+              "gramas": 85,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 110
+          },
+          "gramas": 60,
+          "medida": {
+            "nome": "unidade média",
+            "plural": "unidades médias",
+            "gramas": 120,
+            "qtd": 0.5
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 97
+              },
+              "gramas": 60,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 157
+          },
+          "gramas": 60,
+          "medida": {
+            "nome": "fatia média",
+            "plural": "fatias médias",
+            "gramas": 15,
+            "qtd": 4
+          },
+          "substituicoes": []
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 260
+          },
+          "gramas": 13,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 268
+              },
+              "gramas": 13,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Lanche da tarde",
+      "horario": "16:00",
+      "observacao": "Linhaça: use moída na hora.",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 449
+          },
+          "gramas": 150,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "usda",
+                "ref": 171269
+              },
+              "gramas": 180,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 214
+          },
+          "gramas": 180,
+          "medida": {
+            "nome": "unidade média",
+            "plural": "unidades médias",
+            "gramas": 180,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 182
+              },
+              "gramas": 75,
+              "medida": {
+                "nome": "unidade",
+                "plural": "unidades",
+                "gramas": 75,
+                "qtd": 1
+              }
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 7
+          },
+          "gramas": 15,
+          "medida": {
+            "nome": "colher de sopa cheia",
+            "plural": "colheres de sopa cheias",
+            "gramas": 15,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 53
+              },
+              "gramas": 20,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 594
+          },
+          "gramas": 10,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 593
+              },
+              "gramas": 8,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Jantar",
+      "horario": "19:30",
+      "observacao": "",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 88
+          },
+          "gramas": 120,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 1
+              },
+              "gramas": 75,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 129
+              },
+              "gramas": 75,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 577
+          },
+          "gramas": 80,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 561
+              },
+              "gramas": 105,
+              "medida": {
+                "nome": "colher de arroz cheia",
+                "plural": "colheres de arroz cheias",
+                "gramas": 35,
+                "qtd": 3
+              }
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 301
+          },
+          "gramas": 65,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 410
+              },
+              "gramas": 50,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 294
+              },
+              "gramas": 75,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 100
+          },
+          "gramas": 80,
+          "medida": {
+            "nome": "colher de sopa cheia (picado)",
+            "plural": "colheres de sopa cheias (picado)",
+            "gramas": 10,
+            "qtd": 8
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 72
+              },
+              "gramas": 85,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 79
+          },
+          "gramas": 40,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 152
+              },
+              "gramas": 45,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 260
+          },
+          "gramas": 13,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 268
+              },
+              "gramas": 13,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Ceia",
+      "horario": "21:30",
+      "observacao": "",
+      "itens": [
+        {
+          "alimento": {
+            "fonte": "taco",
+            "ref": 222
+          },
+          "gramas": 90,
+          "medida": {
+            "nome": "unidade pequena",
+            "plural": "unidades pequenas",
+            "gramas": 90,
+            "qtd": 1
+          },
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 214
+              },
+              "gramas": 135,
+              "medida": null
+            },
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 243
+              },
+              "gramas": 100,
+              "medida": null
+            }
+          ]
+        },
+        {
+          "alimento": {
+            "fonte": "usda",
+            "ref": 171269
+          },
+          "gramas": 100,
+          "medida": null,
+          "substituicoes": [
+            {
+              "alimento": {
+                "fonte": "taco",
+                "ref": 449
+              },
+              "gramas": 85,
+              "medida": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "aprovacao": null
+}
