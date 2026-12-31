@@ -42,7 +42,8 @@ describe('busca e prévia', () => {
     expect(await bibliotecaAberta(app.db)).toBe(true);
     expect(await codigos({})).toEqual(['has-1800', 'has-2000', 'veg-1400']);
     expect((await buscarNaBiblioteca({ energiaKcal: 1800 }, {}, app.db))[0]).toEqual({
-      codigo: 'has-1800', titulo: 'Hipertensão 1800', objetivo: 'emagrecimento', condicao: 'hipertensao', padrao: 'onivoro', energiaKcal: 1800, refeicoes: 5,
+      codigo: 'has-1800', titulo: 'Hipertensão 1800', descricao: expect.any(String),
+      objetivo: 'emagrecimento', condicao: 'hipertensao', padrao: 'onivoro', energiaKcal: 1800, refeicoes: 5,
       contem: ['leite', 'gluten', 'ovo', 'peixe'],
     });
     expect(await previaDaBiblioteca('antigo', app.db)).toBeNull();

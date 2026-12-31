@@ -15,6 +15,7 @@ export type FiltroBiblioteca = { texto?: string; objetivo?: Objetivo; condicao?:
 export type PlanoNaLista = {
   codigo: string;
   titulo: string;
+  descricao: string;
   objetivo: Objetivo;
   condicao: Condicao | null;
   padrao: Padrao;
@@ -42,7 +43,6 @@ export type RefeicaoDaPrevia = {
   totais: Nutrientes;
 };
 export type PreviaBiblioteca = Omit<PlanoNaLista, 'refeicoes'> & {
-  descricao: string;
   orientacoes: string;
   fontes: string[];
   versao: number;
@@ -81,6 +81,7 @@ export async function buscarNaBiblioteca(f: FiltroBiblioteca, o: { metaKcal?: nu
     .select({
       codigo: bibliotecaPlanos.codigo,
       titulo: bibliotecaPlanos.titulo,
+      descricao: bibliotecaPlanos.descricao,
       objetivo: bibliotecaPlanos.objetivo,
       condicao: bibliotecaPlanos.condicao,
       padrao: bibliotecaPlanos.padrao,

@@ -108,6 +108,9 @@ export const ROTAS_DO_PAINEL: Record<string, (i: IdsDoPainel) => string> = {
   '/painel/pacientes/[id]/ia-nutri': (i) => `/painel/pacientes/${i.paciente}/ia-nutri`, // Plano 15 (US-170, US-175)
   '/painel/pacientes/[id]/plano-alimentar': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar`,
   '/painel/pacientes/[id]/plano-alimentar/[planId]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/${i.plano}`, // o editor
+  // Biblioteca NutriDeby no paciente: como as de "Modelos de plano", sem plano no ar são "não encontrado"
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca`,
+  '/painel/pacientes/[id]/plano-alimentar/biblioteca/[codigo]': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/biblioteca/nao-existe`,
   '/painel/pacientes/[id]/plano-alimentar/rascunho-ia': (i) => `/painel/pacientes/${i.paciente}/plano-alimentar/rascunho-ia`, // Plano 14B (US-121)
   '/painel/pacientes/[id]/privacidade': (i) => `/painel/pacientes/${i.paciente}/privacidade`,
   '/painel/pacientes/[id]/privacidade/termo-ia': (i) => `/painel/pacientes/${i.paciente}/privacidade/termo-ia`,

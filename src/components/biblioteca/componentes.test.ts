@@ -8,7 +8,7 @@ import { PreviaDoPlano } from './previa';
 
 // As duas telas (modelos e, depois, o paciente) usam os mesmos componentes: base dos links, conteúdo extra e ações.
 const BASE = '/painel/pacientes/p1/plano-alimentar/biblioteca';
-const plano: PlanoNaLista = { codigo: 'x-1', titulo: 'Plano X', objetivo: 'emagrecimento', condicao: null, padrao: 'vegano', energiaKcal: 1800, refeicoes: 1, contem: [] };
+const plano: PlanoNaLista = { codigo: 'x-1', titulo: 'Plano X', descricao: 'Descrição.', objetivo: 'emagrecimento', condicao: null, padrao: 'vegano', energiaKcal: 1800, refeicoes: 1, contem: [] };
 const semKcal = {
   nome: 'Alimento sem energia', fonte: 'taco' as const, quantidadeG: 30, medidaCaseiraTxt: null,
   porCem: { kcal: null, proteinaG: 1, carboidratoG: 1, lipidioG: 1, fibraG: null },
@@ -17,7 +17,7 @@ const semKcal = {
 };
 const totais = { kcal: 100, proteinaG: 1, carboidratoG: 2, lipidioG: 3, fibraG: 4 };
 const previa: PreviaBiblioteca = {
-  ...plano, descricao: 'Descrição.', orientacoes: '', fontes: ['Guia fictício'], versao: 1, revisadoEm: '2000-01-02',
+  ...plano, orientacoes: '', fontes: ['Guia fictício'], versao: 1, revisadoEm: '2000-01-02',
   refeicoes: [{ nome: 'Almoço', horario: '12:00', observacao: '', itens: [{ ...semKcal, substituicoes: [] }], totais }],
   totais,
 };

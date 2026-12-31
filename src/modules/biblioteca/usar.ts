@@ -63,6 +63,12 @@ async function contarUso(tx: Tx, planoId: string, acao: 'paciente' | 'modelo', a
     .onConflictDoUpdate({ target: [bibliotecaUsos.planoId, bibliotecaUsos.dia, bibliotecaUsos.acao], set: { total: sql`${bibliotecaUsos.total} + 1` } });
 }
 
+/** O cálculo cuja meta o rascunho recebe (o mais recente, se couber na meta do editor); a tela mostra este mesmo valor. */
+export async function metaDoPaciente(ctx: TenantContext, patientId: string, fuso: string, db: Db = getDb()) {
+  const [calculo] = (await contextoDoPaciente(ctx, patientId, fuso, db)).calculos;
+  return calculo && calculo.kcal >= META_MIN && calculo.kcal <= META_MAX ? calculo : null;
+}
+
 /**
  * Rascunho novo do paciente a partir da biblioteca (D11: só se não houver rascunho). A meta é a do cálculo mais recente do
  * paciente (ou nenhuma), nunca a energia de referência do plano. Travas: paciente → plano.
@@ -72,8 +78,7 @@ export async function usarNoPaciente(ctx: TenantContext, codigo: string, patient
   const db = deps.db ?? getDb();
   const agora = deps.now ?? new Date();
   // antes da transação: as duas leituras têm a própria e não podem esperar outra conexão com o paciente travado
-  const [calculo] = (await contextoDoPaciente(ctx, patientId, fuso, db)).calculos;
-  const meta = calculo && calculo.kcal >= META_MIN && calculo.kcal <= META_MAX ? calculo : null;
+  const meta = await metaDoPaciente(ctx, patientId, fuso, db);
   return withTenant(
     ctx,
     async (tx) => {

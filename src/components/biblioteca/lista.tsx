@@ -14,15 +14,16 @@ export function resumoDoPlano(p: Pick<PlanoNaLista, 'condicao' | 'objetivo' | 'p
   ].join(' · ');
 }
 
-/** Os planos achados. `base`: a rota da lista (a prévia é `base/codigo` + `query`); `extra`: conteúdo a mais em cada linha. */
-export function ListaBiblioteca({ planos, base, query = '', extra }: { planos: PlanoNaLista[]; base: string; query?: string; extra?: (p: PlanoNaLista) => ReactNode }) {
+/** Os planos achados. `base`: a rota da lista (a prévia é `base/codigo` + `query`); `extra`: conteúdo a mais em cada linha; `nivelDoTitulo`: 3 quando a lista fica sob um h2. */
+export function ListaBiblioteca({ planos, base, query = '', extra, nivelDoTitulo = 2 }: { planos: PlanoNaLista[]; base: string; query?: string; extra?: (p: PlanoNaLista) => ReactNode; nivelDoTitulo?: 2 | 3 }) {
+  const Titulo = nivelDoTitulo === 2 ? 'h2' : 'h3';
   if (!planos.length) return <p role="status">Nenhum plano encontrado com esses filtros.</p>;
   return (
     <ul className="divide-y divide-linha rounded-2xl border border-borda bg-cartao">
       {planos.map((p) => (
         <li key={p.codigo} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-3">
           <div className="min-w-0 flex-1 basis-60 space-y-1 break-words">
-            <h2 className="font-semibold">{p.titulo}</h2>
+            <Titulo className="font-semibold">{p.titulo}</Titulo>
             <p className="text-sm text-suave">
               {resumoDoPlano(p, p.refeicoes)}
               {' · '}
