@@ -670,7 +670,7 @@ describe('conteúdo do manual (P08-10)', () => {
   it('Plano 23: as versões sobem uma vez sobre a main (e sobre o PR 2), sem mexer nas do Plano 26', () => {
     const versao = (id: string) => GUIAS.find((x) => x.id === id)!.versao;
     expect({ agenda: versao('agenda'), horarios: versao('horarios'), configuracoes: versao('configuracoes'), financeiro: versao('financeiro'), pacientes: versao('pacientes'), prontuario: versao('prontuario'), boasVindas: versao(ID_BOAS_VINDAS), relatorios: versao('relatorios') }).toEqual({
-      agenda: 4,
+      agenda: 5, // 5 = a tela nova da agenda (31/12/2026)
       horarios: 3,
       configuracoes: 19, // 19 = PD-135 (a pesquisa de satisfação); 18 no fechamento do Plano 26 (o cartão "Equipe"); 17 com 17 com a USDA no resumo do cartão "Alimentos" (Plano 19, seed, +1 sobre a main); 16 com o "Google Agenda" do Plano 29; 15 com a biblioteca do plano do Plano 19 (+1 sobre a main, no rebase); 14 com o "Formulários para imprimir" do Plano 29; 13 com o "Site profissional" do Plano 28; 10 no Plano 23; 11 com o cartão "Atendimento por mensagens" do Plano 25; 12 com o "Prescrição" do Plano 22
       financeiro: 3, // 3 no fechamento do Plano 26 (a permissão do Financeiro da recepção); 2 no Plano 23

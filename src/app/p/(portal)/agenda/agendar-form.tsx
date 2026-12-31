@@ -1,10 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
-import { Botao, classeDoBotao } from '@/components/ui/botao';
+import { Botao } from '@/components/ui/botao';
 import { SeletorHorarios } from '@/components/seletor-horarios';
 import type { HorarioVisivel, LocalVisivel } from '@/modules/agenda/horarios';
 import type { AgendaState } from './actions';
+
+const SETA = 'inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-campo bg-cartao text-texto hover:bg-linha';
+
+const Seta = ({ d }: { d: string }) => (
+  <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
 
 /** A navegação entre semanas: `base` é a página (sem query); a semana e o local escolhido vão na URL. */
 export type SemanaDoForm = { base: string; rotulo: string; anterior: string | null; proxima: string | null };
@@ -19,10 +25,10 @@ export function AgendarForm({ acao, horarios, locais, localInicial, rotulo, sema
   const href = (data: string) => `${semana.base}?semana=${data}${local ? `&local=${encodeURIComponent(local)}` : ''}`;
   return (
     <div className="space-y-4">
-      <nav aria-label="Semana" className="flex flex-wrap items-center gap-3 text-sm">
-        {semana.anterior && <Link href={href(semana.anterior)} className={classeDoBotao('secundario')}>Semana anterior</Link>}
-        <span className="text-suave">{semana.rotulo}</span>
-        {semana.proxima && <Link href={href(semana.proxima)} className={classeDoBotao('secundario')}>Próxima semana</Link>}
+      <nav aria-label="Semana" className="flex items-center justify-between gap-2">
+        {semana.anterior ? <Link href={href(semana.anterior)} className={SETA}><Seta d="m10 3-5 5 5 5" /><span className="sr-only">Semana anterior</span></Link> : <span className="size-11 shrink-0" />}
+        <span className="text-center font-semibold">{semana.rotulo}</span>
+        {semana.proxima ? <Link href={href(semana.proxima)} className={SETA}><Seta d="m6 3 5 5-5 5" /><span className="sr-only">Próxima semana</span></Link> : <span className="size-11 shrink-0" />}
       </nav>
       <form action={enviar} className="space-y-3">
         <SeletorHorarios horarios={horarios} locais={locais} local={local} aoTrocarLocal={setLocal} erro={s.erro} />

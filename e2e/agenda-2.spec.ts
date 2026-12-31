@@ -58,6 +58,12 @@ async function marcar(p: { nome: string; email: string }, data: string, hora: st
   await expect(nutri.getByRole('status').filter({ hasText: 'Consulta marcada.' })).toBeVisible({ timeout: ESPERA_DO_SERVIDOR });
 }
 
+/** Tela nova (31/12/2026): os filtros ficam recolhidos e voltam fechados a cada "Filtrar" (formulário GET). */
+async function abrirFiltros(): Promise<void> {
+  const filtros = nutri.locator('details[data-guia="filtros-agenda"]');
+  if ((await filtros.getAttribute('open')) === null) await filtros.locator('summary').click();
+}
+
 test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "Ir para data", aniversário e legenda (US-404, US-405)', async () => {
   test.setTimeout(120_000);
   await criarPacientePeloFormulario(nutri, { ...LIA, nascimento: NASCIMENTO_LIA });
@@ -84,6 +90,7 @@ test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "
   await expect(grade.getByText(`Bloqueado: Feriado E2E ${sufixo}`)).toBeVisible();
 
   // filtro de local (formulário GET): só a consulta da Clínica; "Próximo" e "Anterior" mantêm o filtro
+  await abrirFiltros();
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Clínica Centro E2E' });
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
   await expect(nutri).toHaveURL(/[?&]local=[0-9a-f-]{36}/);
@@ -95,7 +102,12 @@ test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "
   await nutri.getByRole('navigation', { name: 'Período da agenda' }).getByRole('link', { name: 'Anterior' }).click();
   await expect(nutri).toHaveURL(new RegExp(`data=${SEGUNDA}&local=${local}`));
 
+  // tela nova: o filtro ligado aparece em texto no botão recolhido, e o bloco tem a altura da duração (45 min a 6rem por hora)
+  await expect(nutri.locator('details[data-guia="filtros-agenda"] > summary')).toHaveText('Filtros: Clínica Centro E2E');
+  expect((await grade.getByRole('link', { name: new RegExp(LIA.nome) }).boundingBox())!.height).toBeCloseTo(71, 0);
+
   // "Mostrar 24 horas" e "Aniversários": a grade vai de 00h a 23h; "Aniversário: {nome}" na quarta, sem idade
+  await abrirFiltros();
   await nutri.getByLabel('Mostrar 24 horas').check();
   await nutri.getByLabel('Aniversários').check();
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
@@ -106,12 +118,14 @@ test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "
   await expect(grade.getByText(`Aniversário: ${LIA.nome}`, { exact: true })).toBeVisible();
 
   // "Ir para data" sem JavaScript: a visão e os filtros de antes continuam
+  await abrirFiltros();
   await nutri.getByLabel('Ir para data').fill(TERCA);
   await nutri.getByRole('button', { name: 'Ir para a data' }).click();
   await expect(nutri).toHaveURL(new RegExp(`data=${TERCA}`));
   expect(Object.fromEntries(new URL(nutri.url()).searchParams)).toEqual({ visao: 'semana', data: TERCA, local, horas: '24', aniversario: '1' });
 
   // filtro por paciente: só as consultas dele (sem "Visualizou" no Histórico: provado no visoes.test.ts, AG-D30)
+  await abrirFiltros();
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Todos os locais' });
   await nutri.getByLabel('Paciente', { exact: true }).selectOption({ label: RUI.nome });
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
@@ -125,6 +139,7 @@ test('Semana em grade: filtro de local, "Próximo" mantém o filtro, 24 horas, "
   }
   await expect(legenda.getByText('Pedido a responder')).toBeVisible(); // AG-D72: ligado na T8 (PEDIDOS_NA_AGENDA)
   await expect(legenda.getByText('Retorno previsto', { exact: true })).toBeVisible();
+  await abrirFiltros();
   await expect(nutri.getByRole('checkbox', { name: 'Previsões de retorno' })).toBeVisible();
   await nutri.getByRole('link', { name: 'Limpar filtros' }).click();
   await expect(nutri).toHaveURL(new RegExp(`/painel/agenda\\?visao=semana&data=${TERCA}$`));
@@ -153,6 +168,10 @@ test('Mês: contagem, até 3 nomes e "mais {n}"; o dia abre a visão Dia; a 360 
     await nutri.goto(`/painel/agenda?visao=semana&data=${SEGUNDA}`);
     await expect(nutri.getByTestId('agenda-grade')).toBeHidden();
     await expect(nutri.getByTestId('agenda-lista-dias').getByRole('heading', { name: new RegExp(`${br(SEGUNDA).slice(0, 5)}$`) })).toBeVisible();
+    // tela nova: a tira dos dias leva ao dia tocado
+    await nutri.getByRole('navigation', { name: 'Dias da semana' }).getByRole('link', { name: new RegExp(`^sex\\., .*nenhuma consulta$`) }).click();
+    await expect(nutri).toHaveURL(new RegExp(`#lista-dia-${SEXTA}$`));
+    await expect(nutri.getByTestId('agenda-lista-dias').getByRole('heading', { name: new RegExp(`${br(SEXTA).slice(0, 5)}$`) })).toBeInViewport();
     expect(await nutri.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
     await nutri.setViewportSize({ width: 1280, height: 720 });
@@ -161,6 +180,7 @@ test('Mês: contagem, até 3 nomes e "mais {n}"; o dia abre a visão Dia; a 360 
 
 test('impressão: mesmos filtros, só os campos da RN-418, rodapé e Cache-Control: no-store; no papel, sem os botões (US-406)', async () => {
   await nutri.goto(`/painel/agenda?visao=semana&data=${SEGUNDA}&aniversario=1`);
+  await abrirFiltros();
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Clínica Centro E2E' });
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
   await nutri.getByRole('link', { name: 'Imprimir ou salvar em PDF' }).click();
@@ -243,6 +263,7 @@ test('Plano 23 (T11, US-415, RN-436): "Local" na lista de pacientes — combina 
   await nutri.goto(`/painel/pacientes?busca=${encodeURIComponent(`Visoes ${sufixo}`)}`);
   await expect(nutri.getByRole('link', { name: LIA.nome, exact: true })).toBeVisible();
   await expect(nutri.getByRole('link', { name: RUI.nome, exact: true })).toBeVisible();
+  await abrirFiltros();
   await nutri.getByLabel('Local', { exact: true }).selectOption({ label: 'Clínica Centro E2E' });
   await nutri.getByRole('button', { name: 'Filtrar' }).click();
   await expect(nutri).toHaveURL(/[?&]local=[0-9a-f-]{36}/);

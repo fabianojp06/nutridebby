@@ -29,8 +29,8 @@ const ITENS: { rotulo: string; marca: string }[] = [
 /** "Legenda" (título) com os mesmos rótulos, em texto, que os itens da grade mostram (US-405). */
 export function LegendaDaAgenda() {
   return (
-    <section aria-labelledby="titulo-legenda" data-guia="legenda-agenda" className="space-y-2 text-sm">
-      <h2 id="titulo-legenda" className="font-semibold">{M.legenda}</h2>
+    <section aria-labelledby="titulo-legenda" data-guia="legenda-agenda" className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-suave">
+      <h2 id="titulo-legenda" className="font-semibold text-texto">{M.legenda}</h2>
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {ITENS.map((i) => (
           <li key={i.rotulo} className="flex items-center gap-2">

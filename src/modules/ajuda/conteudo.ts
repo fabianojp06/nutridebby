@@ -457,7 +457,7 @@ export const GUIAS: readonly Guia[] = [
     id: 'agenda',
     // Plano 23: 3 = a visão Mês (PR 2); 4 (T12) = locais, visões, filtros, legenda, impressão, Solicitações e Aniversariantes.
     // O tour mostra todos os passos em qualquer tela da agenda: o passo cujo alvo não está na tela abre no centro.
-    versao: 4, // 2 = Plano 20: Realizada gera a cobrança
+    versao: 5, // 5 = a tela nova (31/12/2026: barra única, filtros recolhidos, blocos na altura da duração); 2 = Plano 20: Realizada gera a cobrança
     padrao: /^\/painel\/agenda(\/(nova|pendencias|locais|solicitacoes|aniversariantes|consultas\/.+))?$/,
     titulo: 'Agenda',
     ajuda: {
@@ -470,7 +470,7 @@ export const GUIAS: readonly Guia[] = [
             'Abra a consulta para remarcar, cancelar, registrar a presença ou iniciar o atendimento.',
             'Ao marcar "Realizada" (ou registrar o atendimento ligado à consulta), a cobrança é criada no Financeiro com o valor da consulta, se ele estiver configurado. A seção "Cobrança" da consulta mostra o valor e o recebimento.',
             'Consultas sem registro de presença aparecem em "Pendências".',
-            'Troque entre "Dia", "Semana", "Mês" e "Lista". Filtre por "Local" e "Paciente" e marque "Aniversários" ou "Previsões de retorno" para vê-los na agenda. A "Legenda" explica cada marca.',
+            'Troque entre "Dia", "Semana", "Mês" e "Lista". No Dia e na Semana, cada consulta ocupa a altura do tempo que dura; clique no dia para abrir só ele. Em "Filtros", escolha "Local" e "Paciente" e marque "Aniversários" ou "Previsões de retorno" para vê-los na agenda. A "Legenda" explica cada marca.',
             '"Imprimir ou salvar em PDF" abre o período da tela pronto para imprimir, com o local escolhido. A folha tem dados pessoais dos pacientes: guarde-a com cuidado.',
             'Em "Locais", cadastre os consultórios e as salas de videoconferência. O local arquivado sai da marcação, mas as consultas antigas continuam com ele.',
             'Se você ligar "Confirmar os pedidos antes de marcar" em Horários, aparece a aba "Solicitações": os pedidos feitos pelo app e pela página de agendamento esperam ali o seu "Aceitar" ou "Recusar".',
@@ -489,10 +489,10 @@ export const GUIAS: readonly Guia[] = [
       ],
     },
     passos: [
-      { alvo: 'periodo-agenda', titulo: 'Dia, semana, mês ou lista', texto: 'Troque a visão e navegue entre os períodos. "Hoje" volta para o dia atual; "Imprimir ou salvar em PDF" leva o período da tela para o papel.' },
+      { alvo: 'periodo-agenda', titulo: 'Dia, semana, mês ou lista', texto: 'Troque a visão e navegue entre os períodos. "Hoje" volta para o dia atual, e o resumo diz quantas consultas há no período; "Imprimir ou salvar em PDF" leva o período da tela para o papel.' },
       { alvo: 'nova-consulta', titulo: 'Nova consulta', texto: 'Escolha o paciente, o local (consultório ou videoconferência) e o horário. O horário respeita os seus horários de atendimento naquele local.' },
       // Plano 23 (T12): os alvos novos estão nas telas da agenda (filtros e legenda na Agenda; abas em todas; a fila, a lista e os locais nas próprias abas)
-      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Mostre só um local ou um paciente e marque "Aniversários" ou "Previsões de retorno" para vê-los na agenda. Clique em "Filtrar"; "Limpar filtros" volta ao padrão.' },
+      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Abra "Filtros" para mostrar só um local ou um paciente e marque "Aniversários" ou "Previsões de retorno" para vê-los na agenda. Clique em "Filtrar"; O botão passa a dizer o que está ligado, e "Limpar filtros" volta ao padrão.' },
       { alvo: 'legenda-agenda', titulo: 'Legenda', texto: 'Cada consulta diz em texto se é "Primeira consulta" ou "Retorno" e se falta registrar a presença. A cor só reforça.' },
       { alvo: 'abas-agenda', titulo: 'Abas da agenda', texto: 'Aniversariantes, Pendências, Horários e Locais ficam nas abas. Se você ligar "Confirmar os pedidos antes de marcar" em Horários, aparece também a aba "Solicitações".' },
       { alvo: 'fila-solicitacoes', titulo: 'Solicitações', texto: 'Se você ligar "Confirmar os pedidos antes de marcar" em Horários, os pedidos do app e da página de agendamento esperam aqui. "Aceitar" marca a consulta; "Recusar" avisa a pessoa por e-mail.' },
@@ -1243,7 +1243,7 @@ export const GUIAS: readonly Guia[] = [
   // Plano 26 (T10, RN-509): a agenda da recepção. Sem Horários, Locais, Aniversariantes, "Realizada" nem "Iniciar atendimento".
   {
     id: 'recepcao-agenda',
-    versao: 1,
+    versao: 2, // 2 = a tela nova (31/12/2026: filtros recolhidos)
     papeis: ['recepcao'],
     padrao: /^\/painel\/agenda(\/(nova|pendencias|solicitacoes|imprimir|consultas\/[^/]+))?$/,
     titulo: 'Agenda (recepção)',
@@ -1273,7 +1273,7 @@ export const GUIAS: readonly Guia[] = [
     passos: [
       { alvo: 'nova-consulta', titulo: 'Nova consulta', texto: 'Marque uma consulta: escolha o paciente, o local, o dia e a hora. O paciente recebe o aviso.' },
       { alvo: 'periodo-agenda', titulo: 'Dia, semana, mês e lista', texto: 'Escolha como ver a agenda e navegue pelos períodos. A lista mostra as consultas com o dia.' },
-      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Filtre por local ou por paciente.' },
+      { alvo: 'filtros-agenda', titulo: 'Filtros', texto: 'Abra "Filtros" para mostrar só um local ou um paciente.' },
       { alvo: 'abas-agenda', titulo: 'Solicitações e pendências', texto: 'Responda os pedidos de consulta dos pacientes e veja as consultas sem registro de presença.' },
     ],
   },

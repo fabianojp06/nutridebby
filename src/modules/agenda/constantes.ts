@@ -185,6 +185,11 @@ export const MSG_VISOES = {
   semConsultas: 'Nenhuma consulta neste período.',
   /** Fora da §6.2: a lista por dia do celular e a do Mês. */
   semConsultasNoDia: 'Nenhuma consulta.',
+  /** Tela nova (31/12/2026): a tira dos dias no celular, o botão dos filtros e o resumo do período. */
+  nenhuma: 'nenhuma consulta',
+  diasDaSemana: 'Dias da semana',
+  filtros: 'Filtros',
+  resumo: { presencas: (n: number) => `${n} com presença a registrar`, pedidos: (n: number) => `${n} ${n === 1 ? 'pedido' : 'pedidos'} a responder` },
   semConsultasNoMes: 'Nenhuma consulta neste mês.',
   /** Fora da §6.2 (já existia no cabeçalho do dia): o dia de hoje em texto, na Semana e no Mês (a cor só reforça). */
   hojeMarca: '(hoje)',

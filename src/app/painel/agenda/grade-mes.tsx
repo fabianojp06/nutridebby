@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { MSG_VISOES as M } from '@/modules/agenda/constantes';
 import { diaCurto, partesNoFuso } from '@/modules/agenda/fuso';
 import type { ItemDaAgenda, Marcador } from '@/modules/agenda/visoes';
-import { hrefDoRetorno } from './grade-semana';
+import { hrefDoRetorno, marcaDoItem } from './grade-semana';
 import { MARCA } from './legenda';
 
 /**
@@ -38,12 +38,13 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
   const nomeDoDia = (d: string) => `${Number(d.slice(8))}`;
   return (
     <>
-      <table data-testid="agenda-mes" className="hidden w-full table-fixed border-collapse text-sm break-words md:table">
-        <caption className="mb-2 text-left font-semibold">{caption}</caption>
+      <div className="hidden overflow-hidden rounded-2xl border border-borda bg-cartao md:block">
+      <table data-testid="agenda-mes" className="w-full table-fixed border-separate border-spacing-0 text-sm wrap-break-word">
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
             {DIAS_DA_SEMANA.map(([curto, longo]) => (
-              <th key={curto} scope="col" className="border-b border-borda p-1 text-left">
+              <th key={curto} scope="col" className="border-b border-l border-borda p-2 text-left text-xs font-normal text-suave first:border-l-0">
                 <abbr title={longo} className="no-underline">{curto}</abbr>
               </th>
             ))}
@@ -53,22 +54,28 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
           {semanas.map((s) => (
             <tr key={s[0]}>
               {s.map((d) => {
-                if (!d.startsWith(mes)) return <td key={d} className="h-24 border border-borda bg-fundo" />;
+                if (!d.startsWith(mes)) return <td key={d} className="h-28 border-b border-l border-borda bg-fundo first:border-l-0" />;
                 const cs = doDia(d);
                 const ms = marcadoresDoDia(d);
                 return (
-                  <td key={d} className="h-24 border border-borda p-1 align-top">
-                    <Link href={hrefDoDia(d)} className={`inline-flex min-h-6 min-w-6 items-center font-semibold underline ${d === hoje ? 'text-ok' : 'text-link'}`}>
+                  <td key={d} className="h-28 border-b border-l border-borda p-1 align-top first:border-l-0">
+                    <Link href={hrefDoDia(d)} className={`inline-flex size-8 items-center justify-center rounded-full font-semibold ${d === hoje ? 'bg-destaque text-white hover:brightness-95' : 'text-link hover:bg-linha'}`}>
                       {nomeDoDia(d)}
                       <span className="sr-only">{` ${diaCurto(d)}${d === hoje ? ` ${M.hojeMarca}` : ''}`}</span>
                     </Link>
                     {cs.length > 0 && (
                       <>
-                        <p>{M.consultas(cs.length)}</p>
-                        <ul className="text-suave">
-                          {cs.slice(0, MAX_NOMES).map((c) => <li key={c.id} className="truncate">{c.paciente}</li>)}
+                        <p className="ml-1 inline text-xs text-suave">{M.consultas(cs.length)}</p>
+                        <ul className="mt-1 space-y-1">
+                          {cs.slice(0, MAX_NOMES).map((c) => (
+                            <li key={c.id}>
+                              <Link href={`/painel/agenda/consultas/${c.id}`} className={`block min-h-6 truncate rounded px-1.5 py-0.5 text-xs text-texto hover:underline ${marcaDoItem(c)}`}>
+                                <span className="tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> {c.paciente}
+                              </Link>
+                            </li>
+                          ))}
                         </ul>
-                        {cs.length > MAX_NOMES && <p className="text-suave">{M.mais(cs.length - MAX_NOMES)}</p>}
+                        {cs.length > MAX_NOMES && <p className="px-1.5 text-xs text-suave">{M.mais(cs.length - MAX_NOMES)}</p>}
                       </>
                     )}
                     {ms.length > 0 && (
@@ -83,8 +90,8 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
           ))}
         </tbody>
       </table>
+      </div>
       <div data-testid="agenda-mes-lista" className="space-y-4 md:hidden">
-        <p className="font-semibold">{caption}</p>
         {comConteudo.length === 0 ? (
           <p className="text-sm text-suave">{M.semConsultasNoMes}</p>
         ) : (
@@ -96,7 +103,17 @@ export function GradeDoMes({ semanas, mes, caption, hoje, fuso, itens, marcadore
                   <Link href={hrefDoDia(d)} className={`inline-flex min-h-11 items-center underline ${d === hoje ? 'text-ok' : 'text-link'}`}>{`${diaCurto(d)}${d === hoje ? ` ${M.hojeMarca}` : ''}`}</Link>
                 </h2>
                 {cs.length > 0 && <p>{M.consultas(cs.length)}</p>}
-                {cs.length > 0 && <ul className="text-suave">{cs.map((c) => <li key={c.id}>{c.paciente}</li>)}</ul>}
+                {cs.length > 0 && (
+                  <ul className="space-y-2">
+                    {cs.map((c) => (
+                      <li key={c.id}>
+                        <Link href={`/painel/agenda/consultas/${c.id}`} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-texto hover:underline ${marcaDoItem(c)}`}>
+                          <span className="font-medium tabular-nums">{partesNoFuso(c.inicio, fuso).hora}</span> <span className="min-w-0 wrap-break-word">{c.paciente}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {marcadoresDoDia(d).length > 0 && (
                   <ul className="space-y-1">
                     {marcadoresDoDia(d).map((m) => <li key={m.chave} className={`rounded p-1 ${m.marca}`}>{m.href ? <Link href={m.href} className="inline-flex min-h-11 items-center text-texto underline">{m.texto}</Link> : m.texto}</li>)}

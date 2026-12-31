@@ -12,6 +12,7 @@ import { QuandoLocal } from '../../../quando-local';
 import { AcoesConsulta, DesistirDoPedido } from '../acoes-consulta';
 import { avisarAction, cancelarAction, confirmarAction, desistirAction, remarcarAction } from '../actions';
 import { AgendarForm } from '../agendar-form';
+import { DataDaConsulta, SituacaoDaConsulta } from '../data-da-consulta';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,13 +35,16 @@ export default async function ConsultaDoPortal({ params, searchParams }: PagePro
       <CabecalhoDetalhe titulo="Sua consulta" voltar={{ href: '/p/agenda', secao: 'Minhas consultas' }} />
       <main className="flex-1 space-y-4 px-4 pb-4 pt-2">
         {remarcada && <p role="status" className="rounded-2xl border border-ok bg-ok-fundo p-3">{remarcada}</p>}
-        <div className="space-y-1 rounded-2xl border border-borda bg-cartao p-4">
+        <div className="flex gap-3 rounded-2xl border border-borda bg-cartao p-4">
+          <DataDaConsulta inicio={c.inicio} fuso={tenant.fuso} destaque={ativa} />
+          <div className="min-w-0 space-y-1 wrap-break-word">
           <p className="font-semibold">
             <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} />
-            {` · ${ROTULO_MODALIDADE[c.modalidade]}`}
-            {c.local?.nome && ` · ${c.local.nome}`}
           </p>
+          <p>{[ROTULO_MODALIDADE[c.modalidade], ...(c.local?.nome ? [c.local.nome] : [])].join(' · ')}</p>
           {endereco && <p className="text-sm text-suave">{`Endereço: ${endereco}`}</p>}
+          {ativa && <p><SituacaoDaConsulta c={c} /></p>}
+          </div>
         </div>
         {ativa && c.modalidade === 'online' && c.linkOnline && (
           <p>
