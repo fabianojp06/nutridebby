@@ -68,6 +68,7 @@ import { validarItem, validarItensDoModelo } from '@/modules/documentos/prescric
 import { AUTORIZACAO_OPINIAO_VERSAO } from '@/modules/site/constantes';
 import { removerFotoDoSite } from '@/modules/site/foto';
 import { aprovar, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../test/biblioteca';
+import { exigirBancoDoSeed } from '../test/destino-do-seed';
 
 export const E2E_ADMIN = { email: 'admin-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_NUTRI = { email: 'nutri-e2e@nutridebby.test', password: 'Nutri2026segura' };
@@ -168,6 +169,9 @@ export const E2E_SITE_MEDIA = [1, 2, 3, 4, 5].map((n) => pacienteDoSite(`media-$
  */
 export const E2E_NUTRI_BIBLIOTECA = { email: 'nutri-biblioteca-e2e@nutridebby.test', password: 'Nutri2026segura' };
 export const E2E_ADMIN_BIBLIOTECA = { email: 'admin-biblioteca-e2e@nutridebby.test', password: 'Nutri2026segura' };
+
+// BB-13: antes de qualquer conexão ou escrita (nenhum import acima conecta ao ser carregado). Recusa banco que não seja local.
+const { urlDoDono } = exigirBancoDoSeed(process.env);
 
 const db = getDb();
 
@@ -1822,12 +1826,8 @@ for (const { id } of nutrisSem2fa) {
 
 // Biblioteca NutriDeby (BB-13): planos FICTÍCIOS de test/biblioteca.ts (nunca os de conteudo/biblioteca), para o
 // e2e/biblioteca.spec.ts e o axe verem as telas de verdade. A aplicação só lê essas tabelas: a carga é pelo dono do banco, como na
-// migration. Só em banco local ou do CI (serviço "postgres"): conteúdo fictício nunca pode chegar a um banco de verdade. Repetível:
+// migration. O banco já foi conferido por exigirBancoDoSeed (local ou do CI). Repetível:
 // o código é único (ON CONFLICT DO UPDATE) e as refeições são regravadas; o contador de usos das execuções anteriores fica.
-const urlDoDono = process.env.DATABASE_URL_MIGRATOR;
-if (!urlDoDono || !['localhost', '127.0.0.1', 'postgres'].includes(new URL(urlDoDono).hostname)) {
-  throw new Error('Seed E2E: DATABASE_URL_MIGRATOR de um banco local é obrigatória (carga dos planos fictícios da biblioteca)');
-}
 const dono = new Pool({ connectionString: urlDoDono, max: 1 });
 try {
   await carregarBiblioteca(
