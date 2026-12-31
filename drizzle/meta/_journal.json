@@ -1226,6 +1226,20 @@
       "when": 1798651157986,
       "tag": "0174_cobranca_asaas",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798683970980,
+      "tag": "0175_green_magma",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798683973831,
+      "tag": "0176_biblioteca_nutrideby_privilegios",
+      "breakpoints": true
     }
   ]
 }

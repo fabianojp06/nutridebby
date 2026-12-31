@@ -25,6 +25,7 @@ export * from './prescricao-modelos';
 export * from './avaliacao-fisica';
 export * from './site';
 export * from './biblioteca-plano';
+export * from './biblioteca-nutrideby';
 export * from './nps';
 export * from './assinatura';
 export * from './cobranca';

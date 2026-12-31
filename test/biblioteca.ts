@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import type { Pool } from 'pg';
 import { montarBase, type BaseDeAlimentos } from '../src/modules/biblioteca/base';
-import { hashDoConteudo } from '../src/modules/biblioteca/conferencia';
+import { hashDoConteudo, sqlSeedBiblioteca } from '../src/modules/biblioteca/conferencia';
 import type { FichaDeCriterios, ItemConteudo, PlanoConteudo, RefeicaoConteudo } from '../src/modules/biblioteca/ficha';
 
 /**
@@ -90,3 +91,21 @@ export function planoFicticioB(): PlanoConteudo {
 }
 
 export const aprovar = <T extends PlanoConteudo | FichaDeCriterios>(c: T): T => ({ ...c, aprovacao: { ...APROVADOR_FICTICIO, hash: hashDoConteudo(c) } });
+
+/** Plano fictício aprovado, com código próprio: os testes que gravam no banco compartilhado não se atropelam. */
+export const aprovadoComCodigo = (p: PlanoConteudo, codigo: string): PlanoConteudo => aprovar({ ...p, codigo });
+
+/** Aplica a carga gerada como o migrator faz: instrução a instrução, numa transação, pelo dono do banco. */
+export async function carregarBiblioteca(owner: Pool, planos: PlanoConteudo[]): Promise<void> {
+  const c = await owner.connect();
+  try {
+    await c.query('begin');
+    for (const s of sqlSeedBiblioteca(planos).split('--> statement-breakpoint')) await c.query(s);
+    await c.query('commit');
+  } catch (e) {
+    await c.query('rollback');
+    throw e;
+  } finally {
+    c.release();
+  }
+}
