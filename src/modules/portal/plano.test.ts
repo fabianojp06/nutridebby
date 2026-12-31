@@ -150,6 +150,11 @@ describe('Meu plano (US-041)', () => {
     expect(versaoDaCopiaOffline(null)).toBe('sem-plano');
   });
 
+  it('BB-17: a versão da cópia offline muda quando o plano passa a ter o selo de IA', () => {
+    const plano = { id: randomUUID(), refeicoes: [] };
+    expect(versaoDaCopiaOffline({ ...plano, seloIa: true })).not.toBe(versaoDaCopiaOffline({ ...plano, seloIa: false }));
+  });
+
   it('quantidadeDoItem: medida caseira com os gramas; sem medida, só os gramas com vírgula', () => {
     expect(quantidadeDoItem({ quantidadeG: 50, medidaCaseiraTxt: '2 colheres de sopa' })).toBe('2 colheres de sopa (50 g)');
     expect(quantidadeDoItem({ quantidadeG: 12.5, medidaCaseiraTxt: null })).toBe('12,5 g');

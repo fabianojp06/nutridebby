@@ -123,7 +123,7 @@ describe('PDF do plano (US-026)', () => {
     expect(texto.indexOf('Café da manhã')).toBeLessThan(texto.indexOf('Almoço')); // por horário
     expect(texto).not.toContain('kcal');
     expect(texto).not.toContain('Proteína'); // totais nutricionais só com "Mostrar calorias ao paciente"
-    expect(texto).not.toContain('Elaborado com apoio de IA'); // RN-117: o selo só no plano que nasceu do rascunho da IA
+    expect(texto).not.toContain('Elaborado com apoio de IA'); // RN-117: sem `ia_origem_em` (plano feito à mão), sem selo
   });
 
   it('selo (RN-117, A-D13): o plano publicado a partir do rascunho da IA leva "Elaborado com apoio de IA e revisado pela nutricionista" logo depois do título', async () => {

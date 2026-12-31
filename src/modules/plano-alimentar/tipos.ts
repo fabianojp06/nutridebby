@@ -126,8 +126,9 @@ export type PlanoCompleto = {
    */
   origemIa: OrigemIaDoModelo | null;
   /**
-   * Plano 14B (RN-117, D16): quando o rascunho do paciente nasceu de "Usar como rascunho" (ISO). O editor mostra "Criado
-   * com apoio de IA"; publicado, o PDF e o portal mostram o selo. "Editar" o copia; modelos nunca o têm.
+   * Plano 14B (RN-117, D16; BB-17): quando o plano do paciente passou a ter apoio de IA (ISO): "Usar como rascunho",
+   * Biblioteca NutriDeby, modelo sugerido pela IA ou conteúdo marcado. O editor mostra "Criado com apoio de IA"; publicado,
+   * o PDF e o portal mostram o selo. "Editar" o copia; modelos nunca o têm (usam `com_apoio_ia`).
    */
   iaOrigemEm: string | null;
   /**
