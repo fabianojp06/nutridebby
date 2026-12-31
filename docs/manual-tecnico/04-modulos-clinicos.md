@@ -2252,7 +2252,7 @@ rascunho por `criarRascunhoTx` + `gravarConteudoRascunhoTx` na mesma transação
 paciente mostra "Criado com apoio de IA" (`MSG_PLANO.marcaIa`, `[planId]/page.tsx:38`) quando há `iaOrigemEm`
 (`PlanoCompleto.iaOrigemEm`, `carregar.ts`); publicado, o PDF (`plano-pdf.tsx`) e o app (`/p/plano`,
 `PlanoDoPaciente.seloIa`) mostram "Elaborado com apoio de IA e revisado pela nutricionista" (`MSG_PLANO.seloIa`).
-`salvarComoModelo` e `criarDeModelo` não levam a marca (o `INSERT` deles é explícito; teste em `publicacao.test.ts`).
+A marca segue o conteúdo por modelos e refeições salvas (`meal_plans.com_apoio_ia`, `temApoioIa`; BB-17, [§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16) e §4.8); testes em `publicacao.test.ts` e `refeicoes-modelo.test.ts`.
 
 ### 4.4.4 Modelos (US-024)
 
@@ -2265,7 +2265,7 @@ paciente mostra "Criado com apoio de IA" (`MSG_PLANO.marcaIa`, `[planId]/page.ts
 | `listarModelosUsaveis(ctx)` | Plano 14B-1 (RN-125): só os próprios e os sugeridos **aprovados** — "Criar a partir de modelo" na página do plano do paciente | `modelos.ts:53` |
 | `aprovarModeloPlano(ctx, id)` | Plano 14B-1: "Aprovar modelo" com o modelo travado; grava `aprovado_por` (= `actorUserId`) e `aprovado_em`; sem origem IA → `PlanoNaoEncontradoError` | `modelos.ts:74` |
 | `salvarComoModelo(ctx, planId, titulo)` | Copia refeições e itens; audita a leitura do plano do paciente; paciente bloqueado não gera modelo. Plano 19 (RN-256): leva o cabeçalho (`cabecalhoDaCopia`), os dias, o texto livre e as ligações; a tela mostra "Observações e textos das refeições vão para o modelo. Retire dados do paciente antes de salvar." (`MSG_PLANO.modeloComTextos`, `salvar-como-modelo.tsx`) | `modelos.ts:101` |
-| `criarDeModelo(ctx, modeloId, patientId)` | Rascunho novo do paciente; recusa se já houver rascunho ("Já existe um rascunho para este paciente.") e, desde o Plano 14B-1, o sugerido pela IA sem aprovação ("Aprove o modelo antes de usá-lo com pacientes."); o plano criado não leva marca de IA; desde o Plano 19, copia cabeçalho, dias, texto livre e ligações (RN-256) | `modelos.ts:127` |
+| `criarDeModelo(ctx, modeloId, patientId)` | Rascunho novo do paciente; recusa se já houver rascunho ("Já existe um rascunho para este paciente.") e, desde o Plano 14B-1, o sugerido pela IA sem aprovação ("Aprove o modelo antes de usá-lo com pacientes."); o plano criado leva o selo de IA se o modelo tem apoio de IA (`temApoioIa`, BB-17; o sugerido pela IA aprovado, por si, não tem); desde o Plano 19, copia cabeçalho, dias, texto livre e ligações (RN-256) | `modelos.ts:127` |
 | `excluirModelo(ctx, id)` | Apaga o modelo | `modelos.ts:153` |
 
 Modelo não se publica: `publicarPlano` filtra por `patient_id` e devolve "não encontrado" (`doPaciente`, `publicacao.ts:58`). Modelos não mostram g/kg (D15).
@@ -2374,7 +2374,7 @@ menu (D27): três cartões novos em Configurações ("Perfis de referência", "M
 |---|---|---|
 | `salvarComoMinhaRefeicao` | "Salvar como minha refeição" no editor (diálogo "Salvar refeição"): nome 1–60, tipo de `TIPOS_DE_REFEICAO` (`tipos-de-refeicao.ts:5`: "Café da manhã" … "Outra"), horário opcional, itens (até 40) ou texto; a observação **só** com "Incluir a observação" (LGPD art. 6º, III); aviso "Confira o nome e os itens: retire dados do paciente antes de salvar."; até 200 por consultório | `refeicoes-modelo.ts:129` |
 | `alterarMinhaRefeicao`, `excluirMinhaRefeicao`, `listarMinhasRefeicoes`, `carregarMinhaRefeicao` | Página `/painel/planos/refeicoes` (filtro por tipo, "Cerca de {kcal} kcal" com os valores atuais) e `/painel/planos/refeicoes/[id]`; excluir não muda planos | `refeicoes-modelo.ts:155,180,222,231` |
-| `refeicaoParaPlano(ctx, id, modo)` | "Carregar minha refeição": ids novos, os 7 dias, horário e observação salvos, valores atuais; num plano livre os itens viram texto (`itensComoTexto`); refeição em texto livre num plano calculado → "Esta refeição é em texto livre: carregue-a num plano em texto livre." O editor grava pelo salvamento de sempre | `refeicoes-modelo.ts:243` |
+| `refeicaoParaPlano(ctx, id, modo, planId, tela)` | "Carregar minha refeição": ids novos, os 7 dias, horário e observação salvos, valores atuais; num plano livre os itens viram texto (`itensComoTexto`); refeição em texto livre num plano calculado → "Esta refeição é em texto livre: carregue-a num plano em texto livre." O editor grava pelo salvamento de sempre. BB-17: trava o plano de destino, recusa o que não cabe (`tela`) e, se a refeição salva tem `com_apoio_ia`, marca o plano na mesma transação (`marcaIa`: o editor mostra "Criado com apoio de IA" na hora) | `refeicoes-modelo.ts` |
 | `salvarLista`, `excluirLista`, `listarListas`, `carregarLista` | `/painel/planos/listas` e `/painel/planos/listas/[id]` (`novo` = "Nova lista"): nome 1–80 único ("Já existe uma lista com este nome."), orientação até 1000, até 20 grupos (nome 1–60) × 30 itens (quantidade 0,1–5000 g, medida caseira opcional), até 100 listas; "Sugerir equivalentes" usa o primeiro item do grupo (RN-242) | `listas.ts:99,132,139,154` |
 | `alimentosInvisiveis`, `travarConsultorio` | RN-258: a FK `food_id` (RESTRICT) não passa pela RLS, então cada alimento é conferido **visível** antes de gravar; os limites por consultório contam com o tenant travado `FOR NO KEY UPDATE` (nunca `FOR UPDATE`: o KEY SHARE das FKs) | `biblioteca.ts:26,38` |
 
@@ -3282,3 +3282,45 @@ O sandbox pode rodar no servidor de produção, para testar a entrega dos webhoo
 **O que o CI não prova** (a confirmar no sandbox, Task 11 do plano): se as mensalidades seguintes do cartão são debitadas sozinhas, se o e-mail da nota continua saindo com as notificações do Asaas desligadas, o valor mínimo de cobrança, o comportamento do boleto cancelado e os nomes de alguns status. Eles estão marcados no plano.
 
 **Glossário e índice:** termos novos (cobrança, diferença, agendada, conciliação) no [README](README.md).
+
+## 4.8 Biblioteca NutriDeby (planos alimentares prontos)
+
+Spec: `docs/superpowers/specs/2026-12-30-nutrideby-biblioteca-de-planos-design.md`; plano:
+`docs/superpowers/plans/2026-12-30-nutrideby-biblioteca-de-planos.md`. Planos prontos da plataforma, iguais para todos os
+consultórios, revisados por nutricionista. **Sem IA em execução** (`src/modules/biblioteca/sem-ia.test.ts`: pelo grafo de
+imports, nada alcança a fila nem o cliente da IA). Só a nutricionista; a recepção e o paciente não acessam. Não confundir com
+a "biblioteca do consultório" (§4.4.9).
+
+**Sem nenhum plano no ar a biblioteca não aparece:** sem abas, sem botão, sem item em "Plano e cobrança", rotas do painel
+"não encontrado" (`bibliotecaAberta`).
+
+### Conteúdo e carga
+
+| Peça | O que é |
+|---|---|
+| `conteudo/biblioteca/criterios/*.json` | Ficha de critérios por tipo (faixas de nutrientes, diferença máxima da substituição, fontes, aprovação) |
+| `conteudo/biblioteca/planos/*.json` | Um plano por arquivo (nome = `codigo`), 5 ou 6 refeições, só TACO e os leites da USDA |
+| `conteudo/biblioteca/alergenicos.json` | Alérgenos por alimento; o "Contém" do plano é conferido contra ele |
+| `pnpm biblioteca:conferir` | Formato, critérios, energia (±5%), "Contém", padrão alimentar e substituições |
+| `pnpm biblioteca:folha` | Folha HTML de cada ficha e plano para a revisão da nutricionista |
+| `pnpm seed:biblioteca <migration>` | Gera a migration de dados (custom) só com planos e fichas **aprovados** (hash do conteúdo); a primeira carga exige 10 |
+
+A carga é idempotente por `codigo`. `retirado_em` fica fora do upsert: uma nova carga não traz de volta um plano retirado.
+Tirar um plano do ar é `retirado_em` numa migration; a app não grava nessas tabelas. O nome e o CRN de quem revisou ficam no
+banco e não saem em tela nenhuma.
+
+### Peças e telas
+
+| Peça | O que faz |
+|---|---|
+| `consulta.ts` | `buscarNaBiblioteca` (texto sem acento, filtros; ordem: mais usados, título, energia; no paciente, antes disso a energia mais próxima da meta), `previaDaBiblioteca`, `bibliotecaAberta` |
+| `alergias.ts` | `alergiasRegistradas`: respostas não vazias de anamneses e questionários que falem de alergia ou intolerância, com origem e data; leitura auditada. O sistema não compara alergias; sem resposta, a tela nunca diz "sem alergias" |
+| `usar.ts` | `usarNoPaciente` (rascunho; meta = a do último cálculo ou vazia, nunca a do plano; um rascunho por paciente; paciente bloqueado não) e `copiarParaModelos` (modelo sem meta); o uso é contado na mesma transação |
+| `totais.ts` | Somas por plano para o admin |
+| `/painel/planos/biblioteca[/codigo]` | Abas "Biblioteca NutriDeby" e "Meus modelos"; busca por GET (só termos e opções); prévia; "Copiar para meus modelos" |
+| `/painel/pacientes/[id]/plano-alimentar/biblioteca[/codigo]` | "Usar plano da biblioteca"; o filtro é **no navegador**, sem URL (ao lado do id do paciente, a condição seria dado de saúde no log de acesso); respostas de alergia; "Usar neste paciente" ou "Continuar o rascunho" |
+| `/admin/biblioteca` | "Em pacientes" e "Em modelos" por plano, sem consultório, usuária ou paciente |
+
+A cópia é independente (mudar ou retirar o plano não a altera), guarda `biblioteca_plano_id` e `biblioteca_versao`, que o
+editor da nutricionista mostra ("Criado a partir da Biblioteca NutriDeby (versão N)") e o app e o PDF não. O plano de
+paciente leva o selo de IA ([§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16)). Banco: [cap. 2, §2.bb](02-banco-de-dados.md).

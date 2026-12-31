@@ -1543,3 +1543,17 @@ Comando do PR 2 (o E2E de `formularios.spec.ts` precisa do worker do E2E rodando
 `webServer` do `playwright.config.ts`, porta `GOOGLE_FALSO_PORTA`, padrão 4599; app e worker sobem com `GOOGLE_OAUTH_CLIENT_ID=e2e`,
 `GOOGLE_OAUTH_CLIENT_SECRET=e2e-segredo` e `GOOGLE_BASE_TESTE`). A semente apaga conexão e eventos do consultório principal (a `nutri` leva a
 `desconectando`, o `worker` apaga) e cria os dois consultórios do Google a cada execução. Roteiro: `pnpm e2e:seed && pnpm build && APP_URL=http://localhost:310x pnpm test:e2e e2e/google-agenda.spec.ts e2e/acessibilidade-painel.spec.ts e2e/agenda.spec.ts`.
+
+## 7.17 Testes da Biblioteca NutriDeby
+
+| Arquivo | O que prova |
+|---|---|
+| `src/modules/biblioteca/{conferencia,selecao,consulta,alergias,usar,totais}.test.ts` | Regras do conteúdo, carga, busca e ordem, alergias, uso e contador, totais |
+| `src/modules/biblioteca/sem-ia.test.ts` | Pelo grafo de imports, `src/modules/biblioteca/**` não alcança a fila nem o cliente da IA |
+| `src/db/biblioteca-nutrideby.test.ts` | Privilégios, gatilho do contador e restrições |
+| `e2e/biblioteca.spec.ts` | Busca, prévia e volta com filtros; cópia para modelos; uso no paciente, rascunho existente, publicação e selo no portal; refeição salva que marca outro paciente; recepção sem acesso; 360 px e axe nos dois temas (IPs 10.9.44.x, contas `E2E_NUTRI_BIBLIOTECA` e `E2E_ADMIN_BIBLIOTECA`) |
+
+O conteúdo de teste é **fictício** (`test/biblioteca.ts`), nunca o de `conteudo/biblioteca/`. A semente
+(`scripts/e2e-seed.ts`) o carrega pelo dono do banco (`DATABASE_URL_MIGRATOR`, só em `localhost`, `127.0.0.1` ou `postgres`),
+então no E2E a biblioteca fica **aberta** para todas as specs (abas em "Modelos de plano" e o botão no plano do paciente);
+`e2e/painel-rotas.ts` leva o axe do painel às telas de verdade.

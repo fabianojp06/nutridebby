@@ -1515,6 +1515,8 @@ Estas tabelas não têm RLS. A proteção é o código: acesso só pelos arquivo
 | `admin_actions` (Plano 09) | Sem `tenant_id`; trilha da admin, só inclusão | `plataforma/reiniciar-2fa.ts`, `contas.ts`, `metricas.ts` e, desde o Plano 15, `ia-nutri-pausa.ts` (`pausar_ia_nutri`, `retomar_ia_nutri`; `ajustar_cota_ia_nutri` em `metricas.ts`) | `drizzle/0095_admin_actions.sql`, `0096` |
 | `backup_runs` | Escrita do script do host; app só lê | Script de backup; `monitoramento.ts` | `drizzle/0014_backup_runs_somente_leitura.sql`; CLAUDE.md regra 10 |
 | `public_rate_limits` | Contadores com HMAC do IP/e-mail e marca anti-repetição do webhook; desde o Plano 10A também a verificação pública, o link do documento e o código do 2FA ao assinar | Só `src/modules/agenda/limite-ip.ts` (o webhook do WhatsApp usa `consumirLimite` dele) | `src/modules/agenda/limite-ip.ts:29`; `src/modules/notificacoes/whatsapp/webhook.ts:133-139` |
+| `biblioteca_planos`, `biblioteca_refeicoes`, `biblioteca_itens` | Sem `tenant_id`: a Biblioteca NutriDeby, igual para todos; sem dado de tenant nem de saúde | Leitura por `src/modules/biblioteca/*` e `plano-alimentar/carregar.ts`; a app não grava (carga por migration) | `drizzle/0175`, `0176` |
+| `biblioteca_usos` | Sem `tenant_id`: contador por plano, dia e ação | Gravada só por `biblioteca/usar.ts` na sessão `nutri` (gatilho `biblioteca_usos_da_nutri`); lida por `totais.ts` e pela ordem de `consulta.ts` | `drizzle/0176` |
 | `system_heartbeat` | Batimento do worker; marcas dos alertas | `src/worker/heartbeat.ts`, `src/app/api/health/route.ts`, `monitoramento.ts`, `src/modules/ia/alertas.ts` (`avisarComMarca`: marcas `alerta_ia_credencial` e `alerta_ia_teto`, Plano 11; roda no worker e também no app, pelo teto em `pedirLeituraExame`, `tarefas.ts:199`, e, desde o Plano 14B-2, em `falhaDoPedidoDoAssistente`, `tarefas.ts:123`) | `drizzle/0001_plataforma.sql:13-16` |
 | Schema `pgboss` | Fila; dono = role da aplicação | pg-boss | `src/db/migrate.ts:92-93` |
 
@@ -2119,3 +2121,21 @@ Spec: `docs/superpowers/specs/2026-12-29-nutrideby-planos-e-cobranca-design.md` 
   - **`patients_limite_do_plano`** (BEFORE INSERT OR UPDATE OF `status` em `patients`; função `app_patients_limite_do_plano`): quando a linha passa a `ativo` (INSERT, ou UPDATE de outro status para `ativo`: a reativação) e o plano efetivo do consultório é `essencial`, toma `pg_advisory_xact_lock(hashtext('patients_limite_do_plano'), hashtext(tenant_id))`, conta os outros pacientes `ativo` do consultório e, se já são 30, recusa com **P0001** e a mensagem fixa `limite de pacientes ativos do plano` (`MENSAGEM_SEGURA`, `src/db/errors.ts`). A trava serializa dois cadastros simultâneos no 30º. Vale em todas as sessões que gravam paciente (`nutri`, `recepcao`, `worker` e `publico`, esta pelo cadastro da pessoa nova em `gravarPedido`); como `SECURITY INVOKER`, a contagem usa a RLS da sessão, e todas essas veem todos os ativos do consultório. O número 30 vive em `LIMITE_PACIENTES_ESSENCIAL` (`src/modules/planos/catalogo.ts`) e no corpo do gatilho: **mudou num, muda no outro**. Na lista `app_*` de `rls-guard.ts`: `sem mudança`.
 - **Testes:** `src/db/planos-banco.test.ts` (tabela de `app_plano_efetivo`, 42501 por papel, limite de 30 com cadastro e reativação, corrida no 30º, inclusive pela sessão `publico`).
 - **Quem grava:** só a admin, por `definirAssinatura` (`src/modules/plataforma/assinatura.ts`, contexto vazio, com linha em `admin_actions`); o `worker` poderá gravar na Entrega 3 (cobrança). Nenhuma tabela nova, então nada entra nas listas de RLS por tabela.
+
+## 2.bb Biblioteca NutriDeby (migrations `0175`, `0176` e `0177`)
+
+Schema: `src/db/schema/biblioteca-nutrideby.ts`. Só expand. As quatro tabelas não têm `tenant_id` e ficam fora da RLS.
+
+| Tabela | Colunas principais | Restrições |
+|---|---|---|
+| `biblioteca_planos` | `codigo` (único), `tipo`, `titulo`, `descricao`, `objetivo`, `condicao`, `padrao`, `publico`, `energia_kcal`, `contem`, `orientacoes`, `fontes`, `versao`, `revisado_em`, `revisado_por`, `crn`, `hash`, `retirado_em` | CHECKs das listas fechadas, dos tamanhos e da energia |
+| `biblioteca_refeicoes` | `plano_id` (CASCADE), `ordem`, `nome`, `horario`, `observacao` | Tamanhos |
+| `biblioteca_itens` | `refeicao_id` (CASCADE), `ordem`, `food_id` (RESTRICT), `quantidade_g`, `medida`, `substitui_item_id` | FK do principal na mesma refeição |
+| `biblioteca_usos` | `plano_id` (RESTRICT), `dia` (horário de Brasília), `acao` (`paciente`/`modelo`), `total` | PK (`plano_id`, `dia`, `acao`) |
+
+- **Privilégios (`0176`):** o app só tem `SELECT` no conteúdo (`REVOKE INSERT, UPDATE, DELETE, TRUNCATE`); `biblioteca_usos`
+  sem `DELETE` nem `TRUNCATE`, e o gatilho `biblioteca_usos_da_nutri` (função `app_biblioteca_usos_da_nutri`, em
+  `FUNCOES_COM_PAPEL` como "recusa") só deixa a sessão `nutri` inserir ou somar (42501 nas outras).
+- **Colunas novas em tabelas existentes:** `meal_plans.biblioteca_plano_id` e `biblioteca_versao` (`0175`) e
+  `meal_plans.com_apoio_ia` e `refeicoes_modelo.com_apoio_ia` (`0177`, `boolean NOT NULL DEFAULT false`).
+- **Testes:** `src/db/biblioteca-nutrideby.test.ts`.
