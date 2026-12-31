@@ -197,7 +197,8 @@ describe('com a biblioteca aberta', () => {
     expect(texto(h)).toContain('Alergias/intolerâncias (anamnese de 12/12/2026): "castanha de caju"');
     expect(h).not.toContain(SEM_ALERGIA);
     expect(h).toContain(AVISO);
-    expect((await leituras(p.id)).map((l) => l.entidade)).toContain('anamnese');
+    // 'ler', não qualquer linha: o insert acima já grava 'criar' pelo gatilho
+    expect(await leituras(p.id)).toContainEqual(expect.objectContaining({ entidade: 'anamnese', acao: 'ler' }));
   });
 
   it('se a leitura das alergias falha, a prévia não aparece como se nada tivesse sido achado', async () => {
