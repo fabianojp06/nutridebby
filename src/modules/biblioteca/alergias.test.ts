@@ -7,6 +7,7 @@ import { envioDireto, leiturasDo } from '../../../test/questionarios';
 import { anamneses, questionarioEnvios, tenants } from '@/db/schema';
 import { withTenant } from '@/db/tenant';
 import type { Pergunta, Resposta, TipoPergunta } from '@/modules/pacientes/anamnese-tipos';
+import { preencherAnamneseDoQuestionario } from '@/modules/pacientes/anamnese';
 import { hojeNoFuso } from '@/modules/pacientes/datas';
 import { alergiasRegistradas } from './alergias';
 
@@ -128,16 +129,27 @@ describe('alergiasRegistradas (BB-09)', () => {
     expect(r.data).not.toBe(e.respondidoEm!.toISOString().slice(0, 10));
   });
 
-  it('resposta copiada do questionário para a anamnese e igual aparece uma vez; corrigida na anamnese, aparecem as duas', async () => {
+  it('cópia sem mudança fica como questionário, com a data da resposta, abaixo da anamnese mais nova que ela', async () => {
+    const { T, id } = await cenario();
+    const envioId = await envio(T, id, [ALERGIA], { [ALERGIA.id]: 'nenhuma' });
+    await anamnese(T, id, '2098-06-01', [[ALERGIA, 'camarão']]);
+    await preencherAnamneseDoQuestionario(T.ctx, T.tenant, id, envioId, { [ALERGIA.id]: 'nenhuma' }, { db: app.db, now: new Date('2099-07-01T15:00:00Z') });
+    expect(await ler(T, id)).toEqual([
+      { origem: 'anamnese', data: '2098-06-01', pergunta: ALERGIA.rotulo, resposta: 'camarão' },
+      { origem: 'questionario', data: hoje(T), pergunta: ALERGIA.rotulo, resposta: 'nenhuma' },
+    ]);
+  });
+
+  it('cópia corrigida na anamnese: aparecem as duas; a que não mudou, só o questionário', async () => {
     const { T, id } = await cenario();
     const outra = pergunta('Intolerância');
     const envioId = await envio(T, id, [ALERGIA, outra], { [ALERGIA.id]: 'peixe ', [outra.id]: 'lactose' });
-    const anamneseId = await anamnese(T, id, '2023-04-05', [[ALERGIA, 'peixe'], [outra, 'lactose e frutose']]);
+    const anamneseId = await anamnese(T, id, '2098-04-05', [[ALERGIA, 'peixe'], [outra, 'lactose e frutose']]);
     await withTenant(T.ctx, (tx) => tx.update(questionarioEnvios).set({ anamneseId }).where(eq(questionarioEnvios.id, envioId)), app.db);
     expect(await ler(T, id)).toEqual([
+      { origem: 'anamnese', data: '2098-04-05', pergunta: outra.rotulo, resposta: 'lactose e frutose' },
+      { origem: 'questionario', data: hoje(T), pergunta: ALERGIA.rotulo, resposta: 'peixe' },
       { origem: 'questionario', data: hoje(T), pergunta: outra.rotulo, resposta: 'lactose' },
-      { origem: 'anamnese', data: '2023-04-05', pergunta: ALERGIA.rotulo, resposta: 'peixe' },
-      { origem: 'anamnese', data: '2023-04-05', pergunta: outra.rotulo, resposta: 'lactose e frutose' },
     ]);
   });
 
@@ -146,6 +158,55 @@ describe('alergiasRegistradas (BB-09)', () => {
     await envio(T, id, [ALERGIA], { [ALERGIA.id]: 'ovo' });
     await anamnese(T, id, '2023-04-05', [[ALERGIA, 'ovo']]);
     expect((await ler(T, id)).map((x) => x.origem)).toEqual(['questionario', 'anamnese']);
+  });
+
+  it('resposta que fala de alergia ou intolerância aparece sob qualquer pergunta, inteira e uma vez só', async () => {
+    const { T, id } = await cenario();
+    const restricoes = pergunta('Restrições alimentares', 'multipla_escolha');
+    const historico = pergunta('Histórico clínico', 'texto_longo');
+    await anamnese(T, id, '2022-01-01', [
+      [restricoes, ['Vegetariana', 'Intolerância à lactose']],
+      [historico, 'asma; ALÉRGICA a camarão desde criança'],
+      [ALERGIA, 'alergia a ovo'],
+      [pergunta('Observações'), 'dorme pouco'],
+    ]);
+    expect((await ler(T, id)).map((x) => [x.pergunta, x.resposta])).toEqual([
+      [restricoes.rotulo, 'Vegetariana, Intolerância à lactose'],
+      [historico.rotulo, 'asma; ALÉRGICA a camarão desde criança'],
+      [ALERGIA.rotulo, 'alergia a ovo'],
+    ]);
+    expect((await leiturasDo(owner.db, id)).map((l) => l.entidade)).toContain('anamnese');
+  });
+
+  it('depois de "Sim" numa pergunta do assunto, a pergunta seguinte também aparece', async () => {
+    const { T, id } = await cenario();
+    const tem = pergunta('Tem alguma alergia?', 'sim_nao');
+    const qual = pergunta('Se sim, qual?');
+    const depois = pergunta('Fuma?');
+    await envio(T, id, [tem, qual, depois], { [tem.id]: true, [qual.id]: 'camarão', [depois.id]: 'não' });
+    await anamnese(T, id, '2021-01-01', [[tem, false], [qual, 'não se aplica']]);
+    await anamnese(T, id, '2020-01-01', [[tem, true], [qual, ' '], [depois, 'às vezes']]);
+    await anamnese(T, id, '2019-01-01', [[pergunta('Pratica esporte?', 'sim_nao'), true], [qual, 'natação']]);
+    expect((await ler(T, id)).map((x) => [x.data, x.pergunta, x.resposta])).toEqual([
+      [hoje(T), tem.rotulo, 'Sim'],
+      [hoje(T), qual.rotulo, 'camarão'],
+      ['2021-01-01', tem.rotulo, 'Não'],
+      ['2020-01-01', tem.rotulo, 'Sim'],
+    ]);
+  });
+
+  it('paciente bloqueado: a leitura continua', async () => {
+    const { T, id } = await cenario();
+    await anamnese(T, id, '2022-01-01', [[ALERGIA, 'ovo']]);
+    await owner.db.execute(sql`update patients set status = 'bloqueado', bloqueado_em = now(), anonimizar_apos = '2046-01-01' where id = ${id}`);
+    expect((await ler(T, id)).map((x) => x.resposta)).toEqual(['ovo']);
+  });
+
+  it('mesma data: a anamnese gravada por último vem primeiro', async () => {
+    const { T, id } = await cenario();
+    await anamnese(T, id, '2022-01-01', [[ALERGIA, 'primeira']]);
+    await anamnese(T, id, '2022-01-01', [[ALERGIA, 'segunda']]);
+    expect((await ler(T, id)).map((x) => x.resposta)).toEqual(['segunda', 'primeira']);
   });
 
   it('paciente de outro consultório ou id inválido → []', async () => {
