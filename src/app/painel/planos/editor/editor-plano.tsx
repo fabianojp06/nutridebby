@@ -418,7 +418,7 @@ function Editor({ plano, contexto, somenteLeitura = false, acoes, maisAcoes, cab
           )}
         </div>
         {!livre && (
-          <aside ref={resumo} tabIndex={-1} aria-label="Resumo do dia" className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
+          <aside ref={resumo} tabIndex={-1} aria-label="Resumo do dia" className="space-y-4 lg:sticky lg:top-4 lg:-m-2 lg:p-2 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
             <PainelTotais total={totais.total} perfis={totais.perfis} meta={meta} pesoKg={contexto?.pesoKg ?? null} pesoEstimado={contexto?.pesoEstimado ?? false} mostrarGkg={comPaciente} />
             {/* US-233 (RN-243): some no modo livre; no publicado, o perfil é a cópia congelada (RN-238) */}
             <NutrientesDoPaciente
