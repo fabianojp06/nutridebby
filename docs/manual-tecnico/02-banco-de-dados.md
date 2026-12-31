@@ -2142,4 +2142,8 @@ Schema: `src/db/schema/biblioteca-nutrideby.ts`. Só expand. As quatro tabelas n
   > 0): o PDF a refazer com o selo de IA.
 - **Dados (`0180`, custom):** marca os modelos e planos de paciente que já existiam e vieram de plano com selo ou de modelo da
   IA ([§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16)). Um consultório por vez com `set_config` (molde da `0110`).
+- **Carga 1 (`0181_seed_biblioteca`, custom, BB-14):** os 20 planos aprovados de `conteudo/biblioteca/planos`, gerados por
+  `pnpm seed:biblioteca` (não editar à mão). Só escreve em `biblioteca_planos`, `biblioteca_refeicoes` e `biblioteca_itens`; é ela que
+  faz `bibliotecaAberta()` virar verdadeiro. Repetida, deixa as mesmas linhas (`src/db/biblioteca-carga.test.ts`). Voltar atrás =
+  migration que preenche `retirado_em`; nada é apagado. Teste que olha a biblioteca inteira usa banco próprio e `esvaziarBiblioteca`.
 - **Testes:** `src/db/biblioteca-nutrideby.test.ts`.

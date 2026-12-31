@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../../../../../test/biblioteca';
+import { aprovadoComCodigo, carregarBiblioteca, esvaziarBiblioteca, planoFicticioA, planoFicticioB } from '../../../../../test/biblioteca';
 import { bancoProprioParaDdl } from '../../../../../test/ddl';
 import { closeDb, getDb } from '@/db/client';
 import { mealPlans } from '@/db/schema';
@@ -32,6 +32,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: () => null }));
 
 const owner = bancoProprioParaDdl();
+beforeAll(() => esvaziarBiblioteca(owner.pool));
 beforeAll(() => {
   process.env.DATABASE_URL = owner.appUrl; // antes do primeiro getDb()
 });

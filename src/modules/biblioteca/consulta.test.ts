@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { aprovadoComCodigo, carregarBiblioteca, planoFicticioA, planoFicticioB } from '../../../test/biblioteca';
+import { aprovadoComCodigo, carregarBiblioteca, esvaziarBiblioteca, planoFicticioA, planoFicticioB } from '../../../test/biblioteca';
 import { makeDb } from '../../../test/db';
 import { bancoProprioParaDdl } from '../../../test/ddl';
 import { totalDoDia, totalDosItens } from '@/modules/plano-alimentar/calculo';
@@ -8,6 +8,7 @@ import type { PlanoConteudo } from './ficha';
 
 // Banco próprio (clone): a busca e o `bibliotecaAberta` olham a biblioteca inteira.
 const owner = bancoProprioParaDdl();
+beforeAll(() => esvaziarBiblioteca(owner.pool));
 const app = makeDb(owner.appUrl);
 afterAll(() => app.pool.end());
 
