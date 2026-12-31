@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool, type PoolClient } from 'pg';
 import { runMigrations } from './migrate';
-import { novoPostgres, uriDoPostgres } from '../../test/postgres-teste';
+import { novoPostgres, uriDoPostgres, urlDoBanco } from '../../test/postgres-teste';
 
 // Tarefa 13 (Ruling R49): em produção o migrator é um role dono do banco SEM superusuário.
 // Cluster próprio, montado como no runbook, para provar que as migrations rodam assim.
@@ -2494,7 +2494,7 @@ describe('Planos e Cobrança E2-01: app_pacientes_ativos_do_tenant com dono NOBY
 });
 
 // Selo de IA (BB-17, dono em 31/12/2026): a custom marca o que veio, antes da regra, de plano com selo ou de modelo da IA.
-// meal_plans e audit_log têm FORCE RLS e o dono de produção é NOBYPASSRLS; só aqui o UPDATE sem o NO FORCE aparece.
+// meal_plans e audit_log têm FORCE RLS e o dono de produção é NOBYPASSRLS; só aqui o UPDATE sem o set_config aparece.
 describe('selo de IA: a custom que marca os planos e modelos antigos, com dono NOBYPASSRLS', () => {
   const ARQUIVO = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) => f.endsWith('_selo_modelos_antigos.sql'));
   const migrar = async () => {
@@ -2502,7 +2502,11 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
     const o = await owner.connect();
     try {
       await o.query('begin');
+      await o.query(`set local statement_timeout = '20s'`); // recursão que não termina (ciclo) falha aqui
       for (const st of sqlDaCustom.split('--> statement-breakpoint')) await o.query(st);
+      // o contexto do último consultório não sobra para a migration seguinte (mesma transação)
+      const { rows } = await o.query(`select current_setting('app.tenant_id') as t, current_setting('app.role') as r, current_setting('app.patient_id') as p`);
+      expect(rows[0]).toEqual({ t: '', r: '', p: '' });
       await o.query('commit');
     } finally {
       await o.query('rollback').catch(() => undefined);
@@ -2521,6 +2525,17 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
     } finally {
       await c.query('rollback').catch(() => undefined);
       c.release();
+    }
+  };
+
+  /** A consulta só de leitura de docs/operacao/selo-de-ia.md, como o superusuário a roda (ignora a RLS). */
+  const consultaDePendentes = async () => {
+    const doc = readFileSync(new URL('../../docs/operacao/selo-de-ia.md', import.meta.url), 'utf8');
+    const su = new Pool({ connectionString: urlDoBanco(uriDoPostgres(container), 'nutri'), max: 1 });
+    try {
+      return (await su.query(/```sql\n([\s\S]*?)```/.exec(doc)![1])).rows as { tenant_id: string; modelos: number; planos: number }[];
+    } finally {
+      await su.end();
     }
   };
 
@@ -2579,13 +2594,17 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
       const [x, y] = [randomUUID(), randomUUID()]; // ciclo entre modelos, sem raiz
       await modelo(y, x);
       await modelo(x, y);
+      // ciclo COM raiz: o plano com selo tem origem num modelo cuja origem é ele
+      const modeloNoCiclo = randomUUID();
+      const noCiclo = await plano({ ia: '2026-04-02T12:00Z', origem: modeloNoCiclo });
+      await modelo(noCiclo.id, modeloNoCiclo);
 
       return {
         t,
         comSelo: comSelo.id,
         modeloDaIa,
         jaMarcado: jaMarcado.id,
-        modelos: [salvo, copia, copiaDaCopia, copiaDaIa, salvoDoPaciente],
+        modelos: [salvo, copia, copiaDaCopia, copiaDaIa, salvoDoPaciente, modeloNoCiclo],
         planos: [doSalvo, publicado, novaVersao, arquivado, daCopiaDaIa],
       };
     });
@@ -2604,7 +2623,13 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
       const [pl] = await q(`insert into meal_plans (tenant_id, patient_id, titulo, origem_plan_id) values ($1, $2, 'Alheio', $3) returning id`, [B.t, p.id, A.modeloDaIa]);
       return [m.id, pl.id] as string[];
     });
+    // consultório suspenso ou encerrado também é marcado (um de cada)
+    await app.query(`update tenants set status = 'suspensa' where id = $1`, [A.t]);
+    await owner.query(`update tenants set assinatura_estado = 'encerrada' where id = $1`, [B.t]);
     const antes = { a: await retrato(A.t), b: await retrato(B.t) };
+    const pendentes = await consultaDePendentes();
+    expect(pendentes.filter((l) => l.tenant_id === A.t || l.tenant_id === B.t)).toEqual(
+      [A, B].map((c) => ({ tenant_id: c.t, modelos: c.modelos.length, planos: c.planos.length })).sort((x, y) => x.tenant_id.localeCompare(y.tenant_id)));
     const auditoria = () => Promise.all([A, B].map((c) => em(c.t, (q) => q(`select entidade_id, actor_user_id, patient_id from audit_log where acao = 'alterar' and entidade = 'plano_alimentar' order by entidade_id`))));
     expect(await auditoria()).toEqual([[], []]);
 
@@ -2627,13 +2652,10 @@ describe('selo de IA: a custom que marca os planos e modelos antigos, com dono N
       [...c.modelos.map((id) => ({ entidade_id: id, actor_user_id: null, patient_id: null as string | null })), ...c.planos.map((p) => ({ entidade_id: p.id, actor_user_id: null, patient_id: p.paciente }))]
         .sort((x, y) => x.entidade_id.localeCompare(y.entidade_id))));
 
+    expect(await consultaDePendentes()).toEqual([]);
+
     await migrar();
     expect({ a: await retrato(A.t), b: await retrato(B.t) }).toEqual(depois);
     expect(await auditoria()).toEqual(linhas);
-    const { rows } = await owner.query(`select relname, relforcerowsecurity from pg_class where oid in ('meal_plans'::regclass, 'audit_log'::regclass) order by relname`);
-    expect(rows).toEqual([
-      { relname: 'audit_log', relforcerowsecurity: true },
-      { relname: 'meal_plans', relforcerowsecurity: true },
-    ]);
   });
 });

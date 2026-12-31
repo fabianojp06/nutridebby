@@ -2139,5 +2139,5 @@ Schema: `src/db/schema/biblioteca-nutrideby.ts`. Só expand. As quatro tabelas n
 - **Colunas novas em tabelas existentes:** `meal_plans.biblioteca_plano_id` e `biblioteca_versao` (`0175`) e
   `meal_plans.com_apoio_ia` e `refeicoes_modelo.com_apoio_ia` (`0177`, `boolean NOT NULL DEFAULT false`).
 - **Dados (`0179`, custom):** marca os modelos e planos de paciente que já existiam e vieram de plano com selo ou de modelo da
-  IA ([§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16)). Molde `NO FORCE` / `FORCE` em `meal_plans` e `audit_log`.
+  IA ([§10.13.4](10-ia.md#10134-selo-rn-117-a-d13-d16)). Um consultório por vez com `set_config` (molde da `0110`).
 - **Testes:** `src/db/biblioteca-nutrideby.test.ts`.
