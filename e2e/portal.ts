@@ -1,4 +1,5 @@
 import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { abrirPainel } from './editor-plano';
 import { ESPERA_DO_SERVIDOR } from './helpers';
 import { esperarEmail, primeiroLink } from './mailpit';
 import { criarPacientePeloFormulario } from './pacientes-form';
@@ -80,7 +81,10 @@ export async function publicarPlanoDoDia(nutri: Page, prontuario: string, horari
   await nutri.getByLabel('Refeição', { exact: true }).fill('Almoço');
   await nutri.getByLabel('Horário de Almoço').fill(horario);
   // antes do alimento: a última edição (as gramas) leva tudo no mesmo salvamento, e o "Salvo" abaixo cobre os textos
-  if (textos.observacao) await nutri.getByLabel('Observação').first().fill(textos.observacao);
+  if (textos.observacao) {
+    await abrirPainel(nutri, 'Almoço', 'Observação');
+    await nutri.getByLabel('Observação', { exact: true }).fill(textos.observacao);
+  }
   if (textos.orientacoes) await nutri.getByLabel('Orientações gerais').fill(textos.orientacoes);
   await nutri.getByLabel('Adicionar alimento em Almoço').fill('chuchu cozido');
   await nutri.getByRole('option', { name: /Chuchu, cozido/ }).click();

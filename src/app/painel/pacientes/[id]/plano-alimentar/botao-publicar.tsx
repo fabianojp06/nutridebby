@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { EVENTO_MOSTRAR_CAMPO } from '@/app/painel/planos/editor/aberturas';
 import { useStatusSalvamento } from '@/app/painel/planos/editor/salvamento-contexto';
 import { MSG_DIAS } from '@/modules/plano-alimentar/constantes';
 import type { PublicarState } from './actions';
@@ -35,9 +36,11 @@ export function BotaoPublicar({ acao }: { acao: (s: PublicarState, fd: FormData)
               href={`#${alvo}`}
               className="underline"
               onClick={(e) => {
-                const campo = document.getElementById(alvo);
-                if (!campo) return; // sem o campo na tela, a âncora faz o de sempre
+                // o campo pode estar numa parte fechada (a refeição, a configuração): o editor a abre e leva o foco a ele
                 e.preventDefault();
+                window.dispatchEvent(new CustomEvent(EVENTO_MOSTRAR_CAMPO, { detail: alvo }));
+                const campo = document.getElementById(alvo);
+                if (!campo?.checkVisibility()) return;
                 campo.scrollIntoView({ block: 'center' });
                 campo.focus();
               }}

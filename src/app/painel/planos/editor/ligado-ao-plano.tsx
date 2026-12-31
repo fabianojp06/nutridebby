@@ -87,7 +87,7 @@ export function LigadoAoPlano({ planId, patientId, listas: listasIniciais, conte
   const vazio = !listas.length && !conteudos.length;
 
   return (
-    <section aria-labelledby={`${id}-titulo`} className="space-y-4 rounded-2xl border border-borda bg-cartao p-3">
+    <section aria-labelledby={`${id}-titulo`} className="space-y-4 rounded-2xl border border-borda bg-cartao p-4">
       <h2 id={`${id}-titulo`} ref={titulo} tabIndex={-1} className="font-titulo text-lg font-semibold">{MSG_LIGADOS.titulo}</h2>
       <p role="status" className="sr-only">{aviso}</p>
       {/* qual botão disparou não se sabe (Atualizar, Remover): a espera vem junto do título, sem role */}

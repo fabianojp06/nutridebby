@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { abrirPainel } from './editor-plano';
 import { entrarComo } from './helpers';
 import { pacienteNoPortal, publicarPlanoSimples } from './portal';
 
@@ -116,7 +117,8 @@ test('receita na refeição (US-054): a Bia vê a "Sugestão de receita" no plan
   // a receita é "todos"; o caso "fora da audiência" (só pelo cartão, fora do feed) é coberto nos testes das Tarefas 2, 7 e 9
   await publicarPlanoSimples(nutri, bia.prontuario);
   await nutri.getByRole('button', { name: 'Editar' }).click();
-  await expect(nutri.getByRole('heading', { name: /Plano alimentar — versão \d+/ })).toBeVisible();
+  await expect(nutri.getByRole('heading', { name: /Plano alimentar — versão 2/ })).toBeVisible(); // o rascunho, não mais a versão publicada
+  await abrirPainel(nutri, 'Almoço', 'Receita');
   await nutri.getByLabel('Sugestão de receita em Almoço').selectOption({ label: RECEITA });
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 10_000 });
   nutri.once('dialog', (d) => void d.accept());

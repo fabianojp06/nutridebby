@@ -3,6 +3,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import type { IdsDoPainel } from './painel-rotas';
+import { abrirMenuDe, abrirMenuDoPlano } from './editor-plano';
 import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { avaliar, marcarParaPaciente, pacienteNoPortal, publicarPlanoSimples } from './portal';
 import { recordatorioPeloPainel } from './recordatorio';
@@ -157,11 +158,13 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   // modelo de plano: o plano publicado é só de leitura; "Editar" abre a versão 2 (rascunho), de onde sai o modelo
   await nutri.getByRole('button', { name: 'Editar', exact: true }).click();
   await expect(nutri.getByRole('heading', { name: /Plano alimentar — versão 2/ })).toBeVisible();
+  await abrirMenuDoPlano(nutri);
   await nutri.getByLabel('Nome do modelo').fill(`Modelo axe ${sufixo}`);
   await nutri.getByRole('button', { name: 'Salvar como modelo' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
   // minha refeição (Plano 19, US-237): nasce só pelo editor, "Salvar como minha refeição" do Almoço do rascunho
-  await nutri.getByRole('button', { name: /^Salvar como minha refeição/ }).first().click();
+  await abrirMenuDe(nutri, 'Almoço');
+  await nutri.getByRole('button', { name: /^Salvar como minha refeição/ }).click();
   const salvarRefeicao = nutri.getByRole('dialog', { name: 'Salvar refeição' });
   await salvarRefeicao.getByLabel('Nome').fill(`Almoço axe ${sufixo}`);
   await salvarRefeicao.getByRole('button', { name: 'Salvar', exact: true }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { violacoes } from './acessibilidade-painel';
+import { abrirConfiguracao, abrirMenuDe } from './editor-plano';
 import { entrarComo, ESPERA_DO_SERVIDOR, excluirPelaTela } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { pacienteNoPortal } from './portal';
@@ -177,12 +178,14 @@ test('no paciente: filtro só na tela, usar, rascunho existente, adaptar, public
   await expect(nutri).toHaveURL(editor);
 
   // a refeição do rascunho vira "minha refeição" (é o que o próximo teste carrega noutro paciente)
+  await abrirMenuDe(nutri, 'Café da manhã');
   await nutri.getByRole('button', { name: /^Salvar como minha refeição.*Café da manhã/ }).click();
   const dialogo = nutri.getByRole('dialog', { name: 'Salvar refeição' });
   await dialogo.getByLabel('Nome').fill(MINHA);
   await dialogo.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialogo).toBeHidden({ timeout: ESPERA_DO_SERVIDOR });
 
+  await abrirConfiguracao(nutri);
   await nutri.getByLabel('Título').fill(`Plano adaptado ${sufixo}`);
   await nutri.getByLabel('Orientações gerais').fill('Orientação adaptada para este paciente.');
   await salvo(nutri);
@@ -256,7 +259,8 @@ test('360 px sem rolagem lateral e axe: claro e escuro no painel e no portal, cl
         // A barra "Seções" do portal é `sticky` no rodapé: o alvo que a rolagem deixa meio coberto por ela perde área no axe
         // (target-size, "partially obscured"), e qual alvo fica ali muda com a hora (a próxima refeição abre sozinha). Com a
         // janela da altura da página, a barra fica no fim e o axe mede todos os alvos inteiros; nenhuma regra sai.
-        if (await page.locator('[data-nav-inferior]').count()) {
+        // O mesmo vale para a barra do total do dia no editor do plano (`data-barra-do-total`, só abaixo de 1024 px).
+        if (await page.locator('[data-nav-inferior], [data-barra-do-total]').count()) {
           const altura = await page.evaluate(() => document.documentElement.scrollHeight);
           await page.setViewportSize({ width: largura, height: Math.max(800, altura) });
         }
