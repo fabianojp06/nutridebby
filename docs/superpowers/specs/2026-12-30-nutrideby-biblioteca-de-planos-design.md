@@ -187,11 +187,16 @@ A recepção e o paciente não acessam nenhuma dessas telas.
   partir dele ficam marcadas. **Esta decisão prevalece** sobre o que diz a spec da IA
   (`2026-10-03-nutridebby-ia-nutricionista-design.md`): RN-117 ("`salvarComoModelo` e `criarDeModelo` não copiam"), US-123 (f) e
   RN-126 ("plano de paciente criado de modelo aprovado não leva selo"). RN-125 (só usar depois de aprovado) não muda.
-- **O que já existia [dono, 31/12/2026]** (migration `0179`, só dados, sempre dentro do mesmo consultório). Parte das raízes
+- **O que já existia [dono, 31/12/2026]** (migration `0180`, só dados, sempre dentro do mesmo consultório). Parte das raízes
   (plano com a marca de IA ou modelo sugerido pela IA) e segue a origem das cópias, passando por modelos e planos de paciente:
   o modelo descendente fica marcado, e o plano de paciente descendente (rascunho, publicado ou arquivado) sem marca passa a
   tê-la, com a data de criação do próprio plano. Ficam de fora as refeições salvas (não guardam a origem) e o que veio de um
-  plano ou modelo já excluído no meio do caminho (não há como ligar). O PDF já gerado não muda com essa migration.
+  plano ou modelo já excluído no meio do caminho (não há como ligar). 
+- **PDFs antigos [dono, 31/12/2026].** O plano publicado ou arquivado marcado por essa migration e que já tinha PDF ganha um
+  PDF novo, com o selo, sozinho, depois do deploy (coluna `meal_plans.pdf_refazer`, migration `0179`; fila do worker
+  `refazer-plano-pdf`, até 20 por rodada, a cada 5 min, 3 tentativas por plano). O download serve o antigo até o novo estar
+  pronto, e continua com o antigo se a geração falhar. Ninguém é avisado. O arquivo antigo fica guardado e conta na cota
+  (apagar pede OK do dono); a anonimização o apaga. O PDF novo usa o nome, CRN, cor, logo e layout atuais.
 - **Selo nas refeições salvas [dono, 31/12/2026].** A refeição salva em "Minhas refeições" a partir de um plano com origem na biblioteca
   ou com a marca de IA guarda essa origem. O plano de paciente que a carregar recebe o selo; o modelo que a carregar repassa a
   marca aos planos de paciente criados dele. Editar a refeição salva não tira a marca. Refeições salvas antes desta regra ficam sem marca.

@@ -37,8 +37,9 @@ outro plano, mesmo que você edite. No editor, aparece "Criado com apoio de IA" 
 partir da Biblioteca NutriDeby (versão N)". O paciente não vê de qual plano da biblioteca o dele veio.
 
 O mesmo vale para os modelos sugeridos pela IA: mesmo depois de "Aprovar modelo", o plano do paciente criado deles leva o
-selo. Planos que já existiam e vieram desses modelos, ou de um plano com selo, também passam a mostrá-lo no app; o PDF que já
-estava pronto continua como foi gerado.
+selo. Planos que já existiam e vieram desses modelos, ou de um plano com selo, também passam a mostrá-lo no app, e o PDF
+deles é gerado de novo sozinho, com o selo, nas horas seguintes à atualização. Enquanto isso o PDF anterior continua
+disponível. O PDF novo sai com os dados atuais do consultório (nome, CRN, cor e logo) e o layout atual.
 
 ## Bom saber
 

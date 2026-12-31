@@ -25,3 +25,21 @@ SELECT m.tenant_id,
 ```
 
 Se houver pendentes, não corrija à mão: corrigir é rodar de novo a regra da migration, o que pede uma migration nova.
+
+## PDFs antigos
+
+Depois do deploy, o worker refaz os PDFs marcados (fila `refazer-plano-pdf`, até 20 a cada 5 min). Quantos faltam e quantos
+desistiram, só leitura, como superusuário:
+
+```sql
+SELECT tenant_id,
+       count(*) FILTER (WHERE pdf_refazer > 0)::int AS faltam,
+       count(*) FILTER (WHERE pdf_refazer = 0)::int AS desistiram
+  FROM meal_plans
+ WHERE pdf_refazer IS NOT NULL
+ GROUP BY tenant_id
+ ORDER BY tenant_id;
+```
+
+"Desistiram" = 3 tentativas sem sucesso (o log diz "tentativas esgotadas"); o PDF antigo, sem o selo, continua no ar. O plano
+em `falhou` com `faltam` se resolve em "Gerar o PDF de novo".
