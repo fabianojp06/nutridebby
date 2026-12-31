@@ -69,12 +69,9 @@ const html = async (el: Promise<React.ReactNode>) => renderToStaticMarkup(await 
 const lista = (id: string) => html(Lista({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) } as never));
 const previaNaRota = (id: string, bibliotecaId: string) => html(Previa({ params: Promise.resolve({ id, bibliotecaId }), searchParams: Promise.resolve({}) } as never));
 // os testes falam em código; a rota do paciente leva o id do plano da biblioteca
-const ids = new Map<string, string>();
 const idDe = async (codigo: string) => {
   const r = (await owner.pool.query('select id from biblioteca_planos where codigo = $1', [codigo])).rows[0];
-  const id = r?.id ?? randomUUID();
-  ids.set(id, codigo);
-  return id as string;
+  return (r?.id ?? randomUUID()) as string;
 };
 const previa = async (id: string, codigo: string) => previaNaRota(id, await idDe(codigo));
 const aba = (id: string) => html(Aba({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) } as never));
@@ -273,6 +270,7 @@ describe('com a biblioteca aberta', () => {
   it('plano retirado entre a prévia e o clique: a mensagem volta para a tela e nada é criado', async () => {
     const p = await paciente();
     await owner.pool.query(`update biblioteca_planos set retirado_em = now() where codigo = 'sai'`);
+    await expect(previa(p.id, 'sai')).rejects.toThrow('notFound'); // a prévia aberta pelo id do plano retirado
     expect(await usar(p.id, 'sai')).toEqual({ erro: 'Este plano saiu da biblioteca. Escolha outro.' });
     expect(await planosDe(p.id)).toEqual([]);
   });
