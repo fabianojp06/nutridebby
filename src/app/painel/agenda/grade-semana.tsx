@@ -175,7 +175,7 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                 <tr key={h}>
                   <th scope="row" className={`${borda} p-2 text-left align-top text-xs font-normal tabular-nums text-suave`}>{`${p2(h)}h`}</th>
                   {dias.map((d) => (
-                    <td key={d} className={`relative border-l border-l-borda p-0 ${borda}`} style={{ height: `${REM_POR_HORA}rem` }}>
+                    <td key={d} className={`relative border-l border-borda p-0 ${borda}`} style={{ height: `${REM_POR_HORA}rem` }}>
                       {porDia.get(d)!.filter((b) => b.hora === h).map((b) =>
                         b.bloqueio ? (
                           <p key={b.id} style={b.estilo} className={`absolute z-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs ${b.curto ? 'whitespace-nowrap' : ''} ${MARCA.bloqueio}`}>

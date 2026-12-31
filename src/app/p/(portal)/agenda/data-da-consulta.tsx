@@ -16,6 +16,6 @@ export function DataDaConsulta({ inicio, fuso, destaque = false }: { inicio: Dat
 
 /** A situação em texto; a cor só reforça. O pedido vencido e ainda não processado já é "Não confirmado": sem a cor de espera. */
 export function SituacaoDaConsulta({ c }: { c: Pick<ConsultaDoPaciente, 'status' | 'situacao' | 'podeDesistir'> }) {
-  const cor = c.status === 'confirmada' ? 'border-ok bg-ok-fundo text-ok' : c.podeDesistir ? 'border-aviso bg-aviso-fundo text-aviso' : 'border-borda text-suave';
-  return <span className={`inline-block rounded-full border px-3 py-0.5 text-sm ${cor}`}>{c.situacao}</span>;
+  const cor = c.status === 'confirmada' ? 'border border-ok bg-ok-fundo text-ok' : c.podeDesistir ? 'border border-aviso bg-aviso-fundo text-aviso' : 'border border-borda text-suave';
+  return <span className={`inline-block rounded-full px-3 py-0.5 text-sm ${cor}`}>{c.situacao}</span>;
 }

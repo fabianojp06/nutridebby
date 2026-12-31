@@ -29,7 +29,7 @@ export function SeletorHorarios({
       <fieldset className="space-y-2">
         <legend className="font-medium">{MSG_PUBLICO.ondeAtender}</legend>
         {locais.map((l) => (
-          <label key={l.id} className="flex min-h-11 items-start gap-2 rounded-xl border border-campo bg-cartao p-2 text-texto has-checked:border-destaque has-checked:bg-ok-fundo">
+          <label key={l.id} className="flex min-h-11 items-start gap-2 rounded-xl border border-campo bg-cartao p-2 text-texto has-checked:border-marca has-checked:bg-ok-fundo">
             <input type="radio" name="localId" value={l.id} defaultChecked={local === l.id} onChange={() => aoTrocarLocal(l.id)} className="mt-1" />
             <span className="block">
               <span className="block">{l.cidade ? `${l.nome} · ${l.cidade}` : l.nome}</span>
@@ -59,7 +59,7 @@ export function SeletorHorarios({
           <legend className="float-left mb-2 w-full font-semibold">{dia}</legend>
           <div className="clear-both grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
             {lista.filter((h) => h.dia === dia).map((h) => (
-              <label key={`${h.inicio}|${h.localId}`} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-campo bg-cartao px-2 text-texto tabular-nums has-checked:border-destaque has-checked:bg-ok-fundo has-checked:font-semibold">
+              <label key={`${h.inicio}|${h.localId}`} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-campo bg-cartao px-2 text-texto tabular-nums has-checked:border-marca has-checked:bg-ok-fundo has-checked:font-semibold">
                 <input type="radio" name="inicio" value={h.inicio} required /> {h.hora}
               </label>
             ))}
