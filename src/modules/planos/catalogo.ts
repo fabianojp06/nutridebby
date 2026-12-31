@@ -20,7 +20,7 @@ export const CATALOGO: Record<
     mensalCentavos: 4990,
     anualCentavos: 49900,
     limitePacientesAtivos: LIMITE_PACIENTES_ESSENCIAL,
-    inclui: ['Agenda', 'Plano alimentar', 'Exames', 'Financeiro', 'App do paciente'],
+    inclui: ['Agenda', 'Plano alimentar', 'Biblioteca de planos alimentares', 'Exames', 'Financeiro', 'App do paciente'],
   },
   consultorio: {
     nome: 'Consultório',

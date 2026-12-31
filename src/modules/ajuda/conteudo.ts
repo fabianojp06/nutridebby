@@ -91,6 +91,17 @@ export const GUIAS: readonly Guia[] = [
       resumo: 'Monte o plano por refeições, com os alimentos da TACO ou os seus. O salvamento é automático; o paciente só vê depois de "Publicar".',
       secoes: [
         { titulo: 'Passo a passo', itens: ['Crie as refeições e adicione os alimentos com a quantidade em gramas ou medida caseira.', 'Confira os totais e a meta ao lado.', 'Clique em "Publicar": a versão anterior é arquivada e o paciente recebe o aviso no app.'] },
+        // BB-12: como no item da IA, sem subir a versão (só aparece com a biblioteca aberta)
+        {
+          titulo: 'Biblioteca NutriDeby',
+          itens: [
+            'Quando a Biblioteca NutriDeby tiver planos no ar, a aba do plano alimentar do paciente mostra "Usar plano da biblioteca". Abra a prévia de um plano e toque em "Usar neste paciente".',
+            'O plano da biblioteca é sempre um rascunho: adapte ao paciente antes de publicar.',
+            'O sistema não compara alergias. A prévia mostra o que o paciente respondeu sobre alergia, com a data: confira a ficha antes de usar.',
+            'A meta vem do último cálculo de energia do paciente, nunca da energia do plano da biblioteca; sem cálculo, fica vazia. Com cálculo, a lista ordena pela energia mais próxima da meta e não esconde nenhum plano.',
+            'O paciente vê no app e no PDF o selo "Elaborado com apoio de IA e revisado pela nutricionista". A marca continua quando o plano passa por "Meus modelos" ou por uma refeição salva em "Minhas refeições".',
+          ],
+        },
         {
           titulo: 'Perguntas comuns',
           itens: [
@@ -672,6 +683,14 @@ export const GUIAS: readonly Guia[] = [
       resumo: 'Modelos de plano alimentar e de anamnese para começar mais rápido. Usar um modelo copia o conteúdo; mudar o modelo depois não muda o que já foi criado.',
       secoes: [
         { titulo: 'Modelos sugeridos pela IA', itens: ['Modelos sugeridos pela IA chegam com a marca "Sugestão da IA — revise" e só podem ser usados com pacientes depois de "Aprovar modelo".'] },
+        // BB-12: a biblioteca só abre com plano no ar (o manual não tem condição, por isso o "Quando"); sem subir a versão
+        {
+          titulo: 'Biblioteca NutriDeby',
+          itens: [
+            'Quando a Biblioteca NutriDeby tiver planos no ar, "Modelos de plano" mostra as abas "Biblioteca NutriDeby" e "Meus modelos". Na biblioteca, busque ou filtre, abra "Ver prévia" e use "Copiar para meus modelos".',
+            'A cópia vira um modelo seu: adapte como quiser. Mudar ou retirar o plano da biblioteca não altera a sua cópia.',
+          ],
+        },
         // Plano 29 (US-603)
         { titulo: 'Ficha em branco', itens: ['No editor de um modelo de anamnese, "Imprimir em branco" abre "Formulários para imprimir" na linha do modelo, para gerar a ficha em PDF. Não aparece em sugestão da IA ainda não aprovada.'] },
       ],

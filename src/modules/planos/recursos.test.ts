@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { makeDb } from '../../../test/db';
-import { ESTADOS_ASSINATURA, LIMITE_PACIENTES_ESSENCIAL, PLANOS, RECURSO_PLANO_MINIMO, type EstadoAssinatura, type Plano, type Recurso } from './catalogo';
+import { CATALOGO, ESTADOS_ASSINATURA, LIMITE_PACIENTES_ESSENCIAL, PLANOS, RECURSO_PLANO_MINIMO, type EstadoAssinatura, type Plano, type Recurso } from './catalogo';
 import { exigirRecurso, limiteDePacientes, planoEfetivo, podeUsar, recursosDoConsultorio, RecursoForaDoPlano } from './recursos';
 
 const RECURSOS = Object.keys(RECURSO_PLANO_MINIMO) as Recurso[];
@@ -70,5 +70,14 @@ describe('paridade com o banco', () => {
       const r = (await app.db.execute(sql`select app_plano_efetivo(${e}, ${p}) as p`)).rows[0] as { p: string | null };
       expect(r.p, `${e}/${p}`).toBe(planoEfetivo(t(e, p)));
     }
+  });
+});
+
+describe('Biblioteca NutriDeby na assinatura (BB-12)', () => {
+  it('aparece no que o Essencial inclui e não vira recurso pago', () => {
+    expect(CATALOGO.essencial.inclui).toContain('Biblioteca de planos alimentares');
+    expect(Object.keys(RECURSO_PLANO_MINIMO)).toEqual([
+      'ia_rascunho_plano', 'ia_resumo_historico', 'questionarios_pre_consulta', 'site_profissional', 'recepcao', 'ia_leitura_laudos', 'ia_nutri_paciente',
+    ]);
   });
 });

@@ -918,3 +918,35 @@ describe('PD-134 (Opção A, 15/12/2026): "Avisar por WhatsApp" no guia do plano
     expect(g.passos.map((p) => p.alvo)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano', 'lembretes-app']);
   });
 });
+
+describe('BB-12: a Biblioteca NutriDeby no manual guiado', () => {
+  const secao = (id: string) => GUIAS.find((x) => x.id === id)!.ajuda.secoes.find((s) => s.titulo === 'Biblioteca NutriDeby')?.itens.join(' ') ?? '';
+
+  it('as rotas da biblioteca caem nos guias que a explicam', () => {
+    for (const r of ['/painel/planos/biblioteca', '/painel/planos/biblioteca/has-1800']) expect(guiaDaRota(r)?.id, r).toBe('modelos');
+    for (const r of [`/painel/pacientes/${UUID}/plano-alimentar/biblioteca`, `/painel/pacientes/${UUID}/plano-alimentar/biblioteca/has-1800`]) {
+      expect(guiaDaRota(r)?.id, r).toBe('plano-alimentar');
+    }
+  });
+
+  it('não apresenta a biblioteca como disponível enquanto não há plano no ar', () => {
+    for (const id of ['modelos', 'plano-alimentar']) expect(secao(id), id).toMatch(/^Quando a Biblioteca NutriDeby tiver planos no ar,/);
+  });
+
+  it('modelos: as abas, a prévia e a cópia', () => {
+    for (const t of ['"Biblioteca NutriDeby"', '"Meus modelos"', '"Ver prévia"', '"Copiar para meus modelos"']) expect(secao('modelos')).toContain(t);
+  });
+
+  it('paciente: rascunho a adaptar, alergias sem comparação automática, selo de IA, meta do cálculo e ordem que não esconde', () => {
+    const t = secao('plano-alimentar');
+    for (const trecho of [
+      '"Usar plano da biblioteca"',
+      '"Usar neste paciente"',
+      'sempre um rascunho: adapte ao paciente',
+      'O sistema não compara alergias',
+      '"Elaborado com apoio de IA e revisado pela nutricionista"',
+      'A meta vem do último cálculo de energia do paciente',
+      'ordena pela energia mais próxima da meta e não esconde nenhum plano',
+    ]) expect(t).toContain(trecho);
+  });
+});
