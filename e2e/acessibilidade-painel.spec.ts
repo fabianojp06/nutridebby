@@ -173,10 +173,14 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
         // a barra fixa do total cobre em parte o que a rolagem deixa atrás dela: na janela da altura da página ela fica no fim
         // e o axe mede tudo inteiro (a mesma saída do biblioteca.spec)
         await nutri.setViewportSize({ width: largura, height: Math.max(900, await nutri.evaluate(() => document.documentElement.scrollHeight)) });
+        // a página inteira sem menu por cima (o que o menu cobre o axe não mede) e, a 360 px, sem as abas da ficha que a
+        // faixa rola para fora da tela; depois, cada menu aberto, só o painel dele
+        for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${tema} ${largura} px, tudo aberto — ${v}`);
+        const painelDe = async (botao: string) => `[id="${await nutri.getByRole('button', { name: botao, exact: true }).getAttribute('aria-controls')}"]`;
         await abrirMenuDe(nutri, 'Chuchu, cozido');
-        for (const v of await violacoes(nutri)) falhas.push(`${tema} ${largura} px, tudo aberto e o menu do alimento — ${v}`);
+        for (const v of await violacoes(nutri, await painelDe('Mais ações de Chuchu, cozido'))) falhas.push(`${tema} ${largura} px, menu do alimento — ${v}`);
         await abrirMenuDoPlano(nutri);
-        for (const v of await violacoes(nutri)) falhas.push(`${tema} ${largura} px, menu do plano — ${v}`);
+        for (const v of await violacoes(nutri, await painelDe('Mais ações do plano'))) falhas.push(`${tema} ${largura} px, menu do plano — ${v}`);
         expect(await nutri.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `rolagem lateral a ${largura} px`).toBeLessThanOrEqual(0);
         await nutri.keyboard.press('Escape');
         await nutri.getByRole('button', { name: 'Ver como paciente' }).click();

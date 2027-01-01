@@ -587,6 +587,8 @@ test('tela nova: menu fecha com Esc e devolve o foco, uma refeição por vez no 
   await abrirPainel(nutri, 'Almoço', 'Observação');
   const obs = nutri.getByRole('region', { name: 'Almoço', exact: true }).getByLabel('Observação', { exact: true });
   const id = (await obs.getAttribute('id'))!;
+  // recarregar com a gravação a caminho faz o editor nascer de novo quando ela chega, e o que se abriu fecha
+  await expect(nutri.getByRole('status').filter({ hasText: /^Salvo/ })).toBeVisible({ timeout: 10_000 });
   await nutri.reload();
   await nutri.getByRole('button', { name: 'Abrir todas' }).click(); // hidratada
   await nutri.getByRole('button', { name: 'Fechar todas' }).click();
@@ -710,7 +712,7 @@ test('publicar v1, editar cria v2 com a v1 ainda publicada, publicar v2 arquiva 
   // somente leitura: a medida caseira continua com o nome dela, e não "gramas"
   await abrirRefeicao(nutri, 'Café da manhã');
   await expect(nutri.getByRole('region', { name: 'Café da manhã', exact: true })).toContainText(/unidade/);
-  await expect(nutri.getByText('Versão 1 · Publicado')).toBeVisible();
+  await expect(nutri.getByRole('status').filter({ hasText: 'Versão 1 · Publicado' })).toBeVisible(); // a prévia, fechada, repete o texto
   await expect(gramasAlmoco).toBeDisabled();
   await expect(gramasAlmoco).toHaveValue('120'); // o que estava salvo é o que foi publicado
 

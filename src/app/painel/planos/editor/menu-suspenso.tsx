@@ -54,7 +54,7 @@ export function MenuSuspenso({ rotulo, largo = false, manter = false, children }
         <svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><circle cx="4" cy="10" r="1.75" /><circle cx="10" cy="10" r="1.75" /><circle cx="16" cy="10" r="1.75" /></svg>
       </button>
       {(aberto || manter) && (
-        <div id={id} hidden={!aberto} className={`absolute top-full z-20 mt-1 space-y-1 rounded-2xl border border-borda bg-cartao p-2 shadow-lg ${largo ? 'right-4 w-80 max-w-[calc(100%-2rem)] lg:right-0 lg:max-w-none' : 'right-0 w-64'}`}>
+        <div id={id} data-menu-suspenso hidden={!aberto} className={`absolute top-full z-20 mt-1 space-y-1 rounded-2xl border border-borda bg-cartao p-2 shadow-lg ${largo ? 'right-4 w-80 max-w-[calc(100%-2rem)] lg:right-0 lg:max-w-none' : 'right-0 w-64'}`}>
           {children({ fechar: () => setAberto(false), gatilho: () => document.getElementById(`${id}-botao`) })}
         </div>
       )}
