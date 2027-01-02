@@ -5,7 +5,7 @@ import type { BloqueioSalvo, BloqueioSemMotivo } from '@/modules/agenda/disponib
 import { diaCurto, inicioDoDia, partesNoFuso, somarDias } from '@/modules/agenda/fuso';
 import { ROTULO_TIPO_CONSULTA, SELO_PRESENCA_A_REGISTRAR } from '@/modules/agenda/status';
 import type { ItemDaAgenda, Marcador } from '@/modules/agenda/visoes';
-import { MARCA, SINAL } from './legenda';
+import { MARCA, SINAL, SinalCurto } from './legenda';
 import { MINUTOS_MINIMOS, posicoes } from './posicoes';
 
 /**
@@ -45,7 +45,8 @@ export const marcaDoItem = (c: ItemDaAgenda) => (c.status === 'solicitada' ? MAR
 /** O que pede ação, em texto curto no começo: cabe no bloco de 15 min e no Mês. O leitor de tela lê o selo inteiro. */
 export function AvisoDoItem({ c, curto = false }: { c: ItemDaAgenda; curto?: boolean }) {
   const aviso = c.status === 'solicitada' ? 'pedido' : c.selos.includes(SELO_PRESENCA_A_REGISTRAR) ? 'presenca' : c.pedidoRemarcacaoEm ? 'remarcar' : null;
-  return aviso && <span aria-hidden="true" className={SINAL}>{(curto ? M.sinais : M.avisos)[aviso]}</span>;
+  if (!aviso) return null;
+  return curto ? <SinalCurto sinal={aviso} /> : <span aria-hidden="true" className={SINAL}>{M.avisos[aviso]}</span>;
 }
 /** "2 consultas · 1 pedido a responder": o pedido ainda não é consulta (o mesmo critério do resumo da página). */
 export function contagem(cs: ItemDaAgenda[]): string {
@@ -217,7 +218,7 @@ export function GradeDaSemana({ dias, hoje, agoraMin, fuso, faixa, caption, iten
                       <span className="sr-only">{`${titulo(d)}, ${contagem(doDia(d))}`}</span>
                       <span aria-hidden="true" className="text-xs text-suave">{SEMANA_CURTA(d)}</span>
                       <span aria-hidden="true" className={`inline-flex size-7 items-center justify-center rounded-full font-semibold ${d === hoje ? 'bg-destaque text-white' : ''}`}>{NUMERO(d)}</span>
-                      <span aria-hidden="true" className="text-xs tabular-nums text-suave">{[...(n || !pedidos ? [n || '–'] : []), ...(pedidos ? [M.sinais.pedido] : [])].join(' ')}</span>
+                      <span aria-hidden="true" className="inline-flex items-center gap-1 text-xs tabular-nums text-suave">{(n > 0 || !pedidos) && <span>{n || '–'}</span>}{pedidos > 0 && <SinalCurto sinal="pedido" />}</span>
                     </a>
                   </li>
                 );

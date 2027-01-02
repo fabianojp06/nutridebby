@@ -192,7 +192,6 @@ export const MSG_VISOES = {
   /** O aviso curto no começo do bloco da consulta: o que pede ação nunca fica só na cor (RN-415). */
   avisos: { pedido: 'Pedido', presenca: 'Presença', remarcar: 'Remarcar' },
   /** O mesmo aviso onde a palavra não cabe (bloco curto e célula do Mês); a legenda mostra o sinal ao lado do rótulo. */
-  sinais: { pedido: '?', presenca: '!', remarcar: '↻' },
   pedidoParaRemarcar: 'Pedido para remarcar',
   resumo: { presencas: (n: number) => `${n} com presença a registrar`, pedidos: (n: number) => `${n} ${n === 1 ? 'pedido' : 'pedidos'} a responder` },
   semConsultasNoMes: 'Nenhuma consulta neste mês.',
