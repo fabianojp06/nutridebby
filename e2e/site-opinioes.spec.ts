@@ -1,7 +1,9 @@
 import { devices, expect, test } from '@playwright/test';
-import { E2E_SITE } from '../scripts/e2e-seed';
 import { violacoesNoPainel } from './documentos';
 import { entrarComo } from './helpers';
+
+// E2E_SITE da semente, copiado: importar o seed roda o seed no meio da rodada e derruba as sessões das outras specs
+const E2E_SITE = { email: 'site-e2e@nutridebby.test', password: 'Nutri2026segura' };
 
 // Plano 28, T9b (US-563, US-567, US-568, US-569, CS-560, CS-561, SP-D72): o site e as opiniões no consultório `e2e-site`, com
 // a nutricionista `E2E_SITE` — a semente (`scripts/e2e-seed.ts`, T4c) deixa o site publicado mostrando opiniões, com duas
