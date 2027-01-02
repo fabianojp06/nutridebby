@@ -150,7 +150,7 @@ describe('conteúdo do manual (P08-10)', () => {
     expect(itens('plano-alimentar')).toContain(
       '"Gerar rascunho com IA": informe a meta, os macronutrientes e as refeições; a IA escolhe alimentos da TACO e da sua tabela, e todas as contas são do sistema. O plano publicado leva o selo "Elaborado com apoio de IA e revisado pela nutricionista".',
     );
-    expect(GUIAS.find((x) => x.id === 'plano-alimentar')!.versao).toBe(5); // 5 = BB-14 (a Biblioteca NutriDeby no ar); 2 = Plano 17 (a seção Lembretes no app, abaixo); 3 = Plano 19 (passos do modo e dos dias, abaixo); 4 = PD-134 (abaixo)
+    expect(GUIAS.find((x) => x.id === 'plano-alimentar')!.versao).toBe(6); // 6 = a tela nova do editor (31/12/2026); 5 = BB-14 (a Biblioteca NutriDeby no ar); 2 = Plano 17 (a seção Lembretes no app, abaixo); 3 = Plano 19 (passos do modo e dos dias, abaixo); 4 = PD-134 (abaixo)
     // as telas novas ficam no guia do prontuário e no do plano alimentar
     expect(guiaDaRota(`/painel/pacientes/${UUID}/resumo-ia`)?.id).toBe('prontuario');
     expect(guiaDaRota(`/painel/pacientes/${UUID}/plano-alimentar/rascunho-ia`)?.id).toBe('plano-alimentar');
@@ -185,7 +185,7 @@ describe('conteúdo do manual (P08-10)', () => {
   });
   it('Plano 17: a seção "Lembretes no app" no guia do plano alimentar (versão 2, 3 com o Plano 19; passo depois de Publicar e o limite nas perguntas comuns)', () => {
     const g = GUIAS.find((x) => x.id === 'plano-alimentar')!;
-    expect(g.versao).toBe(5); // 5 = BB-14; 4 = PD-134 ("Avisar por WhatsApp", abaixo)
+    expect(g.versao).toBe(6); // 6 = a tela nova do editor (31/12/2026); 5 = BB-14; 4 = PD-134 ("Avisar por WhatsApp", abaixo)
     expect(g.passos.map((p) => p.alvo)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano', 'lembretes-app']);
     expect(g.passos.find((p) => p.alvo === 'lembretes-app')).toEqual({
       alvo: 'lembretes-app',
@@ -568,7 +568,7 @@ describe('conteúdo do manual (P08-10)', () => {
     const alvos = g.passos.map((p) => p.alvo);
     const editor = alvos.indexOf('editor-plano');
     expect(alvos.slice(editor, editor + 4)).toEqual(['editor-plano', 'modo-plano', 'dias-refeicao', 'publicar-plano']);
-    expect(g.versao).toBe(5); // 5 = BB-14; 2 = Plano 17 (Lembretes no app); 3 = Plano 19; 4 = PD-134 ("Avisar por WhatsApp")
+    expect(g.versao).toBe(6); // 6 = a tela nova do editor (31/12/2026); 5 = BB-14; 2 = Plano 17 (Lembretes no app); 3 = Plano 19; 4 = PD-134 ("Avisar por WhatsApp")
   });
 
   it('Plano 19 (Tarefa 5): guia novo "biblioteca-do-plano" (versão 1) nas telas da biblioteca; o passo dos perfis diz que a plataforma não traz valores prontos', () => {
@@ -909,7 +909,7 @@ describe('PD-134 (Opção A, 15/12/2026): "Avisar por WhatsApp" no guia do plano
   it('versão 4, item novo em "Perguntas comuns" que cita o botão da tela, o limite de 6 h e a ausência de dado de saúde; sem passo novo', async () => {
     const { MSG_AVISO_PLANO_WHATSAPP } = await import('@/modules/notificacoes/aviso-plano');
     const g = GUIAS.find((x) => x.id === 'plano-alimentar')!;
-    expect(g.versao).toBe(5); // 5 = BB-14
+    expect(g.versao).toBe(6); // 6 = a tela nova do editor (31/12/2026); 5 = BB-14
     const item = g.ajuda.secoes.find((s) => s.titulo === 'Perguntas comuns')!.itens.find((i) => i.startsWith('"Avisar por WhatsApp"'))!;
     expect(item).toBeTruthy();
     expect(item).toContain(`"${MSG_AVISO_PLANO_WHATSAPP.botao}"`);

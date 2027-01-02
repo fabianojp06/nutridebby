@@ -2403,6 +2403,26 @@ com o conteúdo ligado, inclusive em plano publicado (aceito, como a RN-238 regi
 
 ---
 
+### 4.4.11 A tela do editor (31/12/2026, opção A)
+
+Desenho: `docs/superpowers/specs/2026-12-31-nutrideby-tela-do-plano-design.md`. Só apresentação: cálculo, salvamento, publicação e
+banco não mudaram. Vale para o plano do paciente e para o modelo (`/painel/planos/modelos/[id]`, sem "Ver como paciente").
+
+| Peça (`src/app/painel/planos/editor/`) | O que faz |
+|---|---|
+| `editor-plano.tsx` | O alto do plano (`cabecalho`, `origem`, `acoes`, `maisAcoes`), "Configurar", as refeições, o resumo ao lado (`aside` "Resumo do dia") e a barra do total abaixo de 1024 px (`data-barra-do-total`) |
+| `refeicao.tsx` | O cartão da refeição (o `h2` é o botão que abre), a linha do alimento em colunas e os painéis "Nome, horário e dias", "Receita" e "Observação" |
+| `aberturas.ts` | As regras de abrir, sem React: uma refeição por vez abaixo de 1024 px, onde fica cada campo (`ondeFicaOCampo`) e o que tem erro e por isso fica aberto (`refeicaoComErro`, `itemComErro`) |
+| `menu-suspenso.tsx` | O "⋯": botão com `aria-expanded` e painel (não é `role="menu"`, pode ter campo); Esc devolve o foco |
+| `previa-do-paciente.tsx` | "Ver como paciente": o estado da tela com a ordem, os textos e a regra das calorias do app; não chama o servidor |
+
+- O que está fechado continua montado (`hidden`), salvo o painel do "⋯" e as substituições recolhidas ("Ver N substituições").
+- O link do erro da publicação (`botao-publicar.tsx`) dispara `EVENTO_MOSTRAR_CAMPO` com o id do campo; a âncora `#<id>` faz o
+  mesmo. O editor abre a configuração, ou a refeição e o painel, volta o filtro de dias para "Todos" se preciso e leva o foco.
+- Campo novo da refeição com erro do servidor entra em `PAINEL_DO_CAMPO` (`aberturas.ts`) e em `campo-do-erro.ts`.
+- Mudou o que o paciente vê na refeição (`refeicao-detalhe.tsx`)? A prévia tem o próprio desenho: mude `previa-do-paciente.tsx`.
+- E2E: os caminhos (abrir configuração, refeição, painel e menus) estão em `e2e/editor-plano.ts`.
+
 ## 4.4b Início em registro de cartões e busca do painel (Plano 28)
 
 - **Registro de cartões do Início (RN-583, RN-584).** `src/modules/inicio/cartoes.ts` lista `CARTOES_DO_INICIO`; cada item tem `id`, `papeis`, `aparece` e `ler`. `lerInicio` (`src/modules/agenda/inicio.ts`) abre uma transação só, garante os locais iniciais (Plano 23), lê os avisos (WhatsApp, cota) e percorre o registro em sequência; devolve `{ whatsapp, cota, cartoes: { id, dados }[] }`. Um `ler` que lança derruba o Início (RN-586). O componente de cada cartão está em `src/app/painel/inicio/<id>.tsx` e o `MAPA_DE_CARTOES` (`mapa.tsx`) liga `id` a componente; `cartoes.test.ts` confere que os dois têm os mesmos ids e que cada `guia` aparece no `.tsx`. Cartão novo = uma linha no registro, um componente e uma linha no mapa.

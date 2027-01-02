@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { fichaPelaBusca, SEMENTE_COMPLETA, SEMENTE_INCOMPLETA } from './cadastro';
 import { vigiarCsp } from './csp';
 import { refazerFolhaDeAvaliacaoFisicaPendente } from './formularios-banco';
+import { abrirConfiguracao, abrirMenuDe, abrirMenuDoPlano, abrirPainel } from './editor-plano';
 import { entrarComo, excluirPelaTela } from './helpers';
 import { darMetaPeloPainel } from './metas';
 import { criarPacientePeloFormulario } from './pacientes-form';
@@ -129,6 +130,7 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
   await nutri.getByRole('link', { name: /^Continuar o rascunho/ }).click();
   await expect(nutri).toHaveURL(/\/plano-alimentar\/[0-9a-f-]{36}$/);
   const editor = new URL(nutri.url()).pathname;
+  await abrirPainel(nutri, 'Almoço', 'Nome, horário e dias');
   const dias = nutri.getByRole('group', { name: 'Dias de Almoço' });
   for (const d of ['sáb', 'dom']) await dias.getByRole('checkbox', { name: d, exact: true }).uncheck();
   await expect(nutri.locator('#filtro-dias-legenda')).toContainText('sáb e dom: sem refeições');
@@ -142,6 +144,7 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
       await nutri.goto(editor);
       await nutri.waitForLoadState('networkidle'); // o botão abre o diálogo pelo React (hidratado antes do clique)
       // o diálogo, aberto pelo item: começa em "Equivalentes" e passa pelas três abas
+      await abrirMenuDe(nutri, 'Chuchu, cozido');
       await nutri.getByRole('button', { name: 'Equivalentes de Chuchu, cozido' }).click();
       const dialogo = nutri.getByRole('dialog', { name: 'Buscar alimento' });
       await expect(dialogo).toBeVisible();
@@ -162,6 +165,30 @@ test('Plano 19: o diálogo "Buscar alimento" em cada aba, o filtro de dia e o av
       }
       await nutri.keyboard.press('Escape');
       await expect(dialogo).toBeHidden();
+      // tela nova (31/12/2026): tudo aberto — a configuração, os painéis da refeição, os dois menus — e a prévia do paciente
+      await abrirConfiguracao(nutri);
+      for (const painel of ['Nome, horário e dias', 'Receita', 'Observação'] as const) await abrirPainel(nutri, 'Almoço', painel);
+      for (const largura of [1280, 360]) {
+        await nutri.setViewportSize({ width: largura, height: 900 });
+        // a barra fixa do total cobre em parte o que a rolagem deixa atrás dela: na janela da altura da página ela fica no fim
+        // e o axe mede tudo inteiro (a mesma saída do biblioteca.spec)
+        await nutri.setViewportSize({ width: largura, height: Math.max(900, await nutri.evaluate(() => document.documentElement.scrollHeight)) });
+        // a página inteira sem menu por cima (o que o menu cobre o axe não mede) e, a 360 px, sem as abas da ficha que a
+        // faixa rola para fora da tela; depois, cada menu aberto, só o painel dele
+        for (const v of await violacoes(nutri, undefined, { ignorarForaDaTela: largura === 360 })) falhas.push(`${tema} ${largura} px, tudo aberto — ${v}`);
+        const painelDe = async (botao: string) => `[id="${await nutri.getByRole('button', { name: botao, exact: true }).getAttribute('aria-controls')}"]`;
+        await abrirMenuDe(nutri, 'Chuchu, cozido');
+        for (const v of await violacoes(nutri, await painelDe('Mais ações de Chuchu, cozido'))) falhas.push(`${tema} ${largura} px, menu do alimento — ${v}`);
+        await abrirMenuDoPlano(nutri);
+        for (const v of await violacoes(nutri, await painelDe('Mais ações do plano'))) falhas.push(`${tema} ${largura} px, menu do plano — ${v}`);
+        expect(await nutri.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `rolagem lateral a ${largura} px`).toBeLessThanOrEqual(0);
+        await nutri.keyboard.press('Escape');
+        await nutri.getByRole('button', { name: 'Ver como paciente' }).click();
+        await expect(nutri.getByRole('dialog', { name: 'Como o paciente vê' })).toBeVisible();
+        for (const v of await violacoes(nutri, 'dialog[open]')) falhas.push(`${tema} ${largura} px, prévia do paciente — ${v}`);
+        await nutri.keyboard.press('Escape');
+      }
+      await nutri.setViewportSize({ width: 1280, height: 720 });
       // o filtro de um dia sem refeição (sábado)
       await nutri.getByRole('button', { name: 'sáb', exact: true }).click();
       await expect(nutri.getByText('sáb: sem refeições', { exact: true })).toBeVisible();

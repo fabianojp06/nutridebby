@@ -6,6 +6,7 @@ import { kcalTexto } from '@/modules/plano-alimentar/calculo';
 import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { TIPOS_DE_REFEICAO, type TipoDeRefeicao } from '@/modules/plano-alimentar/tipos-de-refeicao';
 import type { ModoPlano, RefeicaoPlano } from '@/modules/plano-alimentar/tipos';
+import { ITEM_DO_MENU } from './menu-suspenso';
 import { carregarMinhaRefeicaoAction, salvarComoMinhaRefeicaoAction } from '../refeicoes/actions';
 import { itemParaEnvio, type RefeicaoEstado } from './estado';
 import { maxLengthPorCaracteres } from '@/lib/text';
@@ -21,7 +22,6 @@ export function ConteudoDoBotao({ pendente, espera, children }: { pendente: bool
 
 const CAMPO = 'w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
 const BOTAO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha disabled:opacity-50';
-const LINK = 'inline-flex min-h-11 items-center text-sm underline disabled:opacity-50';
 
 /** US-237: o tipo sugerido no diálogo é o do nome da refeição ("Almoço" → "Almoço"); outro nome → "Outra". */
 const tipoDoNome = (nome: string): TipoDeRefeicao => TIPOS_DE_REFEICAO.find((t) => t.toLowerCase() === nome.trim().toLowerCase()) ?? 'Outra';
@@ -44,7 +44,7 @@ export function SalvarComoMinhaRefeicao({ planId, refeicao, nome, modo, aoSalvar
           setAviso('');
           setAberto(true);
         }}
-        className={LINK}
+        className={ITEM_DO_MENU}
       >
         {MSG_MINHAS_REFEICOES.salvar}<span className="sr-only">: {nome}</span>
       </button>

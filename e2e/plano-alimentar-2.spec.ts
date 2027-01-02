@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { abrirMenuDe } from './editor-plano';
 import { entrarComo, excluirPelaTela } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
 import { emGramas, pacienteNoPortal } from './portal';
@@ -249,6 +250,7 @@ test('RNF-230: digitar a quantidade num plano de 50 refeições não trava (Even
   // a mesma refeição carregada 49 vezes pela biblioteca ("Minhas refeições", US-237)
   const minha = `Almoço cinquenta ${sufixo}`;
   nomeDaMinhaRefeicao = minha;
+  await abrirMenuDe(nutri, 'Almoço');
   await nutri.getByRole('button', { name: /^Salvar como minha refeição/ }).click();
   const dialogo = nutri.getByRole('dialog', { name: 'Salvar refeição' });
   await dialogo.getByLabel('Nome').fill(minha);

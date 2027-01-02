@@ -3,6 +3,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import type { IdsDoPainel } from './painel-rotas';
+import { abrirMenuDe, abrirMenuDoPlano } from './editor-plano';
 import { entrarComo, ESPERA_DO_SERVIDOR } from './helpers';
 import { avaliar, marcarParaPaciente, pacienteNoPortal, publicarPlanoSimples } from './portal';
 import { recordatorioPeloPainel } from './recordatorio';
@@ -15,6 +16,8 @@ type IncompletoDoAxe = Awaited<ReturnType<AxeBuilder['analyze']>>['incomplete'][
  * - `elmPartiallyObscuring` dentro de `dialog[open]`: o axe não entende a camada de cima (top layer) do diálogo modal e
  *   acha que a página por baixo encobre o texto. Sai só se `elementsFromPoint` achar o próprio elemento (ou um filho)
  *   por cima perto dos quatro cantos e no centro.
+ *   O mesmo no painel do "⋯" (`MenuSuspenso`), só se o fundo dele for opaco: ele passa da borda do cartão de onde sai, e o
+ *   axe se perde no texto que fica sobre essa borda.
  * - `imgNode` em `text` de `svg[role="img"]` (gráfico da evolução, que aparece com os exames lançados na preparação):
  *   o axe não mede texto dentro de imagem. Sai só se o texto pinta com a cor do texto em volta do gráfico (`fill`
  *   calculado igual ao `color` do pai do svg, texto que o axe confere no mesmo fundo) e o svg não tem fundo próprio.
@@ -32,7 +35,8 @@ export async function contrasteIncerto(page: Page, incompletos: IncompletoDoAxe[
       const r = el.getBoundingClientRect();
       if (r.left < 0 || r.right > window.innerWidth) return true;
     }
-    if (motivo === 'elmPartiallyObscuring' && el.closest('dialog[open]')) {
+    const menu = el.closest('[data-menu-suspenso]');
+    if (motivo === 'elmPartiallyObscuring' && (el.closest('dialog[open]') || (menu && /^rgb\(/.test(getComputedStyle(menu).backgroundColor)))) {
       // texto em linha que quebra de linha tem um retângulo por linha: o da caixa toda cobre o irmão da linha de cima
       // (o nome do item salvo, no diálogo da receita); cada linha é conferida à parte
       const linhas = [...el.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
@@ -157,11 +161,13 @@ export async function prepararTelasComId(browser: Browser, nutri: Page, ip: stri
   // modelo de plano: o plano publicado é só de leitura; "Editar" abre a versão 2 (rascunho), de onde sai o modelo
   await nutri.getByRole('button', { name: 'Editar', exact: true }).click();
   await expect(nutri.getByRole('heading', { name: /Plano alimentar — versão 2/ })).toBeVisible();
+  await abrirMenuDoPlano(nutri);
   await nutri.getByLabel('Nome do modelo').fill(`Modelo axe ${sufixo}`);
   await nutri.getByRole('button', { name: 'Salvar como modelo' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
   // minha refeição (Plano 19, US-237): nasce só pelo editor, "Salvar como minha refeição" do Almoço do rascunho
-  await nutri.getByRole('button', { name: /^Salvar como minha refeição/ }).first().click();
+  await abrirMenuDe(nutri, 'Almoço');
+  await nutri.getByRole('button', { name: /^Salvar como minha refeição/ }).click();
   const salvarRefeicao = nutri.getByRole('dialog', { name: 'Salvar refeição' });
   await salvarRefeicao.getByLabel('Nome').fill(`Almoço axe ${sufixo}`);
   await salvarRefeicao.getByRole('button', { name: 'Salvar', exact: true }).click();

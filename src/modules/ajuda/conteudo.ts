@@ -82,7 +82,7 @@ export const GUIAS: readonly Guia[] = [
   {
     id: 'plano-alimentar',
     // Plano 14B-2: item da IA sem subir a versão (depende da liberação, como no Plano 11)
-    versao: 5, // 5 = BB-14: a Biblioteca NutriDeby no ar; Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana; 4 = PD-134: "Avisar por WhatsApp"
+    versao: 6, // 6 = a tela nova do editor (31/12/2026); 5 = BB-14: a Biblioteca NutriDeby no ar; Plano 17: a seção Lembretes no app; 3 = Plano 19: os passos do modo do plano e dos dias da semana; 4 = PD-134: "Avisar por WhatsApp"
     // Plano 27 (T7b): o padrão já cobre a seção Metas e o registro da meta (`plano-alimentar/metas/{id}`); o passo da seção
     // Metas e a versão + 1 entram na Tarefa 10
     padrao: new RegExp(`^/painel/pacientes/${ID}/plano-alimentar(/.*)?$`),
@@ -90,7 +90,7 @@ export const GUIAS: readonly Guia[] = [
     ajuda: {
       resumo: 'Monte o plano por refeições, com os alimentos da TACO ou os seus. O salvamento é automático; o paciente só vê depois de "Publicar".',
       secoes: [
-        { titulo: 'Passo a passo', itens: ['Crie as refeições e adicione os alimentos com a quantidade em gramas ou medida caseira.', 'Confira os totais e a meta ao lado.', 'Clique em "Publicar": a versão anterior é arquivada e o paciente recebe o aviso no app.'] },
+        { titulo: 'Passo a passo', itens: ['Em "Configurar", defina o título, a meta e se o paciente vê as calorias.', 'Crie as refeições e adicione os alimentos com a quantidade em gramas ou medida caseira. Toque no nome da refeição para abrir ou fechar.', 'Confira os totais e a meta ao lado (no celular, na barra de baixo).', 'Use "Ver como paciente" para conferir o plano antes de publicar.', 'Clique em "Publicar": a versão anterior é arquivada e o paciente recebe o aviso no app.'] },
         // BB-14: a versão subiu com a carga dos planos (até ali a biblioteca não aparecia)
         {
           titulo: 'Biblioteca NutriDeby',
@@ -117,9 +117,9 @@ export const GUIAS: readonly Guia[] = [
       ],
     },
     passos: [
-      { alvo: 'editor-plano', titulo: 'Refeições e alimentos', texto: 'Cada refeição é um bloco. A busca de alimentos aceita parte do nome; a quantidade pode ser em gramas ou medida caseira.' },
-      { alvo: 'modo-plano', titulo: 'Como montar o plano', texto: 'Escolha "Com alimentos e quantidades" para os cálculos, ou "Texto livre por refeição" para escrever em "O que comer". Ao trocar, os alimentos viram texto.' },
-      { alvo: 'dias-refeicao', titulo: 'Dias da semana', texto: 'Em cada refeição, marque os dias em que ela vale. Escolha um dia aqui para ver só as refeições e os totais dele, ou "Todos" para o resumo de cada grupo de dias.' },
+      { alvo: 'editor-plano', titulo: 'Refeições e alimentos', texto: 'Cada refeição é um bloco que abre e fecha. A busca de alimentos aceita parte do nome; a quantidade pode ser em gramas ou medida caseira. No "⋯" do alimento ficam a substituição, os equivalentes, a ordem e o remover.' },
+      { alvo: 'modo-plano', titulo: 'Como montar o plano', texto: 'Em "Configurar", escolha "Com alimentos e quantidades" para os cálculos, ou "Texto livre por refeição" para escrever em "O que comer". Ao trocar, os alimentos viram texto.' },
+      { alvo: 'dias-refeicao', titulo: 'Dias da semana', texto: 'Em cada refeição, abra "Nome, horário e dias" e marque os dias em que ela vale. Escolha um dia aqui para ver só as refeições e os totais dele, ou "Todos" para o resumo de cada grupo de dias.' },
       { alvo: 'publicar-plano', titulo: 'Publicar', texto: 'O paciente só vê o plano depois de publicado. Tudo o que você digita já fica salvo no rascunho.' },
       { alvo: 'lembretes-app', titulo: 'Lembretes no app', texto: 'Configure água, avisos das refeições do plano, suplemento e lembrete livre. O paciente pode desligar qualquer um; o nome do suplemento e o texto livre aparecem só dentro do app.' },
     ],

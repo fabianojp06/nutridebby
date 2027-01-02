@@ -9,7 +9,6 @@ import { listarReceitasPublicadas } from '@/modules/conteudo/receitas';
 import { MSG_RASCUNHO_IA } from '@/modules/ia/constantes';
 import { MSG_BLOQUEADO } from '@/modules/pacientes/base';
 import { carregarPlano, paraCliente } from '@/modules/plano-alimentar/carregar';
-import { MSG_PLANO } from '@/modules/plano-alimentar/constantes';
 import { conteudosParaLigar } from '@/modules/plano-alimentar/ligados';
 import { listarListas } from '@/modules/plano-alimentar/listas';
 import { contextoDoPaciente } from '@/modules/plano-alimentar/meta';
@@ -48,12 +47,6 @@ export default async function PlanoPage({ params, searchParams }: PageProps<'/pa
   return (
     <section className="space-y-4">
       <Link href={`/painel/pacientes/${paciente.id}/plano-alimentar`} className="text-sm underline">Voltar às versões</Link>
-      <h2 className="text-xl font-semibold">Plano alimentar — versão {plano.versao}</h2>
-      {/* RN-117 (Plano 14B, D16): a marca do rascunho que nasceu de "Usar como rascunho"; publicado, vira o selo do PDF e do app */}
-      {plano.iaOrigemEm && <p className="text-sm text-suave">{MSG_PLANO.marcaIa}</p>}
-      {plano.biblioteca && (
-        <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(plano.biblioteca.versao) + (rascunho ? ` · ${MSG_BIBLIOTECA.adaptar}` : '')}</p>
-      )}
       {publicado === '1' && plano.status === 'publicado' && <Aviso tipo="ok">Plano publicado.</Aviso>}
       {ia === 'criado' && rascunho && (
         <Aviso tipo="ok">
@@ -73,18 +66,30 @@ export default async function PlanoPage({ params, searchParams }: PageProps<'/pa
         minhasRefeicoes={minhasRefeicoes}
         fuso={tenant.fuso}
         ligaveis={listas && conteudos ? { listas, conteudos } : undefined}
+        cabecalho={<h2 className="text-sm font-medium text-suave">Plano alimentar — versão {plano.versao}</h2>}
+        origem={
+          plano.biblioteca && (
+            <p className="text-sm text-suave">{MSG_BIBLIOTECA.origem(plano.biblioteca.versao) + (rascunho ? ` · ${MSG_BIBLIOTECA.adaptar}` : '')}</p>
+          )
+        }
         acoes={
-          <div className="flex flex-wrap items-start gap-4">
-            {editavel && (
-              <span data-guia="publicar-plano"><BotaoPublicar acao={publicarAction.bind(null, paciente.id, plano.id)} /></span>
-            )}
+          <>
             {plano.status === 'publicado' && !bloqueado && <BotaoAcao acao={editarPublicadoAction.bind(null, paciente.id, plano.id)} rotulo="Editar" principal={false} />}
             {!rascunho && <PdfDoPlano plano={plano} patientId={paciente.id} bloqueado={bloqueado} />}
-            {!bloqueado && <SalvarComoModelo acao={salvarComoModeloAction.bind(null, plano.id)} tituloSugerido={plano.titulo} />}
-            {editavel && (
-              <BotaoAcao acao={descartarRascunhoAction.bind(null, paciente.id, plano.id)} rotulo="Descartar rascunho" confirmar="Descartar este rascunho?" principal={false} />
-            )}
-          </div>
+            {editavel && <span data-guia="publicar-plano"><BotaoPublicar acao={publicarAction.bind(null, paciente.id, plano.id)} /></span>}
+          </>
+        }
+        maisAcoes={
+          bloqueado ? undefined : (
+            <div className="space-y-4 p-2">
+              <SalvarComoModelo acao={salvarComoModeloAction.bind(null, plano.id)} tituloSugerido={plano.titulo} />
+              {editavel && (
+                <div className="border-t border-borda pt-4">
+                  <BotaoAcao acao={descartarRascunhoAction.bind(null, paciente.id, plano.id)} rotulo="Descartar rascunho" confirmar="Descartar este rascunho?" principal={false} />
+                </div>
+              )}
+            </div>
+          )
         }
       />
     </section>
