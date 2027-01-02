@@ -29,7 +29,7 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: () => null }));
+vi.mock('@/app/painel/planos/editor/editor-plano', () => ({ EditorPlano: (p: { origem?: unknown }) => p.origem ?? null }));
 
 const owner = bancoProprioParaDdl();
 beforeAll(() => esvaziarBiblioteca(owner.pool));

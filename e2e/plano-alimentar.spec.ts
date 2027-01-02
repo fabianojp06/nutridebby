@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { abrirConfiguracao, abrirMenuDe, abrirMenuDoPlano, abrirPainel, abrirRefeicao } from './editor-plano';
 import { entrarComo } from './helpers';
 import { criarPacientePeloFormulario } from './pacientes-form';
 
@@ -181,7 +182,7 @@ test('editor: cálculo ao vivo, medida caseira, meta por faixa e salvamento auto
   await nutri.getByLabel('Adicionar alimento em Almoço').fill('arroz tipo 1 cozido');
   await nutri.getByRole('option', { name: /Arroz, tipo 1, cozido/ }).click();
   await nutri.getByLabel('Quantidade de Arroz, tipo 1, cozido').fill('4');
-  await expect(nutri.getByText('4 colheres de sopa cheias · 100 g · 128 kcal')).toBeVisible();
+  await expect(nutri.getByRole('listitem').filter({ hasText: 'Arroz, tipo 1, cozido' })).toContainText(/100 g.*128 kcal/);
   await expect(nutri.getByText('Total do dia: 323 kcal')).toBeVisible(); // 195 + 128
   await expect(nutri.getByTestId('indicador-meta')).toHaveText('Fora da meta (−35,4%)'); // (323 − 500) / 500
 
@@ -263,13 +264,17 @@ test('editor: limites de 50 refeições e 400 itens bloqueiam "Adicionar" com o 
   await expect(nutri.getByRole('button', { name: 'Adicionar refeição' })).toBeDisabled();
   await expect(nutri.locator('#limite-refeicoes')).toHaveText(LIMITE);
   await expect(nutri.getByLabel(/^Adicionar alimento em/)).toHaveCount(0); // 400 itens: sem busca, com o motivo
-  const substituir = nutri.getByRole('button', { name: /^Adicionar substituição para/ }).first();
+  await abrirMenuDe(nutri.getByRole('region', { name: 'Refeição 1', exact: true }).getByRole('listitem').first(), 'Chuchu, cozido');
+  const substituir = nutri.getByRole('button', { name: /^Adicionar substituição para/ });
   await expect(substituir).toBeDisabled(); // a substituição também é item: no limite não abre a busca e aponta o motivo
   await expect(substituir).toHaveAccessibleDescription(LIMITE);
   await expect(nutri.getByText(LIMITE)).toHaveCount(51); // 1 do botão + 1 em cada uma das 50 refeições
 
+  await nutri.keyboard.press('Escape');
+  await abrirRefeicao(nutri, 'Refeição 50');
+  await abrirMenuDe(nutri, 'Refeição 50');
   nutri.once('dialog', (d) => void d.accept());
-  await nutri.getByRole('button', { name: 'Remover refeição' }).last().click(); // 49 refeições e 392 itens: volta a poder adicionar
+  await nutri.getByRole('button', { name: 'Remover refeição' }).click(); // 49 refeições e 392 itens: volta a poder adicionar
   await expect(nutri.getByRole('button', { name: 'Adicionar refeição' })).toBeEnabled();
   await expect(nutri.locator('#limite-refeicoes')).toHaveCount(0);
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 5000 });
@@ -278,6 +283,7 @@ test('editor: limites de 50 refeições e 400 itens bloqueiam "Adicionar" com o 
   await nutri.route('**/api/painel/planos/*', (rota) =>
     rota.request().method() === 'PUT' ? rota.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ erros: { geral: LIMITE } }) }) : rota.continue(),
   );
+  await abrirConfiguracao(nutri);
   await nutri.getByLabel('Título').fill('Plano com limites');
   await expect(nutri.getByRole('alert').filter({ hasText: LIMITE })).toBeVisible({ timeout: 5000 });
   await expect(nutri.getByRole('status').filter({ hasText: 'Corrija os campos destacados para salvar.' })).toBeVisible();
@@ -309,6 +315,7 @@ test('editor: limites de 50 refeições e 400 itens bloqueiam "Adicionar" com o 
   await nutri.route('**/api/painel/planos/*', (rota) =>
     rota.request().method() === 'PUT' ? rota.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ erro: 'Sessão expirada. Entre de novo.' }) }) : rota.continue(),
   );
+  await abrirConfiguracao(nutri);
   await nutri.getByLabel('Título').fill('Plano sem sessão');
   await expect(nutri.getByRole('status').filter({ hasText: 'Sessão expirada. Entre de novo.' })).toBeVisible({ timeout: 5000 });
   await nutri.unroute('**/api/painel/planos/*');
@@ -329,10 +336,11 @@ test('substituições: ligadas ao principal, fora do total, com kcal própria e 
   await nutri.getByLabel('Horário de Café da manhã').fill('07:30');
   await nutri.getByLabel('Adicionar alimento em Café da manhã').fill('pao trigo frances');
   await nutri.getByRole('option', { name: /^Pão, trigo, francês/ }).click();
-  await expect(nutri.getByText('1 unidade · 50 g · 150 kcal')).toBeVisible(); // seed IBGE: pão francês, unidade = 50 g
+  await expect(nutri.getByRole('listitem').filter({ hasText: 'Pão, trigo, francês' })).toContainText(/50 g.*150 kcal/); // seed IBGE: pão francês, unidade = 50 g
   const totalComPao = await nutri.getByText(/^Total do dia: \d+ kcal/).textContent();
   expect(totalComPao).not.toBe(totalAntes);
 
+  await abrirMenuDe(nutri, 'Pão, trigo, francês');
   await nutri.getByRole('button', { name: 'Adicionar substituição para Pão, trigo, francês' }).click();
   await nutri.getByLabel('Substituição para Pão, trigo, francês').fill('tapioca com manteiga');
   await nutri.getByRole('option', { name: /Tapioca, com manteiga/ }).click();
@@ -346,11 +354,15 @@ test('substituições: o principal anda com as suas substituições, que só se 
   await nutri.goto(editor);
   const cafe = nutri.getByRole('region', { name: 'Café da manhã' });
   const linhas = cafe.getByRole('list').first().getByRole('listitem');
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(linhas).toHaveCount(1); // as substituições ficam recolhidas
+  await cafe.getByRole('button', { name: /^Ver 1 substituição/ }).click();
   await expect(linhas).toHaveCount(2); // pão e a tapioca do teste anterior
 
   // segundo principal (alimento próprio) no fim da refeição; segunda substituição do pão
   await cafe.getByLabel('Adicionar alimento em Café da manhã').fill(ALIMENTO_130);
   await nutri.getByRole('option', { name: new RegExp(ALIMENTO_130) }).click();
+  await abrirMenuDe(cafe, 'Pão, trigo, francês');
   await cafe.getByRole('button', { name: 'Adicionar substituição para Pão, trigo, francês' }).click();
   await nutri.getByLabel('Substituição para Pão, trigo, francês').fill('cuscuz de milho');
   await nutri.getByRole('option', { name: /^Cuscuz, de milho, cozido/ }).first().click();
@@ -361,6 +373,7 @@ test('substituições: o principal anda com as suas substituições, que só se 
   await expect(linhas.nth(3)).toContainText(ALIMENTO_130);
 
   // subir o segundo principal troca com o bloco inteiro do pão (pão + 2 substituições)
+  await abrirMenuDe(cafe, ALIMENTO_130);
   await cafe.getByRole('button', { name: `Subir ${ALIMENTO_130}` }).click();
   await expect(linhas.nth(0)).toContainText(ALIMENTO_130);
   await expect(linhas.nth(1)).toContainText('Pão, trigo, francês');
@@ -368,6 +381,8 @@ test('substituições: o principal anda com as suas substituições, que só se 
   await expect(linhas.nth(3)).toContainText('Cuscuz, de milho, cozido');
 
   // a substituição só troca com outra substituição do mesmo principal; na ponta do grupo não faz nada
+  await nutri.keyboard.press('Escape'); // fecha o menu do alimento, que cobre o da linha de baixo
+  await abrirMenuDe(cafe, 'Tapioca, com manteiga'); // continua aberto: sobe e desce em seguida
   await cafe.getByRole('button', { name: 'Subir Tapioca, com manteiga' }).click();
   await expect(linhas.nth(2)).toContainText('Tapioca, com manteiga');
   await cafe.getByRole('button', { name: 'Descer Tapioca, com manteiga' }).click();
@@ -379,6 +394,8 @@ test('substituições: o principal anda com as suas substituições, que só se 
 
   // a ordem foi salva e o principal continua à frente das suas substituições
   await nutri.reload();
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await nutri.getByRole('region', { name: 'Café da manhã' }).getByRole('button', { name: /^Ver 2 substituições/ }).click();
   const depois = nutri.getByRole('region', { name: 'Café da manhã' }).getByRole('list').first().getByRole('listitem');
   await expect(depois.nth(0)).toContainText(ALIMENTO_130);
   await expect(depois.nth(1)).toContainText('Pão, trigo, francês');
@@ -516,8 +533,77 @@ test('editor: "Voltar" do navegador depois de sair do editor mostra o que foi sa
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 5000 });
 });
 
+test('tela nova: menu fecha com Esc e devolve o foco, uma refeição por vez no celular, prévia do paciente e o link do erro abre o que esconde o campo', async () => {
+  await nutri.goto(editor);
+  const cabecalho = (nome: string) => nutri.getByRole('region', { name: nome, exact: true }).getByRole('heading', { level: 2 }).getByRole('button');
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true'); // a primeira abre sozinha
+  await expect(cabecalho('Café da manhã')).toHaveAttribute('aria-expanded', 'false');
+  const menu = nutri.getByRole('button', { name: 'Mais ações do plano' });
+  await abrirMenuDoPlano(nutri);
+  await nutri.getByLabel('Nome do modelo').press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
+
+  // no computador, abrir uma não fecha a outra; "Fechar todas" fecha
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true');
+  await nutri.getByRole('button', { name: 'Fechar todas' }).click();
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'false');
+  // no celular, uma por vez, e o total fica na barra de baixo
+  await nutri.setViewportSize({ width: 390, height: 800 });
+  await abrirRefeicao(nutri, 'Almoço');
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'false');
+  await nutri.getByRole('button', { name: 'Ver resumo' }).click();
+  await expect(nutri.getByRole('complementary', { name: 'Resumo do dia' })).toBeFocused();
+  // o "⋯" do alto abre inteiro dentro da tela
+  await abrirMenuDoPlano(nutri);
+  const campoDoModelo = (await nutri.getByLabel('Nome do modelo').boundingBox())!;
+  expect(campoDoModelo.x).toBeGreaterThanOrEqual(0);
+  expect(campoDoModelo.x + campoDoModelo.width).toBeLessThanOrEqual(390);
+  await nutri.getByLabel('Nome do modelo').press('Escape');
+  // a refeição que ficou aberta por causa de um erro continua aberta quando a digitação o corrige
+  await abrirRefeicao(nutri, 'Almoço');
+  const quantidade = nutri.getByRole('region', { name: 'Almoço', exact: true }).getByRole('textbox', { name: /^(Quantidade|Gramas) de / }).first();
+  const valorAntes = await quantidade.inputValue();
+  await quantidade.fill('');
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true'); // com erro, não fecha
+  await quantidade.fill(valorAntes);
+  await expect(quantidade).toBeFocused();
+  await expect(cabecalho('Almoço')).toHaveAttribute('aria-expanded', 'true');
+  await nutri.setViewportSize({ width: 1280, height: 720 });
+
+  // a prévia: o que está na tela, com a substituição e sem calorias (a caixa está desmarcada)
+  await nutri.getByRole('button', { name: 'Ver como paciente' }).click();
+  const previa = nutri.getByRole('dialog', { name: 'Como o paciente vê' });
+  await expect(previa.getByText('1 unidade (50 g)', { exact: true })).toBeVisible();
+  await expect(previa.getByText(/ou tapioca, com manteiga, 40 g/)).toBeVisible();
+  await expect(previa.getByText(/kcal/)).toHaveCount(0);
+  await previa.getByRole('button', { name: 'Fechar' }).click();
+
+  // o link do erro da publicação leva a um campo que está fechado: a âncora do campo abre a refeição e o painel e leva o foco
+  await abrirRefeicao(nutri, 'Almoço');
+  await abrirPainel(nutri, 'Almoço', 'Observação');
+  const obs = nutri.getByRole('region', { name: 'Almoço', exact: true }).getByLabel('Observação', { exact: true });
+  const id = (await obs.getAttribute('id'))!;
+  // recarregar com a gravação a caminho faz o editor nascer de novo quando ela chega, e o que se abriu fecha
+  await expect(nutri.getByRole('status').filter({ hasText: /^Salvo/ })).toBeVisible({ timeout: 10_000 });
+  await nutri.reload();
+  await nutri.getByRole('button', { name: 'Abrir todas' }).click(); // hidratada
+  await nutri.getByRole('button', { name: 'Fechar todas' }).click();
+  await expect(obs).toBeHidden();
+  await nutri.evaluate((alvo) => { window.location.hash = alvo; }, id);
+  await expect(obs).toBeFocused();
+  // e o da configuração, fechada
+  await expect(nutri.getByLabel('Meta (kcal)')).toBeHidden();
+  await nutri.evaluate(() => { window.location.hash = 'meta'; });
+  await expect(nutri.getByLabel('Meta (kcal)')).toBeFocused();
+});
+
 test('salvar como modelo e abrir o modelo (US-024)', async () => {
   await nutri.goto(editor);
+  await abrirMenuDoPlano(nutri);
   await nutri.getByLabel('Nome do modelo').fill(`Modelo ${sufixo}`);
   await nutri.getByRole('button', { name: 'Salvar como modelo' }).click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Modelo salvo.' })).toBeVisible();
@@ -542,6 +628,7 @@ test('criar a partir de modelo: rascunho do paciente com as refeições do model
   await expect(nutri.getByLabel('Título')).toHaveValue('Modelo ' + sufixo);
   await expect(nutri.getByLabel('Meta (kcal)')).toHaveValue('500');
   await expect(nutri.getByLabel('Refeição', { exact: true }).first()).toHaveValue('Almoço');
+  await abrirConfiguracao(nutri);
   await expect(nutri.getByLabel('Mostrar calorias ao paciente')).toBeVisible(); // plano de paciente tem os controles de paciente
 
   // com rascunho, só "Continuar o rascunho": não há como criar outro a partir de modelo
@@ -580,6 +667,7 @@ test('paciente bloqueado com o editor aberto: salvar e descartar mostram o motiv
 
   await nutri.getByLabel('Título').fill('Plano depois do bloqueio');
   await expect(nutri.getByRole('status').filter({ hasText: BLOQUEADO })).toBeVisible({ timeout: 5000 }); // não "alterado em outra aba"
+  await abrirMenuDoPlano(nutri);
   nutri.once('dialog', (d) => void d.accept());
   await nutri.getByRole('button', { name: 'Descartar rascunho' }).click();
   await expect(nutri.getByRole('alert').filter({ hasText: BLOQUEADO })).toBeVisible();
@@ -611,6 +699,7 @@ test('publicar v1, editar cria v2 com a v1 ainda publicada, publicar v2 arquiva 
   await gramasAlmoco.fill('120');
   await expect(nutri.getByRole('status').filter({ hasText: 'Alterações não salvas' })).toBeVisible({ timeout: 5000 });
   await expect(publicar).toBeDisabled();
+  await abrirMenuDoPlano(nutri);
   await expect(salvarModelo).toBeDisabled();
   await nutri.context().setOffline(false);
   await expect(nutri.getByRole('status').filter({ hasText: 'Salvo' })).toBeVisible({ timeout: 10000 });
@@ -620,7 +709,10 @@ test('publicar v1, editar cria v2 com a v1 ainda publicada, publicar v2 arquiva 
   nutri.once('dialog', (d) => void d.accept());
   await publicar.click();
   await expect(nutri.getByRole('status').filter({ hasText: 'Plano publicado.' })).toBeVisible();
-  await expect(nutri.getByText('Versão 1 · Publicado')).toBeVisible();
+  // somente leitura: a medida caseira continua com o nome dela, e não "gramas"
+  await abrirRefeicao(nutri, 'Café da manhã');
+  await expect(nutri.getByRole('region', { name: 'Café da manhã', exact: true })).toContainText(/unidade/);
+  await expect(nutri.getByRole('status').filter({ hasText: 'Versão 1 · Publicado' })).toBeVisible(); // a prévia, fechada, repete o texto
   await expect(gramasAlmoco).toBeDisabled();
   await expect(gramasAlmoco).toHaveValue('120'); // o que estava salvo é o que foi publicado
 

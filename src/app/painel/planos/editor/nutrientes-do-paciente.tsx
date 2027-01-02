@@ -41,7 +41,7 @@ export function NutrientesDoPaciente({ estado, filtro, perfis, congelado, comPac
   const semCalorias = !estado.mostrarCalorias;
 
   return (
-    <section aria-labelledby="nutrientes-titulo" className="space-y-3 rounded-2xl border border-borda bg-cartao p-3">
+    <section aria-labelledby="nutrientes-titulo" className="space-y-3 rounded-2xl border border-borda bg-cartao p-4">
       <h2 id="nutrientes-titulo" className="text-lg font-semibold">{MSG_NUTRIENTES.doPaciente}</h2>
 
       {publicado ? (
@@ -68,7 +68,7 @@ export function NutrientesDoPaciente({ estado, filtro, perfis, congelado, comPac
           <fieldset aria-describedby={erro ? 'nutrientes-limite nutrientes-erro' : 'nutrientes-limite'} className="mt-2 space-y-2">
             <legend className="sr-only">Nutrientes do resumo</legend>
             <p id="nutrientes-limite" className="text-sm text-suave">{MSG_NUTRIENTES.limite}</p>
-            <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-1">
               {NUTRIENTES.map((n) => {
                 const marcado = estado.nutrientesExibidos.includes(n.chave);
                 return (

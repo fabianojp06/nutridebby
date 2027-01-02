@@ -107,6 +107,14 @@ html:has([data-nav-inferior]) {
   scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
 
+/* Editor do plano alimentar abaixo de 1024 px: a barra do total fica embaixo (data-barra-do-total), e o campo que recebe o foco rola
+   até ficar acima dela (WCAG 2.4.11). */
+@media (width < 64rem) {
+  html:has([data-barra-do-total]) {
+    scroll-padding-bottom: 5.5rem;
+  }
+}
+
 /* Plano 26 (WCAG 2.4.11): o cabeçalho de detalhe do portal é fixo no topo (data-cabecalho-fixo, ~4 rem): o foco e as âncoras rolam
    até ficar abaixo dele. */
 html:has([data-cabecalho-fixo]) {
