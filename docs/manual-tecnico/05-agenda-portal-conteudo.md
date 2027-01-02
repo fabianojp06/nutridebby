@@ -1270,6 +1270,9 @@ sequenceDiagram
 
 - Agenda (P06 D19): as mesmas funções do Plano 05; "Minhas consultas" mostra as próximas e as 10 últimas. A sigla do fuso
   aparece quando o fuso do aparelho difere do do tenant (`src/app/p/quando-local.tsx`, RN-06).
+- Agenda, tela nova (31/12/2026): o dia em destaque (`data-da-consulta.tsx`, `aria-hidden`: a data inteira está no texto) e a
+  situação com cor de reforço em "Minhas consultas" e "Sua consulta"; `agendar-form.tsx` com a semana entre setas; os horários
+  em colunas num cartão por dia (`src/components/seletor-horarios.tsx`, o mesmo da página pública e do link da consulta).
 - Eu (antes "Perfil"; seções por assunto no Plano 16: Conta com "Conectado como {e-mail}", Consultório com o logo
   sobre fundo branco, Documentos, Notificações, Instalar o app, Privacidade, "Como usar o app" e "Sair"; "Trocar de
   nutricionista" com 2+ vínculos; desde o Plano 17, "Lembretes" com "Ver meus lembretes" entre Documentos e Notificações,
@@ -3127,6 +3130,16 @@ dia com `h2`); `grade-mes.tsx` (`caption` "{mês} de {ano}", "{n} consultas", at
 visão Dia, "(hoje)" em texto; lista por dia no celular); `legenda.tsx` ("Legenda": Primeira consulta, Retorno, Presença
 a registrar, Bloqueio, Aniversário; a cor e a borda só reforçam, RN-415); `item-consulta.tsx` com o local antes da
 modalidade (também nas Pendências). Textos em `MSG_VISOES` (`src/modules/agenda/constantes.ts:153`).
+
+**Tela nova (31/12/2026, `docs/superpowers/specs/2026-12-31-nutrideby-agenda-nova-design.md`)**, que vale sobre o parágrafo
+acima onde diferem: uma barra com setas (o texto "Anterior"/"Próximo" só para o leitor de tela), "Hoje", o período, o resumo
+("{n} consultas · {n} com presença a registrar · {n} pedidos a responder"; a cancelada e o pedido não contam como consulta) e o
+seletor de visões; os dois formulários dentro de `<details data-guia="filtros-agenda">`, com os filtros ligados no texto do
+`summary` e "Limpar filtros" só com filtro. Em `grade-semana.tsx`, a consulta continua na linha da hora em que começa e é
+posicionada por minuto dentro dela, com a altura da duração (`REM_POR_HORA = 6`, mínimo de `MINUTOS_MINIMOS = 15`); o que se
+encontra divide a largura (`posicoes.ts`, puro); o bloqueio fora da faixa fica na borda; a linha de "agora" sai de `agoraMin`.
+A grade da Semana aparece a partir de 1024 px (Dia, 768); abaixo, a lista por dia com a tira dos dias (`MSG_VISOES.diasDaSemana`).
+No Mês, cada consulta mostrada abre a própria página.
 
 Carga (CS-402, RNF-400): cenário "Mês com marcadores" (`test/carga/seed.ts:362`, 2.000 consultas por consultório,
 nascimentos e previsões; `test/carga/cenario.js:30`, `p(95)<800`), a rodar com a pilha de carga quando o dono liberar a

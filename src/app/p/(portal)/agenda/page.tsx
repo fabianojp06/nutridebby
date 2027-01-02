@@ -7,6 +7,7 @@ import { BotaoLink } from '@/components/ui/botao';
 import { CabecalhoDetalhe } from '@/components/portal/cabecalho-detalhe';
 import { QuandoLocal } from '../../quando-local';
 import { AvisoDaLista } from './aviso-da-lista';
+import { DataDaConsulta, SituacaoDaConsulta } from './data-da-consulta';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,12 +20,18 @@ export default async function Agenda({ searchParams }: PageProps<'/p/agenda'>) {
   const ok = (await searchParams).ok;
   const aviso = typeof ok === 'string' && Object.hasOwn(AVISOS, ok) ? AVISOS[ok] : '';
   const { proximas, anteriores, podeAgendar } = await consultasDoPaciente(ctx, tenant, new Date());
-  const linha = (c: ConsultaDoPaciente) => (
+  // a primeira das próximas vem em destaque: é a que o paciente procura ao abrir a tela
+  const linha = (c: ConsultaDoPaciente, destaque: boolean) => (
     <li key={c.id}>
-      <Link href={`/p/agenda/${c.id}`} className="flex min-h-11 flex-wrap items-center rounded-2xl border border-borda bg-cartao p-3 hover:bg-linha">
-        <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} />
+      <Link href={`/p/agenda/${c.id}`} className={`flex gap-3 rounded-2xl border bg-cartao p-3 hover:bg-linha ${destaque ? 'border-marca' : 'border-borda'}`}>
+        <DataDaConsulta inicio={c.inicio} fuso={tenant.fuso} destaque={destaque} />
+        <span className="min-w-0 space-y-1 wrap-break-word">
+        <span className="block font-semibold">
+        <QuandoLocal semFuso={formatarQuando(c.inicio, tenant.fuso)} comFuso={quandoComFuso(c.inicio, tenant.fuso)} fuso={tenant.fuso} /></span>{' '}
+        <span className="block text-sm text-suave">{ROTULO_MODALIDADE[c.modalidade]}</span>{' '}
         {/* Plano 23 (I-03, AG-D43): a situação vem do módulo (SITUACAO_NO_PORTAL, Record<StatusConsulta, string>) */}
-        {` · ${ROTULO_MODALIDADE[c.modalidade]} · ${c.situacao}`}
+        <SituacaoDaConsulta c={c} />
+        </span>
       </Link>
     </li>
   );
@@ -40,12 +47,12 @@ export default async function Agenda({ searchParams }: PageProps<'/p/agenda'>) {
         )}
         <section aria-labelledby="proximas" className="space-y-2">
           <h2 id="proximas" className="font-portal-titulo text-lg font-extrabold">Próximas</h2>
-          {proximas.length ? <ul className="space-y-2">{proximas.map(linha)}</ul> : <p className="rounded-2xl border border-borda bg-cartao p-4 text-suave">Nenhuma consulta marcada.</p>}
+          {proximas.length ? <ul className="space-y-2">{proximas.map((c, i) => linha(c, i === 0))}</ul> : <p className="rounded-2xl border border-borda bg-cartao p-4 text-suave">Nenhuma consulta marcada.</p>}
         </section>
         {anteriores.length > 0 && (
           <section aria-labelledby="anteriores" className="space-y-2">
             <h2 id="anteriores" className="font-portal-titulo text-lg font-extrabold">Anteriores</h2>
-            <ul className="space-y-2">{anteriores.map(linha)}</ul>
+            <ul className="space-y-2">{anteriores.map((c) => linha(c, false))}</ul>
           </section>
         )}
       </main>

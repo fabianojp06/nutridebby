@@ -106,7 +106,7 @@ describe('/painel/agenda (US-404, US-405)', () => {
     expect(texto(irPara)).toContain('Ir para a data');
     expect(texto(h)).toContain('Limpar filtros');
     // "Próximo" preserva os filtros (I-05)
-    expect(h).toMatch(new RegExp(`href="/painel/agenda\\?visao=semana&amp;data=[0-9-]+&amp;local=${clinica}&amp;paciente=${ana}&amp;horas=24&amp;aniversario=1"[^>]*>Próximo`));
+    expect(h).toMatch(new RegExp(`href="/painel/agenda\\?visao=semana&amp;data=[0-9-]+&amp;local=${clinica}&amp;paciente=${ana}&amp;horas=24&amp;aniversario=1"[^>]*>(?:<svg[\\s\\S]*?</svg>)?<span class="sr-only">Próximo`));
     // impressão com os mesmos filtros, sem prefetch
     expect(h).toMatch(/href="\/painel\/agenda\/imprimir\?visao=semana[^"]*"[^>]*>Imprimir ou salvar em PDF/);
     // "Mostrar 24 horas": a grade vai de 00h a 23h
@@ -118,8 +118,8 @@ describe('/painel/agenda (US-404, US-405)', () => {
     // M4: os dois formulários com nome; M5: "Anterior"/"Próximo" dizem a visão ao leitor de tela, depois do texto visível
     expect(filtrar).toContain('aria-label="Filtros da agenda"');
     expect(irPara).toContain('aria-label="Navegação por data"'); // E2E do PR 2: o nome do form não repete o rótulo do campo
-    expect(h).toMatch(/>Anterior<span class="sr-only"> \(semana anterior\)<\/span><\/a>/);
-    expect(h).toMatch(/>Próximo<span class="sr-only"> \(próxima semana\)<\/span><\/a>/);
+    expect(h).toMatch(/<span class="sr-only">Anterior \(semana anterior\)<\/span><\/a>/);
+    expect(h).toMatch(/<span class="sr-only">Próximo \(próxima semana\)<\/span><\/a>/);
     // AG-D73: a T9 ligou o filtro "Previsões de retorno" e o item "Retorno previsto" da legenda
     expect(texto(filtrar)).toContain('Previsões de retorno');
     expect(filtrar).toMatch(/<input type="checkbox"[^>]*name="retorno"[^>]*value="1"/);
@@ -135,7 +135,7 @@ describe('/painel/agenda (US-404, US-405)', () => {
     const grade = /<table[^>]*data-testid="agenda-mes"[\s\S]*?<\/table>/.exec(h)?.[0] ?? '';
     const link = new RegExp(`<a [^>]*href="/painel/agenda\\?visao=dia&amp;data=${hoje}"[^>]*>[\\s\\S]*?</a>`).exec(grade)?.[0] ?? '';
     expect(texto(link)).toContain('(hoje)');
-    expect(link).toContain('text-ok');
+    expect(link).toContain('bg-destaque text-white');
     expect(link).not.toContain('text-link');
     const outro = new RegExp(`<a [^>]*href="/painel/agenda\\?visao=dia&amp;data=(?!${hoje})[0-9-]+"[^>]*>[\\s\\S]*?</a>`).exec(grade)?.[0] ?? '';
     expect(outro).toContain('text-link');
@@ -178,6 +178,52 @@ describe('/painel/agenda (US-404, US-405)', () => {
     expect(texto(naLista)).not.toContain('Previsões de retorno');
     expect(texto(naLista)).not.toContain('Retorno previsto: Íris Prado');
     expect(naLista).toContain('<input type="hidden" name="retorno" value="1"/>');
+  });
+
+  it('tela nova: resumo do período, filtros recolhidos que dizem o que está ligado, e "Limpar filtros" só com filtro', async () => {
+    const sem = await html({ visao: 'semana', data: hoje });
+    expect(texto(sem)).toContain('7 consultas');
+    expect(sem).toMatch(/<details data-guia="filtros-agenda" class="[^"]*">/); // sem `open`
+    expect(texto(sem)).not.toContain('Limpar filtros');
+    const com = await html({ visao: 'semana', data: hoje, local: clinica, paciente: ana, aniversario: '1' });
+    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(com)?.[0] ?? '')).toContain('Filtros e data: Clínica Centro · Ana Souza · Aniversários');
+    expect(texto(com)).toContain('1 consulta');
+    expect(texto(com)).toContain('Limpar filtros');
+    // a marca que não vale na Lista não conta como filtro ligado
+    expect(texto(/<summary[\s\S]*?<\/summary>/.exec(await html({ visao: 'lista', data: hoje, aniversario: '1' }))?.[0] ?? '').trim()).toBe('Filtros e data');
+  });
+
+  it('tela nova: o bloco começa no minuto e tem a altura da duração; o Mês leva à consulta', async () => {
+    const h = await html({ visao: 'semana', data: hoje });
+    const grade = /<table[^>]*data-testid="agenda-grade"[\s\S]*?<\/table>/.exec(h)?.[0] ?? '';
+    const bloco = [...grade.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => m[0]).find((a) => a.includes('Ana Souza')) ?? '';
+    expect(bloco).toContain('top:4rem'); // 08:40, com 6rem por hora
+    expect(bloco).toContain('height:calc(5rem - 1px)'); // 50 min
+    const mes = await html({ visao: 'mes', data: quarta });
+    const gradeMes = /<table[^>]*data-testid="agenda-mes"[\s\S]*?<\/table>/.exec(mes)?.[0] ?? '';
+// a quarta desta semana pode já ter passado ("Presença" no começo): o que importa é a hora, o nome e o tipo
+    const dani = [...gradeMes.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => texto(m[0])).find((t) => t.includes('Dani')) ?? '';
+    expect(dani).toMatch(/13:00 Dani ?, Primeira consulta, Agendada/);
+  });
+
+  it('RN-415: o que pede ação vem em texto no começo, também no bloco de 15 min e no Mês; o pedido não conta como consulta', async () => {
+    const passada = somarDias(segunda, -7);
+    const nina = (await novoPaciente(app.db, T.ctx, { nome: 'Nina Reis' })).id;
+    await consultaDireta(app.db, T.ctx, nina, em(passada, '08:00'), 15);
+    const link = (h: string) => [...h.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].map((m) => texto(m[0]).trim()).filter((t) => t.includes('Nina Reis'));
+    const sem = await html({ visao: 'semana', data: passada });
+    expect(sem).toContain('data-sinal="presenca"'); // o bloco de 15 min: o sinal desenhado
+    expect(link(sem)[0]).toMatch(/^08:00–08:15 Nina Reis .*Presença a registrar$/);
+    expect(texto(sem)).toContain('1 consulta · 1 com presença a registrar');
+    const mes = await html({ visao: 'mes', data: passada });
+    const grade = /<table[^>]*data-testid="agenda-mes"[\s\S]*?<\/table>/.exec(mes)?.[0] ?? '';
+    expect([...grade.matchAll(/<a [^>]*href="\/painel\/agenda\/consultas\/[\s\S]*?<\/a>/g)].find((m) => m[0].includes('Nina Reis'))?.[0]).toContain('data-sinal="presenca"');
+    for (const l of link(mes)) expect(l).toMatch(/, Primeira consulta, .*Presença a registrar$/);
+    const { contagem } = await import('./grade-semana');
+    const itens = (...status: string[]) => status.map((x) => ({ status: x })) as never;
+    expect(contagem(itens('agendada', 'solicitada', 'confirmada'))).toBe('2 consultas · 1 pedido a responder');
+    expect(contagem(itens('solicitada'))).toBe('1 pedido a responder');
+    expect(contagem(itens())).toBe('nenhuma consulta');
   });
 
   it('Lista: o ItemConsulta de sempre, com o local e o tipo; data inválida volta para hoje', async () => {

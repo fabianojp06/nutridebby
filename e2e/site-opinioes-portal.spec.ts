@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { E2E_SITE_PORTAL } from '../scripts/e2e-seed';
 import { MSG_OPINIAO_PACIENTE as MSG } from '../src/modules/site/constantes';
 import { entrarComo } from './helpers';
 
@@ -10,6 +9,13 @@ import { entrarComo } from './helpers';
 // A spec termina sem opinião nenhuma (o "Apagar minha opinião"), e a semente também a apaga, para repetir no mesmo banco.
 // IPs 10.9.28.118 (o paciente) e 10.9.28.119 (a nutricionista), do bloco do Plano 28 (SP-D54).
 // ATENÇÃO: escrito sem rodar o E2E na sessão que o criou (CI de runner único): se um rótulo divergir, o ajuste é aqui.
+// E2E_SITE_PORTAL da semente, copiado: importar o seed roda o seed no meio da rodada e derruba as sessões das outras specs
+const E2E_SITE_PORTAL = {
+  slug: 'e2e-site-portal',
+  nomeProfissional: 'Nutri Portal E2E da Silva',
+  nutri: { email: 'site-portal-nutri-e2e@nutridebby.test', password: 'Nutri2026segura' },
+  paciente: { email: 'site-portal-e2e@nutridebby.test', password: 'Nutri2026segura', nome: 'Paciente Portal Opinião' },
+};
 const { slug, nomeProfissional, nutri: NUTRI, paciente: PACIENTE } = E2E_SITE_PORTAL;
 const SITE = `/n/${slug}`;
 const COMENTARIO = 'Fui bem acolhida e entendi cada orientação.';

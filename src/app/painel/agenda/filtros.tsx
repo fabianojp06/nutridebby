@@ -8,9 +8,10 @@ import { hrefDaAgenda, MARCADOR_RETORNO_LIGADO, type AgendaDoPeriodo, type Filtr
  * Plano 23 (US-404, US-405, §4.1, AG-D52): os dois formulários GET da agenda, sem JavaScript — "Filtrar" (local, paciente,
  * marcadores, "Mostrar 24 horas") e "Ir para data" — cada um com os outros parâmetros em campos `hidden`. Só datas, ids de
  * local e de paciente e marcas na URL (sem dado sensível; `GET_PERMITIDOS` de formularios-post.test.ts). "Limpar filtros"
- * volta para a visão e a data, sem o resto. Os dois `<form>` levam a chave dos filtros ativos (campos não controlados).
+ * volta para a visão e a data, sem o resto. Tela nova (31/12/2026): os dois ficam recolhidos em "Filtros", que diz o que está ligado. Os dois `<form>` levam a chave dos filtros ativos (campos não controlados).
  */
 const CAMPO = 'min-h-11 w-full rounded-xl border border-campo bg-cartao p-2 text-texto';
+const LINK = 'inline-flex min-h-11 items-center text-link underline';
 const BOTAO = 'inline-flex min-h-11 items-center justify-center rounded-full border border-campo bg-cartao px-5 text-texto hover:bg-linha';
 
 function Ocultos({ campos }: { campos: [string, string | undefined][] }) {
@@ -36,8 +37,22 @@ export function FiltrosDaAgendaForm({ f, opcoes, hoje, papel = 'nutri' }: { f: F
   // os campos não são controlados: a chave com os filtros ativos remonta os dois formulários quando a URL muda (o "Limpar
   // filtros" é um Link, e a navegação do cliente manteria o que estava escolhido na tela)
   const chave = hrefDaAgenda(f);
+  // o que está filtrado agora, em texto no botão que abre os filtros (a marca que não vale nesta visão não conta)
+  const ligados = [
+    ...(f.local ? [opcoes.locais.find((l) => l.id === f.local)?.nome ?? M.local] : []),
+    ...(f.paciente ? [opcoes.pacientes.find((p) => p.id === f.paciente)?.nome ?? M.paciente] : []),
+    ...(comRetorno && f.retorno ? [M.previsoesDeRetorno] : []),
+    ...(comAniversario && f.aniversario ? [M.aniversarios] : []),
+    ...(com24Horas && f.horas24 ? [M.mostrar24Horas] : []),
+  ];
   return (
-    <div data-guia="filtros-agenda" className="space-y-3 text-sm">
+    <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 border-t border-borda pt-2 text-sm">
+      <details data-guia="filtros-agenda" className="min-w-0 max-w-full open:basis-full">
+        <summary className="inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-2 rounded-full px-3 font-medium text-link hover:bg-linha">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="shrink-0"><path d="M2 4h12M4 8h8M6.5 12h3" /></svg>
+          <span className="min-w-0 wrap-break-word">{ligados.length ? `${M.filtros}: ${ligados.join(' · ')}` : M.filtros}</span>
+        </summary>
+        <div className="space-y-3 px-3 pb-2 pt-2">
       <form key={`filtros-${chave}`} method="get" action="/painel/agenda" aria-label={M.formularioFiltros} className="flex flex-wrap items-end gap-3">
         <Ocultos
           campos={[
@@ -67,7 +82,6 @@ export function FiltrosDaAgendaForm({ f, opcoes, hoje, papel = 'nutri' }: { f: F
         {comAniversario && <Marca nome="aniversario" valor="1" rotulo={M.aniversarios} marcada={f.aniversario} />}
         {com24Horas && <Marca nome="horas" valor="24" rotulo={M.mostrar24Horas} marcada={f.horas24} />}
         <button className={BOTAO}>{M.filtrar}</button>
-        <Link href={hrefDaAgenda({ visao: f.visao, data: f.data })} className="inline-flex min-h-11 items-center text-link underline">{M.limparFiltros}</Link>
       </form>
       <form key={`data-${chave}`} method="get" action="/painel/agenda" aria-label={M.formularioData} className="flex flex-wrap items-end gap-3">
         <Ocultos
@@ -86,6 +100,13 @@ export function FiltrosDaAgendaForm({ f, opcoes, hoje, papel = 'nutri' }: { f: F
         </div>
         <button className={BOTAO}>{M.irParaAData}</button>
       </form>
+        </div>
+      </details>
+      <p className="flex flex-wrap gap-x-4">
+        {/* à vista sem abrir os filtros: a agenda filtrada não pode parecer a agenda inteira */}
+        {ligados.length > 0 && <Link href={hrefDaAgenda({ visao: f.visao, data: f.data })} className={LINK}>{M.limparFiltros}</Link>}
+        <Link prefetch={false} href={hrefDaAgenda(f, '/painel/agenda/imprimir')} className={LINK}>{M.imprimir}</Link>
+      </p>
     </div>
   );
 }
